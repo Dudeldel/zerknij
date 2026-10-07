@@ -169,8 +169,20 @@ typedef struct {
 /* Slot i karta (kolumna flex, styl karty); przytrzymanie karty: source.refresh. */
 void ds_scr_panel_create(ds_scr_panel_t *p, lv_obj_t *parent, ds_topic_t topic, const char *title);
 
-/* Widok tematu: przy niedostępnym szara karta zamiast karty danych. */
+/*
+ * Widok tematu panelu: przy niedostępnym szara karta zamiast karty danych.
+ * To samo co ds_scr_panel_show(p, m, ds_ui_topic_view(m, p->topic), p->topic).
+ */
 ds_topic_view_t ds_scr_panel_update(ds_scr_panel_t *p, const ds_model_t *m);
+
+/*
+ * Jak ds_scr_panel_update, ale widok i temat szarej karty (komunikat błędu)
+ * podaje wołający, np. kafel z dwoma źródłami. Przy view UNAVAILABLE temat
+ * card_topic musi mieć widok UNAVAILABLE (inaczej slot zostaje pusty).
+ * Przytrzymanie dalej odświeża p->topic.
+ */
+void ds_scr_panel_show(ds_scr_panel_t *p, const ds_model_t *m, ds_topic_view_t view,
+                       ds_topic_t card_topic);
 
 /* Obiekt (np. nagłówek) odświeża temat panelu po przytrzymaniu. */
 void ds_scr_panel_hold_to_refresh(ds_scr_panel_t *p, lv_obj_t *obj);

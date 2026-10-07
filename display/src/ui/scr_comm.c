@@ -1,10 +1,16 @@
 /*
- * Ekran Komunikacja: siatka 2×2 z kaflami Poczta, Chat, Messenger
+ * Ekran Komunikacja: siatka 2×2 z kaflami Poczta, Czaty, Messenger
  * i WhatsApp.
  *
- * Kafle powstają raz; wiersze maili i przestrzeni są budowane od nowa przy
+ * Kafel „Czaty” łączy tematy chat i discord (ds_chats_build, reguły stanów
+ * w ds_chats_view.h): wiersze obu źródeł od najnowszej wiadomości, z ikoną
+ * źródła; wiersz Chatu otwiera przestrzeń (chat.open), wiersz Discorda
+ * wyciąga okno aplikacji (discord.open). Temat panelu to chat, więc
+ * przytrzymanie odświeża chat.
+ *
+ * Kafle powstają raz; wiersze maili i rozmów są budowane od nowa przy
  * zmianie tematu (wiersz z oczekującą akcją anuluje ją przy usunięciu).
- * Dotknięcie kafla Poczta albo Chat (poza wierszem) otwiera okno z pełną
+ * Dotknięcie kafla Poczta albo Czaty (poza wierszem) otwiera okno z pełną
  * listą, przytrzymanie kafla (także na wierszu) odświeża temat.
  */
 #include "scr_comm.h"
@@ -16,6 +22,7 @@
 #include "assets/ds_icons.h"
 #include "cJSON.h"
 #include "model/ds_text.h"
+#include "ui/ds_chats_view.h"
 #include "ui/ds_modal.h"
 #include "ui/ds_theme.h"
 #include "ui/ds_widgets.h"
@@ -43,9 +50,12 @@ static struct {
     ds_scr_panel_t mail;
     ds_scr_header_t mail_head;
     lv_obj_t *mail_list;
+    /* Kafel „Czaty” (temat panelu chat, dane z chat i discord). */
     ds_scr_panel_t chat;
     ds_scr_header_t chat_head;
     lv_obj_t *chat_list;
+    /* Lista ostatniej przebudowy kafla albo okna (duża jak na stos). */
+    ds_chats_t chats;
     msgr_t msgr[2];
     /* Okno z pełną listą (ważne do zamknięcia, zob. on_modal_close). */
     modal_kind_t modal;
@@ -97,14 +107,20 @@ static const char *account_label(const ds_model_t *m, const char *account_id)
     return "";
 }
 
-/* Pierwsza linia wiersza: tekst główny z prawą częścią (godzina, licznik). */
-static lv_obj_t *row_top(lv_obj_t *row, const char *text)
+/*
+ * Pierwsza linia wiersza: opcjonalna ikona źródła (icon NULL: bez ikony),
+ * tekst główny i miejsce na prawą część (godzina, licznik).
+ */
+static lv_obj_t *row_top(lv_obj_t *row, const char *icon, uint32_t icon_color, const char *text)
 {
     lv_obj_t *top = ds_scr_box(row);
     lv_obj_set_width(top, LV_PCT(100));
     lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(top, 8, 0);
+    if (icon != NULL) {
+        ds_scr_label(top, &ds_icons_24, icon_color, icon);
+    }
     lv_obj_t *l = ds_scr_label(top, &ds_font_20, DS_C_TEXT, text);
     lv_obj_set_flex_grow(l, 1);
     ds_scr_one_line(l);
@@ -166,6 +182,18 @@ static void on_chat_row(lv_event_t *e)
     cJSON_free(params);
 }
 
+static void on_discord_row(lv_event_t *e)
+{
+    lv_obj_t *row = lv_event_get_current_target(e);
+    uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    const ds_model_t *m = ds_ui_model();
+    /* Rozmowy już nie ma albo Discord zniknął z szyny: nic do wyciągnięcia. */
+    if (m == NULL || !m->discord.running || i >= m->discord.n_conversations) {
+        return;
+    }
+    ds_scr_action(row, DS_SCR_BUSY_DISABLE, "discord.open", "{}", done_for(row));
+}
+
 /* --- Wiersze ------------------------------------------------------------------------ */
 
 static void add_mail_row(lv_obj_t *list, const ds_model_t *m, uint32_t i, bool with_account)
@@ -174,7 +202,7 @@ static void add_mail_row(lv_obj_t *list, const ds_model_t *m, uint32_t i, bool w
     lv_obj_t *row = ds_scr_action_row(list, msg->id[0] != '\0', on_mail_row, i);
     char name[DS_STR_TEXT];
     sender_name(name, sizeof(name), msg->from);
-    lv_obj_t *top = row_top(row, name);
+    lv_obj_t *top = row_top(row, NULL, 0, name);
     char hhmm[6];
     ds_scr_hhmm(m, msg->received_at, hhmm);
     const char *acc = with_account ? account_label(m, msg->account_id) : "";
@@ -188,28 +216,46 @@ static void add_mail_row(lv_obj_t *list, const ds_model_t *m, uint32_t i, bool w
     ds_scr_label_dots(row, &ds_font_16, DS_C_MUTED, msg->subject);
 }
 
-static void add_chat_row(lv_obj_t *list, const ds_model_t *m, uint32_t i)
+/*
+ * Treść wiersza rozmowy (Chat albo Discord): ikona źródła, nazwa, pigułka
+ * z liczbą nieprzeczytanych w kolorze źródła i „nadawca: tekst” (sam tekst
+ * bez nadawcy albo przy nadawcy równym nazwie rozmowy).
+ */
+static void fill_conversation_row(lv_obj_t *row, const char *icon, uint32_t color,
+                                  const char *name, int32_t unread, const ds_chat_last_t *last)
 {
-    const ds_chat_space_t *sp = &m->chat.spaces[i];
-    lv_obj_t *row = ds_scr_action_row(list, sp->id[0] != '\0', on_chat_row, i);
-    lv_obj_t *top = row_top(row, sp->name);
-    if (sp->unread > 0) {
+    lv_obj_t *top = row_top(row, icon, color, name);
+    if (unread > 0) {
         char n[16];
-        snprintf(n, sizeof(n), "%d", (int)sp->unread);
-        ds_scr_pill(top, n, DS_C_CHAT, DS_C_WHITE);
+        snprintf(n, sizeof(n), "%d", (int)unread);
+        ds_scr_pill(top, n, color, DS_C_WHITE);
     }
     char buf[DS_STR_NAME + DS_STR_TEXT + 4];
-    if (!sp->last.present) {
+    if (!last->present) {
         buf[0] = '\0';
-    } else if (sp->last.sender[0] == '\0' || strcmp(sp->last.sender, sp->name) == 0) {
-        /* Rozmowa 1:1: nadawca to nazwa przestrzeni. */
-        snprintf(buf, sizeof(buf), "%s", sp->last.text);
+    } else if (last->sender[0] == '\0' || strcmp(last->sender, name) == 0) {
+        /* Rozmowa 1:1: nadawca to nazwa rozmowy. */
+        snprintf(buf, sizeof(buf), "%s", last->text);
     } else {
-        snprintf(buf, sizeof(buf), "%s: %s", sp->last.sender, sp->last.text);
+        snprintf(buf, sizeof(buf), "%s: %s", last->sender, last->text);
     }
     char text[DS_STR_TEXT];
     ds_text_copy(text, sizeof(text), buf);
     ds_scr_label_dots(row, &ds_font_16, DS_C_MUTED, text);
+}
+
+static void add_chat_row(lv_obj_t *list, const ds_model_t *m, uint32_t i)
+{
+    const ds_chat_space_t *sp = &m->chat.spaces[i];
+    lv_obj_t *row = ds_scr_action_row(list, sp->id[0] != '\0', on_chat_row, i);
+    fill_conversation_row(row, DS_ICON_CHAT, DS_C_CHAT, sp->name, sp->unread, &sp->last);
+}
+
+static void add_discord_row(lv_obj_t *list, const ds_model_t *m, uint32_t i)
+{
+    const ds_discord_conversation_t *c = &m->discord.conversations[i];
+    lv_obj_t *row = ds_scr_action_row(list, true, on_discord_row, i);
+    fill_conversation_row(row, DS_ICON_FORUM, DS_C_DISCORD, c->name, c->unread, &c->last);
 }
 
 static void fill_mail(lv_obj_t *list, const ds_model_t *m, uint32_t max, bool with_account)
@@ -225,16 +271,19 @@ static void fill_mail(lv_obj_t *list, const ds_model_t *m, uint32_t max, bool wi
     ds_scr_list_end(list, y);
 }
 
-static void fill_chat(lv_obj_t *list, const ds_model_t *m, uint32_t max, bool unread_only)
+/* Pierwsze max wierszy z s_comm.chats (wynik ds_chats_build dla tego samego m). */
+static void fill_chats(lv_obj_t *list, const ds_model_t *m, uint32_t max)
 {
     int32_t y = ds_scr_list_begin(list);
-    uint32_t shown = 0;
-    for (uint32_t i = 0; i < m->chat.n_spaces && shown < max; i++) {
-        if (unread_only && m->chat.spaces[i].unread <= 0) {
-            continue;
+    const ds_chats_t *c = &s_comm.chats;
+    uint32_t shown = c->n_rows < max ? c->n_rows : max;
+    for (uint32_t i = 0; i < shown; i++) {
+        const ds_chats_row_t *r = &c->rows[i];
+        if (r->source == DS_CHATS_DISCORD) {
+            add_discord_row(list, m, r->index);
+        } else {
+            add_chat_row(list, m, r->index);
         }
-        add_chat_row(list, m, i);
-        shown++;
     }
     if (shown == 0) {
         ds_scr_empty(list, DS_ICON_DONE, "Brak nieprzeczytanych");
@@ -256,13 +305,22 @@ static void on_modal_close(void *user)
 
 static void fill_modal(const ds_model_t *m)
 {
-    ds_topic_t t = s_comm.modal == MODAL_MAIL ? DS_T_MAIL : DS_T_CHAT;
+    /* Temat komunikatu przy nieaktualnych danych i widok (Czaty: z obu źródeł). */
+    ds_topic_t t = DS_T_MAIL;
+    ds_topic_view_t view = DS_VIEW_EMPTY;
+    if (s_comm.modal == MODAL_MAIL) {
+        view = ds_ui_topic_view(m, t);
+    } else {
+        ds_chats_build(m, false, &s_comm.chats);
+        t = s_comm.chats.card_topic;
+        view = s_comm.chats.view;
+    }
     /* Przewija się zawartość okna (rodzic listy): pozycja zostaje po przebudowie. */
     lv_obj_t *content = lv_obj_get_parent(s_comm.modal_list);
     int32_t y = lv_obj_get_scroll_y(content);
     /* Nieaktualne dane: komunikat błędu źródła nad listą (znika po powrocie do ok). */
     lv_obj_clean(s_comm.modal_note);
-    bool stale = ds_ui_topic_view(m, t) == DS_VIEW_STALE;
+    bool stale = view == DS_VIEW_STALE;
     lv_obj_set_hidden(s_comm.modal_note, !stale);
     if (stale) {
         const char *msg = m->meta[t].error[0] != '\0' ? m->meta[t].error : "Brak szczegółów";
@@ -271,7 +329,7 @@ static void fill_modal(const ds_model_t *m)
     if (s_comm.modal == MODAL_MAIL) {
         fill_mail(s_comm.modal_list, m, DS_MAX_ITEMS, true);
     } else {
-        fill_chat(s_comm.modal_list, m, DS_MAX_ITEMS, false);
+        fill_chats(s_comm.modal_list, m, s_comm.chats.n_rows);
     }
     ds_scr_list_end(content, y);
 }
@@ -279,12 +337,17 @@ static void fill_modal(const ds_model_t *m)
 static void open_modal(modal_kind_t kind)
 {
     const ds_model_t *m = ds_ui_model();
-    ds_topic_t t = kind == MODAL_MAIL ? DS_T_MAIL : DS_T_CHAT;
-    ds_topic_view_t view = ds_ui_topic_view(m, t);
+    ds_topic_view_t view = DS_VIEW_EMPTY;
+    if (kind == MODAL_MAIL) {
+        view = ds_ui_topic_view(m, DS_T_MAIL);
+    } else {
+        ds_chats_build(m, false, &s_comm.chats);
+        view = s_comm.chats.view;
+    }
     if (view != DS_VIEW_DATA && view != DS_VIEW_STALE) {
         return;
     }
-    lv_obj_t *content = ds_modal_open(kind == MODAL_MAIL ? "Poczta" : "Chat");
+    lv_obj_t *content = ds_modal_open(kind == MODAL_MAIL ? "Poczta" : "Czaty");
     if (content == NULL) {
         return;
     }
@@ -421,8 +484,9 @@ static void create(lv_obj_t *tile)
 
     s_comm.mail_list = create_list_tile(&s_comm.mail, &s_comm.mail_head, grid, DS_T_MAIL, "Poczta",
                                         DS_ICON_MAIL, DS_C_MAIL, MODAL_MAIL);
-    s_comm.chat_list = create_list_tile(&s_comm.chat, &s_comm.chat_head, grid, DS_T_CHAT, "Chat",
-                                        DS_ICON_CHAT, DS_C_CHAT, MODAL_CHAT);
+    /* Czaty: neutralna ikona, bo kafel ma dwa źródła (ustalenie 10). */
+    s_comm.chat_list = create_list_tile(&s_comm.chat, &s_comm.chat_head, grid, DS_T_CHAT, "Czaty",
+                                        DS_ICON_CHAT, DS_C_MUTED, MODAL_CHAT);
     create_msgr(&s_comm.msgr[0], grid, "Messenger", "messenger", DS_ICON_MESSENGER,
                 DS_C_MESSENGER);
     create_msgr(&s_comm.msgr[1], grid, "WhatsApp", "whatsapp", DS_ICON_WHATSAPP, DS_C_WHATSAPP);
@@ -454,13 +518,15 @@ static void update_mail(const ds_model_t *m)
     }
 }
 
-static void update_chat(const ds_model_t *m)
+static void update_chats(const ds_model_t *m)
 {
-    ds_topic_view_t view = ds_scr_panel_update(&s_comm.chat, m);
-    ds_scr_header_set(&s_comm.chat_head, view, m->chat.unread_total);
-    bool data = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
+    ds_chats_t *c = &s_comm.chats;
+    ds_chats_build(m, true, c);
+    ds_scr_panel_show(&s_comm.chat, m, c->view, c->card_topic);
+    ds_scr_header_set(&s_comm.chat_head, c->view, c->unread);
+    bool data = c->view == DS_VIEW_DATA || c->view == DS_VIEW_STALE;
     if (data) {
-        fill_chat(s_comm.chat_list, m, TILE_ROWS, true);
+        fill_chats(s_comm.chat_list, m, TILE_ROWS);
     } else {
         lv_obj_clean(s_comm.chat_list);
     }
@@ -481,8 +547,8 @@ static void update(const ds_model_t *m, uint32_t changed)
     if (changed & DS_TOPIC_BIT(DS_T_MAIL)) {
         update_mail(m);
     }
-    if (changed & DS_TOPIC_BIT(DS_T_CHAT)) {
-        update_chat(m);
+    if (changed & (DS_TOPIC_BIT(DS_T_CHAT) | DS_TOPIC_BIT(DS_T_DISCORD))) {
+        update_chats(m);
     }
     if (changed & DS_TOPIC_BIT(DS_T_MESSENGERS)) {
         update_msgr(&s_comm.msgr[0], m, &m->messengers.messenger);
@@ -493,7 +559,8 @@ static void update(const ds_model_t *m, uint32_t changed)
 static const ds_screen_ops_t k_ops = {
     create,
     update,
-    DS_TOPIC_BIT(DS_T_MAIL) | DS_TOPIC_BIT(DS_T_CHAT) | DS_TOPIC_BIT(DS_T_MESSENGERS),
+    DS_TOPIC_BIT(DS_T_MAIL) | DS_TOPIC_BIT(DS_T_CHAT) | DS_TOPIC_BIT(DS_T_DISCORD) |
+        DS_TOPIC_BIT(DS_T_MESSENGERS),
 };
 
 const ds_screen_ops_t *ds_scr_comm_ops(void)

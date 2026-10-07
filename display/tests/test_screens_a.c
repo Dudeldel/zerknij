@@ -131,15 +131,13 @@ static void at_ms(uint32_t ms)
     ds_test_render();
 }
 
-static void apply_sample(const char *name)
+/* Wiadomość JSON przez parser i zgłoszenie zmian (jak ds_app). */
+static void apply_json(const char *json)
 {
-    char *json = ds_samples_load(name);
-    TEST_ASSERT_NOT_NULL_MESSAGE(json, name);
     uint32_t changed = 0;
     ds_event_t ev;
     ds_action_result_t res;
     ds_msg_kind_t kind = ds_proto_apply(&s_model, json, strlen(json), &changed, &ev, &res);
-    free(json);
     if (kind == DS_MSG_ACTION_RESULT) {
         free(res.result_json);
     }
@@ -149,6 +147,14 @@ static void apply_sample(const char *name)
     if (kind == DS_MSG_EVENT) {
         ds_ui_event(&ev);
     }
+}
+
+static void apply_sample(const char *name)
+{
+    char *json = ds_samples_load(name);
+    TEST_ASSERT_NOT_NULL_MESSAGE(json, name);
+    apply_json(json);
+    free(json);
 }
 
 static void start_active(void)
@@ -1033,6 +1039,325 @@ static void test_tasks_state_reset_when_data_lost(void)
     TEST_ASSERT_EQUAL(2, s_fake.calls);
 }
 
+/* --- Kafel „Czaty” (chat i discord) ----------------------------------------------- */
+
+#define DISCORD_NOT_RUNNING                                                                      \
+    "{\"v\":1,\"type\":\"topic\",\"name\":\"discord\",\"state\":{\"status\":\"ok\","           \
+    "\"updated_at\":\"2026-10-06T09:40:30+02:00\",\"error\":null,\"data\":{\"running\":false,"  \
+    "\"unread\":1,\"conversations\":[{\"id\":\"efef2f90929703ff\",\"name\":\"Marta "           \
+    "Wiśniewska\",\"kind\":\"dm\",\"unread\":1,\"last\":{\"sender\":\"Marta Wiśniewska\","     \
+    "\"text\":\"Wrzucisz zrzut ekranu z błędem?\",\"at\":\"2026-10-06T09:38:10+02:00\"}}]}}}"
+
+#define DISCORD_ERROR                                                                            \
+    "{\"v\":1,\"type\":\"topic\",\"name\":\"discord\",\"state\":{\"status\":\"error\","        \
+    "\"updated_at\":null,\"error\":{\"kind\":\"unavailable\",\"message\":\"DBus: odmowa "      \
+    "monitora szyny (org.freedesktop.DBus.Error.AccessDenied)\",\"since\":"                    \
+    "\"2026-10-06T09:40:00+02:00\"},\"data\":null}}"
+
+#define CHAT_DISABLED                                                                            \
+    "{\"v\":1,\"type\":\"topic\",\"name\":\"chat\",\"state\":{\"status\":\"disabled\","        \
+    "\"updated_at\":null,\"error\":null,\"data\":null}}"
+
+/* Wiersz (klikalny przodek) etykiety z nazwą pod root. */
+static lv_obj_t *row_of(lv_obj_t *root, const char *name)
+{
+    lv_obj_t *row = clickable_of(must_find(root, name, true));
+    TEST_ASSERT_NOT_NULL_MESSAGE(row, name);
+    return row;
+}
+
+/* Nagłówek kafla „Czaty” (kontener z tytułem, znacznikiem i licznikiem). */
+static lv_obj_t *chats_header(void)
+{
+    return lv_obj_get_parent(must_find(tile(DS_SCR_COMM), "Czaty", true));
+}
+
+/*
+ * Karta danych kafla „Czaty”: wiersze szukane tylko w niej (nadawcy z próbek
+ * są też w Poczcie).
+ */
+static lv_obj_t *chats_card(void)
+{
+    return lv_obj_get_parent(chats_header());
+}
+
+/* Wiersze w kolejności: names[i] jest i-tym dzieckiem tej samej listy. */
+static void assert_rows_in_order(lv_obj_t *root, const char *const *names, uint32_t n)
+{
+    lv_obj_t *list = lv_obj_get_parent(row_of(root, names[0]));
+    TEST_ASSERT_EQUAL_UINT32(n, lv_obj_get_child_count(list));
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *row = row_of(root, names[i]);
+        TEST_ASSERT_EQUAL_PTR_MESSAGE(list, lv_obj_get_parent(row), names[i]);
+        TEST_ASSERT_EQUAL_INT32_MESSAGE((int32_t)i, lv_obj_get_index(row), names[i]);
+    }
+}
+
+static bool color_is(lv_color_t c, uint32_t hex)
+{
+    return lv_color_eq(c, lv_color_hex(hex));
+}
+
+/* Wiersz ma ikonę źródła i pigułkę z liczbą w kolorze źródła. */
+static void assert_row_source(lv_obj_t *row, const char *icon, uint32_t color, const char *unread)
+{
+    lv_obj_t *ic = must_find(row, icon, true);
+    TEST_ASSERT_TRUE(color_is(lv_obj_get_style_text_color(ic, LV_PART_MAIN), color));
+    lv_obj_t *pill = must_find(row, unread, true);
+    TEST_ASSERT_TRUE(color_is(lv_obj_get_style_bg_color(pill, LV_PART_MAIN), color));
+    TEST_ASSERT_EQUAL(LV_OPA_COVER, lv_obj_get_style_bg_opa(pill, LV_PART_MAIN));
+}
+
+static void test_chats_tile_from_samples(void)
+{
+    start_active();
+    show(DS_SCR_COMM);
+    TEST_ASSERT_NULL(find_label(tile(DS_SCR_COMM), "Chat", true));
+    lv_obj_t *t = chats_card();
+    TEST_ASSERT_NOT_NULL(find_label(chats_header(), "11", true));
+    TEST_ASSERT_EQUAL(0, count_visible_exact(chats_header(), DS_ICON_HISTORY));
+    static const char *const order[] = {"Marta Wiśniewska", "Zofia Żółkiewska",
+                                        "Paweł, Ola, Kuba", "Zespół płatności"};
+    assert_rows_in_order(t, order, 4);
+    TEST_ASSERT_EQUAL(0, count_labels_any(t, "Ekipa z serwera"));
+
+    lv_obj_t *marta = row_of(t, "Marta Wiśniewska");
+    TEST_ASSERT_NOT_NULL(find_label(marta, "Wrzucisz zrzut ekranu z błędem?", true));
+    TEST_ASSERT_EQUAL(0, count_labels_any(marta, "Marta Wiśniewska:"));
+    lv_obj_t *group = row_of(t, "Paweł, Ola, Kuba");
+    TEST_ASSERT_NOT_NULL(find_label(group, "Ola: Gramy dziś o 20?", true));
+
+    assert_row_source(marta, DS_ICON_FORUM, DS_C_DISCORD, "1");
+    assert_row_source(group, DS_ICON_FORUM, DS_C_DISCORD, "2");
+    assert_row_source(row_of(t, "Zofia Żółkiewska"), DS_ICON_CHAT, DS_C_CHAT, "2");
+    assert_row_source(row_of(t, "Zespół płatności"), DS_ICON_CHAT, DS_C_CHAT, "3");
+    TEST_ASSERT_NULL(find_label(row_of(t, "Zofia Żółkiewska"), DS_ICON_FORUM, true));
+    TEST_ASSERT_NULL(find_label(marta, DS_ICON_CHAT, true));
+    /* Wiersze Poczty bez ikony źródła. */
+    lv_obj_t *mail = row_of(tile(DS_SCR_COMM), "Faktura do akceptacji");
+    TEST_ASSERT_NULL(find_label(mail, DS_ICON_CHAT, true));
+    TEST_ASSERT_NULL(find_label(mail, DS_ICON_FORUM, true));
+}
+
+static void test_discord_row_opens_discord(void)
+{
+    start_active();
+    show(DS_SCR_COMM);
+    lv_obj_t *row = row_of(chats_card(), "Marta Wiśniewska");
+    tap(center_of(row));
+    TEST_ASSERT_EQUAL(1, s_fake.calls);
+    TEST_ASSERT_EQUAL_STRING("discord.open", s_fake.name);
+    TEST_ASSERT_EQUAL_STRING("{}", s_fake.params);
+    TEST_ASSERT_TRUE(lv_obj_has_state(row, LV_STATE_DISABLED));
+    TEST_ASSERT_FALSE(ds_modal_is_open());
+    deliver(true, "{}", NULL);
+    TEST_ASSERT_FALSE(lv_obj_has_state(row, LV_STATE_DISABLED));
+
+    tap(center_of(row));
+    TEST_ASSERT_EQUAL(2, s_fake.calls);
+    deliver(false, NULL, "Discord nie odpowiada");
+    TEST_ASSERT_FALSE(lv_obj_has_state(row, LV_STATE_DISABLED));
+    at_ms(300);
+    TEST_ASSERT_TRUE(toast_has("Discord nie odpowiada"));
+    TEST_ASSERT_TRUE(toast_has(DS_ICON_ERROR));
+}
+
+static void test_discord_row_without_conversation_does_nothing(void)
+{
+    start_active();
+    show(DS_SCR_COMM);
+    lv_obj_t *row = row_of(chats_card(), "Paweł, Ola, Kuba");
+    /* Model zmieniony bez zgłoszenia (wiersz jeszcze stary). */
+    s_model.discord.running = false;
+    tap(center_of(row));
+    TEST_ASSERT_EQUAL(0, s_fake.calls);
+    s_model.discord.running = true;
+    s_model.discord.n_conversations = 0;
+    tap(center_of(row));
+    TEST_ASSERT_EQUAL(0, s_fake.calls);
+}
+
+static void test_long_press_discord_row_refreshes_chat(void)
+{
+    start_active();
+    show(DS_SCR_COMM);
+    long_press(center_of(row_of(chats_card(), "Marta Wiśniewska")));
+    TEST_ASSERT_EQUAL(1, s_fake.calls);
+    TEST_ASSERT_EQUAL_STRING("source.refresh", s_fake.name);
+    TEST_ASSERT_EQUAL_STRING("{\"topic\":\"chat\"}", s_fake.params);
+    TEST_ASSERT_FALSE(ds_modal_is_open());
+}
+
+static void test_chats_card_opens_full_list(void)
+{
+    start_active();
+    show(DS_SCR_COMM);
+    tap(center_of(must_find(tile(DS_SCR_COMM), "Czaty", true)));
+    TEST_ASSERT_TRUE(ds_modal_is_open());
+    TEST_ASSERT_EQUAL(0, s_fake.calls);
+    ds_test_render();
+    lv_obj_t *scr = lv_screen_active();
+    /* Tytuł okna. */
+    TEST_ASSERT_EQUAL(2, count_visible_exact(scr, "Czaty"));
+    /* Lista okna: ta, w której jest „Kawa i śniadania” (na kaflu jej nie ma). */
+    lv_obj_t *list = lv_obj_get_parent(row_of(scr, "Kawa i śniadania"));
+    static const char *const order[] = {"Marta Wiśniewska", "Zofia Żółkiewska",
+                                        "Paweł, Ola, Kuba", "Zespół płatności",
+                                        "Ekipa z serwera",  "Ogłoszenia",
+                                        "Kawa i śniadania"};
+    assert_rows_in_order(list, order, 7);
+    at_ms(1000);
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_comm_chats_list"));
+
+    /* Wiersz Discorda w oknie: discord.open, sukces zamyka okno. */
+    lv_obj_t *row = row_of(list, "Ekipa z serwera");
+    lv_obj_scroll_to_view_recursive(row, LV_ANIM_OFF);
+    ds_test_render();
+    tap(center_of(row));
+    TEST_ASSERT_EQUAL_STRING("discord.open", s_fake.name);
+    TEST_ASSERT_EQUAL_STRING("{}", s_fake.params);
+    TEST_ASSERT_TRUE(ds_modal_is_open());
+    deliver(true, "{}", NULL);
+    TEST_ASSERT_FALSE(ds_modal_is_open());
+}
+
+static void test_chats_modal_follows_discord(void)
+{
+    start_active();
+    show(DS_SCR_COMM);
+    tap(center_of(must_find(tile(DS_SCR_COMM), "Czaty", true)));
+    TEST_ASSERT_TRUE(ds_modal_is_open());
+    lv_obj_t *list = lv_obj_get_parent(row_of(lv_screen_active(), "Kawa i śniadania"));
+    ds_text_copy(s_model.discord.conversations[2].name,
+                 sizeof(s_model.discord.conversations[2].name), "Nowa nazwa serwera");
+    model_changed(DS_T_DISCORD);
+    TEST_ASSERT_TRUE(ds_modal_is_open());
+    TEST_ASSERT_NOT_NULL(find_label(list, "Nowa nazwa serwera", true));
+    TEST_ASSERT_EQUAL(0, count_labels_any(list, "Ekipa z serwera"));
+    TEST_ASSERT_EQUAL_UINT32(7, lv_obj_get_child_count(list));
+    /* Blokada zamyka okno. */
+    apply_sample("snapshot_locked.json");
+    at_ms(500);
+    TEST_ASSERT_FALSE(ds_modal_is_open());
+}
+
+static void test_chats_chat_error_shows_discord_only(void)
+{
+    start_active();
+    apply_sample("topic_chat_error.json");
+    show(DS_SCR_COMM);
+    lv_obj_t *t = chats_card();
+    static const char *const order[] = {"Marta Wiśniewska", "Paweł, Ola, Kuba",
+                                        "Ekipa z serwera"};
+    assert_rows_in_order(t, order, 3);
+    TEST_ASSERT_EQUAL(0, count_labels_any(t, "Zofia Żółkiewska"));
+    TEST_ASSERT_EQUAL(1, count_visible_exact(chats_header(), DS_ICON_HISTORY));
+    TEST_ASSERT_NOT_NULL(find_label(chats_header(), "5", true));
+    at_ms(1000);
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_comm_chats_discord_only"));
+    tap(center_of(must_find(tile(DS_SCR_COMM), "Czaty", true)));
+    TEST_ASSERT_TRUE(ds_modal_is_open());
+    TEST_ASSERT_NOT_NULL(find_label(lv_screen_active(), "Dane nieaktualne", true));
+    TEST_ASSERT_NOT_NULL(find_label(lv_screen_active(), "Google: HTTP 401", true));
+}
+
+static void test_chats_discord_not_running_shows_chat_only(void)
+{
+    start_active();
+    apply_json(DISCORD_NOT_RUNNING);
+    show(DS_SCR_COMM);
+    lv_obj_t *t = chats_card();
+    static const char *const order[] = {"Zofia Żółkiewska", "Zespół płatności", "Ogłoszenia"};
+    assert_rows_in_order(t, order, 3);
+    TEST_ASSERT_EQUAL(0, count_labels_any(t, "Marta Wiśniewska"));
+    TEST_ASSERT_NOT_NULL(find_label(chats_header(), "6", true));
+    TEST_ASSERT_EQUAL(0, count_visible_exact(chats_header(), DS_ICON_HISTORY));
+    at_ms(1000);
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_comm_chats_chat_only"));
+}
+
+static void test_chats_both_errors_show_chat_card(void)
+{
+    start_active();
+    apply_sample("topic_chat_error.json");
+    apply_json(DISCORD_ERROR);
+    show(DS_SCR_COMM);
+    lv_obj_t *t = tile(DS_SCR_COMM);
+    TEST_ASSERT_NOT_NULL(find_label(t, "Czaty", true));
+    TEST_ASSERT_NOT_NULL(find_label(t, "Google: HTTP 401", true));
+    TEST_ASSERT_NULL(find_label(t, "DBus: odmowa", false));
+    TEST_ASSERT_EQUAL(0, count_labels_any(t, "Marta Wiśniewska"));
+    /* Bez danych dotknięcie karty nie otwiera okna. */
+    tap(center_of(must_find(t, "Google: HTTP 401", true)));
+    TEST_ASSERT_FALSE(ds_modal_is_open());
+}
+
+static void test_chats_disabled_chat_and_discord_error_show_discord_card(void)
+{
+    start_active();
+    apply_json(CHAT_DISABLED);
+    apply_json(DISCORD_ERROR);
+    show(DS_SCR_COMM);
+    lv_obj_t *t = tile(DS_SCR_COMM);
+    TEST_ASSERT_NOT_NULL(find_label(t, "Czaty", true));
+    TEST_ASSERT_NOT_NULL(find_label(
+        t, "DBus: odmowa monitora szyny (org.freedesktop.DBus.Error.AccessDenied)", true));
+    TEST_ASSERT_NULL(find_label(t, "Wyłączone w configu", true));
+}
+
+static void test_chats_without_discord_topic(void)
+{
+    start_active();
+    /* Starszy daemon: tematu discord nie ma. */
+    ds_model_reset_topic(&s_model, DS_T_DISCORD);
+    model_changed(DS_T_DISCORD);
+    show(DS_SCR_COMM);
+    lv_obj_t *t = chats_card();
+    static const char *const order[] = {"Zofia Żółkiewska", "Zespół płatności", "Ogłoszenia"};
+    assert_rows_in_order(t, order, 3);
+    TEST_ASSERT_NOT_NULL(find_label(chats_header(), "6", true));
+    TEST_ASSERT_EQUAL(0, count_visible_exact(chats_header(), DS_ICON_HISTORY));
+}
+
+static void test_chats_newer_discord_message_goes_first(void)
+{
+    start_active();
+    show(DS_SCR_COMM);
+    /* „Ekipa z serwera” dostaje wiadomość o 09:40 (tylko temat discord). */
+    s_model.discord.conversations[2].last.at = EPOCH_0941 - 60;
+    model_changed(DS_T_DISCORD);
+    lv_obj_t *t = chats_card();
+    static const char *const order[] = {"Ekipa z serwera", "Marta Wiśniewska",
+                                        "Zofia Żółkiewska", "Paweł, Ola, Kuba"};
+    assert_rows_in_order(t, order, 4);
+    TEST_ASSERT_EQUAL(0, count_labels_any(t, "Zespół płatności"));
+}
+
+static void test_chats_lock_hides_content(void)
+{
+    static const char *const secrets[] = {"Marta Wiśniewska", "Zofia Żółkiewska",
+                                          "Wrzucisz zrzut ekranu", "Gramy dziś o 20",
+                                          "Ekipa z serwera", "Zażółć gęślą jaźń",
+                                          "Wdrożenie przesunięte"};
+    start_active();
+    show(DS_SCR_COMM);
+    TEST_ASSERT_NOT_NULL(find_label(tile(DS_SCR_COMM), "Marta Wiśniewska", true));
+    /* Slot kafla Czaty (karta danych i karta niedostępności). */
+    lv_obj_t *slot = lv_obj_get_parent(lv_obj_get_parent(chats_header()));
+    /* Blokada: snapshot z session locked i zredagowanymi tematami. */
+    apply_sample("snapshot_locked.json");
+    ds_test_render();
+    TEST_ASSERT_FALSE(ds_model_active(&s_model));
+    for (size_t i = 0; i < sizeof(secrets) / sizeof(secrets[0]); i++) {
+        TEST_ASSERT_EQUAL_MESSAGE(0, count_labels_any(slot, secrets[i]), secrets[i]);
+        TEST_ASSERT_EQUAL_MESSAGE(0, count_labels_any(lv_screen_active(), secrets[i]), secrets[i]);
+    }
+    apply_sample("snapshot_active.json");
+    ds_test_render();
+    TEST_ASSERT_NOT_NULL(find_label(slot, "Marta Wiśniewska", true));
+    TEST_ASSERT_NOT_NULL(find_label(slot, "Zofia Żółkiewska", true));
+}
+
 /* --- Funkcje pomocnicze ekranów ------------------------------------------------------ */
 
 static void set_clock(const char *iso, const char *date)
@@ -1288,6 +1613,19 @@ int main(void)
     RUN_TEST(test_change_status_inactive_during_transition);
     RUN_TEST(test_hidden_counters_have_no_text);
     RUN_TEST(test_tasks_state_reset_when_data_lost);
+    RUN_TEST(test_chats_tile_from_samples);
+    RUN_TEST(test_discord_row_opens_discord);
+    RUN_TEST(test_discord_row_without_conversation_does_nothing);
+    RUN_TEST(test_long_press_discord_row_refreshes_chat);
+    RUN_TEST(test_chats_card_opens_full_list);
+    RUN_TEST(test_chats_modal_follows_discord);
+    RUN_TEST(test_chats_chat_error_shows_discord_only);
+    RUN_TEST(test_chats_discord_not_running_shows_chat_only);
+    RUN_TEST(test_chats_both_errors_show_chat_card);
+    RUN_TEST(test_chats_disabled_chat_and_discord_error_show_discord_card);
+    RUN_TEST(test_chats_without_discord_topic);
+    RUN_TEST(test_chats_newer_discord_message_goes_first);
+    RUN_TEST(test_chats_lock_hides_content);
     RUN_TEST(test_scr_hhmm_zones_and_midnight);
     RUN_TEST(test_scr_date_days);
     RUN_TEST(test_scr_due_text);

@@ -1,4 +1,4 @@
-/* Ekran karuzeli Komunikacja (mail, chat, messengers). */
+/* Ekran karuzeli Komunikacja (mail, kafel „Czaty” z tematami chat i discord, messengers). */
 #ifndef DS_SCR_COMM_H
 #define DS_SCR_COMM_H
 

@@ -535,20 +535,26 @@ void ds_scr_panel_create(ds_scr_panel_t *p, lv_obj_t *parent, ds_topic_t topic, 
     ds_scr_panel_hold_to_refresh(p, p->card);
 }
 
-ds_topic_view_t ds_scr_panel_update(ds_scr_panel_t *p, const ds_model_t *m)
+void ds_scr_panel_show(ds_scr_panel_t *p, const ds_model_t *m, ds_topic_view_t view,
+                       ds_topic_t card_topic)
 {
-    ds_topic_view_t view = ds_ui_topic_view(m, p->topic);
     if (p->unavailable != NULL) {
         lv_obj_delete(p->unavailable);
         p->unavailable = NULL;
     }
     if (view == DS_VIEW_UNAVAILABLE) {
-        p->unavailable = ds_ui_unavailable_card(p->slot, m, p->topic, p->title);
+        p->unavailable = ds_ui_unavailable_card(p->slot, m, card_topic, p->title);
         if (p->unavailable != NULL) {
             lv_obj_set_height(p->unavailable, LV_PCT(100));
             ds_scr_panel_hold_to_refresh(p, p->unavailable);
         }
     }
     lv_obj_set_hidden(p->card, view == DS_VIEW_UNAVAILABLE);
+}
+
+ds_topic_view_t ds_scr_panel_update(ds_scr_panel_t *p, const ds_model_t *m)
+{
+    ds_topic_view_t view = ds_ui_topic_view(m, p->topic);
+    ds_scr_panel_show(p, m, view, p->topic);
     return view;
 }
