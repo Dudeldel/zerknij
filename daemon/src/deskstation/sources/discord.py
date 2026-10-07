@@ -184,19 +184,17 @@ class DiscordSource(EventSource):
         while True:
             msg = await queue.get()
             try:
-                changed = await self._handle(ctx, queries, state, msg)
+                if not await self._handle(ctx, queries, state, msg):
+                    continue
+                data = state.data()
+                if data != last:
+                    self._publish(ctx, data, last)
+                    last = data
             except SourceFailure:
                 raise
             except Exception as exc:
                 # Tylko nazwa klasy: komunikat wyjątku może nieść treść wiadomości.
                 log.warning("discord_message_failed", error=type(exc).__name__)
-                continue
-            if not changed:
-                continue
-            data = state.data()
-            if data != last:
-                self._publish(ctx, data, last)
-                last = data
 
     async def _handle(
         self, ctx: SourceContext, queries: MessageBus, state: DiscordState, msg: Message

@@ -95,6 +95,21 @@ def test_parse_summary_extra_cases() -> None:
     assert parse_summary(f"{FSI}{PDI} ({iso('X')})") == Summary("Discord", "Discord", "dm")
 
 
+def test_parse_summary_dm_with_trailing_parenthesis_in_name() -> None:
+    # Sonda: DM to jeden izolat; nawias w nazwie nadawcy nie jest nazwą rozmowy.
+    assert parse_summary(iso("Kuba (he/him)")) == Summary("Kuba (he/him)", "Kuba (he/him)", "dm")
+    assert parse_summary(iso("Ola (he/him)")) == Summary("Ola (he/him)", "Ola (he/him)", "dm")
+    assert parse_summary(iso("Ola (a)\n (b)")) == Summary("Ola (a) (b)", "Ola (a) (b)", "dm")
+
+
+def test_two_dms_with_the_same_suffix_are_different_conversations() -> None:
+    state, clock = make_state(10)
+    say(state, clock, "Kuba", iso("Kuba (he/him)"))
+    say(state, clock, "Ola", iso("Ola (he/him)"))
+    ids = {row.id for row in state.data().conversations}
+    assert len(ids) == 2
+
+
 # --- conversation_id ---
 
 

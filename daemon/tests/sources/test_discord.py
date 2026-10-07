@@ -414,3 +414,35 @@ async def test_private_content_never_reaches_logs(
     text = repr(logs)
     assert not any(fragment in text for fragment in SECRET_FRAGMENTS)
     assert "Marta" not in text
+
+
+async def test_publishing_failure_is_contained_and_never_logs_content(
+    bus: PrivateBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = DiscordState.data
+    failures: list[str] = []
+
+    def broken(self: DiscordState) -> Any:
+        result = original(self)
+        if not failures and any("awaria" in row.last.text for row in result.conversations):
+            failures.append("raised")
+            raise ValueError(f"{SECRET_SENDER} {SECRET_TEXT}")
+        return result
+
+    monkeypatch.setattr(DiscordState, "data", broken)
+    with capture_logs() as logs:
+        async with FakeDiscordApp() as app:
+            await app.start(bus.address)
+            async with running(bus.address) as rig:
+                await wait_until(lambda: rig.has(RUNNING_EMPTY), 2.0)
+                await app.notify(SECRET_SUMMARY, f"{SECRET_TEXT} awaria")
+                await app.launcher(5)
+                await wait_until(lambda: rig.unread() == 5, 2.0)  # źródło działa dalej
+                state = rig.state()
+                assert state is not None and state.error is None
+    assert failures == ["raised"]
+    failed = [entry for entry in logs if entry["event"] == "discord_message_failed"]
+    assert failed and all(entry["error"] == "ValueError" for entry in failed)
+    assert not any(entry["event"] == "source_crashed" for entry in logs)
+    text = repr(logs)
+    assert not any(fragment in text for fragment in SECRET_FRAGMENTS)

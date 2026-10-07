@@ -44,6 +44,7 @@ Kind = Literal["dm", "group", "channel"]
 
 # Discord otacza nazwy izolatorami kierunku (FSI U+2068 ... PDI U+2069).
 _ISOLATED = re.compile("^\u2068(.*?)\u2069 \\(\u2068(.*)\u2069\\)$", re.DOTALL)
+_SINGLE_ISOLATE = re.compile("^\u2068([^\u2068\u2069]*)\u2069$")
 _ISOLATORS = str.maketrans("", "", "\u2066\u2067\u2068\u2069")
 _FALLBACK_NAME = "Discord"
 
@@ -89,6 +90,10 @@ def parse_summary(summary: str) -> Summary:
     isolated = _ISOLATED.match(summary)
     if isolated is not None:
         return _build(_flat(isolated.group(1)), _flat(isolated.group(2)))
+    single = _SINGLE_ISOLATE.match(summary)
+    if single is not None:
+        # DM: jeden izolat, nawias na końcu nazwy nadawcy nie jest nazwą rozmowy.
+        return _build(_flat(single.group(1)), "")
     text = _flat(summary)
     if not text:
         return Summary(_FALLBACK_NAME, _FALLBACK_NAME, "dm")
