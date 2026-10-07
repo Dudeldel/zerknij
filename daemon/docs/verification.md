@@ -260,16 +260,16 @@ Plan `docs/superpowers/plans/2026-10-07-discord.md` (temat `discord`, kafel „C
 
 | # | Krok | Oczekiwane | Wynik (jdud-Latitude-5420) | Wynik (pc30) |
 |---|---|---|---|---|
-| 1 | Zrzuty z K2 | zaakceptowane przez użytkownika | | |
-| 2 | `uv run deskstation auth google --account work`, restart usługi, `uv run deskstation doctor` | logowanie bez błędu; ✔ dla konta Google `work`; ✔ „Discord: Discord uruchomiony” | | |
-| 3 | DM przy zminimalizowanym oknie Discorda | wiersz na kaflu „Czaty”, toast „Discord” z nazwą rozmowy | | |
-| 4 | Wiadomość w grupie, potem kolejna | osobny wiersz z „nadawca: tekst”, pigułka rośnie | | |
-| 5 | Wiadomość w Google Chat po wiadomości z Discorda | nowsza wiadomość wyżej, niezależnie od źródła | | |
-| 6 | Przeczytanie rozmowy w Discordzie (przy dwóch nieprzeczytanych rozmowach najpierw starszej) | jej wiersz znika, liczba w nagłówku maleje; jeśli znika wiersz nowszej rozmowy albo żaden, zapisać jako znane ograniczenie z Z3 („Ustalenia z sondy” w planie) | | |
-| 7 | Licznik czatu na pasku przy wierszach z obu źródeł | suma z Chatu i Discorda, ta sama co w nagłówku kafla „Czaty” | | |
-| 8 | Dotknięcie wiersza Discorda | okno Discorda na wierzchu (albo powiadomienie GNOME „gotowy”, znane ograniczenie) | | |
-| 9 | Super+L, potem odblokowanie | przy blokadzie przyciemniony zegar; po odblokowaniu wiersze wracają | | |
-| 10 | Zamknięcie Discorda, potem uruchomienie i wiadomość | wiersze Discorda znikają; po wiadomości wiersz wraca | | |
-| 11 | Restart usługi | brak wierszy Discorda do następnej wiadomości (znane ograniczenie) | | |
-| 12 | Nowa wiadomość w wyciszonej przestrzeni Chat (np. zgłoszonej, wyciszonej i ukrytej) | brak wiersza, toastu i liczby na pasku | | |
-| 13 | `journalctl --user -u deskstation` z czasu weryfikacji | brak nazw i tekstów z Discorda | | |
+| 1 | Zrzuty z K2 | zaakceptowane przez użytkownika | ✔ (2026-10-07, wraz z logo marek i kartą błędu Chatu przy zamkniętym Discordzie) | |
+| 2 | `uv run deskstation auth google --account work`, restart usługi, `uv run deskstation doctor` | logowanie bez błędu; ✔ dla konta Google `work`; ✔ „Discord: Discord uruchomiony” | ✔ (2026-10-07): ✔ google (work), uprawnienia OK; ✔ „Discord: Discord uruchomiony”; firmware 8cb6a4f na płytce | |
+| 3 | DM przy zminimalizowanym oknie Discorda | wiersz na kaflu „Czaty”, toast „Discord” z nazwą rozmowy | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 4 | Wiadomość w grupie, potem kolejna | osobny wiersz z „nadawca: tekst”, pigułka rośnie | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 5 | Wiadomość w Google Chat po wiadomości z Discorda | nowsza wiadomość wyżej, niezależnie od źródła | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 6 | Przeczytanie rozmowy w Discordzie (przy dwóch nieprzeczytanych rozmowach najpierw starszej) | jej wiersz znika, liczba w nagłówku maleje; jeśli znika wiersz nowszej rozmowy albo żaden, zapisać jako znane ograniczenie z Z3 („Ustalenia z sondy” w planie) | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 7 | Licznik czatu na pasku przy wierszach z obu źródeł | suma z Chatu i Discorda, ta sama co w nagłówku kafla „Czaty” | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 8 | Dotknięcie wiersza Discorda | okno Discorda na wierzchu (albo powiadomienie GNOME „gotowy”, znane ograniczenie) | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 9 | Super+L, potem odblokowanie | przy blokadzie przyciemniony zegar; po odblokowaniu wiersze wracają | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 10 | Zamknięcie Discorda, potem uruchomienie i wiadomość | wiersze Discorda znikają; po wiadomości wiersz wraca | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 11 | Restart usługi | brak wierszy Discorda do następnej wiadomości (znane ograniczenie) | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 12 | Nowa wiadomość w wyciszonej przestrzeni Chat (np. zgłoszonej, wyciszonej i ukrytej) | brak wiersza, toastu i liczby na pasku | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
+| 13 | `journalctl --user -u deskstation` z czasu weryfikacji | brak nazw i tekstów z Discorda | ✔ (2026-10-07, bez wiadomości z Discorda w czasie weryfikacji): tylko `discord_monitor_started` (liczba połączeń) i `discord_running` | |
