@@ -53,7 +53,8 @@ void ds_chats_build(const ds_model_t *m, bool unread_only, ds_chats_t *out);
 /*
  * Licznik Chat na pasku: suma nieujemnych ds_model_count dla chat i discord
  * (Discord w ok albo stale bez running liczy się jako -1, czyli bez danych),
- * najwyżej INT32_MAX; -1 (przygaszona ikona), gdy obie wartości są ujemne. Przy redacted suma zredagowanych liczników.
+ * najwyżej INT32_MAX; -1 (przygaszona ikona), gdy obie wartości są ujemne.
+ * Przy redacted suma zredagowanych liczników.
  */
 int32_t ds_chats_count(const ds_model_t *m);
 
