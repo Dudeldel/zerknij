@@ -10,6 +10,9 @@ Wiadomości z aplikacji Discord (snap) na ekranie Komunikacja, razem z Google Ch
 4. Dotknięcie wiersza Discorda wyciąga okno Discorda na wierzch (akcja `discord.open`). Wiersz nie otwiera konkretnej rozmowy, bo powiadomienie nie niesie identyfikatora kanału, a akcji „View” z powiadomienia nie da się wywołać spoza serwera powiadomień.
 5. Podejście A: osobny temat `discord` w daemonie, łączenie list na ekranie (a nie dopisanie Discorda do tematu `chat`).
 6. Projekt w dwóch częściach (daemon, ekran) zaakceptowany w rozmowie.
+7. Licznik czatu na górnym pasku liczy razem Google Chat i Discorda (ta sama suma co w nagłówku kafla „Czaty”).
+8. Bez nagrania K1: plan opiera się na sondzie z 2026-10-07 (niżej), niezbadane formaty i zachowania rozstrzyga plan, a sprawdza je weryfikacja ręczna.
+9. Przy okazji poprawka tematu `chat`: przestrzenie wyciszone w Google Chat nie trafiają na ekran (wiersze, liczniki, toasty). Zgłoszenie: przestrzeń wyciszona i ukryta nadal się pokazywała.
 
 Odrzucone: bot Discorda (nie widzi DM-ów) i token użytkownika (self-bot łamie regulamin Discorda); Discord w karcie Chrome (użytkownik używa aplikacji).
 
@@ -27,7 +30,7 @@ Podsłuch `dbus-monitor --session` przy jednej wiadomości w grupowym DM i jej p
 - **Przeczytanie:** Discord wywołuje `CloseNotification(id)` dla swojego powiadomienia, gdy wiadomość zostanie przeczytana; zaraz potem przychodzi `LauncherEntry` z mniejszym `count`.
 - **Ograniczenia:** przy aktywnym oknie Discorda i w trybie „Nie przeszkadzać” Discord nie wysyła powiadomień; które wiadomości dają powiadomienie (DM, wzmianki, kanały), ustala użytkownik w ustawieniach Discorda.
 
-Nie zbadano (pierwszy krok planu, nagranie K1): format `summary` dla DM 1:1 i wzmianki na kanale serwera; odpowiedź na `Notify` (identyfikator nadany przez serwer powiadomień, potrzebny do dopasowania `CloseNotification`); co widać przy zamknięciu i uruchomieniu Discorda; czy ponowne `discord` przy działającej aplikacji tylko pokazuje jej okno.
+Nie zbadano (nagrania nie będzie, decyzja 8; rozstrzygnięcia w planie): format `summary` dla DM 1:1 i wzmianki na kanale serwera; odpowiedź na `Notify` (identyfikator nadany przez serwer powiadomień, potrzebny do dopasowania `CloseNotification`); co widać przy zamknięciu i uruchomieniu Discorda; czy ponowne `discord` przy działającej aplikacji tylko pokazuje jej okno.
 
 ## Config
 
@@ -44,11 +47,11 @@ discord:
 
 ### Źródło `discord`
 
-Osobne połączenie z szyną sesji w trybie monitora (`org.freedesktop.DBus.Monitoring.BecomeMonitor`, `dbus-fast`) z regułami tylko na potrzebne wiadomości: `Notify` i `CloseNotification` (`interface='org.freedesktop.Notifications'`), odpowiedzi serwera powiadomień na `Notify`, `LauncherEntry.Update` oraz `NameOwnerChanged`. Dokładne reguły ustala nagranie K1.
+Osobne połączenie z szyną sesji w trybie monitora (`org.freedesktop.DBus.Monitoring.BecomeMonitor`, `dbus-fast`) z regułami tylko na potrzebne wiadomości: `Notify` i `CloseNotification` (`interface='org.freedesktop.Notifications'`), odpowiedzi serwera powiadomień na `Notify`, `LauncherEntry.Update` oraz `NameOwnerChanged`. Dokładne reguły w planie (sprawdzone na prywatnej szynie).
 
 - **Rozpoznanie Discorda:** połączenie, którego proces (`GetConnectionUnixProcessID`, potem `/proc/<pid>/comm`) to `Discord`. Daemon sprawdza połączenia na szynie przy starcie monitora i przy każdym nowym połączeniu (`NameOwnerChanged`). Wywołania i sygnały od innych nadawców są pomijane, także kopie od pośrednika.
 - **`Notify`:**
-  - `summary` bez izolatorów rozkładany na nadawcę i rozmowę: `nadawca (rozmowa)` → rozmowa z nawiasu; bez nawiasu rozmowa = nadawca i `kind: dm`; z nawiasem `kind: group`. Formaty z K1 (kanał serwera) mogą dodać `kind: channel`.
+  - `summary` bez izolatorów rozkładany na nadawcę i rozmowę: `nadawca (rozmowa)` → rozmowa z nawiasu; bez nawiasu rozmowa = nadawca i `kind: dm`; z nawiasem `kind: group`. Rozmowa w nawiasie zaczynająca się od `#` (kanał serwera, format niepotwierdzony) daje `kind: channel`.
   - `id` rozmowy: skrót (np. pierwsze 16 znaków szesnastkowych SHA-256) nazwy rozmowy; nazwa nie trafia do id w postaci jawnej.
   - Wiersz rozmowy powstaje albo się aktualizuje: `unread += 1`, `last = {sender, text, at}`; `at` to czas odebrania. Nadawca, nazwa i tekst obcinane jak w `chat` (`preview`).
   - Daemon zapamiętuje identyfikator powiadomienia z odpowiedzi serwera i rozmowę, do której należy.
@@ -130,6 +133,10 @@ Pozycja „Discord”: ✔, gdy da się otworzyć monitor szyny (`BecomeMonitor`
 - `discord` wyłączony w configu albo `running: false`: brak wierszy Discorda, bez znacznika.
 - Pusta wspólna lista: „Brak nieprzeczytanych”, jak dziś.
 
+### Licznik na pasku
+
+Licznik Chat na górnym pasku (ikona Chatu) pokazuje sumę nieprzeczytanych z `chat` i `discord`, jak nagłówek kafla „Czaty”. Przygaszona ikona tylko wtedy, gdy żaden z tematów nie ma danych. Dotknięcie przewija na ekran Komunikacja (jak dziś).
+
 ### Toast
 
 Źródło `discord` w tabeli toastów: nagłówek „Discord”, tytuł = nazwa rozmowy, ikona `forum`, kolor `DS_C_DISCORD`. Zbiorcze `{count}` jak przy innych źródłach.
@@ -139,15 +146,23 @@ Pozycja „Discord”: ✔, gdy da się otworzyć monitor szyny (`BecomeMonitor`
 - Temat `discord` w modelu (parser, struktury jak `ds_chat_space_t`).
 - Czysta funkcja łącząca `chat` i `discord` w listę wierszy (źródło, indeks, `at`) z sortowaniem i regułą stanów kafla; testy w ctest.
 
+## Poprawka: wyciszone przestrzenie Google Chat
+
+- Przyczyna: temat `chat` liczy każdą przestrzeń z wiadomościami po `lastReadTime` i nie sprawdza ustawień powiadomień użytkownika.
+- Google Chat API (GA od 2025-03-07): `GET /v1/users/me/spaces/{id}/spaceNotificationSetting` zwraca `muteSetting` (`MUTED`, `UNMUTED`); zakres `https://www.googleapis.com/auth/chat.users.spacesettings` (bez wariantu tylko do odczytu). Nowy zakres wymaga ponownego `deskstation auth google --account work` na każdej maszynie.
+- Przestrzeń z `muteSetting: MUTED` jest traktowana jak przestrzeń bez nieprzeczytanych: bez wiersza, bez liczby w `unread_total`, bez `new_item`. Także przy wzmiance (Chat pokazuje wtedy znaczek, tu przestrzeń zostaje ukryta).
+- „Ukrycie” rozmowy nie jest dostępne w API; Chat sam pokazuje ukrytą rozmowę 1:1 z powrotem po nowej wiadomości. Zgłoszona przestrzeń jest też wyciszona, więc poprawka ją obejmuje.
+
 ## Testy
 
 - **Daemon:**
   - parser `summary` (DM, grupa, nawiasy w nazwie, izolatory, pusty tekst);
-  - automat źródła na nagranych wiadomościach z K1 (z fikcyjnymi nazwami i tekstami): `Notify`, kopia od pośrednika pominięta, odpowiedź z id, `CloseNotification`, `LauncherEntry` (w tym 0), zniknięcie Discorda;
+  - automat źródła na sekwencji z sondy (z fikcyjnymi nazwami i tekstami): `Notify`, kopia od pośrednika pominięta, odpowiedź z id, `CloseNotification`, `LauncherEntry` (w tym 0), zniknięcie Discorda;
   - monitor na prywatnym `dbus-daemon` (`fake_dbus`), w tym odmowa monitora;
   - bramka prywatności, brak treści w logach i komunikatach błędów, `new_item` bez `SeenStore`, temat ulotny;
   - config, akcja `discord.open` (atrapa `Launcher`), `doctor`, aktualność `schema.json` i próbek.
-- **Display:** testy łączenia i stanów kafla; zrzuty kafla „Czaty” z wierszami obu źródeł, tylko Chat, tylko Discord i zredagowany; toast Discorda.
+  - temat `chat`: przestrzeń wyciszona pominięta (wiersz, licznik, `new_item`), niewyciszona i bez odpowiedzi o ustawieniach jak dotąd, nowy zakres OAuth.
+- **Display:** testy łączenia i stanów kafla; licznik paska z sumą obu tematów; zrzuty kafla „Czaty” z wierszami obu źródeł, tylko Chat, tylko Discord i zredagowany; toast Discorda.
 
 ## Weryfikacja ręczna (Latitude)
 
@@ -161,3 +176,5 @@ Pozycja „Discord”: ✔, gdy da się otworzyć monitor szyny (`BecomeMonitor`
 8. Zamknięcie Discorda: wiersze Discorda znikają; ponowne uruchomienie i wiadomość: wiersz wraca.
 9. Restart usługi: brak wierszy Discorda do następnej wiadomości (znane ograniczenie).
 10. W logach usługi (`journalctl --user -u deskstation`) brak nazw i tekstów z Discorda.
+11. Licznik czatu na pasku: suma z Chatu i Discorda, ta sama co w nagłówku kafla „Czaty”.
+12. Nowa wiadomość w wyciszonej przestrzeni Chat: brak wiersza, toastu i liczby na pasku.
