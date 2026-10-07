@@ -115,7 +115,7 @@ Pozycja „Discord”: ✔, gdy da się otworzyć monitor szyny (`BecomeMonitor`
 
 - Miejsce i rozmiar dawnego kafla Chat; tytuł „Czaty”; 4 wiersze na kaflu, reszta w oknie z pełną listą.
 - **Lista:** przestrzenie z `chat` (jak dziś: tylko z `unread > 0`) i rozmowy z `discord`, razem posortowane od najnowszego `last.at` (remis: Chat pierwszy).
-- **Wiersz:** ikonka źródła przed nazwą (Chat: ikona Chatu w `DS_C_CHAT`; Discord: ikona dymków `forum` w `DS_C_DISCORD = #5865F2`, bez logo marki); dalej jak dziś: pigułka z liczbą, „nadawca: tekst”, przy `kind: dm` sam tekst.
+- **Wiersz:** ikonka źródła przed nazwą (Chat: ikona Chatu w `DS_C_CHAT`; Discord: logo Discorda w `DS_C_DISCORD = #5865F2`, zob. „Logo marek”); dalej jak dziś: pigułka z liczbą, „nadawca: tekst”, przy `kind: dm` sam tekst.
 - **Nagłówek:** suma `chat.unread_total` i `discord.unread`.
 - **Dotknięcie:** wiersz Chatu jak dziś (przestrzeń w Chrome); wiersz Discorda wywołuje `discord.open`; kafel poza wierszem otwiera okno ze wspólną pełną listą.
 - **Przytrzymanie:** odświeża `chat` (jak dziś).
@@ -130,16 +130,27 @@ Pozycja „Discord”: ✔, gdy da się otworzyć monitor szyny (`BecomeMonitor`
 | błąd | błąd | widok błędu tematu `chat`, jak dziś |
 | zredagowany | zredagowany | zredagowany, w nagłówku suma liczb |
 
-- `discord` wyłączony w configu albo `running: false`: brak wierszy Discorda, bez znacznika.
+- `discord` wyłączony w configu albo `running: false`: brak wierszy Discorda, bez znacznika. Przy wyborze stanu kafla taki `discord` nie liczy się jako „dane”: błąd `chat` przy zamkniętym Discordzie daje widok błędu tematu `chat`, jak przed etapem (decyzja użytkownika z akceptacji zrzutów, 2026-10-07).
 - Pusta wspólna lista: „Brak nieprzeczytanych”, jak dziś.
 
 ### Licznik na pasku
 
-Licznik Chat na górnym pasku (ikona Chatu) pokazuje sumę nieprzeczytanych z `chat` i `discord`, jak nagłówek kafla „Czaty”. Przygaszona ikona tylko wtedy, gdy żaden z tematów nie ma danych. Dotknięcie przewija na ekran Komunikacja (jak dziś).
+Licznik Chat na górnym pasku (ikona Chatu) pokazuje sumę nieprzeczytanych z `chat` i `discord`, jak nagłówek kafla „Czaty”. Przygaszona ikona tylko wtedy, gdy żaden z tematów nie ma danych (`discord` z `running: false` nie liczy się jako dane). Dotknięcie przewija na ekran Komunikacja (jak dziś).
 
 ### Toast
 
-Źródło `discord` w tabeli toastów: nagłówek „Discord”, tytuł = nazwa rozmowy, ikona `forum`, kolor `DS_C_DISCORD`. Zbiorcze `{count}` jak przy innych źródłach.
+Źródło `discord` w tabeli toastów: nagłówek „Discord”, tytuł = nazwa rozmowy, logo Discorda, kolor `DS_C_DISCORD`. Zbiorcze `{count}` jak przy innych źródłach.
+
+### Logo marek
+
+Decyzja użytkownika z akceptacji zrzutów (2026-10-07): logo marek z fontu Simple Icons (CC0, przypięta wersja w `tools/gen-fonts.sh` repo display) zamiast ogólnych ikon Material Symbols, białe na kółku w kolorze marki:
+
+- Discord: wiersze Discorda w kaflu i oknie „Czaty”, toast `discord`;
+- Messenger i WhatsApp: ikony kart komunikatorów na ekranie Komunikacja;
+- Claude: nagłówki kart ekranu Claude, kafel karuzeli, toast `claude_sessions`;
+- Spotify: nagłówek ekranu Muzyka, kafel karuzeli, toast `media`.
+
+Bez zmian: licznik komunikatorów na pasku i toast `messengers` (wspólne dla obu aplikacji), ikona Chatu na pasku, nagłówek „Czaty”, kafel „Komunikacja”, nuta zastępcza bez okładki, ikony do wyboru w makrach.
 
 ### Model
 
