@@ -107,12 +107,12 @@ Daemon w tle (Ubuntu 22.04, GNOME 42 na Waylandzie) zbierający dane i wykonują
   - weryfikacja na Latitude przez ekran: kroki 1–11 ✔ (`docs/verification.md`, „Komputer”), firmware 444dee6 na płytce;
   - odłożone drobne (do decyzji użytkownika, jeśli zechce): linia `swap` ucinana przy swapie ≥ 10 GiB, „1024 kB” tuż pod granicą jednostki, po uśpieniu historia bez przerwy, przycięta dolna linia podziału wykresu;
   - na pc30: `git pull` w obu repo, `uv sync`, `uv run deskstation install-service`, przebudowa `build-web` (i firmware, jeśli płytka tam), `doctor` z ✔ „statystyki komputera”.
-- **Discord na ekranie (2026-10-07)**, gałąź `feat/discord` w obu repo (daemon od 7476a66, display od ef99c58):
+- **Discord na ekranie scalony do `main` 2026-10-07** (fast-forward, oba repo; daemon 965608e, display 12c06a8; gałęzie `feat/discord` zostają, worktree usunięte, `stable` dalej na poprzednim etapie):
   - wykonanie subagent-driven: D1–D3 w daemonie, E1–E2 w display, przegląd na zadanie (głęboki dla D2 i E2), przegląd całości z poprawką (DM z nawiasem w nazwie, publikacja w `try`);
   - daemon: `sources/discord_logic.py` (rozbiór `summary`, `DiscordState`), `sources/discord.py` (monitor szyny sesji `BecomeMonitor` plus drugie połączenie do zapytań), temat ulotny `discord`, akcja `discord.open`, `doctor` „Discord”; Chat pomija wyciszone przestrzenie (`spaceNotificationSetting.muteSetting`, nowy zakres `chat.users.spacesettings`: na każdej maszynie ponowne `auth google --account work`);
   - display: kafel „Czaty” (Chat i Discord razem), licznik Chat na pasku liczy oba tematy;
   - z akceptacji zrzutów (K2, zadanie E3): logo marek z Simple Icons (Discord, Messenger, WhatsApp, Claude, Spotify); zamknięty Discord nie przykrywa błędu Chatu;
-  - weryfikacja na Latitude: kroki 1, 2, 13 ✔, kroki 3–12 uznane przez użytkownika bez wykonania; firmware 8cb6a4f na płytce; config Latitude z sekcją `discord` (kopia `config.yaml.bak-2026-10-07-discord`); główne checkouty na odłączonym HEAD `feat/discord`;
+  - weryfikacja na Latitude: kroki 1, 2, 13 ✔, kroki 3–12 uznane przez użytkownika bez wykonania; firmware 8cb6a4f na płytce; config Latitude z sekcją `discord` (kopia `config.yaml.bak-2026-10-07-discord`); usługa z głównego checkoutu (`main`);
   - znany niestabilny test: `tests/usblink/test_frames.py::test_two_megabyte_frame_is_fast[zeros-1.0]` przechodzi osobno, w pełnym zestawie ok. 2 s (także na `main`);
   - na pc30: `git pull` w obu repo, `uv sync`, `install-service`, sekcja `discord` w configu, `auth google --account work`, przebudowa `build-web`.
 - **pc30 zaktualizowany 2026-10-08** (daemon 5d3164e, display ef99c58): `uv sync`, `install-service`, przebudowa `build-web`, reguła udev, Thunderbird w autostarcie z `--headless`, `doctor` bez ✘. Worktree etapów ESP usunięte w obu repo (gałęzie zostają).
