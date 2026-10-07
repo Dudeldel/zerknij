@@ -11,8 +11,11 @@ def test_topic_before_health_and_action_registered(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
         names = daemon.store.names()
-        # Za messengers tylko mail (M5), a kolejne etapy dopisują tematy przed health.
-        assert names[names.index("messengers") + 1] == "mail"
+        # Za messengers discord i mail (M5), a kolejne etapy dopisują tematy przed health.
+        assert names[names.index("messengers") + 1 : names.index("messengers") + 3] == [
+            "discord",
+            "mail",
+        ]
         assert names[-1] == "health"
         assert "messengers.open" in daemon.registry.names()
     finally:

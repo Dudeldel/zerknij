@@ -13,6 +13,7 @@ import respx
 from deskstation import doctor_desktop
 from deskstation.config import (
     Config,
+    DiscordConfig,
     MacroBoardConfig,
     MacroConfig,
     MediaConfig,
@@ -20,6 +21,7 @@ from deskstation.config import (
 )
 from deskstation.doctor import Check
 from deskstation.doctor_desktop import (
+    check_discord,
     check_favorites,
     check_macro,
     check_media,
@@ -31,6 +33,7 @@ from deskstation.doctor_desktop import (
 from deskstation.integrations import git, procs, sysstats
 from deskstation.integrations.git import GitError
 from deskstation.secrets import Secrets
+from tests.helpers.fake_dbus import FakeDiscordApp, start_private_bus
 from tests.helpers.fake_mpris import ExportPlayer
 from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
 from tests.helpers.fake_proc import add_process
@@ -177,6 +180,36 @@ async def test_media_without_player(private_bus: str, monkeypatch: pytest.Monkey
 async def test_media_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     assert await check_media(Config()) == Check("media (spotify)", False, "brak szyny sesji DBus")
+
+
+# --- Discord ---
+
+
+async def test_discord_not_running(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
+    assert await check_discord() == Check("Discord", True, "Discord nie działa")
+
+
+async def test_discord_running(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
+    async with FakeDiscordApp() as app:
+        await app.start(private_bus)
+        assert await check_discord() == Check("Discord", True, "Discord uruchomiony")
+
+
+async def test_discord_monitor_denied(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with start_private_bus(deny_monitor=True) as bus:
+        monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", bus.address)
+        assert await check_discord() == Check(
+            "Discord",
+            False,
+            "odmowa monitora szyny DBus (org.freedesktop.DBus.Error.AccessDenied)",
+        )
+
+
+async def test_discord_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
+    assert await check_discord() == Check("Discord", False, "brak szyny sesji DBus")
 
 
 # --- mic ---
@@ -474,12 +507,14 @@ async def test_desktop_checks_order(
             macro({"wait": {"seconds": 1}}, macro_id="drugie"),
         ],
         standup=standup([repo]),
+        discord=DiscordConfig(),
     )
     names = [check.name for check in await desktop_checks(config, None)]
     assert names == [
         "media (spotify)",
         "mic",
         "statystyki komputera",
+        "Discord",
         "makro startup",
         "makro drugie",
         "ulubione makra",

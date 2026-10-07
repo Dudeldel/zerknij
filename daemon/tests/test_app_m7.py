@@ -55,6 +55,7 @@ ALL_TOPICS = [
     "claude_sessions",
     "claude_usage",
     "messengers",
+    "discord",
     "mail",
     "media",
     "mic",

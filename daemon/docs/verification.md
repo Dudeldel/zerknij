@@ -253,3 +253,23 @@ Plan `docs/superpowers/plans/2026-10-07-staty-komputera.md` (temat `system`, ekr
 | 11 | Płytka na ekranie „Komputer” przez kilka minut | przewijanie karuzeli i dotyk płynne, bez zacięć co 2 s, bez zerwań łącza | ✔ (przez ekran) | |
 
 Latitude 2026-10-07: firmware 444dee6, weryfikacja przez ekran (decyzja użytkownika z 2026-10-06), wynik „Działa”. Przy weryfikacji kolejność zmieniona na życzenie użytkownika: „Komputer” między Claude a Muzyką.
+
+## Discord
+
+Plan `docs/superpowers/plans/2026-10-07-discord.md` (temat `discord`, kafel „Czaty”, wyciszone przestrzenie Chat). Przygotowanie: usługa z kodem etapu (`install-service`), sekcja `discord` w configu, nowy zakres Google (`auth google --account work`), płytka z firmware etapu i `deskstation ui` (wersja web). Wyniki bez treści: bez nazw rozmów, nadawców i tekstów z Discorda ani z Chatu; tylko ✔/✘, czasy i liczby. Kroki 3–6, 10 i 12 czekają na prawdziwe wiadomości.
+
+| # | Krok | Oczekiwane | Wynik (jdud-Latitude-5420) | Wynik (pc30) |
+|---|---|---|---|---|
+| 1 | Zrzuty z K2 | zaakceptowane przez użytkownika | | |
+| 2 | `uv run deskstation auth google --account work`, restart usługi, `uv run deskstation doctor` | logowanie bez błędu; ✔ dla konta Google `work`; ✔ „Discord: Discord uruchomiony” | | |
+| 3 | DM przy zminimalizowanym oknie Discorda | wiersz na kaflu „Czaty”, toast „Discord” z nazwą rozmowy | | |
+| 4 | Wiadomość w grupie, potem kolejna | osobny wiersz z „nadawca: tekst”, pigułka rośnie | | |
+| 5 | Wiadomość w Google Chat po wiadomości z Discorda | nowsza wiadomość wyżej, niezależnie od źródła | | |
+| 6 | Przeczytanie rozmowy w Discordzie (przy dwóch nieprzeczytanych rozmowach najpierw starszej) | jej wiersz znika, liczba w nagłówku maleje; jeśli znika wiersz nowszej rozmowy albo żaden, zapisać jako znane ograniczenie z Z3 („Ustalenia z sondy” w planie) | | |
+| 7 | Licznik czatu na pasku przy wierszach z obu źródeł | suma z Chatu i Discorda, ta sama co w nagłówku kafla „Czaty” | | |
+| 8 | Dotknięcie wiersza Discorda | okno Discorda na wierzchu (albo powiadomienie GNOME „gotowy”, znane ograniczenie) | | |
+| 9 | Super+L, potem odblokowanie | przy blokadzie przyciemniony zegar; po odblokowaniu wiersze wracają | | |
+| 10 | Zamknięcie Discorda, potem uruchomienie i wiadomość | wiersze Discorda znikają; po wiadomości wiersz wraca | | |
+| 11 | Restart usługi | brak wierszy Discorda do następnej wiadomości (znane ograniczenie) | | |
+| 12 | Nowa wiadomość w wyciszonej przestrzeni Chat (np. zgłoszonej, wyciszonej i ukrytej) | brak wiersza, toastu i liczby na pasku | | |
+| 13 | `journalctl --user -u deskstation` z czasu weryfikacji | brak nazw i tekstów z Discorda | | |

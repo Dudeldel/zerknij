@@ -237,6 +237,7 @@ Czasy w ISO 8601 ze strefą. ID są ciągami znaków. Listy są przycięte do `a
 | `calendar` | `{events: [{id, title, start, end, meet_url, organizer, my_response, ongoing}], next_id}`; `next_id` to pierwsze trwające albo przyszłe spotkanie (decyzja 2026-10-06) |
 | `tasks` | `{tasks: [{id: "<lista>/<zadanie>", list_id, list_title, title, due, notes_preview}]}` |
 | `messengers` | `{messenger: {unread, open}, whatsapp: {unread, open}}` |
+| `discord` | `{running, unread, conversations: [{id, name, kind: dm\|group\|channel, unread, last: {sender, text, at}}]}`; `unread` to ostatni licznik z `LauncherEntry`, bez niego suma `unread` rozmów (§7.17) |
 | `claude_usage` | `{session_5h: {used_pct, resets_at}, weekly: {used_pct, resets_at}, stats: {today: {tokens, cost_usd}, month: {tokens, cost_usd}}}`; każde pole może być `null`, jeśli endpoint go nie zwraca |
 | `claude_sessions` | `{sessions: [{id, project, cwd, state: idle\|working\|waiting_input\|done, since}]}` |
 | `media` | `{available, player, status: playing\|paused\|stopped, title, artist, album, art_url}` |
@@ -251,7 +252,7 @@ Cel rozmiaru: pojedynczy temat w JSON ≤ 16 KB, ze względu na pamięć ESP.
 
 | `kind` | `data` | Źródło |
 |---|---|---|
-| `new_item` | `{topic, id, title}` albo zbiorczo `{topic, count}` | pojawienie się nowego ID w `jira`, `bitbucket`, `mail`, `chat`; wzrost licznika w `messengers` (`id` = `messenger`/`whatsapp`) |
+| `new_item` | `{topic, id, title}` albo zbiorczo `{topic, count}` | pojawienie się nowego ID w `jira`, `bitbucket`, `mail`, `chat`; wzrost licznika w `messengers` (`id` = `messenger`/`whatsapp`); każde powiadomienie Discorda (`discord`, `id` rozmowy, `title` = nazwa rozmowy, bez `SeenStore`) |
 | `claude.finished` | `{session_id, project}` | hook `Stop` |
 | `claude.needs_input` | `{session_id, project}` | hook `Notification` (typy z §7.12) |
 | `meeting.soon` | `{event_id, title, starts_in_s}` | lokalne timery (§7.8) |
@@ -281,13 +282,14 @@ Reguły `new_item`:
 | Temat | Poza `active` |
 |---|---|
 | `clock`, `session`, `weather`, `health` | bez zmian |
-| `jira`, `bitbucket`, `mail`, `chat`, `calendar`, `tasks`, `messengers`, `claude_sessions` | `status: redacted`, `data: {count: N}`; przy `privacy.show_counts: false` `data: null` |
+| `jira`, `bitbucket`, `mail`, `chat`, `discord`, `calendar`, `tasks`, `messengers`, `claude_sessions` | `status: redacted`, `data: {count: N}`; przy `privacy.show_counts: false` `data: null` |
 | `claude_usage`, `media`, `mic`, `system`, `macros` | `status: redacted`, `data: null` |
 
 `N` w `{count: N}`:
 - `jira`: liczba ticketów;
 - `bitbucket`: liczba PR-ów;
 - `mail`, `chat`: `unread_total`;
+- `discord`: `unread`;
 - `calendar`: liczba spotkań w temacie (po przycięciu do `api.max_items`);
 - `tasks`: liczba zadań w temacie (po przycięciu do `api.max_items`);
 - `messengers`: suma nieprzeczytanych z obu komunikatorów;
@@ -500,6 +502,32 @@ Agregat stanu źródeł, rozszerzeń i wykrywania blokady. Aktualizowany przy ka
 - Błąd tematu tylko przy braku odczytu `/proc/stat` albo `/proc/meminfo` (`unavailable`, komunikat `Brak odczytu /proc/stat` albo `Brak odczytu /proc/meminfo`); historia zostaje i biegnie dalej po powrocie. Błędy pozostałych części dają `null` albo pustą listę. Nazwy procesów nie trafiają do logów.
 - Bez sekcji w `config.yaml`: temat jest zawsze włączony. `doctor` pokazuje czujnik, interfejsy i zajętość dysku.
 
+### 7.17 `discord` (aplikacja Discord ze snapa, od 2026-10-07)
+
+Spec etapu: `docs/superpowers/specs/2026-10-07-discord-design.md`, plan `docs/superpowers/plans/2026-10-07-discord.md` (ustalenia 1–9). Źródło czyta powiadomienia i licznik Discorda z szyny sesji, bez tokena i bez API Discorda.
+
+- **Dwa połączenia z szyną sesji:**
+  - monitor (`org.freedesktop.DBus.Monitoring.BecomeMonitor`) z regułami tylko na: wywołania `Notify` i `CloseNotification` (interfejs `org.freedesktop.Notifications`), odpowiedzi od `org.freedesktop.Notifications`, sygnał `com.canonical.Unity.LauncherEntry.Update` i `NameOwnerChanged` od samej szyny. Monitor niczego nie wysyła (szyna rozłącza monitor, który coś wyśle): handler przepuszcza tylko odpowiedzi adresowane do samego monitora, a każdą inną wiadomość bierze do kolejki;
+  - zwykłe połączenie do zapytań (`ListNames`, `GetConnectionUnixProcessID`).
+- **Rozpoznanie Discorda:** połączenie, którego proces ma `/proc/<pid>/comm` równe `Discord` (Discord ma kilka połączeń). `running` = co najmniej jedno takie połączenie na szynie. Połączenie, którego pid nie da się odczytać (zniknęło przed zapytaniem), nie jest Discordem. Wiadomości od innych nadawców (także kopie `Notify` od pośrednika powiadomień) są pomijane.
+- **Kolejność startu** (bez zgubionych wiadomości): oba połączenia, handler monitora, `BecomeMonitor`, `ListNames` i rozpoznanie każdej nazwy unikalnej, pierwsza publikacja, potem kolejka po kolei. Nowe połączenie z `NameOwnerChanged` jest rozpoznane przed następną wiadomością, więc pierwsze powiadomienie świeżo uruchomionego Discorda nie ginie.
+- **Automat:**
+  - `Notify` od Discorda: `summary` rozkładany na nadawcę i rozmowę (`⁨nadawca⁩ (⁨rozmowa⁩)`; bez nawiasu rozmowa = nadawca i `kind: dm`, z nawiasem `group`, rozmowa od `#` daje `channel`); `id` rozmowy to pierwsze 16 znaków szesnastkowych SHA-256 pełnej nazwy; wiersz dostaje `unread + 1` i `last = {sender, text, at}` (czas odebrania, teksty obcięte przez `preview`); każde powiadomienie emituje `new_item`;
+  - identyfikator powiadomienia z odpowiedzi serwera powiadomień (para: adresat odpowiedzi i `reply_serial`) i z niezerowego `replaces_id` wskazuje rozmowę z ostatniego `Notify`, który go dostał (limity: 64 oczekujące odpowiedzi, 256 identyfikatorów, najstarsze wypadają);
+  - `CloseNotification(id)` od Discorda usuwa wiersz rozmowy tego identyfikatora; nieznany identyfikator jest pomijany;
+  - `LauncherEntry.Update` od Discorda z `application://discord_discord`: zapamiętany `count` (`count-visible: false` = 0); 0 usuwa wszystkie wiersze;
+  - zniknięcie ostatniego połączenia Discorda zeruje wiersze, licznik i identyfikatory (`running: false`).
+- **Wiersze:** od ostatnio zaktualizowanej rozmowy, najwyżej `api.max_items` (nowa rozmowa ponad limit usuwa najdawniej zaktualizowaną).
+- **Publikacja** tylko przy zmianie danych. Restart monitora (błąd, ponowne połączenie) zaczyna od pustego stanu.
+- **Błędy** (komunikaty tylko ze stałych): brak szyny `DBus: brak szyny sesji`; odmowa monitora `DBus: odmowa monitora szyny (<nazwa błędu DBus>)`; zerwanie któregokolwiek połączenia `DBus: rozłączono szynę sesji`; wszystkie `unavailable`, ponawiane jak inne źródła zdarzeń (§11). Przed pierwszą publikacją temat ma status `error`, po niej `stale` z ostatnimi danymi. Wyjątek przy obsłudze pojedynczej wiadomości jest logowany samą nazwą klasy (`discord_message_failed`), źródło działa dalej.
+- **Prywatność:** nazwy rozmów, nadawcy i teksty nie trafiają do logów ani komunikatów błędów; logi niosą tylko liczby i stałe (`discord_monitor_started` z liczbą połączeń, `discord_running`). Awatar (`image-data`) i inne hinty są pomijane.
+- **Temat ulotny** (`volatile`, jak `system`): bez zapisu w SQLite i bez odtwarzania po restarcie.
+- Bez sekcji `discord` temat jest `disabled`; akcja `discord.open` jest zarejestrowana zawsze (§9). `doctor` (pozycja „Discord”, tylko z sekcją): ✔ „Discord uruchomiony” albo „Discord nie działa”, ✘ przy odmowie monitora albo braku szyny sesji.
+- **Znane ograniczenia:**
+  - po restarcie daemona lista jest pusta do następnej wiadomości, a licznik do następnej zmiany w Discordzie (sygnał `LauncherEntry` przychodzi tylko przy zmianie);
+  - Discord nie wysyła powiadomień przy aktywnym oknie i w trybie „Nie przeszkadzać”, więc takie wiadomości nie trafiają do tematu;
+  - jeśli Discord używa jednego identyfikatora powiadomienia dla wszystkich rozmów, `CloseNotification` usuwa tylko wiersz rozmowy z ostatniego powiadomienia, a pozostałe znikają przy `count` 0.
+
 ## 8. Rozszerzenia
 
 Wspólny protokół: `{"v": 1, "type": …}` przez WS z tokenem w `?token=`. Token wpisuje się na stronie opcji rozszerzenia. Rozszerzenie wysyła `ping` co 20 s. Po zerwaniu łączy się ponownie z backoffem 1→30 s.
@@ -545,6 +573,7 @@ Wspólny protokół: `{"v": 1, "type": …}` przez WS z tokenem w `?token=`. Tok
 | `bitbucket.open` | `id` | URL PR-a z tematu | `{}` |
 | `mail.open` | `id` | `url` wiadomości z tematu | `{}` |
 | `chat.open` | `id` | `url` przestrzeni z tematu | `{}` |
+| `discord.open` | — | `discord.command` przez `Launcher` (`bash -lc`), bez sekcji `unavailable` | `{}` |
 | `messengers.open` | `app: messenger\|whatsapp` | `open_or_focus` z dopasowaniem po adresie (`https://www.facebook.com/messages/`, `https://web.whatsapp.com/`) | `{}` |
 | `meet.join` | `event_id` | `meet_join` z `meet_url` i dopiskiem `authuser=<email konta work>` | `{autojoin: bool}` |
 | `tasks.complete` | `id` | `PATCH /tasks/v1/lists/{list}/tasks/{task}` z `{"status": "completed"}`. Temat aktualizowany od razu; przy błędzie zmiana jest wycofywana. | `{}` |
@@ -742,6 +771,10 @@ tasks:
   account: work
   lists: all
   interval_s: 300
+
+# Discord (snap): powiadomienia i licznik z szyny sesji, instrukcja w docs/setup.md.
+discord:
+  command: [discord]                       # argv akcji discord.open, przez bash -lc jak kroki launch makr
 
 mail:
   accounts:

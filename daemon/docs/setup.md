@@ -287,6 +287,26 @@ Innych układów (np. `dell_smm`, którego odczyt potrafi na chwilę zatrzymać 
 
 Jednostki na ekranie to potęgi 1024 (`kB`, `MB`, `GB`, `TB`), jak w `df -h` i `free -h`: 32 GiB RAM to „32,0 GB”.
 
+## Discord
+
+Temat `discord` (kafel „Czaty” na ekranie Komunikacja, razem z Google Chat): rozmowy aplikacji Discord (snap) z nadawcą, tekstem ostatniej wiadomości i liczbą nieprzeczytanych, plus akcja `discord.open` (dotknięcie wiersza wyciąga okno Discorda). Daemon podsłuchuje szynę sesji w trybie monitora (powiadomienia Discorda, ich zamknięcie po przeczytaniu i licznik z ikony aplikacji), bez tokena i bez API Discorda. Sekcja w `config.yaml` (bez niej temat jest `disabled`, a akcja kończy się `unavailable`):
+
+```yaml
+discord:
+  command: [discord]   # argv akcji discord.open, przez bash -lc jak kroki launch makr
+```
+
+Dopisz ją dopiero wtedy, gdy usługa działa z kodem tego etapu (`uv run deskstation install-service`): starszy kod odrzuca nieznane klucze.
+
+Powiadomienia muszą być włączone w ustawieniach Discorda (Powiadomienia → powiadomienia na pulpicie). Discord wysyła je tylko wtedy, gdy jego okno nie jest aktywne i gdy nie ma statusu „Nie przeszkadzać”, więc wiadomości czytane na bieżąco w otwartym oknie nie trafiają na ekran. Licznik nieprzeczytanych bierze się z ikony aplikacji i spada po przeczytaniu.
+
+`doctor` (pozycja „Discord”, tylko z sekcją `discord`) pokazuje:
+- ✔ „Discord uruchomiony” albo ✔ „Discord nie działa”;
+- ✘ „odmowa monitora szyny DBus (…)”, gdy szyna sesji nie pozwala na monitor;
+- ✘ „brak szyny sesji DBus”, gdy `doctor` nie widzi szyny sesji.
+
+Lista rozmów żyje tylko w pamięci: po restarcie usługi (albo daemona po błędzie szyny) jest pusta do następnej wiadomości. Nazwy rozmów, nadawcy i teksty nie trafiają do logów ani komunikatów błędów; logi niosą tylko liczby (np. liczbę połączeń Discorda) i nazwy klas błędów.
+
 ## Ekran (display)
 
 Ekran stacji to katalog `display/` wspólnego repo (`~/Desktop/zerknij/display`) (C na LVGL, w przeglądarce przez WebAssembly, 800×480). Daemon serwuje zbudowany plik `index.html` pod `/ui/` (token w adresie, jak każdy endpoint), a `deskstation ui` otwiera go w oknie Chrome. Okładkę utworu ekran pobiera przez daemona (`GET /api/v1/media/art`, tylko przy sesji `active`). Wymagania budowania (cmake, ninja, emsdk 6.0.11) opisuje `README.md` repo display.

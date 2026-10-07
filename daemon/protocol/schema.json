@@ -1000,6 +1000,95 @@
       "title": "ClockData",
       "type": "object"
     },
+    "discord": {
+      "$defs": {
+        "DiscordConversation": {
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "dm",
+                "group",
+                "channel"
+              ],
+              "title": "Kind",
+              "type": "string"
+            },
+            "last": {
+              "$ref": "#/$defs/DiscordLast"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "unread": {
+              "title": "Unread",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "kind",
+            "unread",
+            "last"
+          ],
+          "title": "DiscordConversation",
+          "type": "object"
+        },
+        "DiscordLast": {
+          "properties": {
+            "at": {
+              "format": "date-time",
+              "title": "At",
+              "type": "string"
+            },
+            "sender": {
+              "title": "Sender",
+              "type": "string"
+            },
+            "text": {
+              "title": "Text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sender",
+            "text",
+            "at"
+          ],
+          "title": "DiscordLast",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "conversations": {
+          "items": {
+            "$ref": "#/$defs/DiscordConversation"
+          },
+          "title": "Conversations",
+          "type": "array"
+        },
+        "running": {
+          "title": "Running",
+          "type": "boolean"
+        },
+        "unread": {
+          "title": "Unread",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "running",
+        "unread",
+        "conversations"
+      ],
+      "title": "DiscordData",
+      "type": "object"
+    },
     "health": {
       "$defs": {
         "DaemonHealth": {

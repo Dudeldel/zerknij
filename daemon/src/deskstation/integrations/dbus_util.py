@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+from collections.abc import Sequence
 from typing import Any
 
 from dbus_fast import BusType, Message, MessageType, Variant
@@ -10,6 +11,7 @@ from dbus_fast.aio import MessageBus
 DBUS_NAME = "org.freedesktop.DBus"
 DBUS_PATH = "/org/freedesktop/DBus"
 PROPERTIES_IFACE = "org.freedesktop.DBus.Properties"
+MONITORING_IFACE = "org.freedesktop.DBus.Monitoring"
 NAME_HAS_NO_OWNER = "org.freedesktop.DBus.Error.NameHasNoOwner"
 CALL_TIMEOUT_S = 2.0
 
@@ -134,6 +136,68 @@ async def name_owner(
             return None
         raise
     return str(body[0])
+
+
+async def become_monitor(
+    bus: MessageBus, rules: Sequence[str], *, timeout_s: float | None = CALL_TIMEOUT_S
+) -> None:
+    """Przełącza połączenie w tryb monitora (`BecomeMonitor`) z regułami dopasowania `rules`.
+
+    Po sukcesie połączenie tylko odbiera: każda wysłana przez nie wiadomość (także odpowiedź na
+    podsłuchane wywołanie) kończy się rozłączeniem przez szynę. Handler wiadomości musi więc
+    zwracać `True` dla podsłuchanych wiadomości (dbus-fast nie odpowiada wtedy sam).
+    """
+    await call(
+        bus,
+        destination=DBUS_NAME,
+        path=DBUS_PATH,
+        interface=MONITORING_IFACE,
+        member="BecomeMonitor",
+        signature="asu",
+        body=[list(rules), 0],
+        timeout_s=timeout_s,
+    )
+
+
+async def list_names(bus: MessageBus, *, timeout_s: float | None = CALL_TIMEOUT_S) -> list[str]:
+    """Wszystkie nazwy na szynie (unikalne `:1.N` i dobrze znane)."""
+    body = await call(
+        bus,
+        destination=DBUS_NAME,
+        path=DBUS_PATH,
+        interface=DBUS_NAME,
+        member="ListNames",
+        timeout_s=timeout_s,
+    )
+    if not body or not isinstance(body[0], list):
+        raise DBusCallError("InvalidReply", f"{DBUS_NAME} ListNames: zła odpowiedź")
+    return [str(name) for name in body[0]]
+
+
+async def connection_pid(
+    bus: MessageBus, name: str, *, timeout_s: float | None = CALL_TIMEOUT_S
+) -> int | None:
+    """Pid procesu połączenia `name` albo None, gdy nazwy nie ma (już) na szynie."""
+    try:
+        body = await call(
+            bus,
+            destination=DBUS_NAME,
+            path=DBUS_PATH,
+            interface=DBUS_NAME,
+            member="GetConnectionUnixProcessID",
+            signature="s",
+            body=[name],
+            timeout_s=timeout_s,
+        )
+    except DBusCallError as exc:
+        if exc.name == NAME_HAS_NO_OWNER:
+            return None
+        raise
+    if not body or not isinstance(body[0], int):
+        raise DBusCallError(
+            "InvalidReply", f"{DBUS_NAME} GetConnectionUnixProcessID: zła odpowiedź"
+        )
+    return body[0]
 
 
 def name_owner_rule(name: str) -> str:

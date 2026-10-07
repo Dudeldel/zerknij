@@ -61,7 +61,7 @@ Platforma ESP (`src/platform/esp/`, sterownik RGB, dotyk GT911, `esp_websocket_c
 ### 4.1 Pasek (wysokość 44 px, stały)
 
 - godzina i data;
-- liczniki: poczta (`mail.unread_total`), Chat (`chat.unread_total`), komunikatory (suma `messengers`), Jira (liczba ticketów), PR-y (liczba `bitbucket.reviews`); dotknięcie licznika przewija karuzelę na jego ekran;
+- liczniki: poczta (`mail.unread_total`), czaty (`chat.unread_total` + `discord.unread`), komunikatory (suma `messengers`), Jira (liczba ticketów), PR-y (liczba `bitbucket.reviews`); dotknięcie licznika przewija karuzelę na jego ekran;
 - przycisk mikrofonu (`mic.toggle_mute`), czerwony przy `mic.muted`;
 - pogoda: ikona i temperatura;
 - kropka stanu połączenia z daemonem.
@@ -74,7 +74,7 @@ Platforma ESP (`src/platform/esp/`, sterownik RGB, dotyk GT911, `esp_websocket_c
 | Ekran | Zawartość | Dotyk (akcja daemona) |
 |---|---|---|
 | Start | zegar, pogoda teraz i na 12 h, następne spotkanie z odliczaniem, spotkania na dziś | „Dołącz” (`meet.join`) przy następnym spotkaniu i dotknięcie wiersza spotkania Meet na liście „Dziś” |
-| Komunikacja | kafle Poczta (najnowsze maile), Chat (przestrzenie z nieprzeczytanymi), Messenger, WhatsApp | mail (`mail.open`), przestrzeń (`chat.open`), komunikator (`messengers.open`) |
+| Komunikacja | kafle Poczta (najnowsze maile), Czaty (przestrzenie Google Chat z nieprzeczytanymi i rozmowy Discorda, razem od najnowszej), Messenger, WhatsApp | mail (`mail.open`), przestrzeń (`chat.open`), rozmowa Discorda (`discord.open`), komunikator (`messengers.open`) |
 | Praca | tickety Jiry pogrupowane po statusie, PR-y do review, Google Tasks | ticket: `jira.open` albo zmiana statusu (`jira.transitions`, `jira.transition`); PR: `bitbucket.open`; zadanie: `tasks.complete` |
 | Claude | łuki limitu 5 h i tygodniowego z czasem resetu, koszt dziś i w miesiącu, sesje Claude Code ze stanem | — |
 | Muzyka | okładka 240×240, tytuł, wykonawca, album, przyciski | `media.play_pause`, `media.next`, `media.previous` |

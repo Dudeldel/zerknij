@@ -1,20 +1,32 @@
-"""Atrapy logind i GNOME ScreenSaver na prywatnej szynie DBus (spec §15, Załącznik A)."""
+"""Atrapy logind, GNOME ScreenSaver, serwera powiadomień i Discorda na prywatnej szynie DBus.
+
+Spec §15, Załącznik A; serwer powiadomień i atrapa Discorda: zadanie D2 Discorda.
+"""
 
 import asyncio
 import contextlib
+import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from xml.sax.saxutils import escape
 
 import pytest
 from dbus_fast import Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
-from dbus_fast.annotations import DBusBool, DBusObjectPath, DBusSignature, DBusStr, DBusUInt32
+from dbus_fast.annotations import (
+    DBusBool,
+    DBusInt32,
+    DBusObjectPath,
+    DBusSignature,
+    DBusStr,
+    DBusUInt32,
+)
 from dbus_fast.constants import PropertyAccess
 from dbus_fast.service import ServiceInterface, dbus_method, dbus_property, dbus_signal
 
@@ -38,10 +50,15 @@ BUS_CONFIG = """\
   <policy context="default">
     <allow send_destination="*" eavesdrop="true"/>
     <allow eavesdrop="true"/>
-    <allow own="*"/>
+    <allow own="*"/>{extra}
   </policy>
 </busconfig>
 """
+# Dopisywane do polityki szyny z `deny_monitor=True`: szyna odmawia `BecomeMonitor` (AccessDenied).
+DENY_MONITOR = (
+    '\n    <deny send_destination="org.freedesktop.DBus"'
+    ' send_interface="org.freedesktop.DBus.Monitoring" send_member="BecomeMonitor"/>'
+)
 
 
 class FakeManager(ServiceInterface):
@@ -251,6 +268,15 @@ class FakeDesktop:
 
 
 _DESKTOPS: dict[str, list[FakeDesktop]] = {}
+# Połączenia innych atrap (np. serwera powiadomień), rozłączane przy zamykaniu szyny.
+_CONNECTIONS: dict[str, list[MessageBus]] = {}
+
+
+async def _close_connection(bus: MessageBus) -> None:
+    if bus.connected:
+        bus.disconnect()
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(wait_disconnected(bus), 1.0)
 
 
 async def export_desktop(
@@ -295,12 +321,13 @@ class PrivateBus:
 
 
 @contextlib.asynccontextmanager
-async def start_private_bus() -> AsyncIterator[PrivateBus]:
+async def start_private_bus(*, deny_monitor: bool = False) -> AsyncIterator[PrivateBus]:
     if shutil.which("dbus-daemon") is None:
         pytest.skip("brak dbus-daemon")
     with tempfile.TemporaryDirectory(prefix="deskstation-dbus-") as tmpdir:
         config = Path(tmpdir) / "bus.conf"
-        config.write_text(BUS_CONFIG.format(tmpdir=escape(tmpdir)), encoding="utf-8")
+        extra = DENY_MONITOR if deny_monitor else ""
+        config.write_text(BUS_CONFIG.format(tmpdir=escape(tmpdir), extra=extra), encoding="utf-8")
         process = subprocess.Popen(
             ["dbus-daemon", f"--config-file={config}", "--nofork", "--print-address=1"],
             stdout=subprocess.PIPE,
@@ -315,6 +342,8 @@ async def start_private_bus() -> AsyncIterator[PrivateBus]:
         finally:
             for desktop in _DESKTOPS.pop(bus.address, []):
                 await desktop.close()
+            for connection in _CONNECTIONS.pop(bus.address, []):
+                await _close_connection(connection)
             bus.kill()
 
 
@@ -323,3 +352,130 @@ async def private_bus() -> AsyncIterator[str]:
     """Adres prywatnej szyny DBus; w testach służy jako szyna systemowa i szyna sesji naraz."""
     async with start_private_bus() as bus:
         yield bus.address
+
+
+# --- serwer powiadomień i atrapa Discorda (zadanie D2 Discorda) ---
+
+FAKE_DISCORD_APP = Path(__file__).with_name("fake_discord_app.py")
+FAKE_APP_TIMEOUT_S = 5.0
+FIRST_NOTIFICATION_ID = 1000
+
+
+class FakeNotifications(ServiceInterface):
+    """`org.freedesktop.Notifications`: `Notify` zwraca `replaces_id` albo kolejne id od 1000."""
+
+    def __init__(self) -> None:
+        super().__init__("org.freedesktop.Notifications")
+        self._next_id = FIRST_NOTIFICATION_ID
+        self.closed: list[int] = []
+
+    @dbus_method()
+    def Notify(
+        self,
+        app_name: DBusStr,
+        replaces_id: DBusUInt32,
+        app_icon: DBusStr,
+        summary: DBusStr,
+        body: DBusStr,
+        actions: Annotated[list[str], DBusSignature("as")],
+        hints: Annotated[dict[str, Variant], DBusSignature("a{sv}")],
+        expire_timeout: DBusInt32,
+    ) -> DBusUInt32:
+        if replaces_id:
+            return replaces_id
+        notification_id = self._next_id
+        self._next_id += 1
+        return notification_id
+
+    @dbus_method()
+    def CloseNotification(self, notification_id: DBusUInt32) -> None:
+        self.closed.append(notification_id)
+
+
+async def export_notifications(address: str) -> tuple[MessageBus, FakeNotifications]:
+    """Serwer powiadomień z nazwą `org.freedesktop.Notifications` (rozłączany z końcem szyny)."""
+    bus = await MessageBus(bus_address=address).connect()
+    _CONNECTIONS.setdefault(address, []).append(bus)
+    server = FakeNotifications()
+    bus.export("/org/freedesktop/Notifications", server)
+    await bus.request_name("org.freedesktop.Notifications")
+    return bus, server
+
+
+class FakeDiscordApp:
+    """Atrapa Discorda w osobnym procesie (`comm` = `Discord`), sterowana przez stdin.
+
+    `async with FakeDiscordApp() as app: await app.start(address)`; wyjście z kontekstu zabija
+    proces, jeśli jeszcze działa.
+    """
+
+    def __init__(self) -> None:
+        self._process: asyncio.subprocess.Process | None = None
+        self.name = ""
+        self.pid = 0
+
+    async def __aenter__(self) -> "FakeDiscordApp":
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await self._kill()
+
+    async def start(self, address: str) -> None:
+        self._process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-I",
+            str(FAKE_DISCORD_APP),
+            address,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
+        self.pid = self._process.pid
+        self.name = str((await self._read())["name"])
+
+    async def notify(self, summary: str, body: str, replaces_id: int = 0) -> int:
+        answer = await self._command(
+            {"cmd": "notify", "summary": summary, "body": body, "replaces_id": replaces_id}
+        )
+        return int(answer["id"])
+
+    async def close(self, notification_id: int) -> None:
+        await self._command({"cmd": "close", "id": notification_id})
+
+    async def launcher(self, count: int, visible: bool = True) -> None:
+        await self._command({"cmd": "launcher", "count": count, "visible": visible})
+
+    async def stop(self) -> None:
+        """Zamyka połączenie atrapy z szyną i czeka na koniec procesu."""
+        process = self._process
+        if process is None or process.returncode is not None:
+            return
+        await self._command({"cmd": "quit"})
+        await asyncio.wait_for(process.wait(), FAKE_APP_TIMEOUT_S)
+
+    async def _command(self, command: dict[str, Any]) -> dict[str, Any]:
+        process = self._process
+        assert process is not None and process.stdin is not None
+        process.stdin.write((json.dumps(command) + "\n").encode())
+        await process.stdin.drain()
+        return await self._read()
+
+    async def _read(self) -> dict[str, Any]:
+        process = self._process
+        assert process is not None and process.stdout is not None
+        line = await asyncio.wait_for(process.stdout.readline(), FAKE_APP_TIMEOUT_S)
+        if not line:
+            raise RuntimeError(f"atrapa Discorda zakończyła się (kod {process.returncode})")
+        answer = json.loads(line)
+        assert isinstance(answer, dict)
+        return answer
+
+    async def _kill(self) -> None:
+        process = self._process
+        if process is None:
+            return
+        if process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+            await process.wait()
+        if process.stdin is not None:
+            process.stdin.close()

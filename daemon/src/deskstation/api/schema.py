@@ -15,6 +15,7 @@ from deskstation.sources.chat import ChatData
 from deskstation.sources.claude_sessions_logic import ClaudeSessionsData
 from deskstation.sources.claude_usage import ClaudeUsageData
 from deskstation.sources.clock import ClockData
+from deskstation.sources.discord_logic import DiscordData
 from deskstation.sources.health import HealthData
 from deskstation.sources.jira import JiraData
 from deskstation.sources.mail import MailData
@@ -42,6 +43,8 @@ TOPIC_MODELS: dict[str, type[BaseModel]] = {
     "tasks": TasksData,
     # M4 (Chrome)
     "messengers": MessengersData,
+    # Discord (szyna sesji)
+    "discord": DiscordData,
     # M5 (Thunderbird)
     "mail": MailData,
     # M7 (pulpit)

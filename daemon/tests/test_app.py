@@ -175,6 +175,7 @@ async def test_daemon_end_to_end(private_bus: str, tmp_path: Path) -> None:
                 "claude_sessions",
                 "claude_usage",
                 "messengers",
+                "discord",
                 "mail",
                 "media",
                 "mic",

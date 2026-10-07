@@ -133,7 +133,8 @@ async def test_state_and_action_against_locked_daemon(
         assert err == (
             "Nieznany temat 'nope'; dostępne: "
             "session, clock, weather, jira, bitbucket, calendar, chat, tasks, "
-            "claude_sessions, claude_usage, messengers, mail, media, mic, system, macros, health\n"
+            "claude_sessions, claude_usage, messengers, discord, mail, media, mic, system, macros, "
+            "health\n"
         )
         # HTTP 423: wynik i tak na stdout, bo lista kontrolna M1 sprawdza go w pliku.
         assert await run_cli("action", "source.refresh", '{"topic": "weather"}') == 1

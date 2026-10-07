@@ -71,7 +71,7 @@ def topic_data(model: type[BaseModel], data: dict[str, Any]) -> None:
 
 
 def test_samples_exist() -> None:
-    assert len(FILES) == 38
+    assert len(FILES) == 41
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda path: path.name)
@@ -97,7 +97,7 @@ def test_hello_lists_all_topics_in_daemon_order(tmp_path: Path) -> None:
     assert hello["daemon"] == __version__
     assert hello["topics"] == order
     assert set(hello["topics"]) == set(TOPIC_MODELS)
-    assert len(hello["topics"]) == 17
+    assert len(hello["topics"]) == 18
 
 
 def test_snapshot_active_has_every_topic_ok() -> None:
@@ -172,7 +172,7 @@ def test_snapshot_locked_matches_privacy_gate_projection() -> None:
 
 def test_snapshot_locked_counts_and_nulls() -> None:
     topics = load("snapshot_locked.json")["topics"]
-    for name in ("jira", "bitbucket", "mail", "chat", "calendar", "tasks", "messengers"):
+    for name in ("jira", "bitbucket", "mail", "chat", "calendar", "tasks", "messengers", "discord"):
         assert topics[name]["status"] == "redacted"
         assert set(topics[name]["data"]) == {"count"}
         assert isinstance(topics[name]["data"]["count"], int)
@@ -193,6 +193,7 @@ def test_snapshot_locked_counts_and_nulls() -> None:
 EVENT_KEYS = {
     "event_new_item.json": ("new_item", {"topic", "id", "title"}),
     "event_new_item_count.json": ("new_item", {"topic", "count"}),
+    "event_new_item_discord.json": ("new_item", {"topic", "id", "title"}),
     "event_meeting_soon.json": ("meeting.soon", {"event_id", "title", "starts_in_s"}),
     "event_claude_finished.json": ("claude.finished", {"session_id", "project"}),
     "event_claude_needs_input.json": ("claude.needs_input", {"session_id", "project"}),
@@ -234,6 +235,10 @@ def test_event_values_are_consistent_with_topics() -> None:
     assert sessions[needs["session_id"]]["state"] == "waiting_input"
     assert load("event_macro_finished.json")["data"]["id"] in macro_ids
     assert load("event_new_item.json")["data"]["topic"] in topics
+    discord = load("event_new_item_discord.json")["data"]
+    conversations = {c["id"]: c for c in topics["discord"]["data"]["conversations"]}
+    assert discord["topic"] == "discord"
+    assert conversations[discord["id"]]["name"] == discord["title"]
     assert load("event_session_changed.json")["data"]["state"] == "locked"
 
 
@@ -318,13 +323,18 @@ def test_edge_cases_in_data() -> None:
     )
     # Podglądy tekstu nie przekraczają 140 znaków (spec §5.4).
     active = load("snapshot_active.json")["topics"]
-    previews = [
-        space["last"]["text"] for space in active["chat"]["data"]["spaces"] if space["last"]
-    ] + [
-        task["notes_preview"]
-        for task in active["tasks"]["data"]["tasks"]
-        if task["notes_preview"] is not None
-    ]
+    previews = (
+        [space["last"]["text"] for space in active["chat"]["data"]["spaces"] if space["last"]]
+        + [
+            task["notes_preview"]
+            for task in active["tasks"]["data"]["tasks"]
+            if task["notes_preview"] is not None
+        ]
+        + [
+            conversation["last"]["text"]
+            for conversation in active["discord"]["data"]["conversations"]
+        ]
+    )
     assert previews
     # Podgląd jest już obcięty tak, jak robi to daemon: `preview` nic w nim nie zmienia.
     assert all(preview(text) == text and len(text) <= PREVIEW_CHARS for text in previews)
@@ -411,6 +421,10 @@ def test_counters_are_distinguishable_and_consistent() -> None:
     locked = load("snapshot_locked.json")["topics"]
     assert locked["jira"]["data"] == {"count": sum(jira["counts"].values())}
     assert locked["mail"]["data"] == {"count": mail["unread_total"]}
+    # Ekran bierze `discord.unread` (licznik z LauncherEntry), nie sumę wierszy.
+    discord = topics["discord"]["data"]
+    assert discord["unread"] > sum(c["unread"] for c in discord["conversations"])
+    assert locked["discord"]["data"] == {"count": 5}
 
 
 def test_extension_health_matches_topics() -> None:
@@ -457,3 +471,17 @@ def test_system_sample_histories() -> None:
     assert len(data["processes"]["top_cpu"]) == len(data["processes"]["top_memory"]) == 3
     health = load("snapshot_active.json")["topics"]["health"]["data"]["sources"]["system"]
     assert health == {"status": "ok", "last_ok_at": state["updated_at"], "error": None}
+
+
+def test_discord_redacted_sample_matches_privacy_gate() -> None:
+    full = load("topic_discord_ok.json")
+    redacted = load("topic_discord_redacted.json")
+    assert {key: redacted[key] for key in ("v", "type", "name")} == {
+        "v": 1,
+        "type": "topic",
+        "name": "discord",
+    }
+    state = TopicState.model_validate(full["state"])
+    projected = PrivacyGate(show_counts=True).project_topic("discord", state, active=False)
+    assert redacted["state"] == projected.model_dump(mode="json")
+    assert redacted["state"]["data"] == {"count": 5}

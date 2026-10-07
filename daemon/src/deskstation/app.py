@@ -14,6 +14,7 @@ import structlog
 from deskstation import __version__, paths
 from deskstation.actions.bitbucket import register_bitbucket_actions
 from deskstation.actions.chat import register_chat_actions
+from deskstation.actions.discord import register_discord_actions
 from deskstation.actions.jira import register_jira_actions
 from deskstation.actions.macros import register_macro_actions
 from deskstation.actions.mail import register_mail_actions
@@ -73,6 +74,7 @@ from deskstation.sources.chat import ChatSource
 from deskstation.sources.claude_sessions import ClaudeSessionsSource
 from deskstation.sources.claude_usage import ClaudeUsageSource
 from deskstation.sources.clock import ClockSource
+from deskstation.sources.discord import DiscordSource
 from deskstation.sources.health import (
     DaemonHealth,
     DisplayUsbHealth,
@@ -252,6 +254,15 @@ class Daemon:
             )
         )
         register_messengers_actions(self.registry, self.opener)
+
+        # Discord: temat ulotny z monitora szyny sesji; akcja discord.open zawsze zarejestrowana.
+        if config.discord is not None:
+            self.supervisor.add(
+                DiscordSource(max_items=config.api.max_items, bus_address=session_bus_address)
+            )
+        else:
+            self.store.register("discord", disabled_reason="Brak sekcji discord w config.yaml")
+        register_discord_actions(self.registry, self.launcher, config.discord)
 
         # M5 (Thunderbird): hub, źródło i akcja albo temat `disabled` (wzór Jira i Bitbucket).
         self.mail_hub: MailHub | None = None

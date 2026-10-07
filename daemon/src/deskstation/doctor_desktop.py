@@ -1,4 +1,6 @@
-"""Kontrole pulpitu w `deskstation doctor` (M7, spec §4.4, §13): media, mic, makra i standup.
+"""Kontrole pulpitu w `deskstation doctor` (M7, spec §4.4, §13).
+
+Pozycje: media, mic, statystyki komputera, Discord, makra, ulubione makra i `standup`.
 
 Wynik trafia tylko do terminala użytkownika. `doctor` niczego nie uruchamia poza poleceniami do
 odczytu (`systemctl --user show-environment`, `bash -lc 'command -v …'`, `pgrep`, `pactl get-*`,
@@ -14,13 +16,22 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from dbus_fast import BusType
+from dbus_fast.aio import MessageBus
 
 from deskstation.actions.branch import ticket_from_branch
 from deskstation.config import BUILTIN_MACRO_IDS, Config, LaunchStep, MacroConfig, TerminalStep
 from deskstation.core.errors import SourceFailure
 from deskstation.doctor import Check
 from deskstation.integrations import git, pactl, procs, sysstats
-from deskstation.integrations.dbus_util import CALL_TIMEOUT_S, DBusCallError, connect, name_owner
+from deskstation.integrations.dbus_util import (
+    CALL_TIMEOUT_S,
+    DBusCallError,
+    become_monitor,
+    connect,
+    connection_pid,
+    list_names,
+    name_owner,
+)
 from deskstation.integrations.git import GitError
 from deskstation.integrations.http_client import make_http_client
 from deskstation.integrations.jira import JiraClient
@@ -31,6 +42,8 @@ from deskstation.integrations.sysstats import SysStatsError
 from deskstation.integrations.terminal import GNOME_TERMINAL
 from deskstation.macros.look import FAVORITES_MAX
 from deskstation.secrets import Secrets
+from deskstation.sources.discord import is_discord_pid, monitor_handler
+from deskstation.sources.discord_logic import MONITOR_RULES
 from deskstation.sources.jira import find_unknown_statuses, format_unknown_statuses
 
 COMMAND_CHECK_TIMEOUT_S = 5.0
@@ -70,6 +83,36 @@ async def check_media(config: Config) -> Check:
     if owner is None:
         return Check(name, True, "odtwarzacz nie działa (temat media: available false)")
     return Check(name, True, "odtwarzacz działa")
+
+
+async def check_discord() -> Check:
+    """Czy szyna sesji pozwala na monitor (jak źródło `discord`) i czy Discord działa."""
+    name = "Discord"
+    buses: list[MessageBus] = []
+    try:
+        for _ in range(2):
+            try:
+                buses.append(await asyncio.wait_for(connect(None, BusType.SESSION), CALL_TIMEOUT_S))
+            except Exception:
+                return Check(name, False, NO_SESSION_BUS)
+        monitor, queries = buses
+        # Podsłuchane wiadomości są odrzucane; handler pilnuje, żeby monitor nic nie wysłał.
+        monitor.add_message_handler(monitor_handler(monitor, lambda _msg: None))
+        try:
+            await become_monitor(monitor, MONITOR_RULES)
+        except DBusCallError as exc:
+            return Check(name, False, f"odmowa monitora szyny DBus ({exc.name})")
+        try:
+            names = [bus_name for bus_name in await list_names(queries) if bus_name.startswith(":")]
+            for bus_name in names:
+                if is_discord_pid(await connection_pid(queries, bus_name)):
+                    return Check(name, True, "Discord uruchomiony")
+        except DBusCallError:
+            return Check(name, False, NO_SESSION_BUS)
+        return Check(name, True, "Discord nie działa")
+    finally:
+        for bus in buses:
+            bus.disconnect()
 
 
 async def check_mic() -> Check:
@@ -357,8 +400,11 @@ def check_favorites(config: Config) -> Check:
 
 
 async def desktop_checks(config: Config, secrets: Secrets | None) -> list[Check]:
-    """`media`, `mic`, statystyki komputera, makra z configu, ulubione i `standup` (przy sekcji)."""
+    """`media`, `mic`, statystyki komputera, Discord (przy sekcji), makra z configu, ulubione
+    i `standup` (przy sekcji)."""
     checks = [await check_media(config), await check_mic(), await check_system_stats()]
+    if config.discord is not None:
+        checks.append(await check_discord())
     for macro in config.macros:
         checks.append(await check_macro(macro))
     checks.append(check_favorites(config))

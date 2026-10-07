@@ -20,6 +20,7 @@ CONTENT_TOPICS = [
     "calendar",
     "tasks",
     "messengers",
+    "discord",
     "claude_usage",
     "claude_sessions",
     "media",
@@ -390,3 +391,30 @@ def test_system_locked_is_fully_hidden() -> None:
         assert projected.data is None
         assert SECRET not in projected.model_dump_json()
     assert "system" not in privacy.COUNTERS
+
+
+DISCORD_DATA = {
+    "running": True,
+    "unread": 5,
+    "conversations": [
+        {
+            "id": "efef2f90929703ff",
+            "name": SECRET,
+            "kind": "dm",
+            "unread": 1,
+            "last": {"sender": SECRET, "text": SECRET, "at": "2026-10-06T09:38:10+02:00"},
+        }
+    ],
+}
+
+
+def test_discord_shows_only_unread_when_locked() -> None:
+    projected = PrivacyGate(show_counts=True).project_topic(
+        "discord", ok(DISCORD_DATA), active=False
+    )
+    assert projected.status == TopicStatus.REDACTED
+    assert projected.data == {"count": 5}
+    assert SECRET not in projected.model_dump_json()
+    hidden = PrivacyGate(show_counts=False).project_topic("discord", ok(DISCORD_DATA), active=False)
+    assert hidden.status == TopicStatus.REDACTED
+    assert hidden.data is None

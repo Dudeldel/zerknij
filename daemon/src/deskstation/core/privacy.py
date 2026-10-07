@@ -27,6 +27,8 @@ COUNTERS: dict[str, Callable[[dict[str, Any]], int]] = {
     "claude_sessions": lambda data: len(data["sessions"]),
     # M4: suma nieprzeczytanych z tytułów kart obu komunikatorów.
     "messengers": lambda data: _messengers_count(data),
+    # Discord: ostatni licznik z LauncherEntry, bez niego suma `unread` rozmów.
+    "discord": lambda data: data["unread"],
     # M5 (Thunderbird): suma nieprzeczytanych w folderach Odebrane kont z configu.
     "mail": lambda data: data["unread_total"],
 }
