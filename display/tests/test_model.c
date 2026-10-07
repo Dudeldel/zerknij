@@ -106,7 +106,6 @@ static void test_system_topic(void)
     TEST_ASSERT_TRUE(ds_topic_from_name("system", &t));
     TEST_ASSERT_EQUAL_INT(DS_T_SYSTEM, t);
     TEST_ASSERT_EQUAL_INT(DS_T_HEALTH + 1, DS_T_SYSTEM);
-    TEST_ASSERT_EQUAL_INT(DS_T_SYSTEM + 1, DS_T__COUNT);
 
     /* Temat treści: czyszczony razem z innymi, licznik zawsze -1. */
     TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_SYSTEM]);
@@ -157,6 +156,57 @@ static void test_system_in_samples(void)
     TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.health.sources[DS_T_SYSTEM].status);
 }
 
+static void test_discord_topic(void)
+{
+    TEST_ASSERT_EQUAL_STRING("discord", ds_topic_name(DS_T_DISCORD));
+    ds_topic_t t = DS_T_MAIL;
+    TEST_ASSERT_TRUE(ds_topic_from_name("discord", &t));
+    TEST_ASSERT_EQUAL_INT(DS_T_DISCORD, t);
+    TEST_ASSERT_EQUAL_INT(DS_T_SYSTEM + 1, DS_T_DISCORD);
+    TEST_ASSERT_EQUAL_INT(DS_T_DISCORD + 1, DS_T__COUNT);
+    TEST_ASSERT_TRUE((DS_CONTENT_MASK & DS_TOPIC_BIT(DS_T_DISCORD)) != 0);
+
+    /* Temat treści: czyszczony razem z innymi. */
+    set_session(DS_ST_OK, "active");
+    s_m.meta[DS_T_DISCORD].status = DS_ST_OK;
+    s_m.data_count[DS_T_DISCORD] = 5;
+    s_m.discord.running = true;
+    s_m.discord.unread = 5;
+    strcpy(s_m.discord.conversations[0].name, "Rozmowa");
+    strcpy(s_m.discord.conversations[0].last.text, "tekst");
+    s_m.discord.conversations[0].last.present = true;
+    s_m.discord.n_conversations = 1;
+    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, DS_T_DISCORD));
+
+    ds_model_clear_content(&s_m);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_DISCORD].status);
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_DISCORD].redacted_count);
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_DISCORD]);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_DISCORD));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.discord, &s_m.discord, sizeof(s_m.discord));
+}
+
+/* Próbki daemona: discord zredagowany z licznikiem przy blokadzie, health go zna. */
+static void test_discord_in_samples(void)
+{
+    char *json = ds_samples_load("snapshot_locked.json");
+    TEST_ASSERT_NOT_NULL(json);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, ds_proto_apply(&s_m, json, strlen(json), NULL, NULL, NULL));
+    free(json);
+    TEST_ASSERT_FALSE(ds_model_active(&s_m));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_DISCORD].status);
+    TEST_ASSERT_EQUAL_INT32(5, s_m.meta[DS_T_DISCORD].redacted_count);
+    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, DS_T_DISCORD));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.discord, &s_m.discord, sizeof(s_m.discord));
+
+    json = ds_samples_load("topic_health_ok.json");
+    TEST_ASSERT_NOT_NULL(json);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, ds_proto_apply(&s_m, json, strlen(json), NULL, NULL, NULL));
+    free(json);
+    TEST_ASSERT_TRUE(s_m.health.sources[DS_T_DISCORD].present);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.health.sources[DS_T_DISCORD].status);
+}
+
 static void test_reset_topic_only_that_topic(void)
 {
     s_m.meta[DS_T_CHAT].status = DS_ST_OK;
@@ -202,7 +252,7 @@ static void test_topic_names_round_trip(void)
         "session",  "clock",           "weather",      "jira",       "bitbucket", "calendar",
         "chat",     "tasks",           "claude_sessions", "claude_usage", "messengers", "mail",
         "media",    "mic",             "macros",       "health",
-        "system",
+        "system",   "discord",
     };
     for (int t = 0; t < DS_T__COUNT; t++) {
         TEST_ASSERT_EQUAL_STRING(names[t], ds_topic_name((ds_topic_t)t));
@@ -232,6 +282,8 @@ int main(void)
     RUN_TEST(test_clear_content_keeps_clock_session_weather);
     RUN_TEST(test_system_topic);
     RUN_TEST(test_system_in_samples);
+    RUN_TEST(test_discord_topic);
+    RUN_TEST(test_discord_in_samples);
     RUN_TEST(test_reset_topic_only_that_topic);
     RUN_TEST(test_count_by_status);
     RUN_TEST(test_topic_names_round_trip);

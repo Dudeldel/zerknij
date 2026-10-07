@@ -5,6 +5,7 @@
 #include "assets/ds_icons.h"
 #include "assets/ds_weather_icons.h"
 #include "ds_platform.h"
+#include "ui/ds_chats_view.h"
 #include "ui/ds_theme.h"
 #include "ui/ds_toast.h"
 #include "ui/ds_ui.h"
@@ -32,17 +33,22 @@
 #define DS_C_BAR_BUTTON 0xf1e8dd
 #define DS_C_BAR_DIVIDER 0xe6dccf
 
+/* topics: tematy, których zmiana odświeża licznik. */
 static const struct {
     ds_topic_t topic;
+    uint32_t topics;
     const char *icon;
     uint32_t color;
     ds_screen_t screen;
 } k_counters[DS_BAR__COUNT] = {
-    [DS_BAR_MAIL] = {DS_T_MAIL, DS_ICON_MAIL, DS_C_MAIL, DS_SCR_COMM},
-    [DS_BAR_CHAT] = {DS_T_CHAT, DS_ICON_CHAT, DS_C_CHAT, DS_SCR_COMM},
-    [DS_BAR_MESSENGERS] = {DS_T_MESSENGERS, DS_ICON_SMS, DS_C_MESSENGER, DS_SCR_COMM},
-    [DS_BAR_JIRA] = {DS_T_JIRA, DS_ICON_JIRA, DS_C_JIRA, DS_SCR_WORK},
-    [DS_BAR_PRS] = {DS_T_BITBUCKET, DS_ICON_BITBUCKET, DS_C_BITBUCKET, DS_SCR_WORK},
+    [DS_BAR_MAIL] = {DS_T_MAIL, DS_TOPIC_BIT(DS_T_MAIL), DS_ICON_MAIL, DS_C_MAIL, DS_SCR_COMM},
+    [DS_BAR_CHAT] = {DS_T_CHAT, DS_TOPIC_BIT(DS_T_CHAT) | DS_TOPIC_BIT(DS_T_DISCORD), DS_ICON_CHAT,
+                     DS_C_CHAT, DS_SCR_COMM},
+    [DS_BAR_MESSENGERS] = {DS_T_MESSENGERS, DS_TOPIC_BIT(DS_T_MESSENGERS), DS_ICON_SMS,
+                           DS_C_MESSENGER, DS_SCR_COMM},
+    [DS_BAR_JIRA] = {DS_T_JIRA, DS_TOPIC_BIT(DS_T_JIRA), DS_ICON_JIRA, DS_C_JIRA, DS_SCR_WORK},
+    [DS_BAR_PRS] = {DS_T_BITBUCKET, DS_TOPIC_BIT(DS_T_BITBUCKET), DS_ICON_BITBUCKET, DS_C_BITBUCKET,
+                    DS_SCR_WORK},
 };
 
 /* Część singletonu ds_ui. */
@@ -279,7 +285,8 @@ static void update_weather(const ds_model_t *m)
 
 static void update_counter(const ds_model_t *m, ds_bar_counter_t c)
 {
-    int32_t n = ds_model_count(m, k_counters[c].topic);
+    /* Chat liczy też Discorda (ustalenie 11). */
+    int32_t n = c == DS_BAR_CHAT ? ds_chats_count(m) : ds_model_count(m, k_counters[c].topic);
     lv_obj_t *badge = s_bar.badges[c];
     ds_badge_set(badge, n);
     if (n > 0) {
@@ -313,7 +320,7 @@ void ds_bar_update(const ds_model_t *m, uint32_t changed)
         update_weather(m);
     }
     for (int c = 0; c < DS_BAR__COUNT; c++) {
-        if (changed & DS_TOPIC_BIT(k_counters[c].topic)) {
+        if (changed & k_counters[c].topics) {
             update_counter(m, (ds_bar_counter_t)c);
         }
     }

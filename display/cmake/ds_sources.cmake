@@ -62,6 +62,10 @@ list(APPEND _ds_core_rel
 list(APPEND _ds_core_rel
     src/ui/ds_system_view.c src/ui/scr_system.c)
 
+# Discord E1: wspólna lista kafla „Czaty” (chat i discord) i licznik Chat na pasku.
+list(APPEND _ds_core_rel
+    src/ui/ds_chats_view.c)
+
 # E4: wspólny start ekranu (łączy app i ui).
 list(APPEND _ds_core_rel
     src/main/ds_main.c)

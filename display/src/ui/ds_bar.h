@@ -21,11 +21,11 @@ typedef enum {
     DS_BAR__COUNT
 } ds_bar_counter_t;
 
-/* Tematy pokazywane na pasku. */
+/* Tematy pokazywane na pasku (licznik Chat to suma chat i discord). */
 #define DS_BAR_TOPICS                                                                     \
     (DS_TOPIC_BIT(DS_T_CLOCK) | DS_TOPIC_BIT(DS_T_WEATHER) | DS_TOPIC_BIT(DS_T_MAIL) |   \
      DS_TOPIC_BIT(DS_T_CHAT) | DS_TOPIC_BIT(DS_T_MESSENGERS) | DS_TOPIC_BIT(DS_T_JIRA) | \
-     DS_TOPIC_BIT(DS_T_BITBUCKET) | DS_TOPIC_BIT(DS_T_MIC))
+     DS_TOPIC_BIT(DS_T_BITBUCKET) | DS_TOPIC_BIT(DS_T_MIC) | DS_TOPIC_BIT(DS_T_DISCORD))
 
 /* Tworzy pasek na górze parent (szerokość rodzica, wysokość DS_UI_BAR_H). */
 lv_obj_t *ds_bar_create(lv_obj_t *parent);

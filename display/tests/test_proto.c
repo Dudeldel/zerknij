@@ -101,7 +101,10 @@ static void assert_content_cleared(void)
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.mic, &s_m.mic, sizeof(s_m.mic));
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.macros, &s_m.macros, sizeof(s_m.macros));
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.system, &s_m.system, sizeof(s_m.system));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.discord, &s_m.discord, sizeof(s_m.discord));
     /* Żaden tekst z próbki aktywnej nie został w pamięci modelu. */
+    TEST_ASSERT_FALSE(model_contains("Wi\xc5\x9bniewska"));
+    TEST_ASSERT_FALSE(model_contains("Ekipa z serwera"));
     TEST_ASSERT_FALSE(model_contains("\xc5\xbb\xc3\xb3\xc5\x82kiewska")); /* Żółkiewska */
     TEST_ASSERT_FALSE(model_contains("DEMO-412"));
     TEST_ASSERT_FALSE(model_contains("Faktura do akceptacji"));
@@ -324,7 +327,7 @@ static const struct {
     {DS_T_TASKS, 5}, {DS_T_CLAUDE_SESSIONS, 3}, {DS_T_MESSENGERS, 3}, {DS_T_MAIL, 27},
     {DS_T_CLOCK, -1}, {DS_T_SESSION, -1},       {DS_T_WEATHER, -1},   {DS_T_HEALTH, -1},
     {DS_T_CLAUDE_USAGE, -1}, {DS_T_MEDIA, -1},  {DS_T_MIC, -1},       {DS_T_MACROS, -1},
-    {DS_T_SYSTEM, -1},
+    {DS_T_SYSTEM, -1},       {DS_T_DISCORD, 5},
 };
 
 static void test_counts_like_daemon_gate(void)
@@ -437,6 +440,7 @@ static void test_topic_ok_samples(void)
         {"topic_weather_ok.json", DS_T_WEATHER},
         {"topic_session_ok.json", DS_T_SESSION},
         {"topic_system_ok.json", DS_T_SYSTEM},
+        {"topic_discord_ok.json", DS_T_DISCORD},
     };
     load_active();
     for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
@@ -1629,6 +1633,156 @@ static void test_system_hidden_while_locked(void)
     TEST_ASSERT_FALSE(model_contains("gnome-shell"));
 }
 
+/* --- discord ------------------------------------------------------------------ */
+
+/* Próbka D2 (snapshot_active.json i topic_discord_ok.json są zgodne). */
+static void check_discord_sample(void)
+{
+    const ds_discord_t *d = &s_m.discord;
+    TEST_ASSERT_TRUE(d->running);
+    TEST_ASSERT_EQUAL_INT32(5, d->unread);
+    TEST_ASSERT_EQUAL_UINT8(3, d->n_conversations);
+    TEST_ASSERT_EQUAL_STRING("efef2f90929703ff", d->conversations[0].id);
+    TEST_ASSERT_EQUAL_STRING("Marta Wi\xc5\x9bniewska", d->conversations[0].name);
+    TEST_ASSERT_EQUAL_STRING("dm", d->conversations[0].kind);
+    TEST_ASSERT_EQUAL_INT32(1, d->conversations[0].unread);
+    TEST_ASSERT_TRUE(d->conversations[0].last.present);
+    TEST_ASSERT_EQUAL_STRING("Marta Wi\xc5\x9bniewska", d->conversations[0].last.sender);
+    TEST_ASSERT_EQUAL_STRING("Wrzucisz zrzut ekranu z b\xc5\x82\xc4\x99" "dem?",
+                             d->conversations[0].last.text);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:38:10+02:00"), d->conversations[0].last.at);
+    TEST_ASSERT_EQUAL_STRING("Pawe\xc5\x82, Ola, Kuba", d->conversations[1].name);
+    TEST_ASSERT_EQUAL_STRING("group", d->conversations[1].kind);
+    TEST_ASSERT_EQUAL_INT32(2, d->conversations[1].unread);
+    TEST_ASSERT_EQUAL_STRING("Ola", d->conversations[1].last.sender);
+    TEST_ASSERT_EQUAL_STRING("Ekipa z serwera", d->conversations[2].name);
+    TEST_ASSERT_EQUAL_INT32(5, s_m.data_count[DS_T_DISCORD]);
+    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, DS_T_DISCORD));
+}
+
+static void test_discord_sample_in_snapshot_and_topic(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_DISCORD].status);
+    check_discord_sample();
+
+    ds_model_init(&s_m);
+    load_active();
+    memset(&s_m.discord, 0x5a, sizeof(s_m.discord));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_discord_ok.json"));
+    TEST_ASSERT_EQUAL_HEX32(DS_TOPIC_BIT(DS_T_DISCORD), s_changed);
+    check_discord_sample();
+}
+
+/* Temat discord z JSON w teście (model aktywny); data_json to wartość "data". */
+static void apply_discord(const char *data_json)
+{
+    static char big[16384];
+    int n = snprintf(big, sizeof(big),
+                     "{\"v\":1,\"type\":\"topic\",\"name\":\"discord\",\"state\":{\"status\":\"ok\","
+                     "\"data\":%s}}",
+                     data_json);
+    TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(big));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(big));
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_DISCORD].status);
+}
+
+static void test_discord_running_only_true(void)
+{
+    load_active();
+    apply_discord("{\"running\":false,\"unread\":3,\"conversations\":[]}");
+    TEST_ASSERT_FALSE(s_m.discord.running);
+    TEST_ASSERT_EQUAL_INT32(3, s_m.discord.unread);
+    TEST_ASSERT_EQUAL_INT32(3, s_m.data_count[DS_T_DISCORD]);
+    apply_discord("{\"running\":true}");
+    TEST_ASSERT_TRUE(s_m.discord.running);
+    apply_discord("{\"unread\":3}");
+    TEST_ASSERT_FALSE(s_m.discord.running);
+    apply_discord("{\"running\":1,\"unread\":3}");
+    TEST_ASSERT_FALSE(s_m.discord.running);
+    apply_discord("{\"running\":\"true\",\"unread\":3}");
+    TEST_ASSERT_FALSE(s_m.discord.running);
+}
+
+static void test_discord_twenty_five_trimmed_to_max(void)
+{
+    char buf[8192];
+    size_t pos = (size_t)snprintf(buf, sizeof(buf), "{\"running\":true,\"unread\":25,\"conversations\":[");
+    for (int i = 0; i < 25; i++) {
+        pos += (size_t)snprintf(buf + pos, sizeof(buf) - pos,
+                                "%s{\"id\":\"c%d\",\"name\":\"R%d\",\"kind\":\"dm\",\"unread\":1}",
+                                i ? "," : "", i, i);
+    }
+    snprintf(buf + pos, sizeof(buf) - pos, "]}");
+    load_active();
+    apply_discord(buf);
+    TEST_ASSERT_EQUAL_UINT8(DS_MAX_ITEMS, s_m.discord.n_conversations);
+    TEST_ASSERT_EQUAL_UINT8(20, s_m.discord.n_conversations);
+    TEST_ASSERT_EQUAL_STRING("c19", s_m.discord.conversations[19].id);
+    TEST_ASSERT_EQUAL_INT32(25, ds_model_count(&s_m, DS_T_DISCORD));
+}
+
+static void test_discord_odd_elements(void)
+{
+    load_active();
+    apply_discord("{\"running\":true,\"unread\":2,\"conversations\":["
+                  "{\"id\":\"a\",\"name\":\"A\",\"kind\":\"dm\",\"unread\":1},"
+                  "7,\"x\",null,[],"
+                  "{\"id\":\"b\",\"name\":\"#og\xc3\xb3lny, Serwer\",\"kind\":\"channel\",\"unread\":1,"
+                  "\"last\":{\"sender\":\"Ola\",\"text\":\"hej\",\"at\":\"2026-10-06T09:00:00+02:00\"}},"
+                  "{\"id\":\"c\",\"name\":\"C\",\"kind\":\"dm\",\"unread\":\"9\",\"last\":null}]}");
+    const ds_discord_t *d = &s_m.discord;
+    /* Liczba i inne nieobiekty na liście pomijane. */
+    TEST_ASSERT_EQUAL_UINT8(3, d->n_conversations);
+    /* Rozmowa bez last. */
+    TEST_ASSERT_EQUAL_STRING("a", d->conversations[0].id);
+    TEST_ASSERT_FALSE(d->conversations[0].last.present);
+    TEST_ASSERT_EQUAL_STRING("", d->conversations[0].last.sender);
+    TEST_ASSERT_EQUAL_INT64(0, d->conversations[0].last.at);
+    /* kind kopiowany jako tekst. */
+    TEST_ASSERT_EQUAL_STRING("b", d->conversations[1].id);
+    TEST_ASSERT_EQUAL_STRING("channel", d->conversations[1].kind);
+    TEST_ASSERT_TRUE(d->conversations[1].last.present);
+    TEST_ASSERT_EQUAL_STRING("hej", d->conversations[1].last.text);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:00:00+02:00"), d->conversations[1].last.at);
+    /* last: null i unread złego typu. */
+    TEST_ASSERT_FALSE(d->conversations[2].last.present);
+    TEST_ASSERT_EQUAL_INT32(0, d->conversations[2].unread);
+
+    /* unread złego typu: licznik -1, pole 0. */
+    apply_discord("{\"running\":true,\"unread\":-2}");
+    TEST_ASSERT_EQUAL_INT32(-2, s_m.discord.unread);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_DISCORD));
+    apply_discord("{\"running\":true,\"unread\":1.5,\"conversations\":{}}");
+    TEST_ASSERT_EQUAL_INT32(0, s_m.discord.unread);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_DISCORD));
+    TEST_ASSERT_EQUAL_UINT8(0, s_m.discord.n_conversations);
+}
+
+static void test_discord_no_residue(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_UINT8(3, s_m.discord.n_conversations);
+    apply_discord("{\"running\":true,\"unread\":0}");
+    TEST_ASSERT_EQUAL_UINT8(0, s_m.discord.n_conversations);
+    TEST_ASSERT_EQUAL_INT32(0, s_m.discord.unread);
+    TEST_ASSERT_FALSE(model_contains("Wi\xc5\x9bniewska"));
+    TEST_ASSERT_FALSE(model_contains("Gramy dzi\xc5\x9b"));
+}
+
+static void test_discord_hidden_while_locked(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_DISCORD].status);
+    TEST_ASSERT_EQUAL_INT32(5, s_m.meta[DS_T_DISCORD].redacted_count);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_discord_ok.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_DISCORD].status);
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.discord, &s_m.discord, sizeof(s_m.discord));
+    TEST_ASSERT_FALSE(model_contains("Wi\xc5\x9bniewska"));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_discord_redacted.json"));
+    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, DS_T_DISCORD));
+}
+
 static void test_mutated_samples(void)
 {
     /* Deterministyczne mutacje próbek (zamiana, wstawienie, ucięcie bajtów): bez błędów ASan/UBSan. */
@@ -1637,7 +1791,8 @@ static void test_mutated_samples(void)
         "topic_health_ok.json", "topic_weather_ok.json", "topic_macros_ok.json",
         "topic_calendar_ok.json", "topic_chat_ok.json", "event_new_item.json",
         "event_session_changed.json", "action_result_ok.json", "topic_session_ok.json",
-        "topic_system_ok.json",
+        "topic_system_ok.json", "topic_discord_ok.json", "topic_discord_redacted.json",
+        "event_new_item_discord.json",
     };
     static const char k_bytes[] = "{}[]\":,0-9.eE\\ntfu\xff\xc5\x80 ";
     uint32_t seed = 12345u;
@@ -1724,6 +1879,12 @@ int main(void)
     RUN_TEST(test_system_long_names_truncated);
     RUN_TEST(test_system_missing_objects_leave_no_residue);
     RUN_TEST(test_system_hidden_while_locked);
+    RUN_TEST(test_discord_sample_in_snapshot_and_topic);
+    RUN_TEST(test_discord_running_only_true);
+    RUN_TEST(test_discord_twenty_five_trimmed_to_max);
+    RUN_TEST(test_discord_odd_elements);
+    RUN_TEST(test_discord_no_residue);
+    RUN_TEST(test_discord_hidden_while_locked);
     RUN_TEST(test_mutated_samples);
     RUN_TEST(test_snapshot_bad_session_fails_closed);
     RUN_TEST(test_inactive_topics_always_redacted);

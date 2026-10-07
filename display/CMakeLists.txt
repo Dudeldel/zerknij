@@ -174,6 +174,9 @@ if(DS_PLATFORM STREQUAL "host")
     # E2 (statystyki komputera): ekran Komputer.
     ds_add_test(test_scr_system)
 
+    # Discord E1: łączenie list chat i discord, licznik Chat na pasku.
+    ds_add_test(test_chats)
+
     # Zadanie E3: okładka bez bufora całego obrazu. Własna kopia ds_art.c z małym
     # limitem PNG (64×64); jej symbole mają pierwszeństwo przed ds_art.o z ds_core.
     ds_add_test(test_art)

@@ -138,6 +138,12 @@ static void check_invariants(const char *what)
         TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.macros.favorites[i], DS_STR_MACRO_ID), what);
     }
     TEST_ASSERT_TRUE_MESSAGE(s_m.mail.n_accounts <= DS_MAX_ACCOUNTS, what);
+    TEST_ASSERT_TRUE_MESSAGE(s_m.discord.n_conversations <= DS_MAX_ITEMS, what);
+    for (int i = 0; i < DS_MAX_ITEMS; i++) {
+        const ds_discord_conversation_t *c = &s_m.discord.conversations[i];
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(c->name, DS_STR_NAME), what);
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(c->last.text, DS_STR_TEXT), what);
+    }
 
     if (ds_model_active(&s_m)) {
         return;
@@ -165,6 +171,7 @@ static void check_invariants(const char *what)
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.media, &s_m.media, sizeof(s_m.media), what);
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.mic, &s_m.mic, sizeof(s_m.mic), what);
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.macros, &s_m.macros, sizeof(s_m.macros), what);
+    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.discord, &s_m.discord, sizeof(s_m.discord), what);
 }
 
 /* Ramka do modelu startowego base; wynik akcji poza active bez result_json. */
@@ -206,7 +213,7 @@ static void test_structural_fuzz(void)
         "topic_bitbucket_ok.json",    "topic_tasks_ok.json",         "topic_claude_usage_ok.json",
         "topic_claude_sessions_ok.json", "topic_messengers_ok.json", "topic_media_ok.json",
         "topic_mic_ok.json",          "topic_session_ok.json",       "topic_system_ok.json",
-        "event_new_item.json",
+        "topic_discord_ok.json",      "topic_discord_redacted.json", "event_new_item.json",
         "event_session_changed.json", "event_meeting_soon.json",     "event_macro_finished.json",
         "action_result_ok.json",      "action_result_standup.json",
     };

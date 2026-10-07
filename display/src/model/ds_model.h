@@ -40,6 +40,7 @@ typedef struct ds_model {
     ds_macros_t macros;
     ds_health_t health;
     ds_system_t system;
+    ds_discord_t discord;
 
     bool connected;
 } ds_model_t;

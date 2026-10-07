@@ -37,6 +37,7 @@
 #define DS_C_CLAUDE    0xc96442
 #define DS_C_SPOTIFY   0x1db954
 #define DS_C_MACROS    0xd64a7a
+#define DS_C_DISCORD   0x5865f2
 /* Paleta makr (obok DS_C_ACCENT, DS_C_OK, DS_C_JIRA, DS_C_CALENDAR, DS_C_DANGER, DS_C_MUTED). */
 #define DS_C_YELLOW    0xd4a017
 #define DS_C_CYAN      0x1aa3b8

@@ -9,7 +9,7 @@ static const char *const k_topic_names[DS_T__COUNT] = {
     "session", "clock",           "weather",      "jira",       "bitbucket", "calendar",
     "chat",    "tasks",           "claude_sessions", "claude_usage", "messengers", "mail",
     "media",   "mic",             "macros",       "health",
-    "system",
+    "system",  "discord",
 };
 
 static const struct {

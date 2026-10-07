@@ -68,6 +68,7 @@ typedef enum {
     DS_T_MACROS,
     DS_T_HEALTH,
     DS_T_SYSTEM, /* ulotny: bez bazy po stronie daemona, ukryty przy blokadzie */
+    DS_T_DISCORD, /* ulotny jak system; przy blokadzie redacted z licznikiem */
     DS_T__COUNT
 } ds_topic_t;
 
@@ -425,6 +426,23 @@ typedef struct {
     ds_top_mem_t top_mem[DS_SYSTEM_TOP];
     uint8_t n_top_mem;
 } ds_system_t;
+
+/* --- discord (powiadomienia aplikacji Discord) ------------------------------ */
+
+typedef struct {
+    char id[DS_STR_SHORT]; /* skrót nazwy rozmowy (16 znaków szesnastkowych) */
+    char name[DS_STR_NAME];
+    char kind[DS_STR_SHORT]; /* dm, group, channel */
+    int32_t unread;
+    ds_chat_last_t last;
+} ds_discord_conversation_t;
+
+typedef struct {
+    bool running; /* Discord połączony z szyną sesji (tylko JSON true) */
+    int32_t unread;
+    ds_discord_conversation_t conversations[DS_MAX_ITEMS];
+    uint8_t n_conversations;
+} ds_discord_t;
 
 /* --- health -------------------------------------------------------------- */
 

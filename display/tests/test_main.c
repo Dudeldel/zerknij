@@ -137,8 +137,8 @@ static void test_bar_counters_after_hello_and_snapshot(void)
     TEST_ASSERT_EQUAL_INT(1, ds_fake_net_connect_count());
     open_active();
     TEST_ASSERT_TRUE(ds_model_active(ds_app_model()));
-    /* Liczniki jak na zrzucie shell_start_tile: 27, 6, 3, 9, 4. */
-    static const char *const expected[DS_BAR__COUNT] = {"27", "6", "3", "9", "4"};
+    /* Liczniki jak na zrzucie shell_start_tile: 27, 11 (Chat 6 i Discord 5), 3, 9, 4. */
+    static const char *const expected[DS_BAR__COUNT] = {"27", "11", "3", "9", "4"};
     for (int c = 0; c < DS_BAR__COUNT; c++) {
         const char *text = first_label_text(ds_bar_counter_badge((ds_bar_counter_t)c));
         TEST_ASSERT_NOT_NULL(text);

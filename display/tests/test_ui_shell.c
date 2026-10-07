@@ -115,15 +115,13 @@ static void at_ms(uint32_t ms)
     ds_test_render();
 }
 
-static void apply_sample(const char *name)
+/* Wiadomość do modelu testu i powłoki, jak w ds_app. */
+static void apply_json(const char *json)
 {
-    char *json = ds_samples_load(name);
-    TEST_ASSERT_NOT_NULL_MESSAGE(json, name);
     uint32_t changed = 0;
     ds_event_t ev;
     ds_action_result_t res;
     ds_msg_kind_t kind = ds_proto_apply(&s_model, json, strlen(json), &changed, &ev, &res);
-    free(json);
     if (kind == DS_MSG_ACTION_RESULT) {
         free(res.result_json);
     }
@@ -134,6 +132,14 @@ static void apply_sample(const char *name)
     if (kind == DS_MSG_EVENT) {
         ds_ui_event(&ev);
     }
+}
+
+static void apply_sample(const char *name)
+{
+    char *json = ds_samples_load(name);
+    TEST_ASSERT_NOT_NULL_MESSAGE(json, name);
+    apply_json(json);
+    free(json);
 }
 
 static ds_event_t load_event(const char *name)
@@ -312,6 +318,16 @@ static void test_snapshot_toast_new_item(void)
     at_ms(1000 + DS_TOAST_SLIDE_MS + 50);
     TEST_ASSERT_NOT_NULL(ds_toast_current());
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "shell_toast_new_item"));
+}
+
+static void test_snapshot_toast_discord(void)
+{
+    start_active();
+    at_ms(1000);
+    apply_sample("event_new_item_discord.json");
+    at_ms(1000 + DS_TOAST_SLIDE_MS + 50);
+    TEST_ASSERT_NOT_NULL(ds_toast_current());
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "shell_toast_discord"));
 }
 
 static void test_snapshot_toast_error(void)
@@ -539,10 +555,54 @@ static void test_bar_counts_from_model(void)
 {
     start_active();
     TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MAIL)));
-    TEST_ASSERT_EQUAL_STRING("6", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
+    /* Chat i Discord razem: 6 + 5. */
+    TEST_ASSERT_EQUAL_STRING("11", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
     TEST_ASSERT_EQUAL_STRING("3", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MESSENGERS)));
     TEST_ASSERT_FALSE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_MAIL)));
     TEST_ASSERT_EQUAL(1, count_visible_labels(lv_screen_active(), "09:41", false));
+}
+
+static lv_opa_t chat_icon_opa(void)
+{
+    return lv_obj_get_style_opa(lv_obj_get_child(ds_bar_counter(DS_BAR_CHAT), 0), LV_PART_MAIN);
+}
+
+#define DISCORD_UNREAD_7                                                                         \
+    "{\"v\":1,\"type\":\"topic\",\"name\":\"discord\",\"state\":{\"status\":\"ok\","                \
+    "\"data\":{\"running\":true,\"unread\":7,\"conversations\":[]}}}"
+#define DISCORD_ERROR                                                                            \
+    "{\"v\":1,\"type\":\"topic\",\"name\":\"discord\",\"state\":{\"status\":\"error\","             \
+    "\"error\":{\"code\":\"failed\",\"message\":\"Discord: b\xc5\x82\xc4\x85" "d\"}}}"
+
+static void test_bar_chat_counter_with_chat_error_shows_discord(void)
+{
+    start_active();
+    apply_sample("topic_chat_error.json");
+    TEST_ASSERT_EQUAL_STRING("5", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_FALSE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_EQUAL_UINT8(LV_OPA_COVER, chat_icon_opa());
+}
+
+static void test_bar_chat_counter_follows_discord_alone(void)
+{
+    start_active();
+    /* Zmiana samego tematu discord odświeża licznik Chat. */
+    apply_json(DISCORD_UNREAD_7);
+    TEST_ASSERT_EQUAL_STRING("13", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
+    /* Pozostałe liczniki bez zmian. */
+    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MAIL)));
+    TEST_ASSERT_EQUAL_STRING("3", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MESSENGERS)));
+}
+
+static void test_bar_chat_counter_dimmed_when_both_fail(void)
+{
+    start_active();
+    apply_sample("topic_chat_error.json");
+    apply_json(DISCORD_ERROR);
+    TEST_ASSERT_EQUAL_INT(DS_ST_ERROR, s_model.meta[DS_T_DISCORD].status);
+    TEST_ASSERT_TRUE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_EQUAL_STRING("", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_EQUAL_UINT8(LV_OPA_40, chat_icon_opa());
 }
 
 static void test_tap_mail_counter_scrolls_to_comm(void)
@@ -847,7 +907,21 @@ static void test_toast_texts(void)
     assert_toast_has("Makro Startup: gotowe");
     show_event("event_meet_autojoin_failed.json", 700);
     assert_toast_has("Nie udało się dołączyć do spotkania");
-    show_event("event_session_changed.json", 800);
+    show_event("event_new_item_discord.json", 900);
+    assert_toast_has("Discord");
+    assert_toast_has("Marta Wi\xc5\x9bniewska");
+
+    /* Zbiorcze zdarzenie Discorda. */
+    ds_toast_clear();
+    const char *json = "{\"v\":1,\"type\":\"event\",\"kind\":\"new_item\","
+                       "\"data\":{\"topic\":\"discord\",\"count\":3}}";
+    ds_event_t ev;
+    TEST_ASSERT_EQUAL(DS_MSG_EVENT, ds_proto_apply(&s_model, json, strlen(json), NULL, &ev, NULL));
+    ds_ui_event(&ev);
+    at_ms(1000);
+    assert_toast_has("Discord: 3 nowe");
+
+    show_event("event_session_changed.json", 1100);
     TEST_ASSERT_NULL(ds_toast_current());
 }
 
@@ -1548,6 +1622,7 @@ int main(void)
     RUN_TEST(test_snapshot_disconnected);
     RUN_TEST(test_offline_text_no_token);
     RUN_TEST(test_snapshot_toast_new_item);
+    RUN_TEST(test_snapshot_toast_discord);
     RUN_TEST(test_snapshot_toast_error);
     RUN_TEST(test_snapshot_toast_undo_and_undo_tap);
     RUN_TEST(test_snapshot_modal);
@@ -1562,6 +1637,9 @@ int main(void)
     RUN_TEST(test_tap_nav_tab_pauses_carousel);
     RUN_TEST(test_placeholder_tiles_show_screen_names);
     RUN_TEST(test_bar_counts_from_model);
+    RUN_TEST(test_bar_chat_counter_with_chat_error_shows_discord);
+    RUN_TEST(test_bar_chat_counter_follows_discord_alone);
+    RUN_TEST(test_bar_chat_counter_dimmed_when_both_fail);
     RUN_TEST(test_tap_mail_counter_scrolls_to_comm);
     RUN_TEST(test_tap_macros_icon_scrolls_to_macros);
     RUN_TEST(test_tap_mic_calls_toggle_mute_and_is_busy_until_result);

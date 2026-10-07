@@ -309,6 +309,16 @@ static int32_t parse_calendar(ds_calendar_t *d, const cJSON *data)
     return list_count(events);
 }
 
+/* last rozmowy albo przestrzeni (obiekt albo null). */
+static void parse_chat_last(ds_chat_last_t *x, const cJSON *it)
+{
+    const cJSON *last = get_obj(it, "last");
+    x->present = last != NULL;
+    COPY_STR(last, "sender", x->sender);
+    COPY_STR(last, "text", x->text);
+    x->at = get_time(last, "at");
+}
+
 static int32_t parse_chat(ds_chat_t *d, const cJSON *data)
 {
     const cJSON *total = get(data, "unread_total");
@@ -321,11 +331,7 @@ static int32_t parse_chat(ds_chat_t *d, const cJSON *data)
         COPY_STR(it, "name", x->name);
         COPY_STR(it, "kind", x->kind);
         x->unread = get_i32(it, "unread");
-        const cJSON *last = get_obj(it, "last");
-        x->last.present = last != NULL;
-        COPY_STR(last, "sender", x->last.sender);
-        COPY_STR(last, "text", x->last.text);
-        x->last.at = get_time(last, "at");
+        parse_chat_last(&x->last, it);
     }
     return count_value(total);
 }
@@ -519,6 +525,24 @@ static void parse_health(ds_health_t *d, const cJSON *data)
     }
 }
 
+/* Jak chat: running tylko dla JSON true, licznik bramki z unread. */
+static int32_t parse_discord(ds_discord_t *d, const cJSON *data)
+{
+    d->running = get_bool(data, "running");
+    d->unread = get_i32(data, "unread");
+    const cJSON *it;
+    FOR_OBJECTS(it, get_arr(data, "conversations"), d->n_conversations, DS_MAX_ITEMS)
+    {
+        ds_discord_conversation_t *x = &d->conversations[d->n_conversations];
+        COPY_ID(it, "id", x->id);
+        COPY_STR(it, "name", x->name);
+        COPY_STR(it, "kind", x->kind);
+        x->unread = get_i32(it, "unread");
+        parse_chat_last(&x->last, it);
+    }
+    return count_value(get(data, "unread"));
+}
+
 /* --- system ------------------------------------------------------------------ */
 
 /* Procent: liczba całkowita przycięta do 0–100; ułamek, null i inny typ to brak. */
@@ -699,6 +723,8 @@ static int32_t parse_topic_data(ds_model_t *m, ds_topic_t t, const cJSON *data)
     case DS_T_SYSTEM:
         parse_system(&m->system, data);
         return -1;
+    case DS_T_DISCORD:
+        return parse_discord(&m->discord, data);
     case DS_T__COUNT:
         break;
     }

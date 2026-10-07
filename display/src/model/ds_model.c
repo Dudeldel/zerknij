@@ -28,6 +28,7 @@ static const struct {
     [DS_T_MACROS] = TOPIC_DATA(macros),
     [DS_T_HEALTH] = TOPIC_DATA(health),
     [DS_T_SYSTEM] = TOPIC_DATA(system),
+    [DS_T_DISCORD] = TOPIC_DATA(discord),
 };
 
 void ds_model_init(ds_model_t *m)
