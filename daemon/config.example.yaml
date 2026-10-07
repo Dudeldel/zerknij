@@ -81,6 +81,10 @@ tasks:
   lists: all                               # all albo tytuły list, np. ["Moje zadania"]
   interval_s: 300
 
+# Discord (snap): powiadomienia i licznik z szyny sesji, instrukcja w docs/setup.md.
+discord:
+  command: [discord]                       # argv akcji discord.open, przez bash -lc jak kroki launch makr
+
 claude:
   credentials_file: ~/.claude/.credentials.json   # poświadczenia Claude Code, tylko do odczytu
   usage_interval_s: 120    # limity planu, nie częściej niż co 60 s

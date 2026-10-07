@@ -392,6 +392,21 @@ class ClaudeConfig(_Strict):
         return value
 
 
+class DiscordConfig(_Strict):
+    """Discord (snap): argv akcji `discord.open`; powiadomienia i licznik idą z szyny sesji."""
+
+    command: list[str] = Field(default_factory=lambda: ["discord"])
+
+    @field_validator("command")
+    @classmethod
+    def _check_command(cls, value: list[str]) -> list[str]:
+        if not value or any(not part or "\0" in part for part in value):
+            raise ValueError(
+                "discord.command musi być niepustą listą niepustych napisów bez znaku NUL"
+            )
+        return value
+
+
 # --- Media i makra (M7, spec §10, §13) ---
 
 DEFAULT_STEP_TIMEOUT_S = 30.0
@@ -840,6 +855,7 @@ class Config(_Strict):
     calendar: CalendarConfig | None = None
     chat: ChatConfig | None = None
     tasks: TasksConfig | None = None
+    discord: DiscordConfig | None = None
     mail: MailConfig | None = None
     media: MediaConfig = Field(default_factory=MediaConfig)
     standup: StandupConfig | None = None
