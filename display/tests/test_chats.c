@@ -185,9 +185,21 @@ static void test_build_unread_only_skips_zero_and_negative(void)
 
 /* --- Tabela stanów ----------------------------------------------------------- */
 
-typedef enum { S_OK, S_STALE, S_ERROR, S_DISABLED, S_NONE, S_REDACTED } state_t;
+/* S_OK_CLOSED i S_STALE_CLOSED: dane z running: false (tylko discord). */
+typedef enum {
+    S_OK,
+    S_STALE,
+    S_ERROR,
+    S_DISABLED,
+    S_NONE,
+    S_REDACTED,
+    S_OK_CLOSED,
+    S_STALE_CLOSED
+} state_t;
 
-static const char *const k_state_names[] = {"ok", "stale", "error", "disabled", "brak", "redacted"};
+static const char *const k_state_names[] = {"ok",       "stale", "error",       "disabled",
+                                            "brak",     "redacted", "ok bez running",
+                                            "stale bez running"};
 
 /* Stan tematu jak po wiadomości z daemona: przy błędzie i wyłączeniu bez danych. */
 static void set_state(ds_topic_t t, state_t st)
@@ -216,6 +228,11 @@ static void set_state(ds_topic_t t, state_t st)
         ds_model_reset_topic(&s_m, t);
         s_m.meta[t].status = DS_ST_REDACTED;
         s_m.meta[t].redacted_count = t == DS_T_CHAT ? 6 : 5;
+        break;
+    case S_OK_CLOSED:
+    case S_STALE_CLOSED:
+        set_state(t, st == S_OK_CLOSED ? S_OK : S_STALE);
+        s_m.discord.running = false;
         break;
     }
 }
@@ -247,6 +264,13 @@ static const struct {
     {S_NONE, S_DISABLED, DS_VIEW_EMPTY, DS_T_CHAT, R_NONE},
     {S_NONE, S_NONE, DS_VIEW_EMPTY, DS_T_CHAT, R_NONE},
     {S_REDACTED, S_REDACTED, DS_VIEW_EMPTY, DS_T_CHAT, R_NONE},
+    /* Discord bez running nie liczy się jako źródło z danymi (decyzja 2026-10-07). */
+    {S_ERROR, S_OK_CLOSED, DS_VIEW_UNAVAILABLE, DS_T_CHAT, R_NONE},
+    {S_ERROR, S_STALE_CLOSED, DS_VIEW_UNAVAILABLE, DS_T_CHAT, R_NONE},
+    {S_DISABLED, S_OK_CLOSED, DS_VIEW_UNAVAILABLE, DS_T_CHAT, R_NONE},
+    {S_NONE, S_OK_CLOSED, DS_VIEW_EMPTY, DS_T_CHAT, R_NONE},
+    {S_OK, S_OK_CLOSED, DS_VIEW_DATA, DS_T_CHAT, R_CHAT},
+    {S_OK, S_STALE_CLOSED, DS_VIEW_STALE, DS_T_DISCORD, R_CHAT},
 };
 
 static void test_build_state_table(void)
@@ -305,11 +329,18 @@ static void test_count_discord_not_running(void)
     load_active();
     apply_discord("{\"running\":false,\"unread\":3,\"conversations\":[]}");
     TEST_ASSERT_EQUAL_INT32(6, ds_chats_count(&s_m));
-    /* Sam Discord bez running: 0, nie -1 (temat ma dane). */
-    set_state(DS_T_CHAT, S_ERROR);
-    TEST_ASSERT_EQUAL_INT32(0, ds_chats_count(&s_m));
     s_m.meta[DS_T_DISCORD].status = DS_ST_STALE;
-    TEST_ASSERT_EQUAL_INT32(0, ds_chats_count(&s_m));
+    TEST_ASSERT_EQUAL_INT32(6, ds_chats_count(&s_m));
+    /* Sam Discord bez running nie ma danych: -1, przygaszona ikona (decyzja 2026-10-07). */
+    for (int st = 0; st < 2; st++) {
+        s_m.meta[DS_T_DISCORD].status = st == 0 ? DS_ST_OK : DS_ST_STALE;
+        set_state(DS_T_CHAT, S_ERROR);
+        TEST_ASSERT_EQUAL_INT32(-1, ds_chats_count(&s_m));
+        set_state(DS_T_CHAT, S_NONE);
+        TEST_ASSERT_EQUAL_INT32(-1, ds_chats_count(&s_m));
+        set_state(DS_T_CHAT, S_DISABLED);
+        TEST_ASSERT_EQUAL_INT32(-1, ds_chats_count(&s_m));
+    }
 }
 
 static void test_count_without_data(void)

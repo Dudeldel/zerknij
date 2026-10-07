@@ -1292,6 +1292,27 @@ static void test_chats_both_errors_show_chat_card(void)
     TEST_ASSERT_FALSE(ds_modal_is_open());
 }
 
+/* Błąd Chatu przy zamkniętym Discordzie: karta błędu Chatu jak przed etapem (decyzja 2026-10-07). */
+static void test_chats_chat_error_and_discord_closed_show_chat_card(void)
+{
+    start_active();
+    apply_sample("topic_chat_error.json");
+    apply_json(DISCORD_NOT_RUNNING);
+    show(DS_SCR_COMM);
+    lv_obj_t *t = tile(DS_SCR_COMM);
+    TEST_ASSERT_NOT_NULL(find_label(t, "Czaty", true));
+    TEST_ASSERT_NOT_NULL(find_label(t, "Google: HTTP 401", true));
+    TEST_ASSERT_NULL(find_label(t, "Brak nieprzeczytanych", false));
+    TEST_ASSERT_EQUAL(0, count_labels_any(t, "Marta Wiśniewska"));
+    TEST_ASSERT_EQUAL(0, count_visible_exact(t, DS_ICON_HISTORY));
+    at_ms(1000);
+    TEST_ASSERT_TRUE(
+        ds_test_snapshot_check(lv_screen_active(), "scr_comm_chats_chat_error_discord_closed"));
+    /* Bez danych dotknięcie karty nie otwiera okna. */
+    tap(center_of(must_find(t, "Google: HTTP 401", true)));
+    TEST_ASSERT_FALSE(ds_modal_is_open());
+}
+
 static void test_chats_disabled_chat_and_discord_error_show_discord_card(void)
 {
     start_active();
@@ -1622,6 +1643,7 @@ int main(void)
     RUN_TEST(test_chats_chat_error_shows_discord_only);
     RUN_TEST(test_chats_discord_not_running_shows_chat_only);
     RUN_TEST(test_chats_both_errors_show_chat_card);
+    RUN_TEST(test_chats_chat_error_and_discord_closed_show_chat_card);
     RUN_TEST(test_chats_disabled_chat_and_discord_error_show_discord_card);
     RUN_TEST(test_chats_without_discord_topic);
     RUN_TEST(test_chats_newer_discord_message_goes_first);

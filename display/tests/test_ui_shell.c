@@ -605,6 +605,25 @@ static void test_bar_chat_counter_dimmed_when_both_fail(void)
     TEST_ASSERT_EQUAL_UINT8(LV_OPA_40, chat_icon_opa());
 }
 
+#define DISCORD_NOT_RUNNING                                                                      \
+    "{\"v\":1,\"type\":\"topic\",\"name\":\"discord\",\"state\":{\"status\":\"ok\","                \
+    "\"data\":{\"running\":false,\"unread\":4,\"conversations\":[]}}}"
+
+/* Błąd Chatu i zamknięty Discord: przygaszona ikona jak przed etapem (decyzja 2026-10-07). */
+static void test_bar_chat_counter_dimmed_with_chat_error_and_discord_closed(void)
+{
+    start_active();
+    apply_sample("topic_chat_error.json");
+    apply_json(DISCORD_NOT_RUNNING);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_model.meta[DS_T_DISCORD].status);
+    TEST_ASSERT_TRUE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_EQUAL_UINT8(LV_OPA_40, chat_icon_opa());
+    /* Discord znowu działa: ikona pełna, liczba z Discorda. */
+    apply_json(DISCORD_UNREAD_7);
+    TEST_ASSERT_EQUAL_STRING("7", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_EQUAL_UINT8(LV_OPA_COVER, chat_icon_opa());
+}
+
 static void test_tap_mail_counter_scrolls_to_comm(void)
 {
     start_active();
@@ -1640,6 +1659,7 @@ int main(void)
     RUN_TEST(test_bar_chat_counter_with_chat_error_shows_discord);
     RUN_TEST(test_bar_chat_counter_follows_discord_alone);
     RUN_TEST(test_bar_chat_counter_dimmed_when_both_fail);
+    RUN_TEST(test_bar_chat_counter_dimmed_with_chat_error_and_discord_closed);
     RUN_TEST(test_tap_mail_counter_scrolls_to_comm);
     RUN_TEST(test_tap_macros_icon_scrolls_to_macros);
     RUN_TEST(test_tap_mic_calls_toggle_mute_and_is_busy_until_result);

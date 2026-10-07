@@ -34,7 +34,8 @@ typedef struct {
 
 /*
  * Lista kafla z modelu. Źródło ma dane, gdy jego widok (ds_ui_topic_view) to
- * DATA albo STALE; wiersze Discorda tylko przy running. Przy unread_only tylko
+ * DATA albo STALE, a Discord dodatkowo tylko przy running (zamknięty Discord
+ * jest jak bez danych, więc błąd Chatu daje kartę błędu Chatu). Przy unread_only tylko
  * wiersze z unread > 0. Kolejność od największego at, przy równym at Chat
  * przed Discordem, w obrębie źródła kolejność z tematu.
  *
@@ -44,15 +45,15 @@ typedef struct {
  * discord; chat wyłączony → UNAVAILABLE chat; inaczej EMPTY. card_topic
  * domyślnie DS_T_CHAT.
  *
- * unread: suma chat.unread_total i discord.unread źródeł z danymi (Discord
- * tylko przy running), ujemne liczone jako 0, najwyżej INT32_MAX.
+ * unread: suma chat.unread_total i discord.unread źródeł z danymi, ujemne
+ * liczone jako 0, najwyżej INT32_MAX.
  */
 void ds_chats_build(const ds_model_t *m, bool unread_only, ds_chats_t *out);
 
 /*
  * Licznik Chat na pasku: suma nieujemnych ds_model_count dla chat i discord
- * (Discord w ok albo stale bez running liczy się jako 0), najwyżej INT32_MAX;
- * -1, gdy obie wartości są ujemne. Przy redacted suma zredagowanych liczników.
+ * (Discord w ok albo stale bez running liczy się jako -1, czyli bez danych),
+ * najwyżej INT32_MAX; -1 (przygaszona ikona), gdy obie wartości są ujemne. Przy redacted suma zredagowanych liczników.
  */
 int32_t ds_chats_count(const ds_model_t *m);
 

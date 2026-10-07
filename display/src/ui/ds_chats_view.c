@@ -10,6 +10,15 @@ static bool has_data(const ds_model_t *m, ds_topic_t t)
     return v == DS_VIEW_DATA || v == DS_VIEW_STALE;
 }
 
+/*
+ * Discord ma dane tylko przy running: zamknięty Discord nie zastępuje karty
+ * błędu Chatu ani nie rozjaśnia ikony paska (decyzja 2026-10-07).
+ */
+static bool discord_has_data(const ds_model_t *m)
+{
+    return has_data(m, DS_T_DISCORD) && m->discord.running;
+}
+
 /* Temat z komunikatem przy danych innego źródła: stale albo error. */
 static bool is_flagged(const ds_model_t *m, ds_topic_t t)
 {
@@ -64,7 +73,7 @@ void ds_chats_build(const ds_model_t *m, bool unread_only, ds_chats_t *out)
     }
 
     bool chat = has_data(m, DS_T_CHAT);
-    bool discord = has_data(m, DS_T_DISCORD);
+    bool discord = discord_has_data(m);
 
     if (!chat && !discord) {
         if (m->meta[DS_T_CHAT].status == DS_ST_ERROR) {
@@ -97,7 +106,7 @@ void ds_chats_build(const ds_model_t *m, bool unread_only, ds_chats_t *out)
             }
         }
     }
-    if (discord && m->discord.running) {
+    if (discord) {
         unread = sum_clamped(unread, m->discord.unread);
         uint8_t n = m->discord.n_conversations > DS_MAX_ITEMS ? DS_MAX_ITEMS
                                                                : m->discord.n_conversations;
@@ -119,10 +128,10 @@ int32_t ds_chats_count(const ds_model_t *m)
     }
     int32_t chat = ds_model_count(m, DS_T_CHAT);
     int32_t discord = ds_model_count(m, DS_T_DISCORD);
-    /* Discord z danymi, ale bez running: 0 (ikona nie gaśnie, liczba nie rośnie). */
+    /* Discord z danymi, ale bez running: jak bez danych (-1). */
     ds_status_t st = m->meta[DS_T_DISCORD].status;
     if ((st == DS_ST_OK || st == DS_ST_STALE) && !m->discord.running) {
-        discord = 0;
+        discord = -1;
     }
     if (chat < 0 && discord < 0) {
         return -1;
