@@ -387,14 +387,15 @@ Daemon:
 
 ### 7.7 `chat` (Google Chat, konto firmowe)
 
-- Zakresy tokenu `work`: `chat.spaces.readonly`, `chat.messages.readonly`, `chat.users.readstate.readonly`, `chat.memberships.readonly` (lista członków), `calendar.readonly`, `openid`, `email`. `sub` z tokenu ID to nasz identyfikator użytkownika Chat (`users/{sub}`).
+- Zakresy tokenu `work`: `chat.spaces.readonly`, `chat.messages.readonly`, `chat.users.readstate.readonly`, `chat.memberships.readonly` (lista członków), `chat.users.spacesettings` (ustawienia powiadomień przestrzeni, decyzja 2026-10-07; po aktualizacji trzeba ponownie uruchomić `deskstation auth google --account work`, a do tego czasu temat ma błąd `auth` z poleceniem naprawy), `calendar.readonly`, `openid`, `email`. `sub` z tokenu ID to nasz identyfikator użytkownika Chat (`users/{sub}`).
 - Co 60 s:
   1. `GET https://chat.googleapis.com/v1/spaces?pageSize=1000` z paginacją, pola `name`, `displayName`, `spaceType`, `lastActiveTime`.
   2. `spaceReadState` (`GET /v1/users/me/spaces/{id}/spaceReadState`) sprawdzamy tylko dla przestrzeni, które:
      - zmieniły `lastActiveTime` od poprzedniego odczytu,
      - albo mają teraz `unread > 0` (żeby wyzerować licznik po przeczytaniu),
      - albo, przy pierwszym odczycie, były aktywne w ciągu `chat.lookback_days` (domyślnie 7) dni.
-  3. Gdy `lastActiveTime > lastReadTime`: `GET /v1/spaces/{id}/messages?filter=createTime > "{lastReadTime}"&orderBy=createTime desc&pageSize=25`, bez wiadomości od `users/{sub}`. Z tego liczymy `unread` i `last`.
+  3. Gdy `lastActiveTime > lastReadTime` (albo brak `lastActiveTime`), przed pobraniem wiadomości: `GET /v1/users/me/spaces/{id}/spaceNotificationSetting`. `muteSetting: MUTED` oznacza przestrzeń bez nieprzeczytanych (bez wiadomości, wiersza, liczby i `new_item`), także przy wzmiance. HTTP 403/404, brak pola i inna wartość to przestrzeń niewyciszona. Wyciszona przestrzeń nie jest sprawdzana ponownie bez zmiany `lastActiveTime`, więc odciszenie widać przy następnej wiadomości w niej albo po restarcie usługi.
+  4. Gdy przestrzeń nie jest wyciszona: `GET /v1/spaces/{id}/messages?filter=createTime > "{lastReadTime}"&orderBy=createTime desc&pageSize=25`, bez wiadomości od `users/{sub}`. Z tego liczymy `unread` i `last`.
 - `spaces` to tylko rozmowy z `unread > 0`, od najnowszej wiadomości, przycięte do `api.max_items`. `unread_total` to suma ze wszystkich rozmów.
 - Nazwy:
   - przestrzeń: `displayName`, dla DM nazwa drugiej osoby, a dla grupy bez `displayName` nazwy pozostałych członków;

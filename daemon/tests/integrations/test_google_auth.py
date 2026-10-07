@@ -47,6 +47,7 @@ def test_scope_constants() -> None:
         "https://www.googleapis.com/auth/chat.messages.readonly",
         "https://www.googleapis.com/auth/chat.users.readstate.readonly",
         "https://www.googleapis.com/auth/chat.memberships.readonly",
+        "https://www.googleapis.com/auth/chat.users.spacesettings",
     )
     assert SCOPE_TASKS == "https://www.googleapis.com/auth/tasks"
     assert SCOPES_IDENTITY == ("openid", "https://www.googleapis.com/auth/userinfo.email")
@@ -66,6 +67,7 @@ def test_required_scopes_for_default_split() -> None:
         "https://www.googleapis.com/auth/chat.messages.readonly",
         "https://www.googleapis.com/auth/chat.users.readstate.readonly",
         "https://www.googleapis.com/auth/chat.memberships.readonly",
+        "https://www.googleapis.com/auth/chat.users.spacesettings",
     )
     assert required_scopes(DEFAULT_SPLIT, "private") == (
         "openid",

@@ -105,7 +105,8 @@ class FakeChatApi:
 
     `messages` zwraca, jak prawdziwe API, wiadomości z `createTime` po filtrze, od najnowszej,
     najwyżej `pageSize`. `errors[(rodzaj, id)]` to kod błędu dla jednej przestrzeni, gdzie
-    rodzaj to `readstate`, `messages` albo `members`; `errors[("spaces", "")]` dla listy.
+    rodzaj to `readstate`, `notification`, `messages` albo `members`; `errors[("spaces", "")]`
+    dla listy. `notification_settings[id]` to treść `spaceNotificationSetting` (domyślnie `{}`).
     """
 
     def __init__(self) -> None:
@@ -113,6 +114,7 @@ class FakeChatApi:
         self.read_states: dict[str, dict[str, Any]] = {}
         self.messages: dict[str, list[dict[str, Any]]] = {}
         self.members: dict[str, list[dict[str, Any]]] = {}
+        self.notification_settings: dict[str, dict[str, Any]] = {}
         # Odpowiedź `messages` podana wprost, bez filtrowania (np. wiadomość z błędnym czasem).
         self.raw_messages: dict[str, list[dict[str, Any]]] = {}
         self.errors: dict[tuple[str, str], int] = {}
@@ -148,7 +150,7 @@ class FakeChatApi:
                 raw["lastActiveTime"] = iso(active)
 
     def calls(self, kind: str, space_id: str | None = None) -> list[httpx.Request]:
-        """Zapytania danego rodzaju (`spaces`, `readstate`, `messages`, `members`)."""
+        """Zapytania danego rodzaju (`spaces`, `readstate`, `notification`, `messages`, `members`)."""
         return [
             request
             for request in self.requests
@@ -171,6 +173,8 @@ class FakeChatApi:
             return ("spaces", "")
         if match := re.fullmatch(r"/users/me/spaces/([^/]+)/spaceReadState", path):
             return ("readstate", match.group(1))
+        if match := re.fullmatch(r"/users/me/spaces/([^/]+)/spaceNotificationSetting", path):
+            return ("notification", match.group(1))
         if match := re.fullmatch(r"/spaces/([^/]+)/(messages|members)", path):
             return (match.group(2), match.group(1))
         raise AssertionError(f"nieoczekiwane zapytanie {path}")
@@ -195,6 +199,8 @@ class FakeChatApi:
             return httpx.Response(200, json={"spaces": self.spaces})
         if kind == "readstate":
             return httpx.Response(200, json=self.read_states[space_id])
+        if kind == "notification":
+            return httpx.Response(200, json=self.notification_settings.get(space_id, {}))
         if kind == "members":
             members = self.members[space_id]
             return httpx.Response(200, json={"memberships": members} if members else {})

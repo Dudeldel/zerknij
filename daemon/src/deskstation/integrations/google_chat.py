@@ -127,6 +127,11 @@ class ChatClient:
         url = f"{API}/users/me/spaces/{_segment(space_id)}/spaceReadState"
         return await self._space_get(space_id, url)
 
+    async def notification_setting(self, space_id: str) -> dict[str, Any] | None:
+        """Ustawienia powiadomień przestrzeni (`muteSetting`); `None` przy 403/404."""
+        url = f"{API}/users/me/spaces/{_segment(space_id)}/spaceNotificationSetting"
+        return await self._space_get(space_id, url)
+
     async def unread_messages(
         self, space_id: str, last_read_time: str
     ) -> list[dict[str, Any]] | None:

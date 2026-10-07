@@ -3,7 +3,8 @@
 Odczyt sprawdza tylko przestrzenie, w których mogło się coś zmienić (nowe, ze zmienionym
 `lastActiveTime` albo z nieprzeczytanymi), a resztę bierze z pamięci poprzedniego udanego
 odczytu. Pamięć żyje tylko w procesie: pierwszy odczyt po starcie sprawdza przestrzenie aktywne
-w ostatnich `chat.lookback_days` dniach.
+w ostatnich `chat.lookback_days` dniach. Przestrzenie wyciszone w Chat (`muteSetting`) liczą się
+jak bez nieprzeczytanych.
 """
 
 import asyncio
@@ -31,6 +32,8 @@ log = structlog.get_logger(__name__)
 MAX_CONCURRENT = 8
 MEMBERS_TTL_S = 86400
 UNKNOWN = "Nieznany"
+# `muteSetting` przestrzeni wyciszonej w Chat (spaceNotificationSetting).
+MUTED = "MUTED"
 
 Kind = Literal["dm", "group", "space"]
 KINDS: dict[str, Kind] = {"DIRECT_MESSAGE": "dm", "GROUP_CHAT": "group"}
@@ -314,6 +317,11 @@ class ChatSource(PollingSource):
         except ValueError:
             raise shape_failure(last_read) from None
         if space.last_active is not None and _nanos(space.last_active) <= read_ns:
+            return _Known(space.last_active, None, ())
+        # Wyciszona przestrzeń jest jak bez nieprzeczytanych, także przy wzmiance. Brak ustawień
+        # (403/404), brak pola i nieznana wartość znaczą: niewyciszona.
+        setting = await self._client.notification_setting(space.id)
+        if setting is not None and setting.get("muteSetting") == MUTED:
             return _Known(space.last_active, None, ())
         raw_messages = await self._client.unread_messages(space.id, last_read)
         if raw_messages is None:

@@ -101,6 +101,7 @@ Tematy `calendar` (spotkania z Meet, zdarzenia `meeting.soon`), `chat` (nieprzec
    uv run deskstation doctor                    # ✔ także przy google (work), kalendarz, chat, tasks
    uv run deskstation watch chat calendar tasks
    ```
+6. **Aktualizacja do wersji z wyciszonymi przestrzeniami Chat** (na każdej maszynie): temat `chat` pomija przestrzenie wyciszone w Google Chat (`spaceNotificationSetting`), co wymaga nowego zakresu `chat.users.spacesettings`. Po aktualizacji uruchom `uv run deskstation auth google --account work` i zaznacz wszystkie uprawnienia. Do tego czasu temat `chat` ma błąd „token bez wymaganych uprawnień, uruchom deskstation auth google --account work”. Potem `uv run deskstation action source.refresh '{"topic": "chat"}'` albo restart usługi.
 
 ## Chrome (M4)
 
@@ -456,6 +457,7 @@ Linia „ekran USB” to: wyłączony, brak podłączonej płytki, podłączony 
 - **PR-y z repo, którego nie ma w `bitbucket.repos`, nie są widoczne:** `uv run deskstation doctor --discover-repos` wypisuje repo z Twoim review z ostatnich 30 dni spoza configu; dopisz je do `bitbucket.repos` i zrestartuj usługę.
 - **`invalid_grant` albo „token unieważniony” w temacie Google:** Google odrzucił refresh token (np. odebrany dostęp na https://myaccount.google.com/permissions albo zmiana hasła). Uruchom `uv run deskstation auth google --account work`. W projekcie External w trybie „Testing” token traci ważność po 7 dniach; wtedy opublikuj aplikację (https://console.cloud.google.com/auth/audience → „Publish app”) i zaloguj się ponownie.
 - **`Google Chat: HTTP 404 (brak konfiguracji Chat App …)`:** skonfiguruj Chat App (krok 1 w „Google (M3)”). Ten błąd (`error.kind = "config"`) zatrzymuje temat `chat` do restartu, więc potem `systemctl --user restart deskstation`.
+- **Google odrzuca zakres `chat.users.spacesettings` przy `auth google`:** dopisz go na ekranie zgody OAuth projektu (https://console.cloud.google.com/auth/scopes → „Add or remove scopes”, wpisz `https://www.googleapis.com/auth/chat.users.spacesettings`), zapisz i zaloguj się od nowa.
 - **`HTTP 403 (API wyłączone w projekcie Google Cloud …)`:** włącz brakujące API (Calendar, Chat albo Tasks) w projekcie klienta OAuth (krok 1 w „Google (M3)”). Zmiana w konsoli działa po kilku minutach.
 - **Logowanie albo API zablokowane przez administratora Workspace** (np. „Dostęp zablokowany” na ekranie zgody): administrator musi dopuścić aplikację `Deskstation` (identyfikator klienta OAuth) w konsoli administracyjnej Google Workspace, w ustawieniach dostępu aplikacji innych firm. Potem `auth google` od nowa.
 - **✘ `rozszerzenie chrome: niepołączone` w `doctor`:** sprawdź token i adres w opcjach rozszerzenia; błędy w konsoli service workera (link „service worker” przy rozszerzeniu w `chrome://extensions`); zgodę „Dostęp do sieci lokalnej” (`chrome://settings/content/siteDetails?site=chrome-extension%3A%2F%2Fkbghafdjcclncoplmoeejlofdjoljihl`; na pc30 z Chrome 154 nie była potrzebna); na końcu przeładuj rozszerzenie.

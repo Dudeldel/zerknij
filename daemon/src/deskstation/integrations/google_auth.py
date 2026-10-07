@@ -22,6 +22,7 @@ SCOPES_CHAT = (
     "https://www.googleapis.com/auth/chat.messages.readonly",
     "https://www.googleapis.com/auth/chat.users.readstate.readonly",
     "https://www.googleapis.com/auth/chat.memberships.readonly",
+    "https://www.googleapis.com/auth/chat.users.spacesettings",
 )
 SCOPE_TASKS = "https://www.googleapis.com/auth/tasks"
 # Pełny adres `userinfo.email` zamiast skrótu `email`: Google zwraca długą postać, a różnica

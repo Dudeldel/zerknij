@@ -36,6 +36,7 @@ async def client(account: GoogleAccount) -> AsyncIterator[ChatClient]:
 def space_calls(client: ChatClient) -> list[Callable[[], Awaitable[object]]]:
     return [
         lambda: client.read_state("S1"),
+        lambda: client.notification_setting("S1"),
         lambda: client.unread_messages("S1", "2026-10-01T10:00:00Z"),
         lambda: client.members("S1"),
     ]
@@ -46,6 +47,16 @@ def secret_error(status: int, reason: str | None = None) -> httpx.Response:
     if reason is not None:
         error["errors"] = [{"reason": reason, "message": SECRET}]
     return httpx.Response(status, json={"error": error})
+
+
+def test_scopes_chat_end_with_space_settings() -> None:
+    assert SCOPES_CHAT == (
+        "https://www.googleapis.com/auth/chat.spaces.readonly",
+        "https://www.googleapis.com/auth/chat.messages.readonly",
+        "https://www.googleapis.com/auth/chat.users.readstate.readonly",
+        "https://www.googleapis.com/auth/chat.memberships.readonly",
+        "https://www.googleapis.com/auth/chat.users.spacesettings",
+    )
 
 
 def test_constants() -> None:
@@ -137,6 +148,37 @@ async def test_read_state_quotes_space_id(client: ChatClient, respx_mock: respx.
     assert request.headers["Authorization"] == f"Bearer {OLD_TOKEN}"
 
 
+async def test_notification_setting_gets_exact_url_without_params(
+    client: ChatClient, respx_mock: respx.MockRouter
+) -> None:
+    url = f"{API}/users/me/spaces/AAAA/spaceNotificationSetting"
+    route = respx_mock.get(url).mock(
+        return_value=httpx.Response(200, json={"muteSetting": "MUTED"})
+    )
+    assert await client.notification_setting("AAAA") == {"muteSetting": "MUTED"}
+    request = route.calls.last.request
+    assert request.url.params == httpx.QueryParams()
+    assert request.headers["Authorization"] == f"Bearer {OLD_TOKEN}"
+
+
+async def test_notification_setting_quotes_space_id(
+    client: ChatClient, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.route(method="GET").mock(return_value=httpx.Response(200, json={}))
+    assert await client.notification_setting("a/b?c") == {}
+    path = b"/v1/users/me/spaces/a%2Fb%3Fc/spaceNotificationSetting"
+    assert route.calls.last.request.url.raw_path == path
+
+
+async def test_notification_setting_403_rate_limit_is_not_skipped(
+    client: ChatClient, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.route(method="GET").mock(return_value=secret_error(403, "rateLimitExceeded"))
+    with pytest.raises(SourceFailure) as info:
+        await client.notification_setting("S1")
+    assert info.value.kind is ErrorKind.RATE_LIMIT
+
+
 async def test_unread_messages_exact_params_with_original_last_read_time(
     client: ChatClient, respx_mock: respx.MockRouter
 ) -> None:
@@ -179,6 +221,7 @@ async def test_space_methods_return_none_on_403_and_404(
 ) -> None:
     respx_mock.route(method="GET").mock(return_value=secret_error(status))
     assert await client.read_state("S1") is None
+    assert await client.notification_setting("S1") is None
     assert await client.unread_messages("S1", "2026-10-01T10:00:00Z") is None
     assert await client.members("S1") is None
 

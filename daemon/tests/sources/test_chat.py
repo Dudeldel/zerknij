@@ -24,6 +24,7 @@ from deskstation.integrations.google_chat import ChatClient
 from deskstation.sources.chat import (
     MAX_CONCURRENT,
     MEMBERS_TTL_S,
+    MUTED,
     ChatData,
     ChatLast,
     ChatSource,
@@ -648,6 +649,159 @@ async def test_twenty_spaces_with_full_previews_fit_in_16_kb(make: Make) -> None
     data = await env.source.poll()
     assert len(data.spaces) == 20
     assert len(data.model_dump_json().encode()) <= 16 * 1024
+
+
+# --- wyciszone przestrzenie --------------------------------------------------------------------
+
+
+def test_muted_constant() -> None:
+    assert MUTED == "MUTED"
+
+
+async def test_muted_space_is_like_without_unread(make: Make) -> None:
+    api = three_space_api()
+    api.notification_settings["B"] = {"muteSetting": "MUTED"}
+    env = make(api)
+    data = await env.source.poll()
+    assert set(by_id(data)) == {"A", "C"}
+    assert data.unread_total == 2
+    assert api.calls("messages", "B") == []
+    assert api.calls("members", "B") == []
+    assert len(api.calls("notification", "B")) == 1
+    assert len(api.calls("readstate", "B")) == 1
+    # Drugi odczyt z nową wiadomością w wyciszonej B nie ogłasza jej.
+    api.set_active("B", ago(minutes=1))
+    api.messages["B"].append(message("B", "NEW", ago(minutes=1)))
+    await env.source.poll()
+    assert await env.delivered() == []
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        {"muteSetting": "UNMUTED"},
+        {},
+        {"muteSetting": "SOMETHING_NEW"},
+        {"muteSetting": 1},
+        {"muteSetting": None},
+    ],
+)
+async def test_not_muted_space_is_reported_as_before(make: Make, setting: dict[str, Any]) -> None:
+    api = three_space_api()
+    api.notification_settings["B"] = setting
+    env = make(api)
+    await env.source.poll()  # wypełnia pamięć (zasiew `new_item`)
+    api.set_active("B", ago(minutes=1))
+    api.messages["B"].append(message("B", "NEW", ago(minutes=1)))
+    data = await env.source.poll()
+    assert set(by_id(data)) == {"A", "B", "C"}
+    assert by_id(data)["B"].unread == 2
+    assert data.unread_total == 4
+    assert await env.delivered() == [
+        {"topic": "chat", "id": "spaces/B/messages/NEW", "title": "Przestrzeń B"}
+    ]
+    assert len(api.calls("messages", "B")) == 2
+
+
+async def test_notification_setting_404_means_not_muted(make: Make) -> None:
+    api = three_space_api()
+    api.errors[("notification", "B")] = 404
+    env = make(api)
+    data = await env.source.poll()
+    assert set(by_id(data)) == {"A", "B", "C"}
+    assert data.unread_total == 3
+    assert len(api.calls("messages", "B")) == 1
+
+
+async def test_notification_setting_server_error_fails_poll(make: Make) -> None:
+    api = three_space_api()
+    api.errors[("notification", "B")] = 500
+    env = make(api)
+    with pytest.raises(SourceFailure) as info:
+        await env.source.poll()
+    assert info.value.kind is ErrorKind.NETWORK
+    assert SECRET not in info.value.message
+
+
+async def test_space_read_up_to_last_active_skips_notification_setting(make: Make) -> None:
+    api = FakeChatApi()
+    api.add_space(space("R", ago(hours=5), name="R"), last_read=iso(ago(hours=5)))
+    api.add_space(
+        space("U", ago(hours=2), name="U"),
+        last_read=iso(ago(hours=1)),
+        messages=[message("U", "MU", ago(hours=2))],
+    )
+    env = make(api)
+    await env.source.poll()
+    assert api.calls("notification") == []
+    assert len(api.calls("readstate")) == 2
+
+
+async def test_space_muted_after_it_appeared_disappears_on_next_poll(make: Make) -> None:
+    api = three_space_api()
+    env = make(api)
+    first = await env.source.poll()
+    assert set(by_id(first)) == {"A", "B", "C"}
+    assert first.unread_total == 3
+    api.notification_settings["B"] = {"muteSetting": "MUTED"}
+    second = await env.source.poll()
+    assert set(by_id(second)) == {"A", "C"}
+    assert second.unread_total == 2
+
+
+async def test_muted_space_is_not_rechecked_until_last_active_changes(make: Make) -> None:
+    api = three_space_api()
+    api.notification_settings["B"] = {"muteSetting": "MUTED"}
+    env = make(api)
+    await env.source.poll()
+    api.requests.clear()
+    await env.source.poll()
+    assert api.calls("readstate", "B") == []
+    assert api.calls("notification", "B") == []
+    api.set_active("B", ago(minutes=1))
+    api.messages["B"].append(message("B", "NEW", ago(minutes=1)))
+    data = await env.source.poll()
+    assert len(api.calls("readstate", "B")) == 1
+    assert len(api.calls("notification", "B")) == 1
+    assert api.calls("messages", "B") == []
+    assert set(by_id(data)) == {"A", "C"}
+
+
+async def test_unmuted_after_last_active_change_is_reported(make: Make) -> None:
+    api = three_space_api()
+    api.notification_settings["B"] = {"muteSetting": "MUTED"}
+    env = make(api)
+    await env.source.poll()
+    api.notification_settings["B"] = {"muteSetting": "UNMUTED"}
+    api.set_active("B", ago(minutes=1))
+    api.messages["B"].append(message("B", "NEW", ago(minutes=1)))
+    data = await env.source.poll()
+    assert by_id(data)["B"].unread == 2
+
+
+async def test_token_with_four_old_scopes_is_auth_error_with_fix(tmp_path: Path) -> None:
+    path = tmp_path / "google" / "token-work.json"
+    old_scopes = [s for s in SCOPES_CHAT if not s.endswith("spacesettings")]
+    assert len(old_scopes) == 4
+    write_token_file(path, token_info(scopes=sorted([*SCOPES_IDENTITY, *old_scopes]), sub=ME_SUB))
+    account = GoogleAccount("work", "a@example.com", path, refresh=FakeRefresh())
+    clock = FakeClock(NOW)
+    async with httpx.AsyncClient() as http:
+        source = ChatSource(
+            ChatClient(http, account),
+            ChatConfig(),
+            clock,
+            seen=SeenStore(Database(None)),
+            events=EventBus(clock),
+            max_items=20,
+        )
+        with pytest.raises(SourceFailure) as info:
+            await source.poll()
+    assert info.value.kind is ErrorKind.AUTH
+    assert info.value.message == (
+        "Google (work): token bez wymaganych uprawnień, "
+        "uruchom deskstation auth google --account work"
+    )
 
 
 # --- błędy -----------------------------------------------------------------------------------
