@@ -8,7 +8,7 @@ pobierają skrypty `tools/gen-fonts.sh` (z `tools/gen_brand_font.py`) i `tools/g
 |---|---|---|---|
 | Inter 4.1 (Medium 16 i 20 px, SemiBold 28 i 72 px) | `src/assets/font_inter_*.c` | <https://github.com/rsms/inter>, `Inter-4.1.zip` z wydania v4.1, `extras/ttf/` | SIL Open Font License 1.1 |
 | Material Symbols Rounded (36 znaków, 24 i 32 px) | `src/assets/font_icons_*.c`, `src/assets/ds_icons.h` | <https://github.com/google/material-design-icons>, commit `737e3324305806514d7909874fa1818ae1808232`, `variablefont/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf` | Apache License 2.0 |
-| Simple Icons 16.34.0 (7 logo: Google Meet, Messenger, WhatsApp, Jira, Bitbucket, Claude, Spotify; 24 i 32 px w fontach ikon) | `src/assets/font_icons_*.c`, `src/assets/ds_icons.h` (`DS_ICON_MEET` i dalej) | paczka npm `simple-icons@16.34.0`, `icons/<slug>.svg` (<https://github.com/simple-icons/simple-icons>) | CC0 1.0 (znaki towarowe należą do właścicieli marek) |
+| Simple Icons 16.34.0 (8 logo: Google Meet, Messenger, WhatsApp, Jira, Bitbucket, Claude, Spotify, Discord; 24 i 32 px w fontach ikon) | `src/assets/font_icons_*.c`, `src/assets/ds_icons.h` (`DS_ICON_MEET` i dalej) | paczka npm `simple-icons@16.34.0`, `icons/<slug>.svg` (<https://github.com/simple-icons/simple-icons>) | CC0 1.0 (znaki towarowe należą do właścicieli marek) |
 | Meteocons 2.0.0 (11 ikon, PNG 64 i 128 px) | `src/assets/weather/*` | paczka npm `@bybas/weather-icons@2.0.0`, `production/fill/all/*.svg` (<https://github.com/basmilius/weather-icons>) | MIT |
 
 Zmiany względem źródeł: logo Simple Icons zamienione na znaki TrueType

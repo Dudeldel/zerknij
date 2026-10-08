@@ -64,7 +64,7 @@ ICONS=(
 # (tools/gen_brand_font.py buduje z nich assets-src/ds-brands.ttf).
 BRANDS=(
     MEET:googlemeet MESSENGER:messenger WHATSAPP:whatsapp JIRA:jira
-    BITBUCKET:bitbucket CLAUDE_LOGO:claude SPOTIFY:spotify
+    BITBUCKET:bitbucket CLAUDE_LOGO:claude SPOTIFY:spotify DISCORD:discord
 )
 
 # Znaki tekstu poza ASCII 0x20–0x7E: polskie, typografia i najczęstsze

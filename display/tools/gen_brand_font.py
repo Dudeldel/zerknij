@@ -44,6 +44,7 @@ BRANDS = {
     "bitbucket": 0x10FF04,
     "claude": 0x10FF05,
     "spotify": 0x10FF06,
+    "discord": 0x10FF07,
 }
 
 UPM = 960

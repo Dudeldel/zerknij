@@ -90,5 +90,6 @@
 #define DS_ICON_BITBUCKET       "\xf4\x8f\xbc\x84" /* bitbucket U+10FF04 */
 #define DS_ICON_CLAUDE_LOGO     "\xf4\x8f\xbc\x85" /* claude U+10FF05 */
 #define DS_ICON_SPOTIFY         "\xf4\x8f\xbc\x86" /* spotify U+10FF06 */
+#define DS_ICON_DISCORD         "\xf4\x8f\xbc\x87" /* discord U+10FF07 */
 
 #endif /* DS_ICONS_H */

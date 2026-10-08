@@ -255,7 +255,7 @@ static void add_discord_row(lv_obj_t *list, const ds_model_t *m, uint32_t i)
 {
     const ds_discord_conversation_t *c = &m->discord.conversations[i];
     lv_obj_t *row = ds_scr_action_row(list, true, on_discord_row, i);
-    fill_conversation_row(row, DS_ICON_FORUM, DS_C_DISCORD, c->name, c->unread, &c->last);
+    fill_conversation_row(row, DS_ICON_DISCORD, DS_C_DISCORD, c->name, c->unread, &c->last);
 }
 
 static void fill_mail(lv_obj_t *list, const ds_model_t *m, uint32_t max, bool with_account)

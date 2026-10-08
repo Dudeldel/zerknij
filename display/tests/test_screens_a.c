@@ -1127,16 +1127,29 @@ static void test_chats_tile_from_samples(void)
     lv_obj_t *group = row_of(t, "Paweł, Ola, Kuba");
     TEST_ASSERT_NOT_NULL(find_label(group, "Ola: Gramy dziś o 20?", true));
 
-    assert_row_source(marta, DS_ICON_FORUM, DS_C_DISCORD, "1");
-    assert_row_source(group, DS_ICON_FORUM, DS_C_DISCORD, "2");
+    assert_row_source(marta, DS_ICON_DISCORD, DS_C_DISCORD, "1");
+    assert_row_source(group, DS_ICON_DISCORD, DS_C_DISCORD, "2");
     assert_row_source(row_of(t, "Zofia Żółkiewska"), DS_ICON_CHAT, DS_C_CHAT, "2");
     assert_row_source(row_of(t, "Zespół płatności"), DS_ICON_CHAT, DS_C_CHAT, "3");
-    TEST_ASSERT_NULL(find_label(row_of(t, "Zofia Żółkiewska"), DS_ICON_FORUM, true));
+    TEST_ASSERT_NULL(find_label(row_of(t, "Zofia Żółkiewska"), DS_ICON_DISCORD, true));
     TEST_ASSERT_NULL(find_label(marta, DS_ICON_CHAT, true));
     /* Wiersze Poczty bez ikony źródła. */
     lv_obj_t *mail = row_of(tile(DS_SCR_COMM), "Faktura do akceptacji");
     TEST_ASSERT_NULL(find_label(mail, DS_ICON_CHAT, true));
-    TEST_ASSERT_NULL(find_label(mail, DS_ICON_FORUM, true));
+    TEST_ASSERT_NULL(find_label(mail, DS_ICON_DISCORD, true));
+}
+
+/* Karty komunikatorów z logo marek zamiast wspólnej ikony sms. */
+static void test_messenger_cards_brand_icons(void)
+{
+    start_active();
+    show(DS_SCR_COMM);
+    lv_obj_t *t = tile(DS_SCR_COMM);
+    lv_obj_t *msgr = clickable_of(must_find(t, "Messenger", true));
+    lv_obj_t *wa = clickable_of(must_find(t, "WhatsApp", true));
+    TEST_ASSERT_NOT_NULL(find_label(msgr, DS_ICON_MESSENGER, true));
+    TEST_ASSERT_NOT_NULL(find_label(wa, DS_ICON_WHATSAPP, true));
+    TEST_ASSERT_NULL(find_label(t, DS_ICON_SMS, true));
 }
 
 static void test_discord_row_opens_discord(void)
@@ -1635,6 +1648,7 @@ int main(void)
     RUN_TEST(test_hidden_counters_have_no_text);
     RUN_TEST(test_tasks_state_reset_when_data_lost);
     RUN_TEST(test_chats_tile_from_samples);
+    RUN_TEST(test_messenger_cards_brand_icons);
     RUN_TEST(test_discord_row_opens_discord);
     RUN_TEST(test_discord_row_without_conversation_does_nothing);
     RUN_TEST(test_long_press_discord_row_refreshes_chat);

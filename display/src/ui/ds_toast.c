@@ -66,7 +66,7 @@ typedef struct {
 static const ds_source_t k_sources[] = {
     {"mail", "Poczta", DS_ICON_MAIL, DS_C_MAIL},
     {"chat", "Chat", DS_ICON_CHAT, DS_C_CHAT},
-    {"discord", "Discord", DS_ICON_FORUM, DS_C_DISCORD},
+    {"discord", "Discord", DS_ICON_DISCORD, DS_C_DISCORD},
     {"messengers", "Komunikatory", DS_ICON_SMS, DS_C_MESSENGER},
     {"jira", "Jira", DS_ICON_JIRA, DS_C_JIRA},
     {"bitbucket", "Bitbucket", DS_ICON_BITBUCKET, DS_C_BITBUCKET},
