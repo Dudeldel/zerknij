@@ -1,0 +1,80 @@
+{
+  "daily": [
+    {
+      "date": "2026-09-30",
+      "inputTokens": 400,
+      "outputTokens": 300,
+      "cacheCreationTokens": 200,
+      "cacheReadTokens": 100,
+      "totalTokens": 1000,
+      "totalCost": 0.5,
+      "modelsUsed": ["claude-sonnet-4-20250514"],
+      "modelBreakdowns": [
+        {
+          "modelName": "claude-sonnet-4-20250514",
+          "inputTokens": 400,
+          "outputTokens": 300,
+          "cacheCreationTokens": 200,
+          "cacheReadTokens": 100,
+          "cost": 0.5
+        }
+      ]
+    },
+    {
+      "date": "2026-10-01",
+      "inputTokens": 500000,
+      "outputTokens": 300000,
+      "cacheCreationTokens": 200000,
+      "cacheReadTokens": 1000000,
+      "totalTokens": 2000000,
+      "totalCost": 12.3456,
+      "modelsUsed": ["claude-sonnet-4-20250514", "claude-opus-4-20250514"],
+      "modelBreakdowns": [
+        {
+          "modelName": "claude-sonnet-4-20250514",
+          "inputTokens": 300000,
+          "outputTokens": 200000,
+          "cacheCreationTokens": 100000,
+          "cacheReadTokens": 600000,
+          "cost": 4.3456
+        },
+        {
+          "modelName": "claude-opus-4-20250514",
+          "inputTokens": 200000,
+          "outputTokens": 100000,
+          "cacheCreationTokens": 100000,
+          "cacheReadTokens": 400000,
+          "cost": 8.0
+        }
+      ]
+    },
+    {
+      "date": "2026-10-02",
+      "inputTokens": 100000,
+      "outputTokens": 50000,
+      "cacheCreationTokens": 50000,
+      "cacheReadTokens": 100000,
+      "totalTokens": 300000,
+      "totalCost": 1.25,
+      "modelsUsed": ["claude-sonnet-4-20250514"],
+      "modelBreakdowns": [
+        {
+          "modelName": "claude-sonnet-4-20250514",
+          "inputTokens": 100000,
+          "outputTokens": 50000,
+          "cacheCreationTokens": 50000,
+          "cacheReadTokens": 100000,
+          "cost": 1.25
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "inputTokens": 600400,
+    "outputTokens": 350300,
+    "cacheCreationTokens": 250200,
+    "cacheReadTokens": 1100100,
+    "totalCost": 14.0956,
+    "totalTokens": 2301000
+  }
+}

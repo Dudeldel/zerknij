@@ -1,0 +1,1287 @@
+{
+  "v": 1,
+  "type": "snapshot",
+  "topics": {
+    "session": {
+      "status": "ok",
+      "updated_at": "2026-10-06T07:58:12+02:00",
+      "error": null,
+      "data": {
+        "state": "active",
+        "since": "2026-10-06T07:58:12+02:00"
+      }
+    },
+    "clock": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:41:00+02:00",
+      "error": null,
+      "data": {
+        "iso": "2026-10-06T09:41:00+02:00",
+        "date": "2026-10-06",
+        "time": "09:41",
+        "weekday": "wtorek",
+        "epoch": 1791272460,
+        "tz": "Europe/Warsaw"
+      }
+    },
+    "weather": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "temp_c": 13.4,
+        "apparent_c": 11.9,
+        "weather_code": 3,
+        "description": "Pochmurno",
+        "is_day": true,
+        "wind_kmh": 14.6,
+        "today": {
+          "min_c": 9.8,
+          "max_c": 15.9,
+          "precip_prob_pct": 70,
+          "sunrise": "2026-10-06T06:21+02:00",
+          "sunset": "2026-10-06T17:34+02:00"
+        },
+        "hours": [
+          {
+            "time": "2026-10-06T10:00+02:00",
+            "temp_c": 14.2,
+            "weather_code": 3,
+            "precip_prob_pct": 10
+          },
+          {
+            "time": "2026-10-06T11:00+02:00",
+            "temp_c": 15.1,
+            "weather_code": 3,
+            "precip_prob_pct": 20
+          },
+          {
+            "time": "2026-10-06T12:00+02:00",
+            "temp_c": 15.8,
+            "weather_code": 61,
+            "precip_prob_pct": 55
+          },
+          {
+            "time": "2026-10-06T13:00+02:00",
+            "temp_c": 15.4,
+            "weather_code": 61,
+            "precip_prob_pct": 70
+          },
+          {
+            "time": "2026-10-06T14:00+02:00",
+            "temp_c": 14.9,
+            "weather_code": 80,
+            "precip_prob_pct": 60
+          },
+          {
+            "time": "2026-10-06T15:00+02:00",
+            "temp_c": 14.3,
+            "weather_code": 2,
+            "precip_prob_pct": null
+          },
+          {
+            "time": "2026-10-06T16:00+02:00",
+            "temp_c": 13.8,
+            "weather_code": 1,
+            "precip_prob_pct": 15
+          },
+          {
+            "time": "2026-10-06T17:00+02:00",
+            "temp_c": 13.1,
+            "weather_code": 0,
+            "precip_prob_pct": 5
+          },
+          {
+            "time": "2026-10-06T18:00+02:00",
+            "temp_c": 12.4,
+            "weather_code": 0,
+            "precip_prob_pct": 0
+          },
+          {
+            "time": "2026-10-06T19:00+02:00",
+            "temp_c": 11.9,
+            "weather_code": 1,
+            "precip_prob_pct": 0
+          },
+          {
+            "time": "2026-10-06T20:00+02:00",
+            "temp_c": 11.5,
+            "weather_code": 2,
+            "precip_prob_pct": 5
+          },
+          {
+            "time": "2026-10-06T21:00+02:00",
+            "temp_c": 11.0,
+            "weather_code": 45,
+            "precip_prob_pct": 10
+          }
+        ]
+      }
+    },
+    "jira": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "issues": [
+          {
+            "key": "DEMO-412",
+            "summary": "Błąd zaokrąglenia w podsumowaniu faktury",
+            "status": "W toku",
+            "type": "Bug",
+            "priority": "Wysoki",
+            "project": "DEMO",
+            "url": "https://demo.example.invalid/browse/DEMO-412",
+            "updated_at": "2026-10-06T09:38:30+02:00"
+          },
+          {
+            "key": "DEMO-398",
+            "summary": "Eksport raportu do pliku CSV z polskimi znakami",
+            "status": "Do zrobienia",
+            "type": "Story",
+            "priority": "Średni",
+            "project": "DEMO",
+            "url": "https://demo.example.invalid/browse/DEMO-398",
+            "updated_at": "2026-10-06T09:32:30+02:00"
+          },
+          {
+            "key": "DEMO-377",
+            "summary": "Ścieżka płatności: zły komunikat po odrzuceniu karty",
+            "status": "Code review",
+            "type": "Bug",
+            "priority": null,
+            "project": "DEMO",
+            "url": "https://demo.example.invalid/browse/DEMO-377",
+            "updated_at": "2026-10-06T09:26:30+02:00"
+          },
+          {
+            "key": "DEMO-361",
+            "summary": "Migracja słownika walut",
+            "status": "W toku",
+            "type": "Task",
+            "priority": "Niski",
+            "project": "DEMO",
+            "url": "https://demo.example.invalid/browse/DEMO-361",
+            "updated_at": "2026-10-06T09:20:30+02:00"
+          },
+          {
+            "key": "DEMO-340",
+            "summary": "Źle liczony termin płatności przy dniach wolnych",
+            "status": "Do zrobienia",
+            "type": "Bug",
+            "priority": "Wysoki",
+            "project": "DEMO",
+            "url": "https://demo.example.invalid/browse/DEMO-340",
+            "updated_at": "2026-10-06T09:14:30+02:00"
+          },
+          {
+            "key": "PLAT-52",
+            "summary": "Łączenie kont: ograniczenie liczby prób",
+            "status": "Testy",
+            "type": "Story",
+            "priority": "Średni",
+            "project": "PLAT",
+            "url": "https://demo.example.invalid/browse/PLAT-52",
+            "updated_at": "2026-10-06T09:08:30+02:00"
+          }
+        ],
+        "counts": {
+          "Do zrobienia": 3,
+          "W toku": 3,
+          "Code review": 2,
+          "Testy": 1
+        }
+      }
+    },
+    "bitbucket": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "reviews": [
+          {
+            "id": "demo#57",
+            "repo": "demo",
+            "number": 57,
+            "title": "Poprawka zaokrągleń w fakturach",
+            "author": "anna.nowak",
+            "source_branch": "feature/DEMO-412-rounding",
+            "destination_branch": "main",
+            "url": "https://bitbucket.example.invalid/demo/demo/pull-requests/57",
+            "created_at": "2026-10-05T08:15:00+02:00",
+            "updated_at": "2026-10-06T09:30:00+02:00",
+            "draft": false,
+            "my_state": "none",
+            "approvals": 0,
+            "reviewers_count": 2,
+            "comment_count": 3
+          },
+          {
+            "id": "demo#56",
+            "repo": "demo",
+            "number": 56,
+            "title": "Eksport CSV: kodowanie UTF-8",
+            "author": "piotr.wisniewski",
+            "source_branch": "feature/DEMO-398-csv",
+            "destination_branch": "main",
+            "url": "https://bitbucket.example.invalid/demo/demo/pull-requests/56",
+            "created_at": "2026-10-05T07:15:00+02:00",
+            "updated_at": "2026-10-06T09:25:00+02:00",
+            "draft": false,
+            "my_state": "approved",
+            "approvals": 1,
+            "reviewers_count": 2,
+            "comment_count": 0
+          },
+          {
+            "id": "demo#54",
+            "repo": "demo",
+            "number": 54,
+            "title": "Wip: migracja słownika walut",
+            "author": null,
+            "source_branch": "feature/DEMO-361-currency",
+            "destination_branch": "develop",
+            "url": "https://bitbucket.example.invalid/demo/demo/pull-requests/54",
+            "created_at": "2026-10-04T06:15:00+02:00",
+            "updated_at": "2026-10-06T09:20:00+02:00",
+            "draft": true,
+            "my_state": "none",
+            "approvals": 0,
+            "reviewers_count": 1,
+            "comment_count": 7
+          },
+          {
+            "id": "demo#51",
+            "repo": "demo",
+            "number": 51,
+            "title": "Zmiana komunikatów błędów płatności",
+            "author": "ewa.kowalczyk",
+            "source_branch": "bugfix/DEMO-377-card",
+            "destination_branch": "main",
+            "url": "https://bitbucket.example.invalid/demo/demo/pull-requests/51",
+            "created_at": "2026-10-04T05:15:00+02:00",
+            "updated_at": "2026-10-06T09:15:00+02:00",
+            "draft": false,
+            "my_state": "changes_requested",
+            "approvals": 0,
+            "reviewers_count": 3,
+            "comment_count": 12
+          }
+        ]
+      }
+    },
+    "calendar": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "events": [
+          {
+            "id": "ev-001",
+            "title": "Daily zespołu",
+            "start": "2026-10-06T09:30:00+02:00",
+            "end": "2026-10-06T10:00:00+02:00",
+            "meet_url": "https://meet.google.com/abc-defg-hij",
+            "organizer": null,
+            "my_response": "accepted",
+            "ongoing": true
+          },
+          {
+            "id": "ev-002",
+            "title": "Przegląd architektury",
+            "start": "2026-10-06T11:00:00+02:00",
+            "end": "2026-10-06T12:00:00+02:00",
+            "meet_url": "https://meet.google.com/klm-nopq-rst",
+            "organizer": "anna.nowak@example.invalid",
+            "my_response": "accepted",
+            "ongoing": false
+          },
+          {
+            "id": "ev-003",
+            "title": "Rozmowa 1:1",
+            "start": "2026-10-06T13:30:00+02:00",
+            "end": "2026-10-06T14:00:00+02:00",
+            "meet_url": "https://meet.google.com/uvw-xyza-bcd",
+            "organizer": "ola.demo@example.invalid",
+            "my_response": null,
+            "ongoing": false
+          },
+          {
+            "id": "ev-004",
+            "title": "Retrospektywa sprintu",
+            "start": "2026-10-06T15:00:00+02:00",
+            "end": "2026-10-06T16:00:00+02:00",
+            "meet_url": "https://meet.google.com/efg-hijk-lmn",
+            "organizer": "ewa.kowalczyk@example.invalid",
+            "my_response": "tentative",
+            "ongoing": false
+          },
+          {
+            "id": "ev-005",
+            "title": "Szkolenie: bezpieczeństwo",
+            "start": "2026-10-06T16:30:00+02:00",
+            "end": "2026-10-06T17:30:00+02:00",
+            "meet_url": "https://meet.google.com/opq-rstu-vwx",
+            "organizer": "szkolenia@example.invalid",
+            "my_response": "needs_action",
+            "ongoing": false
+          }
+        ],
+        "next_id": "ev-002"
+      }
+    },
+    "chat": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "unread_total": 6,
+        "spaces": [
+          {
+            "id": "AAAAdm01",
+            "name": "Zofia Żółkiewska",
+            "kind": "dm",
+            "unread": 2,
+            "last": {
+              "sender": "Zofia Żółkiewska",
+              "text": "Zażółć gęślą jaźń: przegląd zadań, łączenie gałęzi i poprawki po wczorajszym wdrożeniu, a potem jeszcze rozmowa o harmonogramie na przyszłą…",
+              "at": "2026-10-06T09:36:00+02:00"
+            },
+            "url": "https://chat.example.invalid/app/chat/AAAAdm01"
+          },
+          {
+            "id": "AAAAgr02",
+            "name": "Zespół płatności",
+            "kind": "group",
+            "unread": 3,
+            "last": {
+              "sender": "Łukasz Ćwik",
+              "text": "Wdrożenie przesunięte na 15:00",
+              "at": "2026-10-06T09:12:00+02:00"
+            },
+            "url": "https://chat.example.invalid/app/chat/AAAAgr02"
+          },
+          {
+            "id": "AAAAsp03",
+            "name": "Ogłoszenia",
+            "kind": "space",
+            "unread": 1,
+            "last": {
+              "sender": "Józef Gąsior",
+              "text": "Dzień dobry, zamówienie zostało spakowane i czeka na kuriera, w razie pytań proszę pisać. Numer przesyłki: 307418529630741852963074185296307",
+              "at": "2026-10-06T08:50:00+02:00"
+            },
+            "url": "https://chat.example.invalid/app/chat/AAAAsp03"
+          },
+          {
+            "id": "AAAAsp04",
+            "name": "Kawa i śniadania",
+            "kind": "space",
+            "unread": 0,
+            "last": null,
+            "url": "https://chat.example.invalid/app/chat/AAAAsp04"
+          }
+        ]
+      }
+    },
+    "tasks": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "tasks": [
+          {
+            "id": "list1/task1",
+            "list_id": "list1",
+            "list_title": "Moje zadania",
+            "title": "Zamówić prezent dla zespołu",
+            "due": "2026-10-06",
+            "notes_preview": null
+          },
+          {
+            "id": "list1/task2",
+            "list_id": "list1",
+            "list_title": "Moje zadania",
+            "title": "Odpowiedzieć w sprawie umowy",
+            "due": "2026-10-07",
+            "notes_preview": "Zażółć gęślą jaźń: przegląd zadań, łączenie gałęzi i poprawki po wczorajszym wdrożeniu, a potem jeszcze rozmowa o harmonogramie na przyszłą…"
+          },
+          {
+            "id": "list1/task3",
+            "list_id": "list1",
+            "list_title": "Moje zadania",
+            "title": "Przejrzeć wnioski urlopowe",
+            "due": null,
+            "notes_preview": "Dzień dobry, zamówienie zostało spakowane i czeka na kuriera, w razie pytań proszę pisać. Numer przesyłki: 307418529630741852963074185296307"
+          },
+          {
+            "id": "list2/task4",
+            "list_id": "list2",
+            "list_title": "Dom",
+            "title": "Zapłacić za prąd",
+            "due": "2026-10-09",
+            "notes_preview": "Termin w piątek"
+          },
+          {
+            "id": "list2/task5",
+            "list_id": "list2",
+            "list_title": "Dom",
+            "title": "Wymienić żarówki w przedpokoju",
+            "due": null,
+            "notes_preview": null
+          }
+        ]
+      }
+    },
+    "claude_sessions": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "sessions": [
+          {
+            "id": "sess-a1",
+            "project": "demo-api",
+            "cwd": "/home/demo/projects/demo-api",
+            "state": "done",
+            "since": "2026-10-06T09:38:10+02:00"
+          },
+          {
+            "id": "sess-b2",
+            "project": "demo-ui",
+            "cwd": "/home/demo/projects/demo-ui",
+            "state": "waiting_input",
+            "since": "2026-10-06T09:30:45+02:00"
+          },
+          {
+            "id": "sess-c3",
+            "project": "zażółć",
+            "cwd": "/home/demo/projects/zazolc",
+            "state": "working",
+            "since": "2026-10-06T09:02:00+02:00"
+          }
+        ]
+      }
+    },
+    "claude_usage": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "session_5h": {
+          "used_pct": 100.0,
+          "resets_at": "2026-10-06T13:20:00+02:00"
+        },
+        "weekly": {
+          "used_pct": 42.5,
+          "resets_at": "2026-10-09T10:00:00+02:00"
+        },
+        "stats": {
+          "today": {
+            "tokens": 1843200,
+            "cost_usd": 3.87
+          },
+          "month": {
+            "tokens": 41220500,
+            "cost_usd": 88.14
+          }
+        }
+      }
+    },
+    "messengers": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "messenger": {
+          "unread": 3,
+          "open": true
+        },
+        "whatsapp": {
+          "unread": 0,
+          "open": false
+        }
+      }
+    },
+    "mail": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "unread_total": 27,
+        "accounts": [
+          {
+            "id": "work",
+            "label": "Praca",
+            "email": "ola.demo@example.invalid",
+            "unread": 19
+          },
+          {
+            "id": "private",
+            "label": "Prywatne",
+            "email": "ola.prywatna@example.invalid",
+            "unread": 8
+          },
+          {
+            "id": "shop",
+            "label": "Sklep",
+            "email": "sklep@example.invalid",
+            "unread": 0
+          }
+        ],
+        "messages": [
+          {
+            "id": "msg-1000",
+            "account_id": "work",
+            "from": "Zofia Żółkiewska <zofia@example.invalid>",
+            "subject": "Faktura do akceptacji",
+            "received_at": "2026-10-06T09:40:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-1000"
+          },
+          {
+            "id": "msg-999",
+            "account_id": "work",
+            "from": "Łukasz Ćwik <lukasz@example.invalid>",
+            "subject": "Przegląd tygodnia",
+            "received_at": "2026-10-06T09:37:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-999"
+          },
+          {
+            "id": "msg-998",
+            "account_id": "work",
+            "from": "Księgowość <ksiegowosc@example.invalid>",
+            "subject": "Zaproszenie na szkolenie",
+            "received_at": "2026-10-06T09:34:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-998"
+          },
+          {
+            "id": "msg-997",
+            "account_id": "work",
+            "from": "Józef Gąsior <jozef@example.invalid>",
+            "subject": "Re: Wymagania do raportu",
+            "received_at": "2026-10-06T09:31:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-997"
+          },
+          {
+            "id": "msg-996",
+            "account_id": "work",
+            "from": "Newsletter <news@example.invalid>",
+            "subject": "Odpowiedź w sprawie umowy",
+            "received_at": "2026-10-06T09:28:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-996"
+          },
+          {
+            "id": "msg-995",
+            "account_id": "work",
+            "from": "Zofia Żółkiewska <zofia@example.invalid>",
+            "subject": "Przypomnienie o płatności",
+            "received_at": "2026-10-06T09:25:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-995"
+          },
+          {
+            "id": "msg-994",
+            "account_id": "work",
+            "from": "Łukasz Ćwik <lukasz@example.invalid>",
+            "subject": "Nowe zgłoszenie w systemie",
+            "received_at": "2026-10-06T08:22:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-994"
+          },
+          {
+            "id": "msg-993",
+            "account_id": "work",
+            "from": "Księgowość <ksiegowosc@example.invalid>",
+            "subject": "Podsumowanie sprintu",
+            "received_at": "2026-10-06T08:19:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-993"
+          },
+          {
+            "id": "msg-992",
+            "account_id": "work",
+            "from": "Józef Gąsior <jozef@example.invalid>",
+            "subject": "Pytanie o harmonogram",
+            "received_at": "2026-10-06T08:16:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-992"
+          },
+          {
+            "id": "msg-991",
+            "account_id": "work",
+            "from": "Newsletter <news@example.invalid>",
+            "subject": "Zmiana adresu rozliczeniowego",
+            "received_at": "2026-10-06T08:13:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-991"
+          },
+          {
+            "id": "msg-990",
+            "account_id": "work",
+            "from": "Zofia Żółkiewska <zofia@example.invalid>",
+            "subject": "Faktura do akceptacji (11)",
+            "received_at": "2026-10-06T08:10:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-990"
+          },
+          {
+            "id": "msg-989",
+            "account_id": "work",
+            "from": "Łukasz Ćwik <lukasz@example.invalid>",
+            "subject": "Przegląd tygodnia (12)",
+            "received_at": "2026-10-06T08:07:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-989"
+          },
+          {
+            "id": "msg-988",
+            "account_id": "work",
+            "from": "Księgowość <ksiegowosc@example.invalid>",
+            "subject": "Zaproszenie na szkolenie (13)",
+            "received_at": "2026-10-06T07:04:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-988"
+          },
+          {
+            "id": "msg-987",
+            "account_id": "work",
+            "from": "Józef Gąsior <jozef@example.invalid>",
+            "subject": "Re: Wymagania do raportu (14)",
+            "received_at": "2026-10-06T07:01:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-987"
+          },
+          {
+            "id": "msg-986",
+            "account_id": "private",
+            "from": "Newsletter <news@example.invalid>",
+            "subject": "Odpowiedź w sprawie umowy (15)",
+            "received_at": "2026-10-06T07:58:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-986"
+          },
+          {
+            "id": "msg-985",
+            "account_id": "private",
+            "from": "Zofia Żółkiewska <zofia@example.invalid>",
+            "subject": "Przypomnienie o płatności (16)",
+            "received_at": "2026-10-06T07:55:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-985"
+          },
+          {
+            "id": "msg-984",
+            "account_id": "private",
+            "from": "Łukasz Ćwik <lukasz@example.invalid>",
+            "subject": "Nowe zgłoszenie w systemie (17)",
+            "received_at": "2026-10-06T07:52:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-984"
+          },
+          {
+            "id": "msg-983",
+            "account_id": "private",
+            "from": "Księgowość <ksiegowosc@example.invalid>",
+            "subject": "Podsumowanie sprintu (18)",
+            "received_at": "2026-10-06T07:49:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-983"
+          },
+          {
+            "id": "msg-982",
+            "account_id": "private",
+            "from": "Józef Gąsior <jozef@example.invalid>",
+            "subject": "Pytanie o harmonogram (19)",
+            "received_at": "2026-10-06T06:46:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-982"
+          },
+          {
+            "id": "msg-981",
+            "account_id": "private",
+            "from": "Newsletter <news@example.invalid>",
+            "subject": "Zmiana adresu rozliczeniowego (20)",
+            "received_at": "2026-10-06T06:43:00+02:00",
+            "url": "https://mail.example.invalid/search/msg-981"
+          }
+        ]
+      }
+    },
+    "media": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "available": true,
+        "player": "spotify",
+        "status": "playing",
+        "title": "Pod wiatr",
+        "artist": "Zespół Przykładowy",
+        "album": null,
+        "art_url": "https://art.example.invalid/cover/42.jpg"
+      }
+    },
+    "mic": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "muted": false,
+        "source": "alsa_input.usb-DEMO_Headset-00.mono-fallback"
+      }
+    },
+    "system": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "cpu": {
+          "pct": 23,
+          "history": [
+            11,
+            17,
+            12,
+            21,
+            18,
+            16,
+            13,
+            17,
+            17,
+            18,
+            8,
+            8,
+            15,
+            22,
+            19,
+            22,
+            10,
+            14,
+            16,
+            15,
+            17,
+            13,
+            15,
+            14,
+            20,
+            13,
+            8,
+            12,
+            12,
+            9,
+            73,
+            78,
+            80,
+            84,
+            77,
+            68,
+            85,
+            70,
+            72,
+            80,
+            74,
+            69,
+            18,
+            21,
+            25,
+            24,
+            25,
+            18,
+            25,
+            17,
+            20,
+            24,
+            16,
+            25,
+            25,
+            16,
+            14,
+            14,
+            16,
+            23
+          ]
+        },
+        "memory": {
+          "pct": 47,
+          "used_bytes": 16106127360,
+          "total_bytes": 34359738368,
+          "swap_used_bytes": 268435456,
+          "swap_total_bytes": 8589934592,
+          "history": [
+            46,
+            47,
+            46,
+            46,
+            46,
+            46,
+            47,
+            46,
+            46,
+            46,
+            46,
+            46,
+            46,
+            46,
+            46,
+            46,
+            46,
+            47,
+            47,
+            46,
+            46,
+            47,
+            46,
+            46,
+            46,
+            47,
+            47,
+            46,
+            46,
+            46,
+            49,
+            49,
+            49,
+            50,
+            50,
+            50,
+            51,
+            51,
+            51,
+            52,
+            52,
+            52,
+            52,
+            52,
+            52,
+            48,
+            47,
+            47,
+            48,
+            48,
+            47,
+            47,
+            47,
+            47,
+            47,
+            48,
+            47,
+            47,
+            48,
+            47
+          ]
+        },
+        "temperature": {
+          "celsius": 55,
+          "history": [
+            54,
+            54,
+            54,
+            55,
+            55,
+            55,
+            55,
+            55,
+            55,
+            55,
+            54,
+            54,
+            54,
+            55,
+            55,
+            56,
+            55,
+            55,
+            55,
+            55,
+            55,
+            55,
+            55,
+            55,
+            55,
+            55,
+            54,
+            54,
+            54,
+            54,
+            60,
+            66,
+            69,
+            72,
+            73,
+            72,
+            74,
+            74,
+            73,
+            74,
+            74,
+            73,
+            67,
+            64,
+            62,
+            60,
+            59,
+            58,
+            58,
+            57,
+            57,
+            57,
+            56,
+            57,
+            57,
+            57,
+            56,
+            55,
+            55,
+            55
+          ]
+        },
+        "network": {
+          "down_bytes_per_s": 34816,
+          "up_bytes_per_s": 12288,
+          "down_history": [
+            12998,
+            54121,
+            40810,
+            39104,
+            55354,
+            19538,
+            20915,
+            23373,
+            25381,
+            21989,
+            2965472,
+            4743494,
+            3811495,
+            2822227,
+            3407064,
+            4710505,
+            4855959,
+            3177608,
+            4160031,
+            4057104,
+            4307602,
+            3574982,
+            3843151,
+            44413,
+            8113,
+            14067,
+            15061,
+            8372,
+            11829,
+            55849,
+            60694,
+            63856,
+            31602,
+            57367,
+            19244,
+            10048,
+            25970,
+            15706,
+            27275,
+            48491,
+            48733,
+            31228,
+            46849,
+            19374,
+            41635,
+            62229,
+            23789,
+            38188,
+            8892,
+            25414,
+            25261,
+            33117,
+            45588,
+            12178,
+            51468,
+            46251,
+            13562,
+            27926,
+            23410,
+            34816
+          ],
+          "up_history": [
+            12544,
+            6321,
+            6336,
+            3187,
+            6924,
+            6602,
+            14881,
+            3087,
+            20878,
+            20915,
+            4308,
+            3863,
+            4579,
+            4653,
+            19629,
+            15945,
+            20977,
+            5907,
+            4041,
+            17430,
+            14300,
+            18290,
+            16129,
+            16960,
+            7415,
+            19116,
+            9196,
+            19645,
+            7766,
+            7482,
+            19623,
+            16750,
+            20178,
+            3891,
+            16328,
+            8530,
+            11125,
+            16027,
+            17390,
+            8725,
+            4848,
+            6164,
+            16142,
+            19600,
+            279065,
+            314574,
+            396186,
+            258943,
+            294080,
+            408344,
+            331564,
+            14965,
+            19826,
+            7721,
+            10066,
+            18318,
+            7263,
+            12503,
+            18807,
+            12288
+          ]
+        },
+        "disk": {
+          "path": "/",
+          "pct": 61,
+          "used_bytes": 134217728000,
+          "total_bytes": 230854492160
+        },
+        "processes": {
+          "top_cpu": [
+            {
+              "name": "chrome",
+              "cpu_pct": 9
+            },
+            {
+              "name": "gnome-shell",
+              "cpu_pct": 4
+            },
+            {
+              "name": "code",
+              "cpu_pct": 3
+            }
+          ],
+          "top_memory": [
+            {
+              "name": "chrome",
+              "memory_bytes": 3435973837
+            },
+            {
+              "name": "java",
+              "memory_bytes": 2254857830
+            },
+            {
+              "name": "code",
+              "memory_bytes": 1503238554
+            }
+          ]
+        }
+      }
+    },
+    "macros": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "macros": [
+          {
+            "id": "startup",
+            "label": "Startup",
+            "icon": "rocket_launch",
+            "color": "orange",
+            "running": false,
+            "last_run": {
+              "at": "2026-10-06T07:59:10+02:00",
+              "ok": true,
+              "error": null
+            }
+          },
+          {
+            "id": "lock",
+            "label": "Zablokuj",
+            "icon": "lock",
+            "color": null,
+            "running": false,
+            "last_run": null
+          },
+          {
+            "id": "standup",
+            "label": "Podsumowanie wczoraj",
+            "icon": "record_voice_over",
+            "color": "purple",
+            "running": false,
+            "last_run": {
+              "at": "2026-10-06T09:05:00+02:00",
+              "ok": false,
+              "error": {
+                "code": "failed",
+                "message": "Jira: błąd HTTP 503"
+              }
+            }
+          },
+          {
+            "id": "focus",
+            "label": "Skupienie",
+            "icon": null,
+            "color": null,
+            "running": true,
+            "last_run": null
+          },
+          {
+            "id": "jira",
+            "label": "Jira",
+            "icon": "confirmation_number",
+            "color": "blue",
+            "running": false,
+            "last_run": null
+          },
+          {
+            "id": "docs",
+            "label": "Dokumentacja projektu i notatki zespołu",
+            "icon": "description",
+            "color": "green",
+            "running": false,
+            "last_run": null
+          },
+          {
+            "id": "branch.open_ticket",
+            "label": "Ticket z gałęzi",
+            "icon": "confirmation_number",
+            "color": "blue",
+            "running": false,
+            "last_run": null
+          }
+        ],
+        "favorites": [
+          "startup",
+          "lock",
+          "standup"
+        ]
+      }
+    },
+    "health": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:41:00+02:00",
+      "error": null,
+      "data": {
+        "daemon": {
+          "version": "0.1.0",
+          "started_at": "2026-10-06T07:58:05+02:00"
+        },
+        "session_detection": {
+          "logind": "ok",
+          "gnome": "ok"
+        },
+        "extensions": {
+          "chrome": {
+            "connected": true,
+            "version": "0.1.0",
+            "since": "2026-10-06T08:01:30+02:00"
+          },
+          "thunderbird": {
+            "connected": true,
+            "version": "0.1.0",
+            "since": "2026-10-06T08:00:45+02:00"
+          }
+        },
+        "display_usb": {
+          "state": "connected",
+          "port": "/dev/ttyACM0",
+          "firmware": "0.1.0",
+          "since": "2026-10-06T08:02:10+02:00",
+          "problem": null
+        },
+        "sources": {
+          "session": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "clock": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "weather": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "jira": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "bitbucket": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "claude_sessions": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "claude_usage": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "messengers": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "mail": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "media": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "mic": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "system": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "macros": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "calendar": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "chat": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "tasks": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,661 @@
+{
+  "description": "Próbki bajtów łącza USB, wersja 1 (plan ekranu ESP, „Kontrakt łącza USB”). Ramka przed kodowaniem: typ (1 B) | dane | CRC-32/ISO-HDLC (zlib.crc32 z typ | dane, 4 B LE). Kodowanie COBS (bloki do 254 B) w najkrótszym zapisie: po pełnym bloku FF na samym końcu nie ma bloku 01; po ramce bajt 0x00. Dekodowanie odcinków między 0x00 w kolejności: pusty pomijany, za długi odcinek (więcej niż M + 5 + ceil((M + 5) / 254) + 1 B) too_long, cobs, short (mniej niż 5 B), crc, więcej niż M B danych too_long. Niedokończony odcinek na końcu strumienia też należy do kontraktu: po przekroczeniu limitu odcinka too_long pada od razu (bez czekania na 0x00), a odcinek w limicie nie daje wyniku. Wynik nie zależy od podziału strumienia na kawałki. Układ danych art_reply jest ścisły: poza statusem 200 typ i dane są puste. W payloads pola bajtowe mają przyrostek _hex. invalid_payloads to złe układy: unpack daje null. Klucze description są tylko opisem i testy je pomijają.",
+  "encode": [
+    {
+      "name": "hello_device",
+      "type": 1,
+      "payload_hex": "44534b530178563412302e312e30",
+      "frame_hex": "140144534b530178563412302e312e304e57a9ee00"
+    },
+    {
+      "name": "hello_reply_ok",
+      "type": 2,
+      "payload_hex": "0078563412",
+      "frame_hex": "020209785634126658237200"
+    },
+    {
+      "name": "text_hello",
+      "type": 16,
+      "payload_hex": "7b2276223a312c2274797065223a2268656c6c6f227d",
+      "frame_hex": "1c107b2276223a312c2274797065223a2268656c6c6f227d6fa228ba00"
+    },
+    {
+      "name": "text_300",
+      "description": "300 B UTF-8 (dwa bloki COBS: 254 B i reszta)",
+      "type": 16,
+      "payload_hex": "7b2276223a312c2274797065223a22746f706963222c22746f706963223a2277656174686572222c2264617461223a7b2273756d6d617279223a225a6163686d75727a656e69652c20c5bcc3b3c582c48720222c22706164223a227878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878227d7d",
+      "frame_hex": "ff107b2276223a312c2274797065223a22746f706963222c22746f706963223a2277656174686572222c2264617461223a7b2273756d6d617279223a225a6163686d75727a656e69652c20c5bcc3b3c582c48720222c22706164223a22787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878347878787878787878787878787878787878787878787878787878787878787878787878787878787878787878227d7d363f57bc00"
+    },
+    {
+      "name": "art_request",
+      "description": "dane z bajtami 0x00 (07 00 00 00)",
+      "type": 32,
+      "payload_hex": "07000000",
+      "frame_hex": "032007010105a0e0349a00"
+    },
+    {
+      "name": "art_reply_200",
+      "type": 33,
+      "payload_hex": "07000000c8000a696d6167652f6a706567ffd8ff",
+      "frame_hex": "032107010102c8130a696d6167652f6a706567ffd8ffae7911d900"
+    },
+    {
+      "name": "art_reply_423",
+      "type": 33,
+      "payload_hex": "07000000a70100",
+      "frame_hex": "032107010103a701058bf9755000"
+    },
+    {
+      "name": "ping",
+      "type": 48,
+      "payload_hex": "01000000",
+      "frame_hex": "033001010105fe28bfdf00"
+    },
+    {
+      "name": "ping_crc_ends_with_zero",
+      "description": "przed kodowaniem 30 15 00 00 00 36 e8 c4 00: ostatni bajt (najstarszy bajt CRC) to 0x00, więc ramka kończy się blokiem 01 i bajtem 0x00 ramki",
+      "type": 48,
+      "payload_hex": "15000000",
+      "frame_hex": "03301501010436e8c40100"
+    },
+    {
+      "name": "pong",
+      "type": 49,
+      "payload_hex": "01000000",
+      "frame_hex": "0331010101054e01dfe200"
+    },
+    {
+      "name": "end_4001",
+      "type": 64,
+      "payload_hex": "a10f",
+      "frame_hex": "0840a10febc478a800"
+    },
+    {
+      "name": "empty_payload",
+      "description": "dane 0 B: same typ i CRC",
+      "type": 16,
+      "payload_hex": "",
+      "frame_hex": "0610e9ffb5cf00"
+    },
+    {
+      "name": "zeros_only",
+      "description": "same zera: każdy bajt 0x00 to blok 01",
+      "type": 16,
+      "payload_hex": "0000000000",
+      "frame_hex": "0210010101010538a314b200"
+    },
+    {
+      "name": "zeros_inside",
+      "description": "zera w środku i na końcu danych",
+      "type": 16,
+      "payload_hex": "1100002200",
+      "frame_hex": "031011010222052a5b264800"
+    },
+    {
+      "name": "text_253",
+      "description": "dane 253 B bez zer, przed kodowaniem 258 B",
+      "type": 16,
+      "payload_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e",
+      "frame_hex": "ff10202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e059f76653100"
+    },
+    {
+      "name": "text_254",
+      "description": "dane 254 B bez zer, przed kodowaniem 259 B",
+      "type": 16,
+      "payload_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+      "frame_hex": "ff10202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e065f4b48574900"
+    },
+    {
+      "name": "text_255",
+      "description": "dane 255 B bez zer, przed kodowaniem 260 B",
+      "type": 16,
+      "payload_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "frame_hex": "ff10202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e075f608541f77e00"
+    },
+    {
+      "name": "text_508",
+      "description": "dane 508 B bez zer, przed kodowaniem 513 B",
+      "type": 16,
+      "payload_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+      "frame_hex": "ff10202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5eff5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0640f3a7717c00"
+    },
+    {
+      "name": "block_254_at_end",
+      "description": "przed kodowaniem dokładnie 254 B bez zer: jeden blok FF i od razu 0x00 ramki, bez bloku 01 (najkrótszy zapis)",
+      "type": 33,
+      "payload_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9",
+      "frame_hex": "ff210102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9b82a1b7900"
+    },
+    {
+      "name": "block_253_at_end",
+      "description": "przed kodowaniem 253 B bez zer: jeden blok FE",
+      "type": 33,
+      "payload_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8",
+      "frame_hex": "fe210102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8d66cf8c800"
+    },
+    {
+      "name": "block_255_at_end",
+      "description": "przed kodowaniem 255 B bez zer: blok FF i blok 02",
+      "type": 33,
+      "payload_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fa",
+      "frame_hex": "ff210102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fa1bd4a9024a00"
+    },
+    {
+      "name": "block_254_then_zero",
+      "description": "przed kodowaniem: typ 0x21 i 253 B danych bez zer (razem 254 B), 0x00, 3 B danych i 4 B CRC bez zer. Zakodowane: FF, 254 B, 01 (pusty blok, jego domyślne zero to 0x00 z danych), 08, 7 B, 00 ramki",
+      "type": 33,
+      "payload_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfd00010203",
+      "frame_hex": "ff210102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfd01080102036f76f4e600"
+    },
+    {
+      "name": "block_254_after_zero",
+      "description": "ostatnia grupa (dane i CRC) ma dokładnie 254 B po zerze: na końcu blok FF bez bloku 01",
+      "type": 33,
+      "payload_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fa",
+      "frame_hex": "0221ff0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9faa42b735a00"
+    },
+    {
+      "name": "block_508_at_end",
+      "description": "przed kodowaniem 508 B bez zer: dwa bloki FF, bez bloku 01",
+      "type": 33,
+      "payload_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8",
+      "frame_hex": "ff210102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfffeff0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f85b28980900"
+    }
+  ],
+  "decode": [
+    {
+      "name": "two_frames",
+      "max_payload": 262144,
+      "stream_hex": "033001010105fe28bfdf000331010101054e01dfe200",
+      "expect": [
+        {
+          "type": 48,
+          "payload_hex": "01000000"
+        },
+        {
+          "type": 49,
+          "payload_hex": "01000000"
+        }
+      ]
+    },
+    {
+      "name": "leading_zeros",
+      "description": "puste odcinki pomijane bez błędu",
+      "max_payload": 262144,
+      "stream_hex": "000000140144534b530178563412302e312e304e57a9ee00",
+      "expect": [
+        {
+          "type": 1,
+          "payload_hex": "44534b530178563412302e312e30"
+        }
+      ]
+    },
+    {
+      "name": "zeros_between",
+      "max_payload": 262144,
+      "stream_hex": "033001010105fe28bfdf0000000331010101054e01dfe200",
+      "expect": [
+        {
+          "type": 48,
+          "payload_hex": "01000000"
+        },
+        {
+          "type": 49,
+          "payload_hex": "01000000"
+        }
+      ]
+    },
+    {
+      "name": "rom_garbage_then_frames",
+      "description": "logi ROM bez 0x00 sklejone z pierwszą ramką: 'E' (0x45) to blok 69 B poza końcem odcinka, czyli cobs; następna ramka poprawna",
+      "max_payload": 262144,
+      "stream_hex": "4553502d524f4d3a657370333273330d0a140144534b530178563412302e312e304e57a9ee00140144534b530178563412302e312e304e57a9ee00",
+      "expect": [
+        {
+          "error": "cobs"
+        },
+        {
+          "type": 1,
+          "payload_hex": "44534b530178563412302e312e30"
+        }
+      ]
+    },
+    {
+      "name": "rom_garbage_zero_then_frame",
+      "description": "logi ROM domknięte bajtem 0x00 (jak przed każdym hello_device z ESP)",
+      "max_payload": 262144,
+      "stream_hex": "4553502d524f4d3a657370333273330d0a00140144534b530178563412302e312e304e57a9ee00",
+      "expect": [
+        {
+          "error": "cobs"
+        },
+        {
+          "type": 1,
+          "payload_hex": "44534b530178563412302e312e30"
+        }
+      ]
+    },
+    {
+      "name": "cobs_block_past_end",
+      "description": "blok 05 zapowiada 4 B, w odcinku są 2",
+      "max_payload": 262144,
+      "stream_hex": "05112200033001010105fe28bfdf00",
+      "expect": [
+        {
+          "error": "cobs"
+        },
+        {
+          "type": 48,
+          "payload_hex": "01000000"
+        }
+      ]
+    },
+    {
+      "name": "cobs_before_short",
+      "description": "odcinek 2 B: błąd COBS ma pierwszeństwo przed short",
+      "max_payload": 262144,
+      "stream_hex": "030100",
+      "expect": [
+        {
+          "error": "cobs"
+        }
+      ]
+    },
+    {
+      "name": "short_empty",
+      "description": "blok 01 na końcu: 0 B po dekodowaniu",
+      "max_payload": 262144,
+      "stream_hex": "0100",
+      "expect": [
+        {
+          "error": "short"
+        }
+      ]
+    },
+    {
+      "name": "short_4",
+      "description": "4 B po dekodowaniu (mniej niż typ i CRC)",
+      "max_payload": 262144,
+      "stream_hex": "051001020300033001010105fe28bfdf00",
+      "expect": [
+        {
+          "error": "short"
+        },
+        {
+          "type": 48,
+          "payload_hex": "01000000"
+        }
+      ]
+    },
+    {
+      "name": "crc_mismatch",
+      "description": "ping z jednym zmienionym bajtem danych, potem poprawny pong",
+      "max_payload": 262144,
+      "stream_hex": "033041010105fe28bfdf000331010101054e01dfe200",
+      "expect": [
+        {
+          "error": "crc"
+        },
+        {
+          "type": 49,
+          "payload_hex": "01000000"
+        }
+      ]
+    },
+    {
+      "name": "too_long_segment",
+      "description": "M = 8: odcinek dłuższy niż M + 5 + ceil((M + 5) / 254) + 1 = 15 B (tu 16 B) to too_long przed COBS; dalej ramka z 8 B danych (równo M)",
+      "max_payload": 8,
+      "stream_hex": "07070707070707070707070707070707000e10313233343536373819530bb500",
+      "expect": [
+        {
+          "error": "too_long"
+        },
+        {
+          "type": 16,
+          "payload_hex": "3132333435363738"
+        }
+      ]
+    },
+    {
+      "name": "too_long_before_cobs",
+      "description": "M = 8: odcinek 16 B z niepoprawnym COBS (blok FF): długość sprawdzana pierwsza",
+      "max_payload": 8,
+      "stream_hex": "ff07070707070707070707070707070700",
+      "expect": [
+        {
+          "error": "too_long"
+        }
+      ]
+    },
+    {
+      "name": "too_long_unterminated",
+      "description": "M = 8: 16 B bez 0x00 na końcu strumienia: too_long od razu po przekroczeniu 15 B, bez czekania na 0x00",
+      "max_payload": 8,
+      "stream_hex": "07070707070707070707070707070707",
+      "expect": [
+        {
+          "error": "too_long"
+        }
+      ]
+    },
+    {
+      "name": "at_limit_unterminated",
+      "description": "M = 8: 15 B bez 0x00 (równo limit odcinka): brak wyniku, odcinek czeka na dalsze bajty",
+      "max_payload": 8,
+      "stream_hex": "070707070707070707070707070707",
+      "expect": []
+    },
+    {
+      "name": "too_long_payload",
+      "description": "M = 8: 9 B danych, odcinek 15 B mieści się w limicie odcinka; poprawny COBS i CRC, za dużo danych",
+      "max_payload": 8,
+      "stream_hex": "0f1031323334353637383916c4d9e900",
+      "expect": [
+        {
+          "error": "too_long"
+        }
+      ]
+    },
+    {
+      "name": "crc_before_too_long",
+      "description": "M = 8: 9 B danych z błędną sumą: crc ma pierwszeństwo przed too_long",
+      "max_payload": 8,
+      "stream_hex": "0f1031333334353637383916c4d9e900",
+      "expect": [
+        {
+          "error": "crc"
+        }
+      ]
+    },
+    {
+      "name": "too_long_payload_then_frame",
+      "max_payload": 8,
+      "stream_hex": "0f1031323334353637383916c4d9e9000e10313233343536373819530bb500",
+      "expect": [
+        {
+          "error": "too_long"
+        },
+        {
+          "type": 16,
+          "payload_hex": "3132333435363738"
+        }
+      ]
+    },
+    {
+      "name": "unknown_type",
+      "description": "dekoder oddaje ramkę z nieznanym typem; pomija ją dopiero sesja",
+      "max_payload": 262144,
+      "stream_hex": "077f78c88ea0b700",
+      "expect": [
+        {
+          "type": 127,
+          "payload_hex": "78"
+        }
+      ]
+    },
+    {
+      "name": "non_minimal_block_254",
+      "description": "ten sam ciąg co encode block_254_at_end, ale z dodatkowym blokiem 01 na końcu: dekoder daje te same dane (po ostatnim bloku nie ma zera)",
+      "max_payload": 262144,
+      "stream_hex": "ff210102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9b82a1b790100",
+      "expect": [
+        {
+          "type": 33,
+          "payload_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9"
+        }
+      ]
+    },
+    {
+      "name": "errors_then_frame",
+      "description": "seria błędów, po niej poprawna ramka",
+      "max_payload": 262144,
+      "stream_hex": "000511000100033041010105fe28bfdf0000033001010105fe28bfdf00",
+      "expect": [
+        {
+          "error": "cobs"
+        },
+        {
+          "error": "short"
+        },
+        {
+          "error": "crc"
+        },
+        {
+          "type": 48,
+          "payload_hex": "01000000"
+        }
+      ]
+    }
+  ],
+  "payloads": [
+    {
+      "name": "hello_device",
+      "description": "DSKS, wersja 1, próba 0x12345678 (LE: 78 56 34 12), firmware bez długości: do końca danych",
+      "type": "hello_device",
+      "fields": {
+        "link_version": 1,
+        "attempt": 305419896,
+        "firmware": "0.1.0"
+      },
+      "payload_hex": "44534b530178563412302e312e30"
+    },
+    {
+      "name": "hello_reply_ok",
+      "type": "hello_reply",
+      "fields": {
+        "status": 0,
+        "attempt": 305419896
+      },
+      "payload_hex": "0078563412"
+    },
+    {
+      "name": "hello_reply_busy",
+      "type": "hello_reply",
+      "fields": {
+        "status": 1,
+        "attempt": 1
+      },
+      "payload_hex": "0101000000"
+    },
+    {
+      "name": "hello_reply_version",
+      "type": "hello_reply",
+      "fields": {
+        "status": 2,
+        "attempt": 1
+      },
+      "payload_hex": "0201000000"
+    },
+    {
+      "name": "art_request",
+      "type": "art_request",
+      "fields": {
+        "seq": 7
+      },
+      "payload_hex": "07000000"
+    },
+    {
+      "name": "art_reply_200",
+      "description": "seq, status 200 (C8 00), długość typu 10, typ, 3 B obrazu",
+      "type": "art_reply",
+      "fields": {
+        "seq": 7,
+        "status": 200,
+        "content_type": "image/jpeg",
+        "data_hex": "ffd8ff"
+      },
+      "payload_hex": "07000000c8000a696d6167652f6a706567ffd8ff"
+    },
+    {
+      "name": "art_reply_404",
+      "type": "art_reply",
+      "fields": {
+        "seq": 8,
+        "status": 404,
+        "content_type": "",
+        "data_hex": ""
+      },
+      "payload_hex": "08000000940100"
+    },
+    {
+      "name": "art_reply_423",
+      "description": "bez typu i danych: długość typu 0",
+      "type": "art_reply",
+      "fields": {
+        "seq": 9,
+        "status": 423,
+        "content_type": "",
+        "data_hex": ""
+      },
+      "payload_hex": "09000000a70100"
+    },
+    {
+      "name": "ping",
+      "type": "ping",
+      "fields": {
+        "seq": 305419896
+      },
+      "payload_hex": "78563412"
+    },
+    {
+      "name": "pong",
+      "type": "pong",
+      "fields": {
+        "seq": 305419896
+      },
+      "payload_hex": "78563412"
+    },
+    {
+      "name": "end_4001",
+      "description": "kod 4001 (A1 0F)",
+      "type": "end",
+      "fields": {
+        "code": 4001
+      },
+      "payload_hex": "a10f"
+    },
+    {
+      "name": "end_1006",
+      "type": "end",
+      "fields": {
+        "code": 1006
+      },
+      "payload_hex": "ee03"
+    }
+  ],
+  "invalid_payloads": [
+    {
+      "name": "hello_device_bad_magic",
+      "description": "znacznik DSKX zamiast DSKS",
+      "type": "hello_device",
+      "payload_hex": "44534b580178563412302e312e30",
+      "expect": null
+    },
+    {
+      "name": "hello_device_no_firmware",
+      "description": "wersja firmware 0 B",
+      "type": "hello_device",
+      "payload_hex": "44534b530178563412",
+      "expect": null
+    },
+    {
+      "name": "hello_device_firmware_33",
+      "description": "wersja firmware 33 B",
+      "type": "hello_device",
+      "payload_hex": "44534b530178563412313131313131313131313131313131313131313131313131313131313131313131",
+      "expect": null
+    },
+    {
+      "name": "hello_device_firmware_control",
+      "description": "znak 0x0A w wersji firmware",
+      "type": "hello_device",
+      "payload_hex": "44534b530178563412302e310a",
+      "expect": null
+    },
+    {
+      "name": "hello_device_firmware_non_ascii",
+      "description": "bajty spoza ASCII w wersji firmware",
+      "type": "hello_device",
+      "payload_hex": "44534b530178563412302e31c582",
+      "expect": null
+    },
+    {
+      "name": "hello_device_short",
+      "description": "dane krótsze niż znacznik, wersja i numer próby",
+      "type": "hello_device",
+      "payload_hex": "44534b53017856",
+      "expect": null
+    },
+    {
+      "name": "hello_reply_short",
+      "description": "4 B zamiast 5",
+      "type": "hello_reply",
+      "payload_hex": "00785634",
+      "expect": null
+    },
+    {
+      "name": "ping_long",
+      "description": "5 B zamiast 4",
+      "type": "ping",
+      "payload_hex": "0100000000",
+      "expect": null
+    },
+    {
+      "name": "art_request_short",
+      "description": "3 B zamiast 4",
+      "type": "art_request",
+      "payload_hex": "070000",
+      "expect": null
+    },
+    {
+      "name": "end_short",
+      "description": "1 B zamiast 2",
+      "type": "end",
+      "payload_hex": "a1",
+      "expect": null
+    },
+    {
+      "name": "end_long",
+      "description": "3 B zamiast 2",
+      "type": "end",
+      "payload_hex": "a10f00",
+      "expect": null
+    },
+    {
+      "name": "art_reply_404_with_type",
+      "description": "status 404 z typem: poza 200 typ musi być pusty",
+      "type": "art_reply",
+      "payload_hex": "0800000094010a696d6167652f6a706567",
+      "expect": null
+    },
+    {
+      "name": "art_reply_404_with_data",
+      "description": "status 404 z bajtami obrazu: poza 200 dane muszą być puste",
+      "type": "art_reply",
+      "payload_hex": "08000000940100ff",
+      "expect": null
+    },
+    {
+      "name": "art_reply_type_truncated",
+      "description": "długość typu 10, w danych 5 B",
+      "type": "art_reply",
+      "payload_hex": "07000000c8000a696d616765",
+      "expect": null
+    },
+    {
+      "name": "art_reply_short",
+      "description": "brak bajtu długości typu",
+      "type": "art_reply",
+      "payload_hex": "07000000c800",
+      "expect": null
+    },
+    {
+      "name": "art_reply_type_non_ascii",
+      "description": "typ spoza ASCII",
+      "type": "art_reply",
+      "payload_hex": "07000000c80002c582ff",
+      "expect": null
+    }
+  ]
+}

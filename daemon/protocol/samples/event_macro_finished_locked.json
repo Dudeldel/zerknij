@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "event",
+  "kind": "macro.finished",
+  "at": "2026-10-06T09:41:20+02:00",
+  "data": {
+    "id": "startup",
+    "ok": true
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "macros",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:40:30+02:00",
+    "error": null,
+    "data": {
+      "macros": [
+        {
+          "id": "startup",
+          "label": "Startup",
+          "icon": "rocket_launch",
+          "color": "orange",
+          "running": false,
+          "last_run": {
+            "at": "2026-10-06T07:59:10+02:00",
+            "ok": true,
+            "error": null
+          }
+        },
+        {
+          "id": "lock",
+          "label": "Zablokuj",
+          "icon": "lock",
+          "color": null,
+          "running": false,
+          "last_run": null
+        },
+        {
+          "id": "standup",
+          "label": "Podsumowanie wczoraj",
+          "icon": "record_voice_over",
+          "color": "purple",
+          "running": false,
+          "last_run": {
+            "at": "2026-10-06T09:05:00+02:00",
+            "ok": false,
+            "error": {
+              "code": "failed",
+              "message": "Jira: błąd HTTP 503"
+            }
+          }
+        },
+        {
+          "id": "focus",
+          "label": "Skupienie",
+          "icon": null,
+          "color": null,
+          "running": true,
+          "last_run": null
+        },
+        {
+          "id": "jira",
+          "label": "Jira",
+          "icon": "confirmation_number",
+          "color": "blue",
+          "running": false,
+          "last_run": null
+        },
+        {
+          "id": "docs",
+          "label": "Dokumentacja projektu i notatki zespołu",
+          "icon": "description",
+          "color": "green",
+          "running": false,
+          "last_run": null
+        },
+        {
+          "id": "branch.open_ticket",
+          "label": "Ticket z gałęzi",
+          "icon": "confirmation_number",
+          "color": "blue",
+          "running": false,
+          "last_run": null
+        }
+      ],
+      "favorites": [
+        "startup",
+        "lock",
+        "standup"
+      ]
+    }
+  }
+}

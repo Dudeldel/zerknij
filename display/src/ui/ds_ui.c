@@ -1,0 +1,452 @@
+/*
+ * Powłoka ekranu: składa pasek, karuzelę, okno, powiadomienia i warstwę
+ * blokady na aktywnym ekranie i decyduje, co jest widoczne.
+ */
+#include "ds_ui.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "assets/ds_fonts.h"
+#include "assets/ds_icons.h"
+#include "ds_platform.h"
+#include "model/ds_text.h"
+#include "ui/ds_bar.h"
+#include "ui/ds_carousel.h"
+#include "ui/ds_locked.h"
+#include "ui/ds_modal.h"
+#include "ui/ds_theme.h"
+#include "ui/ds_toast.h"
+#include "ui/ds_widgets.h"
+
+/* Okres zegara powłoki (karuzela, powiadomienia, zegar blokady): jak odświeżanie ekranu. */
+#define DS_UI_TICK_MS 33u
+/* Zmiana czasu ostatniej aktywności wyświetlacza o więcej niż tyle to dotyk. */
+#define DS_UI_TOUCH_TOLERANCE_MS 20
+
+static const struct {
+    const char *name;
+    const char *icon;
+    uint32_t color;
+} k_screens[DS_SCR__COUNT] = {
+    [DS_SCR_START] = {"Start", DS_ICON_SCHEDULE, DS_C_ACCENT},
+    [DS_SCR_COMM] = {"Komunikacja", DS_ICON_FORUM, DS_C_CHAT},
+    [DS_SCR_WORK] = {"Praca", DS_ICON_TICKET, DS_C_JIRA},
+    [DS_SCR_CLAUDE] = {"Claude", DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE},
+    [DS_SCR_SYSTEM] = {"Komputer", DS_ICON_CPU, DS_C_SYS_CPU},
+    [DS_SCR_MUSIC] = {"Muzyka", DS_ICON_SPOTIFY, DS_C_SPOTIFY},
+    [DS_SCR_MACROS] = {"Makra", DS_ICON_BOLT, DS_C_MACROS},
+};
+
+/* Rejestr ekranów przeżywa ds_ui_init (ekrany rejestrują się raz). */
+static const ds_screen_ops_t *s_screens[DS_SCR__COUNT];
+
+/* Singleton ds_ui. */
+static struct {
+    bool alive; /* obiekty istnieją (zerowane przy usunięciu ekranu, np. lv_deinit) */
+    lv_display_t *disp;
+    ds_ui_deps_t deps;
+    const ds_model_t *model;
+    bool connected;
+    bool shell_shown;
+    bool mode_set;          /* mode ustawiony (pierwsze apply_state zawsze stosuje) */
+    ds_locked_mode_t mode;  /* bieżący tryb warstwy blokady */
+    lv_obj_t *root;         /* kontener całej powłoki na aktywnym ekranie */
+    lv_timer_t *timer;
+    lv_obj_t *bar;
+    lv_obj_t *carousel;
+    uint32_t activity_ms; /* ostatni znany czas aktywności wyświetlacza */
+    bool touched;
+    uint32_t touch_ms;
+} s_ui;
+
+/* --- Ekrany ------------------------------------------------------------------ */
+
+/* Kafel ekranu bez ops: ikona i nazwa ekranu (do zadań 10 i 11). */
+static void create_placeholder(lv_obj_t *tile, ds_screen_t s)
+{
+    lv_obj_t *box = lv_obj_create(tile);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_scrollable(box, false);
+    lv_obj_set_clickable(box, false);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(box, 16, 0);
+    ds_source_icon_create(box, k_screens[s].icon, k_screens[s].color, 72);
+    lv_obj_t *name = lv_label_create(box);
+    lv_obj_add_style(name, &ds_style_title, 0);
+    lv_label_set_text(name, k_screens[s].name);
+}
+
+static void build_screen(ds_screen_t s)
+{
+    lv_obj_t *tile = ds_carousel_tile(s);
+    lv_obj_clean(tile);
+    const ds_screen_ops_t *ops = s_screens[s];
+    if (ops != NULL && ops->create != NULL) {
+        ops->create(tile);
+    } else {
+        create_placeholder(tile, s);
+    }
+}
+
+static void update_screens(const ds_model_t *m, uint32_t changed)
+{
+    for (int s = 0; s < DS_SCR__COUNT; s++) {
+        const ds_screen_ops_t *ops = s_screens[s];
+        if (ops != NULL && ops->update != NULL && (ops->topics & changed) != 0) {
+            ops->update(m, changed);
+        }
+    }
+}
+
+/* --- Widoczność ---------------------------------------------------------------- */
+
+static ds_locked_mode_t current_mode(void)
+{
+    if (!s_ui.connected) {
+        return DS_LOCKED_DISCONNECTED;
+    }
+    if (s_ui.model != NULL && ds_model_active(s_ui.model)) {
+        return DS_LOCKED_HIDDEN;
+    }
+    return DS_LOCKED_SESSION;
+}
+
+/*
+ * Pasek i karuzela tylko przy połączeniu i sesji active; poza tym warstwa
+ * blokady. Warstwy zmieniane tylko przy zmianie trybu (bez unieważniania
+ * całego ekranu przy każdej zmianie modelu).
+ */
+static void apply_state(void)
+{
+    ds_locked_mode_t mode = current_mode();
+    if (s_ui.mode_set && mode == s_ui.mode) {
+        return;
+    }
+    s_ui.mode_set = true;
+    s_ui.mode = mode;
+    bool shown = mode == DS_LOCKED_HIDDEN;
+
+    /* Najpierw zamknięcie okna i powiadomień, potem zmiana warstw. */
+    ds_toast_set_enabled(shown);
+    ds_modal_set_enabled(shown);
+    lv_obj_set_hidden(s_ui.bar, !shown);
+    lv_obj_set_hidden(s_ui.carousel, !shown);
+    ds_locked_set(mode, s_ui.model);
+    if (!shown) {
+        ds_locked_raise();
+    }
+
+    if (shown && !s_ui.shell_shown) {
+        /* Odliczanie do przejścia karuzeli od nowa po odblokowaniu. */
+        ds_carousel_show(ds_carousel_current(), false);
+    }
+    s_ui.shell_shown = shown;
+}
+
+/* --- Zegar powłoki --------------------------------------------------------------- */
+
+static void detect_touch(uint32_t now)
+{
+    /* Wskaźnik przy każdym wciśnięciu zapisuje czas aktywności wyświetlacza. */
+    uint32_t activity = now - lv_display_get_inactive_time(s_ui.disp);
+    if ((int32_t)(activity - s_ui.activity_ms) > DS_UI_TOUCH_TOLERANCE_MS) {
+        s_ui.activity_ms = activity;
+        /* Dotyk warstwy blokady nie wstrzymuje karuzeli po powrocie. */
+        if (s_ui.shell_shown) {
+            s_ui.touched = true;
+            s_ui.touch_ms = activity;
+        }
+    }
+}
+
+static void tick_cb(lv_timer_t *timer)
+{
+    (void)timer;
+    if (!s_ui.alive) {
+        return;
+    }
+    uint32_t now = lv_tick_get();
+    detect_touch(now);
+    if (s_ui.shell_shown) {
+        bool paused = ds_modal_is_open() ||
+                      (s_ui.touched && now - s_ui.touch_ms < DS_UI_TOUCH_PAUSE_MS);
+        ds_carousel_tick(now, paused);
+    }
+    ds_toast_tick(now);
+    ds_locked_tick(now);
+}
+
+static void on_root_delete(lv_event_t *e)
+{
+    (void)e;
+    s_ui.alive = false;
+}
+
+/* --- API ------------------------------------------------------------------------ */
+
+void ds_ui_init(lv_display_t *disp, const ds_ui_deps_t *deps)
+{
+    /* Drugie wywołanie bez lv_deinit: najpierw usunięcie poprzedniej powłoki. */
+    if (s_ui.alive) {
+        ds_modal_close();
+        ds_toast_clear();
+        lv_timer_delete(s_ui.timer);
+        lv_obj_delete(s_ui.root);
+    }
+    memset(&s_ui, 0, sizeof(s_ui));
+    s_ui.disp = disp;
+    if (deps != NULL) {
+        s_ui.deps = *deps;
+    }
+
+    lv_obj_t *scr = lv_display_get_screen_active(disp);
+    lv_obj_set_scrollable(scr, false);
+    uint32_t now = lv_tick_get();
+
+    lv_obj_t *root = lv_obj_create(scr);
+    lv_obj_remove_style_all(root);
+    lv_obj_set_size(root, DS_UI_SCREEN_W, DS_UI_SCREEN_H);
+    lv_obj_set_pos(root, 0, 0);
+    lv_obj_set_scrollable(root, false);
+    lv_obj_set_clickable(root, false);
+    lv_obj_add_event_cb(root, on_root_delete, LV_EVENT_DELETE, NULL);
+    s_ui.root = root;
+
+    /* Kolejność rysowania: karuzela, pasek, okno, powiadomienia, blokada. */
+    s_ui.carousel = ds_carousel_create(root, now);
+    s_ui.bar = ds_bar_create(root);
+    ds_modal_init(root);
+    ds_toast_init(root);
+    ds_locked_create(root);
+    s_ui.alive = true;
+
+    for (int s = 0; s < DS_SCR__COUNT; s++) {
+        build_screen((ds_screen_t)s);
+    }
+
+    s_ui.activity_ms = now - lv_display_get_inactive_time(disp);
+    s_ui.timer = lv_timer_create(tick_cb, DS_UI_TICK_MS, NULL);
+    ds_bar_set_connected(false);
+    apply_state();
+}
+
+void ds_ui_model_changed(const ds_model_t *m, uint32_t changed)
+{
+    s_ui.model = m;
+    if (!s_ui.alive || m == NULL) {
+        return;
+    }
+    if ((changed & DS_BAR_TOPICS) != 0) {
+        ds_bar_update(m, changed);
+    }
+    update_screens(m, changed);
+    ds_locked_mode_t before = s_ui.mode;
+    apply_state();
+    /* W trybie blokady zegar i data tylko przy zmianie clock (zmiana trybu odświeża sama). */
+    if (before == s_ui.mode && s_ui.mode == DS_LOCKED_SESSION &&
+        (changed & DS_TOPIC_BIT(DS_T_CLOCK)) != 0) {
+        ds_locked_set(s_ui.mode, m);
+    }
+}
+
+void ds_ui_event(const ds_event_t *ev)
+{
+    if (!s_ui.alive || ev == NULL) {
+        return;
+    }
+    /* Poza active i bez połączenia powiadomienia są wyłączone (ds_toast_set_enabled). */
+    ds_toast_event(ev);
+}
+
+void ds_ui_connection(bool connected)
+{
+    s_ui.connected = connected;
+    if (!s_ui.alive) {
+        return;
+    }
+    ds_bar_set_connected(connected);
+    if (!connected && s_ui.model != NULL) {
+        /* Model jest już wyczyszczony (ds_app): ekrany usuwają treść także pod warstwą. */
+        ds_bar_update(s_ui.model, DS_ALL_MASK);
+        update_screens(s_ui.model, DS_ALL_MASK);
+    }
+    apply_state();
+}
+
+void ds_ui_set_offline_text(const char *text)
+{
+    ds_locked_set_offline_text(text);
+}
+
+void ds_ui_error(const char *message)
+{
+    if (!s_ui.alive) {
+        return;
+    }
+    ds_toast_error(message);
+}
+
+void ds_ui_register_screen(ds_screen_t s, const ds_screen_ops_t *ops)
+{
+    if ((unsigned)s >= (unsigned)DS_SCR__COUNT) {
+        return;
+    }
+    s_screens[s] = ops;
+    if (!s_ui.alive) {
+        return;
+    }
+    build_screen(s);
+    if (ops != NULL && ops->update != NULL && s_ui.model != NULL) {
+        ops->update(s_ui.model, DS_ALL_MASK);
+    }
+}
+
+void ds_ui_show_screen(ds_screen_t s, bool anim)
+{
+    if (!s_ui.alive || (unsigned)s >= (unsigned)DS_SCR__COUNT) {
+        return;
+    }
+    ds_carousel_show(s, anim);
+}
+
+ds_screen_t ds_ui_current_screen(void)
+{
+    return s_ui.alive ? ds_carousel_current() : DS_SCR_START;
+}
+
+bool ds_ui_alive(void)
+{
+    return s_ui.alive;
+}
+
+const ds_model_t *ds_ui_model(void)
+{
+    return s_ui.model;
+}
+
+const char *ds_ui_screen_name(ds_screen_t s)
+{
+    return (unsigned)s < (unsigned)DS_SCR__COUNT ? k_screens[s].name : "";
+}
+
+const char *ds_ui_screen_icon(ds_screen_t s)
+{
+    return (unsigned)s < (unsigned)DS_SCR__COUNT ? k_screens[s].icon : "";
+}
+
+uint32_t ds_ui_screen_color(ds_screen_t s)
+{
+    return (unsigned)s < (unsigned)DS_SCR__COUNT ? k_screens[s].color : DS_C_MUTED;
+}
+
+uint32_t ds_ui_action(const char *name, const char *params_json, ds_ui_action_cb_t cb, void *user)
+{
+    if (s_ui.deps.action != NULL) {
+        return s_ui.deps.action(name, params_json, cb, user);
+    }
+    if (cb != NULL) {
+        ds_action_result_t res;
+        memset(&res, 0, sizeof(res));
+        ds_text_copy(res.error_code, sizeof(res.error_code), "unavailable");
+        ds_text_copy(res.error_message, sizeof(res.error_message), "Brak połączenia z daemonem");
+        cb(user, &res);
+    }
+    return 0;
+}
+
+void ds_ui_cancel(uint32_t action_id)
+{
+    if (s_ui.deps.cancel != NULL && action_id != 0) {
+        s_ui.deps.cancel(action_id);
+    }
+}
+
+bool ds_ui_fetch_art(ds_ui_http_cb_t cb, void *user)
+{
+    return s_ui.deps.fetch_art != NULL && s_ui.deps.fetch_art(cb, user);
+}
+
+const char *ds_ui_action_error_text(const ds_action_result_t *res)
+{
+    if (res != NULL && res->error_message[0] != '\0') {
+        return res->error_message;
+    }
+    return "Akcja nie powiodła się";
+}
+
+/* --- Temat niedostępny ------------------------------------------------------------ */
+
+ds_topic_view_t ds_ui_topic_view(const ds_model_t *m, ds_topic_t t)
+{
+    if (m == NULL || (unsigned)t >= (unsigned)DS_T__COUNT) {
+        return DS_VIEW_EMPTY;
+    }
+    switch (m->meta[t].status) {
+    case DS_ST_OK:
+        return DS_VIEW_DATA;
+    case DS_ST_STALE:
+        return DS_VIEW_STALE;
+    case DS_ST_ERROR:
+    case DS_ST_DISABLED:
+        return DS_VIEW_UNAVAILABLE;
+    default:
+        return DS_VIEW_EMPTY;
+    }
+}
+
+lv_obj_t *ds_ui_unavailable_card(lv_obj_t *parent, const ds_model_t *m, ds_topic_t t,
+                                 const char *title)
+{
+    if (ds_ui_topic_view(m, t) != DS_VIEW_UNAVAILABLE) {
+        return NULL;
+    }
+    const char *message;
+    if (m->meta[t].status == DS_ST_DISABLED) {
+        message = "Wyłączone w configu";
+    } else {
+        message = m->meta[t].error[0] != '\0' ? m->meta[t].error : "Błąd źródła";
+    }
+    return ds_unavailable_card_create(parent, title, message);
+}
+
+/* --- Data ------------------------------------------------------------------------- */
+
+static bool parse_2digits(const char *s, int *out)
+{
+    if (s[0] < '0' || s[0] > '9' || s[1] < '0' || s[1] > '9') {
+        return false;
+    }
+    *out = (s[0] - '0') * 10 + (s[1] - '0');
+    return true;
+}
+
+void ds_ui_format_date(char *out, size_t cap, const ds_clock_t *clock)
+{
+    static const char *const k_months[12] = {
+        "stycznia", "lutego",   "marca",    "kwietnia",     "maja",      "czerwca",
+        "lipca",    "sierpnia", "września", "października", "listopada", "grudnia",
+    };
+    if (out == NULL || cap == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (clock == NULL || clock->weekday[0] == '\0') {
+        return;
+    }
+    /* date: "YYYY-MM-DD" */
+    const char *d = clock->date;
+    int month = 0;
+    int day = 0;
+    bool ok = strlen(d) == 10 && d[4] == '-' && d[7] == '-' && parse_2digits(d + 5, &month) &&
+              parse_2digits(d + 8, &day) && month >= 1 && month <= 12 && day >= 1 && day <= 31;
+    if (!ok) {
+        ds_text_copy(out, cap, clock->weekday);
+        return;
+    }
+    char buf[DS_STR_SHORT + 32];
+    snprintf(buf, sizeof(buf), "%s, %d %s", clock->weekday, day, k_months[month - 1]);
+    ds_text_copy(out, cap, buf);
+}

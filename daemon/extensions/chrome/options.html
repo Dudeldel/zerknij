@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Deskstation — opcje</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 32rem; }
+      label { display: block; margin-top: 1rem; font-weight: 600; }
+      input { width: 100%; padding: 0.4rem; margin-top: 0.25rem; box-sizing: border-box; }
+      button { margin-top: 1.25rem; padding: 0.5rem 1rem; }
+      #status { margin-top: 1rem; min-height: 1.25rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Deskstation</h1>
+    <label for="token">Token daemona</label>
+    <input id="token" type="password" autocomplete="off" />
+    <label for="daemon-url">Adres daemona</label>
+    <input id="daemon-url" type="text" placeholder="puste = ws://127.0.0.1:8765" />
+    <button id="save" type="button">Zapisz</button>
+    <p id="status"></p>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

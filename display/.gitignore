@@ -1,0 +1,11 @@
+build-*/
+.worktrees/
+# Pobrane źródła zasobów (tools/gen-fonts.sh, tools/gen_weather_icons.py); w repo tylko licencje.
+assets-src/*
+!assets-src/LICENSES.md
+# Firmware ESP-IDF: wynik budowania, konfiguracja wygenerowana z sdkconfig.defaults
+# i komponenty pobrane z rejestru (wersje w firmware/dependencies.lock).
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/

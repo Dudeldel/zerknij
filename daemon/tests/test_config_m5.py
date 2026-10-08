@@ -1,0 +1,111 @@
+"""Sekcja `mail` w configu (spec §13, M5)."""
+
+from pathlib import Path
+
+import pytest
+
+from deskstation.config import ConfigError, WebmailUrlConfig, load_config
+
+REPO = Path(__file__).parents[1]
+
+VALID = (
+    "mail:\n"
+    "  accounts:\n"
+    "    - {email: praca@example.invalid, label: wFirma, webmail: gmail}\n"
+    '    - {email: o2@example.invalid, label: o2, webmail: {url: "https://poczta.o2.pl/"}}\n'
+)
+
+
+def write(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def config_error(tmp_path: Path, text: str) -> str:
+    with pytest.raises(ConfigError) as info:
+        load_config(write(tmp_path, text))
+    return str(info.value)
+
+
+def test_valid_mail_section(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, VALID))
+    assert config.mail is not None
+    first, second = config.mail.accounts
+    assert first.email == "praca@example.invalid"
+    assert first.label == "wFirma"
+    assert first.webmail == "gmail"
+    assert second.webmail == WebmailUrlConfig(url="https://poczta.o2.pl/")
+    assert isinstance(second.webmail, WebmailUrlConfig)
+    assert second.webmail.url == "https://poczta.o2.pl/"  # końcowy / zostaje
+
+
+def test_no_mail_section(tmp_path: Path) -> None:
+    assert load_config(write(tmp_path, "")).mail is None
+
+
+def test_empty_accounts(tmp_path: Path) -> None:
+    assert "mail.accounts" in config_error(tmp_path, "mail:\n  accounts: []\n")
+
+
+def test_bad_email(tmp_path: Path) -> None:
+    text = "mail:\n  accounts:\n    - {email: bez-malpy, label: X, webmail: gmail}\n"
+    message = config_error(tmp_path, text)
+    assert "mail.accounts.0.email" in message
+    assert "niepoprawny adres e-mail" in message
+
+
+def test_blank_label(tmp_path: Path) -> None:
+    text = 'mail:\n  accounts:\n    - {email: a@example.invalid, label: "  ", webmail: gmail}\n'
+    assert "label nie może być pusty" in config_error(tmp_path, text)
+
+
+def test_unknown_webmail(tmp_path: Path) -> None:
+    text = "mail:\n  accounts:\n    - {email: a@example.invalid, label: X, webmail: outlook}\n"
+    assert "mail.accounts.0.webmail" in config_error(tmp_path, text)
+
+
+@pytest.mark.parametrize("url", ["http://x/", "https://", "https://a b/"])
+def test_bad_webmail_url(tmp_path: Path, url: str) -> None:
+    text = (
+        "mail:\n  accounts:\n"
+        f'    - {{email: a@example.invalid, label: X, webmail: {{url: "{url}"}}}}\n'
+    )
+    assert "adres webmaila musi zaczynać się od https://" in config_error(tmp_path, text)
+
+
+def test_duplicate_email_casefold(tmp_path: Path) -> None:
+    text = (
+        "mail:\n  accounts:\n"
+        "    - {email: A@example.invalid, label: Jeden, webmail: gmail}\n"
+        "    - {email: a@EXAMPLE.invalid, label: Dwa, webmail: gmail}\n"
+    )
+    assert "adres e-mail powtarza się na liście: 'a@EXAMPLE.invalid'" in config_error(
+        tmp_path, text
+    )
+
+
+def test_unknown_key_in_account(tmp_path: Path) -> None:
+    text = (
+        "mail:\n  accounts:\n    - {email: a@example.invalid, label: X, webmail: gmail, inne: 1}\n"
+    )
+    assert config_error(tmp_path, text)  # nieznany klucz to błąd
+
+
+def test_account_for(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, VALID))
+    assert config.mail is not None
+    account = config.mail.account_for("PRACA@example.invalid")
+    assert account is not None and account.email == "praca@example.invalid"
+    assert config.mail.account_for("nieznany@example.invalid") is None
+
+
+def test_example_config_mail() -> None:
+    config = load_config(REPO / "config.example.yaml")
+    assert config.mail is not None
+    assert [account.label for account in config.mail.accounts] == [
+        "wFirma",
+        "Prywatny",
+        "o2",
+        "Outlook",
+    ]

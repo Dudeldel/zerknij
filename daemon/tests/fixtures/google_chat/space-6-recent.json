@@ -1,0 +1,300 @@
+{
+  "messages": [
+    {
+      "name": "spaces/SPACE0006/messages/MSG0053",
+      "sender": {
+        "name": "users/1000000059",
+        "displayName": "Osoba 53",
+        "avatarUrl": "x",
+        "email": "osoba51@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-03T19:21:37.812303Z",
+      "text": "Wiadomość testowa 66",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0031"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 66",
+      "formattedText": "Wiadomość testowa 66",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/messages/MSG0054",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-03T19:21:22.933215Z",
+      "text": "Wiadomość testowa 67",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0032"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 67",
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 2
+        }
+      ],
+      "formattedText": "Wiadomość testowa 67",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/messages/MSG0055",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T21:45:15.285263Z",
+      "text": "Wiadomość testowa 68",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0033"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 68",
+      "attachment": [
+        {
+          "name": "x",
+          "contentName": "x",
+          "contentType": "x",
+          "driveDataRef": {
+            "driveFileId": "x"
+          },
+          "source": "x"
+        }
+      ],
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 1
+        }
+      ],
+      "formattedText": "Wiadomość testowa 68",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/messages/MSG0056",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T21:44:50.658783Z",
+      "text": "Wiadomość testowa 69",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0034"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 69",
+      "quotedMessageMetadata": {
+        "name": "spaces/SPACE0006/messages/MSG0057",
+        "lastUpdateTime": "2082-10-02T21:44:27.173247Z",
+        "quoteType": "x",
+        "quotedMessageSnapshot": {
+          "sender": "x",
+          "text": "Wiadomość testowa 70"
+        }
+      },
+      "formattedText": "Wiadomość testowa 69",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/messages/MSG0057",
+      "sender": {
+        "name": "users/1000000059",
+        "displayName": "Osoba 53",
+        "avatarUrl": "x",
+        "email": "osoba51@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T21:44:27.173247Z",
+      "text": "Wiadomość testowa 70",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0035"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 70",
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 1
+        },
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 1
+        }
+      ],
+      "formattedText": "Wiadomość testowa 70",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/messages/MSG0058",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T21:42:56.359471Z",
+      "text": "Wiadomość testowa 71",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0036"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 71",
+      "formattedText": "Wiadomość testowa 71",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/messages/MSG0059",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T21:33:22.898367Z",
+      "text": "Wiadomość testowa 72",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0037"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 72",
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 1
+        }
+      ],
+      "quotedMessageMetadata": {
+        "name": "spaces/SPACE0006/messages/MSG0060",
+        "lastUpdateTime": "2082-10-02T21:31:27.940255Z",
+        "quoteType": "x",
+        "quotedMessageSnapshot": {
+          "sender": "x",
+          "text": "Wiadomość testowa 73"
+        }
+      },
+      "formattedText": "Wiadomość testowa 72",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/messages/MSG0060",
+      "sender": {
+        "name": "users/1000000059",
+        "displayName": "Osoba 53",
+        "avatarUrl": "x",
+        "email": "osoba51@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T21:31:27.940255Z",
+      "text": "Wiadomość testowa 73",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0038"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 73",
+      "formattedText": "Wiadomość testowa 73",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/messages/MSG0061",
+      "sender": {
+        "name": "users/1000000059",
+        "displayName": "Osoba 53",
+        "avatarUrl": "x",
+        "email": "osoba51@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T21:17:40.076319Z",
+      "text": "Wiadomość testowa 74",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0039"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 74",
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 1
+        }
+      ],
+      "formattedText": "Wiadomość testowa 74",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/messages/MSG0062",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T21:16:57.518047Z",
+      "text": "Wiadomość testowa 75",
+      "thread": {
+        "name": "spaces/SPACE0006/threads/THREAD0040"
+      },
+      "space": {
+        "name": "spaces/SPACE0006"
+      },
+      "argumentText": "Wiadomość testowa 75",
+      "formattedText": "Wiadomość testowa 75",
+      "markupSyntax": "x"
+    }
+  ],
+  "nextPageToken": "x"
+}

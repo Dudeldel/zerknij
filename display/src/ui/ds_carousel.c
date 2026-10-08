@@ -1,0 +1,182 @@
+/* Karuzela ekranów: tileview w poziomie, pasek ekranów z ikonami i automatyczne przejście. */
+#include "ds_carousel.h"
+
+#include "assets/ds_fonts.h"
+#include "ui/ds_theme.h"
+
+/* Wyróżnienie bieżącego ekranu: zaokrąglone tło pod ikoną w kolorze ekranu. */
+#define DS_NAV_PILL_W 64
+#define DS_NAV_PILL_H 30
+#define DS_NAV_PILL_OPA LV_OPA_20
+
+/* Część singletonu ds_ui. */
+static struct {
+    lv_obj_t *root;
+    lv_obj_t *view;
+    lv_obj_t *tiles[DS_SCR__COUNT];
+    lv_obj_t *tabs[DS_SCR__COUNT];
+    lv_obj_t *pills[DS_SCR__COUNT];
+    lv_obj_t *icons[DS_SCR__COUNT];
+    ds_screen_t shown; /* ostatni kafel ustawiony z kodu albo palcem */
+    uint32_t last_change_ms;
+} s_car;
+
+static void update_tabs(void)
+{
+    ds_screen_t cur = ds_carousel_current();
+    for (int i = 0; i < DS_SCR__COUNT; i++) {
+        bool active = i == (int)cur;
+        uint32_t color = active ? ds_ui_screen_color((ds_screen_t)i) : DS_C_MUTED;
+        lv_obj_set_state(s_car.tabs[i], LV_STATE_CHECKED, active);
+        lv_obj_set_style_bg_opa(s_car.pills[i], active ? DS_NAV_PILL_OPA : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_color(s_car.icons[i], lv_color_hex(color), 0);
+    }
+}
+
+static void on_tab_clicked(lv_event_t *e)
+{
+    ds_screen_t s = (ds_screen_t)(intptr_t)lv_event_get_user_data(e);
+    ds_carousel_show(s, true);
+}
+
+/* Kafel pasa ekranów: cała wysokość pasa i 1/7 szerokości, ikona na środku. */
+static void create_tab(lv_obj_t *row, ds_screen_t s)
+{
+    lv_obj_t *tab = lv_obj_create(row);
+    lv_obj_remove_style_all(tab);
+    lv_obj_set_height(tab, LV_PCT(100));
+    lv_obj_set_flex_grow(tab, 1);
+    lv_obj_set_scrollable(tab, false);
+    lv_obj_set_style_bg_color(tab, lv_color_hex(DS_C_PRESSED), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(tab, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(tab, on_tab_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)s);
+
+    lv_obj_t *pill = lv_obj_create(tab);
+    lv_obj_remove_style_all(pill);
+    lv_obj_set_size(pill, DS_NAV_PILL_W, DS_NAV_PILL_H);
+    lv_obj_set_scrollable(pill, false);
+    lv_obj_set_clickable(pill, false);
+    lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(pill, lv_color_hex(ds_ui_screen_color(s)), 0);
+    lv_obj_center(pill);
+
+    lv_obj_t *icon = lv_label_create(pill);
+    lv_obj_set_style_text_font(icon, &ds_icons_24, 0);
+    lv_label_set_text(icon, ds_ui_screen_icon(s));
+    lv_obj_center(icon);
+
+    s_car.tabs[s] = tab;
+    s_car.pills[s] = pill;
+    s_car.icons[s] = icon;
+}
+
+static void on_tile_changed(lv_event_t *e)
+{
+    (void)e;
+    /* Koniec przewijania: po przesunięciu palcem inny kafel, odliczanie od nowa. */
+    ds_screen_t cur = ds_carousel_current();
+    if (cur != s_car.shown) {
+        s_car.shown = cur;
+        s_car.last_change_ms = lv_tick_get();
+    }
+    update_tabs();
+}
+
+lv_obj_t *ds_carousel_create(lv_obj_t *parent, uint32_t now_ms)
+{
+    s_car.last_change_ms = now_ms;
+    s_car.shown = DS_SCR_START;
+
+    lv_obj_t *root = lv_obj_create(parent);
+    lv_obj_remove_style_all(root);
+    lv_obj_set_size(root, DS_UI_SCREEN_W, DS_UI_SCREEN_H - DS_UI_BAR_H);
+    lv_obj_set_pos(root, 0, DS_UI_BAR_H);
+    lv_obj_set_scrollable(root, false);
+    lv_obj_set_clickable(root, false);
+    s_car.root = root;
+
+    lv_obj_t *view = lv_tileview_create(root);
+    lv_obj_set_size(view, DS_UI_SCREEN_W, DS_UI_TILE_H);
+    lv_obj_set_pos(view, 0, 0);
+    lv_obj_set_style_bg_opa(view, LV_OPA_TRANSP, 0);
+    lv_obj_set_scrollbar_mode(view, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_add_event_cb(view, on_tile_changed, LV_EVENT_VALUE_CHANGED, NULL);
+    s_car.view = view;
+    for (int i = 0; i < DS_SCR__COUNT; i++) {
+        s_car.tiles[i] = lv_tileview_add_tile(view, (uint8_t)i, 0, LV_DIR_HOR);
+        lv_obj_set_scrollbar_mode(s_car.tiles[i], LV_SCROLLBAR_MODE_OFF);
+    }
+
+    /* Pasek ekranów pod kaflami, na całą szerokość (cień w górę jak pasek u góry w dół). */
+    lv_obj_t *row = lv_obj_create(root);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, DS_UI_SCREEN_W, DS_UI_NAV_H);
+    lv_obj_set_pos(row, 0, DS_UI_TILE_H);
+    lv_obj_set_scrollable(row, false);
+    lv_obj_set_clickable(row, false);
+    lv_obj_set_style_bg_color(row, lv_color_hex(DS_C_CARD), 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+    lv_obj_set_style_shadow_color(row, lv_color_hex(DS_C_SHADOW), 0);
+    lv_obj_set_style_shadow_width(row, 12, 0);
+    lv_obj_set_style_shadow_offset_y(row, -2, 0);
+    lv_obj_set_style_shadow_opa(row, (lv_opa_t)(255 * 10 / 100), 0);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    for (int i = 0; i < DS_SCR__COUNT; i++) {
+        create_tab(row, (ds_screen_t)i);
+    }
+    update_tabs();
+    return root;
+}
+
+lv_obj_t *ds_carousel_tile(ds_screen_t s)
+{
+    return (unsigned)s < (unsigned)DS_SCR__COUNT ? s_car.tiles[s] : NULL;
+}
+
+lv_obj_t *ds_carousel_tab(ds_screen_t s)
+{
+    return (unsigned)s < (unsigned)DS_SCR__COUNT ? s_car.tabs[s] : NULL;
+}
+
+lv_obj_t *ds_carousel_view(void)
+{
+    return s_car.view;
+}
+
+void ds_carousel_show(ds_screen_t s, bool anim)
+{
+    if ((unsigned)s >= (unsigned)DS_SCR__COUNT) {
+        return;
+    }
+    /*
+     * Przerwanie trwającego przewijania wysyła SCROLL_END i tileview ustawia
+     * kafel najbliższy bieżącej pozycji; dlatego przed ustawieniem nowego, a nie
+     * w trakcie (lv_obj_scroll_to przerywa animację dopiero po ustawieniu kafla).
+     */
+    lv_obj_stop_scroll_anim(s_car.view);
+    lv_tileview_set_tile_by_index(s_car.view, (uint32_t)s, 0, anim ? LV_ANIM_ON : LV_ANIM_OFF);
+    s_car.shown = s;
+    s_car.last_change_ms = lv_tick_get();
+    update_tabs();
+}
+
+ds_screen_t ds_carousel_current(void)
+{
+    lv_obj_t *act = lv_tileview_get_tile_active(s_car.view);
+    for (int i = 0; i < DS_SCR__COUNT; i++) {
+        if (s_car.tiles[i] == act) {
+            return (ds_screen_t)i;
+        }
+    }
+    return DS_SCR_START;
+}
+
+void ds_carousel_tick(uint32_t now_ms, bool paused)
+{
+    if (paused || now_ms - s_car.last_change_ms < DS_UI_AUTO_ADVANCE_MS) {
+        return;
+    }
+    ds_screen_t next = (ds_screen_t)(((int)ds_carousel_current() + 1) % DS_SCR__COUNT);
+    ds_carousel_show(next, true);
+    s_car.last_change_ms = now_ms;
+}

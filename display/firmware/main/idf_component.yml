@@ -1,0 +1,10 @@
+## Zależności firmware z rejestru komponentów ESP (wersje przypięte; dokładne
+## wersje i sumy w ../dependencies.lock).
+dependencies:
+  idf: ">=6.1,<6.2"
+  # Ta sama wersja co FetchContent w cmake/deps.cmake (host i web).
+  lvgl/lvgl: "9.6.0"
+  # cJSON nie jest już częścią ESP-IDF; ta sama wersja co host i web (v1.7.19).
+  espressif/cjson: "1.7.19"
+  # Dotyk GT911 (ciągnie espressif/esp_lcd_touch).
+  espressif/esp_lcd_touch_gt911: "1.2.1"

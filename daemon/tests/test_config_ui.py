@@ -1,0 +1,50 @@
+"""Sekcja `ui` configu (ekran, zadanie 6)."""
+
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from deskstation.config import Config, DisplayUsbConfig, UiConfig, load_config
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def test_ui_defaults_to_no_dir() -> None:
+    assert UiConfig().dir is None
+    assert Config().ui == UiConfig()
+
+
+def test_dir_is_expanded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert UiConfig(dir=Path("~/display/build-web")).dir == tmp_path / "display" / "build-web"
+
+
+def test_relative_dir_is_rejected() -> None:
+    with pytest.raises(ValidationError, match=r"ui\.dir"):
+        UiConfig(dir=Path("display/build-web"))
+
+
+def test_unknown_key_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        Config.model_validate({"ui": {"dir": "/tmp/x", "port": 1}})
+
+
+def test_example_config_sets_ui_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    config = load_config(REPO / "config.example.yaml")
+    assert config.ui.dir == tmp_path / "Desktop" / "zerknij" / "display" / "build-web"
+
+
+def test_display_usb_enabled_by_default_and_strict() -> None:
+    assert Config().display_usb == DisplayUsbConfig(enabled=True)
+    assert Config.model_validate({"display_usb": {"enabled": False}}).display_usb.enabled is False
+    with pytest.raises(ValidationError):
+        Config.model_validate({"display_usb": {"enabled": True, "port": "/dev/ttyACM0"}})
+
+
+def test_example_config_enables_display_usb(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert load_config(REPO / "config.example.yaml").display_usb.enabled is True

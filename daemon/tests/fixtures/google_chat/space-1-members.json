@@ -1,0 +1,34 @@
+{
+  "memberships": [
+    {
+      "name": "spaces/SPACE0001/members/1000000002",
+      "state": "JOINED",
+      "member": {
+        "name": "users/1000000002",
+        "displayName": "Osoba 1",
+        "avatarUrl": "x",
+        "email": "osoba1@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-01-12T20:14:53.973126Z",
+      "role": "ROLE_MEMBER",
+      "affiliation": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/members/1000000001",
+      "state": "JOINED",
+      "member": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-01-12T20:14:53.973126Z",
+      "role": "ROLE_MEMBER",
+      "affiliation": "x"
+    }
+  ]
+}

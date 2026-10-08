@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "clock",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:41:00+02:00",
+    "error": null,
+    "data": {
+      "iso": "2026-10-06T09:41:00+02:00",
+      "date": "2026-10-06",
+      "time": "09:41",
+      "weekday": "wtorek",
+      "epoch": 1791272460,
+      "tz": "Europe/Warsaw"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "type": "action_result",
+  "id": "a-100",
+  "ok": true,
+  "result": {
+    "key": "DEMO-412",
+    "transitions": [
+      {
+        "id": "11",
+        "name": "Rozpocznij pracę",
+        "to_status": "W toku"
+      },
+      {
+        "id": "21",
+        "name": "Do przeglądu",
+        "to_status": "Code review"
+      },
+      {
+        "id": "31",
+        "name": "Zakończ",
+        "to_status": "Gotowe"
+      }
+    ]
+  },
+  "error": null
+}

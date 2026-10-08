@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "type": "action_result",
+  "id": "a-101",
+  "ok": true,
+  "result": {
+    "since": "2026-10-05T00:00:00+02:00",
+    "done": [
+      {
+        "key": "DEMO-377",
+        "summary": "Ścieżka płatności: zły komunikat po odrzuceniu karty",
+        "url": "https://demo.example.invalid/browse/DEMO-377"
+      }
+    ],
+    "in_progress": [
+      {
+        "key": "DEMO-412",
+        "summary": "Błąd zaokrąglenia w podsumowaniu faktury",
+        "url": "https://demo.example.invalid/browse/DEMO-412"
+      }
+    ],
+    "pushes": [
+      {
+        "repo": "demo",
+        "branch": "origin/feature/DEMO-412-rounding",
+        "ticket": "DEMO-412",
+        "commits": [
+          {
+            "sha": "a1b2c3d",
+            "subject": "fix(rounding): zaokrąglenie do groszy",
+            "at": "2026-10-05T17:42:00+02:00"
+          },
+          {
+            "sha": "e4f5a6b",
+            "subject": "test(rounding): przypadki graniczne",
+            "at": "2026-10-05T16:10:00+02:00"
+          }
+        ]
+      }
+    ],
+    "warnings": [
+      "git demo-ui: brak repozytorium"
+    ],
+    "text": "Standup (od pn 05.10)\nZrobione (W toku → Code review):\n• DEMO-377 Ścieżka płatności: zły komunikat po odrzuceniu karty\nW toku (W toku):\n• DEMO-412 Błąd zaokrąglenia w podsumowaniu faktury\nPushe:\n• origin/feature/DEMO-412-rounding: 2 commity (ostatni: „fix(rounding): zaokrąglenie do groszy”)\nBlokery: —\nUwagi:\n• git demo-ui: brak repozytorium"
+  },
+  "error": null
+}

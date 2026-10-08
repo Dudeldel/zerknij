@@ -1,0 +1,651 @@
+"""`doctor`: pozycje pulpitu M7 (media, mic, makra, standup) i ich pomocnicy (spec §4.4, §13)."""
+
+import os
+import shlex
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import respx
+
+from deskstation import doctor_desktop
+from deskstation.config import (
+    Config,
+    MacroBoardConfig,
+    MacroConfig,
+    MediaConfig,
+    StandupConfig,
+)
+from deskstation.doctor import Check
+from deskstation.doctor_desktop import (
+    check_favorites,
+    check_macro,
+    check_media,
+    check_mic,
+    check_standup,
+    check_system_stats,
+    desktop_checks,
+)
+from deskstation.integrations import git, procs, sysstats
+from deskstation.integrations.git import GitError
+from deskstation.secrets import Secrets
+from tests.helpers.fake_mpris import ExportPlayer
+from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
+from tests.helpers.fake_proc import add_process
+from tests.helpers.fake_sysstats import add_hwmon, add_net
+from tests.helpers.jira_fixtures import ALL_STATUSES, CREDENTIALS, SITE, jira_config, status_list
+from tests.helpers.wait import wait_until
+
+PLAYER = MediaConfig(player="testplayer")
+NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
+# Atrapa `pgrep`: kod z pliku `code` obok skryptu (domyślnie 1).
+PGREP_SCRIPT = '#!/bin/sh\nexit "$(cat {code})"\n'
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "A",
+    "GIT_AUTHOR_EMAIL": "ja@example.invalid",
+    "GIT_COMMITTER_NAME": "A",
+    "GIT_COMMITTER_EMAIL": "ja@example.invalid",
+}
+
+
+def macro(*steps: dict[str, Any], macro_id: str = "startup") -> MacroConfig:
+    return MacroConfig.model_validate({"id": macro_id, "label": "Start", "steps": list(steps)})
+
+
+def install_pgrep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
+    code_file = tmp_path / "pgrep-code"
+    code_file.write_text(str(code), encoding="utf-8")
+    script = tmp_path / "fake-pgrep"
+    script.write_text(PGREP_SCRIPT.format(code=code_file), encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(procs, "PGREP", str(script))
+
+
+# Atrapa `systemctl --user show-environment`: środowisko usługi z podanym `PATH`.
+SYSTEMCTL_SCRIPT = "#!/bin/sh\nprintf 'LANG=C.UTF-8\\nPATH=%s\\nHOME=/x\\n' {path}\n"
+
+
+def install_systemctl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    script = tmp_path / "fake-systemctl"
+    script.write_text(SYSTEMCTL_SCRIPT.format(path=shlex.quote(path)), encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(doctor_desktop, "SYSTEMCTL", str(script))
+
+
+@pytest.fixture(autouse=True)
+def service_path(desktop_guard: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Środowisko usługi ma `PATH` testu (ze strażnikiem); prawdziwy `systemctl` nie startuje."""
+    install_systemctl(tmp_path, monkeypatch, os.environ["PATH"])
+
+
+@pytest.fixture
+def proc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "proc"
+    root.mkdir()
+    monkeypatch.setattr(procs, "PROC", root)
+    return root
+
+
+# --- process_names ---
+
+
+def test_process_names_reads_comm_of_user_processes(proc: Path) -> None:
+    add_process(proc, 10, comm="keepass2")
+    add_process(proc, 11, comm="gnome-terminal-")
+    (proc / "self").mkdir()  # nie-liczbowe wpisy są pomijane
+    (proc / "12").mkdir()  # proces bez `comm` (zniknął) jest pomijany
+    assert procs.process_names() == {"keepass2", "gnome-terminal-"}
+    assert procs.process_names(proc=proc, uid=os.getuid() + 1) == set()
+
+
+# --- git: is_repo, remote_refs ---
+
+
+def git_run(repo: Path, *args: str) -> str:
+    env = {**GIT_ENV, "PATH": os.environ["PATH"], "HOME": str(repo.parent)}
+    result = subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env
+    )
+    return result.stdout.strip()
+
+
+def make_repo(tmp_path: Path, branches: list[str]) -> Path:
+    """Repo z jednym commitem i gałęziami zdalnymi `refs/remotes/<nazwa>` (bez fetch)."""
+    repo = tmp_path / "wfirma"
+    repo.mkdir()
+    git_run(repo, "init", "-b", "WF-1-x")
+    git_run(repo, "commit", "--allow-empty", "-m", "start")
+    sha = git_run(repo, "rev-parse", "HEAD")
+    for branch in branches:
+        git_run(repo, "update-ref", f"refs/remotes/{branch}", sha)
+    return repo
+
+
+REFS = [
+    "origin/master",
+    "origin/develop",
+    "origin/WF-1-x",
+    "origin/stable-2026",
+    "origin/hotfix-abc",
+]
+
+
+async def test_is_repo_and_remote_refs(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path, REFS)
+    assert await git.is_repo(repo) is True
+    assert await git.remote_refs(repo) == sorted(REFS)
+    plain = tmp_path / "zwykly-katalog"
+    plain.mkdir()
+    assert await git.is_repo(plain) is False
+    assert await git.is_repo(tmp_path / "brak") is False
+
+
+async def test_remote_refs_of_repo_without_remotes_is_empty(tmp_path: Path) -> None:
+    assert await git.remote_refs(make_repo(tmp_path, [])) == []
+
+
+async def test_is_repo_without_git_program_is_git_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(git, "GIT", str(tmp_path / "brak-gita"))
+    with pytest.raises(GitError):
+        await git.is_repo(tmp_path)
+
+
+# --- media ---
+
+
+async def test_media_with_player_running(
+    private_bus: str, players: ExportPlayer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
+    await players()
+    assert await check_media(Config(media=PLAYER)) == Check(
+        "media (testplayer)", True, "odtwarzacz działa"
+    )
+
+
+async def test_media_without_player(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
+    assert await check_media(Config(media=PLAYER)) == Check(
+        "media (testplayer)", True, "odtwarzacz nie działa (temat media: available false)"
+    )
+
+
+async def test_media_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
+    assert await check_media(Config()) == Check("media (spotify)", False, "brak szyny sesji DBus")
+
+
+# --- mic ---
+
+
+async def test_mic_with_fake_pactl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = install_fake_pactl(tmp_path, monkeypatch)
+    assert await check_mic() == Check("mic", True, "alsa_input.test, wyciszony: nie")
+    fake.set_state(muted=True)
+    assert await check_mic() == Check("mic", True, "alsa_input.test, wyciszony: tak")
+    assert all(call["LC_ALL"] == "C" for call in fake.calls())
+
+
+async def test_mic_without_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("deskstation.integrations.pactl.PACTL", str(tmp_path / "brak-pactl"))
+    assert await check_mic() == Check("mic", False, "pactl: brak programu")
+
+
+async def test_mic_failure_has_no_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = install_fake_pactl(tmp_path, monkeypatch)
+    fake.set_state(mode="fail")
+    assert await check_mic() == Check("mic", False, "pactl: kod wyjścia 1")
+
+
+# --- makro ---
+
+
+async def test_macro_with_missing_program(proc: Path) -> None:
+    check = await check_macro(macro({"launch": {"argv": ["brakprogramu-ds"]}}))
+    assert check.name == "makro startup"
+    assert not check.ok
+    assert "brakprogramu-ds: nie ma w PATH powłoki logowania" in check.detail
+
+
+async def test_macro_with_program_in_path(proc: Path) -> None:
+    check = await check_macro(macro({"launch": {"argv": ["sh"]}}, {"wait": {"seconds": 1}}))
+    assert check == Check("makro startup", True, "2 kroków")
+
+
+async def test_macro_running_skip_name_is_a_note(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_pgrep(tmp_path, monkeypatch, 0)
+    check = await check_macro(macro({"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}))
+    assert check == Check("makro startup", True, "Discord: działa")
+
+
+async def test_macro_wrong_skip_name_with_running_candidate(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_pgrep(tmp_path, monkeypatch, 1)
+    add_process(proc, 4242, comm="keepass2")
+    add_process(proc, 4243, comm="bash")
+    step = {"launch": {"argv": ["keepass2"], "skip_if_running": "KeePass"}}
+    check = await check_macro(macro(step))
+    assert check.name == "makro startup"
+    assert not check.ok
+    assert "skip_if_running KeePass: działa keepass2, popraw nazwę" in check.detail
+
+
+async def test_macro_short_skip_name_does_not_match_substrings(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_pgrep(tmp_path, monkeypatch, 1)
+    add_process(proc, 4242, comm="gsd-clipboard")
+    step = {"launch": {"argv": ["true"], "skip_if_running": "cli"}}
+    check = await check_macro(macro(step))
+    assert check == Check("makro startup", True, "cli: aplikacja nie działa, nazwy nie sprawdzono")
+
+
+async def test_macro_keepass_as_cli_with_clipboard_process(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`skip_if_running: cli` z argv `keepass2` (decyzja 5): KeePass nie działa, `gsd-clipboard` tak."""
+    install_pgrep(tmp_path, monkeypatch, 1)
+    add_process(proc, 4242, comm="gsd-clipboard")
+    report_step = {"launch": {"argv": ["keepass2"], "skip_if_running": "cli"}}
+    check = await check_macro(macro(report_step))
+    assert "skip_if_running" not in check.detail
+    assert "cli: aplikacja nie działa, nazwy nie sprawdzono" in check.detail
+
+
+async def test_macro_short_argv_does_not_match_substrings(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_pgrep(tmp_path, monkeypatch, 1)
+    add_process(proc, 4243, comm="bash")
+    step = {"launch": {"argv": ["sh"], "skip_if_running": "Zle"}}
+    check = await check_macro(macro(step))
+    assert check == Check("makro startup", True, "Zle: aplikacja nie działa, nazwy nie sprawdzono")
+
+
+async def test_macro_candidate_by_argv_basename(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_pgrep(tmp_path, monkeypatch, 1)
+    add_process(proc, 4242, comm="keepass2")
+    step = {"launch": {"argv": ["/usr/bin/keepass2"], "skip_if_running": "Zle"}}
+    check = await check_macro(macro(step))
+    assert not check.ok
+    assert "skip_if_running Zle: działa keepass2, popraw nazwę" in check.detail
+
+
+async def test_macro_app_not_running_is_a_note(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_pgrep(tmp_path, monkeypatch, 1)
+    add_process(proc, 4243, comm="bash")
+    step = {"launch": {"argv": ["true"], "skip_if_running": "KeePass"}}
+    check = await check_macro(macro(step))
+    assert check == Check(
+        "makro startup", True, "KeePass: aplikacja nie działa, nazwy nie sprawdzono"
+    )
+
+
+async def test_macro_pgrep_failure_is_a_problem(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(procs, "PGREP", str(tmp_path / "brak-pgrep"))
+    step = {"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}
+    assert await check_macro(macro(step)) == Check("makro startup", False, "pgrep: brak programu")
+
+
+async def test_macro_terminal_with_missing_cwd(proc: Path, tmp_path: Path) -> None:
+    missing = tmp_path / "brak-katalogu"
+    step = {"terminal": {"tabs": [{"cwd": str(tmp_path)}, {"cwd": str(missing)}]}}
+    check = await check_macro(macro(step))
+    assert not check.ok
+    assert f"terminal: brak katalogu {missing}" in check.detail
+
+
+async def test_macro_terminal_ok(proc: Path, tmp_path: Path) -> None:
+    # Strażnik testów podstawia `gnome-terminal` w PATH, więc powłoka logowania go znajduje.
+    step = {"terminal": {"tabs": [{"cwd": str(tmp_path), "command": "claude"}]}}
+    assert await check_macro(macro(step)) == Check("makro startup", True, "1 kroków")
+
+
+async def test_macro_problems_are_joined_and_hide_notes(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_pgrep(tmp_path, monkeypatch, 0)
+    missing = tmp_path / "brak"
+    check = await check_macro(
+        macro(
+            {"launch": {"argv": ["sh"], "skip_if_running": "Discord"}},
+            {"launch": {"argv": ["brakprogramu-ds"]}},
+            {"terminal": {"tabs": [{"cwd": str(missing)}]}},
+        )
+    )
+    assert check == Check(
+        "makro startup",
+        False,
+        f"brakprogramu-ds: nie ma w PATH powłoki logowania; terminal: brak katalogu {missing}",
+    )
+
+
+# --- standup ---
+
+
+def standup(repos: list[Path]) -> StandupConfig:
+    return StandupConfig(repos=repos, author_email="ja@example.invalid")
+
+
+async def test_standup_patterns_and_branches_without_ticket(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path, REFS)
+    check = await check_standup(Config(standup=standup([repo])), None)
+    assert check.name == "standup"
+    assert not check.ok
+    assert "wzorce bez gałęzi: origin/HEAD, origin/main, origin/release*" in check.detail
+    assert "hotfix" not in check.detail  # uwagi nie idą do wyniku z problemami
+
+
+async def test_standup_note_lists_branches_without_ticket(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
+    check = await check_standup(Config(standup=standup([repo])), None)
+    assert check == Check(
+        "standup",
+        True,
+        "wfirma: 1 gałęzi bez klucza ticketu poza exclude_branches, np. hotfix-abc",
+    )
+
+
+async def test_standup_note_has_at_most_ten_examples(tmp_path: Path) -> None:
+    extra = [f"origin/x{n:02d}" for n in range(12)]
+    repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1", *extra])
+    check = await check_standup(Config(standup=standup([repo])), None)
+    assert check.ok
+    examples = ", ".join(["hotfix-abc", *(f"x{n:02d}" for n in range(9))])
+    assert check.detail == (
+        f"wfirma: 13 gałęzi bez klucza ticketu poza exclude_branches, np. {examples}"
+    )
+
+
+async def test_standup_repo_that_is_not_git(tmp_path: Path) -> None:
+    plain = tmp_path / "zwykly"
+    plain.mkdir()
+    check = await check_standup(Config(standup=standup([plain])), None)
+    assert check == Check("standup", False, f"{plain}: to nie jest repozytorium git")
+
+
+async def test_standup_unknown_statuses_from_jira(
+    tmp_path: Path, respx_mock: respx.MockRouter
+) -> None:
+    repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
+    without_to_test = [name for name in ALL_STATUSES if name != "To Test"]
+    respx_mock.get(f"{SITE}/rest/api/3/status").mock(
+        return_value=httpx.Response(200, json=status_list(without_to_test))
+    )
+    config = Config(standup=standup([repo]), jira=jira_config())
+    check = await check_standup(config, Secrets(jira=CREDENTIALS))
+    assert not check.ok
+    assert 'Jira: nieznane nazwy statusów: "To Test"' in check.detail
+    assert "SEKRET" not in check.detail
+
+
+async def test_standup_known_statuses(tmp_path: Path, respx_mock: respx.MockRouter) -> None:
+    repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
+    respx_mock.get(f"{SITE}/rest/api/3/status").mock(
+        return_value=httpx.Response(200, json=status_list(ALL_STATUSES))
+    )
+    config = Config(standup=standup([repo]), jira=jira_config())
+    check = await check_standup(config, Secrets(jira=CREDENTIALS))
+    assert check.ok
+
+
+async def test_standup_jira_error_is_a_problem(
+    tmp_path: Path, respx_mock: respx.MockRouter
+) -> None:
+    repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
+    respx_mock.get(f"{SITE}/rest/api/3/status").mock(
+        return_value=httpx.Response(503, text="SEKRET")
+    )
+    config = Config(standup=standup([repo]), jira=jira_config())
+    check = await check_standup(config, Secrets(jira=CREDENTIALS))
+    assert not check.ok
+    assert "503" in check.detail
+    assert "SEKRET" not in check.detail
+
+
+# --- statystyki komputera ---
+
+
+async def test_system_stats_on_guard_tree() -> None:
+    check = await check_system_stats()
+    pct = sysstats.disk_usage(sysstats.DISK_PATH)
+    assert pct is not None
+    assert check == Check(
+        "statystyki komputera",
+        True,
+        "temperatura CPU: brak czujnika; sieć: brak interfejsów fizycznych; "
+        f"dysk {sysstats.DISK_PATH}: {pct.pct}%",
+    )
+
+
+async def test_system_stats_with_sensor_and_interfaces() -> None:
+    add_hwmon(sysstats.SYSFS, 0, "coretemp", {"Package id 0": 60000})
+    add_net(sysstats.SYSFS, "wlp0s20f3", rx=1, tx=1)
+    add_net(sysstats.SYSFS, "enp0s31f6", rx=1, tx=1)
+    add_net(sysstats.SYSFS, "docker0", rx=1, tx=1, physical=False)
+    check = await check_system_stats()
+    assert check.ok
+    assert check.detail.startswith(
+        "temperatura CPU: coretemp: Package id 0; sieć: enp0s31f6, wlp0s20f3; dysk "
+    )
+
+
+async def test_system_stats_without_disk_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sysstats, "DISK_PATH", Path("/nonexistent-deskstation"))
+    check = await check_system_stats()
+    assert check.ok
+    assert check.detail.endswith("; dysk /nonexistent-deskstation: brak danych")
+
+
+@pytest.mark.parametrize(
+    ("missing", "message"),
+    [("stat", "Brak odczytu /proc/stat"), ("meminfo", "Brak odczytu /proc/meminfo")],
+)
+async def test_system_stats_unreadable_proc(missing: str, message: str) -> None:
+    (sysstats.PROC / missing).unlink()
+    assert await check_system_stats() == Check("statystyki komputera", False, message)
+
+
+# --- desktop_checks ---
+
+
+async def test_desktop_checks_order(
+    tmp_path: Path, proc: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
+    install_fake_pactl(tmp_path, monkeypatch)
+    repo = make_repo(tmp_path, REFS)
+    config = Config(
+        macros=[
+            macro({"wait": {"seconds": 1}}),
+            macro({"wait": {"seconds": 1}}, macro_id="drugie"),
+        ],
+        standup=standup([repo]),
+    )
+    names = [check.name for check in await desktop_checks(config, None)]
+    assert names == [
+        "media (spotify)",
+        "mic",
+        "statystyki komputera",
+        "makro startup",
+        "makro drugie",
+        "ulubione makra",
+        "standup",
+    ]
+
+
+async def test_desktop_checks_without_macros_and_standup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
+    install_fake_pactl(tmp_path, monkeypatch)
+    names = [check.name for check in await desktop_checks(Config(), None)]
+    assert names == ["media (spotify)", "mic", "statystyki komputera", "ulubione makra"]
+
+
+# --- ulubione makra ---
+
+
+def wait_macros(*ids: str) -> list[MacroConfig]:
+    return [macro({"wait": {"seconds": 1}}, macro_id=macro_id) for macro_id in ids]
+
+
+def test_favorites_from_config() -> None:
+    config = Config(
+        macros=wait_macros("startup", "lock", "jira"),
+        macro_board=MacroBoardConfig(favorites=["jira", "startup"]),
+    )
+    assert check_favorites(config) == Check("ulubione makra", True, "jira, startup")
+
+
+def test_favorites_without_board_are_first_three_available() -> None:
+    config = Config(macros=wait_macros("a", "b", "c", "d"))
+    assert check_favorites(config) == Check("ulubione makra", True, "a, b, c")
+
+
+def test_favorites_default_counts_builtin_after_config_macros() -> None:
+    config = Config(
+        macros=wait_macros("a", "b"),
+        standup=standup([Path("/r")]),
+        jira=jira_config(),
+    )
+    assert check_favorites(config) == Check("ulubione makra", True, "a, b, standup")
+
+
+def test_favorites_default_with_jira_only_ends_with_open_ticket() -> None:
+    config = Config(macros=wait_macros("a"), jira=jira_config())
+    assert check_favorites(config) == Check("ulubione makra", True, "a, branch.open_ticket")
+
+
+def test_favorites_skip_standup_without_section() -> None:
+    config = Config(
+        macros=wait_macros("demo"),
+        macro_board=MacroBoardConfig(favorites=["standup", "demo"]),
+    )
+    assert check_favorites(config) == Check(
+        "ulubione makra", True, "demo; pominięte: standup (brak sekcji standup)"
+    )
+
+
+def test_favorites_skip_open_ticket_without_jira() -> None:
+    config = Config(
+        macros=wait_macros("demo"),
+        macro_board=MacroBoardConfig(favorites=["demo", "branch.open_ticket"]),
+    )
+    assert check_favorites(config) == Check(
+        "ulubione makra", True, "demo; pominięte: branch.open_ticket (brak sekcji jira)"
+    )
+
+
+def test_favorites_builtin_with_its_section_is_kept() -> None:
+    config = Config(
+        standup=standup([Path("/r")]),
+        macro_board=MacroBoardConfig(favorites=["standup"]),
+    )
+    assert check_favorites(config) == Check("ulubione makra", True, "standup")
+
+
+def test_favorites_empty_list() -> None:
+    config = Config(macros=wait_macros("a"), macro_board=MacroBoardConfig(favorites=[]))
+    assert check_favorites(config) == Check("ulubione makra", True, "brak (tylko „Wszystkie”)")
+
+
+def test_favorites_all_skipped_has_no_published_ids() -> None:
+    config = Config(macro_board=MacroBoardConfig(favorites=["standup"]))
+    assert check_favorites(config) == Check(
+        "ulubione makra",
+        True,
+        "brak (tylko „Wszystkie”); pominięte: standup (brak sekcji standup)",
+    )
+
+
+def test_favorites_without_any_macros() -> None:
+    assert check_favorites(Config()) == Check("ulubione makra", True, "brak (tylko „Wszystkie”)")
+
+
+# --- PATH usługi i limit sprawdzenia programu ---
+
+
+def terminal_only_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Program `ds-z-terminala` tylko w `PATH` terminala (jak `claude` z nvm)."""
+    bin_dir = tmp_path / "terminal-bin"
+    bin_dir.mkdir()
+    program = bin_dir / "ds-z-terminala"
+    program.write_text("#!/bin/sh\n", encoding="utf-8")
+    program.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    return bin_dir
+
+
+async def test_program_only_in_terminal_path_is_a_problem(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    terminal_only_program(tmp_path, monkeypatch)
+    install_systemctl(tmp_path, monkeypatch, "/usr/bin:/bin")
+    check = await check_macro(macro({"launch": {"argv": ["ds-z-terminala"]}}))
+    assert check == Check("makro startup", False, "ds-z-terminala: nie ma w PATH powłoki logowania")
+
+
+async def test_program_in_service_path_is_ok(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bin_dir = terminal_only_program(tmp_path, monkeypatch)
+    install_systemctl(tmp_path, monkeypatch, f"{bin_dir}:/usr/bin:/bin")
+    check = await check_macro(macro({"launch": {"argv": ["ds-z-terminala"]}}))
+    assert check == Check("makro startup", True, "1 kroków")
+
+
+async def test_without_systemctl_terminal_path_is_used_with_a_caveat(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    terminal_only_program(tmp_path, monkeypatch)
+    monkeypatch.setattr(doctor_desktop, "SYSTEMCTL", str(tmp_path / "brak-systemctl"))
+    check = await check_macro(
+        macro({"launch": {"argv": ["ds-z-terminala"]}}, {"launch": {"argv": ["brakprogramu-ds"]}})
+    )
+    assert check == Check(
+        "makro startup",
+        False,
+        f"brakprogramu-ds: nie ma w PATH powłoki logowania; {doctor_desktop.UNKNOWN_SERVICE_PATH}",
+    )
+
+
+async def test_hanging_login_shell_is_killed_with_its_group(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid_file = tmp_path / "child.pid"
+    hanging = ("sh", "-c", f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}; wait", "sh")
+    monkeypatch.setattr(doctor_desktop, "_COMMAND_CHECK", hanging)
+    monkeypatch.setattr(doctor_desktop, "COMMAND_CHECK_TIMEOUT_S", 0.5)
+    check = await check_macro(macro({"launch": {"argv": ["cokolwiek"]}}))
+    assert check == Check(
+        "makro startup", False, "cokolwiek: powłoka logowania nie odpowiada w 0.5 s"
+    )
+    child = int(pid_file.read_text(encoding="utf-8"))
+    await wait_until(lambda: pid_gone(child), timeout=3)
+
+
+async def test_generic_launcher_in_argv_does_not_give_candidates(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_pgrep(tmp_path, monkeypatch, 1)
+    add_process(proc, 4243, comm="bash")
+    add_process(proc, 4244, comm="bashtop")
+    step = {"launch": {"argv": ["bash", "-c", "true"], "skip_if_running": "Aplikacja"}}
+    check = await check_macro(macro(step))
+    assert check == Check(
+        "makro startup", True, "Aplikacja: aplikacja nie działa, nazwy nie sprawdzono"
+    )

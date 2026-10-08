@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "calendar",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:40:30+02:00",
+    "error": null,
+    "data": {
+      "events": [
+        {
+          "id": "ev-001",
+          "title": "Daily zespołu",
+          "start": "2026-10-06T09:30:00+02:00",
+          "end": "2026-10-06T10:00:00+02:00",
+          "meet_url": "https://meet.google.com/abc-defg-hij",
+          "organizer": null,
+          "my_response": "accepted",
+          "ongoing": true
+        },
+        {
+          "id": "ev-002",
+          "title": "Przegląd architektury",
+          "start": "2026-10-06T11:00:00+02:00",
+          "end": "2026-10-06T12:00:00+02:00",
+          "meet_url": "https://meet.google.com/klm-nopq-rst",
+          "organizer": "anna.nowak@example.invalid",
+          "my_response": "accepted",
+          "ongoing": false
+        },
+        {
+          "id": "ev-003",
+          "title": "Rozmowa 1:1",
+          "start": "2026-10-06T13:30:00+02:00",
+          "end": "2026-10-06T14:00:00+02:00",
+          "meet_url": "https://meet.google.com/uvw-xyza-bcd",
+          "organizer": "ola.demo@example.invalid",
+          "my_response": null,
+          "ongoing": false
+        },
+        {
+          "id": "ev-004",
+          "title": "Retrospektywa sprintu",
+          "start": "2026-10-06T15:00:00+02:00",
+          "end": "2026-10-06T16:00:00+02:00",
+          "meet_url": "https://meet.google.com/efg-hijk-lmn",
+          "organizer": "ewa.kowalczyk@example.invalid",
+          "my_response": "tentative",
+          "ongoing": false
+        },
+        {
+          "id": "ev-005",
+          "title": "Szkolenie: bezpieczeństwo",
+          "start": "2026-10-06T16:30:00+02:00",
+          "end": "2026-10-06T17:30:00+02:00",
+          "meet_url": "https://meet.google.com/opq-rstu-vwx",
+          "organizer": "szkolenia@example.invalid",
+          "my_response": "needs_action",
+          "ongoing": false
+        }
+      ],
+      "next_id": "ev-002"
+    }
+  }
+}

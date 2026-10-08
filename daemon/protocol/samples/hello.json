@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "type": "hello",
+  "protocol": 1,
+  "daemon": "0.1.0",
+  "topics": [
+    "session",
+    "clock",
+    "weather",
+    "jira",
+    "bitbucket",
+    "calendar",
+    "chat",
+    "tasks",
+    "claude_sessions",
+    "claude_usage",
+    "messengers",
+    "mail",
+    "media",
+    "mic",
+    "system",
+    "macros",
+    "health"
+  ]
+}

@@ -1,0 +1,205 @@
+{
+  "messages": [
+    {
+      "name": "spaces/SPACE0002/messages/MSG0011",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 40",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T18:03:59.246239Z",
+      "text": "Wiadomość testowa 9",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0011"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 9",
+      "formattedText": "Wiadomość testowa 9",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0002/messages/MSG0012",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 40",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T17:59:00.759903Z",
+      "text": "Wiadomość testowa 10",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0012"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 10",
+      "formattedText": "Wiadomość testowa 10",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0002/messages/MSG0013",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 40",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T17:58:56.389119Z",
+      "text": "Wiadomość testowa 11",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0013"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 11",
+      "formattedText": "Wiadomość testowa 11",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0002/messages/MSG0014",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 41",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T16:59:43.864927Z",
+      "text": "Wiadomość testowa 12",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0014"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 12",
+      "formattedText": "Wiadomość testowa 12",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0002/messages/MSG0015",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 41",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T16:54:51.421199Z",
+      "text": "Wiadomość testowa 13",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0015"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 13",
+      "formattedText": "Wiadomość testowa 13",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0002/messages/MSG0016",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 41",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T16:53:46.185743Z",
+      "text": "Wiadomość testowa 14",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0016"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 14",
+      "formattedText": "Wiadomość testowa 14",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0002/messages/MSG0017",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 40",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T16:31:11.285343Z",
+      "text": "Wiadomość testowa 15",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0017"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 15",
+      "formattedText": "Wiadomość testowa 15",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0002/messages/MSG0018",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 40",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T16:30:54.479519Z",
+      "text": "Wiadomość testowa 16",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0018"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 16",
+      "formattedText": "Wiadomość testowa 16",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0002/messages/MSG0019",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 40",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T16:29:16.046543Z",
+      "text": "Wiadomość testowa 17",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0019"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 17",
+      "formattedText": "Wiadomość testowa 17",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0002/messages/MSG0020",
+      "sender": {
+        "name": "users/1000000043",
+        "displayName": "Osoba 40",
+        "avatarUrl": "x",
+        "type": "BOT"
+      },
+      "createTime": "2082-10-06T16:21:39.903727Z",
+      "text": "Wiadomość testowa 18",
+      "thread": {
+        "name": "spaces/SPACE0002/threads/THREAD0020"
+      },
+      "space": {
+        "name": "spaces/SPACE0002"
+      },
+      "argumentText": "Wiadomość testowa 18",
+      "formattedText": "Wiadomość testowa 18",
+      "markupSyntax": "x"
+    }
+  ],
+  "nextPageToken": "x"
+}

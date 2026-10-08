@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "jira",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:40:30+02:00",
+    "error": null,
+    "data": {
+      "issues": [
+        {
+          "key": "DEMO-412",
+          "summary": "Błąd zaokrąglenia w podsumowaniu faktury",
+          "status": "W toku",
+          "type": "Bug",
+          "priority": "Wysoki",
+          "project": "DEMO",
+          "url": "https://demo.example.invalid/browse/DEMO-412",
+          "updated_at": "2026-10-06T09:38:30+02:00"
+        },
+        {
+          "key": "DEMO-398",
+          "summary": "Eksport raportu do pliku CSV z polskimi znakami",
+          "status": "Do zrobienia",
+          "type": "Story",
+          "priority": "Średni",
+          "project": "DEMO",
+          "url": "https://demo.example.invalid/browse/DEMO-398",
+          "updated_at": "2026-10-06T09:32:30+02:00"
+        },
+        {
+          "key": "DEMO-377",
+          "summary": "Ścieżka płatności: zły komunikat po odrzuceniu karty",
+          "status": "Code review",
+          "type": "Bug",
+          "priority": null,
+          "project": "DEMO",
+          "url": "https://demo.example.invalid/browse/DEMO-377",
+          "updated_at": "2026-10-06T09:26:30+02:00"
+        },
+        {
+          "key": "DEMO-361",
+          "summary": "Migracja słownika walut",
+          "status": "W toku",
+          "type": "Task",
+          "priority": "Niski",
+          "project": "DEMO",
+          "url": "https://demo.example.invalid/browse/DEMO-361",
+          "updated_at": "2026-10-06T09:20:30+02:00"
+        },
+        {
+          "key": "DEMO-340",
+          "summary": "Źle liczony termin płatności przy dniach wolnych",
+          "status": "Do zrobienia",
+          "type": "Bug",
+          "priority": "Wysoki",
+          "project": "DEMO",
+          "url": "https://demo.example.invalid/browse/DEMO-340",
+          "updated_at": "2026-10-06T09:14:30+02:00"
+        },
+        {
+          "key": "PLAT-52",
+          "summary": "Łączenie kont: ograniczenie liczby prób",
+          "status": "Testy",
+          "type": "Story",
+          "priority": "Średni",
+          "project": "PLAT",
+          "url": "https://demo.example.invalid/browse/PLAT-52",
+          "updated_at": "2026-10-06T09:08:30+02:00"
+        }
+      ],
+      "counts": {
+        "Do zrobienia": 3,
+        "W toku": 3,
+        "Code review": 2,
+        "Testy": 1
+      }
+    }
+  }
+}

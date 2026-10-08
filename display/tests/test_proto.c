@@ -1,0 +1,1735 @@
+/*
+ * ds_proto_apply na próbkach z repo daemona (DS_PROTOCOL_DIR/samples)
+ * i na złych wejściach (Review Focus 1 i 2).
+ */
+#define _POSIX_C_SOURCE 200809L
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "cJSON.h"
+#include "ds_samples.h"
+#include "model/ds_proto.h"
+#include "model/ds_time.h"
+#include "unity.h"
+
+static ds_model_t s_m;
+static ds_model_t s_before;
+static ds_model_t s_zero;
+static uint32_t s_changed;
+static ds_event_t s_ev;
+static ds_action_result_t s_res;
+
+#define ELLIPSIS "\xe2\x80\xa6"
+
+void setUp(void)
+{
+    ds_model_init(&s_m);
+    memset(&s_zero, 0, sizeof(s_zero));
+    s_changed = 0xdeadbeef;
+    memset(&s_ev, 0x5a, sizeof(s_ev));
+    memset(&s_res, 0, sizeof(s_res));
+}
+
+void tearDown(void)
+{
+    free(s_res.result_json);
+    s_res.result_json = NULL;
+}
+
+static ds_msg_kind_t apply_len(const char *json, size_t len)
+{
+    free(s_res.result_json);
+    s_res.result_json = NULL;
+    return ds_proto_apply(&s_m, json, len, &s_changed, &s_ev, &s_res);
+}
+
+static ds_msg_kind_t apply(const char *json)
+{
+    return apply_len(json, strlen(json));
+}
+
+static ds_msg_kind_t apply_sample(const char *name)
+{
+    char *json = ds_samples_load(name);
+    TEST_ASSERT_NOT_NULL_MESSAGE(json, name);
+    ds_msg_kind_t kind = apply(json);
+    free(json);
+    return kind;
+}
+
+static void load_active(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_active.json"));
+    TEST_ASSERT_TRUE(ds_model_active(&s_m));
+}
+
+static bool model_contains(const char *needle)
+{
+    const char *hay = (const char *)&s_m;
+    size_t n = strlen(needle);
+    for (size_t i = 0; i + n <= sizeof(s_m); i++) {
+        if (memcmp(hay + i, needle, n) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int64_t iso(const char *s)
+{
+    int64_t out = 0;
+    TEST_ASSERT_TRUE(ds_iso8601_to_epoch(s, &out));
+    return out;
+}
+
+/* Treść wszystkich tematów poza clock, session i weather wyzerowana. */
+static void assert_content_cleared(void)
+{
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.jira, &s_m.jira, sizeof(s_m.jira));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.bitbucket, &s_m.bitbucket, sizeof(s_m.bitbucket));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.calendar, &s_m.calendar, sizeof(s_m.calendar));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.chat, &s_m.chat, sizeof(s_m.chat));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.tasks, &s_m.tasks, sizeof(s_m.tasks));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.claude_sessions, &s_m.claude_sessions,
+                             sizeof(s_m.claude_sessions));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.claude_usage, &s_m.claude_usage, sizeof(s_m.claude_usage));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.messengers, &s_m.messengers, sizeof(s_m.messengers));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.mail, &s_m.mail, sizeof(s_m.mail));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.media, &s_m.media, sizeof(s_m.media));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.mic, &s_m.mic, sizeof(s_m.mic));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.macros, &s_m.macros, sizeof(s_m.macros));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.system, &s_m.system, sizeof(s_m.system));
+    /* Żaden tekst z próbki aktywnej nie został w pamięci modelu. */
+    TEST_ASSERT_FALSE(model_contains("\xc5\xbb\xc3\xb3\xc5\x82kiewska")); /* Żółkiewska */
+    TEST_ASSERT_FALSE(model_contains("DEMO-412"));
+    TEST_ASSERT_FALSE(model_contains("Faktura do akceptacji"));
+    TEST_ASSERT_FALSE(model_contains("Pod wiatr"));
+    TEST_ASSERT_FALSE(model_contains("demo-api"));
+}
+
+/* --- snapshot --------------------------------------------------------- */
+
+static void test_snapshot_active_all_topics_ok(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_HEX32(DS_ALL_MASK, s_changed);
+    for (int t = 0; t < DS_T__COUNT; t++) {
+        TEST_ASSERT_EQUAL_INT_MESSAGE(DS_ST_OK, s_m.meta[t].status, ds_topic_name((ds_topic_t)t));
+        TEST_ASSERT_EQUAL_STRING("", s_m.meta[t].error);
+        TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[t].redacted_count);
+    }
+
+    TEST_ASSERT_EQUAL_STRING("active", s_m.session.state);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T07:58:12+02:00"), s_m.session.since);
+
+    TEST_ASSERT_EQUAL_STRING("09:41", s_m.clock.time);
+    TEST_ASSERT_EQUAL_STRING("2026-10-06", s_m.clock.date);
+    TEST_ASSERT_EQUAL_STRING("wtorek", s_m.clock.weekday);
+    TEST_ASSERT_EQUAL_STRING("Europe/Warsaw", s_m.clock.tz);
+    TEST_ASSERT_EQUAL_STRING("2026-10-06T09:41:00+02:00", s_m.clock.iso);
+    TEST_ASSERT_EQUAL_INT64(1791272460, s_m.clock.epoch);
+}
+
+/* Makra z próbek daemona (snapshot_active.json i topic_macros_ok.json są zgodne). */
+static void check_macros_sample(void)
+{
+    const ds_macros_t *ms = &s_m.macros;
+    TEST_ASSERT_EQUAL_UINT8(7, ms->n_macros);
+    TEST_ASSERT_EQUAL_STRING("startup", ms->macros[0].id);
+    TEST_ASSERT_EQUAL_STRING("Startup", ms->macros[0].label);
+    TEST_ASSERT_EQUAL_STRING("rocket_launch", ms->macros[0].icon);
+    TEST_ASSERT_EQUAL_STRING("orange", ms->macros[0].color);
+    TEST_ASSERT_TRUE(ms->macros[0].last_run.present);
+    TEST_ASSERT_TRUE(ms->macros[0].last_run.ok);
+    TEST_ASSERT_FALSE(ms->macros[0].last_run.error.present);
+    TEST_ASSERT_EQUAL_STRING("lock", ms->macros[1].id);
+    TEST_ASSERT_EQUAL_STRING("lock", ms->macros[1].icon);
+    TEST_ASSERT_EQUAL_STRING("", ms->macros[1].color); /* null */
+    TEST_ASSERT_FALSE(ms->macros[1].last_run.present);
+    TEST_ASSERT_EQUAL_STRING("standup", ms->macros[2].id);
+    TEST_ASSERT_EQUAL_STRING("record_voice_over", ms->macros[2].icon);
+    TEST_ASSERT_EQUAL_STRING("purple", ms->macros[2].color);
+    TEST_ASSERT_FALSE(ms->macros[2].last_run.ok);
+    TEST_ASSERT_TRUE(ms->macros[2].last_run.error.present);
+    TEST_ASSERT_EQUAL_STRING("failed", ms->macros[2].last_run.error.code);
+    TEST_ASSERT_EQUAL_STRING("Jira: b\xc5\x82\xc4\x85" "d HTTP 503", ms->macros[2].last_run.error.message);
+    TEST_ASSERT_EQUAL_STRING("focus", ms->macros[3].id);
+    TEST_ASSERT_EQUAL_STRING("", ms->macros[3].icon); /* null */
+    TEST_ASSERT_EQUAL_STRING("", ms->macros[3].color);
+    TEST_ASSERT_TRUE(ms->macros[3].running);
+    TEST_ASSERT_EQUAL_STRING("jira", ms->macros[4].id);
+    TEST_ASSERT_EQUAL_STRING("confirmation_number", ms->macros[4].icon);
+    TEST_ASSERT_EQUAL_STRING("blue", ms->macros[4].color);
+    TEST_ASSERT_EQUAL_STRING("docs", ms->macros[5].id);
+    TEST_ASSERT_EQUAL_STRING("description", ms->macros[5].icon);
+    TEST_ASSERT_EQUAL_STRING("green", ms->macros[5].color);
+    TEST_ASSERT_EQUAL_STRING("branch.open_ticket", ms->macros[6].id);
+
+    TEST_ASSERT_TRUE(ms->favorites_present);
+    TEST_ASSERT_EQUAL_UINT8(3, ms->n_favorites);
+    TEST_ASSERT_EQUAL_STRING("startup", ms->favorites[0]);
+    TEST_ASSERT_EQUAL_STRING("lock", ms->favorites[1]);
+    TEST_ASSERT_EQUAL_STRING("standup", ms->favorites[2]);
+}
+
+static void test_snapshot_active_values(void)
+{
+    load_active();
+
+    /* weather */
+    TEST_ASSERT_TRUE(s_m.weather.temp_c == 13.4);
+    TEST_ASSERT_TRUE(s_m.weather.apparent_c == 11.9);
+    TEST_ASSERT_EQUAL_INT32(3, s_m.weather.weather_code);
+    TEST_ASSERT_EQUAL_STRING("Pochmurno", s_m.weather.description);
+    TEST_ASSERT_TRUE(s_m.weather.is_day);
+    TEST_ASSERT_TRUE(s_m.weather.today.max_c == 15.9);
+    TEST_ASSERT_EQUAL_INT32(70, s_m.weather.today.precip_prob_pct);
+    TEST_ASSERT_TRUE(s_m.weather.today.has_precip_prob_pct);
+    /* Godzina 5 ma precip_prob_pct: null, godzina 8 ma 0. */
+    TEST_ASSERT_FALSE(s_m.weather.hours[5].has_precip_prob_pct);
+    TEST_ASSERT_EQUAL_INT32(0, s_m.weather.hours[5].precip_prob_pct);
+    TEST_ASSERT_TRUE(s_m.weather.hours[8].has_precip_prob_pct);
+    TEST_ASSERT_EQUAL_INT32(0, s_m.weather.hours[8].precip_prob_pct);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T06:21+02:00"), s_m.weather.today.sunrise);
+    TEST_ASSERT_EQUAL_UINT8(12, s_m.weather.n_hours);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T10:00+02:00"), s_m.weather.hours[0].time);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T21:00+02:00"), s_m.weather.hours[11].time);
+    TEST_ASSERT_EQUAL_INT32(45, s_m.weather.hours[11].weather_code);
+
+    /* jira */
+    TEST_ASSERT_EQUAL_UINT8(6, s_m.jira.n_issues);
+    TEST_ASSERT_EQUAL_STRING("DEMO-412", s_m.jira.issues[0].key);
+    TEST_ASSERT_EQUAL_STRING("B\xc5\x82\xc4\x85" "d zaokr\xc4\x85glenia w podsumowaniu faktury",
+                             s_m.jira.issues[0].summary);
+    TEST_ASSERT_EQUAL_STRING("W toku", s_m.jira.issues[0].status);
+    TEST_ASSERT_EQUAL_STRING("Bug", s_m.jira.issues[0].type);
+    TEST_ASSERT_EQUAL_STRING("Wysoki", s_m.jira.issues[0].priority);
+    TEST_ASSERT_EQUAL_STRING("DEMO", s_m.jira.issues[0].project);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:38:30+02:00"), s_m.jira.issues[0].updated_at);
+    TEST_ASSERT_EQUAL_UINT8(4, s_m.jira.n_counts);
+    TEST_ASSERT_EQUAL_STRING("Do zrobienia", s_m.jira.counts[0].status);
+    TEST_ASSERT_EQUAL_INT32(3, s_m.jira.counts[0].n);
+
+    /* bitbucket */
+    TEST_ASSERT_EQUAL_UINT8(4, s_m.bitbucket.n_reviews);
+    TEST_ASSERT_EQUAL_STRING("demo#57", s_m.bitbucket.reviews[0].id);
+    TEST_ASSERT_EQUAL_INT32(57, s_m.bitbucket.reviews[0].number);
+    TEST_ASSERT_EQUAL_STRING("feature/DEMO-412-rounding", s_m.bitbucket.reviews[0].source_branch);
+    TEST_ASSERT_EQUAL_STRING("none", s_m.bitbucket.reviews[0].my_state);
+    TEST_ASSERT_EQUAL_INT32(2, s_m.bitbucket.reviews[0].reviewers_count);
+    TEST_ASSERT_EQUAL_INT32(3, s_m.bitbucket.reviews[0].comment_count);
+    TEST_ASSERT_FALSE(s_m.bitbucket.reviews[0].draft);
+
+    /* calendar */
+    TEST_ASSERT_EQUAL_UINT8(5, s_m.calendar.n_events);
+    TEST_ASSERT_EQUAL_STRING("ev-002", s_m.calendar.next_id);
+    TEST_ASSERT_EQUAL_STRING("Daily zespo\xc5\x82u", s_m.calendar.events[0].title);
+    TEST_ASSERT_TRUE(s_m.calendar.events[0].has_meet);
+    TEST_ASSERT_EQUAL_STRING("", s_m.calendar.events[0].organizer);
+    TEST_ASSERT_EQUAL_STRING("accepted", s_m.calendar.events[0].my_response);
+    TEST_ASSERT_TRUE(s_m.calendar.events[0].ongoing);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:30:00+02:00"), s_m.calendar.events[0].start);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T10:00:00+02:00"), s_m.calendar.events[0].end);
+
+    /* chat */
+    TEST_ASSERT_EQUAL_INT32(6, s_m.chat.unread_total);
+    TEST_ASSERT_EQUAL_UINT8(4, s_m.chat.n_spaces);
+    TEST_ASSERT_EQUAL_STRING("dm", s_m.chat.spaces[0].kind);
+    TEST_ASSERT_EQUAL_INT32(2, s_m.chat.spaces[0].unread);
+    TEST_ASSERT_TRUE(s_m.chat.spaces[0].last.present);
+    TEST_ASSERT_EQUAL_STRING("Zofia \xc5\xbb\xc3\xb3\xc5\x82kiewska", s_m.chat.spaces[0].last.sender);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:36:00+02:00"), s_m.chat.spaces[0].last.at);
+    TEST_ASSERT_FALSE(s_m.chat.spaces[3].last.present);
+    TEST_ASSERT_EQUAL_STRING("", s_m.chat.spaces[3].last.text);
+
+    /* tasks */
+    TEST_ASSERT_EQUAL_UINT8(5, s_m.tasks.n_tasks);
+    TEST_ASSERT_EQUAL_STRING("list1/task1", s_m.tasks.tasks[0].id);
+    TEST_ASSERT_EQUAL_STRING("list1", s_m.tasks.tasks[0].list_id);
+    TEST_ASSERT_EQUAL_STRING("Moje zadania", s_m.tasks.tasks[0].list_title);
+    TEST_ASSERT_EQUAL_STRING("2026-10-06", s_m.tasks.tasks[0].due);
+    TEST_ASSERT_EQUAL_STRING("", s_m.tasks.tasks[2].due);
+
+    /* claude */
+    TEST_ASSERT_EQUAL_UINT8(3, s_m.claude_sessions.n_sessions);
+    TEST_ASSERT_EQUAL_STRING("sess-a1", s_m.claude_sessions.sessions[0].id);
+    TEST_ASSERT_EQUAL_STRING("demo-api", s_m.claude_sessions.sessions[0].project);
+    TEST_ASSERT_EQUAL_STRING("/home/demo/projects/demo-api", s_m.claude_sessions.sessions[0].cwd);
+    TEST_ASSERT_EQUAL_STRING("done", s_m.claude_sessions.sessions[0].state);
+    TEST_ASSERT_TRUE(s_m.claude_usage.session_5h.present);
+    TEST_ASSERT_TRUE(s_m.claude_usage.session_5h.used_pct == 100.0);
+    TEST_ASSERT_TRUE(s_m.claude_usage.session_5h.has_used_pct);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T13:20:00+02:00"), s_m.claude_usage.session_5h.resets_at);
+    TEST_ASSERT_TRUE(s_m.claude_usage.weekly.used_pct == 42.5);
+    TEST_ASSERT_TRUE(s_m.claude_usage.stats.present);
+    TEST_ASSERT_TRUE(s_m.claude_usage.stats.today.present);
+    TEST_ASSERT_EQUAL_INT64(1843200, s_m.claude_usage.stats.today.tokens);
+    TEST_ASSERT_TRUE(s_m.claude_usage.stats.month.cost_usd == 88.14);
+
+    /* messengers */
+    TEST_ASSERT_EQUAL_INT32(3, s_m.messengers.messenger.unread);
+    TEST_ASSERT_TRUE(s_m.messengers.messenger.open);
+    TEST_ASSERT_FALSE(s_m.messengers.whatsapp.open);
+
+    /* mail */
+    TEST_ASSERT_EQUAL_INT32(27, s_m.mail.unread_total);
+    TEST_ASSERT_EQUAL_UINT8(3, s_m.mail.n_accounts);
+    TEST_ASSERT_EQUAL_STRING("Praca", s_m.mail.accounts[0].label);
+    TEST_ASSERT_EQUAL_STRING("ola.demo@example.invalid", s_m.mail.accounts[0].email);
+    TEST_ASSERT_EQUAL_INT32(19, s_m.mail.accounts[0].unread);
+    TEST_ASSERT_EQUAL_UINT8(20, s_m.mail.n_messages);
+    TEST_ASSERT_EQUAL_STRING("msg-1000", s_m.mail.messages[0].id);
+    TEST_ASSERT_EQUAL_STRING("work", s_m.mail.messages[0].account_id);
+    TEST_ASSERT_EQUAL_STRING("Zofia \xc5\xbb\xc3\xb3\xc5\x82kiewska <zofia@example.invalid>",
+                             s_m.mail.messages[0].from);
+    TEST_ASSERT_EQUAL_STRING("Faktura do akceptacji", s_m.mail.messages[0].subject);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:40:00+02:00"), s_m.mail.messages[0].received_at);
+
+    /* media, mic */
+    TEST_ASSERT_TRUE(s_m.media.available);
+    TEST_ASSERT_EQUAL_STRING("spotify", s_m.media.player);
+    TEST_ASSERT_EQUAL_STRING("playing", s_m.media.status);
+    TEST_ASSERT_EQUAL_STRING("Pod wiatr", s_m.media.title);
+    TEST_ASSERT_EQUAL_STRING("Zesp\xc3\xb3\xc5\x82 Przyk\xc5\x82" "adowy", s_m.media.artist);
+    TEST_ASSERT_EQUAL_STRING("", s_m.media.album);
+    TEST_ASSERT_EQUAL_STRING("https://art.example.invalid/cover/42.jpg", s_m.media.art_url);
+    TEST_ASSERT_FALSE(s_m.mic.muted);
+    TEST_ASSERT_EQUAL_STRING("alsa_input.usb-DEMO_Headset-00.mono-fallback", s_m.mic.source);
+
+    /* macros */
+    check_macros_sample();
+
+    /* health */
+    TEST_ASSERT_EQUAL_STRING("0.1.0", s_m.health.daemon.version);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T07:58:05+02:00"), s_m.health.daemon.started_at);
+    TEST_ASSERT_EQUAL_STRING("ok", s_m.health.session_detection.logind);
+    TEST_ASSERT_EQUAL_STRING("ok", s_m.health.session_detection.gnome);
+    TEST_ASSERT_TRUE(s_m.health.extensions.chrome.present);
+    TEST_ASSERT_TRUE(s_m.health.extensions.chrome.connected);
+    TEST_ASSERT_EQUAL_STRING("0.1.0", s_m.health.extensions.thunderbird.version);
+    TEST_ASSERT_TRUE(s_m.health.sources[DS_T_MAIL].present);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.health.sources[DS_T_MAIL].status);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:40:30+02:00"), s_m.health.sources[DS_T_MAIL].last_ok_at);
+    TEST_ASSERT_FALSE(s_m.health.sources[DS_T_HEALTH].present);
+}
+
+/* Liczniki jak w bramce daemona: z danych przy active i z redacted przy blokadzie. */
+static const struct {
+    ds_topic_t t;
+    int32_t n;
+} k_counts[] = {
+    {DS_T_JIRA, 9},  {DS_T_BITBUCKET, 4},       {DS_T_CALENDAR, 5},   {DS_T_CHAT, 6},
+    {DS_T_TASKS, 5}, {DS_T_CLAUDE_SESSIONS, 3}, {DS_T_MESSENGERS, 3}, {DS_T_MAIL, 27},
+    {DS_T_CLOCK, -1}, {DS_T_SESSION, -1},       {DS_T_WEATHER, -1},   {DS_T_HEALTH, -1},
+    {DS_T_CLAUDE_USAGE, -1}, {DS_T_MEDIA, -1},  {DS_T_MIC, -1},       {DS_T_MACROS, -1},
+    {DS_T_SYSTEM, -1},
+};
+
+static void test_counts_like_daemon_gate(void)
+{
+    load_active();
+    for (size_t i = 0; i < sizeof(k_counts) / sizeof(k_counts[0]); i++) {
+        TEST_ASSERT_EQUAL_INT32_MESSAGE(k_counts[i].n, ds_model_count(&s_m, k_counts[i].t),
+                                        ds_topic_name(k_counts[i].t));
+    }
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    for (size_t i = 0; i < sizeof(k_counts) / sizeof(k_counts[0]); i++) {
+        TEST_ASSERT_EQUAL_INT32_MESSAGE(k_counts[i].n, ds_model_count(&s_m, k_counts[i].t),
+                                        ds_topic_name(k_counts[i].t));
+    }
+}
+
+static void check_locked_model(void)
+{
+    TEST_ASSERT_FALSE(ds_model_active(&s_m));
+    TEST_ASSERT_EQUAL_STRING("locked", s_m.session.state);
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_MAIL].status);
+    TEST_ASSERT_EQUAL_INT32(27, s_m.meta[DS_T_MAIL].redacted_count);
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_MEDIA].status);
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_MEDIA].redacted_count);
+    TEST_ASSERT_EQUAL_INT32(9, s_m.meta[DS_T_JIRA].redacted_count);
+    /* Zegar, pogoda i health zostają. */
+    TEST_ASSERT_EQUAL_STRING("09:41", s_m.clock.time);
+    TEST_ASSERT_EQUAL_STRING("Pochmurno", s_m.weather.description);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_HEALTH].status);
+    assert_content_cleared();
+}
+
+static void test_snapshot_locked_from_empty(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    check_locked_model();
+}
+
+static void test_snapshot_locked_after_active(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    TEST_ASSERT_EQUAL_HEX32(DS_ALL_MASK, s_changed);
+    check_locked_model();
+
+    /* Odblokowanie: snapshot z treścią wraca w całości. */
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_MAIL].status);
+    TEST_ASSERT_EQUAL_UINT8(20, s_m.mail.n_messages);
+}
+
+static void test_snapshot_keeps_missing_topics(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT,
+                          apply("{\"v\":1,\"type\":\"snapshot\",\"topics\":{\"mic\":{\"status\":"
+                                "\"ok\",\"data\":{\"muted\":true,\"source\":\"x\"}}}}"));
+    TEST_ASSERT_EQUAL_HEX32(DS_TOPIC_BIT(DS_T_MIC), s_changed);
+    TEST_ASSERT_TRUE(s_m.mic.muted);
+    TEST_ASSERT_EQUAL_UINT8(20, s_m.mail.n_messages);
+    TEST_ASSERT_EQUAL_STRING("Pod wiatr", s_m.media.title);
+}
+
+/* --- topic -------------------------------------------------------------- */
+
+static void test_topic_statuses(void)
+{
+    load_active();
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_mail_stale.json"));
+    TEST_ASSERT_EQUAL_HEX32(DS_TOPIC_BIT(DS_T_MAIL), s_changed);
+    TEST_ASSERT_EQUAL_INT(DS_ST_STALE, s_m.meta[DS_T_MAIL].status);
+    TEST_ASSERT_EQUAL_STRING("Thunderbird: brak po\xc5\x82\xc4\x85" "czenia z rozszerzeniem",
+                             s_m.meta[DS_T_MAIL].error);
+    TEST_ASSERT_EQUAL_INT32(27, s_m.mail.unread_total);
+    TEST_ASSERT_EQUAL_INT32(27, ds_model_count(&s_m, DS_T_MAIL));
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_chat_error.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_ERROR, s_m.meta[DS_T_CHAT].status);
+    TEST_ASSERT_EQUAL_STRING("Google: HTTP 401", s_m.meta[DS_T_CHAT].error);
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.chat, &s_m.chat, sizeof(s_m.chat));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CHAT));
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_tasks_disabled.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_DISABLED, s_m.meta[DS_T_TASKS].status);
+    TEST_ASSERT_EQUAL_STRING("Brak sekcji tasks w config.yaml", s_m.meta[DS_T_TASKS].error);
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.tasks, &s_m.tasks, sizeof(s_m.tasks));
+}
+
+static void test_topic_ok_samples(void)
+{
+    static const struct {
+        const char *file;
+        ds_topic_t t;
+    } k[] = {
+        {"topic_bitbucket_ok.json", DS_T_BITBUCKET},
+        {"topic_calendar_ok.json", DS_T_CALENDAR},
+        {"topic_chat_ok.json", DS_T_CHAT},
+        {"topic_claude_sessions_ok.json", DS_T_CLAUDE_SESSIONS},
+        {"topic_claude_usage_ok.json", DS_T_CLAUDE_USAGE},
+        {"topic_clock_ok.json", DS_T_CLOCK},
+        {"topic_health_ok.json", DS_T_HEALTH},
+        {"topic_jira_ok.json", DS_T_JIRA},
+        {"topic_macros_ok.json", DS_T_MACROS},
+        {"topic_mail_ok.json", DS_T_MAIL},
+        {"topic_media_ok.json", DS_T_MEDIA},
+        {"topic_messengers_ok.json", DS_T_MESSENGERS},
+        {"topic_mic_ok.json", DS_T_MIC},
+        {"topic_tasks_ok.json", DS_T_TASKS},
+        {"topic_weather_ok.json", DS_T_WEATHER},
+        {"topic_session_ok.json", DS_T_SESSION},
+        {"topic_system_ok.json", DS_T_SYSTEM},
+    };
+    load_active();
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        TEST_ASSERT_EQUAL_INT_MESSAGE(DS_MSG_TOPIC, apply_sample(k[i].file), k[i].file);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(DS_TOPIC_BIT(k[i].t), s_changed, k[i].file);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(DS_ST_OK, s_m.meta[k[i].t].status, k[i].file);
+    }
+    TEST_ASSERT_TRUE(ds_model_active(&s_m));
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_media_unavailable.json"));
+    TEST_ASSERT_FALSE(s_m.media.available);
+    TEST_ASSERT_EQUAL_STRING("stopped", s_m.media.status);
+    TEST_ASSERT_EQUAL_STRING("", s_m.media.title);
+    TEST_ASSERT_EQUAL_STRING("", s_m.media.art_url);
+}
+
+/* --- zdarzenia ---------------------------------------------------------- */
+
+static void test_events(void)
+{
+    load_active();
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_new_item.json"));
+    TEST_ASSERT_EQUAL_HEX32(0, s_changed);
+    TEST_ASSERT_EQUAL_INT(DS_EV_NEW_ITEM, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("jira", s_ev.topic);
+    TEST_ASSERT_EQUAL_STRING("DEMO-413", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("Nowy b\xc5\x82\xc4\x85" "d w eksporcie faktur", s_ev.title);
+    TEST_ASSERT_EQUAL_INT32(1, s_ev.count);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_new_item_count.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_NEW_ITEM, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("mail", s_ev.topic);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.title);
+    TEST_ASSERT_EQUAL_INT32(7, s_ev.count);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_meeting_soon.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_MEETING_SOON, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("ev-002", s_ev.event_id);
+    TEST_ASSERT_EQUAL_STRING("Przegl\xc4\x85" "d architektury", s_ev.title);
+    TEST_ASSERT_EQUAL_INT32(300, s_ev.starts_in_s);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_claude_finished.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_CLAUDE_FINISHED, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("sess-a1", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("demo-api", s_ev.project);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_claude_needs_input.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_CLAUDE_NEEDS_INPUT, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("sess-b2", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("demo-ui", s_ev.project);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_macro_finished.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_MACRO_FINISHED, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("startup", s_ev.macro_id);
+    TEST_ASSERT_TRUE(s_ev.ok);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_macro_finished_locked.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_MACRO_FINISHED, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("startup", s_ev.macro_id);
+    TEST_ASSERT_TRUE(s_ev.ok);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_meet_autojoin_failed.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_MEET_AUTOJOIN_FAILED, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("ev-001", s_ev.event_id);
+    TEST_ASSERT_EQUAL_STRING("no_result", s_ev.reason);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT,
+                          apply("{\"v\":1,\"type\":\"event\",\"kind\":\"future.kind\",\"data\":{}}"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_OTHER, s_ev.kind);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply("{\"v\":1,\"type\":\"event\",\"kind\":\"new_item\"}"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_NEW_ITEM, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.topic);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_session_changed.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_SESSION_CHANGED, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("locked", s_ev.state);
+}
+
+static void test_events_locked_lose_content(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_new_item.json"));
+    TEST_ASSERT_EQUAL_STRING("jira", s_ev.topic);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.title);
+    TEST_ASSERT_EQUAL_INT32(1, s_ev.count);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_meeting_soon.json"));
+    TEST_ASSERT_EQUAL_STRING("", s_ev.event_id);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.title);
+    TEST_ASSERT_EQUAL_INT32(300, s_ev.starts_in_s);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_meeting_soon_locked.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_MEETING_SOON, s_ev.kind);
+    TEST_ASSERT_EQUAL_INT32(300, s_ev.starts_in_s);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_claude_finished.json"));
+    TEST_ASSERT_EQUAL_STRING("", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.project);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_meet_autojoin_failed.json"));
+    TEST_ASSERT_EQUAL_STRING("", s_ev.event_id);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.reason);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_macro_finished.json"));
+    TEST_ASSERT_EQUAL_STRING("startup", s_ev.macro_id);
+    TEST_ASSERT_TRUE(s_ev.ok);
+}
+
+/* --- blokada ------------------------------------------------------------ */
+
+static const char *k_session_locked_topic =
+    "{\"v\":1,\"type\":\"topic\",\"name\":\"session\",\"state\":{\"status\":\"ok\","
+    "\"updated_at\":\"2026-10-06T09:41:20+02:00\",\"error\":null,"
+    "\"data\":{\"state\":\"locked\",\"since\":\"2026-10-06T09:41:20+02:00\"}}}";
+
+static void test_lock_clears_content(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_session_changed.json"));
+    TEST_ASSERT_FALSE(ds_model_active(&s_m));
+    TEST_ASSERT_EQUAL_HEX32(DS_CONTENT_MASK | DS_TOPIC_BIT(DS_T_SESSION), s_changed);
+    assert_content_cleared();
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(k_session_locked_topic));
+    TEST_ASSERT_FALSE(ds_model_active(&s_m));
+    TEST_ASSERT_EQUAL_STRING("locked", s_m.session.state);
+    assert_content_cleared();
+    for (int t = 0; t < DS_T__COUNT; t++) {
+        if (t != DS_T_CLOCK && t != DS_T_SESSION && t != DS_T_WEATHER) {
+            TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[t].status);
+        }
+    }
+    TEST_ASSERT_EQUAL_STRING("09:41", s_m.clock.time);
+}
+
+static void test_session_topic_alone_clears_content(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(k_session_locked_topic));
+    TEST_ASSERT_EQUAL_HEX32(DS_CONTENT_MASK | DS_TOPIC_BIT(DS_T_SESSION), s_changed);
+    assert_content_cleared();
+}
+
+static void test_session_stale_or_unknown_clears_content(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"session\",\"state\":{"
+                                "\"status\":\"stale\",\"data\":{\"state\":\"active\"}}}"));
+    TEST_ASSERT_FALSE(ds_model_active(&s_m));
+    assert_content_cleared();
+
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT,
+                          apply("{\"v\":1,\"type\":\"snapshot\",\"topics\":{\"session\":{"
+                                "\"status\":\"ok\",\"data\":{\"state\":\"unknown\"}}}}"));
+    assert_content_cleared();
+}
+
+static void test_content_while_locked_is_not_stored(void)
+{
+    /* Fail-closed: treść tematu przy blokadzie (błąd daemona) nie trafia do modelu. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_mail_ok.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_MAIL].status);
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_MAIL].redacted_count);
+    assert_content_cleared();
+
+    /* Ten sam snapshot aktywny bez sesji, przy blokadzie: treść też nie trafia. */
+    char *json = ds_samples_load("snapshot_active.json");
+    TEST_ASSERT_NOT_NULL(json);
+    char *session = strstr(json, "\"session\"");
+    TEST_ASSERT_NOT_NULL(session);
+    memcpy(session, "\"sessioX\"", 9);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply(json));
+    free(json);
+    TEST_ASSERT_FALSE(ds_model_active(&s_m));
+    assert_content_cleared();
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_HEALTH].status);
+}
+
+/* --- hello, error, action_result ---------------------------------------- */
+
+static void test_hello_and_error(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_HELLO, apply_sample("hello.json"));
+    TEST_ASSERT_EQUAL_HEX32(0, s_changed);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ERROR, apply_sample("error.json"));
+    TEST_ASSERT_EQUAL_HEX32(0, s_changed);
+}
+
+static void test_action_results(void)
+{
+    load_active();
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT, apply_sample("action_result_ok.json"));
+    TEST_ASSERT_EQUAL_HEX32(0, s_changed);
+    TEST_ASSERT_EQUAL_STRING("a-100", s_res.id);
+    TEST_ASSERT_TRUE(s_res.ok);
+    TEST_ASSERT_EQUAL_STRING("", s_res.error_code);
+    TEST_ASSERT_NOT_NULL(s_res.result_json);
+    cJSON *result = cJSON_Parse(s_res.result_json);
+    TEST_ASSERT_NOT_NULL(result);
+    TEST_ASSERT_EQUAL_INT(3, cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(result, "transitions")));
+    cJSON_Delete(result);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT, apply_sample("action_result_error.json"));
+    TEST_ASSERT_EQUAL_STRING("a-102", s_res.id);
+    TEST_ASSERT_FALSE(s_res.ok);
+    TEST_ASSERT_EQUAL_STRING("locked", s_res.error_code);
+    TEST_ASSERT_EQUAL_STRING("Komputer jest zablokowany", s_res.error_message);
+    TEST_ASSERT_NULL(s_res.result_json);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT, apply_sample("action_result_standup.json"));
+    TEST_ASSERT_TRUE(s_res.ok);
+    TEST_ASSERT_NOT_NULL(strstr(s_res.result_json, "\"text\":\"Standup"));
+
+    /* Wynik bez id nie da się dopasować: ignorowany. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_IGNORED,
+                          apply("{\"v\":1,\"type\":\"action_result\",\"ok\":true,\"result\":{}}"));
+    TEST_ASSERT_NULL(s_res.result_json);
+    /* ok inny niż true to błąd; result przy błędzie nie jest zwracany. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT,
+                          apply("{\"v\":1,\"type\":\"action_result\",\"id\":\"a1\",\"ok\":1,"
+                                "\"result\":{\"x\":1},\"error\":5}"));
+    TEST_ASSERT_FALSE(s_res.ok);
+    TEST_ASSERT_NULL(s_res.result_json);
+    TEST_ASSERT_EQUAL_STRING("", s_res.error_code);
+
+    /* Wyjścia NULL są dozwolone. */
+    ds_model_t *m = &s_m;
+    char *json = ds_samples_load("action_result_ok.json");
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT, ds_proto_apply(m, json, strlen(json), NULL, NULL, NULL));
+    const char *empty = "{\"v\":1,\"type\":\"snapshot\",\"topics\":{}}";
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, ds_proto_apply(m, empty, strlen(empty), NULL, NULL, NULL));
+    free(json);
+}
+
+/* --- odporność (Review Focus 1) ------------------------------------------ */
+
+static void expect_ignored_len(const char *json, size_t len)
+{
+    memcpy(&s_before, &s_m, sizeof(s_m));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_IGNORED, apply_len(json, len));
+    TEST_ASSERT_EQUAL_HEX32(0, s_changed);
+    TEST_ASSERT_NULL(s_res.result_json);
+    TEST_ASSERT_EQUAL_MEMORY(&s_before, &s_m, sizeof(s_m));
+}
+
+static void expect_ignored(const char *json)
+{
+    expect_ignored_len(json, strlen(json));
+}
+
+static void test_bad_envelopes_ignored(void)
+{
+    load_active();
+    expect_ignored_len(NULL, 0);
+    expect_ignored_len(NULL, 10);
+    expect_ignored("");
+    expect_ignored("[]");
+    expect_ignored("{}");
+    expect_ignored("null");
+    expect_ignored("42");
+    expect_ignored("\"snapshot\"");
+    expect_ignored("{\"v\":1,");
+    expect_ignored("{\"v\":2,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"error\"}}");
+    expect_ignored("{\"v\":\"1\",\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"error\"}}");
+    expect_ignored("{\"v\":1.5,\"type\":\"hello\"}");
+    expect_ignored("{\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"error\"}}");
+    expect_ignored("{\"v\":1,\"name\":\"mail\",\"state\":{\"status\":\"error\"}}");
+    expect_ignored("{\"v\":1,\"type\":5}");
+    expect_ignored("{\"v\":1,\"type\":\"surprise\"}");
+    expect_ignored("{\"v\":1,\"type\":\"action\",\"id\":\"x\",\"name\":\"mail.open\"}");
+    expect_ignored("{\"v\":1,\"type\":\"topic\",\"name\":\"weather2\",\"state\":{\"status\":\"error\"}}");
+    expect_ignored("{\"v\":1,\"type\":\"topic\",\"name\":7,\"state\":{\"status\":\"error\"}}");
+    expect_ignored("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\"}");
+    expect_ignored("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":[]}");
+    expect_ignored("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"weird\"}}");
+    expect_ignored("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":null}}");
+    expect_ignored("{\"v\":1,\"type\":\"snapshot\",\"topics\":[]}");
+    expect_ignored("{\"v\":1,\"type\":\"snapshot\"}");
+    expect_ignored("{\"v\":1,\"type\":\"event\",\"data\":{}}");
+    expect_ignored("{\"v\":1,\"type\":\"event\",\"kind\":null}");
+    /* Długość krótsza niż napis: ucięta ramka. */
+    expect_ignored_len("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"error\"}}", 40);
+    TEST_ASSERT_TRUE(ds_model_active(&s_m));
+}
+
+static void test_frame_without_nul_terminator(void)
+{
+    /* Bufor bez NUL na końcu (jak ramka WS): parser nie czyta za len (ASan). */
+    const char *src = "{\"v\":1,\"type\":\"topic\",\"name\":\"mic\",\"state\":{\"status\":\"ok\","
+                      "\"data\":{\"muted\":true,\"source\":\"abc\"}}}";
+    size_t len = strlen(src);
+    char *buf = malloc(len);
+    TEST_ASSERT_NOT_NULL(buf);
+    memcpy(buf, src, len);
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_len(buf, len));
+    TEST_ASSERT_TRUE(s_m.mic.muted);
+    TEST_ASSERT_EQUAL_STRING("abc", s_m.mic.source);
+    free(buf);
+}
+
+static void test_unknown_topic_in_snapshot_skipped(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT,
+                          apply("{\"v\":1,\"type\":\"snapshot\",\"extra\":1,\"topics\":{"
+                                "\"nope\":{\"status\":\"ok\"},\"mail\":[],\"chat\":{\"status\":\"x\"},"
+                                "\"mic\":{\"status\":\"ok\",\"data\":{\"muted\":true},\"more\":1}}}"));
+    TEST_ASSERT_EQUAL_HEX32(DS_TOPIC_BIT(DS_T_MIC), s_changed);
+    TEST_ASSERT_TRUE(s_m.mic.muted);
+    TEST_ASSERT_EQUAL_UINT8(20, s_m.mail.n_messages);
+    TEST_ASSERT_EQUAL_INT32(6, s_m.chat.unread_total);
+}
+
+static void test_wrong_field_types_give_zero(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(
+        DS_MSG_TOPIC,
+        apply("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"ok\",\"data\":{"
+              "\"unread_total\":4,\"accounts\":{\"id\":\"x\"},\"unknown\":[1,2],"
+              "\"messages\":[{\"id\":\"m1\",\"from\":123,\"subject\":null,\"account_id\":[\"a\"],"
+              "\"received_at\":17},\"text\",null,[],{\"id\":{\"x\":1},\"subject\":\"S\","
+              "\"received_at\":\"jutro\"}]}}}"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_MAIL].status);
+    TEST_ASSERT_EQUAL_INT32(4, s_m.mail.unread_total);
+    TEST_ASSERT_EQUAL_UINT8(0, s_m.mail.n_accounts);
+    TEST_ASSERT_EQUAL_UINT8(2, s_m.mail.n_messages);
+    TEST_ASSERT_EQUAL_STRING("m1", s_m.mail.messages[0].id);
+    TEST_ASSERT_EQUAL_STRING("", s_m.mail.messages[0].from);
+    TEST_ASSERT_EQUAL_STRING("", s_m.mail.messages[0].subject);
+    TEST_ASSERT_EQUAL_STRING("", s_m.mail.messages[0].account_id);
+    TEST_ASSERT_EQUAL_INT64(0, s_m.mail.messages[0].received_at);
+    TEST_ASSERT_EQUAL_STRING("", s_m.mail.messages[1].id);
+    TEST_ASSERT_EQUAL_STRING("S", s_m.mail.messages[1].subject);
+    TEST_ASSERT_EQUAL_INT64(0, s_m.mail.messages[1].received_at);
+    TEST_ASSERT_EQUAL_INT32(4, ds_model_count(&s_m, DS_T_MAIL));
+
+    /* Złe liczby: tekst, ułamek, poza zakresem, ujemny licznik. */
+    TEST_ASSERT_EQUAL_INT(
+        DS_MSG_TOPIC,
+        apply("{\"v\":1,\"type\":\"topic\",\"name\":\"weather\",\"state\":{\"status\":\"ok\",\"data\":{"
+              "\"temp_c\":\"13\",\"apparent_c\":1e999,\"weather_code\":2.5,\"is_day\":1,"
+              "\"wind_kmh\":-1e308,\"today\":[],\"hours\":[{\"time\":5,\"weather_code\":1e300,"
+              "\"precip_prob_pct\":-2147483649,\"temp_c\":true}]}}}"));
+    TEST_ASSERT_TRUE(s_m.weather.temp_c == 0.0);
+    TEST_ASSERT_TRUE(s_m.weather.apparent_c == 0.0);
+    TEST_ASSERT_EQUAL_INT32(0, s_m.weather.weather_code);
+    TEST_ASSERT_FALSE(s_m.weather.is_day);
+    TEST_ASSERT_TRUE(s_m.weather.wind_kmh == -1e308);
+    TEST_ASSERT_EQUAL_UINT8(1, s_m.weather.n_hours);
+    TEST_ASSERT_EQUAL_INT32(0, s_m.weather.hours[0].weather_code);
+    TEST_ASSERT_EQUAL_INT32(0, s_m.weather.hours[0].precip_prob_pct);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":"
+                                "\"ok\",\"data\":{\"unread_total\":-3}}}"));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_MAIL));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":"
+                                "\"ok\",\"data\":{\"unread_total\":\"27\"}}}"));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_MAIL));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"jira\",\"state\":{\"status\":"
+                                "\"ok\",\"data\":{\"issues\":[],\"counts\":{\"A\":1,\"B\":\"2\"}}}}"));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_JIRA));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"jira\",\"state\":{\"status\":"
+                                "\"ok\",\"data\":{\"counts\":{\"A\":2147483647,\"B\":1}}}}"));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_JIRA));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"messengers\",\"state\":{"
+                                "\"status\":\"ok\",\"data\":{\"messenger\":{\"unread\":2}}}}"));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_MESSENGERS));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"bitbucket\",\"state\":{"
+                                "\"status\":\"ok\",\"data\":{\"reviews\":{}}}}"));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_BITBUCKET));
+
+    /* data: null przy ok: temat bez danych, licznik nieznany. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"chat\",\"state\":{\"status\":"
+                                "\"ok\",\"data\":null}}"));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.chat, &s_m.chat, sizeof(s_m.chat));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CHAT));
+}
+
+static void test_redacted_counts(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    static const char *bad[] = {"-3", "\"5\"", "1.5", "null", "1e20", "[]", "true"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        char json[256];
+        snprintf(json, sizeof(json),
+                 "{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"redacted\","
+                 "\"data\":{\"count\":%s}}}",
+                 bad[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(DS_MSG_TOPIC, apply(json), bad[i]);
+        TEST_ASSERT_EQUAL_INT32_MESSAGE(-1, s_m.meta[DS_T_MAIL].redacted_count, bad[i]);
+        TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_MAIL));
+    }
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":"
+                                "\"redacted\",\"data\":{\"count\":0}}}"));
+    TEST_ASSERT_EQUAL_INT32(0, ds_model_count(&s_m, DS_T_MAIL));
+    /* redacted z treścią obok licznika: treść nie trafia do modelu. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":"
+                                "\"redacted\",\"data\":{\"count\":2,\"unread_total\":2,\"messages\":"
+                                "[{\"subject\":\"tajne\"}]}}}"));
+    TEST_ASSERT_EQUAL_INT32(2, ds_model_count(&s_m, DS_T_MAIL));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.mail, &s_m.mail, sizeof(s_m.mail));
+}
+
+/* Ramka z polem "pad" o zadanej długości tekstu: {"v":1,"type":"topic",...,"pad":"aaa…"}. */
+static char *frame_with_pad(const char *prefix, size_t pad, const char *suffix, size_t *len)
+{
+    size_t lp = strlen(prefix), ls = strlen(suffix);
+    char *buf = malloc(lp + pad + ls + 1);
+    TEST_ASSERT_NOT_NULL(buf);
+    memcpy(buf, prefix, lp);
+    memset(buf + lp, 'a', pad);
+    memcpy(buf + lp + pad, suffix, ls + 1);
+    *len = lp + pad + ls;
+    return buf;
+}
+
+static void test_large_frames(void)
+{
+    load_active();
+    const char *prefix = "{\"v\":1,\"type\":\"topic\",\"name\":\"mic\",\"state\":{\"status\":\"ok\","
+                         "\"data\":{\"muted\":true,\"source\":\"";
+    const char *suffix = "\"}}}";
+    size_t len;
+
+    /* Ramka 300 KB: ignorowana bez parsowania. */
+    char *json = frame_with_pad(prefix, 300 * 1024, suffix, &len);
+    expect_ignored_len(json, len);
+    free(json);
+
+    /* Napis 1 MB w polu: ramka za duża, ignorowana. */
+    json = frame_with_pad(prefix, 1024 * 1024, suffix, &len);
+    expect_ignored_len(json, len);
+    free(json);
+
+    /* Ramka dokładnie 256 KB: wczytana, napis przycięty do bufora. */
+    json = frame_with_pad(prefix, DS_PROTO_MAX_FRAME - strlen(prefix) - strlen(suffix), suffix, &len);
+    TEST_ASSERT_EQUAL_size_t(DS_PROTO_MAX_FRAME, len);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_len(json, len));
+    free(json);
+    TEST_ASSERT_TRUE(s_m.mic.muted);
+    TEST_ASSERT_EQUAL_size_t(DS_STR_TEXT - 1, strlen(s_m.mic.source));
+    TEST_ASSERT_EQUAL_STRING(ELLIPSIS, s_m.mic.source + DS_STR_TEXT - 4);
+
+    /* Jedna ramka ponad limit: ignorowana. */
+    json = frame_with_pad(prefix, DS_PROTO_MAX_FRAME + 1 - strlen(prefix) - strlen(suffix), suffix, &len);
+    expect_ignored_len(json, len);
+    free(json);
+}
+
+static void test_long_list_trimmed(void)
+{
+    load_active();
+    const char *prefix = "{\"v\":1,\"type\":\"topic\",\"name\":\"bitbucket\",\"state\":{\"status\":"
+                         "\"ok\",\"data\":{\"reviews\":[";
+    const char *item = "{\"id\":\"r#1\"},";
+    size_t n = 10000;
+    size_t lp = strlen(prefix), li = strlen(item);
+    char *json = malloc(lp + n * li + 16);
+    TEST_ASSERT_NOT_NULL(json);
+    memcpy(json, prefix, lp);
+    for (size_t i = 0; i < n; i++) {
+        memcpy(json + lp + i * li, item, li);
+    }
+    strcpy(json + lp + n * li - 1, "]}}}");
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(json));
+    free(json);
+    TEST_ASSERT_EQUAL_UINT8(DS_MAX_ITEMS, s_m.bitbucket.n_reviews);
+    TEST_ASSERT_EQUAL_STRING("r#1", s_m.bitbucket.reviews[DS_MAX_ITEMS - 1].id);
+    /* Licznik jak w daemonie: długość listy z protokołu, nie przyciętej. */
+    TEST_ASSERT_EQUAL_INT32(10000, ds_model_count(&s_m, DS_T_BITBUCKET));
+
+    /* Listy z innymi limitami. */
+    char buf[4096];
+    size_t pos = (size_t)snprintf(buf, sizeof(buf),
+                                  "{\"v\":1,\"type\":\"topic\",\"name\":\"macros\",\"state\":{"
+                                  "\"status\":\"ok\",\"data\":{\"macros\":[");
+    for (int i = 0; i < 40; i++) {
+        pos += (size_t)snprintf(buf + pos, sizeof(buf) - pos, "%s{\"id\":\"m%d\"}", i ? "," : "", i);
+    }
+    snprintf(buf + pos, sizeof(buf) - pos, "]}}}");
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(buf));
+    TEST_ASSERT_EQUAL_UINT8(DS_MAX_MACROS, s_m.macros.n_macros);
+    TEST_ASSERT_EQUAL_UINT8(24, s_m.macros.n_macros);
+    TEST_ASSERT_EQUAL_STRING("m23", s_m.macros.macros[DS_MAX_MACROS - 1].id);
+}
+
+static void test_deep_nesting(void)
+{
+    load_active();
+    const char *prefix = "{\"v\":1,\"type\":\"topic\",\"name\":\"mic\",\"state\":{\"status\":\"ok\","
+                         "\"data\":{\"muted\":true,\"x\":";
+    const char *suffix = "}}}";
+    size_t depth = 2000;
+    size_t lp = strlen(prefix), ls = strlen(suffix);
+    char *json = malloc(lp + 2 * depth + ls + 1);
+    TEST_ASSERT_NOT_NULL(json);
+    memcpy(json, prefix, lp);
+    memset(json + lp, '[', depth);
+    memset(json + lp + depth, ']', depth);
+    memcpy(json + lp + 2 * depth, suffix, ls + 1);
+    expect_ignored(json);
+
+    /* Zagnieżdżenie w granicy parsera, w polu nieznanym: temat się wczytuje. */
+    depth = 500;
+    memcpy(json, prefix, lp);
+    memset(json + lp, '[', depth);
+    memset(json + lp + depth, ']', depth);
+    memcpy(json + lp + 2 * depth, suffix, ls + 1);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(json));
+    TEST_ASSERT_TRUE(s_m.mic.muted);
+    free(json);
+}
+
+static void test_invalid_utf8_and_long_ids(void)
+{
+    load_active();
+    char json[2048];
+    char long_url[DS_STR_ART_URL + 16];
+    memset(long_url, 'u', sizeof(long_url) - 1);
+    long_url[sizeof(long_url) - 1] = '\0';
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"media\",\"state\":{\"status\":\"ok\",\"data\":{"
+             "\"available\":true,\"title\":\"a\xff\xc5\"}}}");
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(json));
+    TEST_ASSERT_EQUAL_STRING("a??", s_m.media.title);
+
+    char *big = malloc(sizeof(long_url) + 256);
+    TEST_ASSERT_NOT_NULL(big);
+    snprintf(big, sizeof(long_url) + 256,
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"media\",\"state\":{\"status\":\"ok\",\"data\":{"
+             "\"art_url\":\"%s\"}}}",
+             long_url);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(big));
+    /* Adres okładki dłuższy niż bufor nie jest przycinany, tylko pomijany. */
+    TEST_ASSERT_EQUAL_STRING("", s_m.media.art_url);
+    long_url[DS_STR_ART_URL - 1] = '\0';
+    snprintf(big, sizeof(long_url) + 256,
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"media\",\"state\":{\"status\":\"ok\",\"data\":{"
+             "\"art_url\":\"%s\"}}}",
+             long_url);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(big));
+    TEST_ASSERT_EQUAL_size_t(DS_STR_ART_URL - 1, strlen(s_m.media.art_url));
+    free(big);
+
+    /* Escape \u0000 i surogaty w JSON nie psują bufora. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"mic\",\"state\":{\"status\":"
+                                "\"ok\",\"data\":{\"source\":\"ab\\u0000cd\\ud83d\\ude00\"}}}"));
+    TEST_ASSERT_EQUAL_STRING("ab", s_m.mic.source);
+}
+
+
+/* --- poprawki z przeglądu ------------------------------------------------ */
+
+static const char *k_mail_state =
+    "{\"status\":\"ok\",\"error\":null,\"data\":{\"unread_total\":2,\"messages\":"
+    "[{\"id\":\"m1\",\"subject\":\"Tajne\"}]}}";
+
+static void test_snapshot_bad_session_fails_closed(void)
+{
+    static const char *k_sessions[] = {
+        "\"session\":null",
+        "\"session\":[]",
+        "\"session\":{\"status\":\"weird\",\"data\":{\"state\":\"active\"}}",
+        "\"session\":{}",
+        "\"session\":{\"data\":{\"state\":\"active\"}}",
+        "\"session\":{\"status\":\"ok\",\"data\":{\"state\":\"active\"}},"
+        "\"session\":{\"status\":\"ok\",\"data\":{\"state\":\"active\"}}",
+    };
+    for (size_t i = 0; i < sizeof(k_sessions) / sizeof(k_sessions[0]); i++) {
+        load_active();
+        char json[1024];
+        snprintf(json, sizeof(json), "{\"v\":1,\"type\":\"snapshot\",\"topics\":{%s,\"mail\":%s}}",
+                 k_sessions[i], k_mail_state);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(DS_MSG_SNAPSHOT, apply(json), k_sessions[i]);
+        TEST_ASSERT_FALSE_MESSAGE(ds_model_active(&s_m), k_sessions[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(DS_ST_NONE, s_m.meta[DS_T_SESSION].status, k_sessions[i]);
+        TEST_ASSERT_EQUAL_STRING("", s_m.session.state);
+        TEST_ASSERT_BITS_HIGH(DS_TOPIC_BIT(DS_T_SESSION) | DS_CONTENT_MASK, s_changed);
+        TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_MAIL].status);
+        TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_MAIL].redacted_count);
+        assert_content_cleared();
+        TEST_ASSERT_FALSE(model_contains("Tajne"));
+    }
+}
+
+static void test_inactive_topics_always_redacted(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_chat_error.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_CHAT].status);
+    TEST_ASSERT_EQUAL_STRING("", s_m.meta[DS_T_CHAT].error);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CHAT));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_tasks_disabled.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_TASKS].status);
+    TEST_ASSERT_EQUAL_STRING("", s_m.meta[DS_T_TASKS].error);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_mail_stale.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_MAIL].status);
+    TEST_ASSERT_EQUAL_STRING("", s_m.meta[DS_T_MAIL].error);
+    /* redacted z komunikatem błędu: licznik zostaje, komunikat nie. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"jira\",\"state\":{\"status\":"
+                                "\"redacted\",\"error\":{\"message\":\"x\"},\"data\":{\"count\":4}}}"));
+    TEST_ASSERT_EQUAL_INT32(4, ds_model_count(&s_m, DS_T_JIRA));
+    TEST_ASSERT_EQUAL_STRING("", s_m.meta[DS_T_JIRA].error);
+    /* Tematy widoczne zachowują status i komunikat. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"weather\",\"state\":{\"status\":"
+                                "\"error\",\"error\":{\"message\":\"Open-Meteo: HTTP 500\"}}}"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_ERROR, s_m.meta[DS_T_WEATHER].status);
+    TEST_ASSERT_EQUAL_STRING("Open-Meteo: HTTP 500", s_m.meta[DS_T_WEATHER].error);
+    assert_content_cleared();
+}
+
+static void test_action_result_while_locked(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT, apply_sample("action_result_ok.json"));
+    TEST_ASSERT_EQUAL_STRING("a-100", s_res.id);
+    TEST_ASSERT_TRUE(s_res.ok);
+    TEST_ASSERT_NULL(s_res.result_json);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT, apply_sample("action_result_error.json"));
+    TEST_ASSERT_EQUAL_STRING("a-102", s_res.id);
+    TEST_ASSERT_FALSE(s_res.ok);
+    TEST_ASSERT_EQUAL_STRING("locked", s_res.error_code);
+    TEST_ASSERT_EQUAL_STRING("", s_res.error_message);
+}
+
+static void test_null_and_zero_distinguishable(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(
+        DS_MSG_TOPIC,
+        apply("{\"v\":1,\"type\":\"topic\",\"name\":\"claude_usage\",\"state\":{\"status\":\"ok\","
+              "\"data\":{\"session_5h\":{\"used_pct\":null,\"resets_at\":null},"
+              "\"weekly\":{\"used_pct\":0},\"stats\":null}}}"));
+    TEST_ASSERT_TRUE(s_m.claude_usage.session_5h.present);
+    TEST_ASSERT_FALSE(s_m.claude_usage.session_5h.has_used_pct);
+    TEST_ASSERT_TRUE(s_m.claude_usage.weekly.has_used_pct);
+    TEST_ASSERT_TRUE(s_m.claude_usage.weekly.used_pct == 0.0);
+    TEST_ASSERT_FALSE(s_m.claude_usage.stats.present);
+
+    TEST_ASSERT_EQUAL_INT(
+        DS_MSG_TOPIC,
+        apply("{\"v\":1,\"type\":\"topic\",\"name\":\"weather\",\"state\":{\"status\":\"ok\","
+              "\"data\":{\"today\":{\"precip_prob_pct\":null},\"hours\":[{\"precip_prob_pct\":0},"
+              "{\"precip_prob_pct\":null},{\"precip_prob_pct\":\"5\"}]}}}"));
+    TEST_ASSERT_FALSE(s_m.weather.today.has_precip_prob_pct);
+    TEST_ASSERT_TRUE(s_m.weather.hours[0].has_precip_prob_pct);
+    TEST_ASSERT_FALSE(s_m.weather.hours[1].has_precip_prob_pct);
+    TEST_ASSERT_FALSE(s_m.weather.hours[2].has_precip_prob_pct);
+}
+
+/* Napis z n znaków c (bufor statyczny, n < 2000). */
+static const char *repeat(char c, size_t n)
+{
+    static char buf[2000];
+    memset(buf, c, n);
+    buf[n] = '\0';
+    return buf;
+}
+
+static void test_long_ids_empty_not_truncated(void)
+{
+    load_active();
+    char json[8192];
+
+    /* Id wiadomości: limit mail.open w daemonie 1063 znaki całe, 1064 puste. */
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"ok\",\"data\":{"
+             "\"messages\":[{\"id\":\"%s\",\"account_id\":\"\xff\",\"subject\":\"S\"},",
+             repeat('m', 1064));
+    size_t pos = strlen(json);
+    snprintf(json + pos, sizeof(json) - pos, "{\"id\":\"%s\",", repeat('n', 1063));
+    pos = strlen(json);
+    snprintf(json + pos, sizeof(json) - pos, "\"account_id\":\"%s\"}]}}}", repeat('a', DS_STR_ID));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(json));
+    TEST_ASSERT_EQUAL_STRING("", s_m.mail.messages[0].id);
+    TEST_ASSERT_EQUAL_STRING("", s_m.mail.messages[0].account_id);
+    TEST_ASSERT_EQUAL_STRING("S", s_m.mail.messages[0].subject);
+    TEST_ASSERT_EQUAL_size_t(1063, strlen(s_m.mail.messages[1].id));
+    TEST_ASSERT_EQUAL_STRING("", s_m.mail.messages[1].account_id);
+
+    /* Id zadania: limit tasks.* 401 całe, 402 puste. */
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"tasks\",\"state\":{\"status\":\"ok\",\"data\":{"
+             "\"tasks\":[{\"id\":\"%s\",\"title\":\"T\"},",
+             repeat('t', 402));
+    pos = strlen(json);
+    snprintf(json + pos, sizeof(json) - pos, "{\"id\":\"%s\"}]}}}", repeat('u', 401));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(json));
+    TEST_ASSERT_EQUAL_STRING("", s_m.tasks.tasks[0].id);
+    TEST_ASSERT_EQUAL_STRING("T", s_m.tasks.tasks[0].title);
+    TEST_ASSERT_EQUAL_size_t(401, strlen(s_m.tasks.tasks[1].id));
+
+    /* Id wydarzenia (meet.join): limit 1024 całe, 1025 puste; tak samo next_id. */
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"calendar\",\"state\":{\"status\":\"ok\","
+             "\"data\":{\"events\":[{\"id\":\"%s\"}],",
+             repeat('e', 1024));
+    pos = strlen(json);
+    snprintf(json + pos, sizeof(json) - pos, "\"next_id\":\"%s\"}}}", repeat('f', 1024));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(json));
+    TEST_ASSERT_EQUAL_size_t(1024, strlen(s_m.calendar.events[0].id));
+    TEST_ASSERT_EQUAL_size_t(1024, strlen(s_m.calendar.next_id));
+
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"event\",\"kind\":\"meeting.soon\",\"data\":{\"event_id\":\"%s\","
+             "\"title\":\"M\",\"starts_in_s\":60}}",
+             repeat('e', 1024));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply(json));
+    TEST_ASSERT_EQUAL_size_t(1024, strlen(s_ev.event_id));
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"event\",\"kind\":\"meeting.soon\",\"data\":{\"event_id\":\"%s\","
+             "\"title\":\"M\",\"starts_in_s\":60}}",
+             repeat('e', 1025));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply(json));
+    TEST_ASSERT_EQUAL_STRING("", s_ev.event_id);
+    TEST_ASSERT_EQUAL_STRING("M", s_ev.title);
+
+    /* new_item z id wiadomości mail: 1063 całe, 1064 puste. */
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"event\",\"kind\":\"new_item\",\"data\":{\"topic\":\"mail\","
+             "\"id\":\"%s\",\"title\":\"T\"}}",
+             repeat('i', 1063));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply(json));
+    TEST_ASSERT_EQUAL_size_t(1063, strlen(s_ev.id));
+
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"jira\",\"state\":{\"status\":\"ok\",\"data\":{"
+             "\"issues\":[{\"key\":\"%s\",\"summary\":\"x\"}]}}}",
+             repeat('K', 1000));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(json));
+    TEST_ASSERT_EQUAL_STRING("", s_m.jira.issues[0].key);
+    TEST_ASSERT_EQUAL_STRING("x", s_m.jira.issues[0].summary);
+
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"calendar\",\"state\":{\"status\":\"ok\",\"data\":{"
+             "\"events\":[{\"id\":\"%s\",\"meet_url\":\"\"},{\"id\":\"e\",\"meet_url\":null}],"
+             "\"next_id\":\"%s\"}}}",
+             repeat('e', 1025), repeat('e', 1025));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(json));
+    TEST_ASSERT_EQUAL_STRING("", s_m.calendar.events[0].id);
+    TEST_ASSERT_EQUAL_STRING("", s_m.calendar.next_id);
+    TEST_ASSERT_FALSE(s_m.calendar.events[0].has_meet);
+    TEST_ASSERT_FALSE(s_m.calendar.events[1].has_meet);
+
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"macros\",\"state\":{\"status\":\"ok\",\"data\":{"
+             "\"macros\":[{\"id\":\"%s\",\"label\":\"L\"}]}}}",
+             repeat('a', DS_STR_MACRO_ID));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(json));
+    TEST_ASSERT_EQUAL_STRING("", s_m.macros.macros[0].id);
+    TEST_ASSERT_EQUAL_STRING("L", s_m.macros.macros[0].label);
+
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"event\",\"kind\":\"new_item\",\"data\":{\"topic\":\"jira\","
+             "\"id\":\"%s\",\"title\":\"T\"}}",
+             repeat('i', 1064));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply(json));
+    TEST_ASSERT_EQUAL_STRING("", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("T", s_ev.title);
+
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"action_result\",\"id\":\"%s\",\"ok\":true,\"result\":{}}",
+             repeat('a', sizeof(s_res.id)));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT, apply(json));
+    TEST_ASSERT_EQUAL_STRING("", s_res.id);
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"action_result\",\"id\":\"%s\",\"ok\":true,\"result\":{}}",
+             repeat('a', sizeof(s_res.id) - 1));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT, apply(json));
+    TEST_ASSERT_EQUAL_size_t(sizeof(s_res.id) - 1, strlen(s_res.id));
+}
+
+static void test_lone_surrogate_ignored(void)
+{
+    load_active();
+    expect_ignored("{\"v\":1,\"type\":\"topic\",\"name\":\"mic\",\"state\":{\"status\":\"ok\","
+                   "\"data\":{\"source\":\"\\ud800\"}}}");
+    expect_ignored("{\"v\":1,\"type\":\"topic\",\"name\":\"mic\",\"state\":{\"status\":\"ok\","
+                   "\"data\":{\"source\":\"a\\ud800\\u0041\"}}}");
+}
+
+/* Niezmiennik prywatności: poza active żaden temat z treścią nie ma danych. */
+static void assert_no_content_when_inactive(void)
+{
+    if (ds_model_active(&s_m)) {
+        return;
+    }
+    for (int t = 0; t < DS_T__COUNT; t++) {
+        if ((DS_CONTENT_MASK & DS_TOPIC_BIT(t)) != 0 && t != DS_T_HEALTH) {
+            TEST_ASSERT_NOT_EQUAL_INT(DS_ST_OK, s_m.meta[t].status);
+            TEST_ASSERT_NOT_EQUAL_INT(DS_ST_STALE, s_m.meta[t].status);
+        }
+    }
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.mail, &s_m.mail, sizeof(s_m.mail));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.chat, &s_m.chat, sizeof(s_m.chat));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.jira, &s_m.jira, sizeof(s_m.jira));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.media, &s_m.media, sizeof(s_m.media));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.calendar, &s_m.calendar, sizeof(s_m.calendar));
+}
+
+/* Temat macros z tekstem JSON; wynik w s_m.macros. */
+static void apply_macros(const char *data_json)
+{
+    static char big[8192];
+    snprintf(big, sizeof(big),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"macros\",\"state\":{\"status\":\"ok\",\"data\":%s}}",
+             data_json);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(big));
+}
+
+static void test_macros_topic_sample(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_macros_ok.json"));
+    TEST_ASSERT_EQUAL_HEX32(DS_TOPIC_BIT(DS_T_MACROS), s_changed);
+    check_macros_sample();
+}
+
+static void test_macros_favorites_edge_cases(void)
+{
+    load_active();
+
+    /* Starszy daemon: bez icon, color i favorites. */
+    apply_macros("{\"macros\":[{\"id\":\"a\",\"label\":\"A\"}]}");
+    TEST_ASSERT_EQUAL_UINT8(1, s_m.macros.n_macros);
+    TEST_ASSERT_EQUAL_STRING("", s_m.macros.macros[0].icon);
+    TEST_ASSERT_EQUAL_STRING("", s_m.macros.macros[0].color);
+    TEST_ASSERT_FALSE(s_m.macros.favorites_present);
+    TEST_ASSERT_EQUAL_UINT8(0, s_m.macros.n_favorites);
+
+    /* Jawna pusta lista. */
+    apply_macros("{\"macros\":[{\"id\":\"a\"}],\"favorites\":[]}");
+    TEST_ASSERT_TRUE(s_m.macros.favorites_present);
+    TEST_ASSERT_EQUAL_UINT8(0, s_m.macros.n_favorites);
+
+    /* Nie tablica: jak brak pola. */
+    apply_macros("{\"macros\":[{\"id\":\"a\"}],\"favorites\":\"a\"}");
+    TEST_ASSERT_FALSE(s_m.macros.favorites_present);
+    TEST_ASSERT_EQUAL_UINT8(0, s_m.macros.n_favorites);
+    apply_macros("{\"macros\":[{\"id\":\"a\"}],\"favorites\":null}");
+    TEST_ASSERT_FALSE(s_m.macros.favorites_present);
+
+    /* Pięć elementów i liczba w środku: trzy pierwsze teksty. */
+    apply_macros("{\"macros\":[{\"id\":\"a\"}],"
+                 "\"favorites\":[\"a\",\"b\",7,\"c\",\"d\",\"e\"]}");
+    TEST_ASSERT_TRUE(s_m.macros.favorites_present);
+    TEST_ASSERT_EQUAL_UINT8(3, s_m.macros.n_favorites);
+    TEST_ASSERT_EQUAL_STRING("a", s_m.macros.favorites[0]);
+    TEST_ASSERT_EQUAL_STRING("b", s_m.macros.favorites[1]);
+    TEST_ASSERT_EQUAL_STRING("c", s_m.macros.favorites[2]);
+
+    /* Id za długie na bufor nie przechodzi w przyciętej postaci (jak id makra). */
+    char json[512];
+    snprintf(json, sizeof(json),
+             "{\"macros\":[],\"favorites\":[\"%s\",\"ok\"]}", repeat('f', DS_STR_MACRO_ID));
+    apply_macros(json);
+    TEST_ASSERT_TRUE(s_m.macros.favorites_present);
+    TEST_ASSERT_EQUAL_UINT8(2, s_m.macros.n_favorites);
+    TEST_ASSERT_EQUAL_STRING("", s_m.macros.favorites[0]);
+    TEST_ASSERT_EQUAL_STRING("ok", s_m.macros.favorites[1]);
+}
+
+static void test_macros_icon_and_color_types_and_truncation(void)
+{
+    load_active();
+    apply_macros("{\"macros\":[{\"id\":\"a\",\"icon\":5,\"color\":true},"
+                 "{\"id\":\"b\",\"icon\":[\"x\"],\"color\":{}}]}");
+    TEST_ASSERT_EQUAL_UINT8(2, s_m.macros.n_macros);
+    for (int i = 0; i < 2; i++) {
+        TEST_ASSERT_EQUAL_STRING("", s_m.macros.macros[i].icon);
+        TEST_ASSERT_EQUAL_STRING("", s_m.macros.macros[i].color);
+    }
+
+    /* Za długa nazwa jest przycinana do pola i zawsze kończy się NUL. */
+    char icon[200], color[200], json[600];
+    memset(icon, 'i', sizeof(icon) - 1);
+    icon[sizeof(icon) - 1] = '\0';
+    memset(color, 'c', sizeof(color) - 1);
+    color[sizeof(color) - 1] = '\0';
+    snprintf(json, sizeof(json), "{\"macros\":[{\"id\":\"a\",\"icon\":\"%s\",\"color\":\"%s\"}]}", icon, color);
+    apply_macros(json);
+    TEST_ASSERT_EQUAL_UINT(DS_STR_MACRO_LOOK - 1, strlen(s_m.macros.macros[0].icon));
+    TEST_ASSERT_EQUAL_UINT(DS_STR_MACRO_LOOK - 1, strlen(s_m.macros.macros[0].color));
+}
+
+static void test_macros_thirty_trimmed_to_max(void)
+{
+    load_active();
+    char buf[4096];
+    size_t pos = (size_t)snprintf(buf, sizeof(buf), "{\"macros\":[");
+    for (int i = 0; i < 30; i++) {
+        pos += (size_t)snprintf(buf + pos, sizeof(buf) - pos, "%s{\"id\":\"m%d\"}", i ? "," : "", i);
+    }
+    snprintf(buf + pos, sizeof(buf) - pos, "],\"favorites\":[\"m0\"]}");
+    apply_macros(buf);
+    TEST_ASSERT_EQUAL_UINT8(24, s_m.macros.n_macros);
+    TEST_ASSERT_EQUAL_STRING("m23", s_m.macros.macros[23].id);
+    TEST_ASSERT_EQUAL_UINT8(1, s_m.macros.n_favorites);
+}
+
+/* --- temat system ------------------------------------------------------------ */
+
+/* Próbka D2 (snapshot_active.json i topic_system_ok.json są zgodne). */
+static void check_system_sample(void)
+{
+    const ds_system_t *x = &s_m.system;
+    TEST_ASSERT_EQUAL_INT32(23, x->cpu_pct);
+    TEST_ASSERT_EQUAL_UINT8(60, x->cpu_history.n);
+    TEST_ASSERT_EQUAL_INT32(11, x->cpu_history.v[0]);
+    TEST_ASSERT_EQUAL_INT32(23, x->cpu_history.v[59]);
+
+    TEST_ASSERT_EQUAL_INT32(47, x->mem_pct);
+    TEST_ASSERT_EQUAL_UINT64(16106127360ull, x->mem_used);
+    TEST_ASSERT_EQUAL_UINT64(34359738368ull, x->mem_total);
+    TEST_ASSERT_EQUAL_UINT64(268435456ull, x->swap_used);
+    TEST_ASSERT_EQUAL_UINT64(8589934592ull, x->swap_total);
+    TEST_ASSERT_EQUAL_UINT8(60, x->mem_history.n);
+
+    TEST_ASSERT_TRUE(x->temp_present);
+    TEST_ASSERT_EQUAL_INT32(55, x->temp_c);
+    TEST_ASSERT_EQUAL_UINT8(60, x->temp_history.n);
+
+    TEST_ASSERT_EQUAL_INT32(34816, x->net_down);
+    TEST_ASSERT_EQUAL_INT32(12288, x->net_up);
+    TEST_ASSERT_EQUAL_UINT8(60, x->net_down_history.n);
+    TEST_ASSERT_EQUAL_UINT8(60, x->net_up_history.n);
+    int32_t top = 0;
+    for (int i = 0; i < x->net_down_history.n; i++) {
+        top = x->net_down_history.v[i] > top ? x->net_down_history.v[i] : top;
+    }
+    TEST_ASSERT_EQUAL_INT32(4855959, top);
+
+    TEST_ASSERT_TRUE(x->disk_present);
+    TEST_ASSERT_EQUAL_STRING("/", x->disk_path);
+    TEST_ASSERT_EQUAL_INT32(61, x->disk_pct);
+    TEST_ASSERT_EQUAL_UINT64(134217728000ull, x->disk_used);
+    TEST_ASSERT_EQUAL_UINT64(230854492160ull, x->disk_total);
+
+    TEST_ASSERT_EQUAL_UINT8(3, x->n_top_cpu);
+    TEST_ASSERT_EQUAL_STRING("chrome", x->top_cpu[0].name);
+    TEST_ASSERT_EQUAL_INT32(9, x->top_cpu[0].cpu_pct);
+    TEST_ASSERT_EQUAL_STRING("gnome-shell", x->top_cpu[1].name);
+    TEST_ASSERT_EQUAL_INT32(4, x->top_cpu[1].cpu_pct);
+    TEST_ASSERT_EQUAL_STRING("code", x->top_cpu[2].name);
+    TEST_ASSERT_EQUAL_INT32(3, x->top_cpu[2].cpu_pct);
+    TEST_ASSERT_EQUAL_UINT8(3, x->n_top_mem);
+    TEST_ASSERT_EQUAL_STRING("chrome", x->top_mem[0].name);
+    TEST_ASSERT_EQUAL_UINT64(3435973837ull, x->top_mem[0].memory_bytes);
+    TEST_ASSERT_EQUAL_STRING("java", x->top_mem[1].name);
+    TEST_ASSERT_EQUAL_UINT64(2254857830ull, x->top_mem[1].memory_bytes);
+    TEST_ASSERT_EQUAL_STRING("code", x->top_mem[2].name);
+    TEST_ASSERT_EQUAL_UINT64(1503238554ull, x->top_mem[2].memory_bytes);
+}
+
+static void test_system_sample_in_snapshot_and_topic(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_SYSTEM]);
+    check_system_sample();
+
+    ds_model_init(&s_m);
+    load_active();
+    memset(&s_m.system, 0x5a, sizeof(s_m.system));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_system_ok.json"));
+    TEST_ASSERT_EQUAL_HEX32(DS_TOPIC_BIT(DS_T_SYSTEM), s_changed);
+    check_system_sample();
+}
+
+/* Temat system z JSON w teście (model aktywny); data_json to wartość "data". */
+static void apply_system(const char *data_json)
+{
+    static char big[16384];
+    load_active();
+    int n = snprintf(big, sizeof(big),
+                     "{\"v\":1,\"type\":\"topic\",\"name\":\"system\",\"state\":{\"status\":\"ok\","
+                     "\"data\":%s}}",
+                     data_json);
+    TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(big));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(big));
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_SYSTEM].status);
+}
+
+static void test_system_first_reading_has_no_values(void)
+{
+    apply_system("{\"cpu\":{\"pct\":null,\"history\":[null]},"
+                 "\"memory\":{\"pct\":47,\"used_bytes\":100,\"total_bytes\":200,"
+                 "\"swap_used_bytes\":0,\"swap_total_bytes\":0,\"history\":[47]},"
+                 "\"temperature\":null,"
+                 "\"network\":{\"down_bytes_per_s\":null,\"up_bytes_per_s\":null,"
+                 "\"down_history\":[null],\"up_history\":[null]},"
+                 "\"disk\":null,"
+                 "\"processes\":{\"top_cpu\":[],\"top_memory\":[]}}");
+    const ds_system_t *x = &s_m.system;
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->cpu_pct);
+    TEST_ASSERT_EQUAL_UINT8(1, x->cpu_history.n);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->cpu_history.v[0]);
+    TEST_ASSERT_EQUAL_UINT8(0, x->n_top_cpu);
+    TEST_ASSERT_EQUAL_UINT8(0, x->n_top_mem);
+    TEST_ASSERT_FALSE(x->temp_present);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->temp_c);
+    TEST_ASSERT_EQUAL_UINT8(0, x->temp_history.n);
+    TEST_ASSERT_FALSE(x->disk_present);
+    TEST_ASSERT_EQUAL_STRING("", x->disk_path);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_down);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_up);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_down_history.v[0]);
+    TEST_ASSERT_EQUAL_INT32(47, x->mem_pct);
+}
+
+static void test_system_value_rules(void)
+{
+    apply_system("{\"cpu\":{\"pct\":150,\"history\":[150,-5,23.5,\"x\",null,50,true]},"
+                 "\"memory\":{\"pct\":-5,\"used_bytes\":-1,\"total_bytes\":1152921504606846976,"
+                 "\"swap_used_bytes\":9007199254740992,\"swap_total_bytes\":1.5,\"history\":[]},"
+                 "\"temperature\":{\"celsius\":200,\"history\":[200,-51,-50,150,36.6,70]},"
+                 "\"network\":{\"down_bytes_per_s\":3000000000,\"up_bytes_per_s\":-1,"
+                 "\"down_history\":[3000000000,-1,0.5,\"1\",2147483647,12],"
+                 "\"up_history\":{\"a\":1}},"
+                 "\"disk\":{\"path\":\"/\",\"pct\":23.5,\"used_bytes\":null,\"total_bytes\":\"1\"},"
+                 "\"processes\":{}}");
+    const ds_system_t *x = &s_m.system;
+    TEST_ASSERT_EQUAL_INT32(100, x->cpu_pct);
+    TEST_ASSERT_EQUAL_UINT8(7, x->cpu_history.n);
+    TEST_ASSERT_EQUAL_INT32(100, x->cpu_history.v[0]);
+    TEST_ASSERT_EQUAL_INT32(0, x->cpu_history.v[1]);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->cpu_history.v[2]);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->cpu_history.v[3]);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->cpu_history.v[4]);
+    TEST_ASSERT_EQUAL_INT32(50, x->cpu_history.v[5]);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->cpu_history.v[6]);
+
+    TEST_ASSERT_EQUAL_INT32(0, x->mem_pct);
+    TEST_ASSERT_EQUAL_UINT64(0, x->mem_used);
+    TEST_ASSERT_EQUAL_UINT64(0, x->mem_total);
+    TEST_ASSERT_EQUAL_UINT64(9007199254740992ull, x->swap_used);
+    TEST_ASSERT_EQUAL_UINT64(0, x->swap_total);
+    TEST_ASSERT_EQUAL_UINT8(0, x->mem_history.n);
+
+    TEST_ASSERT_TRUE(x->temp_present);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->temp_c);
+    TEST_ASSERT_EQUAL_UINT8(6, x->temp_history.n);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->temp_history.v[0]);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->temp_history.v[1]);
+    TEST_ASSERT_EQUAL_INT32(-50, x->temp_history.v[2]);
+    TEST_ASSERT_EQUAL_INT32(150, x->temp_history.v[3]);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->temp_history.v[4]);
+    TEST_ASSERT_EQUAL_INT32(70, x->temp_history.v[5]);
+
+    TEST_ASSERT_EQUAL_INT32(INT32_MAX, x->net_down);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_up);
+    TEST_ASSERT_EQUAL_UINT8(6, x->net_down_history.n);
+    TEST_ASSERT_EQUAL_INT32(INT32_MAX, x->net_down_history.v[0]);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_down_history.v[1]);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_down_history.v[2]);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_down_history.v[3]);
+    TEST_ASSERT_EQUAL_INT32(INT32_MAX, x->net_down_history.v[4]);
+    TEST_ASSERT_EQUAL_INT32(12, x->net_down_history.v[5]);
+    TEST_ASSERT_EQUAL_UINT8(0, x->net_up_history.n); /* nie tablica */
+
+    TEST_ASSERT_TRUE(x->disk_present);
+    TEST_ASSERT_EQUAL_STRING("/", x->disk_path);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->disk_pct);
+    TEST_ASSERT_EQUAL_UINT64(0, x->disk_used);
+    TEST_ASSERT_EQUAL_UINT64(0, x->disk_total);
+    TEST_ASSERT_EQUAL_UINT8(0, x->n_top_cpu);
+    TEST_ASSERT_EQUAL_UINT8(0, x->n_top_mem);
+}
+
+static void test_system_history_keeps_last_sixty(void)
+{
+    char data[2048];
+    char hist[1024];
+    size_t len = 0;
+    hist[0] = '\0';
+    for (int i = 0; i < 75; i++) {
+        len += (size_t)snprintf(hist + len, sizeof(hist) - len, "%s%d", i == 0 ? "" : ",", i);
+    }
+    snprintf(data, sizeof(data), "{\"cpu\":{\"pct\":1,\"history\":[%s]}}", hist);
+    apply_system(data);
+    TEST_ASSERT_EQUAL_UINT8(DS_SYSTEM_POINTS, s_m.system.cpu_history.n);
+    TEST_ASSERT_EQUAL_INT32(15, s_m.system.cpu_history.v[0]);
+    /* Wartości 15..74 mieszczą się w zakresie 0–100, więc przycięcie ich nie zmienia. */
+    TEST_ASSERT_EQUAL_INT32(74, s_m.system.cpu_history.v[59]);
+}
+
+static void test_system_top_lists_skip_bad_elements(void)
+{
+    apply_system("{\"processes\":{\"top_cpu\":[{\"cpu_pct\":9},{\"name\":\"\",\"cpu_pct\":8},"
+                 "7,{\"name\":\"a\",\"cpu_pct\":150},{\"name\":\"b\",\"cpu_pct\":2.5},"
+                 "{\"name\":\"c\",\"cpu_pct\":3},{\"name\":\"d\",\"cpu_pct\":4}],"
+                 "\"top_memory\":[null,{\"name\":\"m\",\"memory_bytes\":-1},"
+                 "{\"name\":\"n\",\"memory_bytes\":5},{\"name\":5,\"memory_bytes\":9},"
+                 "{\"name\":\"o\",\"memory_bytes\":6},{\"name\":\"p\",\"memory_bytes\":7},"
+                 "{\"name\":\"q\",\"memory_bytes\":8}]}}");
+    const ds_system_t *x = &s_m.system;
+    TEST_ASSERT_EQUAL_UINT8(DS_SYSTEM_TOP, x->n_top_cpu);
+    TEST_ASSERT_EQUAL_STRING("a", x->top_cpu[0].name);
+    TEST_ASSERT_EQUAL_INT32(100, x->top_cpu[0].cpu_pct);
+    TEST_ASSERT_EQUAL_STRING("b", x->top_cpu[1].name);
+    TEST_ASSERT_EQUAL_INT32(0, x->top_cpu[1].cpu_pct);
+    TEST_ASSERT_EQUAL_STRING("c", x->top_cpu[2].name);
+    TEST_ASSERT_EQUAL_INT32(3, x->top_cpu[2].cpu_pct);
+    TEST_ASSERT_EQUAL_UINT8(DS_SYSTEM_TOP, x->n_top_mem);
+    TEST_ASSERT_EQUAL_STRING("m", x->top_mem[0].name);
+    TEST_ASSERT_EQUAL_UINT64(0, x->top_mem[0].memory_bytes);
+    TEST_ASSERT_EQUAL_STRING("n", x->top_mem[1].name);
+    TEST_ASSERT_EQUAL_UINT64(5, x->top_mem[1].memory_bytes);
+    TEST_ASSERT_EQUAL_STRING("o", x->top_mem[2].name);
+}
+
+static void test_system_long_names_truncated(void)
+{
+    char data[512];
+    char name[200];
+    memset(name, 'z', sizeof(name) - 1);
+    name[sizeof(name) - 1] = '\0';
+    snprintf(data, sizeof(data),
+             "{\"disk\":{\"path\":\"%s\"},\"processes\":{\"top_cpu\":[{\"name\":\"%s\",\"cpu_pct\":1}]}}",
+             name, name);
+    apply_system(data);
+    TEST_ASSERT_TRUE(s_m.system.disk_present);
+    TEST_ASSERT_EQUAL_UINT(DS_STR_SHORT - 1, strlen(s_m.system.disk_path));
+    TEST_ASSERT_EQUAL_UINT8(1, s_m.system.n_top_cpu);
+    TEST_ASSERT_EQUAL_UINT(DS_STR_SHORT - 1, strlen(s_m.system.top_cpu[0].name));
+}
+
+static void test_system_missing_objects_leave_no_residue(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_system_ok.json"));
+    TEST_ASSERT_EQUAL_UINT8(3, s_m.system.n_top_cpu);
+    apply("{\"v\":1,\"type\":\"topic\",\"name\":\"system\",\"state\":{\"status\":\"ok\","
+          "\"data\":{\"disk\":{\"path\":\"/\"}}}}");
+    const ds_system_t *x = &s_m.system;
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->cpu_pct);
+    TEST_ASSERT_EQUAL_UINT8(0, x->cpu_history.n);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->mem_pct);
+    TEST_ASSERT_EQUAL_UINT64(0, x->mem_total);
+    TEST_ASSERT_EQUAL_UINT8(0, x->mem_history.n);
+    TEST_ASSERT_FALSE(x->temp_present);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->temp_c);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_down);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_up);
+    TEST_ASSERT_EQUAL_UINT8(0, x->net_down_history.n);
+    TEST_ASSERT_EQUAL_UINT8(0, x->net_up_history.n);
+    TEST_ASSERT_TRUE(x->disk_present);
+    TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->disk_pct);
+    TEST_ASSERT_EQUAL_UINT8(0, x->n_top_cpu);
+    TEST_ASSERT_EQUAL_UINT8(0, x->n_top_mem);
+    TEST_ASSERT_EQUAL_STRING("", x->top_cpu[0].name);
+
+    /* Stan stale i dane nie-obiekt: bez śmieci. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_system_ok.json"));
+    apply("{\"v\":1,\"type\":\"topic\",\"name\":\"system\",\"state\":{\"status\":\"stale\","
+          "\"data\":null}}");
+    TEST_ASSERT_EQUAL_INT(DS_ST_STALE, s_m.meta[DS_T_SYSTEM].status);
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.system, &s_m.system, sizeof(s_m.system));
+}
+
+static void test_system_hidden_while_locked(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_SYSTEM].status);
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_SYSTEM].redacted_count);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_system_ok.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_SYSTEM].status);
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.system, &s_m.system, sizeof(s_m.system));
+    TEST_ASSERT_FALSE(model_contains("gnome-shell"));
+}
+
+static void test_mutated_samples(void)
+{
+    /* Deterministyczne mutacje próbek (zamiana, wstawienie, ucięcie bajtów): bez błędów ASan/UBSan. */
+    static const char *k_files[] = {
+        "snapshot_active.json", "snapshot_locked.json", "topic_mail_ok.json",
+        "topic_health_ok.json", "topic_weather_ok.json", "topic_macros_ok.json",
+        "topic_calendar_ok.json", "topic_chat_ok.json", "event_new_item.json",
+        "event_session_changed.json", "action_result_ok.json", "topic_session_ok.json",
+        "topic_system_ok.json",
+    };
+    static const char k_bytes[] = "{}[]\":,0-9.eE\\ntfu\xff\xc5\x80 ";
+    uint32_t seed = 12345u;
+    for (size_t f = 0; f < sizeof(k_files) / sizeof(k_files[0]); f++) {
+        char *orig = ds_samples_load(k_files[f]);
+        TEST_ASSERT_NOT_NULL(orig);
+        size_t len = strlen(orig);
+        char *buf = malloc(len + 1);
+        TEST_ASSERT_NOT_NULL(buf);
+        for (int round = 0; round < 150; round++) {
+            memcpy(buf, orig, len + 1);
+            size_t n = len;
+            for (int k = 0; k < 1 + round % 4; k++) {
+                seed = seed * 1103515245u + 12345u;
+                size_t pos = (seed >> 8) % n;
+                char b = k_bytes[(seed >> 4) % (sizeof(k_bytes) - 1)];
+                switch ((seed >> 20) % 3) {
+                case 0:
+                    buf[pos] = b;
+                    break;
+                case 1:
+                    n = pos + 1; /* ucięcie */
+                    break;
+                default:
+                    memmove(buf + pos, buf + pos + 1, n - pos - 1); /* usunięcie bajtu */
+                    n--;
+                    break;
+                }
+                if (n == 0) {
+                    n = 1;
+                }
+            }
+            /* Raz z modelem aktywnym, raz zablokowanym. */
+            if (round % 2 == 0) {
+                load_active();
+            } else {
+                TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+            }
+            apply_len(buf, n);
+            assert_no_content_when_inactive();
+        }
+        free(buf);
+        free(orig);
+    }
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_snapshot_active_all_topics_ok);
+    RUN_TEST(test_snapshot_active_values);
+    RUN_TEST(test_counts_like_daemon_gate);
+    RUN_TEST(test_snapshot_locked_from_empty);
+    RUN_TEST(test_snapshot_locked_after_active);
+    RUN_TEST(test_snapshot_keeps_missing_topics);
+    RUN_TEST(test_topic_statuses);
+    RUN_TEST(test_topic_ok_samples);
+    RUN_TEST(test_events);
+    RUN_TEST(test_events_locked_lose_content);
+    RUN_TEST(test_lock_clears_content);
+    RUN_TEST(test_session_topic_alone_clears_content);
+    RUN_TEST(test_session_stale_or_unknown_clears_content);
+    RUN_TEST(test_content_while_locked_is_not_stored);
+    RUN_TEST(test_hello_and_error);
+    RUN_TEST(test_action_results);
+    RUN_TEST(test_bad_envelopes_ignored);
+    RUN_TEST(test_frame_without_nul_terminator);
+    RUN_TEST(test_unknown_topic_in_snapshot_skipped);
+    RUN_TEST(test_wrong_field_types_give_zero);
+    RUN_TEST(test_redacted_counts);
+    RUN_TEST(test_large_frames);
+    RUN_TEST(test_long_list_trimmed);
+    RUN_TEST(test_deep_nesting);
+    RUN_TEST(test_invalid_utf8_and_long_ids);
+    RUN_TEST(test_macros_topic_sample);
+    RUN_TEST(test_macros_favorites_edge_cases);
+    RUN_TEST(test_macros_icon_and_color_types_and_truncation);
+    RUN_TEST(test_macros_thirty_trimmed_to_max);
+    RUN_TEST(test_system_sample_in_snapshot_and_topic);
+    RUN_TEST(test_system_first_reading_has_no_values);
+    RUN_TEST(test_system_value_rules);
+    RUN_TEST(test_system_history_keeps_last_sixty);
+    RUN_TEST(test_system_top_lists_skip_bad_elements);
+    RUN_TEST(test_system_long_names_truncated);
+    RUN_TEST(test_system_missing_objects_leave_no_residue);
+    RUN_TEST(test_system_hidden_while_locked);
+    RUN_TEST(test_mutated_samples);
+    RUN_TEST(test_snapshot_bad_session_fails_closed);
+    RUN_TEST(test_inactive_topics_always_redacted);
+    RUN_TEST(test_action_result_while_locked);
+    RUN_TEST(test_null_and_zero_distinguishable);
+    RUN_TEST(test_long_ids_empty_not_truncated);
+    RUN_TEST(test_lone_surrogate_ignored);
+    return UNITY_END();
+}

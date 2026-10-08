@@ -1,0 +1,1053 @@
+{
+  "kind": "meet_snapshot",
+  "href": "https://meet.google.com/aaa-bbbb-ccc?authuser=osoba1@example.com#deskstation-autojoin",
+  "title": "Meet – słowo37",
+  "elements": [
+    {
+      "i": 0,
+      "tag": "button",
+      "role": "button",
+      "text": "more_słowo3",
+      "text_content": "more_słowo3",
+      "child_texts": [
+        "",
+        "",
+        "more_słowo3",
+        ""
+      ],
+      "aria_label": "Więcej opcji",
+      "muted": null,
+      "jsname": "NakZHc",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "data-use-native-focus-logic",
+        "jsname",
+        "aria-label",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "data-tooltip-x-position",
+        "data-tooltip-y-position",
+        "data-tooltip-classes",
+        "role",
+        "aria-expanded",
+        "aria-haspopup",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 1,
+      "tag": "button",
+      "role": "button",
+      "text": "słowo4",
+      "text_content": "słowo4",
+      "child_texts": [
+        "",
+        "",
+        "słowo4",
+        ""
+      ],
+      "aria_label": "Wyłącz mikrofon",
+      "muted": "false",
+      "jsname": "hw0c9",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "data-use-native-focus-logic",
+        "jsname",
+        "aria-label",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "data-tooltip-x-position",
+        "data-tooltip-y-position",
+        "data-tooltip-classes",
+        "role",
+        "data-is-muted",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 2,
+      "tag": "button",
+      "role": "button",
+      "text": "słowo8",
+      "text_content": "słowo8",
+      "child_texts": [
+        "",
+        "",
+        "słowo8",
+        ""
+      ],
+      "aria_label": "Wyłącz kamerę",
+      "muted": "false",
+      "jsname": "psRWwc",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "data-use-native-focus-logic",
+        "jsname",
+        "aria-label",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "data-tooltip-x-position",
+        "data-tooltip-y-position",
+        "data-tooltip-classes",
+        "role",
+        "data-is-muted",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 3,
+      "tag": "div",
+      "role": "button",
+      "text": "słowo9_effects",
+      "text_content": "słowo9_effects",
+      "child_texts": [
+        "",
+        "",
+        "słowo9_effects"
+      ],
+      "aria_label": "słowo38 słowo39 efekty",
+      "muted": null,
+      "jsname": "th9PUb",
+      "disabled": false,
+      "attrs": [
+        "jsshadow",
+        "role",
+        "class",
+        "jscontroller",
+        "jsaction",
+        "jsname",
+        "aria-label",
+        "aria-disabled",
+        "tabindex",
+        "data-response-delay-ms",
+        "data-tooltip-position",
+        "data-tooltip-vertical-offset",
+        "data-tooltip",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 4,
+      "tag": "button",
+      "role": null,
+      "text": "słowo4_słowo12 słowo350069 słowo40 słowo41",
+      "text_content": "słowo4_słowo420069 słowo40 słowo41",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo4_słowo12",
+        "słowo350069 słowo40 słowo41"
+      ],
+      "aria_label": "Mikrofon: słowo350069 słowo40 słowo41",
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "aria-expanded",
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "aria-label",
+        "aria-haspopup",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "aria-live"
+      ]
+    },
+    {
+      "i": 5,
+      "tag": "button",
+      "role": null,
+      "text": "słowo33",
+      "text_content": "słowo33",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "",
+        "słowo33"
+      ],
+      "aria_label": "słowo43: słowo33",
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "aria-expanded",
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "aria-label",
+        "aria-haspopup",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "aria-live"
+      ]
+    },
+    {
+      "i": 6,
+      "tag": "button",
+      "role": null,
+      "text": "słowo8 słowo350069",
+      "text_content": "słowo360069",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo8",
+        "słowo350069"
+      ],
+      "aria_label": "słowo44: słowo350069",
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "aria-expanded",
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "aria-label",
+        "aria-haspopup",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "aria-live"
+      ]
+    },
+    {
+      "i": 7,
+      "tag": "div",
+      "role": "button",
+      "text": "",
+      "text_content": "",
+      "child_texts": [
+        "",
+        "",
+        ""
+      ],
+      "aria_label": "słowo45 słowo46, słowo47 słowo48 słowo49 słowo50 słowo46 słowo39 słowo51",
+      "muted": null,
+      "jsname": "U8Akwb",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "tabindex",
+        "aria-label",
+        "jsname",
+        "jslog",
+        "role",
+        "jscontroller",
+        "jsaction"
+      ]
+    },
+    {
+      "i": 8,
+      "tag": "button",
+      "role": null,
+      "text": "słowo52",
+      "text_content": "słowo52",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": "z0F4cd",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "jslog"
+      ]
+    },
+    {
+      "i": 9,
+      "tag": "button",
+      "role": null,
+      "text": "Dołącz",
+      "text_content": "Dołącz",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "data-tooltip-enabled",
+        "aria-describedby",
+        "jslog",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 10,
+      "tag": "button",
+      "role": null,
+      "text": "słowo17_słowo53 słowo54 słowo55",
+      "text_content": "słowo17_słowo53 słowo54 słowo55",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo17_słowo22",
+        "słowo56 słowo54 słowo55"
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": "VO20se",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "jslog"
+      ]
+    },
+    {
+      "i": 11,
+      "tag": "button",
+      "role": null,
+      "text": "słowo57_słowo58 słowo59 słowo60 słowo61 słowo62",
+      "text_content": "słowo57_słowo58 słowo59 słowo60 słowo61 słowo62",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo57_słowo63",
+        "słowo64 słowo59 słowo60 słowo61 słowo62"
+      ],
+      "aria_label": "słowo64 słowo59 słowo60 słowo61 słowo62",
+      "muted": null,
+      "jsname": "QnzFXb",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "aria-label",
+        "jslog"
+      ]
+    },
+    {
+      "i": 12,
+      "tag": "button",
+      "role": null,
+      "text": "słowo23_to_słowo65 słowo66",
+      "text_content": "słowo23_to_słowo65 słowo66",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo23_to_słowo25",
+        "słowo67 słowo66"
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": "hNGZQc",
+      "disabled": true,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "disabled",
+        "data-tooltip-enabled",
+        "aria-describedby",
+        "jslog"
+      ]
+    },
+    {
+      "i": 13,
+      "tag": "button",
+      "role": null,
+      "text": "słowo68_słowo69 słowo48 słowo70 słowo48 słowo71",
+      "text_content": "słowo68_słowo69 słowo48 słowo70 słowo48 słowo71",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo68_słowo72",
+        "Dołącz słowo48 słowo70 słowo48 słowo71"
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": "oEtFAe",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "jslog"
+      ]
+    },
+    {
+      "i": 14,
+      "tag": "button",
+      "role": null,
+      "text": "słowo73 słowo74",
+      "text_content": "słowo73 słowo74",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo28",
+        "słowo75 słowo74"
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jslog"
+      ]
+    },
+    {
+      "i": 15,
+      "tag": "button",
+      "role": null,
+      "text": "Inne sposoby dołączenia słowo29_more",
+      "text_content": "Inne sposoby słowo76_more",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "",
+        "Inne sposoby dołączenia"
+      ],
+      "aria_label": "Inne sposoby dołączenia",
+      "muted": null,
+      "jsname": "ix0Hvc",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "aria-label",
+        "jslog",
+        "aria-expanded"
+      ]
+    }
+  ],
+  "elements_end": [
+    {
+      "i": 0,
+      "tag": "button",
+      "role": "button",
+      "text": "more_słowo3",
+      "text_content": "more_słowo3",
+      "child_texts": [
+        "",
+        "",
+        "more_słowo3",
+        ""
+      ],
+      "aria_label": "Więcej opcji",
+      "muted": null,
+      "jsname": "NakZHc",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "data-use-native-focus-logic",
+        "jsname",
+        "aria-label",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "data-tooltip-x-position",
+        "data-tooltip-y-position",
+        "data-tooltip-classes",
+        "role",
+        "aria-expanded",
+        "aria-haspopup",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 1,
+      "tag": "button",
+      "role": "button",
+      "text": "słowo4",
+      "text_content": "słowo4",
+      "child_texts": [
+        "",
+        "",
+        "słowo4",
+        ""
+      ],
+      "aria_label": "Wyłącz mikrofon",
+      "muted": "false",
+      "jsname": "hw0c9",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "aria-label",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "data-tooltip-x-position",
+        "data-tooltip-y-position",
+        "data-tooltip-classes",
+        "role",
+        "data-is-muted",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 2,
+      "tag": "button",
+      "role": "button",
+      "text": "słowo8",
+      "text_content": "słowo8",
+      "child_texts": [
+        "",
+        "",
+        "słowo8",
+        ""
+      ],
+      "aria_label": "Wyłącz kamerę",
+      "muted": "false",
+      "jsname": "psRWwc",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "aria-label",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "data-tooltip-x-position",
+        "data-tooltip-y-position",
+        "data-tooltip-classes",
+        "role",
+        "data-is-muted",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 3,
+      "tag": "div",
+      "role": "button",
+      "text": "słowo9_effects",
+      "text_content": "słowo9_effects",
+      "child_texts": [
+        "",
+        "",
+        "słowo9_effects"
+      ],
+      "aria_label": "słowo38 słowo39 efekty",
+      "muted": null,
+      "jsname": "th9PUb",
+      "disabled": false,
+      "attrs": [
+        "jsshadow",
+        "role",
+        "class",
+        "jscontroller",
+        "jsaction",
+        "jsname",
+        "aria-label",
+        "aria-disabled",
+        "tabindex",
+        "data-response-delay-ms",
+        "data-tooltip-position",
+        "data-tooltip-vertical-offset",
+        "data-tooltip",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 4,
+      "tag": "button",
+      "role": null,
+      "text": "słowo4_słowo12 słowo350069 słowo40 słowo41",
+      "text_content": "słowo4_słowo420069 słowo40 słowo41",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo4_słowo12",
+        "słowo350069 słowo40 słowo41"
+      ],
+      "aria_label": "Mikrofon: słowo350069 słowo40 słowo41",
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "aria-expanded",
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "aria-label",
+        "aria-haspopup",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "aria-live"
+      ]
+    },
+    {
+      "i": 5,
+      "tag": "button",
+      "role": null,
+      "text": "słowo33",
+      "text_content": "słowo33",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "",
+        "słowo33"
+      ],
+      "aria_label": "słowo43: słowo33",
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "aria-expanded",
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "aria-label",
+        "aria-haspopup",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "aria-live"
+      ]
+    },
+    {
+      "i": 6,
+      "tag": "button",
+      "role": null,
+      "text": "słowo8 słowo350069",
+      "text_content": "słowo360069",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo8",
+        "słowo350069"
+      ],
+      "aria_label": "słowo44: słowo350069",
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "aria-expanded",
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "aria-label",
+        "aria-haspopup",
+        "data-tooltip-enabled",
+        "data-tooltip-id",
+        "aria-live"
+      ]
+    },
+    {
+      "i": 7,
+      "tag": "div",
+      "role": "button",
+      "text": "",
+      "text_content": "",
+      "child_texts": [
+        "",
+        "",
+        ""
+      ],
+      "aria_label": "słowo45 słowo46, słowo47 słowo48 słowo49 słowo50 słowo46 słowo39 słowo51",
+      "muted": null,
+      "jsname": "U8Akwb",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "tabindex",
+        "aria-label",
+        "jsname",
+        "jslog",
+        "role",
+        "jscontroller",
+        "jsaction"
+      ]
+    },
+    {
+      "i": 8,
+      "tag": "button",
+      "role": null,
+      "text": "słowo52",
+      "text_content": "słowo52",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": "z0F4cd",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "jslog"
+      ]
+    },
+    {
+      "i": 9,
+      "tag": "button",
+      "role": null,
+      "text": "Dołącz",
+      "text_content": "Dołącz",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "data-tooltip-enabled",
+        "aria-describedby",
+        "jslog",
+        "data-promo-anchor-id"
+      ]
+    },
+    {
+      "i": 10,
+      "tag": "button",
+      "role": null,
+      "text": "słowo17_słowo53 słowo54 słowo55",
+      "text_content": "słowo17_słowo53 słowo54 słowo55",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo17_słowo22",
+        "słowo56 słowo54 słowo55"
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": "VO20se",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "jslog"
+      ]
+    },
+    {
+      "i": 11,
+      "tag": "button",
+      "role": null,
+      "text": "słowo57_słowo58 słowo59 słowo60 słowo61 słowo62",
+      "text_content": "słowo57_słowo58 słowo59 słowo60 słowo61 słowo62",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo57_słowo63",
+        "słowo64 słowo59 słowo60 słowo61 słowo62"
+      ],
+      "aria_label": "słowo64 słowo59 słowo60 słowo61 słowo62",
+      "muted": null,
+      "jsname": "QnzFXb",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "aria-label",
+        "jslog"
+      ]
+    },
+    {
+      "i": 12,
+      "tag": "button",
+      "role": null,
+      "text": "słowo23_to_słowo65 słowo66",
+      "text_content": "słowo23_to_słowo65 słowo66",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo23_to_słowo25",
+        "słowo67 słowo66"
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": "hNGZQc",
+      "disabled": true,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "disabled",
+        "data-tooltip-enabled",
+        "aria-describedby",
+        "jslog"
+      ]
+    },
+    {
+      "i": 13,
+      "tag": "button",
+      "role": null,
+      "text": "słowo68_słowo69 słowo48 słowo70 słowo48 słowo71",
+      "text_content": "słowo68_słowo69 słowo48 słowo70 słowo48 słowo71",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo68_słowo72",
+        "Dołącz słowo48 słowo70 słowo48 słowo71"
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": "oEtFAe",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "jslog"
+      ]
+    },
+    {
+      "i": 14,
+      "tag": "button",
+      "role": null,
+      "text": "słowo73 słowo74",
+      "text_content": "słowo73 słowo74",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "słowo28",
+        "słowo75 słowo74"
+      ],
+      "aria_label": null,
+      "muted": null,
+      "jsname": null,
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jslog"
+      ]
+    },
+    {
+      "i": 15,
+      "tag": "button",
+      "role": null,
+      "text": "Inne sposoby dołączenia słowo29_more",
+      "text_content": "Inne sposoby słowo76_more",
+      "child_texts": [
+        "",
+        "",
+        "",
+        "",
+        "Inne sposoby dołączenia"
+      ],
+      "aria_label": "Inne sposoby dołączenia",
+      "muted": null,
+      "jsname": "ix0Hvc",
+      "disabled": false,
+      "attrs": [
+        "class",
+        "jscontroller",
+        "jsaction",
+        "data-idom-class",
+        "jsname",
+        "aria-label",
+        "jslog",
+        "aria-expanded"
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "t_ms": 6020,
+      "i": 1,
+      "attr": "aria-label",
+      "old": "Wyłącz mikrofon",
+      "new": "Włącz mikrofon"
+    },
+    {
+      "t_ms": 6020,
+      "i": 1,
+      "attr": "data-is-muted",
+      "old": "false",
+      "new": "true"
+    },
+    {
+      "t_ms": 6981,
+      "i": 1,
+      "attr": "aria-label",
+      "old": "Włącz mikrofon",
+      "new": "Wyłącz mikrofon"
+    },
+    {
+      "t_ms": 6981,
+      "i": 1,
+      "attr": "data-is-muted",
+      "old": "true",
+      "new": "false"
+    },
+    {
+      "t_ms": 8115,
+      "i": 1,
+      "attr": "aria-label",
+      "old": "Wyłącz mikrofon",
+      "new": "Włącz mikrofon"
+    },
+    {
+      "t_ms": 8115,
+      "i": 1,
+      "attr": "data-is-muted",
+      "old": "false",
+      "new": "true"
+    },
+    {
+      "t_ms": 9082,
+      "i": 1,
+      "attr": "aria-label",
+      "old": "Włącz mikrofon",
+      "new": "Wyłącz mikrofon"
+    },
+    {
+      "t_ms": 9082,
+      "i": 1,
+      "attr": "data-is-muted",
+      "old": "true",
+      "new": "false"
+    },
+    {
+      "t_ms": 10424,
+      "i": 2,
+      "attr": "aria-label",
+      "old": "Wyłącz kamerę",
+      "new": "Włącz kamerę"
+    },
+    {
+      "t_ms": 10424,
+      "i": 2,
+      "attr": "data-is-muted",
+      "old": "false",
+      "new": "true"
+    },
+    {
+      "t_ms": 12335,
+      "i": 2,
+      "attr": "aria-label",
+      "old": "Włącz kamerę",
+      "new": "Wyłącz kamerę"
+    },
+    {
+      "t_ms": 12335,
+      "i": 2,
+      "attr": "data-is-muted",
+      "old": "true",
+      "new": "false"
+    },
+    {
+      "t_ms": 13369,
+      "i": 2,
+      "attr": "aria-label",
+      "old": "Wyłącz kamerę",
+      "new": "Włącz kamerę"
+    },
+    {
+      "t_ms": 13369,
+      "i": 2,
+      "attr": "data-is-muted",
+      "old": "false",
+      "new": "true"
+    },
+    {
+      "t_ms": 14984,
+      "i": 2,
+      "attr": "aria-label",
+      "old": "Włącz kamerę",
+      "new": "Wyłącz kamerę"
+    },
+    {
+      "t_ms": 14984,
+      "i": 2,
+      "attr": "data-is-muted",
+      "old": "true",
+      "new": "false"
+    }
+  ]
+}

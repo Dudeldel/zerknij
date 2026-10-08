@@ -1,0 +1,12 @@
+{
+  "accounts": [
+    {"id": "account1", "name": "Praca", "email": "praca@example.invalid"},
+    {"id": "account2", "name": "o2", "email": "o2@example.invalid"}
+  ],
+  "unread_counts": {"account1": 2, "account2": 1},
+  "messages": [
+    {"tb_id": 12, "message_id": "CAF+ab/cd=ef@mail.example.invalid", "account_id": "account1", "from": "Nadawca Testowy <nadawca@example.invalid>", "subject": "Temat testowy 1", "date": "2026-10-02T08:15:00.000Z"},
+    {"tb_id": 31, "message_id": "20261002.2@example.invalid", "account_id": "account2", "from": "\"Kowalski, Jan\" <jan@example.invalid>", "subject": "Temat testowy 2", "date": "2026-10-02T07:00:00.000Z"},
+    {"tb_id": 11, "message_id": "md5:Zm9v+YmFy/w==", "account_id": "account1", "from": "", "subject": "", "date": "2026-10-01T22:30:00.000Z"}
+  ]
+}

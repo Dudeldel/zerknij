@@ -1,0 +1,44 @@
+# Firmware ekranu Deskstation na Waveshare ESP32-S3-Touch-LCD-7 (ESP-IDF v6.1).
+# Ustawienia procesora, flash, PSRAM i cache jak w oficjalnym demie Waveshare
+# examples/ESP-IDF/09_lvgl_v9_demo/sdkconfig.defaults
+# (github.com/waveshareteam/ESP32-S3-Touch-LCD-7, commit bc51a84).
+CONFIG_IDF_TARGET="esp32s3"
+
+# Procesor i system
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# Flash 8 MB, QIO 80 MHz; partycje: nvs 24 KiB i factory 4 MiB
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# PSRAM 8 MB octal, 80 MHz (demo z LVGL 9; wiki podaje 120 MHz, uwaga 10 planu)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+# Kod i stałe wykonywane z PSRAM (wybiera SPIRAM_FETCH_INSTRUCTIONS i SPIRAM_RODATA)
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+# .bss z fragmentu linkera (main/linker.lf: stan ds_core) w PSRAM
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# malloc() także z PSRAM: alokacje powyżej 16 KiB (bufor ramki łącza, kolejka
+# wyjściowa, duże teksty JSON) najpierw w PSRAM, mniejsze w wewnętrznej DRAM
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
+
+# Cache (jak w demie)
+CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
+CONFIG_ESP32S3_DATA_CACHE_64KB=y
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
+
+
+# Konsola i logi tylko na UART0 (port z mostkiem CH343). USB-Serial-JTAG niesie
+# wyłącznie ramki łącza, więc bez drugiej konsoli na USB.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# LVGL konfigurowany plikiem src/lv_conf.h (LV_CONF_PATH), nie Kconfig
+# CONFIG_LV_CONF_SKIP is not set

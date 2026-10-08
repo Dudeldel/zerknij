@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "event",
+  "kind": "meeting.soon",
+  "at": "2026-10-06T10:55:00+02:00",
+  "data": {
+    "event_id": "ev-002",
+    "title": "Przegląd architektury",
+    "starts_in_s": 300
+  }
+}

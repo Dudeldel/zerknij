@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskstation</title>
+<style>
+  /* Tło jak ekran zastępczy; płótno 800×480 na środku okna. */
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #f4efe8;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #canvas {
+    display: block;
+    width: 800px;
+    height: 480px;
+    outline: none;
+  }
+  #error {
+    display: none;
+    position: fixed;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    font: 20px sans-serif;
+    color: #2b2622;
+    background: #f4efe8;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas" width="800" height="480" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+<div id="error">Nie można uruchomić ekranu</div>
+<script>
+  // Błąd ładowania albo wywrotka programu: zamiast płótna stały komunikat.
+  function dsShowError() {
+    document.getElementById("canvas").style.display = "none";
+    document.getElementById("error").style.display = "flex";
+  }
+  window.addEventListener("error", dsShowError);
+  var Module = {
+    canvas: document.getElementById("canvas"),
+    onAbort: dsShowError
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

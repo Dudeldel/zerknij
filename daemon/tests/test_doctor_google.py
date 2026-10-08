@@ -1,0 +1,331 @@
+"""Kontrole Google w `deskstation doctor` (spec §4.4) na `respx` i plikach w `tmp_path`."""
+
+import shutil
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import respx
+
+from deskstation import doctor, paths
+from deskstation.config import (
+    CalendarConfig,
+    ChatConfig,
+    Config,
+    GoogleAccountConfig,
+    GoogleAccountName,
+    GoogleConfig,
+    TasksConfig,
+)
+from deskstation.doctor import Check
+from deskstation.doctor_google import google_checks
+from deskstation.integrations.google_account import GoogleAccount
+from deskstation.integrations.google_auth import (
+    SCOPE_CALENDAR,
+    SCOPE_TASKS,
+    SCOPES_CHAT,
+    SCOPES_IDENTITY,
+    write_token_file,
+)
+from deskstation.integrations.google_calendar import EVENTS_URL
+from deskstation.integrations.google_chat import API as CHAT_API
+from deskstation.integrations.google_chat import NO_CHAT_APP
+from deskstation.integrations.google_tasks import API as TASKS_API
+from tests.helpers.google import EMAIL, FakeRefresh, token_info
+from tests.helpers.tasks import task_list
+from tests.test_app import RecordingFactory, meet_event
+
+PRIVATE_EMAIL = "b@example.com"
+ALL_SCOPES = sorted({*SCOPES_IDENTITY, SCOPE_CALENDAR, *SCOPES_CHAT, SCOPE_TASKS})
+LISTS_URL = f"{TASKS_API}/users/@me/lists"
+SPACES_URL = f"{CHAT_API}/spaces"
+SECRET = "SEKRET-TRESC"
+
+
+@pytest.fixture
+def config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    directory = tmp_path / "config"
+    directory.mkdir()
+    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(directory))
+    return directory
+
+
+def make_config(
+    *,
+    calendar: bool = True,
+    chat: bool = True,
+    tasks: bool = True,
+    tasks_account: GoogleAccountName = "work",
+    lists: Any = "all",
+) -> Config:
+    accounts = {"work": GoogleAccountConfig(email=EMAIL)}
+    if tasks_account == "private":
+        accounts["private"] = GoogleAccountConfig(email=PRIVATE_EMAIL)
+    return Config(
+        google=GoogleConfig(accounts=accounts),
+        calendar=CalendarConfig() if calendar else None,
+        chat=ChatConfig() if chat else None,
+        tasks=TasksConfig(account=tasks_account, lists=lists) if tasks else None,
+    )
+
+
+def install_client(account: str, mode: int = 0o600) -> Path:
+    path = paths.google_client_file(account)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.write_text('{"installed": {"client_id": "x"}}', encoding="utf-8")
+    path.chmod(mode)
+    return path
+
+
+def install_token(account: str, email: str = EMAIL) -> None:
+    write_token_file(paths.google_token_file(account), token_info(email=email, scopes=ALL_SCOPES))
+
+
+def install_account(account: str, email: str = EMAIL) -> None:
+    install_client(account)
+    install_token(account, email)
+
+
+def fake_accounts(config: Config) -> Callable[[GoogleAccountName], GoogleAccount]:
+    """Konta z atrapą odświeżania (bez serwera tokenów)."""
+
+    def factory(name: GoogleAccountName) -> GoogleAccount:
+        assert config.google is not None
+        email = config.google.accounts[name].email
+        return GoogleAccount(name, email, paths.google_token_file(name), refresh=FakeRefresh())
+
+    return factory
+
+
+def mock_apis(router: respx.MockRouter) -> None:
+    now = datetime.now(UTC)
+    router.get(EVENTS_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [
+                    meet_event(now + timedelta(hours=1)),
+                    meet_event(now + timedelta(hours=3)),
+                ]
+            },
+        )
+    )
+    router.get(SPACES_URL).mock(
+        return_value=httpx.Response(
+            200, json={"spaces": [{"name": "spaces/A"}, {"name": "spaces/B"}, {"name": "spaces/C"}]}
+        )
+    )
+    router.get(LISTS_URL).mock(
+        return_value=httpx.Response(
+            200, json={"items": [task_list("L1", "Praca"), task_list("L2", "Dom")]}
+        )
+    )
+
+
+def by_name(checks: list[Check]) -> dict[str, Check]:
+    names = [check.name for check in checks]
+    assert len(names) == len(set(names)), names
+    return {check.name: check for check in checks}
+
+
+async def test_without_google_sections_one_disabled_entry(config_dir: Path) -> None:
+    checks = await google_checks(Config())
+    assert checks == [Check("google", True, "wyłączone (brak sekcji calendar, chat i tasks)")]
+
+
+async def test_all_ok(config_dir: Path, respx_mock: respx.MockRouter) -> None:
+    install_account("work")
+    mock_apis(respx_mock)
+    config = make_config()
+    factory = RecordingFactory()
+    checks = await google_checks(
+        config, http_factory=factory, account_factory=fake_accounts(config)
+    )
+    assert checks == [
+        Check("google (work)", True, f"{EMAIL}, uprawnienia: OK"),
+        Check("kalendarz", True, "2 spotkań z Meet w ciągu 24 h"),
+        Check("chat", True, "3 przestrzeni"),
+        Check("tasks", True, "2 list"),
+    ]
+    assert len(factory.clients) == 3
+    assert all(client.is_closed for client in factory.clients)
+
+
+async def test_two_accounts_each_checked(config_dir: Path, respx_mock: respx.MockRouter) -> None:
+    install_account("work")
+    install_account("private", PRIVATE_EMAIL)
+    mock_apis(respx_mock)
+    config = make_config(tasks_account="private")
+    checks = await google_checks(
+        config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
+    )
+    assert [check.name for check in checks] == [
+        "google (work)",
+        "google (private)",
+        "kalendarz",
+        "chat",
+        "tasks",
+    ]
+    assert all(check.ok for check in checks)
+    assert by_name(checks)["google (private)"].detail == f"{PRIVATE_EMAIL}, uprawnienia: OK"
+
+
+async def test_missing_client_file(config_dir: Path) -> None:
+    install_token("work")
+    config = make_config()
+    factory = RecordingFactory()
+    checks = await google_checks(
+        config, http_factory=factory, account_factory=fake_accounts(config)
+    )
+    [check] = checks
+    assert (check.name, check.ok) == ("google (work)", False)
+    assert str(paths.google_client_file("work")) in check.detail
+    assert "docs/setup.md" in check.detail
+    assert factory.clients == []
+
+
+async def test_client_file_with_wrong_mode(config_dir: Path) -> None:
+    install_token("work")
+    path = install_client("work", mode=0o644)
+    config = make_config()
+    [check] = await google_checks(
+        config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
+    )
+    assert (check.name, check.ok) == ("google (work)", False)
+    assert f"chmod 600 {path}" in check.detail
+
+
+async def test_account_failure_uses_source_failure_message(config_dir: Path) -> None:
+    """Domyślna fabryka kont: brak pliku tokenu kończy się przed odświeżaniem (bez sieci)."""
+    install_client("work")
+    factory = RecordingFactory()
+    [check] = await google_checks(make_config(), http_factory=factory)
+    assert check == Check(
+        "google (work)",
+        False,
+        "Google (work): brak tokenu, uruchom deskstation auth google --account work",
+    )
+    assert factory.clients == []
+
+
+async def test_failing_account_skips_only_its_topics(
+    config_dir: Path, respx_mock: respx.MockRouter
+) -> None:
+    install_account("work")
+    install_client("private")
+    mock_apis(respx_mock)
+    config = make_config(tasks_account="private")
+    checks = await google_checks(
+        config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
+    )
+    assert [(check.name, check.ok) for check in checks] == [
+        ("google (work)", True),
+        ("google (private)", False),
+        ("kalendarz", True),
+        ("chat", True),
+    ]
+
+
+async def test_account_with_missing_scopes(config_dir: Path) -> None:
+    install_client("work")
+    write_token_file(
+        paths.google_token_file("work"),
+        token_info(scopes=sorted([*SCOPES_IDENTITY, SCOPE_CALENDAR])),
+    )
+    config = make_config()
+    [check] = await google_checks(
+        config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
+    )
+    assert not check.ok
+    assert "token bez wymaganych uprawnień" in check.detail
+
+
+async def test_chat_404_points_to_chat_app(config_dir: Path, respx_mock: respx.MockRouter) -> None:
+    install_account("work")
+    mock_apis(respx_mock)
+    respx_mock.get(SPACES_URL).mock(
+        return_value=httpx.Response(404, json={"error": {"code": 404, "message": SECRET}})
+    )
+    config = make_config()
+    checks = by_name(
+        await google_checks(
+            config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
+        )
+    )
+    assert checks["chat"] == Check("chat", False, NO_CHAT_APP)
+    assert checks["kalendarz"].ok and checks["tasks"].ok
+
+
+async def test_unknown_task_lists_named_with_available(
+    config_dir: Path, respx_mock: respx.MockRouter
+) -> None:
+    install_account("work")
+    mock_apis(respx_mock)
+    config = make_config(lists=["Praca", "Zakupy", "Inne"])
+    checks = by_name(
+        await google_checks(
+            config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
+        )
+    )
+    assert checks["tasks"] == Check(
+        "tasks", False, "nieznane listy: Zakupy, Inne; dostępne: Praca, Dom"
+    )
+
+
+async def test_known_task_lists_are_ok(config_dir: Path, respx_mock: respx.MockRouter) -> None:
+    install_account("work")
+    mock_apis(respx_mock)
+    config = make_config(lists=["Dom"])
+    checks = by_name(
+        await google_checks(
+            config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
+        )
+    )
+    assert checks["tasks"] == Check("tasks", True, "2 list")
+
+
+async def test_topic_error_uses_source_failure_message_without_body(
+    config_dir: Path, respx_mock: respx.MockRouter
+) -> None:
+    install_account("work")
+    mock_apis(respx_mock)
+    respx_mock.get(EVENTS_URL).mock(return_value=httpx.Response(500, text=SECRET))
+    config = make_config()
+    factory = RecordingFactory()
+    checks = by_name(
+        await google_checks(config, http_factory=factory, account_factory=fake_accounts(config))
+    )
+    assert checks["kalendarz"] == Check("kalendarz", False, "Google Calendar: HTTP 500")
+    assert all(SECRET not in check.detail for check in checks.values())
+    assert all(client.is_closed for client in factory.clients)
+
+
+async def test_disabled_topics_are_listed(config_dir: Path, respx_mock: respx.MockRouter) -> None:
+    install_account("work")
+    mock_apis(respx_mock)
+    config = make_config(calendar=False, tasks=False)
+    checks = await google_checks(
+        config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
+    )
+    assert checks == [
+        Check("google (work)", True, f"{EMAIL}, uprawnienia: OK"),
+        Check("kalendarz", True, "wyłączony (brak sekcji calendar)"),
+        Check("chat", True, "3 przestrzeni"),
+        Check("tasks", True, "wyłączony (brak sekcji tasks)"),
+    ]
+
+
+async def test_run_checks_includes_google_after_atlassian(
+    config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (config_dir / "config.yaml").write_text("{}\n", encoding="utf-8")
+    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-google-system")
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-google-session")
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    names = [check.name for check in await doctor.run_checks()]
+    # M2 (Jira, dev_repo, Bitbucket) po pogodzie, potem M3.
+    assert names[names.index("Bitbucket") + 1] == "google"

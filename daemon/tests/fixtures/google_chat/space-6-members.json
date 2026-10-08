@@ -1,0 +1,64 @@
+{
+  "memberships": [
+    {
+      "name": "spaces/SPACE0006/members/1000000056",
+      "state": "JOINED",
+      "member": {
+        "name": "users/1000000056",
+        "displayName": "Osoba 50",
+        "avatarUrl": "x",
+        "email": "osoba48@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-09-28T03:33:02.220412Z",
+      "role": "ROLE_MEMBER",
+      "affiliation": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/members/1000000059",
+      "state": "JOINED",
+      "member": {
+        "name": "users/1000000059",
+        "displayName": "Osoba 53",
+        "avatarUrl": "x",
+        "email": "osoba51@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-09-28T03:33:02.220412Z",
+      "role": "ROLE_MEMBER",
+      "affiliation": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/members/1000000001",
+      "state": "JOINED",
+      "member": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-09-28T03:33:02.220412Z",
+      "role": "ROLE_MEMBER",
+      "affiliation": "x"
+    },
+    {
+      "name": "spaces/SPACE0006/members/1000000063",
+      "state": "JOINED",
+      "member": {
+        "name": "users/1000000063",
+        "displayName": "Osoba 57",
+        "avatarUrl": "x",
+        "email": "osoba55@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-09-28T03:33:02.220412Z",
+      "role": "ROLE_MEMBER",
+      "affiliation": "x"
+    }
+  ]
+}

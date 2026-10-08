@@ -1,0 +1,31 @@
+"""Akcje Bitbucketa w złożeniu daemona (spec §9)."""
+
+from pathlib import Path
+
+from deskstation.secrets import Secrets
+from tests.helpers.bitbucket_fixtures import CREDENTIALS, bitbucket_config
+from tests.test_app import NO_BUS, make_daemon
+
+BITBUCKET_ACTIONS = ["bitbucket.open", "branch.open_pr"]
+
+
+async def test_bitbucket_section_registers_actions(tmp_path: Path) -> None:
+    daemon = make_daemon(
+        NO_BUS,
+        tmp_path / "state.db",
+        bitbucket=bitbucket_config(),
+        secrets=Secrets(bitbucket=CREDENTIALS),
+    )
+    try:
+        names = daemon.registry.names()
+        assert all(name in names for name in BITBUCKET_ACTIONS)
+    finally:
+        await daemon.stop()
+
+
+async def test_without_bitbucket_section_no_bitbucket_actions(tmp_path: Path) -> None:
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db")
+    try:
+        assert not set(BITBUCKET_ACTIONS) & set(daemon.registry.names())
+    finally:
+        await daemon.stop()

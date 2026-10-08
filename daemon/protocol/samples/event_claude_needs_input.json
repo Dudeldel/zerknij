@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "event",
+  "kind": "claude.needs_input",
+  "at": "2026-10-06T09:41:20+02:00",
+  "data": {
+    "session_id": "sess-b2",
+    "project": "demo-ui"
+  }
+}

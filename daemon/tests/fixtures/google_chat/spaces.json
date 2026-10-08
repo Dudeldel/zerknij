@@ -1,0 +1,983 @@
+{
+  "spaces": [
+    {
+      "name": "spaces/SPACE0001",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-06T18:19:12.187023Z"
+    },
+    {
+      "name": "spaces/SPACE0002",
+      "displayName": "Przestrzeń 1",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-06T18:03:59.246239Z"
+    },
+    {
+      "name": "spaces/SPACE0003",
+      "displayName": "Przestrzeń 2",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-06T18:03:06.151599Z"
+    },
+    {
+      "name": "spaces/SPACE0004",
+      "displayName": "Przestrzeń 3",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-06T18:00:53.789279Z"
+    },
+    {
+      "name": "spaces/SPACE0005",
+      "displayName": "Przestrzeń 4",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-06T17:38:52.938335Z"
+    },
+    {
+      "name": "spaces/SPACE0007",
+      "displayName": "Przestrzeń 5",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-06T16:54:03.084463Z"
+    },
+    {
+      "name": "spaces/SPACE0008",
+      "displayName": "Przestrzeń 6",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-06T16:46:11.995375Z"
+    },
+    {
+      "name": "spaces/SPACE0009",
+      "displayName": "Przestrzeń 7",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-06T15:18:40.581151Z"
+    },
+    {
+      "name": "spaces/SPACE0010",
+      "displayName": "Przestrzeń 8",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-06T01:55:16.852063Z"
+    },
+    {
+      "name": "spaces/SPACE0011",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-05T22:59:45.405935Z"
+    },
+    {
+      "name": "spaces/SPACE0012",
+      "displayName": "Przestrzeń 9",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-05T22:41:59.565311Z"
+    },
+    {
+      "name": "spaces/SPACE0013",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-05T22:30:26.974223Z"
+    },
+    {
+      "name": "spaces/SPACE0014",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-05T21:20:37.903743Z"
+    },
+    {
+      "name": "spaces/SPACE0015",
+      "displayName": "Przestrzeń 10",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-05T17:52:25.763087Z"
+    },
+    {
+      "name": "spaces/SPACE0016",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-05T16:49:18.437519Z"
+    },
+    {
+      "name": "spaces/SPACE0017",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-05T15:44:30.766751Z"
+    },
+    {
+      "name": "spaces/SPACE0018",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-04T21:02:19.421215Z"
+    },
+    {
+      "name": "spaces/SPACE0019",
+      "displayName": "Przestrzeń 11",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-04T20:08:27.987903Z"
+    },
+    {
+      "name": "spaces/SPACE0020",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-03T22:41:17.611615Z"
+    },
+    {
+      "name": "spaces/SPACE0021",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-03T21:11:05.473071Z"
+    },
+    {
+      "name": "spaces/SPACE0022",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-03T20:04:10.106815Z"
+    },
+    {
+      "name": "spaces/SPACE0023",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-03T19:31:46.207199Z"
+    },
+    {
+      "name": "spaces/SPACE0024",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-03T19:28:41.756735Z"
+    },
+    {
+      "name": "spaces/SPACE0006",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-10-03T19:21:37.812303Z"
+    },
+    {
+      "name": "spaces/SPACE0025",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-02T17:11:28.577391Z"
+    },
+    {
+      "name": "spaces/SPACE0026",
+      "displayName": "Przestrzeń 12",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-10-02T17:04:21.183519Z"
+    },
+    {
+      "name": "spaces/SPACE0027",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-10-02T16:03:15.655135Z"
+    },
+    {
+      "name": "spaces/SPACE0028",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-09-29T21:53:54.641775Z"
+    },
+    {
+      "name": "spaces/SPACE0029",
+      "displayName": "Przestrzeń 13",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-29T21:12:42.503071Z"
+    },
+    {
+      "name": "spaces/SPACE0030",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-09-28T21:00:19.148335Z"
+    },
+    {
+      "name": "spaces/SPACE0031",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-09-28T18:17:47.055983Z"
+    },
+    {
+      "name": "spaces/SPACE0032",
+      "displayName": "Przestrzeń 14",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-28T17:45:09.343679Z"
+    },
+    {
+      "name": "spaces/SPACE0033",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-09-28T16:29:06.231743Z"
+    },
+    {
+      "name": "spaces/SPACE0034",
+      "displayName": "Przestrzeń 15",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-28T16:21:18.710831Z"
+    },
+    {
+      "name": "spaces/SPACE0035",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-09-27T21:20:51.610463Z"
+    },
+    {
+      "name": "spaces/SPACE0036",
+      "displayName": "Przestrzeń 16",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-26T19:02:20.707474Z"
+    },
+    {
+      "name": "spaces/SPACE0037",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-09-25T21:55:30.812415Z"
+    },
+    {
+      "name": "spaces/SPACE0038",
+      "displayName": "Przestrzeń 17",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-25T17:02:44.845583Z"
+    },
+    {
+      "name": "spaces/SPACE0039",
+      "displayName": "Przestrzeń 18",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-09-24T16:46:29.879711Z"
+    },
+    {
+      "name": "spaces/SPACE0040",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-09-22T21:50:44.587903Z"
+    },
+    {
+      "name": "spaces/SPACE0041",
+      "displayName": "Przestrzeń 19",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-22T20:53:35.468127Z"
+    },
+    {
+      "name": "spaces/SPACE0042",
+      "displayName": "Przestrzeń 20",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-22T19:09:26.497455Z"
+    },
+    {
+      "name": "spaces/SPACE0043",
+      "displayName": "Przestrzeń 21",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-21T16:25:59.571535Z"
+    },
+    {
+      "name": "spaces/SPACE0044",
+      "displayName": "Przestrzeń 22",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-20T20:01:12.573157Z"
+    },
+    {
+      "name": "spaces/SPACE0045",
+      "displayName": "Przestrzeń 23",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-20T18:02:37.944079Z"
+    },
+    {
+      "name": "spaces/SPACE0046",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-09-19T22:20:20.777935Z"
+    },
+    {
+      "name": "spaces/SPACE0047",
+      "displayName": "Przestrzeń 24",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-18T18:02:57.016895Z"
+    },
+    {
+      "name": "spaces/SPACE0048",
+      "displayName": "Przestrzeń 25",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-15T20:49:29.048175Z"
+    },
+    {
+      "name": "spaces/SPACE0049",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-09-14T16:12:16.608479Z"
+    },
+    {
+      "name": "spaces/SPACE0050",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-09-13T17:21:01.355567Z"
+    },
+    {
+      "name": "spaces/SPACE0051",
+      "displayName": "Przestrzeń 26",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-11T20:01:21.939426Z"
+    },
+    {
+      "name": "spaces/SPACE0052",
+      "displayName": "Przestrzeń 27",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-11T19:23:49.185007Z"
+    },
+    {
+      "name": "spaces/SPACE0053",
+      "displayName": "Przestrzeń 28",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-11T16:18:49.786255Z"
+    },
+    {
+      "name": "spaces/SPACE0054",
+      "displayName": "Przestrzeń 29",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-09-08T20:10:26.062143Z"
+    },
+    {
+      "name": "spaces/SPACE0055",
+      "displayName": "Przestrzeń 30",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-23T21:21:35.361870Z"
+    },
+    {
+      "name": "spaces/SPACE0056",
+      "displayName": "Przestrzeń 31",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-22T21:05:05.307327Z"
+    },
+    {
+      "name": "spaces/SPACE0057",
+      "displayName": "Przestrzeń 32",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-18T15:32:45.667231Z"
+    },
+    {
+      "name": "spaces/SPACE0058",
+      "displayName": "Przestrzeń 33",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-17T21:31:47.697135Z"
+    },
+    {
+      "name": "spaces/SPACE0059",
+      "displayName": "Przestrzeń 34",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-14T16:01:03.987943Z"
+    },
+    {
+      "name": "spaces/SPACE0060",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-08-11T22:47:35.432543Z"
+    },
+    {
+      "name": "spaces/SPACE0061",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-08-10T19:47:11.487967Z"
+    },
+    {
+      "name": "spaces/SPACE0062",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-08-08T20:55:51.983983Z"
+    },
+    {
+      "name": "spaces/SPACE0063",
+      "displayName": "Przestrzeń 35",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-04T21:52:29.382696Z"
+    },
+    {
+      "name": "spaces/SPACE0064",
+      "displayName": "Przestrzeń 36",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-04T21:52:29.262927Z"
+    },
+    {
+      "name": "spaces/SPACE0065",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2026-01-05T09:00:00Z"
+    },
+    {
+      "name": "spaces/SPACE0066",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-08-02T18:46:03.010847Z"
+    },
+    {
+      "name": "spaces/SPACE0067",
+      "displayName": "Przestrzeń 37",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-01T20:15:07.374688Z"
+    },
+    {
+      "name": "spaces/SPACE0068",
+      "displayName": "Przestrzeń 38",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-01T19:17:40.502607Z"
+    },
+    {
+      "name": "spaces/SPACE0069",
+      "displayName": "Przestrzeń 39",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-08-01T17:04:35.122767Z"
+    },
+    {
+      "name": "spaces/SPACE0070",
+      "displayName": "Przestrzeń 40",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-28T22:27:29.763055Z"
+    },
+    {
+      "name": "spaces/SPACE0071",
+      "displayName": "Przestrzeń 41",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-26T22:06:00.743774Z"
+    },
+    {
+      "name": "spaces/SPACE0072",
+      "displayName": "Przestrzeń 42",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-26T20:04:45.550259Z"
+    },
+    {
+      "name": "spaces/SPACE0073",
+      "displayName": "Przestrzeń 43",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-25T15:17:18.864255Z"
+    },
+    {
+      "name": "spaces/SPACE0074",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-07-24T17:15:59.370703Z"
+    },
+    {
+      "name": "spaces/SPACE0075",
+      "displayName": "Przestrzeń 44",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-24T15:19:25.710415Z"
+    },
+    {
+      "name": "spaces/SPACE0076",
+      "displayName": "Przestrzeń 45",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-21T21:54:24.182207Z"
+    },
+    {
+      "name": "spaces/SPACE0077",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-07-21T21:39:14.607249Z"
+    },
+    {
+      "name": "spaces/SPACE0078",
+      "displayName": "Przestrzeń 46",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-21T21:03:50.402559Z"
+    },
+    {
+      "name": "spaces/SPACE0079",
+      "displayName": "Przestrzeń 47",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-18T19:54:00.042831Z"
+    },
+    {
+      "name": "spaces/SPACE0080",
+      "displayName": "Przestrzeń 48",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-18T18:28:59.893295Z"
+    },
+    {
+      "name": "spaces/SPACE0081",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-07-18T18:06:05.173519Z"
+    },
+    {
+      "name": "spaces/SPACE0082",
+      "displayName": "Przestrzeń 49",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-13T22:53:36.579551Z"
+    },
+    {
+      "name": "spaces/SPACE0083",
+      "displayName": "Przestrzeń 50",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-11T19:25:34.041727Z"
+    },
+    {
+      "name": "spaces/SPACE0084",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-07-10T20:29:55.525948Z"
+    },
+    {
+      "name": "spaces/SPACE0085",
+      "displayName": "Przestrzeń 51",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-07T21:06:11.622031Z"
+    },
+    {
+      "name": "spaces/SPACE0086",
+      "displayName": "Przestrzeń 52",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-07T18:25:23.693615Z"
+    },
+    {
+      "name": "spaces/SPACE0087",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-07-05T19:07:57.266061Z"
+    },
+    {
+      "name": "spaces/SPACE0088",
+      "displayName": "Przestrzeń 53",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-04T21:00:19.156363Z"
+    },
+    {
+      "name": "spaces/SPACE0089",
+      "displayName": "Przestrzeń 54",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-07-04T14:59:57.417199Z"
+    },
+    {
+      "name": "spaces/SPACE0090",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-06-27T22:08:40.959327Z"
+    },
+    {
+      "name": "spaces/SPACE0091",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-06-26T16:07:29.473631Z"
+    },
+    {
+      "name": "spaces/SPACE0092",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-06-22T20:44:56.623663Z"
+    },
+    {
+      "name": "spaces/SPACE0093",
+      "displayName": "Przestrzeń 55",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-06-22T18:58:03.605615Z"
+    },
+    {
+      "name": "spaces/SPACE0094",
+      "displayName": "Przestrzeń 56",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-06-21T19:12:53.703295Z"
+    },
+    {
+      "name": "spaces/SPACE0095",
+      "displayName": "Przestrzeń 57",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-06-16T20:59:10.611423Z"
+    },
+    {
+      "name": "spaces/SPACE0096",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-06-16T17:50:29.737423Z"
+    },
+    {
+      "name": "spaces/SPACE0097",
+      "displayName": "Przestrzeń 58",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-06-15T18:11:03.873505Z"
+    },
+    {
+      "name": "spaces/SPACE0098",
+      "displayName": "Przestrzeń 59",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-06-06T19:03:47.598956Z"
+    },
+    {
+      "name": "spaces/SPACE0099",
+      "displayName": "Przestrzeń 60",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-06-06T19:01:34.402943Z"
+    },
+    {
+      "name": "spaces/SPACE0100",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-06-05T18:23:58.184751Z"
+    },
+    {
+      "name": "spaces/SPACE0101",
+      "displayName": "Przestrzeń 61",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-06-02T21:14:20.055007Z"
+    },
+    {
+      "name": "spaces/SPACE0102",
+      "displayName": "Przestrzeń 62",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-31T21:15:24.629423Z"
+    },
+    {
+      "name": "spaces/SPACE0103",
+      "displayName": "Przestrzeń 63",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-26T20:45:00.425647Z"
+    },
+    {
+      "name": "spaces/SPACE0104",
+      "displayName": "Przestrzeń 64",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-26T19:28:03.353055Z"
+    },
+    {
+      "name": "spaces/SPACE0105",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-05-25T19:41:10.222127Z"
+    },
+    {
+      "name": "spaces/SPACE0106",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-05-22T17:06:33.839341Z"
+    },
+    {
+      "name": "spaces/SPACE0107",
+      "displayName": "Przestrzeń 65",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-22T15:19:35.861455Z"
+    },
+    {
+      "name": "spaces/SPACE0108",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-05-19T21:08:31.256543Z"
+    },
+    {
+      "name": "spaces/SPACE0109",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-05-18T17:07:43.263663Z"
+    },
+    {
+      "name": "spaces/SPACE0110",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-05-18T15:55:21.582031Z"
+    },
+    {
+      "name": "spaces/SPACE0111",
+      "displayName": "Przestrzeń 66",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-17T20:33:14.752903Z"
+    },
+    {
+      "name": "spaces/SPACE0112",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-05-15T16:32:39.869439Z"
+    },
+    {
+      "name": "spaces/SPACE0113",
+      "displayName": "Przestrzeń 67",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-12T20:34:25.650655Z"
+    },
+    {
+      "name": "spaces/SPACE0114",
+      "displayName": "Przestrzeń 68",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-05-12T15:31:53.003615Z"
+    },
+    {
+      "name": "spaces/SPACE0115",
+      "displayName": "Przestrzeń 69",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-05-12T15:25:55.021199Z"
+    },
+    {
+      "name": "spaces/SPACE0116",
+      "displayName": "Przestrzeń 70",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-12T15:23:54.273311Z"
+    },
+    {
+      "name": "spaces/SPACE0117",
+      "displayName": "Przestrzeń 71",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-11T17:30:54.126157Z"
+    },
+    {
+      "name": "spaces/SPACE0118",
+      "displayName": "Przestrzeń 72",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-10T19:50:46.051375Z"
+    },
+    {
+      "name": "spaces/SPACE0119",
+      "displayName": "Przestrzeń 73",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-09T19:21:28.148671Z"
+    },
+    {
+      "name": "spaces/SPACE0120",
+      "displayName": "Przestrzeń 74",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-09T19:17:56.461249Z"
+    },
+    {
+      "name": "spaces/SPACE0121",
+      "displayName": "Przestrzeń 75",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-03T21:07:03.986367Z"
+    },
+    {
+      "name": "spaces/SPACE0122",
+      "displayName": "Przestrzeń 76",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-05-01T18:32:40.161935Z"
+    },
+    {
+      "name": "spaces/SPACE0123",
+      "displayName": "Przestrzeń 77",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-04-26T23:37:31.356287Z"
+    },
+    {
+      "name": "spaces/SPACE0124",
+      "displayName": "Przestrzeń 78",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-04-21T20:30:00.872031Z"
+    },
+    {
+      "name": "spaces/SPACE0125",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-04-20T19:39:45.229471Z"
+    },
+    {
+      "name": "spaces/SPACE0126",
+      "displayName": "Przestrzeń 79",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-04-19T20:40:56.605135Z"
+    },
+    {
+      "name": "spaces/SPACE0127",
+      "displayName": "Przestrzeń 80",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-04-14T21:04:43.570447Z"
+    },
+    {
+      "name": "spaces/SPACE0128",
+      "displayName": "Przestrzeń 81",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-04-11T19:59:42.190831Z"
+    },
+    {
+      "name": "spaces/SPACE0129",
+      "displayName": "Przestrzeń 82",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-04-11T15:54:31.223841Z"
+    },
+    {
+      "name": "spaces/SPACE0130",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-04-06T22:37:42.076207Z"
+    },
+    {
+      "name": "spaces/SPACE0131",
+      "displayName": "Przestrzeń 83",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-04-06T17:05:40.689524Z"
+    },
+    {
+      "name": "spaces/SPACE0132",
+      "displayName": "Przestrzeń 84",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-04-05T20:31:39.156191Z"
+    },
+    {
+      "name": "spaces/SPACE0133",
+      "displayName": "Przestrzeń 85",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-03-31T16:47:47.175378Z"
+    },
+    {
+      "name": "spaces/SPACE0134",
+      "displayName": "Przestrzeń 86",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-03-27T18:22:00.924111Z"
+    },
+    {
+      "name": "spaces/SPACE0135",
+      "displayName": "Przestrzeń 87",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-03-24T23:27:14.064615Z"
+    },
+    {
+      "name": "spaces/SPACE0136",
+      "displayName": "Przestrzeń 88",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-03-22T21:29:36.443490Z"
+    },
+    {
+      "name": "spaces/SPACE0137",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-03-20T20:10:06.074623Z"
+    },
+    {
+      "name": "spaces/SPACE0138",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-03-15T19:34:51.052527Z"
+    },
+    {
+      "name": "spaces/SPACE0139",
+      "displayName": "Przestrzeń 89",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-03-15T17:08:41.408303Z"
+    },
+    {
+      "name": "spaces/SPACE0140",
+      "displayName": "Przestrzeń 90",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2026-01-05T09:00:00Z"
+    },
+    {
+      "name": "spaces/SPACE0141",
+      "displayName": "Przestrzeń 91",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-03-08T22:07:55.152831Z"
+    },
+    {
+      "name": "spaces/SPACE0142",
+      "displayName": "Przestrzeń 92",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-03-03T23:12:12.210030Z"
+    },
+    {
+      "name": "spaces/SPACE0143",
+      "displayName": "Przestrzeń 93",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-22T21:37:56.978825Z"
+    },
+    {
+      "name": "spaces/SPACE0144",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-02-20T22:30:28.850255Z"
+    },
+    {
+      "name": "spaces/SPACE0145",
+      "displayName": "Przestrzeń 94",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-16T20:00:57.543207Z"
+    },
+    {
+      "name": "spaces/SPACE0146",
+      "displayName": "Przestrzeń 95",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-13T21:31:39.418258Z"
+    },
+    {
+      "name": "spaces/SPACE0147",
+      "displayName": "Przestrzeń 96",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-10T23:03:23.139931Z"
+    },
+    {
+      "name": "spaces/SPACE0148",
+      "displayName": "Przestrzeń 97",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-08T21:33:24.896595Z"
+    },
+    {
+      "name": "spaces/SPACE0149",
+      "displayName": "Przestrzeń 98",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-08T21:05:34.523759Z"
+    },
+    {
+      "name": "spaces/SPACE0150",
+      "displayName": "Przestrzeń 99",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-08T00:32:49.516383Z"
+    },
+    {
+      "name": "spaces/SPACE0151",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-02-07T22:55:29.279359Z"
+    },
+    {
+      "name": "spaces/SPACE0152",
+      "displayName": "Przestrzeń 100",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-07T21:15:54.732106Z"
+    },
+    {
+      "name": "spaces/SPACE0153",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-02-07T20:25:21.475311Z"
+    },
+    {
+      "name": "spaces/SPACE0154",
+      "displayName": "Przestrzeń 101",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-07T18:49:01.641199Z"
+    },
+    {
+      "name": "spaces/SPACE0155",
+      "displayName": "Przestrzeń 102",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-03T23:49:00.384911Z"
+    },
+    {
+      "name": "spaces/SPACE0156",
+      "displayName": "Przestrzeń 103",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-02-03T22:57:09.617087Z"
+    },
+    {
+      "name": "spaces/SPACE0157",
+      "displayName": "Przestrzeń 104",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-31T17:47:10.297846Z"
+    },
+    {
+      "name": "spaces/SPACE0158",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-01-30T16:43:45.221215Z"
+    },
+    {
+      "name": "spaces/SPACE0159",
+      "displayName": "Przestrzeń 105",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-27T23:21:05.896159Z"
+    },
+    {
+      "name": "spaces/SPACE0160",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-01-27T22:08:00.936175Z"
+    },
+    {
+      "name": "spaces/SPACE0161",
+      "displayName": "Przestrzeń 106",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-25T23:06:52.036559Z"
+    },
+    {
+      "name": "spaces/SPACE0162",
+      "displayName": "Przestrzeń 107",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-24T20:22:37.422671Z"
+    },
+    {
+      "name": "spaces/SPACE0163",
+      "displayName": "Przestrzeń 108",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-24T17:59:33.820250Z"
+    },
+    {
+      "name": "spaces/SPACE0164",
+      "spaceType": "GROUP_CHAT",
+      "lastActiveTime": "2082-01-23T15:49:51.308751Z"
+    },
+    {
+      "name": "spaces/SPACE0165",
+      "displayName": "Przestrzeń 109",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-20T23:19:27.607344Z"
+    },
+    {
+      "name": "spaces/SPACE0166",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-01-19T23:59:47.132495Z"
+    },
+    {
+      "name": "spaces/SPACE0167",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2082-01-19T21:50:57.411955Z"
+    },
+    {
+      "name": "spaces/SPACE0168",
+      "displayName": "Przestrzeń 110",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-17T17:47:37.372671Z"
+    },
+    {
+      "name": "spaces/SPACE0169",
+      "displayName": "Przestrzeń 111",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-13T23:24:04.731855Z"
+    },
+    {
+      "name": "spaces/SPACE0170",
+      "displayName": "Przestrzeń 112",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-11T21:42:25.297359Z"
+    },
+    {
+      "name": "spaces/SPACE0171",
+      "displayName": "Przestrzeń 113",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2082-01-11T17:31:13.344445Z"
+    },
+    {
+      "name": "spaces/SPACE0172",
+      "spaceType": "DIRECT_MESSAGE",
+      "lastActiveTime": "2026-01-05T09:00:00Z"
+    },
+    {
+      "name": "spaces/SPACE0173",
+      "displayName": "Przestrzeń 114",
+      "spaceType": "SPACE",
+      "lastActiveTime": "2081-11-28T19:58:49.025130Z"
+    }
+  ]
+}

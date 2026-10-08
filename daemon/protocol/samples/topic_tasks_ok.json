@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "tasks",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:40:30+02:00",
+    "error": null,
+    "data": {
+      "tasks": [
+        {
+          "id": "list1/task1",
+          "list_id": "list1",
+          "list_title": "Moje zadania",
+          "title": "Zamówić prezent dla zespołu",
+          "due": "2026-10-06",
+          "notes_preview": null
+        },
+        {
+          "id": "list1/task2",
+          "list_id": "list1",
+          "list_title": "Moje zadania",
+          "title": "Odpowiedzieć w sprawie umowy",
+          "due": "2026-10-07",
+          "notes_preview": "Zażółć gęślą jaźń: przegląd zadań, łączenie gałęzi i poprawki po wczorajszym wdrożeniu, a potem jeszcze rozmowa o harmonogramie na przyszłą…"
+        },
+        {
+          "id": "list1/task3",
+          "list_id": "list1",
+          "list_title": "Moje zadania",
+          "title": "Przejrzeć wnioski urlopowe",
+          "due": null,
+          "notes_preview": "Dzień dobry, zamówienie zostało spakowane i czeka na kuriera, w razie pytań proszę pisać. Numer przesyłki: 307418529630741852963074185296307"
+        },
+        {
+          "id": "list2/task4",
+          "list_id": "list2",
+          "list_title": "Dom",
+          "title": "Zapłacić za prąd",
+          "due": "2026-10-09",
+          "notes_preview": "Termin w piątek"
+        },
+        {
+          "id": "list2/task5",
+          "list_id": "list2",
+          "list_title": "Dom",
+          "title": "Wymienić żarówki w przedpokoju",
+          "due": null,
+          "notes_preview": null
+        }
+      ]
+    }
+  }
+}

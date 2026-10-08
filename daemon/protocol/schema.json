@@ -1,0 +1,2244 @@
+{
+  "client_messages": {
+    "$defs": {
+      "ActionMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "type": {
+            "const": "action",
+            "default": "action",
+            "title": "Type",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "type",
+          "id",
+          "name",
+          "params"
+        ],
+        "title": "ActionMsg",
+        "type": "object"
+      },
+      "SubscribeMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
+          "type": {
+            "const": "subscribe",
+            "default": "subscribe",
+            "title": "Type",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "type",
+          "topics"
+        ],
+        "title": "SubscribeMsg",
+        "type": "object"
+      }
+    },
+    "discriminator": {
+      "mapping": {
+        "action": "#/$defs/ActionMsg",
+        "subscribe": "#/$defs/SubscribeMsg"
+      },
+      "propertyName": "type"
+    },
+    "oneOf": [
+      {
+        "$ref": "#/$defs/ActionMsg"
+      },
+      {
+        "$ref": "#/$defs/SubscribeMsg"
+      }
+    ]
+  },
+  "protocol": 1,
+  "server_messages": {
+    "$defs": {
+      "ActionErrorBody": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ActionErrorBody",
+        "type": "object"
+      },
+      "ActionResultMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ActionErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Result"
+          },
+          "type": {
+            "const": "action_result",
+            "default": "action_result",
+            "title": "Type",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "type",
+          "id",
+          "ok",
+          "result",
+          "error"
+        ],
+        "title": "ActionResultMsg",
+        "type": "object"
+      },
+      "ErrorKind": {
+        "enum": [
+          "auth",
+          "network",
+          "rate_limit",
+          "config",
+          "unavailable",
+          "internal"
+        ],
+        "title": "ErrorKind",
+        "type": "string"
+      },
+      "ErrorMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "const": "error",
+            "default": "error",
+            "title": "Type",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "type",
+          "code",
+          "message"
+        ],
+        "title": "ErrorMsg",
+        "type": "object"
+      },
+      "EventMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "type": {
+            "const": "event",
+            "default": "event",
+            "title": "Type",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "type",
+          "kind",
+          "at",
+          "data"
+        ],
+        "title": "EventMsg",
+        "type": "object"
+      },
+      "HelloMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "daemon": {
+            "title": "Daemon",
+            "type": "string"
+          },
+          "protocol": {
+            "default": 1,
+            "title": "Protocol",
+            "type": "integer"
+          },
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
+          "type": {
+            "const": "hello",
+            "default": "hello",
+            "title": "Type",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "type",
+          "protocol",
+          "daemon",
+          "topics"
+        ],
+        "title": "HelloMsg",
+        "type": "object"
+      },
+      "SnapshotMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "topics": {
+            "additionalProperties": {
+              "$ref": "#/$defs/TopicState"
+            },
+            "title": "Topics",
+            "type": "object"
+          },
+          "type": {
+            "const": "snapshot",
+            "default": "snapshot",
+            "title": "Type",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "type",
+          "topics"
+        ],
+        "title": "SnapshotMsg",
+        "type": "object"
+      },
+      "TopicError": {
+        "properties": {
+          "kind": {
+            "$ref": "#/$defs/ErrorKind"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "message",
+          "since"
+        ],
+        "title": "TopicError",
+        "type": "object"
+      },
+      "TopicMsg": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/$defs/TopicState"
+          },
+          "type": {
+            "const": "topic",
+            "default": "topic",
+            "title": "Type",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "type",
+          "name",
+          "state"
+        ],
+        "title": "TopicMsg",
+        "type": "object"
+      },
+      "TopicState": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TopicError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "status": {
+            "$ref": "#/$defs/TopicStatus"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "status",
+          "updated_at",
+          "error",
+          "data"
+        ],
+        "title": "TopicState",
+        "type": "object"
+      },
+      "TopicStatus": {
+        "enum": [
+          "ok",
+          "stale",
+          "error",
+          "disabled",
+          "redacted"
+        ],
+        "title": "TopicStatus",
+        "type": "string"
+      }
+    },
+    "discriminator": {
+      "mapping": {
+        "action_result": "#/$defs/ActionResultMsg",
+        "error": "#/$defs/ErrorMsg",
+        "event": "#/$defs/EventMsg",
+        "hello": "#/$defs/HelloMsg",
+        "snapshot": "#/$defs/SnapshotMsg",
+        "topic": "#/$defs/TopicMsg"
+      },
+      "propertyName": "type"
+    },
+    "oneOf": [
+      {
+        "$ref": "#/$defs/HelloMsg"
+      },
+      {
+        "$ref": "#/$defs/SnapshotMsg"
+      },
+      {
+        "$ref": "#/$defs/TopicMsg"
+      },
+      {
+        "$ref": "#/$defs/EventMsg"
+      },
+      {
+        "$ref": "#/$defs/ActionResultMsg"
+      },
+      {
+        "$ref": "#/$defs/ErrorMsg"
+      }
+    ]
+  },
+  "title": "Deskstation protocol",
+  "topics": {
+    "bitbucket": {
+      "$defs": {
+        "BitbucketReview": {
+          "properties": {
+            "approvals": {
+              "title": "Approvals",
+              "type": "integer"
+            },
+            "author": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Author"
+            },
+            "comment_count": {
+              "title": "Comment Count",
+              "type": "integer"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "destination_branch": {
+              "title": "Destination Branch",
+              "type": "string"
+            },
+            "draft": {
+              "title": "Draft",
+              "type": "boolean"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "my_state": {
+              "enum": [
+                "none",
+                "approved",
+                "changes_requested"
+              ],
+              "title": "My State",
+              "type": "string"
+            },
+            "number": {
+              "title": "Number",
+              "type": "integer"
+            },
+            "repo": {
+              "title": "Repo",
+              "type": "string"
+            },
+            "reviewers_count": {
+              "title": "Reviewers Count",
+              "type": "integer"
+            },
+            "source_branch": {
+              "title": "Source Branch",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "url": {
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "repo",
+            "number",
+            "title",
+            "author",
+            "source_branch",
+            "destination_branch",
+            "url",
+            "created_at",
+            "updated_at",
+            "draft",
+            "my_state",
+            "approvals",
+            "reviewers_count",
+            "comment_count"
+          ],
+          "title": "BitbucketReview",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "reviews": {
+          "items": {
+            "$ref": "#/$defs/BitbucketReview"
+          },
+          "title": "Reviews",
+          "type": "array"
+        }
+      },
+      "required": [
+        "reviews"
+      ],
+      "title": "BitbucketData",
+      "type": "object"
+    },
+    "calendar": {
+      "$defs": {
+        "CalendarEvent": {
+          "properties": {
+            "end": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "meet_url": {
+              "title": "Meet Url",
+              "type": "string"
+            },
+            "my_response": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "accepted",
+                    "tentative",
+                    "needs_action"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "My Response"
+            },
+            "ongoing": {
+              "title": "Ongoing",
+              "type": "boolean"
+            },
+            "organizer": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Organizer"
+            },
+            "start": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "start",
+            "end",
+            "meet_url",
+            "organizer",
+            "my_response",
+            "ongoing"
+          ],
+          "title": "CalendarEvent",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/CalendarEvent"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "next_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Id"
+        }
+      },
+      "required": [
+        "events",
+        "next_id"
+      ],
+      "title": "CalendarData",
+      "type": "object"
+    },
+    "chat": {
+      "$defs": {
+        "ChatLast": {
+          "properties": {
+            "at": {
+              "format": "date-time",
+              "title": "At",
+              "type": "string"
+            },
+            "sender": {
+              "title": "Sender",
+              "type": "string"
+            },
+            "text": {
+              "title": "Text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sender",
+            "text",
+            "at"
+          ],
+          "title": "ChatLast",
+          "type": "object"
+        },
+        "ChatSpace": {
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "dm",
+                "group",
+                "space"
+              ],
+              "title": "Kind",
+              "type": "string"
+            },
+            "last": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ChatLast"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "unread": {
+              "title": "Unread",
+              "type": "integer"
+            },
+            "url": {
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "kind",
+            "unread",
+            "last",
+            "url"
+          ],
+          "title": "ChatSpace",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "spaces": {
+          "items": {
+            "$ref": "#/$defs/ChatSpace"
+          },
+          "title": "Spaces",
+          "type": "array"
+        },
+        "unread_total": {
+          "title": "Unread Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "unread_total",
+        "spaces"
+      ],
+      "title": "ChatData",
+      "type": "object"
+    },
+    "claude_sessions": {
+      "$defs": {
+        "ClaudeSessionItem": {
+          "properties": {
+            "cwd": {
+              "title": "Cwd",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "project": {
+              "title": "Project",
+              "type": "string"
+            },
+            "since": {
+              "format": "date-time",
+              "title": "Since",
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/ClaudeSessionState"
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "cwd",
+            "state",
+            "since"
+          ],
+          "title": "ClaudeSessionItem",
+          "type": "object"
+        },
+        "ClaudeSessionState": {
+          "enum": [
+            "idle",
+            "working",
+            "waiting_input",
+            "done"
+          ],
+          "title": "ClaudeSessionState",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/ClaudeSessionItem"
+          },
+          "title": "Sessions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sessions"
+      ],
+      "title": "ClaudeSessionsData",
+      "type": "object"
+    },
+    "claude_usage": {
+      "$defs": {
+        "ClaudeStats": {
+          "properties": {
+            "month": {
+              "$ref": "#/$defs/UsageTotals"
+            },
+            "today": {
+              "$ref": "#/$defs/UsageTotals"
+            }
+          },
+          "required": [
+            "today",
+            "month"
+          ],
+          "title": "ClaudeStats",
+          "type": "object"
+        },
+        "UsageTotals": {
+          "properties": {
+            "cost_usd": {
+              "title": "Cost Usd",
+              "type": "number"
+            },
+            "tokens": {
+              "title": "Tokens",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "tokens",
+            "cost_usd"
+          ],
+          "title": "UsageTotals",
+          "type": "object"
+        },
+        "UsageWindow": {
+          "properties": {
+            "resets_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resets At"
+            },
+            "used_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Used Pct"
+            }
+          },
+          "required": [
+            "used_pct",
+            "resets_at"
+          ],
+          "title": "UsageWindow",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "session_5h": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UsageWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stats": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClaudeStats"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weekly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UsageWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "session_5h",
+        "weekly",
+        "stats"
+      ],
+      "title": "ClaudeUsageData",
+      "type": "object"
+    },
+    "clock": {
+      "properties": {
+        "date": {
+          "title": "Date",
+          "type": "string"
+        },
+        "epoch": {
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "iso": {
+          "title": "Iso",
+          "type": "string"
+        },
+        "time": {
+          "title": "Time",
+          "type": "string"
+        },
+        "tz": {
+          "title": "Tz",
+          "type": "string"
+        },
+        "weekday": {
+          "title": "Weekday",
+          "type": "string"
+        }
+      },
+      "required": [
+        "iso",
+        "date",
+        "time",
+        "weekday",
+        "epoch",
+        "tz"
+      ],
+      "title": "ClockData",
+      "type": "object"
+    },
+    "health": {
+      "$defs": {
+        "DaemonHealth": {
+          "properties": {
+            "started_at": {
+              "format": "date-time",
+              "title": "Started At",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          "required": [
+            "version",
+            "started_at"
+          ],
+          "title": "DaemonHealth",
+          "type": "object"
+        },
+        "DisplayUsbHealth": {
+          "description": "Płytka ekranu przez USB (plan ekranu ESP, D4): bez treści, tylko stan łącza.",
+          "properties": {
+            "firmware": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Firmware"
+            },
+            "port": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Port"
+            },
+            "problem": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "permission",
+                    "version"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Problem"
+            },
+            "since": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Since"
+            },
+            "state": {
+              "enum": [
+                "disabled",
+                "searching",
+                "connected"
+              ],
+              "title": "State",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "port",
+            "firmware",
+            "since",
+            "problem"
+          ],
+          "title": "DisplayUsbHealth",
+          "type": "object"
+        },
+        "ErrorKind": {
+          "enum": [
+            "auth",
+            "network",
+            "rate_limit",
+            "config",
+            "unavailable",
+            "internal"
+          ],
+          "title": "ErrorKind",
+          "type": "string"
+        },
+        "ExtensionHealth": {
+          "properties": {
+            "connected": {
+              "title": "Connected",
+              "type": "boolean"
+            },
+            "since": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Since"
+            },
+            "version": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Version"
+            }
+          },
+          "required": [
+            "connected",
+            "version",
+            "since"
+          ],
+          "title": "ExtensionHealth",
+          "type": "object"
+        },
+        "SourceHealth": {
+          "properties": {
+            "error": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TopicError"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "last_ok_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Ok At"
+            },
+            "status": {
+              "$ref": "#/$defs/TopicStatus"
+            }
+          },
+          "required": [
+            "status",
+            "last_ok_at",
+            "error"
+          ],
+          "title": "SourceHealth",
+          "type": "object"
+        },
+        "TopicError": {
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/ErrorKind"
+            },
+            "message": {
+              "title": "Message",
+              "type": "string"
+            },
+            "since": {
+              "format": "date-time",
+              "title": "Since",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "message",
+            "since"
+          ],
+          "title": "TopicError",
+          "type": "object"
+        },
+        "TopicStatus": {
+          "enum": [
+            "ok",
+            "stale",
+            "error",
+            "disabled",
+            "redacted"
+          ],
+          "title": "TopicStatus",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "daemon": {
+          "$ref": "#/$defs/DaemonHealth"
+        },
+        "display_usb": {
+          "$ref": "#/$defs/DisplayUsbHealth"
+        },
+        "extensions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ExtensionHealth"
+          },
+          "title": "Extensions",
+          "type": "object"
+        },
+        "session_detection": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Session Detection",
+          "type": "object"
+        },
+        "sources": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SourceHealth"
+          },
+          "title": "Sources",
+          "type": "object"
+        }
+      },
+      "required": [
+        "daemon",
+        "session_detection",
+        "extensions",
+        "display_usb",
+        "sources"
+      ],
+      "title": "HealthData",
+      "type": "object"
+    },
+    "jira": {
+      "$defs": {
+        "JiraIssue": {
+          "properties": {
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "priority": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priority"
+            },
+            "project": {
+              "title": "Project",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "summary": {
+              "title": "Summary",
+              "type": "string"
+            },
+            "type": {
+              "title": "Type",
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "title": "Updated At",
+              "type": "string"
+            },
+            "url": {
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "summary",
+            "status",
+            "type",
+            "priority",
+            "project",
+            "url",
+            "updated_at"
+          ],
+          "title": "JiraIssue",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Counts",
+          "type": "object"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/JiraIssue"
+          },
+          "title": "Issues",
+          "type": "array"
+        }
+      },
+      "required": [
+        "issues",
+        "counts"
+      ],
+      "title": "JiraData",
+      "type": "object"
+    },
+    "macros": {
+      "$defs": {
+        "ErrorBody": {
+          "description": "Błąd kroku albo makra, jak w `action_result`: komunikat tylko ze stałych (§11).",
+          "properties": {
+            "code": {
+              "title": "Code",
+              "type": "string"
+            },
+            "message": {
+              "title": "Message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "title": "ErrorBody",
+          "type": "object"
+        },
+        "LastRun": {
+          "properties": {
+            "at": {
+              "format": "date-time",
+              "title": "At",
+              "type": "string"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorBody"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ok": {
+              "title": "Ok",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "at",
+            "ok",
+            "error"
+          ],
+          "title": "LastRun",
+          "type": "object"
+        },
+        "MacroInfo": {
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
+            "icon": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Icon"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "last_run": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/LastRun"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "running": {
+              "title": "Running",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "icon",
+            "color",
+            "running",
+            "last_run"
+          ],
+          "title": "MacroInfo",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "favorites": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Favorites",
+          "type": "array"
+        },
+        "macros": {
+          "items": {
+            "$ref": "#/$defs/MacroInfo"
+          },
+          "title": "Macros",
+          "type": "array"
+        }
+      },
+      "required": [
+        "macros",
+        "favorites"
+      ],
+      "title": "MacrosData",
+      "type": "object"
+    },
+    "mail": {
+      "$defs": {
+        "MailAccount": {
+          "properties": {
+            "email": {
+              "title": "Email",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "unread": {
+              "title": "Unread",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "label",
+            "email",
+            "unread"
+          ],
+          "title": "MailAccount",
+          "type": "object"
+        },
+        "MailMessage": {
+          "properties": {
+            "account_id": {
+              "title": "Account Id",
+              "type": "string"
+            },
+            "from": {
+              "title": "From",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "received_at": {
+              "format": "date-time",
+              "title": "Received At",
+              "type": "string"
+            },
+            "subject": {
+              "title": "Subject",
+              "type": "string"
+            },
+            "url": {
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "account_id",
+            "from",
+            "subject",
+            "received_at",
+            "url"
+          ],
+          "title": "MailMessage",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/MailAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/MailMessage"
+          },
+          "title": "Messages",
+          "type": "array"
+        },
+        "unread_total": {
+          "title": "Unread Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "unread_total",
+        "accounts",
+        "messages"
+      ],
+      "title": "MailData",
+      "type": "object"
+    },
+    "media": {
+      "properties": {
+        "album": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Album"
+        },
+        "art_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Art Url"
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Artist"
+        },
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "player": {
+          "title": "Player",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "playing",
+            "paused",
+            "stopped"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        }
+      },
+      "required": [
+        "available",
+        "player",
+        "status",
+        "title",
+        "artist",
+        "album",
+        "art_url"
+      ],
+      "title": "MediaData",
+      "type": "object"
+    },
+    "messengers": {
+      "$defs": {
+        "AppState": {
+          "properties": {
+            "open": {
+              "title": "Open",
+              "type": "boolean"
+            },
+            "unread": {
+              "title": "Unread",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "unread",
+            "open"
+          ],
+          "title": "AppState",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "messenger": {
+          "$ref": "#/$defs/AppState"
+        },
+        "whatsapp": {
+          "$ref": "#/$defs/AppState"
+        }
+      },
+      "required": [
+        "messenger",
+        "whatsapp"
+      ],
+      "title": "MessengersData",
+      "type": "object"
+    },
+    "mic": {
+      "properties": {
+        "muted": {
+          "title": "Muted",
+          "type": "boolean"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "muted",
+        "source"
+      ],
+      "title": "MicData",
+      "type": "object"
+    },
+    "session": {
+      "$defs": {
+        "SessionStateName": {
+          "enum": [
+            "active",
+            "locked",
+            "suspending",
+            "logging_out",
+            "unknown"
+          ],
+          "title": "SessionStateName",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "since": {
+          "format": "date-time",
+          "title": "Since",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/SessionStateName"
+        }
+      },
+      "required": [
+        "state",
+        "since"
+      ],
+      "title": "SessionData",
+      "type": "object"
+    },
+    "system": {
+      "$defs": {
+        "SystemCpu": {
+          "properties": {
+            "history": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": "History",
+              "type": "array"
+            },
+            "pct": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pct"
+            }
+          },
+          "required": [
+            "pct",
+            "history"
+          ],
+          "title": "SystemCpu",
+          "type": "object"
+        },
+        "SystemDisk": {
+          "properties": {
+            "path": {
+              "title": "Path",
+              "type": "string"
+            },
+            "pct": {
+              "title": "Pct",
+              "type": "integer"
+            },
+            "total_bytes": {
+              "title": "Total Bytes",
+              "type": "integer"
+            },
+            "used_bytes": {
+              "title": "Used Bytes",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "path",
+            "pct",
+            "used_bytes",
+            "total_bytes"
+          ],
+          "title": "SystemDisk",
+          "type": "object"
+        },
+        "SystemMemory": {
+          "properties": {
+            "history": {
+              "items": {
+                "type": "integer"
+              },
+              "title": "History",
+              "type": "array"
+            },
+            "pct": {
+              "title": "Pct",
+              "type": "integer"
+            },
+            "swap_total_bytes": {
+              "title": "Swap Total Bytes",
+              "type": "integer"
+            },
+            "swap_used_bytes": {
+              "title": "Swap Used Bytes",
+              "type": "integer"
+            },
+            "total_bytes": {
+              "title": "Total Bytes",
+              "type": "integer"
+            },
+            "used_bytes": {
+              "title": "Used Bytes",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pct",
+            "used_bytes",
+            "total_bytes",
+            "swap_used_bytes",
+            "swap_total_bytes",
+            "history"
+          ],
+          "title": "SystemMemory",
+          "type": "object"
+        },
+        "SystemNetwork": {
+          "properties": {
+            "down_bytes_per_s": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Down Bytes Per S"
+            },
+            "down_history": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": "Down History",
+              "type": "array"
+            },
+            "up_bytes_per_s": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Up Bytes Per S"
+            },
+            "up_history": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": "Up History",
+              "type": "array"
+            }
+          },
+          "required": [
+            "down_bytes_per_s",
+            "up_bytes_per_s",
+            "down_history",
+            "up_history"
+          ],
+          "title": "SystemNetwork",
+          "type": "object"
+        },
+        "SystemProcesses": {
+          "properties": {
+            "top_cpu": {
+              "items": {
+                "$ref": "#/$defs/TopCpuProcess"
+              },
+              "title": "Top Cpu",
+              "type": "array"
+            },
+            "top_memory": {
+              "items": {
+                "$ref": "#/$defs/TopMemoryProcess"
+              },
+              "title": "Top Memory",
+              "type": "array"
+            }
+          },
+          "required": [
+            "top_cpu",
+            "top_memory"
+          ],
+          "title": "SystemProcesses",
+          "type": "object"
+        },
+        "SystemTemperature": {
+          "properties": {
+            "celsius": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Celsius"
+            },
+            "history": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": "History",
+              "type": "array"
+            }
+          },
+          "required": [
+            "celsius",
+            "history"
+          ],
+          "title": "SystemTemperature",
+          "type": "object"
+        },
+        "TopCpuProcess": {
+          "properties": {
+            "cpu_pct": {
+              "title": "Cpu Pct",
+              "type": "integer"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "cpu_pct"
+          ],
+          "title": "TopCpuProcess",
+          "type": "object"
+        },
+        "TopMemoryProcess": {
+          "properties": {
+            "memory_bytes": {
+              "title": "Memory Bytes",
+              "type": "integer"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "memory_bytes"
+          ],
+          "title": "TopMemoryProcess",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "cpu": {
+          "$ref": "#/$defs/SystemCpu"
+        },
+        "disk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemDisk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory": {
+          "$ref": "#/$defs/SystemMemory"
+        },
+        "network": {
+          "$ref": "#/$defs/SystemNetwork"
+        },
+        "processes": {
+          "$ref": "#/$defs/SystemProcesses"
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemTemperature"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cpu",
+        "memory",
+        "temperature",
+        "network",
+        "disk",
+        "processes"
+      ],
+      "title": "SystemData",
+      "type": "object"
+    },
+    "tasks": {
+      "$defs": {
+        "TaskItem": {
+          "properties": {
+            "due": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "list_id": {
+              "title": "List Id",
+              "type": "string"
+            },
+            "list_title": {
+              "title": "List Title",
+              "type": "string"
+            },
+            "notes_preview": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Notes Preview"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "list_id",
+            "list_title",
+            "title",
+            "due",
+            "notes_preview"
+          ],
+          "title": "TaskItem",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/TaskItem"
+          },
+          "title": "Tasks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "title": "TasksData",
+      "type": "object"
+    },
+    "weather": {
+      "$defs": {
+        "WeatherHour": {
+          "properties": {
+            "precip_prob_pct": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Precip Prob Pct"
+            },
+            "temp_c": {
+              "title": "Temp C",
+              "type": "number"
+            },
+            "time": {
+              "title": "Time",
+              "type": "string"
+            },
+            "weather_code": {
+              "title": "Weather Code",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "time",
+            "temp_c",
+            "weather_code",
+            "precip_prob_pct"
+          ],
+          "title": "WeatherHour",
+          "type": "object"
+        },
+        "WeatherToday": {
+          "properties": {
+            "max_c": {
+              "title": "Max C",
+              "type": "number"
+            },
+            "min_c": {
+              "title": "Min C",
+              "type": "number"
+            },
+            "precip_prob_pct": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Precip Prob Pct"
+            },
+            "sunrise": {
+              "title": "Sunrise",
+              "type": "string"
+            },
+            "sunset": {
+              "title": "Sunset",
+              "type": "string"
+            }
+          },
+          "required": [
+            "min_c",
+            "max_c",
+            "precip_prob_pct",
+            "sunrise",
+            "sunset"
+          ],
+          "title": "WeatherToday",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "apparent_c": {
+          "title": "Apparent C",
+          "type": "number"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "hours": {
+          "items": {
+            "$ref": "#/$defs/WeatherHour"
+          },
+          "title": "Hours",
+          "type": "array"
+        },
+        "is_day": {
+          "title": "Is Day",
+          "type": "boolean"
+        },
+        "temp_c": {
+          "title": "Temp C",
+          "type": "number"
+        },
+        "today": {
+          "$ref": "#/$defs/WeatherToday"
+        },
+        "weather_code": {
+          "title": "Weather Code",
+          "type": "integer"
+        },
+        "wind_kmh": {
+          "title": "Wind Kmh",
+          "type": "number"
+        }
+      },
+      "required": [
+        "temp_c",
+        "apparent_c",
+        "weather_code",
+        "description",
+        "is_day",
+        "wind_kmh",
+        "today",
+        "hours"
+      ],
+      "title": "WeatherData",
+      "type": "object"
+    }
+  }
+}

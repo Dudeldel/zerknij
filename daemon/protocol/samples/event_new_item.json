@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "event",
+  "kind": "new_item",
+  "at": "2026-10-06T09:41:20+02:00",
+  "data": {
+    "topic": "jira",
+    "id": "DEMO-413",
+    "title": "Nowy błąd w eksporcie faktur"
+  }
+}

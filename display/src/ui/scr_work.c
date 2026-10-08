@@ -1,0 +1,652 @@
+/*
+ * Ekran Praca: trzy kolumny Jira (tickety po statusie), Bitbucket (PR-y do
+ * review) i Google Tasks.
+ *
+ * Kolumny powstają raz, wiersze przy zmianie tematu. Ticket otwiera okno
+ * z „Otwórz” i „Zmień status” (lista przejść z jira.transitions). Zadanie:
+ * tasks.complete przypięte do listy zadań (przeżywa jej odświeżenie), po
+ * sukcesie „Cofnij” z tasks.uncomplete. Przytrzymanie kolumny (nagłówka
+ * albo pustego miejsca) odświeża temat.
+ */
+#include "scr_work.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "assets/ds_fonts.h"
+#include "assets/ds_icons.h"
+#include "cJSON.h"
+#include "model/ds_text.h"
+#include "ui/ds_modal.h"
+#include "ui/ds_theme.h"
+#include "ui/ds_toast.h"
+#include "ui/ds_widgets.h"
+#include "ui/scr_util.h"
+
+/* Najwięcej przejść pokazanych w oknie ticketu. */
+#define MAX_TRANSITIONS 16
+/* Id przejścia: cyfry (daemon: do 10). */
+#define TRANSITION_ID_CAP 16
+/* Klucz ticketu (daemon: do 32 znaków). */
+#define KEY_CAP 40
+
+typedef struct {
+    ds_scr_panel_t panel;
+    ds_scr_header_t head;
+    lv_obj_t *list;
+} column_t;
+
+/* Stan ekranu (część singletonu ds_ui: obiekty na kaflu Praca). */
+static struct {
+    lv_obj_t *tile;
+    column_t jira;
+    column_t bitbucket;
+    column_t tasks;
+    /* Zadanie w trakcie odhaczania (akcja przypięta do tasks.list). */
+    char completing_id[DS_STR_TASK_ID];
+    /* Odhaczone, do zniknięcia z listy (albo cofnięcia). */
+    char done_id[DS_STR_TASK_ID];
+    /* Zadanie dla „Cofnij” (ostatni kafelek z „Cofnij”). */
+    char undo_id[DS_STR_TASK_ID];
+    /* Okno ticketu: ważne do zamknięcia (on_modal_close zeruje). */
+    struct {
+        bool open;
+        char key[KEY_CAP];
+        lv_obj_t *open_btn;
+        lv_obj_t *change_btn;
+        lv_obj_t *transitions;
+        char ids[MAX_TRANSITIONS][TRANSITION_ID_CAP];
+    } modal;
+} s_work;
+
+/* --- Pomocnicze ----------------------------------------------------------------- */
+
+static bool has_data(ds_topic_view_t v)
+{
+    return v == DS_VIEW_DATA || v == DS_VIEW_STALE;
+}
+
+/* Tekst do dwóch linii z wielokropkiem. */
+static lv_obj_t *label_2lines(lv_obj_t *parent, const char *text)
+{
+    lv_obj_t *l = ds_scr_label(parent, &ds_font_16, DS_C_TEXT, text);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_style_max_height(l, 2 * lv_font_get_line_height(&ds_font_16), 0);
+    return l;
+}
+
+/* Nagłówek grupy: nazwa i licznik. */
+static void group_header(lv_obj_t *list, const char *name, int32_t count)
+{
+    lv_obj_t *h = ds_scr_box(list);
+    lv_obj_set_width(h, LV_PCT(100));
+    lv_obj_set_flex_flow(h, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(h, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(h, 6, 0);
+    lv_obj_set_style_pad_top(h, 6, 0);
+    lv_obj_set_style_pad_left(h, 8, 0);
+    lv_obj_t *l = ds_scr_label(h, &ds_font_16, DS_C_MUTED, name);
+    ds_scr_one_line(l);
+    lv_obj_set_style_max_width(l, 180, 0);
+    if (count >= 0) {
+        char n[16];
+        snprintf(n, sizeof(n), "%d", (int)count);
+        ds_scr_pill(h, n, DS_C_CHIP, DS_C_MUTED);
+    }
+}
+
+/* --- Okno ticketu ------------------------------------------------------------------ */
+
+static void on_modal_close(void *user)
+{
+    (void)user;
+    /* Wyniki akcji z okna nie trafią do usuwanej zawartości. */
+    ds_scr_action_cancel(s_work.modal.open_btn);
+    ds_scr_action_cancel(s_work.modal.change_btn);
+    if (s_work.modal.transitions != NULL) {
+        uint32_t n = lv_obj_get_child_count(s_work.modal.transitions);
+        for (uint32_t i = 0; i < n; i++) {
+            ds_scr_action_cancel(lv_obj_get_child(s_work.modal.transitions, (int32_t)i));
+        }
+    }
+    memset(&s_work.modal, 0, sizeof(s_work.modal));
+}
+
+static void on_close_done(lv_obj_t *owner, const ds_action_result_t *res)
+{
+    (void)owner;
+    if (ds_scr_check_result(res)) {
+        ds_modal_close();
+    }
+}
+
+static void on_open_clicked(lv_event_t *e)
+{
+    (void)e;
+    char *params = ds_scr_params1("key", s_work.modal.key);
+    ds_scr_action(s_work.modal.open_btn, DS_SCR_BUSY_BUTTON, "jira.open", params, on_close_done);
+    cJSON_free(params);
+}
+
+static void on_transition_done(lv_obj_t *owner, const ds_action_result_t *res)
+{
+    if (s_work.modal.change_btn != NULL && !ds_scr_action_pending(s_work.modal.change_btn)) {
+        lv_obj_remove_state(s_work.modal.change_btn, LV_STATE_DISABLED);
+    }
+    if (!ds_scr_check_result(res)) {
+        return;
+    }
+    /* Nowy status z wyniku, a bez niego nazwa przejścia z wiersza. */
+    char buf[KEY_CAP + DS_STR_NAME + 8];
+    cJSON *root = res->result_json != NULL ? cJSON_Parse(res->result_json) : NULL;
+    const char *status = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(root, "status"));
+    (void)owner;
+    if (status != NULL && status[0] != '\0') {
+        snprintf(buf, sizeof(buf), "%s → %s", s_work.modal.key, status);
+    } else {
+        snprintf(buf, sizeof(buf), "%s: zmieniono status", s_work.modal.key);
+    }
+    cJSON_Delete(root);
+    char text[DS_STR_TEXT];
+    ds_text_copy(text, sizeof(text), buf);
+    ds_modal_close();
+    ds_toast_info("jira", text);
+}
+
+static void on_transition_clicked(lv_event_t *e)
+{
+    lv_obj_t *row = lv_event_get_current_target(e);
+    uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    if (i >= MAX_TRANSITIONS || s_work.modal.ids[i][0] == '\0') {
+        return;
+    }
+    char *params = ds_scr_params2("key", s_work.modal.key, "transition_id", s_work.modal.ids[i]);
+    /* W trakcie przejścia lista przejść nie może się przebudować. */
+    if (ds_scr_action(row, DS_SCR_BUSY_DISABLE, "jira.transition", params, on_transition_done) &&
+        ds_scr_action_pending(row) && s_work.modal.change_btn != NULL) {
+        lv_obj_add_state(s_work.modal.change_btn, LV_STATE_DISABLED);
+    }
+    cJSON_free(params);
+}
+
+static void show_transitions(cJSON *list)
+{
+    lv_obj_t *box = s_work.modal.transitions;
+    lv_obj_clean(box);
+    memset(s_work.modal.ids, 0, sizeof(s_work.modal.ids));
+    ds_scr_label(box, &ds_font_16, DS_C_MUTED, "Wybierz nowy status");
+    uint32_t n = 0;
+    cJSON *t = NULL;
+    cJSON_ArrayForEach(t, list)
+    {
+        const char *id = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(t, "id"));
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(t, "name"));
+        const char *to = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(t, "to_status"));
+        if (n >= MAX_TRANSITIONS || id == NULL || name == NULL) {
+            continue;
+        }
+        bool id_ok = strlen(id) < TRANSITION_ID_CAP;
+        if (id_ok) {
+            ds_text_copy(s_work.modal.ids[n], TRANSITION_ID_CAP, id);
+        }
+        lv_obj_t *row = ds_scr_action_row(box, id_ok, on_transition_clicked, n);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(row, 10, 0);
+        lv_obj_set_style_pad_ver(row, 10, 0);
+        lv_obj_set_style_bg_color(row, lv_color_hex(DS_C_BG), 0);
+        lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(row, lv_color_hex(DS_C_PRESSED), LV_STATE_PRESSED);
+        lv_obj_t *l = ds_scr_label(row, &ds_font_20, DS_C_TEXT, name);
+        lv_obj_set_flex_grow(l, 1);
+        ds_scr_one_line(l);
+        if (to != NULL && to[0] != '\0') {
+            char buf[DS_STR_NAME + 8];
+            snprintf(buf, sizeof(buf), "→ %s", to);
+            char text[DS_STR_NAME];
+            ds_text_copy(text, sizeof(text), buf);
+            ds_scr_label(row, &ds_font_16, DS_C_MUTED, text);
+        }
+        n++;
+    }
+    if (n == 0) {
+        ds_scr_label(box, &ds_font_20, DS_C_MUTED, "Brak dostępnych przejść");
+    }
+}
+
+static void on_transitions_done(lv_obj_t *owner, const ds_action_result_t *res)
+{
+    (void)owner;
+    if (!ds_scr_check_result(res) || s_work.modal.transitions == NULL) {
+        return;
+    }
+    cJSON *root = res->result_json != NULL ? cJSON_Parse(res->result_json) : NULL;
+    show_transitions(cJSON_GetObjectItemCaseSensitive(root, "transitions"));
+    cJSON_Delete(root);
+}
+
+static void on_change_clicked(lv_event_t *e)
+{
+    (void)e;
+    char *params = ds_scr_params1("key", s_work.modal.key);
+    ds_scr_action(s_work.modal.change_btn, DS_SCR_BUSY_BUTTON, "jira.transitions", params,
+                  on_transitions_done);
+    cJSON_free(params);
+}
+
+static void open_issue(const ds_jira_issue_t *is)
+{
+    if (strlen(is->key) >= KEY_CAP) {
+        return;
+    }
+    lv_obj_t *content = ds_modal_open(is->key);
+    if (content == NULL) {
+        return;
+    }
+    ds_modal_set_on_close(on_modal_close, NULL);
+    memset(&s_work.modal, 0, sizeof(s_work.modal));
+    s_work.modal.open = true;
+    ds_text_copy(s_work.modal.key, sizeof(s_work.modal.key), is->key);
+
+    lv_obj_t *summary = ds_scr_label(content, &ds_font_20, DS_C_TEXT, is->summary);
+    lv_obj_set_width(summary, LV_PCT(100));
+    lv_label_set_long_mode(summary, LV_LABEL_LONG_MODE_WRAP);
+
+    lv_obj_t *meta = ds_scr_box(content);
+    lv_obj_set_width(meta, LV_PCT(100));
+    lv_obj_set_flex_flow(meta, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_column(meta, 6, 0);
+    lv_obj_set_style_pad_row(meta, 6, 0);
+    if (is->status[0] != '\0') {
+        ds_scr_pill(meta, is->status, DS_C_JIRA, DS_C_WHITE);
+    }
+    const char *extra[] = {is->type, is->priority, is->project};
+    for (size_t i = 0; i < sizeof(extra) / sizeof(extra[0]); i++) {
+        if (extra[i][0] != '\0') {
+            ds_scr_pill(meta, extra[i], DS_C_CHIP, DS_C_MUTED);
+        }
+    }
+
+    lv_obj_t *buttons = ds_scr_box(content);
+    lv_obj_set_width(buttons, LV_PCT(100));
+    lv_obj_set_flex_flow(buttons, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(buttons, 12, 0);
+    lv_obj_set_style_pad_ver(buttons, 6, 0);
+    lv_obj_set_overflow_visible(buttons, true);
+    s_work.modal.open_btn = ds_action_button_create(buttons, DS_ICON_OPEN, "Otwórz");
+    lv_obj_add_event_cb(s_work.modal.open_btn, on_open_clicked, LV_EVENT_CLICKED, NULL);
+    s_work.modal.change_btn = ds_action_button_create(buttons, DS_ICON_SYNC, "Zmień status");
+    lv_obj_add_event_cb(s_work.modal.change_btn, on_change_clicked, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *tr = ds_scr_box(content);
+    lv_obj_set_size(tr, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(tr, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(tr, 6, 0);
+    s_work.modal.transitions = tr;
+}
+
+/* --- Jira --------------------------------------------------------------------------- */
+
+static void on_issue_clicked(lv_event_t *e)
+{
+    uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    const ds_model_t *m = ds_ui_model();
+    if (m == NULL || i >= m->jira.n_issues || m->jira.issues[i].key[0] == '\0') {
+        return;
+    }
+    open_issue(&m->jira.issues[i]);
+}
+
+static void add_issue_row(lv_obj_t *list, const ds_jira_issue_t *is, uint32_t i)
+{
+    lv_obj_t *row = ds_scr_action_row(list, is->key[0] != '\0', on_issue_clicked, i);
+    ds_scr_label(row, &ds_font_16, DS_C_JIRA, is->key);
+    label_2lines(row, is->summary);
+}
+
+static bool status_listed(char (*seen)[DS_STR_NAME], uint32_t n, const char *status)
+{
+    for (uint32_t i = 0; i < n; i++) {
+        if (strcmp(seen[i], status) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void fill_jira(const ds_model_t *m)
+{
+    lv_obj_t *list = s_work.jira.list;
+    int32_t scroll_y = ds_scr_list_begin(list);
+    /* Kolejność grup: jak w counts, potem statusy spoza counts w kolejności ticketów. */
+    /* Bufor roboczy (ok. 4 KB) poza stosem. */
+    static char statuses[2 * DS_MAX_ITEMS][DS_STR_NAME];
+    int32_t counts[2 * DS_MAX_ITEMS];
+    uint32_t n = 0;
+    for (uint8_t i = 0; i < m->jira.n_counts; i++) {
+        ds_text_copy(statuses[n], DS_STR_NAME, m->jira.counts[i].status);
+        counts[n++] = m->jira.counts[i].n;
+    }
+    for (uint8_t i = 0; i < m->jira.n_issues; i++) {
+        if (!status_listed(statuses, n, m->jira.issues[i].status)) {
+            ds_text_copy(statuses[n], DS_STR_NAME, m->jira.issues[i].status);
+            counts[n++] = -1;
+        }
+    }
+    for (uint32_t g = 0; g < n; g++) {
+        bool any = false;
+        for (uint8_t i = 0; i < m->jira.n_issues; i++) {
+            if (strcmp(m->jira.issues[i].status, statuses[g]) == 0) {
+                if (!any) {
+                    group_header(list, statuses[g][0] != '\0' ? statuses[g] : "Bez statusu",
+                                 counts[g]);
+                    any = true;
+                }
+                add_issue_row(list, &m->jira.issues[i], i);
+            }
+        }
+    }
+    if (m->jira.n_issues == 0) {
+        ds_scr_empty(list, DS_ICON_DONE, "Brak ticketów");
+    }
+    ds_scr_list_end(list, scroll_y);
+}
+
+/* --- Bitbucket ---------------------------------------------------------------------- */
+
+static void on_pr_clicked(lv_event_t *e)
+{
+    lv_obj_t *row = lv_event_get_current_target(e);
+    uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    const ds_model_t *m = ds_ui_model();
+    if (m == NULL || i >= m->bitbucket.n_reviews || m->bitbucket.reviews[i].id[0] == '\0') {
+        return;
+    }
+    char *params = ds_scr_params1("id", m->bitbucket.reviews[i].id);
+    ds_scr_action(row, DS_SCR_BUSY_DISABLE, "bitbucket.open", params, NULL);
+    cJSON_free(params);
+}
+
+static void add_pr_row(lv_obj_t *list, const ds_bitbucket_review_t *pr, uint32_t i)
+{
+    lv_obj_t *row = ds_scr_action_row(list, pr->id[0] != '\0', on_pr_clicked, i);
+    lv_obj_t *top = ds_scr_box(row);
+    lv_obj_set_width(top, LV_PCT(100));
+    lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(top, 6, 0);
+    char ref[DS_STR_NAME + 16];
+    snprintf(ref, sizeof(ref), "%s#%d", pr->repo, (int)pr->number);
+    char text[DS_STR_NAME];
+    ds_text_copy(text, sizeof(text), pr->repo[0] != '\0' ? ref : pr->id);
+    lv_obj_t *l = ds_scr_label(top, &ds_font_16, DS_C_BITBUCKET, text);
+    lv_obj_set_flex_grow(l, 1);
+    ds_scr_one_line(l);
+    if (strcmp(pr->my_state, "approved") == 0) {
+        ds_scr_pill(top, "zatwierdzony", DS_C_OK_BG, DS_C_OK_TEXT);
+    } else if (strcmp(pr->my_state, "changes_requested") == 0) {
+        ds_scr_pill(top, "zmiany", DS_C_DANGER_BG, DS_C_DANGER_TEXT);
+    } else if (pr->draft) {
+        ds_scr_pill(top, "szkic", DS_C_CHIP, DS_C_MUTED);
+    }
+    label_2lines(row, pr->title);
+    if (pr->author[0] != '\0') {
+        ds_scr_label_dots(row, &ds_font_16, DS_C_MUTED, pr->author);
+    }
+}
+
+static void fill_bitbucket(const ds_model_t *m)
+{
+    lv_obj_t *list = s_work.bitbucket.list;
+    int32_t scroll_y = ds_scr_list_begin(list);
+    for (uint8_t i = 0; i < m->bitbucket.n_reviews; i++) {
+        add_pr_row(list, &m->bitbucket.reviews[i], i);
+    }
+    if (m->bitbucket.n_reviews == 0) {
+        ds_scr_empty(list, DS_ICON_DONE, "Brak PR-ów do przeglądu");
+    }
+    ds_scr_list_end(list, scroll_y);
+}
+
+/* --- Tasks -------------------------------------------------------------------------- */
+
+static void fill_tasks(const ds_model_t *m);
+
+static void on_uncomplete_done(lv_obj_t *owner, const ds_action_result_t *res)
+{
+    (void)owner;
+    ds_scr_check_result(res);
+}
+
+static void on_undo(void *user)
+{
+    (void)user;
+    if (s_work.tile == NULL || s_work.undo_id[0] == '\0') {
+        return;
+    }
+    /* Odhaczone zadanie wraca na listę od razu (daemon odświeży temat). */
+    if (strcmp(s_work.done_id, s_work.undo_id) == 0) {
+        s_work.done_id[0] = '\0';
+    }
+    char *params = ds_scr_params1("id", s_work.undo_id);
+    ds_scr_action(s_work.tasks.head.box, DS_SCR_BUSY_NONE, "tasks.uncomplete", params,
+                  on_uncomplete_done);
+    cJSON_free(params);
+    s_work.undo_id[0] = '\0';
+    const ds_model_t *m = ds_ui_model();
+    if (m != NULL && has_data(ds_ui_topic_view(m, DS_T_TASKS))) {
+        fill_tasks(m);
+    }
+}
+
+static void on_complete_done(lv_obj_t *owner, const ds_action_result_t *res)
+{
+    (void)owner;
+    bool ok = ds_scr_check_result(res);
+    if (ok) {
+        ds_text_copy(s_work.done_id, sizeof(s_work.done_id), s_work.completing_id);
+        ds_text_copy(s_work.undo_id, sizeof(s_work.undo_id), s_work.completing_id);
+    }
+    s_work.completing_id[0] = '\0';
+    const ds_model_t *m = ds_ui_model();
+    if (m != NULL && has_data(ds_ui_topic_view(m, DS_T_TASKS))) {
+        fill_tasks(m);
+    }
+    if (ok) {
+        ds_toast_undo("Odhaczono", on_undo, NULL);
+    }
+}
+
+static void on_task_clicked(lv_event_t *e)
+{
+    uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    const ds_model_t *m = ds_ui_model();
+    lv_obj_t *owner = s_work.tasks.list;
+    if (m == NULL || i >= m->tasks.n_tasks || m->tasks.tasks[i].id[0] == '\0' ||
+        ds_scr_action_pending(owner)) {
+        return;
+    }
+    const char *id = m->tasks.tasks[i].id;
+    ds_text_copy(s_work.completing_id, sizeof(s_work.completing_id), id);
+    char *params = ds_scr_params1("id", id);
+    /* Wiersz w trakcie: przebudowa listy pokazuje stan (completing_id). */
+    lv_obj_t *row = lv_event_get_current_target(e);
+    lv_obj_add_state(row, LV_STATE_DISABLED);
+    if (!ds_scr_action(owner, DS_SCR_BUSY_NONE, "tasks.complete", params, on_complete_done)) {
+        s_work.completing_id[0] = '\0';
+        lv_obj_remove_state(row, LV_STATE_DISABLED);
+    }
+    cJSON_free(params);
+}
+
+static void add_task_row(lv_obj_t *list, const ds_model_t *m, const ds_task_t *t, uint32_t i)
+{
+    bool done = s_work.done_id[0] != '\0' && strcmp(t->id, s_work.done_id) == 0;
+    bool busy = s_work.completing_id[0] != '\0' && strcmp(t->id, s_work.completing_id) == 0;
+    lv_obj_t *row = ds_scr_action_row(list, t->id[0] != '\0' && !done, on_task_clicked, i);
+    if (busy) {
+        lv_obj_add_state(row, LV_STATE_DISABLED);
+    }
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, 8, 0);
+    ds_scr_label(row, &ds_icons_24, DS_C_TASKS, done ? DS_ICON_CHECK : DS_ICON_UNCHECKED);
+    lv_obj_t *col = ds_scr_box(row);
+    lv_obj_set_flex_grow(col, 1);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(col, 1, 0);
+    lv_obj_set_style_pad_top(col, 2, 0);
+    lv_obj_t *title = label_2lines(col, t->title);
+    if (done) {
+        lv_obj_set_style_text_decor(title, LV_TEXT_DECOR_STRIKETHROUGH, 0);
+        lv_obj_set_style_text_color(title, lv_color_hex(DS_C_MUTED), 0);
+    }
+    char due[48];
+    uint32_t color = DS_C_MUTED;
+    ds_scr_due_text(m, t->due, due, sizeof(due), &color);
+    if (due[0] != '\0') {
+        ds_scr_label(col, &ds_font_16, color, due);
+    }
+}
+
+static void fill_tasks(const ds_model_t *m)
+{
+    lv_obj_t *list = s_work.tasks.list;
+    int32_t scroll_y = ds_scr_list_begin(list);
+    /* Odhaczone zadanie zniknęło z listy: koniec oznaczenia. */
+    bool done_listed = false;
+    for (uint8_t i = 0; i < m->tasks.n_tasks; i++) {
+        if (strcmp(m->tasks.tasks[i].id, s_work.done_id) == 0) {
+            done_listed = true;
+        }
+    }
+    if (!done_listed) {
+        s_work.done_id[0] = '\0';
+    }
+    /* Grupy po liście zadań, w kolejności pierwszego wystąpienia. */
+    bool used[DS_MAX_ITEMS] = {false};
+    for (uint8_t i = 0; i < m->tasks.n_tasks; i++) {
+        if (used[i]) {
+            continue;
+        }
+        const char *lt = m->tasks.tasks[i].list_title;
+        group_header(list, lt[0] != '\0' ? lt : "Zadania", -1);
+        for (uint8_t j = i; j < m->tasks.n_tasks; j++) {
+            if (!used[j] && strcmp(m->tasks.tasks[j].list_title, lt) == 0) {
+                used[j] = true;
+                add_task_row(list, m, &m->tasks.tasks[j], j);
+            }
+        }
+    }
+    if (m->tasks.n_tasks == 0) {
+        ds_scr_empty(list, DS_ICON_DONE, "Wszystko zrobione");
+    }
+    ds_scr_list_end(list, scroll_y);
+}
+
+/* --- Budowa i aktualizacja --------------------------------------------------------------- */
+
+static void create_column(column_t *c, lv_obj_t *parent, ds_topic_t t, const char *title,
+                          const char *icon, uint32_t color)
+{
+    ds_scr_panel_create(&c->panel, parent, t, title);
+    lv_obj_set_flex_grow(c->panel.slot, 1);
+    lv_obj_set_height(c->panel.slot, LV_PCT(100));
+    lv_obj_set_style_pad_hor(c->panel.card, 8, 0);
+    lv_obj_set_style_pad_bottom(c->panel.card, 6, 0);
+    lv_obj_set_style_pad_row(c->panel.card, 4, 0);
+    ds_scr_header_create(&c->head, c->panel.card, icon, color, title);
+    lv_obj_set_style_pad_hor(c->head.box, 4, 0);
+    c->list = ds_scr_list(c->panel.card);
+    /* Przytrzymanie wiersza przechodzi do karty: odświeżenie kolumny. */
+    lv_obj_set_event_bubble(c->list, true);
+}
+
+static void on_row_delete(lv_event_t *e)
+{
+    (void)e;
+    s_work.tile = NULL;
+}
+
+static void create(lv_obj_t *tile)
+{
+    memset(&s_work, 0, sizeof(s_work));
+    s_work.tile = tile;
+    lv_obj_set_scrollable(tile, false);
+
+    lv_obj_t *row = ds_scr_box(tile);
+    lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_overflow_visible(row, true);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_all(row, DS_SCR_PAD, 0);
+    lv_obj_set_style_pad_column(row, DS_SCR_GAP, 0);
+    lv_obj_add_event_cb(row, on_row_delete, LV_EVENT_DELETE, NULL);
+
+    create_column(&s_work.jira, row, DS_T_JIRA, "Jira", DS_ICON_JIRA, DS_C_JIRA);
+    create_column(&s_work.bitbucket, row, DS_T_BITBUCKET, "Bitbucket", DS_ICON_BITBUCKET,
+                  DS_C_BITBUCKET);
+    create_column(&s_work.tasks, row, DS_T_TASKS, "Zadania", DS_ICON_TASK, DS_C_TASKS);
+}
+
+static void update_column(column_t *c, const ds_model_t *m, int32_t count,
+                          void (*fill)(const ds_model_t *))
+{
+    ds_topic_view_t view = ds_scr_panel_update(&c->panel, m);
+    ds_scr_header_set(&c->head, view, count);
+    if (has_data(view)) {
+        fill(m);
+    } else {
+        lv_obj_clean(c->list);
+    }
+}
+
+static bool issue_listed(const ds_model_t *m, const char *key)
+{
+    if (!has_data(ds_ui_topic_view(m, DS_T_JIRA))) {
+        return false;
+    }
+    for (uint8_t i = 0; i < m->jira.n_issues; i++) {
+        if (strcmp(m->jira.issues[i].key, key) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void update(const ds_model_t *m, uint32_t changed)
+{
+    if (s_work.tile == NULL || m == NULL) {
+        return;
+    }
+    if (changed & DS_TOPIC_BIT(DS_T_JIRA)) {
+        update_column(&s_work.jira, m, ds_model_count(m, DS_T_JIRA), fill_jira);
+        /* Ticket z okna zniknął z danych (blokada, błąd, nie ma go w issues): okno nieaktualne. */
+        if (s_work.modal.open && !issue_listed(m, s_work.modal.key)) {
+            ds_modal_close();
+        }
+    }
+    if (changed & DS_TOPIC_BIT(DS_T_BITBUCKET)) {
+        update_column(&s_work.bitbucket, m, m->bitbucket.n_reviews, fill_bitbucket);
+    }
+    if (changed & DS_TOPIC_BIT(DS_T_TASKS)) {
+        if (!has_data(ds_ui_topic_view(m, DS_T_TASKS))) {
+            /* Bez danych (blokada, błąd): koniec odhaczania i „Cofnij” dla starych zadań. */
+            ds_scr_action_cancel(s_work.tasks.list);
+            s_work.completing_id[0] = '\0';
+            s_work.done_id[0] = '\0';
+            s_work.undo_id[0] = '\0';
+        }
+        update_column(&s_work.tasks, m, m->tasks.n_tasks, fill_tasks);
+    }
+}
+
+static const ds_screen_ops_t k_ops = {
+    create,
+    update,
+    DS_TOPIC_BIT(DS_T_JIRA) | DS_TOPIC_BIT(DS_T_BITBUCKET) | DS_TOPIC_BIT(DS_T_TASKS),
+};
+
+const ds_screen_ops_t *ds_scr_work_ops(void)
+{
+    return &k_ops;
+}

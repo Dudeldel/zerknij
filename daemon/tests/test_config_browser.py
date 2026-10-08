@@ -1,0 +1,62 @@
+"""Sekcja `browser`: wzorce `watch`, `unread_regex` i `meet` (M4, spec §13)."""
+
+from pathlib import Path
+
+import pytest
+
+from deskstation.config import ConfigError, MeetConfig, load_config
+
+REPO = Path(__file__).parents[1]
+
+
+def write(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_browser_defaults(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, ""))
+    assert config.browser.watch.messenger == ["https://www.facebook.com/messages/*"]
+    assert config.browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
+    assert config.browser.meet == MeetConfig(microphone=False, camera=False)
+    assert config.browser.unread_pattern.search("(3) Messenger").group(1) == "3"  # type: ignore[union-attr]
+
+
+def test_empty_watch_lists_are_allowed(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, "browser:\n  watch:\n    messenger: []\n"))
+    assert config.browser.watch.messenger == []
+    assert config.browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
+
+
+def test_meet_partial_override(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, "browser:\n  meet: {microphone: true}\n"))
+    assert config.browser.meet == MeetConfig(microphone=True, camera=False)
+
+
+def test_invalid_watch_pattern_names_the_field(tmp_path: Path) -> None:
+    text = 'browser:\n  watch:\n    messenger: ["http://www.messenger.com/*"]\n'
+    with pytest.raises(ConfigError, match=r"browser\.watch\.messenger\.0"):
+        load_config(write(tmp_path, text))
+
+
+def test_unknown_watch_key_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match=r"browser\.watch"):
+        load_config(write(tmp_path, "browser:\n  watch:\n    telegram: []\n"))
+
+
+def test_invalid_unread_regex_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="niepoprawne wyrażenie regularne"):
+        load_config(write(tmp_path, 'browser:\n  unread_regex: "("\n'))
+
+
+def test_unread_regex_without_group_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="wyrażenie musi mieć grupę"):
+        load_config(write(tmp_path, "browser:\n  unread_regex: '\\d+'\n"))
+
+
+def test_example_config_still_loads() -> None:
+    config = load_config(REPO / "config.example.yaml")
+    assert config.browser.watch.messenger == ["https://www.facebook.com/messages/*"]
+    assert config.browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
+    assert config.browser.meet == MeetConfig(microphone=False, camera=False)

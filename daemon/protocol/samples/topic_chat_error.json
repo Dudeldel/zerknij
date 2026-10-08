@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "chat",
+  "state": {
+    "status": "error",
+    "updated_at": null,
+    "error": {
+      "kind": "auth",
+      "message": "Google: HTTP 401",
+      "since": "2026-10-06T09:40:00+02:00"
+    },
+    "data": null
+  }
+}

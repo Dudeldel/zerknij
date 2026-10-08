@@ -1,0 +1,199 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "mail",
+  "state": {
+    "status": "stale",
+    "updated_at": "2026-10-06T09:30:00+02:00",
+    "error": {
+      "kind": "network",
+      "message": "Thunderbird: brak połączenia z rozszerzeniem",
+      "since": "2026-10-06T09:35:00+02:00"
+    },
+    "data": {
+      "unread_total": 27,
+      "accounts": [
+        {
+          "id": "work",
+          "label": "Praca",
+          "email": "ola.demo@example.invalid",
+          "unread": 19
+        },
+        {
+          "id": "private",
+          "label": "Prywatne",
+          "email": "ola.prywatna@example.invalid",
+          "unread": 8
+        },
+        {
+          "id": "shop",
+          "label": "Sklep",
+          "email": "sklep@example.invalid",
+          "unread": 0
+        }
+      ],
+      "messages": [
+        {
+          "id": "msg-1000",
+          "account_id": "work",
+          "from": "Zofia Żółkiewska <zofia@example.invalid>",
+          "subject": "Faktura do akceptacji",
+          "received_at": "2026-10-06T09:40:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-1000"
+        },
+        {
+          "id": "msg-999",
+          "account_id": "work",
+          "from": "Łukasz Ćwik <lukasz@example.invalid>",
+          "subject": "Przegląd tygodnia",
+          "received_at": "2026-10-06T09:37:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-999"
+        },
+        {
+          "id": "msg-998",
+          "account_id": "work",
+          "from": "Księgowość <ksiegowosc@example.invalid>",
+          "subject": "Zaproszenie na szkolenie",
+          "received_at": "2026-10-06T09:34:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-998"
+        },
+        {
+          "id": "msg-997",
+          "account_id": "work",
+          "from": "Józef Gąsior <jozef@example.invalid>",
+          "subject": "Re: Wymagania do raportu",
+          "received_at": "2026-10-06T09:31:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-997"
+        },
+        {
+          "id": "msg-996",
+          "account_id": "work",
+          "from": "Newsletter <news@example.invalid>",
+          "subject": "Odpowiedź w sprawie umowy",
+          "received_at": "2026-10-06T09:28:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-996"
+        },
+        {
+          "id": "msg-995",
+          "account_id": "work",
+          "from": "Zofia Żółkiewska <zofia@example.invalid>",
+          "subject": "Przypomnienie o płatności",
+          "received_at": "2026-10-06T09:25:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-995"
+        },
+        {
+          "id": "msg-994",
+          "account_id": "work",
+          "from": "Łukasz Ćwik <lukasz@example.invalid>",
+          "subject": "Nowe zgłoszenie w systemie",
+          "received_at": "2026-10-06T08:22:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-994"
+        },
+        {
+          "id": "msg-993",
+          "account_id": "work",
+          "from": "Księgowość <ksiegowosc@example.invalid>",
+          "subject": "Podsumowanie sprintu",
+          "received_at": "2026-10-06T08:19:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-993"
+        },
+        {
+          "id": "msg-992",
+          "account_id": "work",
+          "from": "Józef Gąsior <jozef@example.invalid>",
+          "subject": "Pytanie o harmonogram",
+          "received_at": "2026-10-06T08:16:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-992"
+        },
+        {
+          "id": "msg-991",
+          "account_id": "work",
+          "from": "Newsletter <news@example.invalid>",
+          "subject": "Zmiana adresu rozliczeniowego",
+          "received_at": "2026-10-06T08:13:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-991"
+        },
+        {
+          "id": "msg-990",
+          "account_id": "work",
+          "from": "Zofia Żółkiewska <zofia@example.invalid>",
+          "subject": "Faktura do akceptacji (11)",
+          "received_at": "2026-10-06T08:10:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-990"
+        },
+        {
+          "id": "msg-989",
+          "account_id": "work",
+          "from": "Łukasz Ćwik <lukasz@example.invalid>",
+          "subject": "Przegląd tygodnia (12)",
+          "received_at": "2026-10-06T08:07:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-989"
+        },
+        {
+          "id": "msg-988",
+          "account_id": "work",
+          "from": "Księgowość <ksiegowosc@example.invalid>",
+          "subject": "Zaproszenie na szkolenie (13)",
+          "received_at": "2026-10-06T07:04:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-988"
+        },
+        {
+          "id": "msg-987",
+          "account_id": "work",
+          "from": "Józef Gąsior <jozef@example.invalid>",
+          "subject": "Re: Wymagania do raportu (14)",
+          "received_at": "2026-10-06T07:01:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-987"
+        },
+        {
+          "id": "msg-986",
+          "account_id": "private",
+          "from": "Newsletter <news@example.invalid>",
+          "subject": "Odpowiedź w sprawie umowy (15)",
+          "received_at": "2026-10-06T07:58:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-986"
+        },
+        {
+          "id": "msg-985",
+          "account_id": "private",
+          "from": "Zofia Żółkiewska <zofia@example.invalid>",
+          "subject": "Przypomnienie o płatności (16)",
+          "received_at": "2026-10-06T07:55:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-985"
+        },
+        {
+          "id": "msg-984",
+          "account_id": "private",
+          "from": "Łukasz Ćwik <lukasz@example.invalid>",
+          "subject": "Nowe zgłoszenie w systemie (17)",
+          "received_at": "2026-10-06T07:52:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-984"
+        },
+        {
+          "id": "msg-983",
+          "account_id": "private",
+          "from": "Księgowość <ksiegowosc@example.invalid>",
+          "subject": "Podsumowanie sprintu (18)",
+          "received_at": "2026-10-06T07:49:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-983"
+        },
+        {
+          "id": "msg-982",
+          "account_id": "private",
+          "from": "Józef Gąsior <jozef@example.invalid>",
+          "subject": "Pytanie o harmonogram (19)",
+          "received_at": "2026-10-06T06:46:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-982"
+        },
+        {
+          "id": "msg-981",
+          "account_id": "private",
+          "from": "Newsletter <news@example.invalid>",
+          "subject": "Zmiana adresu rozliczeniowego (20)",
+          "received_at": "2026-10-06T06:43:00+02:00",
+          "url": "https://mail.example.invalid/search/msg-981"
+        }
+      ]
+    }
+  }
+}

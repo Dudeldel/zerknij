@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "tasks",
+  "state": {
+    "status": "disabled",
+    "updated_at": null,
+    "error": {
+      "kind": "config",
+      "message": "Brak sekcji tasks w config.yaml",
+      "since": "2026-10-06T07:58:06+02:00"
+    },
+    "data": null
+  }
+}

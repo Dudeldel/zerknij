@@ -1,0 +1,250 @@
+{
+  "messages": [
+    {
+      "name": "spaces/SPACE0001/messages/MSG0001",
+      "sender": {
+        "name": "users/1000000002",
+        "displayName": "Osoba 1",
+        "avatarUrl": "x",
+        "email": "osoba1@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-06T18:19:12.187023Z",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0001"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "attachedGifs": [
+        {
+          "uri": "x"
+        }
+      ],
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/messages/MSG0002",
+      "sender": {
+        "name": "users/1000000002",
+        "displayName": "Osoba 1",
+        "avatarUrl": "x",
+        "email": "osoba1@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-06T18:19:02.292479Z",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0002"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "attachment": [
+        {
+          "name": "x",
+          "contentName": "x",
+          "contentType": "x",
+          "attachmentDataRef": {
+            "resourceName": "x"
+          },
+          "thumbnailUri": "x",
+          "downloadUri": "x",
+          "source": "x"
+        }
+      ],
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/messages/MSG0003",
+      "sender": {
+        "name": "users/1000000002",
+        "displayName": "Osoba 1",
+        "avatarUrl": "x",
+        "email": "osoba1@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T22:10:24.688351Z",
+      "text": "Wiadomość testowa 1",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0003"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "argumentText": "Wiadomość testowa 1",
+      "formattedText": "Wiadomość testowa 1",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/messages/MSG0004",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T22:08:21.720863Z",
+      "text": "Wiadomość testowa 2",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0004"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "argumentText": "Wiadomość testowa 2",
+      "formattedText": "Wiadomość testowa 2",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/messages/MSG0005",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T22:08:13.898415Z",
+      "text": "Wiadomość testowa 3",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0005"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "argumentText": "Wiadomość testowa 3",
+      "formattedText": "Wiadomość testowa 3",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/messages/MSG0006",
+      "sender": {
+        "name": "users/1000000002",
+        "displayName": "Osoba 1",
+        "avatarUrl": "x",
+        "email": "osoba1@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T22:05:12.620303Z",
+      "text": "Wiadomość testowa 4",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0006"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "argumentText": "Wiadomość testowa 4",
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 1
+        }
+      ],
+      "attachedGifs": [
+        {
+          "uri": "x"
+        }
+      ],
+      "formattedText": "Wiadomość testowa 4",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/messages/MSG0007",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T22:03:02.085183Z",
+      "text": "Wiadomość testowa 5",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0007"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "argumentText": "Wiadomość testowa 5",
+      "formattedText": "Wiadomość testowa 5",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/messages/MSG0008",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T22:03:00.126463Z",
+      "text": "Wiadomość testowa 6",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0008"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "argumentText": "Wiadomość testowa 6",
+      "formattedText": "Wiadomość testowa 6",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/messages/MSG0009",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T22:02:51.093663Z",
+      "text": "Wiadomość testowa 7",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0009"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "argumentText": "Wiadomość testowa 7",
+      "formattedText": "Wiadomość testowa 7",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0001/messages/MSG0010",
+      "sender": {
+        "name": "users/1000000002",
+        "displayName": "Osoba 1",
+        "avatarUrl": "x",
+        "email": "osoba1@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-02T21:59:48.430511Z",
+      "text": "Wiadomość testowa 8",
+      "thread": {
+        "name": "spaces/SPACE0001/threads/THREAD0010"
+      },
+      "space": {
+        "name": "spaces/SPACE0001"
+      },
+      "argumentText": "Wiadomość testowa 8",
+      "formattedText": "Wiadomość testowa 8",
+      "markupSyntax": "x"
+    }
+  ],
+  "nextPageToken": "x"
+}

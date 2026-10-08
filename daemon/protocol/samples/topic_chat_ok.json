@@ -1,0 +1,59 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "chat",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:40:30+02:00",
+    "error": null,
+    "data": {
+      "unread_total": 6,
+      "spaces": [
+        {
+          "id": "AAAAdm01",
+          "name": "Zofia Żółkiewska",
+          "kind": "dm",
+          "unread": 2,
+          "last": {
+            "sender": "Zofia Żółkiewska",
+            "text": "Zażółć gęślą jaźń: przegląd zadań, łączenie gałęzi i poprawki po wczorajszym wdrożeniu, a potem jeszcze rozmowa o harmonogramie na przyszłą…",
+            "at": "2026-10-06T09:36:00+02:00"
+          },
+          "url": "https://chat.example.invalid/app/chat/AAAAdm01"
+        },
+        {
+          "id": "AAAAgr02",
+          "name": "Zespół płatności",
+          "kind": "group",
+          "unread": 3,
+          "last": {
+            "sender": "Łukasz Ćwik",
+            "text": "Wdrożenie przesunięte na 15:00",
+            "at": "2026-10-06T09:12:00+02:00"
+          },
+          "url": "https://chat.example.invalid/app/chat/AAAAgr02"
+        },
+        {
+          "id": "AAAAsp03",
+          "name": "Ogłoszenia",
+          "kind": "space",
+          "unread": 1,
+          "last": {
+            "sender": "Józef Gąsior",
+            "text": "Dzień dobry, zamówienie zostało spakowane i czeka na kuriera, w razie pytań proszę pisać. Numer przesyłki: 307418529630741852963074185296307",
+            "at": "2026-10-06T08:50:00+02:00"
+          },
+          "url": "https://chat.example.invalid/app/chat/AAAAsp03"
+        },
+        {
+          "id": "AAAAsp04",
+          "name": "Kawa i śniadania",
+          "kind": "space",
+          "unread": 0,
+          "last": null,
+          "url": "https://chat.example.invalid/app/chat/AAAAsp04"
+        }
+      ]
+    }
+  }
+}

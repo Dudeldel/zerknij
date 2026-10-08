@@ -1,0 +1,392 @@
+import json
+from typing import Any
+
+import pytest
+
+from deskstation.core import privacy
+from deskstation.core.events import Event
+from deskstation.core.privacy import VISIBLE_TOPICS, PrivacyGate, is_active
+from deskstation.core.topics import ErrorKind, TopicError, TopicState, TopicStatus
+from tests.helpers.clock import FakeClock
+
+NOW = FakeClock().now()
+SECRET = "SEKRET-WF-40005"
+# Wszystkie tematy spoza VISIBLE_TOPICS z całego specu (§5.4).
+CONTENT_TOPICS = [
+    "jira",
+    "bitbucket",
+    "mail",
+    "chat",
+    "calendar",
+    "tasks",
+    "messengers",
+    "claude_usage",
+    "claude_sessions",
+    "media",
+    "mic",
+    "macros",
+]
+
+
+def ok(data: dict[str, Any]) -> TopicState:
+    return TopicState(status=TopicStatus.OK, updated_at=NOW, data=data)
+
+
+def test_is_active_requires_fresh_active_state() -> None:
+    assert is_active(ok({"state": "active"}))
+    stale_error = TopicError(kind=ErrorKind.UNAVAILABLE, message="x", since=NOW)
+    assert not is_active(
+        TopicState(status=TopicStatus.STALE, data={"state": "active"}, error=stale_error)
+    )
+    for state in ("locked", "suspending", "logging_out", "unknown"):
+        assert not is_active(ok({"state": state}))
+    assert not is_active(None)
+    # Inne statusy
+    assert not is_active(
+        TopicState(status=TopicStatus.ERROR, data={"state": "active"}, error=stale_error)
+    )
+    assert not is_active(
+        TopicState(status=TopicStatus.DISABLED, data={"state": "active"}, error=stale_error)
+    )
+    assert not is_active(TopicState(status=TopicStatus.REDACTED, data={"state": "active"}))
+    # Brak data
+    assert not is_active(TopicState(status=TopicStatus.OK, data=None))
+    # Brak klucza state
+    assert not is_active(ok({}))
+    # Inna wielkość liter
+    assert not is_active(ok({"state": "ACTIVE"}))
+
+
+def test_visible_topics_spec() -> None:
+    assert VISIBLE_TOPICS == {"clock", "session", "weather", "health"}
+
+
+def test_active_passes_everything_unchanged() -> None:
+    state = ok({"subject": SECRET})
+    assert PrivacyGate(show_counts=True).project_topic("mail", state, active=True) is state
+
+
+@pytest.mark.parametrize("name", sorted(VISIBLE_TOPICS))
+def test_visible_topics_pass_when_locked(name: str) -> None:
+    state = ok({"x": 1})
+    assert PrivacyGate(show_counts=True).project_topic(name, state, active=False) is state
+
+
+@pytest.mark.parametrize("name", CONTENT_TOPICS)
+@pytest.mark.parametrize("show_counts", [True, False])
+def test_locked_topics_never_leak_content(name: str, show_counts: bool) -> None:
+    state = ok({"title": SECRET, "items": [{"subject": SECRET}], "unread_total": 2})
+    projected = PrivacyGate(show_counts=show_counts).project_topic(name, state, active=False)
+    assert projected.status == TopicStatus.REDACTED
+    assert projected.error is None
+    assert SECRET not in projected.model_dump_json()
+    # Bez licznika albo przy show_counts=False data musi być dokładnie None.
+    if not show_counts or name not in privacy.COUNTERS:
+        assert projected.data is None
+
+
+def test_media_topic_is_redacted_with_no_data_when_locked() -> None:
+    """Temat `media` (tytuły utworów) poza `active`: `redacted` i `data: null` (M7, §6)."""
+    state = ok(
+        {
+            "available": True,
+            "player": "spotify",
+            "status": "playing",
+            "title": SECRET,
+            "artist": SECRET,
+            "album": SECRET,
+            "art_url": f"https://i.example.invalid/{SECRET}",
+        }
+    )
+    projected = PrivacyGate(show_counts=True).project_topic("media", state, active=False)
+    assert projected.status == TopicStatus.REDACTED
+    assert projected.data is None
+    assert SECRET not in projected.model_dump_json()
+
+
+def test_counter_topic_shows_only_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(privacy.COUNTERS, "mail", lambda data: data["unread_total"])
+    state = ok({"unread_total": 3, "messages": [{"subject": SECRET}]})
+    shown = PrivacyGate(show_counts=True).project_topic("mail", state, active=False)
+    assert shown.data == {"count": 3}
+    hidden = PrivacyGate(show_counts=False).project_topic("mail", state, active=False)
+    assert hidden.data is None
+
+
+@pytest.mark.parametrize(
+    ("label", "counter", "data", "expected_data"),
+    [
+        ("KeyError", lambda d: d["missing"], {}, None),
+        ("AttributeError", lambda d: d["m"].get("x"), {"m": None}, None),
+        ("IndexError", lambda d: d["x"][0], {"x": []}, None),
+        ("returns list", lambda d: d["messages"], {"messages": [{"subject": SECRET}]}, None),
+        ("returns str", lambda d: d["u"], {"u": SECRET}, None),
+        ("returns True", lambda d: True, {}, None),
+        ("returns -1", lambda d: -1, {}, None),
+        ("returns 2.0", lambda d: 2.0, {}, None),
+        ("returns 3", lambda d: 3, {}, {"count": 3}),
+    ],
+)
+def test_broken_counter_hides_count(
+    monkeypatch: pytest.MonkeyPatch,
+    label: str,
+    counter: Any,
+    data: dict[str, Any],
+    expected_data: Any,
+) -> None:
+    monkeypatch.setitem(privacy.COUNTERS, "mail", counter)
+    projected = PrivacyGate(show_counts=True).project_topic("mail", ok(data), active=False)
+    assert projected.data == expected_data, f"Failed for {label}"
+
+
+def test_redacted_shape_drops_error_field() -> None:
+    """Redakcja zawsze daje czysty TopicState, bez pola error."""
+    # Stan stale z błędem niosącym treść
+    error_with_secret = TopicError(
+        kind=ErrorKind.UNAVAILABLE, message=f"Error: {SECRET}", since=NOW
+    )
+    stale_state = TopicState(
+        status=TopicStatus.STALE, data={"x": 1}, error=error_with_secret, updated_at=NOW
+    )
+    projected = PrivacyGate(show_counts=False).project_topic("mail", stale_state, active=False)
+    assert projected.status == TopicStatus.REDACTED
+    assert projected.updated_at == NOW
+    assert projected.data is None
+    assert projected.error is None
+
+    # Stan error z błędem niosącym treść
+    error_state = TopicState(status=TopicStatus.ERROR, updated_at=NOW, error=error_with_secret)
+    projected = PrivacyGate(show_counts=False).project_topic("mail", error_state, active=False)
+    assert projected.status == TopicStatus.REDACTED
+    assert projected.updated_at == NOW
+    assert projected.data is None
+    assert projected.error is None
+
+
+def event(kind: str, data: dict[str, Any]) -> Event:
+    return Event(kind=kind, at=NOW, data=data)
+
+
+@pytest.mark.parametrize(
+    ("kind", "data", "expected"),
+    [
+        ("new_item", {"topic": "mail", "id": "1", "title": SECRET}, {"topic": "mail", "count": 1}),
+        ("new_item", {"topic": "mail", "count": 7}, {"topic": "mail", "count": 7}),
+        ("new_item", {"topic": "mail", "count": None}, {"topic": "mail", "count": 1}),
+        ("new_item", {"topic": "mail", "count": [SECRET]}, {"topic": "mail", "count": 1}),
+        ("new_item", {"topic": "mail", "count": SECRET}, {"topic": "mail", "count": 1}),
+        ("new_item", {"topic": "mail", "count": True}, {"topic": "mail", "count": 1}),
+        ("claude.finished", {"session_id": "s", "project": "wfirma"}, {}),
+        ("session.changed", {"state": "locked"}, {"state": "locked"}),
+        (
+            "meeting.soon",
+            {"event_id": "e", "title": SECRET, "starts_in_s": 60},
+            {"starts_in_s": 60},
+        ),
+        (
+            "meeting.soon",
+            {"event_id": "e", "starts_in_s": {"title": SECRET}},
+            {},
+        ),
+        (
+            "macro.finished",
+            {"id": "startup", "ok": True, "result": {"x": SECRET}},
+            {"id": "startup", "ok": True},
+        ),
+        (
+            "macro.finished",
+            {"id": {"x": SECRET}, "ok": True},
+            {"ok": True},
+        ),
+        ("meet.autojoin_failed", {"event_id": "e", "reason": SECRET}, {}),
+    ],
+)
+def test_event_projection_when_locked(
+    kind: str, data: dict[str, Any], expected: dict[str, Any]
+) -> None:
+    original = event(kind, data)
+    projected = PrivacyGate(show_counts=True).project_event(original, active=False)
+    assert projected.data == expected
+    # kind i at bez zmian
+    assert projected.kind == original.kind
+    assert projected.at == original.at
+    # Oryginalne data zdarzenia bez zmian
+    assert original.data == data
+
+
+def test_event_passes_unchanged_when_active() -> None:
+    original = event("new_item", {"topic": "mail", "id": "1", "title": SECRET})
+    assert PrivacyGate(show_counts=True).project_event(original, active=True) is original
+
+
+GOOGLE_DATA: dict[str, dict[str, Any]] = {
+    "chat": {
+        "unread_total": 7,
+        "spaces": [
+            {
+                "id": "spaces/AAA",
+                "name": SECRET,
+                "kind": "dm",
+                "unread": 7,
+                "last": {"sender": SECRET, "text": SECRET, "at": "2026-10-01T10:00:00+02:00"},
+                "url": f"https://chat.google.com/dm/{SECRET}",
+            }
+        ],
+    },
+    "calendar": {
+        "events": [
+            {
+                "id": f"e{i}",
+                "title": SECRET,
+                "start": "2026-10-01T10:00:00+02:00",
+                "end": "2026-10-01T10:30:00+02:00",
+                "meet_url": f"https://meet.google.com/{SECRET}",
+                "organizer": SECRET,
+                "my_response": "accepted",
+                "ongoing": False,
+            }
+            for i in range(3)
+        ],
+        "next_id": "e0",
+    },
+    "tasks": {
+        "tasks": [
+            {
+                "id": f"l1/t{i}",
+                "list_id": "l1",
+                "list_title": SECRET,
+                "title": SECRET,
+                "due": "2026-10-02",
+                "notes_preview": SECRET,
+            }
+            for i in range(2)
+        ]
+    },
+}
+
+
+@pytest.mark.parametrize(("name", "count"), [("chat", 7), ("calendar", 3), ("tasks", 2)])
+def test_google_topics_show_only_count_when_locked(name: str, count: int) -> None:
+    projected = PrivacyGate(show_counts=True).project_topic(
+        name, ok(GOOGLE_DATA[name]), active=False
+    )
+    assert projected.status == TopicStatus.REDACTED
+    assert projected.data == {"count": count}
+    assert SECRET not in json.dumps(projected.model_dump(mode="json"))
+
+
+@pytest.mark.parametrize("name", ["chat", "calendar", "tasks"])
+def test_google_topics_hide_count_when_disabled(name: str) -> None:
+    projected = PrivacyGate(show_counts=False).project_topic(
+        name, ok(GOOGLE_DATA[name]), active=False
+    )
+    assert projected.data is None
+
+
+@pytest.mark.parametrize("data", [{"unread_total": "7", "spaces": []}, {"spaces": []}])
+def test_chat_counter_fails_closed(data: dict[str, Any]) -> None:
+    projected = PrivacyGate(show_counts=True).project_topic("chat", ok(data), active=False)
+    assert projected.data is None
+
+
+def claude_sessions_state(count: int) -> TopicState:
+    return ok(
+        {
+            "sessions": [
+                {
+                    "id": f"sesja-{SECRET}-{index}",
+                    "project": f"projekt-{SECRET}-{index}",
+                    "cwd": f"/home/u/{SECRET}/{index}",
+                    "state": "working",
+                    "since": NOW.isoformat(),
+                }
+                for index in range(count)
+            ]
+        }
+    )
+
+
+def test_claude_sessions_locked_shows_only_the_count() -> None:
+    projected = PrivacyGate(show_counts=True).project_topic(
+        "claude_sessions", claude_sessions_state(3), active=False
+    )
+    assert projected.status == TopicStatus.REDACTED
+    assert projected.data == {"count": 3}
+    dumped = projected.model_dump_json()
+    for leaked in ("sesja-", "projekt-", "/home/u", SECRET, '"id"', '"cwd"', '"project"'):
+        assert leaked not in dumped
+
+
+def test_claude_sessions_hidden_without_show_counts() -> None:
+    projected = PrivacyGate(show_counts=False).project_topic(
+        "claude_sessions", claude_sessions_state(3), active=False
+    )
+    assert projected.status == TopicStatus.REDACTED
+    assert projected.data is None
+
+
+def test_claude_sessions_empty_topic_counts_zero() -> None:
+    projected = PrivacyGate(show_counts=True).project_topic(
+        "claude_sessions", claude_sessions_state(0), active=False
+    )
+    assert projected.data == {"count": 0}
+
+
+def test_claude_needs_input_event_loses_all_fields_when_locked() -> None:
+    original = event("claude.needs_input", {"session_id": "s1", "project": SECRET})
+    projected = PrivacyGate(show_counts=True).project_event(original, active=False)
+    assert projected.data == {}
+
+
+def claude_usage_state() -> TopicState:
+    window = {"used_pct": 23.0, "resets_at": "2026-09-29T16:00:00+02:00"}
+    totals = {"tokens": 40005, "cost_usd": 4.0005}
+    return ok(
+        {
+            "session_5h": window,
+            "weekly": {**window, "used_pct": 42.0},
+            "stats": {"today": totals, "month": totals},
+        }
+    )
+
+
+@pytest.mark.parametrize("show_counts", [True, False])
+def test_claude_usage_locked_is_fully_hidden(show_counts: bool) -> None:
+    projected = PrivacyGate(show_counts=show_counts).project_topic(
+        "claude_usage", claude_usage_state(), active=False
+    )
+    assert projected.model_dump(mode="json", include={"status", "data"}) == {
+        "status": "redacted",
+        "data": None,
+    }
+    dumped = projected.model_dump_json()
+    for leaked in ("23.0", "42.0", "40005", "session_5h", "stats"):
+        assert leaked not in dumped
+
+
+def test_mic_locked_is_fully_hidden() -> None:
+    state = ok({"muted": True, "source": SECRET})
+    for show_counts in (True, False):
+        projected = PrivacyGate(show_counts=show_counts).project_topic("mic", state, active=False)
+        assert projected.model_dump(mode="json", include={"status", "data"}) == {
+            "status": "redacted",
+            "data": None,
+        }
+        assert SECRET not in projected.model_dump_json()
+
+
+def test_system_locked_is_fully_hidden() -> None:
+    state = ok(
+        {
+            "cpu": {"pct": 23, "history": [None, 23]},
+            "processes": {"top_cpu": [{"name": SECRET, "cpu_pct": 9}], "top_memory": []},
+        }
+    )
+    for show_counts in (True, False):
+        projected = PrivacyGate(show_counts=show_counts).project_topic(
+            "system", state, active=False
+        )
+        assert projected.status == TopicStatus.REDACTED
+        assert projected.data is None
+        assert SECRET not in projected.model_dump_json()
+    assert "system" not in privacy.COUNTERS

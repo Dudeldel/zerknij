@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "session",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T07:58:12+02:00",
+    "error": null,
+    "data": {
+      "state": "active",
+      "since": "2026-10-06T07:58:12+02:00"
+    }
+  }
+}

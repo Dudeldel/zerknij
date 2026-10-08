@@ -1,0 +1,16 @@
+# Statyczny stan ds_core (model ok. 270 KB, ds_app, ds_ui, łącze) w PSRAM
+# (CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY). Przenoszone jest tylko .bss
+# (i COMMON): .data i stałe (czcionki, ikony) idą jak zwykle (DRAM i flash).
+#
+# Schemat extram_bss (bss -> extern_ram) definiuje esp_wifi/linker.lf, którego
+# nie ma w buildzie (MINIMAL_BUILD, bez Wi-Fi), więc ten sam schemat pod własną
+# nazwą.
+[scheme:ds_extram_bss]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:ds_core]
+archive: libds_core.a
+entries:
+    * (ds_extram_bss)

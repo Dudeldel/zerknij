@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "action_result",
+  "id": "a-102",
+  "ok": false,
+  "result": null,
+  "error": {
+    "code": "locked",
+    "message": "Komputer jest zablokowany"
+  }
+}

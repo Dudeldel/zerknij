@@ -1,0 +1,51 @@
+{
+  "watch": [
+    {"pattern": "https://www.messenger.com/*", "url": "https://www.messenger.com/", "matches": true},
+    {"pattern": "https://www.messenger.com/*", "url": "https://www.messenger.com/t/123456789?x=1", "matches": true},
+    {"pattern": "https://www.messenger.com/*", "url": "https://www.messenger.com/t/1#frag", "matches": true},
+    {"pattern": "https://www.messenger.com/*", "url": "https://www.messenger.com:8443/t/1", "matches": true},
+    {"pattern": "https://www.messenger.com/*", "url": "http://www.messenger.com/", "matches": false},
+    {"pattern": "https://www.messenger.com/*", "url": "https://messenger.com/", "matches": false},
+    {"pattern": "https://www.messenger.com/*", "url": "https://www.messenger.com.evil.example/", "matches": false},
+    {"pattern": "https://*.whatsapp.com/*", "url": "https://web.whatsapp.com/", "matches": true},
+    {"pattern": "https://*.whatsapp.com/*", "url": "https://whatsapp.com/", "matches": true},
+    {"pattern": "https://*.whatsapp.com/*", "url": "https://evilwhatsapp.com/", "matches": false},
+    {"pattern": "https://www.facebook.com/messages/*", "url": "https://www.facebook.com/messages/t/1", "matches": true},
+    {"pattern": "https://www.facebook.com/messages/*", "url": "https://www.facebook.com/messages", "matches": false},
+    {"pattern": "https://www.facebook.com/messages/*", "url": "https://www.facebook.com/", "matches": false},
+    {"pattern": "https://example.com/a*b", "url": "https://example.com/a/x/b", "matches": true},
+    {"pattern": "https://example.com/a*b", "url": "https://example.com/a/x/bc", "matches": false},
+    {"pattern": "https://example.com/p?q=1", "url": "https://example.com/p?q=1", "matches": true},
+    {"pattern": "https://example.com/p?q=1", "url": "https://example.com/p?q=12", "matches": false},
+    {"pattern": "https://example.com/*", "url": "nie adres", "matches": false},
+    {"pattern": "https://example.com/*", "url": "", "matches": false}
+  ],
+  "default_match": [
+    {"url": "https://wfirma.atlassian.net/browse/WF-1?focusedCommentId=5#c", "match": "https://wfirma.atlassian.net/browse/WF-1"},
+    {"url": "https://www.messenger.com", "match": "https://www.messenger.com/"},
+    {"url": "https://meet.google.com/abc-defg-hij?authuser=ktos@example.invalid", "match": "https://meet.google.com/abc-defg-hij"},
+    {"url": "https://bitbucket.org/demo-ws/alpha/pull-requests/7", "match": "https://bitbucket.org/demo-ws/alpha/pull-requests/7"},
+    {"url": "https://Example.COM:443/A/b", "match": "https://example.com/A/b"},
+    {"url": "https://example.com:8443/x", "match": "https://example.com:8443/x"}
+  ],
+  "match": [
+    {"match": "https://wfirma.atlassian.net/browse/WF-1", "url": "https://wfirma.atlassian.net/browse/WF-1", "matches": true},
+    {"match": "https://wfirma.atlassian.net/browse/WF-1", "url": "https://wfirma.atlassian.net/browse/WF-12", "matches": false},
+    {"match": "https://wfirma.atlassian.net/browse/WF-1", "url": "https://wfirma.atlassian.net/browse/WF-1?focusedCommentId=5", "matches": true},
+    {"match": "https://wfirma.atlassian.net/browse/WF-1", "url": "https://wfirma.atlassian.net/browse/WF-1#comment", "matches": true},
+    {"match": "https://bitbucket.org/demo-ws/alpha/pull-requests/7", "url": "https://bitbucket.org/demo-ws/alpha/pull-requests/7/overview", "matches": true},
+    {"match": "https://bitbucket.org/demo-ws/alpha/pull-requests/7", "url": "https://bitbucket.org/demo-ws/alpha/pull-requests/70", "matches": false},
+    {"match": "https://bitbucket.org/demo-ws/alpha/pull-requests/new?source=feat", "url": "https://bitbucket.org/demo-ws/alpha/pull-requests/new?source=feature-x", "matches": false},
+    {"match": "https://bitbucket.org/demo-ws/alpha/pull-requests/new?source=feat", "url": "https://bitbucket.org/demo-ws/alpha/pull-requests/new?source=feat&t=1", "matches": true},
+    {"match": "https://www.messenger.com/", "url": "https://www.messenger.com/t/123456789", "matches": true},
+    {"match": "https://www.messenger.com/", "url": "https://www.messenger.com.evil.example/", "matches": false},
+    {"match": "https://www.messenger.com", "url": "https://www.messenger.com/t/1", "matches": true},
+    {"match": "https://mail.google.com/mail/u/?authuser=ktos@example.invalid#search/rfc822msgid%3Aabc", "url": "https://mail.google.com/mail/u/?authuser=ktos@example.invalid#search/rfc822msgid%3Aabc/FMfcgz", "matches": true},
+    {"match": "https://mail.google.com/mail/u/?authuser=ktos@example.invalid#search/rfc822msgid%3Aabc", "url": "https://mail.google.com/mail/u/?authuser=ktos@example.invalid#search/rfc822msgid%3Aabcd", "matches": false},
+    {"match": "https://meet.google.com/abc-defg-hij", "url": "https://meet.google.com/abc-defg-hij?authuser=0", "matches": true},
+    {"match": "https://meet.google.com/abc-defg-hij", "url": "https://meet.google.com/abc-defg-hijk", "matches": false},
+    {"match": "https://Wfirma.Atlassian.net/browse/WF-1", "url": "https://wfirma.atlassian.net/browse/WF-1", "matches": true},
+    {"match": "http://example.com/a", "url": "https://example.com/a", "matches": false},
+    {"match": "https://example.com/a", "url": "", "matches": false}
+  ]
+}

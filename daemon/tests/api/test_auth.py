@@ -1,0 +1,135 @@
+import asyncio
+import errno
+import os
+import stat
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any, NoReturn
+
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestClient
+
+from deskstation.api.auth import (
+    TokenFileError,
+    auth_middleware,
+    ensure_api_token,
+    read_api_token,
+    token_matches,
+)
+
+TOKEN = "t" * 40
+
+AiohttpClient = Callable[[web.Application], Awaitable[TestClient[Any, Any]]]
+
+
+def test_creates_token_file_with_mode_0600(tmp_path: Path) -> None:
+    path = tmp_path / "cfg" / "api_token"
+    token = ensure_api_token(path)
+    assert len(token) >= 32
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert ensure_api_token(path) == token
+
+
+def test_rejects_group_readable_token(tmp_path: Path) -> None:
+    path = tmp_path / "api_token"
+    path.write_text("x" * 40)
+    path.chmod(0o644)
+    with pytest.raises(TokenFileError, match="600"):
+        read_api_token(path)
+
+
+def test_rejects_short_token(tmp_path: Path) -> None:
+    path = tmp_path / "api_token"
+    path.write_text("krotki")
+    path.chmod(0o600)
+    with pytest.raises(TokenFileError, match="krótszy"):
+        read_api_token(path)
+
+
+def test_token_matches() -> None:
+    assert token_matches("abc", "abc")
+    assert not token_matches(None, "abc")
+    assert not token_matches("abd", "abc")
+
+
+def test_missing_token_file_stays_file_not_found(tmp_path: Path) -> None:
+    # doctor i CLI rozpoznają brak pliku po FileNotFoundError.
+    with pytest.raises(FileNotFoundError):
+        read_api_token(tmp_path / "api_token")
+
+
+def test_unreadable_token_path_is_token_file_error(tmp_path: Path) -> None:
+    path = tmp_path / "api_token"
+    path.mkdir(mode=0o700)
+    with pytest.raises(TokenFileError, match="nie można odczytać"):
+        read_api_token(path)
+    with pytest.raises(TokenFileError, match="nie można odczytać"):
+        ensure_api_token(path)
+
+
+def test_non_ascii_token_is_token_file_error(tmp_path: Path) -> None:
+    path = tmp_path / "api_token"
+    path.write_bytes("ż".encode() * 40)
+    path.chmod(0o600)
+    with pytest.raises(TokenFileError, match="spoza ASCII"):
+        read_api_token(path)
+
+
+def test_ensure_maps_create_error_to_token_file_error(tmp_path: Path) -> None:
+    path = tmp_path / "api_token"
+    path.symlink_to(tmp_path / "nie_ma")  # wiszące dowiązanie: O_EXCL odmawia utworzenia
+    with pytest.raises(TokenFileError, match="nie można utworzyć"):
+        ensure_api_token(path)
+
+
+def test_failed_write_leaves_no_token_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def disk_full(fd: int, *_args: object, **_kwargs: object) -> NoReturn:
+        os.close(fd)
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr(os, "fdopen", disk_full)
+    path = tmp_path / "api_token"
+    with pytest.raises(TokenFileError, match="nie można zapisać"):
+        ensure_api_token(path)
+    assert not path.exists()
+
+
+def test_token_matches_rejects_non_ascii_without_error() -> None:
+    assert not token_matches("\udcff" * 40, TOKEN)  # bajty spoza UTF-8 z nagłówka
+    assert not token_matches("zażółć", TOKEN)
+
+
+@pytest.fixture
+async def client(aiohttp_client: AiohttpClient) -> TestClient[Any, Any]:
+    async def ok(_request: web.Request) -> web.Response:
+        return web.Response(text="ok")
+
+    app = web.Application(middlewares=[auth_middleware(TOKEN)])
+    app.router.add_get("/x", ok)
+    return await aiohttp_client(app)
+
+
+@pytest.mark.parametrize(
+    ("headers", "url", "status"),
+    [
+        ({"Authorization": f"Bearer {TOKEN}"}, "/x", 200),
+        ({"Authorization": "Bearer zly"}, "/x", 401),
+        ({"Authorization": f"Basic {TOKEN}"}, "/x", 401),
+        ({}, f"/x?token={TOKEN}", 200),
+        ({}, "/x", 401),
+    ],
+)
+async def test_middleware_checks_header_and_query(
+    client: TestClient[Any, Any], headers: dict[str, str], url: str, status: int
+) -> None:
+    assert (await client.get(url, headers=headers)).status == status
+
+
+async def test_non_utf8_authorization_header_gives_401(client: TestClient[Any, Any]) -> None:
+    reader, writer = await asyncio.open_connection(client.host, client.port)
+    writer.write(b"GET /x HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer \xff\r\n\r\n")
+    status_line = await reader.readline()
+    writer.close()
+    await writer.wait_closed()
+    assert status_line.startswith(b"HTTP/1.1 401")

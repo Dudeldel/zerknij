@@ -1,0 +1,19 @@
+{
+  "spaces_total": 173,
+  "spaces_by_type": {
+    "DIRECT_MESSAGE": 43,
+    "GROUP_CHAT": 19,
+    "SPACE": 111
+  },
+  "dm_without_display_name": 43,
+  "messages_total": 59,
+  "sender_display_name_filled": 59,
+  "sender_display_name_empty": 0,
+  "own_messages": 14,
+  "members_total": 133,
+  "member_display_name_filled": 119,
+  "member_display_name_empty": 14,
+  "read_state_without_last_read_time": 0,
+  "order_by_ok": "createTime desc",
+  "http_errors": {}
+}

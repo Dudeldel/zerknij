@@ -1,0 +1,34 @@
+"""Strażnik z `conftest.py`: testy bez własnych atrap nie dotykają programów i szyny pulpitu."""
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+GUARDED = ("systemd-run", "gnome-terminal", "pactl", "pgrep")
+
+
+def test_guard_programs_come_first_on_path(tmp_path: Path) -> None:
+    guard_dir = tmp_path / "guard-bin"
+    assert os.environ["PATH"].split(os.pathsep)[0] == str(guard_dir)
+    assert shutil.which("pactl") == str(guard_dir / "pactl")
+
+
+@pytest.mark.parametrize("program", GUARDED)
+def test_guard_program_fails_with_97_and_message(program: str) -> None:
+    result = subprocess.run([program, "-x", "x"], capture_output=True, text=True, check=False)
+    assert result.returncode == 97
+    assert "deskstation-test-guard" in result.stderr
+    assert result.stdout == ""
+
+
+def test_pgrep_guard_exit_code() -> None:
+    assert subprocess.run(["pgrep", "-x", "x"], check=False).returncode == 97
+
+
+def test_session_bus_points_to_a_missing_socket() -> None:
+    address = os.environ["DBUS_SESSION_BUS_ADDRESS"]
+    assert address == "unix:path=/nonexistent/deskstation-test-session-bus"
+    assert not Path(address.removeprefix("unix:path=")).exists()

@@ -1,0 +1,626 @@
+{
+  "messages": [
+    {
+      "name": "spaces/SPACE0003/messages/MSG0021",
+      "sender": {
+        "name": "users/1000000008",
+        "displayName": "Osoba 7",
+        "avatarUrl": "x",
+        "email": "osoba7@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-06T18:03:06.151599Z",
+      "text": "Wiadomość testowa 19",
+      "thread": {
+        "name": "spaces/SPACE0003/threads/THREAD0021"
+      },
+      "space": {
+        "name": "spaces/SPACE0003"
+      },
+      "argumentText": "Wiadomość testowa 19",
+      "quotedMessageMetadata": {
+        "name": "spaces/SPACE0003/messages/MSG0022",
+        "lastUpdateTime": "2082-10-06T18:00:22.162543Z",
+        "quoteType": "x",
+        "quotedMessageSnapshot": {
+          "sender": "x",
+          "text": "Wiadomość testowa 20"
+        }
+      },
+      "formattedText": "Wiadomość testowa 19",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0003/messages/MSG0022",
+      "sender": {
+        "name": "users/1000000049",
+        "displayName": "Osoba 47",
+        "avatarUrl": "x",
+        "email": "osoba45@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-06T18:00:22.162543Z",
+      "text": "Wiadomość testowa 20",
+      "thread": {
+        "name": "spaces/SPACE0003/threads/THREAD0022"
+      },
+      "space": {
+        "name": "spaces/SPACE0003"
+      },
+      "argumentText": "Wiadomość testowa 20",
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 5
+        }
+      ],
+      "formattedText": "Wiadomość testowa 20",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0003/messages/MSG0023",
+      "sender": {
+        "name": "users/1000000008",
+        "displayName": "Osoba 7",
+        "avatarUrl": "x",
+        "email": "osoba7@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T21:47:38.052351Z",
+      "text": "Wiadomość testowa 21",
+      "thread": {
+        "name": "spaces/SPACE0003/threads/THREAD0023"
+      },
+      "space": {
+        "name": "spaces/SPACE0003"
+      },
+      "argumentText": "Wiadomość testowa 21",
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 21",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0003/messages/MSG0024",
+      "sender": {
+        "name": "users/1000000008",
+        "displayName": "Osoba 7",
+        "avatarUrl": "x",
+        "email": "osoba7@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T21:45:40.957327Z",
+      "text": "Wiadomość testowa 22",
+      "annotations": [
+        {
+          "type": "USER_MENTION",
+          "startIndex": 0,
+          "length": 14,
+          "userMention": {
+            "user": {
+              "name": "users/1000000010",
+              "displayName": "Osoba 9",
+              "avatarUrl": "x",
+              "email": "osoba9@example.com",
+              "type": "HUMAN",
+              "domainId": "x"
+            },
+            "type": "MENTION"
+          }
+        }
+      ],
+      "thread": {
+        "name": "spaces/SPACE0003/threads/THREAD0023"
+      },
+      "space": {
+        "name": "spaces/SPACE0003"
+      },
+      "argumentText": "Wiadomość testowa 22",
+      "cardsV2": [
+        {
+          "card": {
+            "sections": [
+              {
+                "widgets": [
+                  {
+                    "decoratedText": {
+                      "icon": {
+                        "iconUrl": "x",
+                        "altText": "x"
+                      },
+                      "text": "Wiadomość testowa 23",
+                      "bottomLabel": "x",
+                      "button": {
+                        "icon": {
+                          "materialIcon": {
+                            "name": "x"
+                          }
+                        },
+                        "onClick": {
+                          "overflowMenu": {
+                            "items": [
+                              {
+                                "text": "Wiadomość testowa 24",
+                                "onClick": {
+                                  "action": {
+                                    "function": "x",
+                                    "parameters": [
+                                      {
+                                        "key": "x",
+                                        "value": "x"
+                                      },
+                                      {
+                                        "key": "x",
+                                        "value": "x"
+                                      }
+                                    ],
+                                    "interaction": "x"
+                                  }
+                                }
+                              },
+                              {
+                                "text": "Wiadomość testowa 25",
+                                "onClick": {
+                                  "action": {
+                                    "function": "x",
+                                    "parameters": [
+                                      {
+                                        "key": "x",
+                                        "value": "x"
+                                      },
+                                      {
+                                        "key": "x",
+                                        "value": "x"
+                                      }
+                                    ],
+                                    "interaction": "x"
+                                  }
+                                }
+                              },
+                              {
+                                "text": "Wiadomość testowa 26",
+                                "onClick": {
+                                  "openLink": {
+                                    "url": "x"
+                                  }
+                                }
+                              },
+                              {
+                                "text": "Wiadomość testowa 27",
+                                "onClick": {
+                                  "action": {
+                                    "function": "x",
+                                    "interaction": "x"
+                                  }
+                                }
+                              },
+                              {
+                                "text": "Wiadomość testowa 28",
+                                "onClick": {
+                                  "action": {
+                                    "function": "x",
+                                    "interaction": "x"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "type": "BORDERLESS"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "widgets": [
+                  {
+                    "columns": {
+                      "columnItems": [
+                        {
+                          "horizontalSizeStyle": "x",
+                          "horizontalAlignment": "x",
+                          "verticalAlignment": "x",
+                          "widgets": [
+                            {
+                              "decoratedText": {
+                                "bottomLabel": "x"
+                              }
+                            },
+                            {
+                              "decoratedText": {
+                                "bottomLabel": "x"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "horizontalSizeStyle": "x",
+                          "horizontalAlignment": "x",
+                          "verticalAlignment": "x",
+                          "widgets": [
+                            {
+                              "decoratedText": {
+                                "bottomLabel": "x"
+                              }
+                            },
+                            {
+                              "decoratedText": {
+                                "bottomLabel": "x"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "textParagraph": {
+                      "text": "Wiadomość testowa 29",
+                      "maxLines": 2
+                    }
+                  },
+                  {
+                    "buttonList": {
+                      "buttons": [
+                        {
+                          "text": "Wiadomość testowa 30",
+                          "onClick": {
+                            "action": {
+                              "function": "x",
+                              "parameters": [
+                                {
+                                  "key": "x",
+                                  "value": "x"
+                                },
+                                {
+                                  "key": "x",
+                                  "value": "x"
+                                }
+                              ],
+                              "interaction": "x"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ],
+            "sectionDividerStyle": "x"
+          }
+        }
+      ],
+      "threadReply": true,
+      "quotedMessageMetadata": {
+        "name": "spaces/SPACE0003/messages/MSG0025",
+        "lastUpdateTime": "2082-10-04T20:50:44.257839Z",
+        "quoteType": "x",
+        "quotedMessageSnapshot": {
+          "sender": "x",
+          "text": "Wiadomość testowa 31"
+        }
+      },
+      "formattedText": "Wiadomość testowa 32",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0003/messages/MSG0026",
+      "sender": {
+        "name": "users/1000000035",
+        "displayName": "Osoba 33",
+        "avatarUrl": "x",
+        "email": "osoba33@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T20:11:34.665439Z",
+      "text": "Wiadomość testowa 33",
+      "thread": {
+        "name": "spaces/SPACE0003/threads/THREAD0023"
+      },
+      "space": {
+        "name": "spaces/SPACE0003"
+      },
+      "argumentText": "Wiadomość testowa 33",
+      "attachment": [
+        {
+          "name": "x",
+          "contentName": "x",
+          "contentType": "x",
+          "attachmentDataRef": {
+            "resourceName": "x"
+          },
+          "thumbnailUri": "x",
+          "downloadUri": "x",
+          "source": "x"
+        }
+      ],
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 33",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0003/messages/MSG0027",
+      "sender": {
+        "name": "users/1000000001",
+        "displayName": "Osoba 2",
+        "avatarUrl": "x",
+        "email": "osoba2@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-04T22:29:34.170335Z",
+      "text": "Wiadomość testowa 34",
+      "thread": {
+        "name": "spaces/SPACE0003/threads/THREAD0023"
+      },
+      "space": {
+        "name": "spaces/SPACE0003"
+      },
+      "argumentText": "Wiadomość testowa 34",
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 35",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0003/messages/MSG0028",
+      "sender": {
+        "name": "users/1000000021",
+        "displayName": "Osoba 19",
+        "avatarUrl": "x",
+        "email": "osoba19@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-04T22:25:27.834895Z",
+      "text": "Wiadomość testowa 36",
+      "thread": {
+        "name": "spaces/SPACE0003/threads/THREAD0023"
+      },
+      "space": {
+        "name": "spaces/SPACE0003"
+      },
+      "argumentText": "Wiadomość testowa 36",
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 36",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0003/messages/MSG0029",
+      "sender": {
+        "name": "users/1000000008",
+        "displayName": "Osoba 7",
+        "avatarUrl": "x",
+        "email": "osoba7@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-04T21:41:39.799007Z",
+      "text": "Wiadomość testowa 37",
+      "thread": {
+        "name": "spaces/SPACE0003/threads/THREAD0024"
+      },
+      "space": {
+        "name": "spaces/SPACE0003"
+      },
+      "argumentText": "Wiadomość testowa 37",
+      "cardsV2": [
+        {
+          "card": {
+            "sections": [
+              {
+                "widgets": [
+                  {
+                    "decoratedText": {
+                      "icon": {
+                        "iconUrl": "x",
+                        "altText": "x"
+                      },
+                      "text": "Wiadomość testowa 38",
+                      "bottomLabel": "x",
+                      "button": {
+                        "icon": {
+                          "materialIcon": {
+                            "name": "x"
+                          }
+                        },
+                        "onClick": {
+                          "overflowMenu": {
+                            "items": [
+                              {
+                                "text": "Wiadomość testowa 24",
+                                "onClick": {
+                                  "action": {
+                                    "function": "x",
+                                    "parameters": [
+                                      {
+                                        "key": "x",
+                                        "value": "x"
+                                      },
+                                      {
+                                        "key": "x",
+                                        "value": "x"
+                                      }
+                                    ],
+                                    "interaction": "x"
+                                  }
+                                }
+                              },
+                              {
+                                "text": "Wiadomość testowa 39",
+                                "onClick": {
+                                  "action": {
+                                    "function": "x",
+                                    "parameters": [
+                                      {
+                                        "key": "x",
+                                        "value": "x"
+                                      },
+                                      {
+                                        "key": "x",
+                                        "value": "x"
+                                      }
+                                    ],
+                                    "interaction": "x"
+                                  }
+                                }
+                              },
+                              {
+                                "text": "Wiadomość testowa 26",
+                                "onClick": {
+                                  "openLink": {
+                                    "url": "x"
+                                  }
+                                }
+                              },
+                              {
+                                "text": "Wiadomość testowa 27",
+                                "onClick": {
+                                  "action": {
+                                    "function": "x",
+                                    "interaction": "x"
+                                  }
+                                }
+                              },
+                              {
+                                "text": "Wiadomość testowa 28",
+                                "onClick": {
+                                  "action": {
+                                    "function": "x",
+                                    "interaction": "x"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "type": "BORDERLESS"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "widgets": [
+                  {
+                    "columns": {
+                      "columnItems": [
+                        {
+                          "horizontalSizeStyle": "x",
+                          "horizontalAlignment": "x",
+                          "verticalAlignment": "x",
+                          "widgets": [
+                            {
+                              "decoratedText": {
+                                "bottomLabel": "x"
+                              }
+                            },
+                            {
+                              "decoratedText": {
+                                "bottomLabel": "x"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "horizontalSizeStyle": "x",
+                          "horizontalAlignment": "x",
+                          "verticalAlignment": "x",
+                          "widgets": [
+                            {
+                              "decoratedText": {
+                                "bottomLabel": "x"
+                              }
+                            },
+                            {
+                              "decoratedText": {
+                                "bottomLabel": "x"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "textParagraph": {
+                      "text": "Wiadomość testowa 40",
+                      "maxLines": 2
+                    }
+                  },
+                  {
+                    "buttonList": {
+                      "buttons": [
+                        {
+                          "text": "Wiadomość testowa 30",
+                          "onClick": {
+                            "action": {
+                              "function": "x",
+                              "parameters": [
+                                {
+                                  "key": "x",
+                                  "value": "x"
+                                },
+                                {
+                                  "key": "x",
+                                  "value": "x"
+                                }
+                              ],
+                              "interaction": "x"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ],
+            "sectionDividerStyle": "x"
+          }
+        }
+      ],
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 3
+        }
+      ],
+      "formattedText": "Wiadomość testowa 37",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0003/messages/MSG0030",
+      "sender": {
+        "name": "users/1000000021",
+        "displayName": "Osoba 19",
+        "avatarUrl": "x",
+        "email": "osoba19@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-04T20:59:31.407759Z",
+      "text": "Wiadomość testowa 41",
+      "thread": {
+        "name": "spaces/SPACE0003/threads/THREAD0023"
+      },
+      "space": {
+        "name": "spaces/SPACE0003"
+      },
+      "argumentText": "Wiadomość testowa 41",
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 41",
+      "markupSyntax": "x"
+    }
+  ],
+  "nextPageToken": "x"
+}

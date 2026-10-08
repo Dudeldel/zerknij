@@ -1,0 +1,390 @@
+import asyncio
+import json
+import shlex
+import socket
+from collections.abc import Iterator, Sequence
+from pathlib import Path
+
+import pytest
+import structlog
+
+from deskstation import cli, paths
+from deskstation.api.hooks import HOOK_PATH
+from deskstation.app import StartupError
+from deskstation.claude_hooks import HOOK_EVENTS
+from deskstation.cli import build_parser, main
+from deskstation.integrations.launcher import Launcher, LaunchError
+from deskstation.logging_setup import SecretMasker
+from deskstation.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE
+from tests.helpers.fake_dbus import export_desktop
+from tests.helpers.wait import wait_until
+from tests.test_app import NO_BUS, TOKEN, make_daemon
+
+
+def test_parser_knows_all_commands() -> None:
+    parser = build_parser()
+    assert parser.parse_args(["watch", "clock", "session"]).topics == ["clock", "session"]
+    action = parser.parse_args(["action", "source.refresh", '{"topic": "weather"}'])
+    assert (action.name, action.params) == ("source.refresh", '{"topic": "weather"}')
+    for command in ("run", "state", "schema", "doctor", "install-service"):
+        assert parser.parse_args([command]).command == command
+    for operation in ("install", "uninstall"):
+        hooks = parser.parse_args(["claude-hooks", operation])
+        assert (hooks.command, hooks.operation) == ("claude-hooks", operation)
+    with pytest.raises(SystemExit):
+        parser.parse_args(["claude-hooks"])
+
+
+def test_schema_command_prints_json(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["schema"]) == 0
+    assert '"title": "Deskstation protocol"' in capsys.readouterr().out
+
+
+def test_doctor_configures_masked_logging_at_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Bez tego structlog wypisuje między wynikami doctor logi INFO i to bez maskowania sekretów.
+    from deskstation import cli, doctor
+
+    calls: list[str] = []
+    monkeypatch.setattr(cli, "configure_logging", calls.append)
+
+    async def no_checks(**_: object) -> list[doctor.Check]:
+        return []
+
+    monkeypatch.setattr(doctor, "run_checks", no_checks)
+    assert main(["doctor"]) == 0
+    assert calls == ["WARNING"]
+
+
+def test_run_with_missing_config_exits_2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(tmp_path))
+    assert main(["run"]) == 2
+    assert "Brak pliku konfiguracji" in capsys.readouterr().err
+
+
+def test_state_without_token_file_explains(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(tmp_path))
+    assert main(["state"]) == 1
+    assert "czy daemon był uruchomiony" in capsys.readouterr().err
+
+
+def test_run_reports_startup_error_and_exits_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "config.yaml").write_text("api:\n  listen: 127.0.0.1:8765\n", encoding="utf-8")
+    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    message = "Nie można uruchomić API na 127.0.0.1:8765: Address already in use"
+
+    async def failing_run_daemon(*args: object, **kwargs: object) -> None:
+        raise StartupError(message)
+
+    monkeypatch.setattr("deskstation.app.run_daemon", failing_run_daemon)
+    # Bez globalnych skutków ubocznych: ani konfiguracji logowania, ani wpisu w globalnym masker.
+    monkeypatch.setattr("deskstation.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("deskstation.cli.masker", SecretMasker())
+    assert main(["run"]) == 1
+    assert message in capsys.readouterr().err
+
+
+def use_daemon(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, port: int, token: str = TOKEN
+) -> None:
+    """Config i token klienta CLI dla daemona na `port`."""
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "config.yaml").write_text(f"api:\n  listen: 127.0.0.1:{port}\n", encoding="utf-8")
+    token_file = config_dir / "api_token"
+    token_file.write_text(token + "\n", encoding="ascii")
+    token_file.chmod(0o600)
+    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
+
+
+@pytest.fixture
+def quiet_logs() -> Iterator[None]:
+    """Logi daemona (domyślny structlog pisze na stdout) nie mieszają się z wyjściem CLI."""
+    with structlog.testing.capture_logs():
+        yield
+
+
+async def run_cli(*argv: str) -> int:
+    """`main` woła asyncio.run, więc działa w wątku obok pętli testu, w której działa daemon."""
+    return await asyncio.to_thread(main, list(argv))
+
+
+@pytest.mark.usefixtures("quiet_logs")
+async def test_state_and_action_against_locked_daemon(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db")  # bez szyn: `unknown`, czyli blokada
+    await daemon.start()
+    try:
+        use_daemon(monkeypatch, tmp_path, daemon.server.bound_port)
+        assert await run_cli("state", "session") == 0
+        assert json.loads(capsys.readouterr().out)["data"]["state"] == "unknown"
+        assert await run_cli("state", "nope") == 1
+        out, err = capsys.readouterr()
+        assert out == ""
+        assert err == (
+            "Nieznany temat 'nope'; dostępne: "
+            "session, clock, weather, jira, bitbucket, calendar, chat, tasks, "
+            "claude_sessions, claude_usage, messengers, mail, media, mic, system, macros, health\n"
+        )
+        # HTTP 423: wynik i tak na stdout, bo lista kontrolna M1 sprawdza go w pliku.
+        assert await run_cli("action", "source.refresh", '{"topic": "weather"}') == 1
+        assert json.loads(capsys.readouterr().out)["error"]["code"] == "locked"
+    finally:
+        await daemon.stop()
+
+
+@pytest.mark.usefixtures("quiet_logs")
+async def test_rejected_token_is_not_reported_as_daemon_down(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db")
+    await daemon.start()
+    try:
+        use_daemon(monkeypatch, tmp_path, daemon.server.bound_port, token="w" * 40)
+        for argv in (["state"], ["action", "source.refresh"], ["watch"]):
+            assert await run_cli(*argv) == 1
+            err = capsys.readouterr().err
+            assert err.startswith("Daemon odrzucił token z "), (argv, err)
+            assert "w" * 40 not in err
+    finally:
+        await daemon.stop()
+
+
+def test_action_with_invalid_params_json_explains(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(tmp_path))
+    assert main(["action", "source.refresh", "{topic: weather}"]) == 1
+    assert capsys.readouterr().err.startswith("Parametry akcji nie są poprawnym JSON-em: ")
+
+
+async def test_state_does_not_hang_on_silent_daemon(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "STATE_TIMEOUT_S", 0.2)
+    with socket.socket() as silent:  # przyjmuje połączenie (kolejka `listen`), nie odpowiada
+        silent.bind(("127.0.0.1", 0))
+        silent.listen(8)
+        use_daemon(monkeypatch, tmp_path, silent.getsockname()[1])
+        assert await asyncio.wait_for(run_cli("state"), 5) == 1
+    assert "przekroczony czas oczekiwania" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("quiet_logs")
+async def test_watch_prints_stream_until_session_ends(
+    private_bus: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    await export_desktop(private_bus)
+    daemon = make_daemon(private_bus, tmp_path / "state.db")
+    await daemon.start()
+    try:
+        await wait_until(daemon.hub.active, timeout=3)
+        use_daemon(monkeypatch, tmp_path, daemon.server.bound_port)
+        watch = asyncio.create_task(run_cli("watch", "session"))
+        await wait_until(
+            lambda: any(c.topics == {"session"} for c in daemon.hub._connections), timeout=3
+        )
+    finally:
+        await daemon.stop()
+    assert await asyncio.wait_for(watch, 5) == 0
+    out, err = capsys.readouterr()
+    last = json.loads(out.splitlines()[-1])
+    assert last["type"] == "snapshot"
+    assert last["topics"]["session"]["data"]["state"] == "logging_out"
+    assert set(last["topics"]) == {"session"}
+    assert err == "# rozłączono, kod 4001\n"
+
+
+def test_auth_google_calls_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def fake_auth_google(account: str) -> int:
+        calls.append(account)
+        return 7
+
+    monkeypatch.setattr("deskstation.google_login.auth_google", fake_auth_google)
+    assert main(["auth", "google", "--account", "work"]) == 7
+    assert main(["auth", "google", "--account", "private"]) == 7
+    assert calls == ["work", "private"]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["auth", "google", "--account", "other"],
+        ["auth", "google"],
+        ["auth"],
+        ["auth", "microsoft", "--account", "work"],
+    ],
+)
+def test_auth_google_argument_errors(argv: list[str]) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        build_parser().parse_args(argv)
+    assert excinfo.value.code == 2
+
+
+def use_claude_dirs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[Path, Path]:
+    """Config daemona w `tmp_path`; `CLAUDE_CONFIG_DIR` ustawia już strażnik z conftest.py."""
+    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(tmp_path / "config"))
+    settings, script = paths.claude_settings_file(), paths.claude_hook_script()
+    assert settings == tmp_path / "claude" / "settings.json"
+    assert script == tmp_path / "config" / "claude-hook.sh"
+    return settings, script
+
+
+def test_claude_hooks_install_and_uninstall(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings, script = use_claude_dirs(monkeypatch, tmp_path)
+    assert main(["claude-hooks", "install"]) == 0
+    out, err = capsys.readouterr()
+    assert settings.is_file()
+    assert script.is_file()
+    assert "Dodano hooki Deskstation w " in out
+    assert ", ".join(HOOK_EVENTS) in out
+    assert f"Skrypt hooka: {script}" in out
+    assert "/hooks" in out
+    assert "hook zacznie działać po pierwszym `deskstation run`" in err
+    assert f"http://127.0.0.1:8765{HOOK_PATH}" in script.read_text(encoding="utf-8")
+    assert shlex.quote(str(tmp_path / "config" / "api_token")) in script.read_text(encoding="utf-8")
+
+    (tmp_path / "config" / "api_token").write_text(TOKEN + "\n", encoding="ascii")
+    assert main(["claude-hooks", "install"]) == 0
+    out, err = capsys.readouterr()
+    assert f"Hooki Deskstation już zainstalowane w {settings}" in out
+    assert err == ""
+
+    assert main(["claude-hooks", "uninstall"]) == 0
+    out, err = capsys.readouterr()
+    assert f"Usunięto wpisy hooków Deskstation z {settings}: {len(HOOK_EVENTS)}" in out
+    assert f"Kopia poprzedniej wersji: {settings}.bak-" in out
+    assert json.loads(settings.read_text(encoding="utf-8")) == {}
+
+    assert main(["claude-hooks", "uninstall"]) == 0
+    assert f"Brak hooków Deskstation w {settings}" in capsys.readouterr().out
+
+
+def test_claude_hooks_use_configured_api_address(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, script = use_claude_dirs(monkeypatch, tmp_path)
+    (tmp_path / "config").mkdir(mode=0o700)
+    (tmp_path / "config" / "config.yaml").write_text(
+        "api:\n  listen: 0.0.0.0:9123\n  allow_lan: true\n", encoding="utf-8"
+    )
+    assert main(["claude-hooks", "install"]) == 0
+    assert f"http://127.0.0.1:9123{HOOK_PATH}" in script.read_text(encoding="utf-8")
+
+
+def test_claude_hooks_with_bad_settings_exit_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings, script = use_claude_dirs(monkeypatch, tmp_path)
+    settings.parent.mkdir()
+    settings.write_text('{"env": {"K": "ZNACZNIK"}, "hooks": ', encoding="utf-8")
+    for operation in ("install", "uninstall"):
+        assert main(["claude-hooks", operation]) == 1
+        out, err = capsys.readouterr()
+        assert out == ""
+        assert err == f"{settings}: niepoprawny JSON (linia 1, kolumna 37); plik bez zmian\n"
+    assert settings.read_text(encoding="utf-8") == '{"env": {"K": "ZNACZNIK"}, "hooks": '
+    assert not script.exists()
+
+
+# --- ui (ekran, zadanie 6) ---
+
+
+def ui_setup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, with_index: bool = True
+) -> list[list[str]]:
+    """Config z `ui.dir`, token 0600 i atrapa `Launcher.launch`; zwraca zapisane argv."""
+    use_daemon(monkeypatch, tmp_path, 8765)
+    web_dir = tmp_path / "web"
+    web_dir.mkdir()
+    if with_index:
+        (web_dir / "index.html").write_text("<p>ekran</p>", encoding="utf-8")
+    config_file = tmp_path / "config" / "config.yaml"
+    config_file.write_text(
+        f"api:\n  listen: 127.0.0.1:8765\nui:\n  dir: {web_dir}\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    calls: list[list[str]] = []
+
+    async def fake_launch(self: Launcher, argv: Sequence[str], **kwargs: object) -> None:
+        calls.append(list(argv))
+
+    monkeypatch.setattr(Launcher, "launch", fake_launch)
+    return calls
+
+
+def test_parser_knows_ui_command() -> None:
+    assert build_parser().parse_args(["ui"]).command == "ui"
+    with pytest.raises(SystemExit) as excinfo:
+        build_parser().parse_args(["ui", "--help"])
+    assert excinfo.value.code == 0
+
+
+def test_ui_opens_chrome_window_and_keeps_token_out_of_argv(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = ui_setup(monkeypatch, tmp_path)
+    assert main(["ui"]) == 0
+    assert capsys.readouterr().out.strip() == "Otwieram ekran w Chrome"
+    start = tmp_path / "state" / UI_START_FILE
+    assert calls == [["google-chrome", f"--app=file://{start}", "--window-size=800,480"]]
+    assert TOKEN not in " ".join(calls[0])
+    assert f"/ui/?token={TOKEN}" in start.read_text(encoding="utf-8")
+
+
+def test_ui_without_index_exits_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = ui_setup(monkeypatch, tmp_path, with_index=False)
+    assert main(["ui"]) == 1
+    assert MISSING_UI_MESSAGE in capsys.readouterr().err
+    assert calls == []
+
+
+def test_ui_reports_launch_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ui_setup(monkeypatch, tmp_path)
+
+    async def failing(self: Launcher, argv: Sequence[str], **kwargs: object) -> None:
+        raise LaunchError("Program google-chrome zakończył się kodem 1 zaraz po uruchomieniu")
+
+    monkeypatch.setattr(Launcher, "launch", failing)
+    assert main(["ui"]) == 1
+    assert "google-chrome zakończył się kodem 1" in capsys.readouterr().err
+
+
+def test_ui_without_token_file_exits_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = ui_setup(monkeypatch, tmp_path)
+    (tmp_path / "config" / "api_token").unlink()
+    assert main(["ui"]) == 1
+    assert "daemon" in capsys.readouterr().err
+    assert calls == []
+
+
+def test_ui_with_broken_config_exits_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = ui_setup(monkeypatch, tmp_path)
+    (tmp_path / "config" / "config.yaml").write_text("ui: {dir: x, zly: 1}\n", encoding="utf-8")
+    assert main(["ui"]) == 1
+    assert "błędy konfiguracji" in capsys.readouterr().err
+    assert calls == []

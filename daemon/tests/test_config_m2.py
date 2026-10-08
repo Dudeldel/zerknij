@@ -1,0 +1,188 @@
+"""Sekcje configu M2 (spec §13): jira, bitbucket, dev_repo, branch."""
+
+from pathlib import Path
+
+import pytest
+from pydantic import SecretStr
+
+from deskstation.config import BranchConfig, ConfigError, JiraConfig, load_config
+from deskstation.secrets import AtlassianCredentials, Secrets
+from tests.test_app import NO_BUS, make_daemon
+
+REPO = Path(__file__).parents[1]
+SITE = "https://demo.atlassian.net"
+GATEWAY = "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000"
+JIRA = "jira:\n  site: https://demo.atlassian.net\n  statuses: [Draft, To Dev]\n"
+BITBUCKET = "bitbucket:\n  workspace: demo-ws\n  repos: [alpha, beta]\n"
+
+
+def write(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def config_error(tmp_path: Path, text: str) -> str:
+    with pytest.raises(ConfigError) as info:
+        load_config(write(tmp_path, text))
+    return str(info.value)
+
+
+def test_defaults_without_m2_sections(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, ""))
+    assert config.jira is None
+    assert config.bitbucket is None
+    assert config.dev_repo is None
+    assert config.branch.ticket_regex == r"^([A-Z][A-Z0-9]+-\d+)"
+    match = config.branch.pattern.match("DEMO-101-opis")
+    assert match is not None and match.group(1) == "DEMO-101"
+
+
+def test_jira_without_api_base_uses_site(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, JIRA))
+    assert config.jira is not None
+    assert config.jira.site == SITE
+    assert config.jira.api_base is None
+    assert config.jira.api_url == SITE
+    assert config.jira.statuses == ["Draft", "To Dev"]
+    assert config.jira.interval_s == 60
+    assert config.jira.transitions_allowed == []
+
+
+def test_jira_trailing_slashes_are_stripped(tmp_path: Path) -> None:
+    text = f"jira:\n  site: {SITE}/\n  api_base: {GATEWAY}/\n  statuses: [Draft]\n"
+    config = load_config(write(tmp_path, text))
+    assert config.jira is not None
+    assert config.jira.site == SITE
+    assert config.jira.api_url == GATEWAY
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://demo.atlassian.net",
+        "ftp://demo.atlassian.net",
+        "demo.atlassian.net",
+        "https://",
+        "https:///ścieżka",
+        "https://demo.atlassian.net/?x=1",
+        "https://demo.atlassian.net?",
+        "https://demo.atlassian.net/#frag",
+    ],
+)
+def test_jira_site_must_be_https_with_host(tmp_path: Path, url: str) -> None:
+    message = config_error(tmp_path, f"jira:\n  site: '{url}'\n  statuses: [Draft]\n")
+    assert "jira.site" in message
+
+
+def test_jira_api_base_must_be_https(tmp_path: Path) -> None:
+    text = f"jira:\n  site: {SITE}\n  api_base: http://api.atlassian.com\n  statuses: [Draft]\n"
+    assert "jira.api_base" in config_error(tmp_path, text)
+
+
+@pytest.mark.parametrize("statuses", ["[]", "['']", "[Draft, '']", "['  ']"])
+def test_jira_statuses_must_be_nonempty_strings(tmp_path: Path, statuses: str) -> None:
+    message = config_error(tmp_path, f"jira:\n  site: {SITE}\n  statuses: {statuses}\n")
+    assert "jira.statuses" in message
+
+
+def test_jira_interval_minimum(tmp_path: Path) -> None:
+    text = f"jira:\n  site: {SITE}\n  statuses: [Draft]\n  interval_s: 29\n"
+    assert "jira.interval_s" in config_error(tmp_path, text)
+
+
+def test_jira_unknown_key_is_error(tmp_path: Path) -> None:
+    assert "jira.statusy" in config_error(tmp_path, JIRA + "  statusy: [Draft]\n")
+
+
+def test_jira_transitions_allowed(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, JIRA + "  transitions_allowed: [Do testów]\n"))
+    assert config.jira is not None
+    assert config.jira.transitions_allowed == ["Do testów"]
+
+
+def test_bitbucket_section(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, BITBUCKET))
+    assert config.bitbucket is not None
+    assert config.bitbucket.workspace == "demo-ws"
+    assert config.bitbucket.repos == ["alpha", "beta"]
+    assert config.bitbucket.interval_s == 120
+
+
+@pytest.mark.parametrize(
+    ("repos", "key"),
+    [
+        ('["../x"]', "bitbucket.repos"),
+        ('["alpha", "alpha"]', "bitbucket.repos"),
+        ("[]", "bitbucket.repos"),
+        ('["a/b"]', "bitbucket.repos"),
+        ('[".hidden"]', "bitbucket.repos"),
+        ('["alpha?x=1"]', "bitbucket.repos"),
+    ],
+)
+def test_bitbucket_repos_must_be_unique_slugs(tmp_path: Path, repos: str, key: str) -> None:
+    text = f"bitbucket:\n  workspace: demo-ws\n  repos: {repos}\n"
+    assert key in config_error(tmp_path, text)
+
+
+@pytest.mark.parametrize("workspace", ["../x", "demo ws", "", "-demo"])
+def test_bitbucket_workspace_must_be_slug(tmp_path: Path, workspace: str) -> None:
+    text = f"bitbucket:\n  workspace: '{workspace}'\n  repos: [alpha]\n"
+    assert "bitbucket.workspace" in config_error(tmp_path, text)
+
+
+def test_bitbucket_interval_minimum(tmp_path: Path) -> None:
+    assert "bitbucket.interval_s" in config_error(tmp_path, BITBUCKET + "  interval_s: 59\n")
+
+
+@pytest.mark.parametrize("regex", ["(", r"^[A-Z]+-\d+"])
+def test_branch_ticket_regex_must_compile_with_group(tmp_path: Path, regex: str) -> None:
+    message = config_error(tmp_path, f"branch:\n  ticket_regex: '{regex}'\n")
+    assert "branch.ticket_regex" in message
+
+
+def test_branch_custom_regex(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, "branch:\n  ticket_regex: 'feature/([A-Z]+-\\d+)'\n"))
+    match = config.branch.pattern.match("feature/DEMO-101")
+    assert match is not None and match.group(1) == "DEMO-101"
+
+
+def test_dev_repo_expands_home(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, "dev_repo: ~/repo\n"))
+    assert config.dev_repo == Path.home() / "repo"
+    assert "~" not in str(config.dev_repo)
+
+
+def test_dev_repo_existence_is_not_checked(tmp_path: Path) -> None:
+    config = load_config(write(tmp_path, f"dev_repo: {tmp_path / 'nie-ma'}\n"))
+    assert config.dev_repo == tmp_path / "nie-ma"
+
+
+def test_example_config_has_m2_sections() -> None:
+    config = load_config(REPO / "config.example.yaml")
+    assert config.jira is not None
+    assert config.jira.site == "https://wfirma.atlassian.net"
+    assert config.jira.statuses == ["Draft", "To Dev", "In Dev"]
+    assert config.jira.interval_s == 60
+    assert config.jira.transitions_allowed == []
+    assert config.bitbucket is not None
+    assert (config.bitbucket.workspace, config.bitbucket.repos) == ("wfirma", ["wfirma", "wikrost"])
+    assert config.bitbucket.interval_s == 120
+    assert config.dev_repo == Path("/var/www/wfirma.pl")
+    assert config.branch == BranchConfig()
+
+
+def test_make_daemon_passes_jira_section(tmp_path: Path) -> None:
+    jira = JiraConfig(site=SITE, statuses=["Draft"])
+    secrets = Secrets(
+        jira=AtlassianCredentials(
+            email="ktos@example.invalid", api_token=SecretStr("test-token-abcdef123")
+        )
+    )
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", jira=jira, secrets=secrets)
+    try:
+        assert daemon.config.jira == jira
+        assert daemon.secrets.jira is not None
+        assert daemon.secrets.jira.email == "ktos@example.invalid"
+    finally:
+        daemon.db.close()

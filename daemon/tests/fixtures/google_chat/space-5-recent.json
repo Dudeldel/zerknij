@@ -1,0 +1,257 @@
+{
+  "messages": [
+    {
+      "name": "spaces/SPACE0005/messages/MSG0042",
+      "sender": {
+        "name": "users/1000000021",
+        "displayName": "Osoba 19",
+        "avatarUrl": "x",
+        "email": "osoba19@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-06T17:38:52.938335Z",
+      "text": "Wiadomość testowa 55",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0027"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 55",
+      "formattedText": "Wiadomość testowa 55",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0005/messages/MSG0043",
+      "sender": {
+        "name": "users/1000000033",
+        "displayName": "Osoba 31",
+        "avatarUrl": "x",
+        "email": "osoba31@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T15:32:30.704639Z",
+      "text": "Wiadomość testowa 56",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0028"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 56",
+      "threadReply": true,
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 1
+        }
+      ],
+      "formattedText": "Wiadomość testowa 56",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0005/messages/MSG0044",
+      "sender": {
+        "name": "users/1000000011",
+        "displayName": "Osoba 10",
+        "avatarUrl": "x",
+        "email": "osoba10@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T15:32:12.693503Z",
+      "text": "Wiadomość testowa 57",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0028"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 57",
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 57",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0005/messages/MSG0045",
+      "sender": {
+        "name": "users/1000000011",
+        "displayName": "Osoba 10",
+        "avatarUrl": "x",
+        "email": "osoba10@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T15:31:32.013167Z",
+      "text": "Wiadomość testowa 58",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0028"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 58",
+      "threadReply": true,
+      "emojiReactionSummaries": [
+        {
+          "emoji": {
+            "unicode": "x"
+          },
+          "reactionCount": 1
+        }
+      ],
+      "formattedText": "Wiadomość testowa 58",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0005/messages/MSG0046",
+      "sender": {
+        "name": "users/1000000033",
+        "displayName": "Osoba 31",
+        "avatarUrl": "x",
+        "email": "osoba31@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T15:28:58.715503Z",
+      "text": "Wiadomość testowa 59",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0028"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 59",
+      "formattedText": "Wiadomość testowa 59",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0005/messages/MSG0047",
+      "sender": {
+        "name": "users/1000000056",
+        "displayName": "Osoba 50",
+        "avatarUrl": "x",
+        "email": "osoba48@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T15:21:31.628927Z",
+      "text": "Wiadomość testowa 60",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0029"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 60",
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 60",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0005/messages/MSG0048",
+      "sender": {
+        "name": "users/1000000010",
+        "displayName": "Osoba 9",
+        "avatarUrl": "x",
+        "email": "osoba9@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T15:00:38.891663Z",
+      "text": "Wiadomość testowa 61",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0029"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 61",
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 61",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0005/messages/MSG0049",
+      "sender": {
+        "name": "users/1000000010",
+        "displayName": "Osoba 9",
+        "avatarUrl": "x",
+        "email": "osoba9@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T15:00:26.955103Z",
+      "text": "Wiadomość testowa 62",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0029"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 62",
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 62",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0005/messages/MSG0050",
+      "sender": {
+        "name": "users/1000000010",
+        "displayName": "Osoba 9",
+        "avatarUrl": "x",
+        "email": "osoba9@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T14:59:56.882031Z",
+      "text": "Wiadomość testowa 63",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0029"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 63",
+      "threadReply": true,
+      "formattedText": "Wiadomość testowa 63",
+      "markupSyntax": "x"
+    },
+    {
+      "name": "spaces/SPACE0005/messages/MSG0051",
+      "sender": {
+        "name": "users/1000000056",
+        "displayName": "Osoba 50",
+        "avatarUrl": "x",
+        "email": "osoba48@example.com",
+        "type": "HUMAN",
+        "domainId": "x"
+      },
+      "createTime": "2082-10-05T14:55:50.436335Z",
+      "text": "Wiadomość testowa 64",
+      "thread": {
+        "name": "spaces/SPACE0005/threads/THREAD0030"
+      },
+      "space": {
+        "name": "spaces/SPACE0005"
+      },
+      "argumentText": "Wiadomość testowa 64",
+      "quotedMessageMetadata": {
+        "name": "spaces/SPACE0005/messages/MSG0052",
+        "lastUpdateTime": "2082-10-04T23:19:26.745791Z",
+        "quoteType": "x",
+        "quotedMessageSnapshot": {
+          "sender": "x",
+          "text": "Wiadomość testowa 65"
+        }
+      },
+      "formattedText": "Wiadomość testowa 64",
+      "markupSyntax": "x"
+    }
+  ],
+  "nextPageToken": "x"
+}

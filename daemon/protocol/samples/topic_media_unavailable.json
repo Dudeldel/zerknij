@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "media",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:41:00+02:00",
+    "error": null,
+    "data": {
+      "available": false,
+      "player": "spotify",
+      "status": "stopped",
+      "title": null,
+      "artist": null,
+      "album": null,
+      "art_url": null
+    }
+  }
+}

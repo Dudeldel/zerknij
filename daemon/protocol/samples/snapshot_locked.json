@@ -1,0 +1,332 @@
+{
+  "v": 1,
+  "type": "snapshot",
+  "topics": {
+    "session": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:41:00+02:00",
+      "error": null,
+      "data": {
+        "state": "locked",
+        "since": "2026-10-06T09:41:00+02:00"
+      }
+    },
+    "clock": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:41:00+02:00",
+      "error": null,
+      "data": {
+        "iso": "2026-10-06T09:41:00+02:00",
+        "date": "2026-10-06",
+        "time": "09:41",
+        "weekday": "wtorek",
+        "epoch": 1791272460,
+        "tz": "Europe/Warsaw"
+      }
+    },
+    "weather": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "temp_c": 13.4,
+        "apparent_c": 11.9,
+        "weather_code": 3,
+        "description": "Pochmurno",
+        "is_day": true,
+        "wind_kmh": 14.6,
+        "today": {
+          "min_c": 9.8,
+          "max_c": 15.9,
+          "precip_prob_pct": 70,
+          "sunrise": "2026-10-06T06:21+02:00",
+          "sunset": "2026-10-06T17:34+02:00"
+        },
+        "hours": [
+          {
+            "time": "2026-10-06T10:00+02:00",
+            "temp_c": 14.2,
+            "weather_code": 3,
+            "precip_prob_pct": 10
+          },
+          {
+            "time": "2026-10-06T11:00+02:00",
+            "temp_c": 15.1,
+            "weather_code": 3,
+            "precip_prob_pct": 20
+          },
+          {
+            "time": "2026-10-06T12:00+02:00",
+            "temp_c": 15.8,
+            "weather_code": 61,
+            "precip_prob_pct": 55
+          },
+          {
+            "time": "2026-10-06T13:00+02:00",
+            "temp_c": 15.4,
+            "weather_code": 61,
+            "precip_prob_pct": 70
+          },
+          {
+            "time": "2026-10-06T14:00+02:00",
+            "temp_c": 14.9,
+            "weather_code": 80,
+            "precip_prob_pct": 60
+          },
+          {
+            "time": "2026-10-06T15:00+02:00",
+            "temp_c": 14.3,
+            "weather_code": 2,
+            "precip_prob_pct": null
+          },
+          {
+            "time": "2026-10-06T16:00+02:00",
+            "temp_c": 13.8,
+            "weather_code": 1,
+            "precip_prob_pct": 15
+          },
+          {
+            "time": "2026-10-06T17:00+02:00",
+            "temp_c": 13.1,
+            "weather_code": 0,
+            "precip_prob_pct": 5
+          },
+          {
+            "time": "2026-10-06T18:00+02:00",
+            "temp_c": 12.4,
+            "weather_code": 0,
+            "precip_prob_pct": 0
+          },
+          {
+            "time": "2026-10-06T19:00+02:00",
+            "temp_c": 11.9,
+            "weather_code": 1,
+            "precip_prob_pct": 0
+          },
+          {
+            "time": "2026-10-06T20:00+02:00",
+            "temp_c": 11.5,
+            "weather_code": 2,
+            "precip_prob_pct": 5
+          },
+          {
+            "time": "2026-10-06T21:00+02:00",
+            "temp_c": 11.0,
+            "weather_code": 45,
+            "precip_prob_pct": 10
+          }
+        ]
+      }
+    },
+    "jira": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "count": 9
+      }
+    },
+    "bitbucket": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "count": 4
+      }
+    },
+    "calendar": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "count": 5
+      }
+    },
+    "chat": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "count": 6
+      }
+    },
+    "tasks": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "count": 5
+      }
+    },
+    "claude_sessions": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "count": 3
+      }
+    },
+    "claude_usage": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": null
+    },
+    "messengers": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "count": 3
+      }
+    },
+    "mail": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "count": 27
+      }
+    },
+    "media": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": null
+    },
+    "mic": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": null
+    },
+    "system": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": null
+    },
+    "macros": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": null
+    },
+    "health": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:41:00+02:00",
+      "error": null,
+      "data": {
+        "daemon": {
+          "version": "0.1.0",
+          "started_at": "2026-10-06T07:58:05+02:00"
+        },
+        "session_detection": {
+          "logind": "ok",
+          "gnome": "ok"
+        },
+        "extensions": {
+          "chrome": {
+            "connected": true,
+            "version": "0.1.0",
+            "since": "2026-10-06T08:01:30+02:00"
+          },
+          "thunderbird": {
+            "connected": true,
+            "version": "0.1.0",
+            "since": "2026-10-06T08:00:45+02:00"
+          }
+        },
+        "display_usb": {
+          "state": "connected",
+          "port": "/dev/ttyACM0",
+          "firmware": "0.1.0",
+          "since": "2026-10-06T08:02:10+02:00",
+          "problem": null
+        },
+        "sources": {
+          "session": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "clock": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "weather": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "jira": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "bitbucket": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "claude_sessions": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "claude_usage": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "messengers": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "mail": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "media": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "mic": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "system": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "macros": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "calendar": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "chat": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "tasks": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          }
+        }
+      }
+    }
+  }
+}
