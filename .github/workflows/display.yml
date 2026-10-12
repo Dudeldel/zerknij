@@ -1,0 +1,82 @@
+name: display
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: display-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: display
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: Configure
+        run: cmake -B build-host -G Ninja -DDS_PLATFORM=host
+
+      - name: Build
+        run: cmake --build build-host -j4
+
+      - name: Test (ASan, UBSan, snapshots)
+        run: ctest --test-dir build-host --output-on-failure
+
+      # Pixel diffs: the PNGs that did not match tests/snapshots/.
+      - name: Upload snapshot diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshots-actual
+          path: display/build-host/snapshots-actual/
+          if-no-files-found: ignore
+
+  web:
+    runs-on: ubuntu-24.04
+    env:
+      EMSDK_VERSION: 6.0.11
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+
+      - name: Install emsdk
+        run: |
+          if [ ! -x ~/emsdk/emsdk ]; then
+            git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          fi
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+
+      - name: Build
+        working-directory: display
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          emcmake cmake -B build-web -G Ninja -DDS_PLATFORM=web
+          cmake --build build-web -j4
+          test -s build-web/index.html
+
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (ESP-IDF v6.1)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v6.1
+          target: esp32s3
+          path: display/firmware

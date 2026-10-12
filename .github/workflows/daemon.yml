@@ -1,0 +1,50 @@
+name: daemon
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: daemon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: daemon
+    steps:
+      - uses: actions/checkout@v4
+
+      # Tests start a private dbus-daemon (tests/helpers/fake_dbus.py).
+      - name: Install dbus-daemon
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: daemon/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: ruff check
+        run: uv run ruff check src tests
+
+      - name: ruff format
+        run: uv run ruff format --check src tests
+
+      - name: mypy
+        run: uv run mypy src
+
+      - name: pytest
+        run: uv run pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extension tests
+        working-directory: daemon/extensions
+        run: node --test
