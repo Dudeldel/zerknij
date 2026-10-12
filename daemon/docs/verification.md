@@ -1,275 +1,275 @@
-# Weryfikacja ręczna
+# Manual verification
 
-Lista kontrolna wykonywana na koniec każdego etapu na docelowej maszynie (spec §15). W kolumnie „Wynik” wpisz datę i ✔ albo opis problemu.
+Checklist run at the end of every stage on the target machine (spec §15). In the "Result" column write the date and ✔ or a description of the problem. The recorded results come from two machines: a desktop (Ubuntu 22.04, GNOME 42) and a laptop (Ubuntu 24.04, GNOME 46). Texts the daemon prints or the display shows are quoted in Polish as they appear.
 
-## M1: rdzeń + blokada
+## M1: core + lock
 
-Przygotowanie: usługa zainstalowana (`uv run zerknij install-service`), w osobnym terminalu działa `uv run zerknij watch session`.
+Preparation: service installed (`uv run zerknij install-service`), `uv run zerknij watch session` running in a separate terminal.
 
-| # | Krok | Oczekiwane | Wynik (pc30) | Wynik (jdud-Latitude-5420) |
+| # | Step | Expected | Result (desktop) | Result (laptop) |
 |---|---|---|---|---|
-| 1 | `uv run zerknij doctor` | wszystkie pozycje z ✔ | 2026-10-01 ✔ (logind=ok, gnome=ok w usłudze) | 2026-10-01 ✔ (pierwszy `doctor` tuż po `install-service`: ✘ „API daemona” z logind=unavailable, gnome=unavailable przy sesji `active`, bo `health` sprzed pierwszego odczytu; po kilku s ✔ logind=ok, gnome=ok) |
-| 2 | `uv run zerknij state` | `session.data.state = "active"`; `clock` z bieżącą minutą i dniem tygodnia po polsku; `weather` z temperaturą; `health.session_detection = {"logind": "ok", "gnome": "ok"}` | 2026-10-01 ✔ (czwartek, 20,1 °C, `{logind: ok, gnome: ok}`) | 2026-10-01 ✔ (czwartek 18:15, 18,3 °C pochmurno, `{logind: ok, gnome: ok}`) |
-| 3 | Super+L | w `watch` snapshot z `"state": "locked"` w ≤ 1 s od naciśnięcia | 2026-10-01 ✔ (sygnał `LockedHint` → snapshot `locked`: 1 ms) | 2026-10-01 ✔ (GNOME 46: `LockedHint` 18:16:23.858 → snapshot `locked` 23.859, ok. 1 ms; `ActiveChanged(true)` 0,77 s po `LockedHint`) |
-| 4 | `sleep 15; uv run zerknij action source.refresh '{"topic": "weather"}' > /tmp/ds-locked.json`, w ciągu 15 s Super+L, po 20 s odblokuj, potem `cat /tmp/ds-locked.json` | `"code": "locked"` | 2026-10-01 ✔ (`"code": "locked"`, kod wyjścia 1; akcja wywołana po wykryciu blokady zamiast `sleep 15`) | 2026-10-01 ✔ (`"code": "locked"`, kod wyjścia 1; akcja wywołana po wykryciu blokady zamiast `sleep 15`) |
-| 5 | Po odblokowaniu z kroku 4 | w `watch` snapshot z `"state": "active"`; w `journalctl --user -u zerknij` nowe odczyty zaraz po odblokowaniu | 2026-10-01 ✔ (`active`, pogoda odświeżona 0,14 s po odblokowaniu) | 2026-10-01 ✔ (`active` 3 ms po `LockedHint: false`, pogoda odświeżona 0,20 s po odblokowaniu) |
-| 6 | `systemctl suspend`, wybudzenie, odblokowanie | kolejno `suspending`, `locked`, `active` | 2026-10-01 ✔ (`suspending` → `locked` → `active`; odświeżenie pogody tuż po wybudzeniu: `ConnectError`, sieć jeszcze nie wstała, uratowało je odświeżenie po odblokowaniu) | nie wykonano na tej maszynie (wymaga obecności przy laptopie; ścieżka logind ta sama co na pc30) |
-| 7 | Wylogowanie i ponowne zalogowanie | `watch` pokazuje `logging_out`, potem `# rozłączono, kod 4001`; po zalogowaniu `systemctl --user is-active zerknij` daje `active` | 2026-10-01 ✔ (wylogowanie 16:00:54: `logging_out` i stop w 13 ms; po zalogowaniu 16:01:03 `active` bez ręcznego startu. 4001 w `watch` potwierdzone przy restarcie w kroku 8, ta sama ścieżka SIGTERM) | nie wykonano na tej maszynie (wylogowanie kończy sesję; ścieżka SIGTERM potwierdzona w kroku 8: `logging_out` i kod 4001) |
-| 8 | `systemctl --user restart zerknij` i od razu `uv run zerknij state weather` | `stale` z komunikatem „Dane z poprzedniego uruchomienia”, po chwili `ok` | 2026-10-01 ✔ (`stale` „Dane z poprzedniego uruchomienia” po 0,15 s, `ok` po 0,31 s; przy restarcie `watch` dostał `logging_out` i kod 4001) | 2026-10-01 ✔ (`stale` „Dane z poprzedniego uruchomienia” po 0,42 s, `ok` po 0,62 s; `watch` dostał `logging_out` i kod 4001) |
+| 1 | `uv run zerknij doctor` | every item with ✔ | 2026-10-01 ✔ (logind=ok, gnome=ok in the service) | 2026-10-01 ✔ (first `doctor` right after `install-service`: ✘ "API daemona" with logind=unavailable, gnome=unavailable in an `active` session, because `health` predates the first read; after a few s ✔ logind=ok, gnome=ok) |
+| 2 | `uv run zerknij state` | `session.data.state = "active"`; `clock` with the current minute and the weekday in Polish; `weather` with a temperature; `health.session_detection = {"logind": "ok", "gnome": "ok"}` | 2026-10-01 ✔ (czwartek, 20.1 °C, `{logind: ok, gnome: ok}`) | 2026-10-01 ✔ (czwartek 18:15, 18.3 °C cloudy, `{logind: ok, gnome: ok}`) |
+| 3 | Super+L | in `watch` a snapshot with `"state": "locked"` within ≤ 1 s of the key press | 2026-10-01 ✔ (`LockedHint` signal → `locked` snapshot: 1 ms) | 2026-10-01 ✔ (GNOME 46: `LockedHint` 18:16:23.858 → `locked` snapshot 23.859, about 1 ms; `ActiveChanged(true)` 0.77 s after `LockedHint`) |
+| 4 | `sleep 15; uv run zerknij action source.refresh '{"topic": "weather"}' > /tmp/ds-locked.json`, Super+L within 15 s, unlock after 20 s, then `cat /tmp/ds-locked.json` | `"code": "locked"` | 2026-10-01 ✔ (`"code": "locked"`, exit code 1; action called after the lock was detected instead of `sleep 15`) | 2026-10-01 ✔ (`"code": "locked"`, exit code 1; action called after the lock was detected instead of `sleep 15`) |
+| 5 | After unlocking in step 4 | in `watch` a snapshot with `"state": "active"`; in `journalctl --user -u zerknij` new reads right after unlocking | 2026-10-01 ✔ (`active`, weather refreshed 0.14 s after unlocking) | 2026-10-01 ✔ (`active` 3 ms after `LockedHint: false`, weather refreshed 0.20 s after unlocking) |
+| 6 | `systemctl suspend`, wake up, unlock | `suspending`, `locked`, `active` in turn | 2026-10-01 ✔ (`suspending` → `locked` → `active`; weather refresh right after waking: `ConnectError`, the network was not up yet, rescued by the refresh on unlock) | not done on this machine (requires presence at the laptop; same logind path as on the desktop) |
+| 7 | Log out and log in again | `watch` shows `logging_out`, then `# rozłączono, kod 4001`; after logging in `systemctl --user is-active zerknij` gives `active` | 2026-10-01 ✔ (logout 16:00:54: `logging_out` and stop in 13 ms; after login 16:01:03 `active` without a manual start. 4001 in `watch` confirmed on the restart in step 8, same SIGTERM path) | not done on this machine (logout ends the session; SIGTERM path confirmed in step 8: `logging_out` and code 4001) |
+| 8 | `systemctl --user restart zerknij` and immediately `uv run zerknij state weather` | `stale` with the message "Dane z poprzedniego uruchomienia", `ok` shortly after | 2026-10-01 ✔ (`stale` "Dane z poprzedniego uruchomienia" after 0.15 s, `ok` after 0.31 s; on restart `watch` got `logging_out` and code 4001) | 2026-10-01 ✔ (`stale` "Dane z poprzedniego uruchomienia" after 0.42 s, `ok` after 0.62 s; `watch` got `logging_out` and code 4001) |
 
 ## M2: Atlassian
 
-Przygotowanie (kroki użytkownika U1–U4 z planu M2, opisane w `docs/setup.md`, sekcja „Atlassian (M2)”): tokeny Atlassian, `~/.config/zerknij/secrets.yaml` (0600), sekcje `jira`, `bitbucket`, `dev_repo` i `branch` w `config.yaml`, potem `systemctl --user restart zerknij` i w osobnym terminalu `uv run zerknij watch jira bitbucket`. Najpierw maszyna deweloperska (usługa z worktree M2), po scaleniu do `main` pc30.
+Preparation (user steps U1–U4 from the M2 plan, described in `docs/setup.md`, section "Atlassian (M2)"): Atlassian tokens, `~/.config/zerknij/secrets.yaml` (0600), the `jira`, `bitbucket`, `dev_repo` and `branch` sections in `config.yaml`, then `systemctl --user restart zerknij` and `uv run zerknij watch jira bitbucket` in a separate terminal. First the dev machine (service from the M2 worktree), after merging to `main` the desktop.
 
-| # | Krok | Oczekiwane | Wynik (deweloperska) | Wynik (pc30) |
+| # | Step | Expected | Result (dev machine) | Result (desktop) |
 |---|---|---|---|---|
-| 1 | `uv run zerknij doctor` | wszystkie pozycje ✔, w tym `sekrety`, `Jira: statusy`, `Jira`, `dev_repo`, `Bitbucket` | | ✔ 2026-10-02: wszystkie pozycje ✔ (Jira przez api.atlassian.com, token z zakresami) |
-| 2 | `uv run zerknij doctor --discover-repos` | pozycja `Bitbucket: repo z review (30 dni)`; repo spoza configu dopisane do `bitbucket.repos` albo świadomie pominięte (zanotuj które) | | ✔ 2026-10-02: repo z review tylko `wfirma`, wszystkie w `bitbucket.repos` |
-| 3 | `uv run zerknij state jira` i w Jirze wyszukiwanie `assignee = currentUser() AND status IN ("Draft", "To Dev", "In Dev") ORDER BY updated DESC` | te same klucze w tej samej kolejności (pierwsze 20), te same statusy; `counts` zgodne z liczbą wyników w Jirze | | ✔ 2026-10-02: 20 kluczy w tej samej kolejności i z tymi samymi statusami co wyszukiwanie w Jirze; `counts` 29/3/0 = 32 wyniki |
-| 4 | `uv run zerknij state bitbucket` i w Bitbuckecie „Pull requests → Reviewing” | te same PR-y dla repo z `bitbucket.repos`; `my_state` zgodny z tym, czy PR jest przez Ciebie zatwierdzony albo ma „Request changes” | | ✔ 2026-10-02: te same 2 PR-y, `my_state: approved` zgodny |
-| 5 | W `config.yaml` tymczasowo `statuses: ["Draft", "ToDev", "In Dev"]`, `systemctl --user restart zerknij`, `uv run zerknij state jira`, `uv run zerknij doctor`; potem przywróć nazwę i zrestartuj | `error.kind = "config"`, komunikat z `"ToDev" (najbliższe: "To Dev")`; w `doctor` ✘ `Jira: statusy` z tym samym komunikatem; po przywróceniu `ok` | | ✔ 2026-10-02: `stale`, `error.kind = "config"`, `"ToDev" (najbliższe: "To Dev", "To Do")`; ✘ `Jira: statusy` w `doctor`; po przywróceniu `ok` |
-| 6 | `uv run zerknij action jira.open '{"key": "<klucz z kroku 3>"}'` | Chrome otwiera ten ticket | | ✔ 2026-10-02 |
-| 7 | `uv run zerknij action bitbucket.open '{"id": "<id z kroku 4>"}'` | Chrome otwiera ten PR | | ✔ 2026-10-02 |
-| 8 | W `dev_repo` na gałęzi z kluczem ticketu: `uv run zerknij action branch.open_ticket` i `uv run zerknij action branch.open_pr` | otwiera się ticket z gałęzi; PR tej gałęzi albo strona „nowy PR” z wybraną gałęzią | | ✔ 2026-10-02: `dev_repo` tymczasowo na worktree z gałęzią ticketu (gałąź zajęta przez worktree); otwarty ticket i istniejący PR gałęzi |
-| 9 | Na testowym tickecie: `uv run zerknij action jira.transitions '{"key": "<klucz>"}'`, potem `uv run zerknij action jira.transition '{"key": "<klucz>", "transition_id": "<id>"}'`; na koniec cofnij przejście w Jirze | nowy status widoczny w Jirze (kryterium M2); zanotuj, po ilu sekundach `watch` pokazał nowy status w temacie `jira` (do 60 s jest w normie) | | ✔ 2026-10-02: nowy status w Jirze, w temacie `jira` po 3,3 s |
-| 10 | `sleep 15; uv run zerknij action jira.open '{"key": "<klucz>"}' > /tmp/ds-m2-locked.json`, w ciągu 15 s Super+L, po 20 s odblokuj, potem `cat /tmp/ds-m2-locked.json` | w `watch` `jira` i `bitbucket` jako `redacted` z `{"count": N}` (N = liczba ticketów i PR-ów); akcja z `"code": "locked"`; nic się nie otworzyło | | ✔ 2026-10-02: akcja `locked`, nic się nie otworzyło; `jira` `{"count": 32}` (wszystkie pasujące tickety, nie 20 z tematu), `bitbucket` `{"count": 2}`; w wiadomości brak `summary`, `title`, `url` i kluczy ticketów |
-| 11 | `read -rs T` (wklej pierwsze 12 znaków tokenu Jiry, Enter), `journalctl --user -u zerknij --since today \| grep -cF "$T"`; to samo dla tokenu Bitbucketa; `unset T` | `0` dla obu | | ✔ 2026-10-02: `0` dla obu |
-| 12 | `chmod 644 ~/.config/zerknij/secrets.yaml && systemctl --user restart zerknij; sleep 2; systemctl --user status zerknij`, potem `chmod 600 ~/.config/zerknij/secrets.yaml && systemctl --user restart zerknij` | przy 644 usługa `failed`, w logu `ma uprawnienia 644; wymagane 600`; po 600 `active` | | nie wykonano (użytkownik uznał za działający) |
-| 13 | (gdy się zdarzy w trakcie weryfikacji) nowy ticket przypisany do Ciebie albo dodanie Cię jako recenzenta | w `watch` zdarzenie `new_item` z `topic: jira` albo `bitbucket` w ciągu jednego interwału (60 s / 120 s) | | ✔ 2026-10-02: ticket przypisany w trakcie, `new_item` z `topic: jira` po ok. 35 s |
+| 1 | `uv run zerknij doctor` | every item ✔, including `sekrety`, `Jira: statusy`, `Jira`, `dev_repo`, `Bitbucket` | | ✔ 2026-10-02: every item ✔ (Jira through api.atlassian.com, scoped token) |
+| 2 | `uv run zerknij doctor --discover-repos` | item `Bitbucket: repo z review (30 dni)`; repos outside the config added to `bitbucket.repos` or deliberately skipped (note which) | | ✔ 2026-10-02: reviews in one repo only, all in `bitbucket.repos` |
+| 3 | `uv run zerknij state jira` and in Jira the search `assignee = currentUser() AND status IN ("Draft", "To Dev", "In Dev") ORDER BY updated DESC` | the same keys in the same order (first 20), the same statuses; `counts` matching the number of results in Jira | | ✔ 2026-10-02: 20 keys in the same order and with the same statuses as the Jira search; `counts` 29/3/0 = 32 results |
+| 4 | `uv run zerknij state bitbucket` and in Bitbucket "Pull requests → Reviewing" | the same PRs for the repos from `bitbucket.repos`; `my_state` matching whether you approved the PR or requested changes | | ✔ 2026-10-02: the same 2 PRs, `my_state: approved` matching |
+| 5 | In `config.yaml` temporarily `statuses: ["Draft", "ToDev", "In Dev"]`, `systemctl --user restart zerknij`, `uv run zerknij state jira`, `uv run zerknij doctor`; then restore the name and restart | `error.kind = "config"`, message with `"ToDev" (najbliższe: "To Dev")`; in `doctor` ✘ `Jira: statusy` with the same message; `ok` after restoring | | ✔ 2026-10-02: `stale`, `error.kind = "config"`, `"ToDev" (najbliższe: "To Dev", "To Do")`; ✘ `Jira: statusy` in `doctor`; `ok` after restoring |
+| 6 | `uv run zerknij action jira.open '{"key": "<key from step 3>"}'` | Chrome opens that ticket | | ✔ 2026-10-02 |
+| 7 | `uv run zerknij action bitbucket.open '{"id": "<id from step 4>"}'` | Chrome opens that PR | | ✔ 2026-10-02 |
+| 8 | In `dev_repo` on a branch with a ticket key: `uv run zerknij action branch.open_ticket` and `uv run zerknij action branch.open_pr` | the ticket from the branch opens; the branch's PR or the "new PR" page with the branch selected | | ✔ 2026-10-02: `dev_repo` temporarily on a worktree with the ticket branch (branch taken by the worktree); ticket and the branch's existing PR opened |
+| 9 | On a test ticket: `uv run zerknij action jira.transitions '{"key": "<key>"}'`, then `uv run zerknij action jira.transition '{"key": "<key>", "transition_id": "<id>"}'`; finally revert the transition in Jira | new status visible in Jira (M2 criterion); note after how many seconds `watch` showed the new status in the `jira` topic (up to 60 s is normal) | | ✔ 2026-10-02: new status in Jira, in the `jira` topic after 3.3 s |
+| 10 | `sleep 15; uv run zerknij action jira.open '{"key": "<key>"}' > /tmp/ds-m2-locked.json`, Super+L within 15 s, unlock after 20 s, then `cat /tmp/ds-m2-locked.json` | in `watch` `jira` and `bitbucket` as `redacted` with `{"count": N}` (N = number of tickets and PRs); action with `"code": "locked"`; nothing opened | | ✔ 2026-10-02: action `locked`, nothing opened; `jira` `{"count": 32}` (all matching tickets, not the 20 in the topic), `bitbucket` `{"count": 2}`; no `summary`, `title`, `url` or ticket keys in the message |
+| 11 | `read -rs T` (paste the first 12 characters of the Jira token, Enter), `journalctl --user -u zerknij --since today \| grep -cF "$T"`; the same for the Bitbucket token; `unset T` | `0` for both | | ✔ 2026-10-02: `0` for both |
+| 12 | `chmod 644 ~/.config/zerknij/secrets.yaml && systemctl --user restart zerknij; sleep 2; systemctl --user status zerknij`, then `chmod 600 ~/.config/zerknij/secrets.yaml && systemctl --user restart zerknij` | with 644 the service is `failed`, the log has `ma uprawnienia 644; wymagane 600`; with 600 `active` | | not done (the user considered it working) |
+| 13 | (if it happens during verification) a new ticket assigned to you or being added as a reviewer | in `watch` a `new_item` event with `topic: jira` or `bitbucket` within one interval (60 s / 120 s) | | ✔ 2026-10-02: ticket assigned meanwhile, `new_item` with `topic: jira` after about 35 s |
 
 ## M3: Google
 
-Na obu maszynach, na każdej po przełączeniu usługi na M3: najpierw na maszynie deweloperskiej, potem na pc30 po scaleniu M3 do `main`. Wszystkie tematy Google na koncie `work`. Przygotowanie: w osobnym terminalu `uv run zerknij watch chat calendar tasks`.
+On both machines, each after switching the service to M3: first on the dev machine, then on the desktop after merging M3 to `main`. All Google topics on the `work` account. Preparation: `uv run zerknij watch chat calendar tasks` in a separate terminal.
 
-| # | Krok | Oczekiwane | Wynik (deweloperska) | Wynik (pc30) |
+| # | Step | Expected | Result (dev machine) | Result (desktop) |
 |---|---|---|---|---|
-| 1 | `uv run zerknij doctor` | ✔ dla `google (work)`, `kalendarz`, `chat`, `tasks` | | ✔ 2026-10-02: `google (work)`, `kalendarz`, `chat` (173 przestrzenie), `tasks` (1 lista) ✔ |
-| 2 | `uv run zerknij state chat` i Google Chat w przeglądarce | `unread_total` i liczby przy rozmowach zgodne z Chatem; nadawcy z nazwami (albo `Nieznany` tam, gdzie nagranie z zadania 3 pokazało puste pola) | | ✔ 2026-10-02: `unread_total` 8, dwa pokoje po 4, zgodne z Chatem; nadawcy z nazwami |
-| 3 | Ktoś wysyła wiadomość na DM | w `watch` w ≤ 60 s zdarzenie `new_item` z `topic: chat` i rozmowa w `spaces`; po przeczytaniu w Chacie znika w ≤ 60 s | | ✔ 2026-10-02: wiadomości w pokoju dały `new_item` z `topic: chat`; po przeczytaniu pokój zniknął przy następnym odczycie. DM przeczytany przed upływem 60 s nie pojawił się (zgodne z interwałem odczytu) |
-| 4 | `uv run zerknij state calendar` i Google Calendar | spotkania z Meet z najbliższych 24 h; odrzucone i całodniowe nieobecne; `ongoing` przy trwającym | | ✔ 2026-10-02: testowe spotkanie z Meet widoczne (`accepted`, `meet_url`), poza nim brak spotkań z Meet w 24 h |
-| 5 | Testowe spotkanie z Meet za ok. 7 min, potem `uv run zerknij action source.refresh '{"topic": "calendar"}'` | `meeting.soon` z `starts_in_s ≈ 300` w T−5 min i `≈ 60` w T−1 min, każde raz; przy Super+L zdarzenie ma samo `starts_in_s` | | ✔ 2026-10-02: `starts_in_s` 300 o T−5 i 60 o T−1, każde raz. Wariant przy Super+L niesprawdzony (blokada kilka s po T−1) |
-| 6 | `uv run zerknij state tasks` i tasks.google.com | te same zadania, terminy rosnąco, bez terminu na końcu | | ✔ 2026-10-02: 4 zadania, terminy rosnąco, bez terminu na końcu |
-| 7 | `uv run zerknij action tasks.complete '{"id": "<id ze state>"}'` | `{}`; zadanie od razu znika z `state tasks`; w tasks.google.com odhaczone | | ✔ 2026-10-02 |
-| 8 | `uv run zerknij action tasks.uncomplete '{"id": "<to samo id>"}'` | `{}`; zadanie wraca w `state tasks` i w tasks.google.com | | ✔ 2026-10-02 |
-| 9 | `uv run zerknij action chat.open '{"id": "<id przestrzeni ze state chat>"}'` | Chrome otwiera tę rozmowę | | ✔ 2026-10-02 |
-| 10 | Super+L | snapshot: `chat`, `calendar`, `tasks` mają `redacted` z `{count: N}`; `tasks.complete` daje `locked` | | ✔ 2026-10-02: `chat` `{count: 0}`, `calendar` `{count: 1}`, `tasks` `{count: 4}`, w wiadomości brak tytułów, nazw i treści; `tasks.complete` daje `locked` |
-| 11 | https://myaccount.google.com/permissions (konto służbowe) → usuń dostęp „Zerknij”, potem `source.refresh` dla `tasks` | `tasks` `stale` z `error.kind: auth` i komunikatem `… uruchom zerknij auth google --account work` (`calendar` i `chat` tak samo przy następnym odczycie); po `uv run zerknij auth google --account work` i `source.refresh` znowu `ok`, bez restartu daemona | | nie wykonano (decyzja użytkownika) |
-| 12 | `systemctl suspend`, wybudzenie, odblokowanie | `calendar`, `chat`, `tasks` odświeżone po odblokowaniu (`ok`) | | ✔ 2026-10-02: po wybudzeniu `ConnectError` (DNS jeszcze nie działał), po odblokowaniu wszystkie trzy `ok` w ok. 1 s |
+| 1 | `uv run zerknij doctor` | ✔ for `google (work)`, `kalendarz`, `chat`, `tasks` | | ✔ 2026-10-02: `google (work)`, `kalendarz`, `chat` (173 spaces), `tasks` (1 list) ✔ |
+| 2 | `uv run zerknij state chat` and Google Chat in the browser | `unread_total` and the numbers on conversations matching Chat; senders with names (or `Nieznany` where the recording from task 3 showed empty fields) | | ✔ 2026-10-02: `unread_total` 8, two rooms with 4 each, matching Chat; senders with names |
+| 3 | Someone sends a DM | in `watch` within ≤ 60 s a `new_item` event with `topic: chat` and the conversation in `spaces`; after reading in Chat it disappears within ≤ 60 s | | ✔ 2026-10-02: messages in a room gave `new_item` with `topic: chat`; after reading, the room disappeared on the next read. A DM read before 60 s passed did not appear (consistent with the read interval) |
+| 4 | `uv run zerknij state calendar` and Google Calendar | meetings with Meet from the next 24 h; declined and all-day ones absent; `ongoing` on a running one | | ✔ 2026-10-02: test meeting with Meet visible (`accepted`, `meet_url`), no other Meet meetings in 24 h |
+| 5 | Test meeting with Meet in about 7 min, then `uv run zerknij action source.refresh '{"topic": "calendar"}'` | `meeting.soon` with `starts_in_s ≈ 300` at T−5 min and `≈ 60` at T−1 min, each once; with Super+L the event has only `starts_in_s` | | ✔ 2026-10-02: `starts_in_s` 300 at T−5 and 60 at T−1, each once. Super+L variant unchecked (locked a few s after T−1) |
+| 6 | `uv run zerknij state tasks` and tasks.google.com | the same tasks, due dates ascending, undated at the end | | ✔ 2026-10-02: 4 tasks, due dates ascending, undated at the end |
+| 7 | `uv run zerknij action tasks.complete '{"id": "<id from state>"}'` | `{}`; the task disappears from `state tasks` immediately; checked off in tasks.google.com | | ✔ 2026-10-02 |
+| 8 | `uv run zerknij action tasks.uncomplete '{"id": "<same id>"}'` | `{}`; the task comes back in `state tasks` and in tasks.google.com | | ✔ 2026-10-02 |
+| 9 | `uv run zerknij action chat.open '{"id": "<space id from state chat>"}'` | Chrome opens that conversation | | ✔ 2026-10-02 |
+| 10 | Super+L | snapshot: `chat`, `calendar`, `tasks` are `redacted` with `{count: N}`; `tasks.complete` gives `locked` | | ✔ 2026-10-02: `chat` `{count: 0}`, `calendar` `{count: 1}`, `tasks` `{count: 4}`, no titles, names or content in the message; `tasks.complete` gives `locked` |
+| 11 | https://myaccount.google.com/permissions (work account) → remove access for "Zerknij", then `source.refresh` for `tasks` | `tasks` `stale` with `error.kind: auth` and the message `… uruchom zerknij auth google --account work` (`calendar` and `chat` likewise on the next read); after `uv run zerknij auth google --account work` and `source.refresh` `ok` again, without a daemon restart | | not done (user's decision) |
+| 12 | `systemctl suspend`, wake up, unlock | `calendar`, `chat`, `tasks` refreshed after unlocking (`ok`) | | ✔ 2026-10-02: after waking `ConnectError` (DNS not working yet), after unlocking all three `ok` in about 1 s |
 
-Rozbieżność w kroku 2 (np. Chat liczy inaczej wiadomości w wątkach) wpisz do „Wyniku” i zgłoś jako pytanie.
+Write a discrepancy in step 2 (e.g. Chat counting messages in threads differently) into "Result" and raise it as a question.
 
 ## M6: Claude
 
-Przygotowanie: kroki z `docs/setup.md` (sekcja „M6: Claude”: ccusage, sekcja `claude` w configu, `claude-hooks install`), `systemctl --user restart zerknij`, w osobnym terminalu `uv run zerknij watch claude_sessions claude_usage`. `NODE` i `CCUSAGE` to ścieżki `node` i `ccusage` tej maszyny.
+Preparation: the steps from `docs/setup.md` (section "M6: Claude": ccusage, `claude` section in the config, `claude-hooks install`), `systemctl --user restart zerknij`, `uv run zerknij watch claude_sessions claude_usage` in a separate terminal. `NODE` and `CCUSAGE` are this machine's `node` and `ccusage` paths.
 
-| # | Krok | Oczekiwane | Wynik (deweloperska) | Wynik (pc30) |
+| # | Step | Expected | Result (dev machine) | Result (desktop) |
 |---|---|---|---|---|
-| 1 | `uv run zerknij doctor` | wszystkie pozycje z ✔, w tym `claude: limity`, `claude: ccusage`, `claude: hooki` | | ✔ 2026-10-02: wszystkie ✔ (po poprawce `ccusage claude daily`, b724ec9) |
-| 2 | `uv run zerknij action source.refresh '{"topic": "claude_usage"}'`, potem `uv run zerknij state claude_usage` i w tej samej minucie claude.ai/settings/usage | `session_5h.used_pct` i `weekly.used_pct` („All models”) zgodne w ±1 pp; czasy resetu zgodne | | ✔ 2026-10-02: 5 h 52 % (reset 13:00), tydzień 38 % (reset wt 13:00), zgodne z claude.ai |
-| 3 | `"$NODE" "$CCUSAGE" claude daily --since "$(date +%Y%m01)" --timezone Europe/Warsaw` | `stats.today` i `stats.month` zgodne z wierszem dzisiejszym i sumą miesiąca (z dokładnością do odświeżenia co 10 min) | | ✔ 2026-10-02: zgodne z `ccusage claude daily` z dokładnością do odświeżenia co 10 min |
-| 4 | Nowa sesja `claude` w dowolnym repo, prompt „odpowiedz jednym słowem: ok” | w `watch`: sesja `idle` → `working` → `done`, `project` to nazwa repo, zdarzenie `claude.finished` z `session_id` i `project`; przez ok. 90 s po odpowiedzi żadnego `claude.needs_input` (powiadomienie `idle_prompt` po ok. 60 s jest ignorowane), sesja zostaje `done` | | ✔ 2026-10-02: `idle` → `working` → `done`, `project` = nazwa repo, `claude.finished` z `session_id` i `project`. Brak `idle_prompt` nie sprawdzany ręcznie (decyzja użytkownika) |
-| 5 | Pomiar opóźnienia: `uv run zerknij watch \| while IFS= read -r l; do printf '%s %s\n' "$(date +%T.%3N)" "$l"; done` i porównanie z `jq -r 'select(.type == "assistant") \| .timestamp' ~/.claude/projects/<katalog projektu>/<session_id>.jsonl \| tail -1` | `claude.finished` najwyżej 1 s po końcu odpowiedzi | | ✔ 2026-10-02: `claude.finished` 23–33 ms po ostatniej odpowiedzi w transkrypcie (5 odpowiedzi) |
-| 6 | Prośba o polecenie wymagające zgody (np. `touch /tmp/ds-test`) | `waiting_input` i `claude.needs_input`; po zgodzie `working`, na końcu `done` | | nie wykonano: w trybie accept edits Claude nie pytał o zgodę |
-| 7 | Super+L w trakcie odpowiedzi, odblokowanie po jej końcu | przy blokadzie `claude_sessions` ma `{"count": N}`, `claude_usage` `data: null`, a `claude.finished` przychodzi z `data: {}`; po odblokowaniu pełne dane | | ✔ 2026-10-02: przy blokadzie `claude_sessions` `{count: 7}`, `claude_usage` `redacted`, `claude.finished` z `data: {}`; po odblokowaniu pełne dane |
-| 8 | Prompt z unikalnym znacznikiem (np. `DS-ZNACZNIK-7f3a`), potem `grep -c DS-ZNACZNIK-7f3a ~/.local/state/zerknij/state.db*` i `journalctl --user -u zerknij --since -10min \| grep -c DS-ZNACZNIK-7f3a` | `0` w każdym pliku bazy i `0` w journalu | | ✔ 2026-10-02: `0` w `state.db`, `-wal`, `-shm` i w journalu (znacznik 3× w transkrypcie) |
-| 9 | `/exit` w sesji z kroku 4 | sesja znika z tematu | | ✔ 2026-10-02 |
-| 10 | Otwarta sesja Claude, `systemctl --user restart zerknij`, potem `uv run zerknij state claude_sessions` | sesja dalej jest (z SQLite); następny prompt zmienia jej stan | | ✔ 2026-10-02: sesja odtworzona z SQLite po restarcie |
-| 11 | `systemctl --user stop zerknij`, w Claude prompt z użyciem narzędzia, potem `systemctl --user start zerknij` | Claude działa bez komunikatów o błędach hooków i bez odczuwalnego opóźnienia | | ✔ 2026-10-02: przy zatrzymanym daemonie skrypt hooka: kod 0, 6 ms, pusty stdout i stderr; wywołania narzędzi bez opóźnień |
-| 12 | `uv run zerknij claude-hooks install` drugi raz; potem `uninstall` i `diff <(jq -S . "$(ls -t ~/.claude/settings.json.bak-* \| head -1)") <(jq -S . ~/.claude/settings.json)`; na koniec znowu `install` | „już zainstalowane”, bez nowej kopii; po `uninstall` różnica to wyłącznie wpisy Zerknij; po ponownym `install` `doctor` ✔ | | ✔ 2026-10-02: „już zainstalowane”, `uninstall` usuwa 6 wpisów (cudzy hook przy `Stop` zostaje), różnica tylko we wpisach Zerknij, po `install` `doctor` ✔ |
+| 1 | `uv run zerknij doctor` | every item with ✔, including `claude: limity`, `claude: ccusage`, `claude: hooki` | | ✔ 2026-10-02: all ✔ (after the `ccusage claude daily` fix, b724ec9) |
+| 2 | `uv run zerknij action source.refresh '{"topic": "claude_usage"}'`, then `uv run zerknij state claude_usage` and claude.ai/settings/usage in the same minute | `session_5h.used_pct` and `weekly.used_pct` ("All models") within ±1 pp; reset times matching | | ✔ 2026-10-02: 5 h 52 % (reset 13:00), week 38 % (reset Tue 13:00), matching claude.ai |
+| 3 | `"$NODE" "$CCUSAGE" claude daily --since "$(date +%Y%m01)" --timezone Europe/Warsaw` | `stats.today` and `stats.month` matching today's row and the month's sum (up to the 10-minute refresh) | | ✔ 2026-10-02: matching `ccusage claude daily` up to the 10-minute refresh |
+| 4 | New `claude` session in any repo, prompt "odpowiedz jednym słowem: ok" (answer with one word: ok) | in `watch`: session `idle` → `working` → `done`, `project` is the repo name, a `claude.finished` event with `session_id` and `project`; for about 90 s after the answer no `claude.needs_input` (the `idle_prompt` notification after about 60 s is ignored), the session stays `done` | | ✔ 2026-10-02: `idle` → `working` → `done`, `project` = repo name, `claude.finished` with `session_id` and `project`. Absence of `idle_prompt` not checked manually (user's decision) |
+| 5 | Latency measurement: `uv run zerknij watch \| while IFS= read -r l; do printf '%s %s\n' "$(date +%T.%3N)" "$l"; done` compared with `jq -r 'select(.type == "assistant") \| .timestamp' ~/.claude/projects/<project directory>/<session_id>.jsonl \| tail -1` | `claude.finished` at most 1 s after the end of the answer | | ✔ 2026-10-02: `claude.finished` 23–33 ms after the last answer in the transcript (5 answers) |
+| 6 | Ask for a command that needs permission (e.g. `touch /tmp/ds-test`) | `waiting_input` and `claude.needs_input`; after approval `working`, finally `done` | | not done: in accept edits mode Claude did not ask for permission |
+| 7 | Super+L during an answer, unlock after it ends | while locked `claude_sessions` has `{"count": N}`, `claude_usage` `data: null`, and `claude.finished` arrives with `data: {}`; full data after unlocking | | ✔ 2026-10-02: while locked `claude_sessions` `{count: 7}`, `claude_usage` `redacted`, `claude.finished` with `data: {}`; full data after unlocking |
+| 8 | Prompt with a unique marker (e.g. `DS-ZNACZNIK-7f3a`), then `grep -c DS-ZNACZNIK-7f3a ~/.local/state/zerknij/state.db*` and `journalctl --user -u zerknij --since -10min \| grep -c DS-ZNACZNIK-7f3a` | `0` in every database file and `0` in the journal | | ✔ 2026-10-02: `0` in `state.db`, `-wal`, `-shm` and in the journal (marker 3× in the transcript) |
+| 9 | `/exit` in the session from step 4 | the session disappears from the topic | | ✔ 2026-10-02 |
+| 10 | An open Claude session, `systemctl --user restart zerknij`, then `uv run zerknij state claude_sessions` | the session is still there (from SQLite); the next prompt changes its state | | ✔ 2026-10-02: session restored from SQLite after the restart |
+| 11 | `systemctl --user stop zerknij`, in Claude a prompt that uses a tool, then `systemctl --user start zerknij` | Claude works without hook error messages and without noticeable delay | | ✔ 2026-10-02: with the daemon stopped the hook script: exit code 0, 6 ms, empty stdout and stderr; tool calls without delay |
+| 12 | `uv run zerknij claude-hooks install` a second time; then `uninstall` and `diff <(jq -S . "$(ls -t ~/.claude/settings.json.bak-* \| head -1)") <(jq -S . ~/.claude/settings.json)`; finally `install` again | "już zainstalowane" (already installed), no new copy; after `uninstall` the difference is only the Zerknij entries; after `install` again `doctor` ✔ | | ✔ 2026-10-02: "już zainstalowane", `uninstall` removes 6 entries (another hook on `Stop` stays), difference only in the Zerknij entries, after `install` `doctor` ✔ |
 
-## Fundament rozszerzeń: kontrola po scaleniu
+## Extension foundation: post-merge check
 
-Fundament nie ma części widocznej dla użytkownika (żadnego konkretnego rozszerzenia), więc wystarcza krótka kontrola usługi. Wykonuje ją użytkownik na każdej maszynie po scaleniu do `main` (agent nie restartuje usługi).
+The foundation has no user-visible part (no specific extension), so a short service check is enough. The user runs it on each machine after merging to `main` (the agent does not restart the service).
 
-| # | Krok | Oczekiwane | Wynik (pc30) | Wynik (jdud-Latitude-5420) |
+| # | Step | Expected | Result (desktop) | Result (laptop) |
 |---|---|---|---|---|
-| 1 | `git pull`, `uv sync`, `systemctl --user restart zerknij`, po 10 s `uv run zerknij doctor` | te same pozycje co przed scaleniem, bez pozycji `rozszerzenie …` (żaden hub nie jest jeszcze zarejestrowany) | | |
-| 2 | `systemctl --user restart zerknij`, potem `journalctl --user -u zerknij --since "-1 min" \| grep -E "daemon_stopped\|shutdown_timeout\|extension_close_failed"` | jest `daemon_stopped`, nie ma `shutdown_timeout` ani `extension_close_failed` | | |
+| 1 | `git pull`, `uv sync`, `systemctl --user restart zerknij`, after 10 s `uv run zerknij doctor` | the same items as before the merge, without `rozszerzenie …` items (no hub registered yet) | | |
+| 2 | `systemctl --user restart zerknij`, then `journalctl --user -u zerknij --since "-1 min" \| grep -E "daemon_stopped\|shutdown_timeout\|extension_close_failed"` | `daemon_stopped` is there, `shutdown_timeout` and `extension_close_failed` are not | | |
 
 ## M4: Chrome
 
-Przygotowanie: K3 z planu M4 (usługa z worktree `.worktrees/m4-chrome`, odświeżone rozszerzenie z tokenem w opcjach), karty Messengera (`https://www.facebook.com/messages/`) i WhatsAppa otwarte, w osobnym terminalu `uv run zerknij watch messengers calendar health`. Fizyczne działania (Chrome, Super+L, uśpienie, wiadomości od drugiej osoby) wykonuje użytkownik.
+Preparation: K3 from the M4 plan (service from the `.worktrees/m4-chrome` worktree, reloaded extension with the token in its options), Messenger (`https://www.facebook.com/messages/`) and WhatsApp tabs open, `uv run zerknij watch messengers calendar health` in a separate terminal. The user performs the physical actions (Chrome, Super+L, suspend, messages from another person).
 
-Chrome: pc30 154.0.8037.57 (2026-10-05, połączenie rozszerzenia z daemonem od razu, bez zgody „Dostęp do sieci lokalnej”: decyzja 10 potwierdzona); `jdud-Latitude-5420`: do sprawdzenia przy K4.
+Chrome: desktop 154.0.8037.57 (2026-10-05, the extension connected to the daemon immediately, without the "Local network access" permission: decision 10 confirmed); laptop: to check at K4.
 
-| # | Krok | Oczekiwane | Wynik (pc30) | Wynik (jdud-Latitude-5420) |
+| # | Step | Expected | Result (desktop) | Result (laptop) |
 |---|---|---|---|---|
-| 1 | `uv run zerknij doctor` | wszystkie pozycje ✔, w tym `rozszerzenie chrome: połączone, wersja 0.1.0` | ✔ 2026-10-05 (pierwszy przebieg: claude HTTP 429, chwilowe, potem ✔) | |
-| 2 | Po jednej karcie Messengera i WhatsAppa, po załadowaniu `uv run zerknij state messengers` | `messenger.unread` i `whatsapp.unread` równe liczbom w nawiasach z tytułów kart (0 bez liczby), oba `open: true` (kryterium M4: liczniki zgodne z tytułami kart) | ✔ | |
-| 3 | Karta Messengera w tle, druga osoba wysyła wiadomość | w `watch` `new_item` z `{"topic": "messengers", "id": "messenger", "title": "Messenger"}` w kilka sekund od zmiany tytułu; `unread` jak w tytule | niewykonany (decyzja użytkownika) | |
-| 4 | F5 na karcie Messengera, potem zamknięcie karty i `uv run zerknij action messengers.open '{"app": "messenger"}'` | żadnego `new_item` przy przeładowaniu i ponownym otwarciu (liczba bez zmian); po zamknięciu `open: false` | ✔ bez `new_item`, `open: false` po zamknięciu | |
-| 5 | Przeczytaj wszystko na Messengerze, odczekaj 1 min, druga osoba wysyła wiadomość | `unread` spada do 0, potem `new_item` dla `messenger` | niewykonany (decyzja użytkownika) | |
-| 6 | Kroki 3–5 dla WhatsAppa (jeśli możliwe, decyzja 17: bez nagrania, format tytułu niesprawdzony) | jak wyżej, z `id: whatsapp` i `title: WhatsApp` | niewykonany (decyzja użytkownika) | |
-| 7 | `uv run zerknij action messengers.open '{"app": "whatsapp"}'` dwa razy | pierwsze: przełączenie na kartę WhatsAppa (albo nowa karta, gdy jej nie ma); drugie: ta sama karta, bez nowej (kryterium M4: ponowne otwarcie przełącza na istniejącą kartę) | ✔ ta sama karta | |
-| 8 | `jira.open` (klucz z `state jira`), `bitbucket.open` (id ze `state bitbucket`), `chat.open` (id ze `state chat`), `branch.open_ticket`, `branch.open_pr`: każde dwa razy | drugie wywołanie przełącza na kartę z pierwszego; gdy otwiera nową, zanotuj adres karty po załadowaniu (przekierowanie) | ✔ Jira, Bitbucket, PR i nowy PR po jednej karcie; Chat ✘ (`/room/{id}` → `/app/chat/{id}`), poprawione w `ebc3131` (szablony `/app/chat/{id}`); `branch.open_ticket`: `no_ticket_in_branch` dla `test/WF-40311` (wzorzec z configu `^…`, bez zmian) | |
-| 9 | Przy krokach 7–8 okno Chrome schowane za innym oknem | karta przełączona; zanotuj, czy okno wyszło na wierzch, czy GNOME pokazał „Chrome jest gotowy” (znane ograniczenie §9) | „Chrome is ready”, okno nie wyszło na wierzch (znane ograniczenie §9) | |
-| 10 | Utwórz albo przesuń testowe wydarzenie z Meet w kalendarzu `work` na „teraz, 30 min”, `uv run zerknij action source.refresh '{"topic": "calendar"}'`, `uv run zerknij state calendar`, potem `uv run zerknij action meet.join '{"event_id": "<id>"}'` | wynik `{"autojoin": true}`; nowa karta Meet; mikrofon i kamera według `browser.meet` (domyślnie oba wyłączone); dołączenie bez klikania (kryterium M4: jednym dotknięciem); druga osoba w spotkaniu jest słyszalna, a ona widzi mikrofon i kamerę zgodnie z `browser.meet` | ✔ po poprawce `e0328f8` (przełączniki rozpoznane później niż „Dołącz” → `toggle_failed`; teraz czekanie do 20 s); `meet_joined` ok. 1 s po otwarciu, mikrofon i kamera włączone (`browser.meet` true/true). Wcześniej rozszerzenie sprzed Z8 (bez przeładowania) → `no_result` po 60 s | |
-| 11 | W trakcie spotkania drugie `meet.join` z tym samym `event_id` | `{"autojoin": false}`, przełączenie na kartę spotkania bez przeładowania i bez wyjścia z rozmowy | ✔ `{autojoin: false}`, rozmowa bez przerwy | |
-| 12 | Opuść spotkanie i zamknij kartę; `meet.join` i w ciągu 2 s zamknij nową kartę | po ok. 60 s w `watch` `meet.autojoin_failed` z tym `event_id` i `reason: "no_result"` | niewykonalny ręcznie: dołączenie ok. 1 s po otwarciu, szybciej niż zamknięcie karty; `no_result` widziany na żywo w kroku 10 (rozszerzenie bez content scriptu), pokryty testami | |
-| 13 | `sleep 15; uv run zerknij action messengers.open '{"app": "messenger"}' > /tmp/ds-m4-locked.json`, w ciągu 15 s Super+L, po 20 s odblokuj, potem `cat /tmp/ds-m4-locked.json` | w `watch` przy blokadzie `messengers` `redacted` z `{"count": N}` (N = suma liczników); akcja z `"code": "locked"`; nic się nie otworzyło | ✔ `locked`, snapshot `redacted` `{count: 0}` | |
-| 14 | `chrome://extensions` → wyłącz rozszerzenie; `uv run zerknij state messengers`; `uv run zerknij state health`; `uv run zerknij action jira.open '{"key": "<klucz>"}'`; `uv run zerknij action meet.join '{"event_id": "<id>"}'`; potem włącz rozszerzenie | `messengers` `stale` z `error.kind: unavailable` i `Chrome niepołączony`; `health.extensions.chrome.connected: false`; `jira.open` otwiera kartę przez `google-chrome` (może zdublować kartę); `meet.join` `{"autojoin": false}` i strona spotkania bez auto-dołączenia; po włączeniu w kilka sekund `connected: true` i `messengers` `ok` | ✔ `stale` `Chrome niepołączony`, `connected: false`, `jira.open` i `meet.join` (`autojoin: false`) przez `google-chrome`, po włączeniu `connected: true` w kilka s | |
-| 15 | `systemctl --user restart zerknij`, po 10 s `uv run zerknij state messengers` | `ok`, liczby jak w tytułach; żadnego `new_item` po restarcie przy niezmienionych liczbach | ✔ bez `new_item` z `messengers` przez 45 s | |
-| 16 | `systemctl suspend`, wybudzenie, odblokowanie | rozszerzenie połączone, `messengers` `ok` | niewykonany (decyzja użytkownika) | |
-| 17 | `read -r T` (słowo z tytułu karty Messengera, np. imię nadawcy, Enter), `journalctl --user -u zerknij --since -2h \| grep -ciF "$T"`, `journalctl --user -u zerknij --since -2h \| grep -c "facebook.com/messages/"`; `unset T` | `0` w obu | ✔ `0` i `0` | |
+| 1 | `uv run zerknij doctor` | every item ✔, including `rozszerzenie chrome: połączone, wersja 0.1.0` | ✔ 2026-10-05 (first run: claude HTTP 429, transient, then ✔) | |
+| 2 | One Messenger and one WhatsApp tab, once loaded `uv run zerknij state messengers` | `messenger.unread` and `whatsapp.unread` equal to the numbers in brackets in the tab titles (0 without a number), both `open: true` (M4 criterion: counters match the tab titles) | ✔ | |
+| 3 | Messenger tab in the background, another person sends a message | in `watch` `new_item` with `{"topic": "messengers", "id": "messenger", "title": "Messenger"}` within a few seconds of the title change; `unread` as in the title | not done (user's decision) | |
+| 4 | F5 on the Messenger tab, then close the tab and `uv run zerknij action messengers.open '{"app": "messenger"}'` | no `new_item` on reload and reopen (number unchanged); after closing `open: false` | ✔ no `new_item`, `open: false` after closing | |
+| 5 | Read everything on Messenger, wait 1 min, another person sends a message | `unread` drops to 0, then `new_item` for `messenger` | not done (user's decision) | |
+| 6 | Steps 3–5 for WhatsApp (if possible, decision 17: no recording, title format unchecked) | as above, with `id: whatsapp` and `title: WhatsApp` | not done (user's decision) | |
+| 7 | `uv run zerknij action messengers.open '{"app": "whatsapp"}'` twice | first: switch to the WhatsApp tab (or a new tab when missing); second: the same tab, no new one (M4 criterion: opening again switches to the existing tab) | ✔ same tab | |
+| 8 | `jira.open` (key from `state jira`), `bitbucket.open` (id from `state bitbucket`), `chat.open` (id from `state chat`), `branch.open_ticket`, `branch.open_pr`: each twice | the second call switches to the tab from the first; when it opens a new one, note the tab URL after loading (redirect) | ✔ Jira, Bitbucket, PR and new PR one tab each; Chat ✘ (`/room/{id}` → `/app/chat/{id}`), fixed in `ebc3131` (templates `/app/chat/{id}`); `branch.open_ticket`: `no_ticket_in_branch` for `test/DEMO-123` (pattern from the config `^…`, unchanged) | |
+| 9 | During steps 7–8 the Chrome window hidden behind another window | tab switched; note whether the window came to the front or GNOME showed "Chrome is ready" (known limitation §9) | "Chrome is ready", the window did not come to the front (known limitation §9) | |
+| 10 | Create or move a test event with Meet in the `work` calendar to "now, 30 min", `uv run zerknij action source.refresh '{"topic": "calendar"}'`, `uv run zerknij state calendar`, then `uv run zerknij action meet.join '{"event_id": "<id>"}'` | result `{"autojoin": true}`; a new Meet tab; microphone and camera according to `browser.meet` (both off by default); joining without clicking (M4 criterion: with one tap); the other person in the meeting is audible, and they see the microphone and camera as set in `browser.meet` | ✔ after fix `e0328f8` (toggles recognised later than "Dołącz" → `toggle_failed`; now waits up to 20 s); `meet_joined` about 1 s after opening, microphone and camera on (`browser.meet` true/true). Earlier an extension from before Z8 (not reloaded) → `no_result` after 60 s | |
+| 11 | During the meeting a second `meet.join` with the same `event_id` | `{"autojoin": false}`, switch to the meeting tab without reloading and without leaving the call | ✔ `{autojoin: false}`, call uninterrupted | |
+| 12 | Leave the meeting and close the tab; `meet.join` and close the new tab within 2 s | after about 60 s in `watch` `meet.autojoin_failed` with that `event_id` and `reason: "no_result"` | not doable manually: joining about 1 s after opening, faster than closing the tab; `no_result` seen live in step 10 (extension without the content script), covered by tests | |
+| 13 | `sleep 15; uv run zerknij action messengers.open '{"app": "messenger"}' > /tmp/ds-m4-locked.json`, Super+L within 15 s, unlock after 20 s, then `cat /tmp/ds-m4-locked.json` | in `watch` while locked `messengers` `redacted` with `{"count": N}` (N = sum of the counters); action with `"code": "locked"`; nothing opened | ✔ `locked`, snapshot `redacted` `{count: 0}` | |
+| 14 | `chrome://extensions` → disable the extension; `uv run zerknij state messengers`; `uv run zerknij state health`; `uv run zerknij action jira.open '{"key": "<key>"}'`; `uv run zerknij action meet.join '{"event_id": "<id>"}'`; then enable the extension | `messengers` `stale` with `error.kind: unavailable` and `Chrome niepołączony`; `health.extensions.chrome.connected: false`; `jira.open` opens the tab via `google-chrome` (may duplicate the tab); `meet.join` `{"autojoin": false}` and the meeting page without auto-join; after enabling, within a few seconds `connected: true` and `messengers` `ok` | ✔ `stale` `Chrome niepołączony`, `connected: false`, `jira.open` and `meet.join` (`autojoin: false`) via `google-chrome`, after enabling `connected: true` within a few s | |
+| 15 | `systemctl --user restart zerknij`, after 10 s `uv run zerknij state messengers` | `ok`, numbers as in the titles; no `new_item` after the restart with unchanged numbers | ✔ no `new_item` from `messengers` for 45 s | |
+| 16 | `systemctl suspend`, wake up, unlock | extension connected, `messengers` `ok` | not done (user's decision) | |
+| 17 | `read -r T` (a word from the Messenger tab title, e.g. the sender's first name, Enter), `journalctl --user -u zerknij --since -2h \| grep -ciF "$T"`, `journalctl --user -u zerknij --since -2h \| grep -c "facebook.com/messages/"`; `unset T` | `0` in both | ✔ `0` and `0` | |
 
 ## M5: Thunderbird
 
-Na obu maszynach: najpierw na maszynie z worktree etapu (po krokach K3 z planu M5: `install-service` z worktree, potem kroki 3–7 sekcji „Thunderbird (M5)” w `docs/setup.md`), potem na drugiej po scaleniu M5 do `main`. Przed krokiem 5 oba konta Gmail mają być zalogowane w profilu Chrome, którego używa daemon. Wyniki bez treści poczty: tylko liczby, czasy, ✔/✘ i etykiety kont z configu, bez tematów, nadawców, adresów spoza configu i Message-ID. Przygotowanie: w osobnym terminalu `uv run zerknij watch mail health`.
+On both machines: first on the machine with the stage worktree (after steps K3 from the M5 plan: `install-service` from the worktree, then steps 3–7 of the "Thunderbird (M5)" section in `docs/setup.md`), then on the other one after merging M5 to `main`. Before step 5 both Gmail accounts must be logged in to the Chrome profile the daemon uses. Results without mail content: only numbers, times, ✔/✘ and account labels from the config, no subjects, senders, addresses outside the config or Message-IDs. Preparation: `uv run zerknij watch mail health` in a separate terminal.
 
-| # | Krok | Oczekiwane | Wynik (pc30) | Wynik (jdud-Latitude-5420) |
+| # | Step | Expected | Result (desktop) | Result (laptop) |
 |---|---|---|---|---|
-| 1 | `uv run zerknij doctor` | ✔ `rozszerzenie thunderbird: połączone, wersja 0.1.0`, pozostałe pozycje bez zmian względem stanu sprzed M5 (✘ niezwiązane z M5 zanotować) | ✔ 2026-10-05 (✘ claude: limity HTTP 429, chwilowe, niezwiązane z M5) | |
-| 2 | `uv run zerknij state mail` | `status: ok`; w `accounts` cztery konta z `mail.accounts` z etykietami z configu, w kolejności configu (kryterium „4 konta widoczne”); `unread` każdego równe licznikowi folderu Odebrane tego konta w Thunderbirdzie, `unread_total` to ich suma (decyzja 11) | ✔ cztery konta; czwarte to B&I Consulting (Microsoft 365 na własnej domenie) zamiast Outlook.com (decyzja użytkownika) | |
-| 3 | Dla każdego konta Gmail w przeglądarce wyszukiwanie `in:inbox is:unread`, dla o2 i Outlooka ich skrzynka | każda pozycja `messages` to nieprzeczytany mail z Odebranych swojego konta (ten sam nadawca i temat), w kolejności dat; najnowszy nieprzeczytany każdego konta jest na liście, o ile mieści się w 20 najnowszych łącznie (`api.max_items`) | ✔ | |
-| 4 | W Gmailu webowym otwórz nieprzeczytany mail z listy, stoper od otwarcia do zniknięcia z `messages` w `watch` (i spadku `unread`); po 3 próby na konto wFirma i prywatne | każdy czas ≤ 60 s (kryterium M5); zanotuj czasy; dłużej: wynik do użytkownika jako pytanie (decyzja 2) | ✔ 53 s (jedna próba, konto prywatne); wFirma niesprawdzone (decyzja użytkownika) | |
-| 5 | `uv run zerknij action mail.open '{"id": "<id maila Gmail ze state mail>"}'` | `{}`; Chrome otwiera Gmail właściwego konta z wynikiem wyszukiwania z dokładnie tym jednym mailem, kliknięcie otwiera ten mail (kryterium M5, decyzja 1); gdy Gmail gubi wyszukiwanie albo otwiera inne konto mimo zalogowania, wynik do `docs/verification.md` i do użytkownika jako pytanie, bez nowej logiki | ✔ Gmail prywatnego konta, wyszukiwanie z jednym mailem | |
-| 6 | `mail.open` dla maila z o2 i z Outlooka | otwiera się skrzynka webmaila tego konta (§17) | ✔ o2 (przełączenie na istniejącą kartę o2, także na stronie ustawień: dopasowanie po `https://poczta.o2.pl/`); B&I ✔ (`outlook.cloud.microsoft/mail/`) po przestawieniu konta w Thunderbirdzie z IMAP hostingu na `outlook.office365.com` (MX domeny w Microsoft 365) | |
-| 7 | Z jednego konta na inne mail z tematem `DS-ZNACZNIK-<4 losowe znaki>` | w `watch` w ciągu interwału sprawdzania Thunderbirda zdarzenie `new_item` z `topic: mail` i `title` równym temu tematowi; mail na górze `messages` | ✔ `new_item` ok. 15 s po przeniesieniu ze spamu do Odebranych | |
+| 1 | `uv run zerknij doctor` | ✔ `rozszerzenie thunderbird: połączone, wersja 0.1.0`, other items unchanged from before M5 (note ✘ unrelated to M5) | ✔ 2026-10-05 (✘ claude: limity HTTP 429, transient, unrelated to M5) | |
+| 2 | `uv run zerknij state mail` | `status: ok`; `accounts` has the four accounts from `mail.accounts` with labels from the config, in config order ("4 accounts visible" criterion); each `unread` equals that account's Inbox folder counter in Thunderbird, `unread_total` is their sum (decision 11) | ✔ four accounts; the fourth is a Microsoft 365 account on a custom domain instead of Outlook.com (user's decision) | |
+| 3 | For each Gmail account the search `in:inbox is:unread` in the browser, for o2 and Outlook their mailbox | each `messages` item is an unread mail from its account's Inbox (same sender and subject), in date order; each account's newest unread mail is on the list as long as it fits in the 20 newest overall (`api.max_items`) | ✔ | |
+| 4 | In Gmail on the web open an unread mail from the list, time from opening until it disappears from `messages` in `watch` (and `unread` drops); 3 attempts each for the work and private account | every time ≤ 60 s (M5 criterion); note the times; longer: report to the user as a question (decision 2) | ✔ 53 s (one attempt, private account); work account unchecked (user's decision) | |
+| 5 | `uv run zerknij action mail.open '{"id": "<Gmail mail id from state mail>"}'` | `{}`; Chrome opens the right account's Gmail with a search result containing exactly this one mail, clicking opens that mail (M5 criterion, decision 1); when Gmail loses the search or opens another account despite being logged in, record it in `docs/verification.md` and raise it with the user as a question, without new logic | ✔ private account's Gmail, search with one mail | |
+| 6 | `mail.open` for a mail from o2 and from Outlook | that account's webmail inbox opens (§17) | ✔ o2 (switch to the existing o2 tab, even on the settings page: match by `https://poczta.o2.pl/`); Microsoft 365 ✔ (`outlook.cloud.microsoft/mail/`) after switching the account in Thunderbird from the hosting provider's IMAP to `outlook.office365.com` (the domain's MX in Microsoft 365) | |
+| 7 | From one account to another a mail with the subject `DS-ZNACZNIK-<4 random characters>` | in `watch`, within Thunderbird's check interval, a `new_item` event with `topic: mail` and `title` equal to that subject; the mail at the top of `messages` | ✔ `new_item` about 15 s after moving it from spam to the Inbox | |
 | 8 | `journalctl --user -u zerknij --since -15min \| grep -c "DS-ZNACZNIK"` | `0` | ✔ `0` | |
-| 9 | `sleep 15; uv run zerknij action mail.open '{"id": "<id z kroku 5>"}' > /tmp/ds-m5-locked.json`, w ciągu 15 s Super+L, po 20 s odblokuj, potem `cat /tmp/ds-m5-locked.json` | w `watch` `mail` jako `redacted` z `{"count": <unread_total>}`, bez tematów i nadawców; akcja z `"code": "locked"`, nic się nie otworzyło; po odblokowaniu pełne dane | niewykonany (decyzja użytkownika) | |
-| 10 | Zamknij Thunderbirda, po 30 s `uv run zerknij state mail` i `uv run zerknij doctor`; potem uruchom Thunderbirda | `mail` `stale` z `error.message` „Thunderbird niepołączony”, `health.extensions.thunderbird.connected: false`, w `doctor` ✘ `rozszerzenie thunderbird: niepołączone od …`; po uruchomieniu w ciągu minuty `ok`, bez `new_item` dla maili widocznych wcześniej | ✔ `stale` „Thunderbird niepołączony”, ✘ w `doctor`; po uruchomieniu `ok` po ok. 40 s, bez `new_item` | |
-| 11 | `systemctl --user restart zerknij`, od razu `uv run zerknij state mail` | `stale` z danymi sprzed restartu i komunikatem „Thunderbird niepołączony” (albo już `ok`, jeśli rozszerzenie zdążyło się połączyć); po ponownym połączeniu rozszerzenia (≤ 30 s) `ok`; w obu przypadkach bez `new_item` dla maili widocznych wcześniej | ✔ `stale` z 20 wiadomościami sprzed restartu, `ok` po ok. 25 s, bez `new_item` | |
-| 12 | Wylogowanie i ponowne zalogowanie (albo restart komputera) | Thunderbird startuje sam (autostart), `mail` wraca do `ok` bez ręcznych kroków | niewykonany (decyzja użytkownika); autostart założony | |
-| 13 | `systemctl suspend`, wybudzenie, odblokowanie | `mail` wraca do `ok` (rozszerzenie łączy się ponownie) | niewykonany (decyzja użytkownika) | |
-| 14 | Ponowna instalacja tego samego XPI (krok 3 w `docs/setup.md`) | rozszerzenie łączy się bez ponownego wpisywania tokenu | niewykonany (decyzja użytkownika) | |
+| 9 | `sleep 15; uv run zerknij action mail.open '{"id": "<id from step 5>"}' > /tmp/ds-m5-locked.json`, Super+L within 15 s, unlock after 20 s, then `cat /tmp/ds-m5-locked.json` | in `watch` `mail` as `redacted` with `{"count": <unread_total>}`, no subjects or senders; action with `"code": "locked"`, nothing opened; full data after unlocking | not done (user's decision) | |
+| 10 | Close Thunderbird, after 30 s `uv run zerknij state mail` and `uv run zerknij doctor`; then start Thunderbird | `mail` `stale` with `error.message` "Thunderbird niepołączony", `health.extensions.thunderbird.connected: false`, in `doctor` ✘ `rozszerzenie thunderbird: niepołączone od …`; after starting, `ok` within a minute, no `new_item` for mails visible before | ✔ `stale` "Thunderbird niepołączony", ✘ in `doctor`; after starting `ok` after about 40 s, no `new_item` | |
+| 11 | `systemctl --user restart zerknij`, immediately `uv run zerknij state mail` | `stale` with the data from before the restart and the message "Thunderbird niepołączony" (or already `ok` if the extension managed to connect); after the extension reconnects (≤ 30 s) `ok`; in both cases no `new_item` for mails visible before | ✔ `stale` with 20 messages from before the restart, `ok` after about 25 s, no `new_item` | |
+| 12 | Log out and log in again (or restart the computer) | Thunderbird starts by itself (autostart), `mail` returns to `ok` without manual steps | not done (user's decision); autostart set up | |
+| 13 | `systemctl suspend`, wake up, unlock | `mail` returns to `ok` (the extension reconnects) | not done (user's decision) | |
+| 14 | Reinstall the same XPI (step 3 in `docs/setup.md`) | the extension connects without entering the token again | not done (user's decision) | |
 
-Rozbieżność albo czas ponad 60 s w kroku 4 wpisz do „Wyniku” i zgłoś jako pytanie (decyzja 2 w planie M5), tak samo wynik kroku 5, gdy Gmail gubi wyszukiwanie albo otwiera inne konto (decyzja 1).
+Write a discrepancy or a time over 60 s in step 4 into "Result" and raise it as a question (decision 2 in the M5 plan), likewise the result of step 5 when Gmail loses the search or opens another account (decision 1).
 
-## M7: Pulpit
+## M7: Desktop
 
-Na obu maszynach: najpierw na maszynie z worktree etapu (po kroku K3 z planu M7: `install-service` z worktree, sekcje `standup` i `macros` w `config.yaml`, restart usługi), potem na drugiej po scaleniu M7 do `main` (K4). Przygotowanie: w osobnym terminalu `uv run zerknij watch media mic macros health`. Wyniki bez treści: bez tytułów utworów, treści ticketów i commitów; tylko ✔/✘, czasy, liczby i nazwy kroków. Kroki 3–6 zmieniają tylko stan odtwarzacza i mikrofonu, a 7–11 otwierają aplikacje: wykonuje je użytkownik albo agent na jego prośbę.
+On both machines: first on the machine with the stage worktree (after step K3 from the M7 plan: `install-service` from the worktree, `standup` and `macros` sections in `config.yaml`, service restart), then on the other one after merging M7 to `main` (K4). Preparation: `uv run zerknij watch media mic macros health` in a separate terminal. Results without content: no track titles, ticket or commit content; only ✔/✘, times, numbers and step names. Steps 3–6 only change the player and microphone state, and 7–11 open applications: the user performs them, or the agent at the user's request.
 
-| # | Krok | Oczekiwane | Wynik (pc30) | Wynik (jdud-Latitude-5420) |
+| # | Step | Expected | Result (desktop) | Result (laptop) |
 |---|---|---|---|---|
-| 1 | `uv run zerknij doctor` | ✔ `media (spotify)`, ✔ `mic`, ✔ `makro startup`, ✔ `standup`; ✘ niezwiązane z M7 zanotować | ✔ 2026-10-05: media, mic, makro startup, standup (po usunięciu `origin/main` i `origin/develop` z `exclude_branches` w configu pc30: repo wfirma ich nie ma); ✘ niezwiązane: claude HTTP 429 (chwilowe), Thunderbird niepołączony (nieuruchomiony) | |
-| 2 | W Spotify: odtwórz, pauza, następny utwór | w `watch` `media` ze `status` i tytułem zgodnymi z aplikacją w ≤ 1 s od każdej zmiany | ✔ każda zmiana w ok. 1 s | |
-| 3 | `uv run zerknij action media.play_pause`, potem `media.next` i `media.previous` | `{}`; Spotify reaguje na każde | ✔ `play_pause` i `next`; `previous` wraca na początek bieżącego utworu (zachowanie Spotify, metadane bez zmian) | |
-| 4 | Zamknij Spotify | `media` z `available: false` w ≤ 1 s; `media.play_pause` daje `unavailable` | ✔ `available: false`, akcja `unavailable` | |
-| 5 | Wycisz mikrofon w GNOME (menu systemowe albo klawisz) i odcisz | `mic.muted` zgodne w ≤ 1 s | ✔ przez `pactl set-source-mute` w terminalu (GNOME 42 pokazuje suwak mikrofonu tylko przy nagrywaniu); zmiana w ok. 1 s | |
-| 6 | `uv run zerknij action mic.toggle_mute`, potem `mic.set_mute '{"muted": false}'` | `{muted: true}` i `{muted: false}`; ikona mikrofonu w GNOME zgodna | ✔ `{muted: true}`, `{muted: false}` | |
-| 7 | Startup od zera: zamknij Chrome, Discord, Spotify, KeePass i okna terminala z poprzedniego Startupu; `uv run zerknij action macro.run '{"id": "startup"}'`; potem w pierwszej karcie nowego okna terminala `echo $PATH` | `result.ok: true`, żaden krok `skipped`; Chrome z grupą „komunikacja” (niebieska) z kartami Gmaila konta służbowego, Chatu, Messengera (facebook.com/messages) i WhatsAppa; okna Discord, Spotify i KeePass; okno terminala z dwiema kartami w `/var/www/wfirma.pl`, w drugiej działa `claude` (kryterium M7: od zera otwiera wszystko); `PATH` karty (dziedziczony ze środowiska usługi, uzupełniony przez `.bashrc`) zawiera katalogi potrzebne na co dzień, w tym katalog `claude` (`command -v claude` w karcie coś wypisuje); brakujące katalogi zanotować | ✔ 2,6 s, wszystkie kroki bez `skipped`; `claude` w karcie działa (PATH karty z usługi wystarcza) | |
-| 8 | Drugi raz `macro.run startup` | kroki `launch` i `terminal` z `skipped: true`, w Chrome żadnej nowej karty ani grupy, żadnego nowego okna (kryterium M7: niczego nie dubluje) | ✔ `launch` i `terminal` `skipped`; `tab_group` dołożył 1 kartę do grupy „komunikacja”, bo użytkownik ma własną grupę „Komunikacja” z tą kartą; w configu pc30 `title: Komunikacja` | |
-| 9 | Zamknij kartę z `claude`, potem `macro.run startup` | nowe okno terminala tylko z kartą `claude`; reszta bez zmian | ✔ nowe okno tylko z kartą `claude` (`missing: 1`) | |
-| 10 | `systemctl --user restart zerknij`, po 10 s sprawdź aplikacje | Chrome, Discord, Spotify, KeePass i okno terminala działają dalej (kryterium M7: przeżywają restart daemona) | ✔ wszystkie aplikacje i obie powłoki kart działają; `last_run` zostało | |
-| 11 | Dwa naraz: `uv run zerknij action macro.run '{"id": "startup"}' & uv run zerknij action macro.run '{"id": "startup"}'; wait` | jedno kończy się wynikiem, drugie błędem `busy` | ✔ trzy jednoczesne wywołania (HTTP): jedno wynik, dwa `busy` | |
-| 12 | `uv run zerknij action macro.run '{"id": "standup"}'` | `result.text` po polsku; „Zrobione” zgodne z filtrem Jiry z JQL z §10.3 (Jira → Filtry, ta sama data); „W toku” zgodne z `assignee = currentUser() AND status = "In Dev"`; „Pushe” zgodne z `git -C /var/www/wfirma.pl log --source --exclude=<wzorzec> … --remotes --no-merges --author='<ADRES>' --since=<result.since>`, gdzie przed `--remotes` idzie `--exclude=<wzorzec>` dla każdego wzorca z `standup.exclude_branches` (domyślnie sześć), `ADRES` to `standup.author_email`, a nawiasy ostre zostają (`--author` to wyrażenie regularne na `Imię <adres>`, sam adres łapałby też np. `ajdudek@…` dla `jdudek@…`), `<result.since>` to wartość z wyniku (kryterium M7: zgodny z Jirą i `git log`); `warnings` puste albo zanotowane | ✔ since pt 02.10; Zrobione 7, W toku 2, Pushe 8, bez ostrzeżeń; zgodne z Jirą i `git log` | |
-| 13 | `uv run zerknij state macros` | `startup` i `standup` z `running: false` i `last_run` z kroków 7–12; po restarcie z kroku 10 `last_run` zostało | ✔ | |
-| 14 | `sleep 15; uv run zerknij action macro.run '{"id": "startup"}' > /tmp/ds-m7-locked.json`, w ciągu 15 s Super+L, po 20 s odblokuj, `cat /tmp/ds-m7-locked.json` | w `watch` przy blokadzie `media`, `mic` i `macros` z `status: redacted` i `data: null`; akcja z `code: locked`; nic się nie otworzyło | ✔ `locked`, `media`/`mic`/`macros` `redacted` z `data: null` | |
-| 15 | `read -r T` (słowo z tytułu bieżącego utworu, Enter), `journalctl --user -u zerknij --since -2h \| grep -ciF "$T"`; `unset T` | `0` | ✔ `0` | |
-| 16 | `systemctl suspend`, wybudzenie, odblokowanie | `media` i `mic` wracają do `ok` (szyna i `pactl subscribe` ponownie) | niewykonany (decyzja użytkownika) | |
+| 1 | `uv run zerknij doctor` | ✔ `media (spotify)`, ✔ `mic`, ✔ `makro startup`, ✔ `standup`; note ✘ unrelated to M7 | ✔ 2026-10-05: media, mic, makro startup, standup (after removing `origin/main` and `origin/develop` from `exclude_branches` in the desktop config: the work repo has neither); ✘ unrelated: claude HTTP 429 (transient), Thunderbird not connected (not running) | |
+| 2 | In Spotify: play, pause, next track | in `watch` `media` with `status` and title matching the app within ≤ 1 s of each change | ✔ each change in about 1 s | |
+| 3 | `uv run zerknij action media.play_pause`, then `media.next` and `media.previous` | `{}`; Spotify reacts to each | ✔ `play_pause` and `next`; `previous` goes back to the start of the current track (Spotify behaviour, metadata unchanged) | |
+| 4 | Close Spotify | `media` with `available: false` within ≤ 1 s; `media.play_pause` gives `unavailable` | ✔ `available: false`, action `unavailable` | |
+| 5 | Mute the microphone in GNOME (system menu or key) and unmute | `mic.muted` matching within ≤ 1 s | ✔ via `pactl set-source-mute` in a terminal (GNOME 42 shows the microphone slider only while recording); change in about 1 s | |
+| 6 | `uv run zerknij action mic.toggle_mute`, then `mic.set_mute '{"muted": false}'` | `{muted: true}` and `{muted: false}`; the GNOME microphone icon matching | ✔ `{muted: true}`, `{muted: false}` | |
+| 7 | Startup from scratch: close Chrome, Discord, Spotify, KeePass and the terminal windows from the previous Startup; `uv run zerknij action macro.run '{"id": "startup"}'`; then `echo $PATH` in the first tab of the new terminal window | `result.ok: true`, no step `skipped`; Chrome with the (blue) "komunikacja" group with tabs for the work Gmail account, Chat, Messenger (facebook.com/messages) and WhatsApp; Discord, Spotify and KeePass windows; a terminal window with two tabs in the work repo, `claude` running in the second (M7 criterion: from scratch it opens everything); the tab's `PATH` (inherited from the service environment, extended by `.bashrc`) contains the directories needed day to day, including the directory of `claude` (`command -v claude` in the tab prints something); note missing directories | ✔ 2.6 s, all steps without `skipped`; `claude` works in the tab (the tab PATH from the service is enough) | |
+| 8 | `macro.run startup` a second time | `launch` and `terminal` steps with `skipped: true`, no new tab or group in Chrome, no new window (M7 criterion: duplicates nothing) | ✔ `launch` and `terminal` `skipped`; `tab_group` added 1 tab to the "komunikacja" group, because the user has their own "Komunikacja" group with that tab; in the desktop config `title: Komunikacja` | |
+| 9 | Close the tab with `claude`, then `macro.run startup` | a new terminal window with only the `claude` tab; the rest unchanged | ✔ new window with only the `claude` tab (`missing: 1`) | |
+| 10 | `systemctl --user restart zerknij`, check the applications after 10 s | Chrome, Discord, Spotify, KeePass and the terminal window keep running (M7 criterion: they survive a daemon restart) | ✔ all applications and both tab shells keep running; `last_run` stayed | |
+| 11 | Two at once: `uv run zerknij action macro.run '{"id": "startup"}' & uv run zerknij action macro.run '{"id": "startup"}'; wait` | one ends with a result, the other with a `busy` error | ✔ three simultaneous calls (HTTP): one result, two `busy` | |
+| 12 | `uv run zerknij action macro.run '{"id": "standup"}'` | `result.text` in Polish; "Zrobione" matching the Jira filter with the JQL from §10.3 (Jira → Filters, same date); "W toku" matching `assignee = currentUser() AND status = "In Dev"`; "Pushe" matching `git -C <repo> log --source --exclude=<pattern> … --remotes --no-merges --author='<ADDRESS>' --since=<result.since>`, where `--exclude=<pattern>` comes before `--remotes` for each pattern from `standup.exclude_branches` (six by default), `ADDRESS` is `standup.author_email`, and the angle brackets stay (`--author` is a regular expression on `Name <address>`, the bare address would also catch e.g. `akowalski@…` for `kowalski@…`), `<result.since>` is the value from the result (M7 criterion: matching Jira and `git log`); `warnings` empty or noted | ✔ since Fri 02.10; Zrobione 7, W toku 2, Pushe 8, no warnings; matching Jira and `git log` | |
+| 13 | `uv run zerknij state macros` | `startup` and `standup` with `running: false` and `last_run` from steps 7–12; after the restart in step 10 `last_run` stayed | ✔ | |
+| 14 | `sleep 15; uv run zerknij action macro.run '{"id": "startup"}' > /tmp/ds-m7-locked.json`, Super+L within 15 s, unlock after 20 s, `cat /tmp/ds-m7-locked.json` | in `watch` while locked `media`, `mic` and `macros` with `status: redacted` and `data: null`; action with `code: locked`; nothing opened | ✔ `locked`, `media`/`mic`/`macros` `redacted` with `data: null` | |
+| 15 | `read -r T` (a word from the current track title, Enter), `journalctl --user -u zerknij --since -2h \| grep -ciF "$T"`; `unset T` | `0` | ✔ `0` | |
+| 16 | `systemctl suspend`, wake up, unlock | `media` and `mic` return to `ok` (bus and `pactl subscribe` again) | not done (user's decision) | |
 
-## Ekran (web)
+## Display (web)
 
-Plan `docs/superpowers/plans/2026-10-06-display-web.md`. Przygotowanie: K3 z planu (build web, `ui.dir` w `config.yaml`, usługa z gałęzi `feat/ekran` przez `install-service` z jej worktree, restart). Okno ekranu otwarte, w terminalu `uv run zerknij watch`. Wyniki bez treści: bez tytułów maili, ticketów i utworów; tylko ✔/✘, czasy i liczby.
+Plan `docs/superpowers/plans/2026-10-06-display-web.md`. Preparation: K3 from the plan (web build, `ui.dir` in `config.yaml`, service from the `feat/ekran` branch via `install-service` from its worktree, restart). Display window open, `uv run zerknij watch` in a terminal. Results without content: no mail, ticket or track titles; only ✔/✘, times and numbers.
 
-| # | Krok | Oczekiwane | Wynik (pc30) | Wynik (jdud-Latitude-5420) |
+| # | Step | Expected | Result (desktop) | Result (laptop) |
 |---|---|---|---|---|
-| 1 | `uv run zerknij ui` | okno Chrome bez pasków z ekranem 800×480, pasek z godziną i licznikami, ekran Start | ✔ | |
-| 2 | Odczekaj 30 s, potem kliknij w ekran | po 15 s ekran Komunikacja, po 30 s Praca; po kliknięciu przewijanie stoi ok. 60 s | ✔ | |
-| 3 | Porównaj liczniki paska i ekranów z `uv run zerknij state` | zgodne (poczta, Chat, komunikatory, Jira, PR-y) | ✔ | |
-| 4 | Pogoda i spotkania na ekranie Start | zgodne z tematami `weather` i `calendar`; ikony pogody pasują do opisu | ✔ | |
-| 5 | Kliknij mail, przestrzeń Chatu, kafel Messengera, ticket („Otwórz”), PR | każdy otwiera się w Chrome na komputerze | ✔ | |
-| 6 | Ekran Start: dotknij wiersza spotkania Meet na liście „Dziś” (innego niż następne, a jeśli jest, także trwającego) | Chrome otwiera właśnie to spotkanie (`meet.join`, decyzja 12 w specu ekranu); wiersz bez Meet nie reaguje | ✔ | |
-| 7 | Ticket: „Zmień status”, wybierz przejście | status zmieniony w Jirze (sprawdź w przeglądarce), ekran po chwili zgodny | ✔ | |
-| 8 | Odhacz zadanie, potem „Cofnij” | zadanie odhaczone i przywrócone w tasks.google.com | ✔ | |
-| 9 | Spotify gra | ekran Muzyka: okładka, tytuł, wykonawca; przyciski sterują Spotify; mikrofon przełącza wyciszenie (pasek i ekran zgodne) | ✔ | |
-| 10 | Makra: „Standup” | okno z tekstem standupu | ✔ | |
-| 11 | Wyślij sobie maila na konto z configu | powiadomienie „Poczta” z tytułem w ≤ 1 min | ✔ | |
-| 12 | Super+L | w ≤ 1 s przyciemniony zegar, żadnej treści; po odblokowaniu wraca karuzela | ✔ | |
-| 13 | `systemctl --user stop zerknij`, po 10 s `start` | „Brak połączenia z daemonem” od razu; po starcie ekran wraca sam (≤ 10 s) | ✔ | |
-| 14 | DevTools okna ekranu: zakładka Application → Local Storage | pusto | ✔ | |
-| 15 | `ps -ef \| grep -c "token="` w czasie, gdy ekran działa | `1` (tylko sam `grep`) | ✔ (agent: brak procesu z `token=` w argv) | |
+| 1 | `uv run zerknij ui` | a Chrome window without toolbars with the 800×480 display, the bar with the time and counters, the Start screen | ✔ | |
+| 2 | Wait 30 s, then click the display | after 15 s the Communication screen, after 30 s Work; after a click scrolling stops for about 60 s | ✔ | |
+| 3 | Compare the bar and screen counters with `uv run zerknij state` | matching (mail, Chat, messengers, Jira, PRs) | ✔ | |
+| 4 | Weather and meetings on the Start screen | matching the `weather` and `calendar` topics; weather icons fit the description | ✔ | |
+| 5 | Click a mail, a Chat space, the Messenger tile, a ticket ("Otwórz"), a PR | each opens in Chrome on the computer | ✔ | |
+| 6 | Start screen: tap a Meet meeting row on the "Dziś" (today) list (other than the next one and, if there is one, also an ongoing one) | Chrome opens exactly that meeting (`meet.join`, decision 12 in the display spec); a row without Meet does not react | ✔ | |
+| 7 | Ticket: "Zmień status", pick a transition | status changed in Jira (check in the browser), the display matches shortly after | ✔ | |
+| 8 | Check off a task, then "Cofnij" (undo) | task checked off and restored in tasks.google.com | ✔ | |
+| 9 | Spotify playing | Music screen: cover art, title, artist; buttons control Spotify; the microphone toggles mute (bar and screen matching) | ✔ | |
+| 10 | Macros: "Standup" | a modal with the standup text | ✔ | |
+| 11 | Send yourself a mail to an account from the config | a "Poczta" notification with the subject within ≤ 1 min | ✔ | |
+| 12 | Super+L | within ≤ 1 s a dimmed clock, no content; after unlocking the carousel comes back | ✔ | |
+| 13 | `systemctl --user stop zerknij`, after 10 s `start` | "Brak połączenia z daemonem" immediately; after the start the display comes back by itself (≤ 10 s) | ✔ | |
+| 14 | DevTools of the display window: Application → Local Storage | empty | ✔ | |
+| 15 | `ps -ef \| grep -c "token="` while the display is running | `1` (only the `grep` itself) | ✔ (agent: no process with `token=` in argv) | |
 
-Wyniki pc30 (2026-10-06): użytkownik sprawdził wszystkie kroki („Wszystko sprawdziłem”), krok 15 potwierdził też agent. Na Latitude niezweryfikowane.
+Desktop results (2026-10-06): the user checked all steps, step 15 was also confirmed by the agent. Not verified on the laptop.
 
-## Ekran USB (ESP)
+## USB display (ESP)
 
-Plan `docs/superpowers/plans/2026-10-06-display-esp.md`. Przygotowanie: reguła udev i firmware wgrany (sekcja „Ekran USB (ESP32-S3)” w `docs/setup.md`; wgranie to E6 z planu), usługa z kodem etapu (`install-service`), w terminalu `uv run zerknij watch`. Wyniki bez treści: bez tytułów maili, ticketów i utworów; tylko ✔/✘, czasy i liczby.
+Plan `docs/superpowers/plans/2026-10-06-display-esp.md`. Preparation: udev rule and firmware flashed (section "USB display (ESP32-S3)" in `docs/setup.md`; flashing is E6 from the plan), service with the stage code (`install-service`), `uv run zerknij watch` in a terminal. Results without content: no mail, ticket or track titles; only ✔/✘, times and numbers.
 
-| # | Krok | Oczekiwane | Wynik (jdud-Latitude-5420) | Wynik (pc30) |
+| # | Step | Expected | Result (laptop) | Result (desktop) |
 |---|---|---|---|---|
-| 1 | `uv run zerknij doctor` | „ekran USB: podłączony: /dev/ttyACM…, firmware …”; „ekran USB: ModemManager” ✔ | ✔ „podłączony: /dev/ttyACM0, firmware f89d7f0”, ModemManager ✔ (reguła udev) | |
-| 2 | Wgranie według `docs/setup.md` (stop usługi, `idf.py flash`, start) | po starcie płytki ≤ 10 s pasek z godziną z daemona | ✔ od RST do połączenia 1,4 s (z `CONFIG_SPIRAM_MEMTEST`). Pierwsze wgranie: płytka miała inny firmware (`303a:4001`), więc BOOT+RST, a po wgraniu ręczny RST (zostaje w bootloaderze) | |
-| 3 | Obraz | kolory jak w wersji web (porównanie ze zrzutem `shell_start_tile`), bez przesunięć i pływania; pasy w gradientach do akceptacji | ✔ kolory jak w web. Trwałe przesunięcie obrazu przy przewijaniu listy (do odłączenia zasilania) naprawione w f89d7f0: bez `CONFIG_LCD_RGB_RESTART_IN_VSYNC` | |
-| 4 | Dotyk | przesunięcie karuzeli palcem, dotknięcie licznika przewija ekran, okno i „Zamknij” | ✔ | |
-| 5 | Karuzela | sama co 15 s, animacja do akceptacji | ✔ | |
-| 6 | Akcja | przytrzymanie kafla (odświeżenie) albo mikrofon: wynik na ekranie | ✔ | |
-| 7 | Okładka (Spotify gra na komputerze) | ekran Muzyka z okładką ≤ 3 s po zmianie utworu; przyciski sterują Spotify | ✔ okładka i przyciski Spotify, także przy zmianie utworu w trakcie karuzeli | |
-| 8 | Powiadomienie (jeśli jest źródło zdarzeń, np. hooki Claude) | kafelek powiadomienia | ✔ (hooki Claude) | |
-| 9 | Super+L | ≤ 1 s przyciemniony zegar, żadnej treści; po odblokowaniu karuzela | ✔ | |
-| 10 | `systemctl --user stop zerknij`, po 10 s `start` | „Brak połączenia z daemonem” od razu (`end`); po starcie połączenie samo ≤ 15 s | ✔ `end` 4001 od razu, połączenie 0,6 s po `start` | |
-| 11 | `systemctl --user kill -s KILL zerknij` (usługa wstaje sama) | ≤ 6 s „Brak połączenia”, potem połączenie samo ≤ 20 s | ✔ usługa wstaje po 3 s, połączenie 4,6 s od `kill` | |
-| 12 | `systemctl --user restart zerknij` | płytka się nie resetuje (bez ekranu startowego), tylko „Brak połączenia” i powrót | ✔ bez resetu płytki, połączenie po 1,2 s | |
-| 13 | Przycisk RST na płytce | ponowne połączenie bez restartu usługi | ✔ połączenie bez restartu usługi. Znany problem: po obu RST 2–3 sesje kończone `no_pong` dokładnie 7,0 s po połączeniu (pierwszy ping), potem stabilnie; w logu jądra bez rozłączeń i resetów USB. Użytkownik wiąże to z ruszanym kablem (płytka wyjmowana z obudowy do RST); do sprawdzenia z lepszym kablem i logami z `UART` | |
-| 14 | Odłączenie i ponowne wpięcie kabla | ekran gaśnie; `health.display_usb.state = searching`; po wpięciu połączenie samo | ✔ `gone`, po wpięciu połączenie po 1,9 s | |
-| 15 | Wersja web otwarta jednocześnie (`uv run zerknij ui`) | oba ekrany pokazują te same dane | ✔ | |
-| 16 | `journalctl --user -u zerknij \| grep usb_display` | tylko zdarzenia łącza ze stałymi, bez treści | ✔ tylko pola `code`, `firmware`, `kind`, `port`, `reason` | |
-| 17 | Uśpienie komputera (można pominąć) | po 5 s bez pulsu „Brak połączenia”; po wybudzeniu połączenie samo | pominięty (decyzja użytkownika) | |
+| 1 | `uv run zerknij doctor` | "ekran USB: podłączony: /dev/ttyACM…, firmware …"; "ekran USB: ModemManager" ✔ | ✔ "podłączony: /dev/ttyACM0, firmware f89d7f0", ModemManager ✔ (udev rule) | |
+| 2 | Flashing per `docs/setup.md` (stop the service, `idf.py flash`, start) | ≤ 10 s after the board starts, the bar with the time from the daemon | ✔ from RST to connection 1.4 s (with `CONFIG_SPIRAM_MEMTEST`). First flash: the board had other firmware (`303a:4001`), so BOOT+RST, and after flashing a manual RST (it stays in the bootloader) | |
+| 3 | Image | colors as in the web version (compared with the `shell_start_tile` snapshot), no shifting or drifting; banding in gradients to be accepted | ✔ colors as in web. A permanent image shift when scrolling a list (until power was disconnected) fixed in f89d7f0: without `CONFIG_LCD_RGB_RESTART_IN_VSYNC` | |
+| 4 | Touch | swiping the carousel with a finger, tapping a counter scrolls the screen, the modal and "Zamknij" | ✔ | |
+| 5 | Carousel | every 15 s by itself, animation to be accepted | ✔ | |
+| 6 | Action | long press on a tile (refresh) or the microphone: result on the screen | ✔ | |
+| 7 | Cover art (Spotify playing on the computer) | Music screen with cover art ≤ 3 s after a track change; buttons control Spotify | ✔ cover art and Spotify buttons, also on a track change during the carousel | |
+| 8 | Notification (if there is an event source, e.g. Claude hooks) | a notification tile | ✔ (Claude hooks) | |
+| 9 | Super+L | ≤ 1 s a dimmed clock, no content; after unlocking the carousel | ✔ | |
+| 10 | `systemctl --user stop zerknij`, after 10 s `start` | "Brak połączenia z daemonem" immediately (`end`); after the start the connection comes back by itself ≤ 15 s | ✔ `end` 4001 immediately, connection 0.6 s after `start` | |
+| 11 | `systemctl --user kill -s KILL zerknij` (the service comes back by itself) | ≤ 6 s "Brak połączenia", then the connection by itself ≤ 20 s | ✔ the service comes back after 3 s, connection 4.6 s after `kill` | |
+| 12 | `systemctl --user restart zerknij` | the board does not reset (no boot screen), only "Brak połączenia" and back | ✔ no board reset, connection after 1.2 s | |
+| 13 | RST button on the board | reconnects without a service restart | ✔ connection without a service restart. Known problem: after both RSTs 2–3 sessions ended with `no_pong` exactly 7.0 s after connecting (first ping), then stable; no USB disconnects or resets in the kernel log. The user attributes it to a moved cable (board taken out of its case for RST); to check with a better cable and logs from `UART` | |
+| 14 | Unplug and replug the cable | the display goes dark; `health.display_usb.state = searching`; after plugging in the connection by itself | ✔ `gone`, connection 1.9 s after plugging in | |
+| 15 | Web version open at the same time (`uv run zerknij ui`) | both displays show the same data | ✔ | |
+| 16 | `journalctl --user -u zerknij \| grep usb_display` | only link events with constants, no content | ✔ only the fields `code`, `firmware`, `kind`, `port`, `reason` | |
+| 17 | Computer suspend (may be skipped) | after 5 s without a heartbeat "Brak połączenia"; after waking the connection by itself | skipped (user's decision) | |
 
-Lista z przeglądów E5 (plan, zadanie E6, punkt 5) na `jdud-Latitude-5420`, 2026-10-06 (bez kabla w porcie `UART`, więc bez logów płytki):
+List from the E5 reviews (plan, task E6, point 5) on the laptop, 2026-10-06 (no cable in the `UART` port, so no board logs):
 
-- integralność łącza i przeciążenie odbioru: po stronie daemona 0 złych ramek i 0 zamknięć 1011, także przy zmianie utworu w trakcie karuzeli; licznik złych ramek po stronie płytki niesprawdzony;
-- obraz: kolejność bajtów RGB565 ✔; trwałe przesunięcie przy przewijaniu naprawione (krok 3);
-- CH422G: podświetlenie i resety ✔; w logu jądra żadnych rozłączeń USB poza przyciskami i przepięciami (EXIO5 nie odłącza USB);
-- dotyk ✔ (adres 0x5D i brak „touch unavailable” na `UART` niesprawdzone);
-- czas startu 1,4 s od RST do połączenia (z testem PSRAM), przy działającym daemonie;
-- pamięć (wolna PSRAM, największy blok, minimum sterty) i ostrzeżenia LVGL: niesprawdzone (`UART`);
-- płynność: karuzela i animacja zaakceptowane przez użytkownika, bez pomiaru;
-- wgrywanie przez natywny USB przy działającej aplikacji resetuje płytkę bez BOOT ✔;
-- błąd `ds_board_init`: zostaje bez `esp_restart()` (decyzja użytkownika 2026-10-06).
+- link integrity and receive overload: on the daemon side 0 bad frames and 0 closes with 1011, also on a track change during the carousel; bad frame counter on the board side unchecked;
+- image: RGB565 byte order ✔; permanent shift when scrolling fixed (step 3);
+- CH422G: backlight and resets ✔; no USB disconnects in the kernel log apart from buttons and replugging (EXIO5 does not disconnect USB);
+- touch ✔ (address 0x5D and no "touch unavailable" on `UART` unchecked);
+- startup time 1.4 s from RST to connection (with the PSRAM test), with the daemon running;
+- memory (free PSRAM, largest block, heap minimum) and LVGL warnings: unchecked (`UART`);
+- smoothness: carousel and animation accepted by the user, not measured;
+- flashing over native USB with the application running resets the board without BOOT ✔;
+- `ds_board_init` error: stays without `esp_restart()` (user's decision 2026-10-06).
 
 ## Macro board
 
-Spec `docs/superpowers/specs/2026-10-06-macro-board-design.md`, plan `docs/superpowers/plans/2026-10-06-macro-board.md`. Przygotowanie: w configu `macro_board`, ikony i kolory makr oraz makro-link (wzór w `config.example.yaml`, sekcja „Macro board” w `docs/setup.md`), usługa z kodem etapu (`install-service`), płytka z firmware etapu i `zerknij ui` (wersja web). Wyniki bez treści: bez tytułów maili, ticketów i utworów; tylko ✔/✘, czasy i liczby.
+Spec `docs/superpowers/specs/2026-10-06-macro-board-design.md`, plan `docs/superpowers/plans/2026-10-06-macro-board.md`. Preparation: `macro_board`, macro icons and colors and a macro link in the config (template in `config.example.yaml`, section "Macro board" in `docs/setup.md`), service with the stage code (`install-service`), the board with the stage firmware and `zerknij ui` (web version). Results without content: no mail, ticket or track titles; only ✔/✘, times and numbers.
 
-| # | Krok | Oczekiwane | Wynik (jdud-Latitude-5420) | Wynik (pc30) |
+| # | Step | Expected | Result (laptop) | Result (desktop) |
 |---|---|---|---|---|
-| 1 | Przed wgraniem: zrzuty ekranu Makra i popupu | użytkownik akceptuje zrzuty | ✔ zaakceptowane bez zmian | |
-| 2 | `uv run zerknij doctor` | ✔ „ulubione makra” | ✔ „ulubione makra: startup, lock, standup” | |
-| 3 | Ekran Makra | Startup, Zablokuj, Podsumowanie wczoraj i „Wszystkie” z liczbą makr | ✔ (na Latitude „Wszystkie”: 4, po makrach-linkach 8 makr) | |
-| 4 | „Wszystkie” | popup na cały ekran, wszystkie makra z ikonami i kolorami z configu | ✔ | |
-| 5 | Makro-link z popupu | popup się zamyka, Chrome przełącza na kartę albo ją otwiera | ✔ 4 makra-linki (lokalna wFirma, beta, tablica Jiry, gałęzie Bitbucketa) | |
-| 6 | Makro w trakcie (np. Startup) | w popupie wskaźnik, makro nie reaguje na dotyk | ✔ | |
-| 7 | Super+L przy otwartym popupie | popup znika, przyciemniony zegar; po odblokowaniu ekran Makra bez popupu | ✔ | |
-| 8 | Wersja web (`zerknij ui`) | pokazuje to samo co płytka | ✔ | |
-| 9 | Nieznana ikona w configu (na kopii configu) | usługa nie startuje, komunikat podaje dozwolone nazwy; po przywróceniu configu działa | ✔ sprawdzone `load_config` na kopii `config.example.yaml` z `icon: kłódka`: `macros.1.icon: nieznana ikona kłódka; dozwolone: …`; config użytkownika nietknięty | |
+| 1 | Before flashing: snapshots of the Macros screen and the popup | the user accepts the snapshots | ✔ accepted unchanged | |
+| 2 | `uv run zerknij doctor` | ✔ "ulubione makra" | ✔ "ulubione makra: startup, lock, standup" | |
+| 3 | Macros screen | Startup, Zablokuj, Podsumowanie wczoraj and "Wszystkie" with the number of macros | ✔ ("Wszystkie": 4, with the macro links 8 macros) | |
+| 4 | "Wszystkie" | full-screen popup, all macros with the icons and colors from the config | ✔ | |
+| 5 | A macro link from the popup | the popup closes, Chrome switches to the tab or opens it | ✔ 4 macro links (local app, beta, Jira board, Bitbucket branches) | |
+| 6 | A macro in progress (e.g. Startup) | an indicator in the popup, the macro does not react to touch | ✔ | |
+| 7 | Super+L with the popup open | the popup disappears, dimmed clock; after unlocking the Macros screen without the popup | ✔ | |
+| 8 | Web version (`zerknij ui`) | shows the same as the board | ✔ | |
+| 9 | Unknown icon in the config (on a copy of the config) | the service does not start, the message lists the allowed names; works after restoring the config | ✔ checked `load_config` on a copy of `config.example.yaml` with `icon: kłódka`: `macros.1.icon: nieznana ikona kłódka; dozwolone: …`; the user's config untouched | |
 
-## Komputer
+## Computer
 
-Plan `docs/superpowers/plans/2026-10-07-staty-komputera.md` (temat `system`, ekran „Komputer”). Przygotowanie: usługa z kodem etapu (`install-service`), płytka z firmware etapu i `zerknij ui` (wersja web). Config bez zmian. Wyniki bez treści: bez nazw procesów; tylko ✔/✘, czasy i liczby.
+Plan `docs/superpowers/plans/2026-10-07-staty-komputera.md` (topic `system`, the "Komputer" screen). Preparation: service with the stage code (`install-service`), the board with the stage firmware and `zerknij ui` (web version). Config unchanged. Results without content: no process names; only ✔/✘, times and numbers.
 
-| # | Krok | Oczekiwane | Wynik (jdud-Latitude-5420) | Wynik (pc30) |
+| # | Step | Expected | Result (laptop) | Result (desktop) |
 |---|---|---|---|---|
-| 1 | Zrzuty z K1 | zaakceptowane przez użytkownika | ✔ 2026-10-07 | |
-| 2 | `uv run zerknij doctor` | ✔ „statystyki komputera: temperatura CPU: coretemp: Package id 0; sieć: …; dysk /: …%” | ✔ (coretemp: Package id 0; sieć: 3 interfejsy; dysk /: 62%) | |
-| 3 | Ekran „Komputer” (między Claude a Muzyką) zaraz po restarcie usługi | wykresy wypełniają się od prawej, pełne po ok. 2 min; CPU i sieć `—` tylko przez pierwsze 2 s | ✔ (przez ekran) | |
-| 4 | Wartości wobec poleceń | RAM ≈ `free -h` (total − available), swap jak w `free -h`; dysk = `df -h /` (Użyte, Rozmiar, Uż%); temperatura ≈ `sensors coretemp-isa-0000` (Package id 0) | ✔ (przez ekran) | |
-| 5 | Zwykła praca, np. przebudowa `build-web` w display | skok wykresu CPU, kompilator na liście top CPU, temperatura rośnie | ✔ (przez ekran) | |
-| 6 | Film w Chrome | ruch na wykresie sieci, skala rośnie, a po filmie wraca w ciągu 2 min | ✔ (przez ekran) | |
-| 7 | Top RAM wobec Monitora systemu | ta sama kolejność największych (suma procesów o tej samej nazwie) | ✔ (przez ekran) | |
-| 8 | Super+L, potem odblokowanie | przy blokadzie przyciemniony zegar; po odblokowaniu wykresy bez przerwy z okresu blokady | ✔ (przez ekran) | |
-| 9 | Restart usługi | wykresy zaczynają od pustych (bez danych sprzed restartu) | ✔ (przez ekran) | |
-| 10 | Wersja web (`uv run zerknij ui`) | to samo co płytka | ✔ (przez ekran) | |
-| 11 | Płytka na ekranie „Komputer” przez kilka minut | przewijanie karuzeli i dotyk płynne, bez zacięć co 2 s, bez zerwań łącza | ✔ (przez ekran) | |
+| 1 | Snapshots from K1 | accepted by the user | ✔ 2026-10-07 | |
+| 2 | `uv run zerknij doctor` | ✔ "statystyki komputera: temperatura CPU: coretemp: Package id 0; sieć: …; dysk /: …%" | ✔ (coretemp: Package id 0; sieć: 3 interfejsy; dysk /: 62%) | |
+| 3 | The "Komputer" screen (between Claude and Music) right after a service restart | charts fill from the right, full after about 2 min; CPU and network `—` only during the first 2 s | ✔ (via the display) | |
+| 4 | Values versus commands | RAM ≈ `free -h` (total − available), swap as in `free -h`; disk = `df -h /` (Used, Size, Use%); temperature ≈ `sensors coretemp-isa-0000` (Package id 0) | ✔ (via the display) | |
+| 5 | Ordinary work, e.g. rebuilding `build-web` in display | a jump in the CPU chart, the compiler in the top CPU list, temperature rises | ✔ (via the display) | |
+| 6 | A video in Chrome | movement in the network chart, the scale grows, and after the video comes back within 2 min | ✔ (via the display) | |
+| 7 | Top RAM versus System Monitor | the same order of the largest (sum of processes with the same name) | ✔ (via the display) | |
+| 8 | Super+L, then unlock | while locked a dimmed clock; after unlocking the charts continue without a gap for the lock period | ✔ (via the display) | |
+| 9 | Service restart | charts start empty (no data from before the restart) | ✔ (via the display) | |
+| 10 | Web version (`uv run zerknij ui`) | the same as the board | ✔ (via the display) | |
+| 11 | The board on the "Komputer" screen for a few minutes | carousel scrolling and touch smooth, no stutter every 2 s, no link drops | ✔ (via the display) | |
 
-Latitude 2026-10-07: firmware 444dee6, weryfikacja przez ekran (decyzja użytkownika z 2026-10-06), wynik „Działa”. Przy weryfikacji kolejność zmieniona na życzenie użytkownika: „Komputer” między Claude a Muzyką.
+Laptop 2026-10-07: firmware 444dee6, verified via the display (user's decision of 2026-10-06), result "Działa" (works). During verification the order was changed at the user's request: "Komputer" between Claude and Music.
 
 ## Discord
 
-Plan `docs/superpowers/plans/2026-10-07-discord.md` (temat `discord`, kafel „Czaty”, wyciszone przestrzenie Chat). Przygotowanie: usługa z kodem etapu (`install-service`), sekcja `discord` w configu, nowy zakres Google (`auth google --account work`), płytka z firmware etapu i `zerknij ui` (wersja web). Wyniki bez treści: bez nazw rozmów, nadawców i tekstów z Discorda ani z Chatu; tylko ✔/✘, czasy i liczby. Kroki 3–6, 10 i 12 czekają na prawdziwe wiadomości.
+Plan `docs/superpowers/plans/2026-10-07-discord.md` (topic `discord`, the "Czaty" tile, muted Chat spaces). Preparation: service with the stage code (`install-service`), `discord` section in the config, the new Google scope (`auth google --account work`), the board with the stage firmware and `zerknij ui` (web version). Results without content: no conversation names, senders or texts from Discord or Chat; only ✔/✘, times and numbers. Steps 3–6, 10 and 12 wait for real messages.
 
-| # | Krok | Oczekiwane | Wynik (jdud-Latitude-5420) | Wynik (pc30) |
+| # | Step | Expected | Result (laptop) | Result (desktop) |
 |---|---|---|---|---|
-| 1 | Zrzuty z K2 | zaakceptowane przez użytkownika | ✔ (2026-10-07, wraz z logo marek i kartą błędu Chatu przy zamkniętym Discordzie) | |
-| 2 | `uv run zerknij auth google --account work`, restart usługi, `uv run zerknij doctor` | logowanie bez błędu; ✔ dla konta Google `work`; ✔ „Discord: Discord uruchomiony” | ✔ (2026-10-07): ✔ google (work), uprawnienia OK; ✔ „Discord: Discord uruchomiony”; firmware 8cb6a4f na płytce | |
-| 3 | DM przy zminimalizowanym oknie Discorda | wiersz na kaflu „Czaty”, toast „Discord” z nazwą rozmowy | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 4 | Wiadomość w grupie, potem kolejna | osobny wiersz z „nadawca: tekst”, pigułka rośnie | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 5 | Wiadomość w Google Chat po wiadomości z Discorda | nowsza wiadomość wyżej, niezależnie od źródła | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 6 | Przeczytanie rozmowy w Discordzie (przy dwóch nieprzeczytanych rozmowach najpierw starszej) | jej wiersz znika, liczba w nagłówku maleje; jeśli znika wiersz nowszej rozmowy albo żaden, zapisać jako znane ograniczenie z Z3 („Ustalenia z sondy” w planie) | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 7 | Licznik czatu na pasku przy wierszach z obu źródeł | suma z Chatu i Discorda, ta sama co w nagłówku kafla „Czaty” | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 8 | Dotknięcie wiersza Discorda | okno Discorda na wierzchu (albo powiadomienie GNOME „gotowy”, znane ograniczenie) | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 9 | Super+L, potem odblokowanie | przy blokadzie przyciemniony zegar; po odblokowaniu wiersze wracają | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 10 | Zamknięcie Discorda, potem uruchomienie i wiadomość | wiersze Discorda znikają; po wiadomości wiersz wraca | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 11 | Restart usługi | brak wierszy Discorda do następnej wiadomości (znane ograniczenie) | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 12 | Nowa wiadomość w wyciszonej przestrzeni Chat (np. zgłoszonej, wyciszonej i ukrytej) | brak wiersza, toastu i liczby na pasku | ✔ uznany przez użytkownika bez wykonania (2026-10-07) | |
-| 13 | `journalctl --user -u zerknij` z czasu weryfikacji | brak nazw i tekstów z Discorda | ✔ (2026-10-07, bez wiadomości z Discorda w czasie weryfikacji): tylko `discord_monitor_started` (liczba połączeń) i `discord_running` | |
+| 1 | Snapshots from K2 | accepted by the user | ✔ (2026-10-07, together with the brand logos and the Chat error card with Discord closed) | |
+| 2 | `uv run zerknij auth google --account work`, service restart, `uv run zerknij doctor` | login without errors; ✔ for the Google account `work`; ✔ "Discord: Discord uruchomiony" | ✔ (2026-10-07): ✔ google (work), uprawnienia OK; ✔ "Discord: Discord uruchomiony"; firmware 8cb6a4f on the board | |
+| 3 | A DM with the Discord window minimised | a row on the "Czaty" tile, a "Discord" toast with the conversation name | ✔ accepted by the user without running it (2026-10-07) | |
+| 4 | A message in a group, then another one | a separate row with "sender: text", the pill grows | ✔ accepted by the user without running it (2026-10-07) | |
+| 5 | A message in Google Chat after a message from Discord | the newer message higher, regardless of the source | ✔ accepted by the user without running it (2026-10-07) | |
+| 6 | Reading a conversation in Discord (with two unread conversations, the older one first) | its row disappears, the number in the header decreases; if the newer conversation's row or none disappears, record it as a known limitation from Z3 ("Ustalenia z sondy" in the plan) | ✔ accepted by the user without running it (2026-10-07) | |
+| 7 | The chat counter on the bar with rows from both sources | the sum of Chat and Discord, the same as in the "Czaty" tile header | ✔ accepted by the user without running it (2026-10-07) | |
+| 8 | Tapping a Discord row | the Discord window on top (or the GNOME "ready" notification, known limitation) | ✔ accepted by the user without running it (2026-10-07) | |
+| 9 | Super+L, then unlock | while locked a dimmed clock; after unlocking the rows come back | ✔ accepted by the user without running it (2026-10-07) | |
+| 10 | Close Discord, then start it and send a message | the Discord rows disappear; after the message a row comes back | ✔ accepted by the user without running it (2026-10-07) | |
+| 11 | Service restart | no Discord rows until the next message (known limitation) | ✔ accepted by the user without running it (2026-10-07) | |
+| 12 | A new message in a muted Chat space (e.g. reported, muted and hidden) | no row, toast or number on the bar | ✔ accepted by the user without running it (2026-10-07) | |
+| 13 | `journalctl --user -u zerknij` from the verification period | no names or texts from Discord | ✔ (2026-10-07, no Discord messages during verification): only `discord_monitor_started` (number of connections) and `discord_running` | |

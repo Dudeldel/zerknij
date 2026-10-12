@@ -1,160 +1,162 @@
-# Zerknij daemon: instalacja
+# Zerknij daemon: installation
 
-Dokument rośnie z każdym etapem. Obecny zakres: **M1** (rdzeń, blokada ekranu, zegar, pogoda), **M2** (Jira, Bitbucket), **M3** (Google Calendar, Chat, Tasks), **M6** (Claude: limity, statystyki, sesje z hooków).
+This document grows with every stage. Current scope: **M1** (core, screen lock, clock, weather), **M2** (Jira, Bitbucket), **M3** (Google Calendar, Chat, Tasks), **M6** (Claude: limits, statistics, sessions from hooks).
 
-## Wymagania
+The examples assume the repo is cloned to `~/zerknij`; adjust the paths to your checkout. Texts the daemon prints or the display shows are in Polish and are quoted as they appear, sometimes with an English gloss in parentheses.
 
-- Ubuntu z GNOME (sesja Wayland albo X11) i `systemd --user`
-- [uv](https://docs.astral.sh/uv/getting-started/installation/); Pythona 3.12 `uv` pobiera sam
-- `dbus-daemon` (pakiet `dbus`, domyślnie w Ubuntu), potrzebny także testom
+## Requirements
 
-## Instalacja
+- Ubuntu with GNOME (Wayland or X11 session) and `systemd --user`
+- [uv](https://docs.astral.sh/uv/getting-started/installation/); `uv` downloads Python 3.12 itself
+- `dbus-daemon` (package `dbus`, installed by default on Ubuntu), also needed by the tests
 
-1. Zależności:
+## Installation
+
+1. Dependencies:
    ```bash
-   cd ~/Desktop/zerknij/daemon
+   cd ~/zerknij/daemon
    uv sync
    ```
-2. Katalog konfiguracji i config:
+2. Configuration directory and config:
    ```bash
    mkdir -p ~/.config/zerknij && chmod 700 ~/.config/zerknij
    cp -n config.example.yaml ~/.config/zerknij/config.yaml
    ```
-   `cp -n` nie nadpisuje istniejącego pliku. Jeśli w `~/.config/zerknij/` są już pliki innej wersji (np. v1), przenieś je najpierw w inne miejsce.
-   W `config.yaml` ustaw `weather.latitude` i `weather.longitude` na swoją lokalizację.
-   Przykładowy config ma włączone sekcje `jira` i `bitbucket`, więc bez `~/.config/zerknij/secrets.yaml` krok 3 kończy się błędem „Brak pliku … secrets.yaml”. Przed krokiem 3 załóż `secrets.yaml` i uzupełnij te sekcje według kroków 1–3 z sekcji [Atlassian (M2)](#atlassian-m2) albo, na start bez Jiry i Bitbucketa, usuń z `config.yaml` sekcje `jira` i `bitbucket`.
-3. Próbne uruchomienie na pierwszym planie (Ctrl+C kończy):
+   `cp -n` does not overwrite an existing file. If `~/.config/zerknij/` already holds files of another version (e.g. v1), move them elsewhere first.
+   In `config.yaml` set `weather.latitude` and `weather.longitude` to your location.
+   The example config has the `jira` and `bitbucket` sections enabled, so without `~/.config/zerknij/secrets.yaml` step 3 fails with "Brak pliku … secrets.yaml" (file missing). Before step 3 create `secrets.yaml` and fill in those sections following steps 1–3 of [Atlassian (M2)](#atlassian-m2) or, to start without Jira and Bitbucket, remove the `jira` and `bitbucket` sections from `config.yaml`.
+3. Trial run in the foreground (Ctrl+C stops it):
    ```bash
    uv run zerknij run
    ```
-   Przy pierwszym starcie powstaje `~/.config/zerknij/api_token` (tryb 0600).
-4. W drugim terminalu:
+   The first start creates `~/.config/zerknij/api_token` (mode 0600).
+4. In a second terminal:
    ```bash
    uv run zerknij state session   # "state": "active"
    ```
-5. Zakończ próbne uruchomienie z kroku 3 (Ctrl+C), bo usługa nie wystartuje na zajętym porcie. Potem usługa `systemd --user` (zapisuje `~/.config/systemd/user/zerknij.service`, włącza ją i uruchamia):
+5. Stop the trial run from step 3 (Ctrl+C), because the service will not start on a busy port. Then the `systemd --user` service (writes `~/.config/systemd/user/zerknij.service`, enables and starts it):
    ```bash
    uv run zerknij install-service
    ```
-6. Kontrola:
+6. Check:
    ```bash
-   uv run zerknij doctor          # wszystkie pozycje z ✔
+   uv run zerknij doctor          # every item with ✔
    ```
 
-## Przejście z deskstation
+## Migrating from deskstation
 
-Projekt nazywał się wcześniej `deskstation` (pakiet, polecenie, usługa, katalogi). Przy aktualizacji istniejącej instalacji:
+The project used to be called `deskstation` (package, command, service, directories). To update an existing installation:
 
-1. Zatrzymaj starą usługę: `systemctl --user stop deskstation.service`.
-2. `git pull`, potem w `daemon/`: `uv sync`.
-3. `uv run zerknij install-service`. Polecenie zatrzymuje, wyłącza i usuwa starą usługę `deskstation.service`, przenosi `~/.config/deskstation` i `~/.local/state/deskstation` do `~/.config/zerknij` i `~/.local/state/zerknij` (tylko gdy nowych katalogów jeszcze nie ma; przy ustawionych `ZERKNIJ_CONFIG_DIR` i `ZERKNIJ_STATE_DIR` pomija przenoszenie), przepina hooki Claude Code na nowy skrypt, instaluje i uruchamia `zerknij.service`. Wypisuje, co przeniosło.
+1. Stop the old service: `systemctl --user stop deskstation.service`.
+2. `git pull`, then in `daemon/`: `uv sync`.
+3. `uv run zerknij install-service`. The command stops, disables and removes the old `deskstation.service`, moves `~/.config/deskstation` and `~/.local/state/deskstation` to `~/.config/zerknij` and `~/.local/state/zerknij` (only when the new directories do not exist yet; with `ZERKNIJ_CONFIG_DIR` and `ZERKNIJ_STATE_DIR` set it skips moving), points the Claude Code hooks at the new script, installs and starts `zerknij.service`. It prints what it moved.
 4. `uv run zerknij doctor`.
-5. Chrome: odśwież rozszerzenie w `chrome://extensions` (identyfikator jest stały, token zostaje).
-6. Thunderbird: usuń stare rozszerzenie „Deskstation”, zainstaluj `extensions/thunderbird` od nowa (nowy identyfikator, sekcja „Thunderbird (M5)”) i wpisz token w opcjach.
-7. Karty `gnome-terminal` otwarte przed przejściem mają stary znacznik (`DESKSTATION_TAB`) i makra ich nie rozpoznają, dopóki nie zostaną otwarte od nowa.
-8. Ekran web: jeśli `ui.dir` wskazuje na `build-web`, zbuduj go ponownie. Firmware nie wymaga wgrywania z powodu zmiany nazwy.
+5. Chrome: reload the extension in `chrome://extensions` (the ID is fixed, the token stays).
+6. Thunderbird: remove the old "Deskstation" extension, install `extensions/thunderbird` again (new ID, section "Thunderbird (M5)") and enter the token in its options.
+7. `gnome-terminal` tabs opened before the migration carry the old marker (`DESKSTATION_TAB`) and macros do not recognise them until they are opened again.
+8. Web display: if `ui.dir` points at `build-web`, build it again. The firmware does not need flashing because of the rename.
 
 ## Atlassian (M2)
 
-Tematy `jira` (moje tickety) i `bitbucket` (PR-y do mojego review) oraz akcje `jira.*`, `bitbucket.open`, `branch.*`. Każda maszyna ma własny `config.yaml` i własny `secrets.yaml`.
+Topics `jira` (my tickets) and `bitbucket` (PRs awaiting my review) plus the actions `jira.*`, `bitbucket.open`, `branch.*`. Each machine has its own `config.yaml` and its own `secrets.yaml`.
 
-1. **Tokeny** na https://id.atlassian.com/manage-profile/security/api-tokens (zalogowany jako właściciel konta):
-   - Jira: „Create API token” (klasyczny) albo „Create API token with scopes” → aplikacja Jira, zakresy `read:jira-work`, `write:jira-work`, `read:jira-user`;
-   - Bitbucket: „Create API token with scopes” → aplikacja Bitbucket, zakresy `read:repository:bitbucket`, `read:pullrequest:bitbucket`, `read:user:bitbucket`.
-2. **`secrets.yaml`** (tryb 0600, inaczej daemon nie wystartuje). Polecenie nie nadpisuje istniejącego pliku:
+1. **Tokens** at https://id.atlassian.com/manage-profile/security/api-tokens (logged in as the account owner):
+   - Jira: "Create API token" (classic) or "Create API token with scopes" → Jira app, scopes `read:jira-work`, `write:jira-work`, `read:jira-user`;
+   - Bitbucket: "Create API token with scopes" → Bitbucket app, scopes `read:repository:bitbucket`, `read:pullrequest:bitbucket`, `read:user:bitbucket`.
+2. **`secrets.yaml`** (mode 0600, otherwise the daemon does not start). The command does not overwrite an existing file:
    ```bash
    (umask 077 && touch ~/.config/zerknij/secrets.yaml) && chmod 600 ~/.config/zerknij/secrets.yaml
    nano ~/.config/zerknij/secrets.yaml
    ```
-   Treść:
+   Content:
    ```yaml
    jira:
-     email: <adres konta Atlassian>
-     api_token: <token Jira>
+     email: <Atlassian account address>
+     api_token: <Jira token>
    bitbucket:
-     email: <adres konta Atlassian>
-     api_token: <token Bitbucket z zakresami>
+     email: <Atlassian account address>
+     api_token: <Bitbucket token with scopes>
    ```
-   Sekcja `jira` jest wymagana, gdy `config.yaml` ma sekcję `jira`, a `bitbucket`, gdy ma sekcję `bitbucket`. Tokeny i ich postać Basic są maskowane w logach.
-3. **`config.yaml`:** dopisz z `config.example.yaml` sekcje `jira`, `bitbucket`, `dev_repo` (ścieżka repo roboczego tej maszyny) i `branch`. `jira.statuses` to nazwy statusów dokładnie jak w Jirze (wielkość liter i spacje). Przy tokenie Jiry z zakresami ustaw `jira.api_base: https://api.atlassian.com/ex/jira/96696ad9-9908-44b8-9aa6-01b3952ff26d` (bramka `api.atlassian.com`); `jira.site` zostaje adresem do linków.
-4. **Restart i kontrola:**
+   The `jira` section is required when `config.yaml` has a `jira` section, and `bitbucket` when it has a `bitbucket` section. Tokens and their Basic form are masked in logs.
+3. **`config.yaml`:** add the `jira`, `bitbucket`, `dev_repo` (path of this machine's working repo) and `branch` sections from `config.example.yaml`. `jira.statuses` are status names exactly as in Jira (case and spaces). With a scoped Jira token set `jira.api_base: https://api.atlassian.com/ex/jira/<cloudId>` (the `api.atlassian.com` gateway; the cloud ID is returned by `https://<site>.atlassian.net/_edge/tenant_info`); `jira.site` stays the address used for links.
+4. **Restart and check:**
    ```bash
    systemctl --user restart zerknij
-   uv run zerknij doctor                    # ✔ także przy sekrety, Jira, Bitbucket
+   uv run zerknij doctor                    # ✔ also for sekrety, Jira, Bitbucket
    uv run zerknij watch jira bitbucket
    ```
 
 ## Google (M3)
 
-Tematy `calendar` (spotkania z Meet, zdarzenia `meeting.soon`), `chat` (nieprzeczytane w Google Chat) i `tasks` (Google Tasks) oraz akcje `chat.open`, `tasks.complete`, `tasks.uncomplete`. Wszystkie trzy tematy działają na koncie służbowym `work`. Plik klienta OAuth jest ten sam na każdej maszynie, a token (`auth google`) każda maszyna ma własny.
+Topics `calendar` (meetings with Meet, `meeting.soon` events), `chat` (unread in Google Chat) and `tasks` (Google Tasks) plus the actions `chat.open`, `tasks.complete`, `tasks.uncomplete`. All three topics use the work account `work`. The OAuth client file is the same on every machine, while each machine has its own token (`auth google`).
 
-1. **Konsola Google Cloud** (raz, w przeglądarce zalogowanej na konto służbowe). Jeden projekt w organizacji wfirma:
-   - projekt: istniejący albo nowy (https://console.cloud.google.com/projectcreate). Jeśli organizacja nie pozwala tworzyć projektów, potrzebny jest administrator Workspace;
-   - włącz w nim Calendar API, Google Chat API i Tasks API (przycisk „Włącz” / „Enable”):
+1. **Google Cloud console** (once, in a browser logged in to the work account). One project in your Workspace organization:
+   - project: an existing one or a new one (https://console.cloud.google.com/projectcreate). If the organization does not allow creating projects, you need a Workspace administrator;
+   - enable Calendar API, Google Chat API and Tasks API in it (the "Enable" button):
      - https://console.cloud.google.com/apis/library/calendar-json.googleapis.com
      - https://console.cloud.google.com/apis/library/chat.googleapis.com
      - https://console.cloud.google.com/apis/library/tasks.googleapis.com
-   - ekran zgody: https://console.cloud.google.com/auth/overview → „Get started”, nazwa aplikacji `Zerknij`, e-mail pomocy: adres służbowy, **Audience: Internal** (bez publikacji; token nie wygasa po 7 dniach);
-   - klient OAuth: https://console.cloud.google.com/auth/clients → „Create client” → typ **Desktop app** → „Create” → „Download JSON”;
-   - **Chat App** (bez niej Chat API odpowiada 404): https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat, nazwa `Zerknij`, awatar `https://developers.google.com/chat/images/quickstart-app-avatar.png`, opis `Odczyt nieprzeczytanych wiadomości`, **funkcje interaktywne wyłączone** („Enable Interactive features” odznaczone), „Save”. Pole „Utwórz tę aplikację do czatu jako dodatek do Workspace” zostaw zaznaczone (jego odznaczenia nie da się cofnąć; z tym wariantem działa pc30).
-2. **Plik klienta** (na każdej maszynie; `~/Pobrane` albo `~/Downloads`):
+   - consent screen: https://console.cloud.google.com/auth/overview → "Get started", app name `Zerknij`, support e-mail: your work address, **Audience: Internal** (no publishing; the token does not expire after 7 days);
+   - OAuth client: https://console.cloud.google.com/auth/clients → "Create client" → type **Desktop app** → "Create" → "Download JSON";
+   - **Chat App** (without it the Chat API answers 404): https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat, name `Zerknij`, avatar `https://developers.google.com/chat/images/quickstart-app-avatar.png`, description e.g. `Reads unread messages`, **interactive features disabled** ("Enable Interactive features" unchecked), "Save". Leave "Build this Chat app as a Workspace add-on" checked (unchecking it cannot be undone; this variant is known to work).
+2. **Client file** (on every machine; from your downloads directory, e.g. `~/Downloads`):
    ```bash
    install -d -m 700 ~/.config/zerknij/google
-   install -m 600 ~/Pobrane/client_secret_<id-klienta>.json ~/.config/zerknij/google/client-work.json
+   install -m 600 ~/Downloads/client_secret_<client-id>.json ~/.config/zerknij/google/client-work.json
    ```
-3. **`config.yaml`:** dopisz z `config.example.yaml` sekcje `google`, `calendar`, `chat` i `tasks`. `google.accounts.work.email` to adres konta, na które się logujesz. `tasks.lists` to `all` albo tytuły list dokładnie jak w Google Tasks.
-4. **Logowanie** (na każdej maszynie, po kroku 3, bo polecenie czyta adres z configu):
+3. **`config.yaml`:** add the `google`, `calendar`, `chat` and `tasks` sections from `config.example.yaml`. `google.accounts.work.email` is the address of the account you log in with. `tasks.lists` is `all` or list titles exactly as in Google Tasks.
+4. **Login** (on every machine, after step 3, because the command reads the address from the config):
    ```bash
    uv run zerknij auth google --account work
    ```
-   Otwiera przeglądarkę. Wybierz konto służbowe i **zaznacz wszystkie uprawnienia** na ekranie zgody. Na końcu karta pokazuje „Zerknij: zgoda zapisana”, a terminal ścieżkę tokenu (`~/.config/zerknij/google/token-work.json`, 0600). Przy częściowej zgodzie albo innym koncie nic nie jest zapisywane, a komunikat mówi, co zrobić.
-5. **Restart i kontrola:**
+   Opens the browser. Choose the work account and **grant all permissions** on the consent screen. At the end the tab shows "Zerknij: zgoda zapisana" (consent saved), and the terminal the token path (`~/.config/zerknij/google/token-work.json`, 0600). With partial consent or a different account nothing is saved, and the message says what to do.
+5. **Restart and check:**
    ```bash
    systemctl --user restart zerknij
-   uv run zerknij doctor                    # ✔ także przy google (work), kalendarz, chat, tasks
+   uv run zerknij doctor                    # ✔ also for google (work), kalendarz, chat, tasks
    uv run zerknij watch chat calendar tasks
    ```
-6. **Aktualizacja do wersji z wyciszonymi przestrzeniami Chat** (na każdej maszynie): temat `chat` pomija przestrzenie wyciszone w Google Chat (`spaceNotificationSetting`), co wymaga nowego zakresu `chat.users.spacesettings`. Po aktualizacji uruchom `uv run zerknij auth google --account work` i zaznacz wszystkie uprawnienia. Do tego czasu temat `chat` ma błąd „token bez wymaganych uprawnień, uruchom zerknij auth google --account work”. Potem `uv run zerknij action source.refresh '{"topic": "chat"}'` albo restart usługi.
+6. **Update to the version with muted Chat spaces** (on every machine): the `chat` topic skips spaces muted in Google Chat (`spaceNotificationSetting`), which needs the new scope `chat.users.spacesettings`. After the update run `uv run zerknij auth google --account work` and grant all permissions. Until then the `chat` topic has the error "token bez wymaganych uprawnień, uruchom zerknij auth google --account work" (token lacks the required permissions). Then `uv run zerknij action source.refresh '{"topic": "chat"}'` or restart the service.
 
 ## Chrome (M4)
 
-Temat `messengers` (liczba nieprzeczytanych z tytułów kart Messengera i WhatsAppa, zdarzenie `new_item` przy wzroście), przełączanie na istniejącą kartę we wszystkich akcjach otwierania (`jira.open`, `bitbucket.open`, `chat.open`, `branch.open_ticket`, `branch.open_pr`), akcja `messengers.open` oraz `meet.join` z auto-dołączaniem w Meet. Messenger to karta `https://www.facebook.com/messages/…` (messenger.com nie jest obserwowany).
+Topic `messengers` (unread counts from the Messenger and WhatsApp tab titles, a `new_item` event when it grows), switching to an existing tab in all open actions (`jira.open`, `bitbucket.open`, `chat.open`, `branch.open_ticket`, `branch.open_pr`), the `messengers.open` action and `meet.join` with auto-join in Meet. Messenger is the tab `https://www.facebook.com/messages/…` (messenger.com is not watched).
 
-1. **Rozszerzenie:** `chrome://extensions` → „Tryb dewelopera” (prawy górny róg) → „Załaduj rozpakowane” → katalog `extensions/chrome` z repo tej maszyny (pc30: `~/Desktop/zerknij/daemon/extensions/chrome`; `jdud-Latitude-5420` do przeniesienia, dotąd `~/Pulpit/deskstation-daemon/extensions/chrome`). Katalogi z kropką (np. `.worktrees`) okno wyboru ukrywa: Ctrl+H albo Ctrl+L i wklejenie ścieżki. Identyfikator rozszerzenia „Zerknij” to zawsze `kbghafdjcclncoplmoeejlofdjoljihl` (klucz w `manifest.json`).
-2. **Opcje:** przy rozszerzeniu „Szczegóły” → „Opcje rozszerzenia”: Token z `cat ~/.config/zerknij/api_token`, Adres daemona pusty (`ws://127.0.0.1:8765`) albo zgodny z `api.listen` → „Zapisz”.
-3. **Config (opcjonalnie):** sekcja `browser` z `config.example.yaml`; bez niej obowiązują wartości domyślne jak w przykładzie. `browser.meet` ustala mikrofon i kamerę przy auto-dołączaniu (domyślnie oba wyłączone). Po zmianie `systemctl --user restart zerknij`.
-4. **Oszczędzanie pamięci:** `chrome://settings/performance` → „Zawsze utrzymuj aktywność tych witryn” → dodaj `facebook.com` i `web.whatsapp.com`. Uśpiona karta nie zmienia tytułu, więc licznik by zastygł.
-5. **Kontrola:**
+1. **Extension:** `chrome://extensions` → "Developer mode" (top right) → "Load unpacked" → the `extensions/chrome` directory of this machine's checkout (e.g. `~/zerknij/daemon/extensions/chrome`). The file dialog hides dot directories (e.g. `.worktrees`): Ctrl+H, or Ctrl+L and paste the path. The ID of the "Zerknij" extension is always `kbghafdjcclncoplmoeejlofdjoljihl` (key in `manifest.json`).
+2. **Options:** on the extension "Details" → "Extension options": "Token daemona" from `cat ~/.config/zerknij/api_token`, "Adres daemona" empty (`ws://127.0.0.1:8765`) or matching `api.listen` → "Zapisz".
+3. **Config (optional):** the `browser` section from `config.example.yaml`; without it the defaults from the example apply. `browser.meet` sets the microphone and camera for auto-join (both off by default). After a change `systemctl --user restart zerknij`.
+4. **Memory Saver:** `chrome://settings/performance` → "Always keep these sites active" → add `facebook.com` and `web.whatsapp.com`. A discarded tab does not change its title, so the counter would freeze.
+5. **Check:**
    ```bash
    uv run zerknij doctor            # ✔ rozszerzenie chrome: połączone, wersja 0.1.0
    uv run zerknij state messengers
    ```
 
-Po `git pull` ze zmianami w `extensions/chrome`: ikona odświeżania przy „Zerknij” w `chrome://extensions`. Licznik pokazuje spadek (np. po przeczytaniu) z opóźnieniem ok. 5 s, a wzrost od razu, więc migający tytuł karty z nową wiadomością nie zmienia tematu.
+After a `git pull` with changes in `extensions/chrome`: the reload icon next to "Zerknij" in `chrome://extensions`. The counter shows a drop (e.g. after reading) with a delay of about 5 s and a rise immediately, so a tab title flashing with a new message does not change the topic.
 
 ## Thunderbird (M5)
 
-Temat `mail` (nieprzeczytane z Odebranych czterech skrzynek w Thunderbirdzie, zdarzenia `new_item`) i akcja `mail.open`. Dane zbiera rozszerzenie Thunderbirda i wysyła je do daemona, więc Thunderbird musi działać: bez niego `mail` jest `stale`. Każda maszyna ma własne konta w Thunderbirdzie, własną instalację rozszerzenia (z tokenem tej maszyny) i własną sekcję `mail` w configu. Nazwy menu poniżej są z angielskiego interfejsu Thunderbirda.
+Topic `mail` (unread from the Inbox of each configured account in Thunderbird, `new_item` events) and the `mail.open` action. The Thunderbird extension collects the data and sends it to the daemon, so Thunderbird must be running: without it `mail` is `stale`. Each machine has its own Thunderbird accounts, its own extension installation (with that machine's token) and its own `mail` section in the config. Menu names below are from Thunderbird's English UI.
 
-1. **Konta w Thunderbirdzie** (każda maszyna osobno):
-   - Gmail służbowy i prywatny: przez OAuth2 (okno logowania Google). Gdy administrator Workspace wyłączył IMAP albo blokuje aplikację (np. `Error 400: access_not_configured`), konto służbowe wymaga administratora;
-   - o2: najpierw na https://poczta.o2.pl „Opcje” → „IMAP/POP” → „Włącz IMAP” (przy logowaniu dwustopniowym utwórz „hasło do programu pocztowego”), potem w Thunderbirdzie IMAP `poczta.o2.pl`, 993, SSL/TLS, SMTP `poczta.o2.pl`, 465, SSL/TLS;
-   - Outlook.com: najpierw w Outlooku w przeglądarce „Settings → Mail → Forwarding and IMAP → Let devices and apps use IMAP” → „Save”, potem w Thunderbirdzie IMAP `outlook.office365.com`, 993, SSL/TLS, uwierzytelnianie OAuth2.
-2. **Szybkie odświeżanie przeczytanych w Gmailu**, dla każdego konta Gmail. Bez tego przeczytanie maila w Gmailu webowym może dotrzeć do Thunderbirda (i do daemona) po godzinach.
-   - „Account Settings → Server Settings” → „Check for new messages every 1 minutes”, zaznaczone „Allow immediate server notifications when new messages arrive”;
-   - „Settings → General → Config Editor…” → wyszukaj `mail.server.server*.hostname` (edytor filtruje tylko po nazwie preferencji, gwiazdka działa jako wieloznacznik; wyszukanie `imap.gmail.com` nic nie znajdzie i proponuje utworzenie zbędnego wpisu) i odczytaj N z wierszy o wartości `imap.gmail.com`;
-   - dla każdego takiego N wyszukaj `mail.server.serverN.use_condstore` i `mail.server.serverN.force_select_imap` i ustaw je na `true` (brakujący wpis dodaj jako Boolean przyciskiem +);
-   - restart Thunderbirda.
-3. **Spakowanie i instalacja rozszerzenia** (z katalogu repo tej maszyny). Przed spakowaniem `git status --short --ignored extensions/thunderbird` ma nic nie wypisać (ukryte pliki z podkatalogów, np. kopie robocze edytora, trafiłyby do XPI):
+1. **Accounts in Thunderbird** (each machine separately), for example:
+   - Gmail (work and private): via OAuth2 (Google login window). When the Workspace administrator disabled IMAP or blocks the app (e.g. `Error 400: access_not_configured`), the work account needs the administrator;
+   - o2: first at https://poczta.o2.pl "Opcje" → "IMAP/POP" → "Włącz IMAP" (with two-step login create a "hasło do programu pocztowego", i.e. a mail client password), then in Thunderbird IMAP `poczta.o2.pl`, 993, SSL/TLS, SMTP `poczta.o2.pl`, 465, SSL/TLS;
+   - Outlook.com: first in Outlook on the web "Settings → Mail → Forwarding and IMAP → Let devices and apps use IMAP" → "Save", then in Thunderbird IMAP `outlook.office365.com`, 993, SSL/TLS, OAuth2 authentication.
+2. **Fast refresh of messages read in Gmail**, for every Gmail account. Without it, reading a mail in Gmail on the web may reach Thunderbird (and the daemon) hours later.
+   - "Account Settings → Server Settings" → "Check for new messages every 1 minutes", "Allow immediate server notifications when new messages arrive" checked;
+   - "Settings → General → Config Editor…" → search for `mail.server.server*.hostname` (the editor filters by preference name only, the asterisk works as a wildcard; searching for `imap.gmail.com` finds nothing and offers to create a useless entry) and read N from the rows with the value `imap.gmail.com`;
+   - for every such N search for `mail.server.serverN.use_condstore` and `mail.server.serverN.force_select_imap` and set them to `true` (add a missing entry as Boolean with the + button);
+   - restart Thunderbird.
+3. **Packing and installing the extension** (from this machine's checkout). Before packing, `git status --short --ignored extensions/thunderbird` must print nothing (hidden files from subdirectories, e.g. editor backup copies, would end up in the XPI):
    ```bash
    mkdir -p dist
    (cd extensions/thunderbird && python3 -m zipfile -c ../../dist/zerknij-thunderbird.xpi *)
    cp dist/zerknij-thunderbird.xpi "$(xdg-user-dir DOWNLOAD)/"
    ```
-   W Thunderbirdzie „Add-ons and Themes” → zębatka → „Install Add-on From File…” → `zerknij-thunderbird.xpi` z katalogu pobranych → „Add”. Rozszerzenie zostaje po restarcie Thunderbirda. Aktualizacja: spakuj i zainstaluj tak samo, bez odinstalowywania (odinstalowanie kasuje token z opcji).
-4. **Token w opcjach rozszerzenia:** „Add-ons and Themes” → Zerknij → opcje: „Adres daemona” `ws://127.0.0.1:8765` (zmień tylko przy innym `api.listen`) i „Token API”, czyli zawartość `~/.config/zerknij/api_token` (`cat ~/.config/zerknij/api_token`), potem „Zapisz”.
-5. **`config.yaml`:** dopisz z `config.example.yaml` sekcję `mail` z adresami i etykietami swoich kont (adres jak w Thunderbirdzie, wielkość liter bez znaczenia), potem `systemctl --user restart zerknij`.
-6. **Autostart Thunderbirda w tle** (polecenie nie nadpisuje istniejącego pliku). `--headless` uruchamia Thunderbirda bez okna: konta się synchronizują, a rozszerzenie łączy z daemonem. `Exec=thunderbird --headless` działa dla pakietu deb i dla snapa (`/snap/bin` jest w `PATH` sesji). Istniejący plik bez `--headless`: `sed -i 's/^Exec=thunderbird$/Exec=thunderbird --headless/' ~/.config/autostart/thunderbird.desktop`.
+   In Thunderbird "Add-ons and Themes" → gear → "Install Add-on From File…" → `zerknij-thunderbird.xpi` from the downloads directory → "Add". The extension survives a Thunderbird restart. Update: pack and install the same way, without uninstalling (uninstalling erases the token from the options).
+4. **Token in the extension options:** "Add-ons and Themes" → Zerknij → options: "Adres daemona" `ws://127.0.0.1:8765` (change only with a different `api.listen`) and "Token API", i.e. the content of `~/.config/zerknij/api_token` (`cat ~/.config/zerknij/api_token`), then "Zapisz".
+5. **`config.yaml`:** add the `mail` section from `config.example.yaml` with the addresses and labels of your accounts (address as in Thunderbird, case-insensitive), then `systemctl --user restart zerknij`.
+6. **Thunderbird autostart in the background** (the command does not overwrite an existing file). `--headless` starts Thunderbird without a window: accounts synchronise and the extension connects to the daemon. `Exec=thunderbird --headless` works for the deb package and for the snap (`/snap/bin` is on the session `PATH`). Existing file without `--headless`: `sed -i 's/^Exec=thunderbird$/Exec=thunderbird --headless/' ~/.config/autostart/thunderbird.desktop`.
    ```bash
    mkdir -p ~/.config/autostart
    (set -C; cat > ~/.config/autostart/thunderbird.desktop) <<'EOF'
@@ -165,34 +167,34 @@ Temat `mail` (nieprzeczytane z Odebranych czterech skrzynek w Thunderbirdzie, zd
    X-GNOME-Autostart-enabled=true
    EOF
    ```
-7. **Kontrola:**
+7. **Check:**
    ```bash
    uv run zerknij doctor                    # ✔ rozszerzenie thunderbird: połączone, wersja 0.1.0
-   uv run zerknij state mail                # konta z mail.accounts
+   uv run zerknij state mail                # accounts from mail.accounts
    ```
 
-## Pulpit (M7)
+## Desktop (M7)
 
-Tematy `media` (odtwarzacz) i `mic` (mikrofon), akcje `media.*`, `mic.*`, `session.lock` (blokada ekranu jak Super+L) i `macro.run`, temat `macros` z makrami z configu i wbudowanymi (`standup` z etykietą „Podsumowanie wczoraj”, `branch.open_ticket`; akcja `branch.open_pr` nie ma makra) oraz zdarzenie `macro.finished`. Każda maszyna ma własne sekcje `standup` i `macros` w `config.yaml`. Dopisz je dopiero wtedy, gdy usługa działa z kodem M7 (`uv run zerknij install-service`): starszy kod odrzuca nieznane klucze, a usługa zostaje `failed`.
+Topics `media` (player) and `mic` (microphone), actions `media.*`, `mic.*`, `session.lock` (screen lock like Super+L) and `macro.run`, the `macros` topic with macros from the config and built-in ones (`standup` labelled "Podsumowanie wczoraj", `branch.open_ticket`; the `branch.open_pr` action has no macro) and the `macro.finished` event. Each machine has its own `standup` and `macros` sections in `config.yaml`. Add them only once the service runs M7 code (`uv run zerknij install-service`): older code rejects unknown keys, and the service stays `failed`.
 
 ### Media
 
-Temat `media` czyta odtwarzacz przez MPRIS na szynie sesji (stan, tytuł, wykonawca, album, okładka) i reaguje na jego zmiany. Domyślnie to Spotify; inny odtwarzacz ustawia sekcja `media` (nazwa MPRIS bez `org.mpris.MediaPlayer2.`):
+The `media` topic reads the player via MPRIS on the session bus (state, title, artist, album, cover art) and reacts to its changes. Spotify by default; the `media` section sets another player (MPRIS name without `org.mpris.MediaPlayer2.`):
 
 ```yaml
 media:
   player: spotify
 ```
 
-Gdy odtwarzacz nie działa, temat ma `available: false`, a akcje `media.play_pause`, `media.next` i `media.previous` kończą się `unavailable`.
+When the player is not running, the topic has `available: false`, and the actions `media.play_pause`, `media.next` and `media.previous` end with `unavailable`.
 
-### Mikrofon
+### Microphone
 
-Temat `mic` (`muted`, `source`) dotyczy domyślnego źródła dźwięku i nie ma konfiguracji. Daemon trzyma `pactl subscribe`, a stan czyta przez `pactl` (PulseAudio albo PipeWire z `pipewire-pulse`). Akcje: `mic.toggle_mute` i `mic.set_mute '{"muted": true}'`.
+The `mic` topic (`muted`, `source`) is about the default audio source and has no configuration. The daemon keeps `pactl subscribe` running and reads the state with `pactl` (PulseAudio or PipeWire with `pipewire-pulse`). Actions: `mic.toggle_mute` and `mic.set_mute '{"muted": true}'`.
 
-### Makra
+### Macros
 
-Makro z configu to lista kroków wykonywanych po kolei. Każdy krok to mapa z jednym kluczem (`launch`, `browser.tab_group`, `browser.tabs`, `terminal`, `action` albo `wait`), a w niej pola kroku oraz opcjonalnie `continue_on_error` (domyślnie `false`: błąd kroku zatrzymuje makro) i `timeout_s` (domyślnie 30 s, dla `wait` `seconds` + 5 s, najwyżej 600 s). Startup z `config.example.yaml`:
+A macro from the config is a list of steps executed in order. Each step is a map with a single key (`launch`, `browser.tab_group`, `browser.tabs`, `terminal`, `action` or `wait`) holding the step's fields and optionally `continue_on_error` (default `false`: a failing step stops the macro) and `timeout_s` (default 30 s, for `wait` `seconds` + 5 s, at most 600 s). Startup from `config.example.yaml`:
 
 ```yaml
 macros:
@@ -202,43 +204,43 @@ macros:
       - browser.tabs:
           tabs:
             - https://www.facebook.com/messages/
-            - {url: "https://mail.google.com/mail/u/?authuser=jakub.dudek@wfirma.pl", title: jakub.dudek@wfirma.pl}
-            - {url: "https://mail.google.com/mail/u/?authuser=kubadudek1234@gmail.com", title: kubadudek1234@gmail.com}
-            - https://poczta.o2.pl/
+            - {url: "https://mail.google.com/mail/u/?authuser=jan.kowalski@example.com", title: jan.kowalski@example.com}
+            - {url: "https://mail.google.com/mail/u/?authuser=jan.prywatny@example.org", title: jan.prywatny@example.org}
+            - https://poczta.example.org/
             - https://web.whatsapp.com/
             - https://outlook.cloud.microsoft/mail/
-            - https://tasks.google.com/?authuser=jakub.dudek@wfirma.pl
+            - https://tasks.google.com/?authuser=jan.kowalski@example.com
       - launch: {argv: [discord], skip_if_running: Discord}
       - launch: {argv: [spotify, --audio-api=pulseaudio], skip_if_running: spotify}
       - launch: {argv: [keepass2], skip_if_running: cli}
       - terminal:
           tabs:
-            - {cwd: /var/www/wfirma.pl}
-            - {cwd: /var/www/wfirma.pl, command: claude}
+            - {cwd: /home/user/work/app}
+            - {cwd: /home/user/work/app, command: claude}
 ```
 
-- **`browser.tab_group`:** grupa kart w Chrome przez rozszerzenie z M4. Karty, które już są otwarte, trafiają do grupy bez dublowania. Bez połączonego rozszerzenia daemon uruchamia Chrome i czeka na połączenie.
-- **`browser.tabs`:** karty w Chrome bez grupy, przez rozszerzenie z M4. `tabs` to lista 1–20 elementów: sam adres http(s) albo mapa `{url, title}`, gdzie opcjonalny `title` (1–200 znaków) to fragment tytułu karty, porównywany bez rozróżniania wielkości liter. Karta pasuje do elementu, gdy jej adres zaczyna się od pochodzenia i ścieżki adresu elementu (zapytanie, np. `?authuser=`, się nie liczy), a przy `title` także jej tytuł zawiera `title`. Pasująca karta zostaje tam, gdzie jest (w swoim oknie i ewentualnej grupie, bez przenoszenia). Brakująca otwiera się w tle w ostatnio aktywnym oknie (bez okien w nowym oknie). Jedna karta liczy się dla jednego elementu, a z kilku pasujących wygrywa ostatnio używana. Na końcu karta pierwszego elementu staje się aktywna. Powtórzone makro niczego nie dubluje. W odróżnieniu od `browser.tab_group` krok nie tworzy grupy: zapisanych i zamkniętych grup rozszerzenie nie widzi, więc `browser.tab_group` zakładał wtedy drugą grupę o tej samej nazwie. `title` rozróżnia konta Gmail w jednym profilu: po przekierowaniu oba mają adres `https://mail.google.com/mail/u/<numer>/…`, a różni je tylko adres e-mail w tytule karty. Karta w trakcie ładowania może jeszcze nie mieć e-maila w tytule, więc Startup powtórzony od razu po pierwszym może dołożyć drugą kartę tego samego konta Gmail. Bez połączonego rozszerzenia daemon uruchamia Chrome z pierwszym adresem i czeka na połączenie; tej karty rozszerzenie już nie dubluje. Komendę `open_tabs` zna rozszerzenie z tej wersji repo: po `git pull` odśwież je w `chrome://extensions`, inaczej krok kończy się błędem `failed`.
-- **`launch`:** `argv` to lista (bez parsowania powłoki), ale program startuje przez powłokę logowania (`bash -lc`), więc `PATH` jest taki jak w terminalu. Dlatego `spotify` ze snapa działa bez pełnej ścieżki, choć usługa nie ma `/snap/bin` w swoim `PATH`. Aplikacja startuje we własnym scope systemd i przeżywa restart oraz zatrzymanie daemona. Opcjonalne `env` dopisuje zmienne środowiskowe.
-- **`skip_if_running`:** nazwa procesu (`pgrep -x`), najwyżej 15 znaków, bo jądro obcina nazwę procesu do 15 znaków. Gdy proces o tej nazwie działa, krok jest pominięty (`skipped: true`). Nazwa procesu bywa inna niż nazwa programu: KeePass2 działa pod Mono jako `cli`. `doctor` sprawdza nazwę przy działającej aplikacji (pozycja `makro <id>`), a programy z `argv` w powłoce logowania z `PATH` usługi (`systemctl --user show-environment`).
-- **`terminal`:** jedno nowe okno GNOME Terminal z kartami (`cwd` i opcjonalne `command`, jedna linia). Karta z `command` uruchamia go w `bash -ic` (z `.bashrc`, np. nvm), a po jego zakończeniu zostaje powłoka. Każda karta dostaje w środowisku znacznik `ZERKNIJ_TAB=<makro>/<krok>/<karta>`. Przy powtórzeniu makra daemon szuka znaczników w powłokach kart i otwiera w nowym oknie tylko brakujące karty: zamknięta karta wraca przy następnym Startupie, a otwarte się nie dublują. Gdy są wszystkie, krok jest pominięty. Liczy się tylko powłoka karty (proces, którego rodzicem jest GNOME Terminal). Program uruchomiony w karcie dziedziczy znacznik, ale gdy przeżyje zamkniętą kartę (np. serwer z `npm run dev &`), nie blokuje jej przywrócenia. Karta otwarta ręcznie nie ma znacznika, więc się nie liczy. Po otwarciu kart krok czeka do 5 s, aż ich powłoki pojawią się w systemie, więc makro powtórzone zaraz po pierwszym niczego nie dubluje. Karta dziedziczy środowisko usługi, a nie terminala, z którego wywołano akcję (np. `PATH` usługi bez `/snap/bin`). Programy dopisywane do `PATH` w `.bashrc` (np. `claude` przez nvm) są dostępne, bo powłoka karty czyta `.bashrc`.
-- **`action`:** akcja daemona, np. `{action: {name: source.refresh, params: {topic: jira}}}`.
-- **`wait`:** przerwa, np. `{wait: {seconds: 2}}`.
+- **`browser.tab_group`:** a tab group in Chrome via the M4 extension. Tabs that are already open join the group without duplicates. Without a connected extension the daemon starts Chrome and waits for the connection.
+- **`browser.tabs`:** tabs in Chrome without a group, via the M4 extension. `tabs` is a list of 1–20 items: a bare http(s) URL or a map `{url, title}`, where the optional `title` (1–200 characters) is a fragment of the tab title, compared case-insensitively. A tab matches an item when its URL starts with the origin and path of the item's URL (the query, e.g. `?authuser=`, does not count) and, with `title`, its title also contains `title`. A matching tab stays where it is (in its window and group, if any, without moving). A missing one opens in the background in the most recently active window (with no windows, in a new window). One tab counts for one item, and among several matching tabs the most recently used wins. At the end the first item's tab becomes active. A repeated macro duplicates nothing. Unlike `browser.tab_group` the step creates no group: the extension cannot see saved and closed groups, so `browser.tab_group` would create a second group with the same name. `title` tells Gmail accounts in one profile apart: after the redirect both have the URL `https://mail.google.com/mail/u/<number>/…`, and only the e-mail address in the tab title differs. A tab that is still loading may not have the e-mail in its title yet, so Startup repeated right after the first one may add a second tab for the same Gmail account. Without a connected extension the daemon starts Chrome with the first URL and waits for the connection; the extension does not duplicate that tab. The `open_tabs` command is known to the extension from this version of the repo: after `git pull` reload it in `chrome://extensions`, otherwise the step fails with `failed`.
+- **`launch`:** `argv` is a list (no shell parsing), but the program starts through a login shell (`bash -lc`), so `PATH` is the same as in a terminal. That is why `spotify` from the snap works without a full path, even though the service does not have `/snap/bin` on its `PATH`. The application starts in its own systemd scope and survives a daemon restart and stop. The optional `env` adds environment variables.
+- **`skip_if_running`:** a process name (`pgrep -x`), at most 15 characters, because the kernel truncates process names to 15 characters. When a process with that name is running, the step is skipped (`skipped: true`). The process name may differ from the program name: KeePass2 runs under Mono as `cli`. `doctor` checks the name while the application runs (item `makro <id>`), and the programs from `argv` in a login shell with the service `PATH` (`systemctl --user show-environment`).
+- **`terminal`:** one new GNOME Terminal window with tabs (`cwd` and an optional one-line `command`). A tab with `command` runs it in `bash -ic` (with `.bashrc`, e.g. nvm), and a shell remains after it ends. Every tab gets the marker `ZERKNIJ_TAB=<macro>/<step>/<tab>` in its environment. When the macro is repeated, the daemon looks for the markers in the tab shells and opens only the missing tabs in a new window: a closed tab comes back on the next Startup, and open ones are not duplicated. When all are present, the step is skipped. Only the tab shell counts (a process whose parent is GNOME Terminal). A program started in a tab inherits the marker, but when it outlives the closed tab (e.g. a server from `npm run dev &`), it does not block restoring the tab. A tab opened by hand has no marker, so it does not count. After opening tabs the step waits up to 5 s for their shells to appear in the system, so a macro repeated right after the first one duplicates nothing. A tab inherits the environment of the service, not of the terminal the action was called from (e.g. the service `PATH` without `/snap/bin`). Programs added to `PATH` in `.bashrc` (e.g. `claude` via nvm) are available, because the tab shell reads `.bashrc`.
+- **`action`:** a daemon action, e.g. `{action: {name: source.refresh, params: {topic: jira}}}`.
+- **`wait`:** a pause, e.g. `{wait: {seconds: 2}}`.
 
-Makro działa niezależnie od klienta, który je wywołał: rozłączenie nie przerywa makra. Naraz działa jedna instancja danego makra, drugie wywołanie dostaje `busy`. Przed każdym krokiem daemon sprawdza stan sesji: blokada ekranu (albo wylogowanie) zatrzymuje makro przy następnym kroku z błędem `locked`, także przy `continue_on_error`. Wynik ostatniego uruchomienia (`last_run`) jest w temacie `macros` i zostaje po restarcie daemona.
+A macro runs independently of the client that called it: a disconnect does not interrupt it. One instance of a given macro runs at a time; a second call gets `busy`. Before each step the daemon checks the session state: a screen lock (or a logout) stops the macro at the next step with the error `locked`, even with `continue_on_error`. The result of the last run (`last_run`) is in the `macros` topic and survives a daemon restart.
 
 ### Macro board
 
-Ekran Makra pokazuje trzy ulubione makra jako wiersze stanu i kafel „Wszystkie”, który otwiera pełnoekranowy popup z siatką ikon wszystkich makr. Wygląd i ulubione ustawia config; bez nich ekran działa (ikona błyskawicy w kolorze makr, ulubione to pierwsze trzy makra). Ekran pokazuje tylko pierwsze 24 makra (ulubione i „Wszystkie”); ulubione na pozycji powyżej 24 nie pojawi się na ekranie.
+The Macros screen shows three favourite macros as status rows and the "Wszystkie" (all) tile, which opens a full-screen popup with an icon grid of all macros. The look and the favourites are set in the config; without them the screen works (a lightning icon in the macro color, favourites are the first three macros). The screen shows only the first 24 macros (favourites and "Wszystkie"); a favourite at a position above 24 does not appear on the screen.
 
-- **`icon`:** opcjonalna nazwa ikony makra z configu, jedna z 53 nazw z listy poniżej (glify z https://fonts.google.com/icons). Nazwa spoza listy to błąd configu.
-- **`color`:** opcjonalny kolor makra, ten sam zestaw co kolory grupy kart Chrome: `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`.
-- **`macro_board.favorites`:** lista id makr pokazywanych jako ulubione, najwyżej 3, w podanej kolejności. Id to id makra z `macros` albo makro wbudowane (`standup`, `branch.open_ticket`). Powtórzone albo nieznane id to błąd configu. Makro wbudowane bez swojej sekcji (`standup` bez sekcji `standup`, `branch.open_ticket` bez sekcji `jira`) jest po prostu pomijane, więc jedna lista działa na obu maszynach. Bez sekcji `macro_board` ulubione to pierwsze trzy makra (w kolejności: makra z configu, `standup`, `branch.open_ticket`). Jawna pusta lista (`favorites: []`) zostawia sam kafel „Wszystkie”.
-- Makra wbudowane mają stały wygląd: `standup` (`record_voice_over`, `purple`) i `branch.open_ticket` (`confirmation_number`, `blue`).
+- **`icon`:** optional icon name of a macro from the config, one of the 53 names listed below (glyphs from https://fonts.google.com/icons). A name outside the list is a config error.
+- **`color`:** optional macro color, the same set as Chrome tab group colors: `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`.
+- **`macro_board.favorites`:** list of macro ids shown as favourites, at most 3, in the given order. An id is a macro id from `macros` or a built-in macro (`standup`, `branch.open_ticket`). A repeated or unknown id is a config error. A built-in macro without its section (`standup` without a `standup` section, `branch.open_ticket` without a `jira` section) is simply skipped, so one list works on several machines. Without a `macro_board` section the favourites are the first three macros (in order: macros from the config, `standup`, `branch.open_ticket`). An explicit empty list (`favorites: []`) leaves only the "Wszystkie" tile.
+- Built-in macros have a fixed look: `standup` (`record_voice_over`, `purple`) and `branch.open_ticket` (`confirmation_number`, `blue`).
 
-Ikony (53): `mail`, `chat`, `forum`, `sms`, `event`, `schedule`, `videocam`, `music_note`, `mic`, `lock`, `task_alt`, `refresh`, `open_in_new`, `bolt`, `rocket_launch`, `record_voice_over`, `confirmation_number`, `merge`, `smart_toy`, `sync`, `history`, `apps`, `language`, `link`, `home`, `work`, `code`, `terminal`, `folder`, `description`, `bug_report`, `build`, `settings`, `search`, `cloud`, `database`, `dns`, `shopping_cart`, `payments`, `receipt_long`, `account_balance`, `school`, `star`, `favorite`, `bookmark`, `calendar_month`, `call`, `groups`, `person`, `photo_camera`, `monitoring`, `dashboard`, `map`.
+Icons (53): `mail`, `chat`, `forum`, `sms`, `event`, `schedule`, `videocam`, `music_note`, `mic`, `lock`, `task_alt`, `refresh`, `open_in_new`, `bolt`, `rocket_launch`, `record_voice_over`, `confirmation_number`, `merge`, `smart_toy`, `sync`, `history`, `apps`, `language`, `link`, `home`, `work`, `code`, `terminal`, `folder`, `description`, `bug_report`, `build`, `settings`, `search`, `cloud`, `database`, `dns`, `shopping_cart`, `payments`, `receipt_long`, `account_balance`, `school`, `star`, `favorite`, `bookmark`, `calendar_month`, `call`, `groups`, `person`, `photo_camera`, `monitoring`, `dashboard`, `map`.
 
-Makro-link to zwykłe makro z jednym krokiem `browser.tabs` (karta jest przełączana, a gdy jej nie ma, otwierana):
+A macro link is an ordinary macro with a single `browser.tabs` step (the tab is switched to or, when missing, opened):
 
 ```yaml
 macro_board:
@@ -251,33 +253,33 @@ macros:
     steps:
       - browser.tabs:
           tabs:
-            - https://wfirma.atlassian.net/jira/your-work
+            - https://demo.atlassian.net/jira/your-work
 ```
 
-`doctor` (pozycja `ulubione makra`) podaje, które ulubione daemon opublikuje, i które pominął (np. `pominięte: standup (brak sekcji standup)`).
+`doctor` (item `ulubione makra`, favourite macros) lists which favourites the daemon will publish and which it skipped (e.g. `pominięte: standup (brak sekcji standup)`).
 
 ### Standup
 
-Makro wbudowane `standup` składa listę na standup: „Zrobione” (Twoje tickety, teraz albo wcześniej przypisane do Ciebie, przesunięte z `from_status` do `to_status` od początku poprzedniego dnia roboczego z `workdays`), „W toku” (Twoje tickety w `from_status`) i „Pushe” (Twoje commity na gałęziach zdalnych repo z `repos`, po `git fetch`). Sekcja `standup` z `config.example.yaml`:
+The built-in `standup` macro compiles a standup list: "Zrobione" (done: your tickets, assigned to you now or earlier, moved from `from_status` to `to_status` since the start of the previous working day from `workdays`), "W toku" (in progress: your tickets in `from_status`) and "Pushe" (pushes: your commits on remote branches of the repos in `repos`, after `git fetch`). The `standup` section from `config.example.yaml`:
 
 ```yaml
 standup:
-  repos: [/var/www/wfirma.pl]
-  author_email: jakub.dudek@wfirma.pl
+  repos: [/home/user/work/app]
+  author_email: jan.kowalski@example.com
   from_status: In Dev
   to_status: To Test
   exclude_branches: ["origin/HEAD", "origin/master", "origin/main", "origin/develop", "origin/stable*", "origin/release*"]
   workdays: [mon, tue, wed, thu, fri]
 ```
 
-- `author_email` to adres autora commitów (`git config user.email` w repo).
-- Nazwy statusów dokładnie jak w Jirze. Bez sekcji `jira` sekcje Jiry są puste, a w wyniku jest ostrzeżenie.
-- `exclude_branches` to wzorce gałęzi zdalnych (jak w `git log --exclude`), których commity nie trafiają do „Pushe”.
-- Błąd Jiry albo `git fetch` nie przerywa standupu: wynik jest częściowy, a komunikat trafia do `warnings` i do sekcji „Uwagi:” na końcu tekstu.
+- `author_email` is the commit author address (`git config user.email` in the repo).
+- Status names exactly as in Jira. Without a `jira` section the Jira sections are empty, and the result carries a warning.
+- `exclude_branches` are remote branch patterns (as in `git log --exclude`) whose commits do not go into "Pushe".
+- A Jira or `git fetch` error does not abort the standup: the result is partial, and the message goes into `warnings` and into the "Uwagi:" (notes) section at the end of the text.
 
-`doctor` (pozycja `standup`) sprawdza, czy każde repo jest repozytorium git, czy każdy wzorzec `exclude_branches` pasuje do jakiejś gałęzi zdalnej i czy statusy istnieją w Jirze. Gałęzie spoza wzorców bez klucza ticketu (np. `hotfix-abc`) podaje jako uwagę (liczba i do 10 przykładów): to mogą być gałęzie główne, które warto dopisać do `exclude_branches`. `doctor` nie robi `git fetch`, więc gałęzie zdalne są takie jak po ostatnim pobraniu.
+`doctor` (item `standup`) checks that each repo is a git repository, that each `exclude_branches` pattern matches some remote branch and that the statuses exist in Jira. Branches outside the patterns without a ticket key (e.g. `hotfix-abc`) are listed as a note (count and up to 10 examples): they may be main branches worth adding to `exclude_branches`. `doctor` does not run `git fetch`, so remote branches are as of the last fetch.
 
-### Kontrola
+### Check
 
 ```bash
 systemctl --user restart zerknij
@@ -285,259 +287,259 @@ uv run zerknij doctor          # ✔ media (spotify), mic, makro startup, ulubio
 uv run zerknij watch media mic macros
 ```
 
-## Statystyki komputera
+## Computer stats
 
-Temat `system` (ekran „Komputer”): obciążenie CPU, RAM ze swapem, temperatura CPU, ruch sieciowy, zajętość dysku `/` i top 3 procesy według CPU i RAM, odczyt co 2 s z `/proc` i `/sys`, wykresy z ostatnich 2 minut. Nic do konfiguracji: temat jest zawsze włączony i nie ma sekcji w `config.yaml`. Historia żyje tylko w pamięci, więc po restarcie usługi wykresy zaczynają od pustych.
+Topic `system` (the "Komputer" screen): CPU load, RAM with swap, CPU temperature, network traffic, usage of the `/` disk and the top 3 processes by CPU and RAM, read every 2 s from `/proc` and `/sys`, charts of the last 2 minutes. Nothing to configure: the topic is always enabled and has no section in `config.yaml`. History lives only in memory, so after a service restart the charts start empty.
 
-`doctor` (pozycja „statystyki komputera”) pokazuje wybrany czujnik temperatury, interfejsy sieci liczone do ruchu (tylko fizyczne, bez `lo`, mostków, `veth`, VPN i sieci minikube) i zajętość dysku `/`.
+`doctor` (item "statystyki komputera") shows the chosen temperature sensor, the network interfaces counted for traffic (physical only, without `lo`, bridges, `veth`, VPN and minikube networks) and the usage of the `/` disk.
 
-Obsługiwane czujniki (tylko temperatura pakietu CPU, w tej kolejności):
-1. `coretemp` „Package id 0” (Intel);
-2. `k10temp` „Tdie”, a bez niego „Tctl” (AMD);
-3. `zenpower` „Tdie”, a bez niego „Tctl” (AMD, moduł spoza jądra);
-4. strefa `x86_pkg_temp` z `/sys/class/thermal`.
+Supported sensors (CPU package temperature only, in this order):
+1. `coretemp` "Package id 0" (Intel);
+2. `k10temp` "Tdie", otherwise "Tctl" (AMD);
+3. `zenpower` "Tdie", otherwise "Tctl" (AMD, out-of-tree module);
+4. the `x86_pkg_temp` zone from `/sys/class/thermal`.
 
-Innych układów (np. `dell_smm`, którego odczyt potrafi na chwilę zatrzymać system) daemon nie czyta. „brak czujnika” w `doctor` (i brak wykresu temperatury) zwykle oznacza, że moduł `coretemp` albo `k10temp` nie jest załadowany (`lsmod | grep -E 'coretemp|k10temp'`).
+The daemon does not read other chips (e.g. `dell_smm`, whose readout can stall the system for a moment). "brak czujnika" (no sensor) in `doctor` (and no temperature chart) usually means that the `coretemp` or `k10temp` module is not loaded (`lsmod | grep -E 'coretemp|k10temp'`).
 
-Jednostki na ekranie to potęgi 1024 (`kB`, `MB`, `GB`, `TB`), jak w `df -h` i `free -h`: 32 GiB RAM to „32,0 GB”.
+Units on the display are powers of 1024 (`kB`, `MB`, `GB`, `TB`), as in `df -h` and `free -h`: 32 GiB of RAM is "32,0 GB".
 
 ## Discord
 
-Temat `discord` (kafel „Czaty” na ekranie Komunikacja, razem z Google Chat): rozmowy aplikacji Discord (snap) z nadawcą, tekstem ostatniej wiadomości i liczbą nieprzeczytanych, plus akcja `discord.open` (dotknięcie wiersza wyciąga okno Discorda). Daemon podsłuchuje szynę sesji w trybie monitora (powiadomienia Discorda, ich zamknięcie po przeczytaniu i licznik z ikony aplikacji), bez tokena i bez API Discorda. Sekcja w `config.yaml` (bez niej temat jest `disabled`, a akcja kończy się `unavailable`):
+Topic `discord` (the "Czaty" tile on the Communication screen, together with Google Chat): conversations of the Discord app (snap) with the sender, the text of the last message and the unread count, plus the `discord.open` action (tapping a row raises the Discord window). The daemon listens on the session bus in monitor mode (Discord's notifications, their dismissal after reading and the counter from the app icon), without a token and without the Discord API. Section in `config.yaml` (without it the topic is `disabled`, and the action ends with `unavailable`):
 
 ```yaml
 discord:
-  command: [discord]   # argv akcji discord.open, przez bash -lc jak kroki launch makr
+  command: [discord]   # argv of the discord.open action, via bash -lc like macro launch steps
 ```
 
-Dopisz ją dopiero wtedy, gdy usługa działa z kodem tego etapu (`uv run zerknij install-service`): starszy kod odrzuca nieznane klucze.
+Add it only once the service runs this stage's code (`uv run zerknij install-service`): older code rejects unknown keys.
 
-Powiadomienia muszą być włączone w ustawieniach Discorda (Powiadomienia → powiadomienia na pulpicie). Discord wysyła je tylko wtedy, gdy jego okno nie jest aktywne i gdy nie ma statusu „Nie przeszkadzać”, więc wiadomości czytane na bieżąco w otwartym oknie nie trafiają na ekran. Licznik nieprzeczytanych bierze się z ikony aplikacji i spada po przeczytaniu.
+Notifications must be enabled in Discord's settings (Notifications → desktop notifications). Discord sends them only when its window is not active and the status is not "Do Not Disturb", so messages read as they arrive in an open window do not reach the display. The unread counter comes from the app icon and drops after reading.
 
-`doctor` (pozycja „Discord”, tylko z sekcją `discord`) pokazuje:
-- ✔ „Discord uruchomiony” albo ✔ „Discord nie działa”;
-- ✘ „odmowa monitora szyny DBus (…)”, gdy szyna sesji nie pozwala na monitor;
-- ✘ „brak szyny sesji DBus”, gdy `doctor` nie widzi szyny sesji.
+`doctor` (item "Discord", only with a `discord` section) shows:
+- ✔ "Discord uruchomiony" (running) or ✔ "Discord nie działa" (not running);
+- ✘ "odmowa monitora szyny DBus (…)" when the session bus refuses the monitor;
+- ✘ "brak szyny sesji DBus" when `doctor` cannot see the session bus.
 
-Lista rozmów żyje tylko w pamięci: po restarcie usługi (albo daemona po błędzie szyny) jest pusta do następnej wiadomości. Nazwy rozmów, nadawcy i teksty nie trafiają do logów ani komunikatów błędów; logi niosą tylko liczby (np. liczbę połączeń Discorda) i nazwy klas błędów.
+The conversation list lives only in memory: after a service restart (or a daemon restart after a bus error) it is empty until the next message. Conversation names, senders and texts never reach logs or error messages; logs carry only numbers (e.g. the number of Discord connections) and error class names.
 
-## Ekran (display)
+## Display
 
-Ekran stacji to katalog `display/` wspólnego repo (`~/Desktop/zerknij/display`) (C na LVGL, w przeglądarce przez WebAssembly, 800×480). Daemon serwuje zbudowany plik `index.html` pod `/ui/` (token w adresie, jak każdy endpoint), a `zerknij ui` otwiera go w oknie Chrome. Okładkę utworu ekran pobiera przez daemona (`GET /api/v1/media/art`, tylko przy sesji `active`). Wymagania budowania (cmake, ninja, emsdk 6.0.11) opisuje `README.md` repo display.
+The station's display is the `display/` directory of this repo (C on LVGL, in the browser via WebAssembly, 800×480). The daemon serves the built `index.html` under `/ui/` (token in the URL, like every endpoint), and `zerknij ui` opens it in a Chrome window. The display fetches the track's cover art through the daemon (`GET /api/v1/media/art`, only in an `active` session). Build requirements (cmake, ninja, emsdk 6.0.11) are in `display/README.md`.
 
-1. Zbudowanie ekranu:
+1. Build the display:
    ```bash
-   cd ~/Desktop/zerknij/display
+   cd ~/zerknij/display
    source ~/emsdk/emsdk_env.sh
-   emcmake cmake -B build-web -G Ninja -DDS_PLATFORM=web   # tylko za pierwszym razem
-   cmake --build build-web -j8                             # wynik: build-web/index.html
+   emcmake cmake -B build-web -G Ninja -DDS_PLATFORM=web   # first time only
+   cmake --build build-web -j8                             # output: build-web/index.html
    ```
-2. W `~/.config/zerknij/config.yaml` katalog ze zbudowanym ekranem:
+2. In `~/.config/zerknij/config.yaml` the directory with the built display:
    ```yaml
    ui:
-     dir: ~/Desktop/zerknij/display/build-web
+     dir: ~/zerknij/display/build-web
    ```
-   Starszy kod daemona odrzuca nieznany klucz `ui` (usługa zostaje `failed`), więc najpierw usługa z kodem ekranu (`uv run zerknij install-service`).
-3. Restart usługi:
+   Older daemon code rejects the unknown `ui` key (the service stays `failed`), so first run the service with the display code (`uv run zerknij install-service`).
+3. Restart the service:
    ```bash
    systemctl --user restart zerknij
    ```
-4. Otwarcie ekranu:
+4. Open the display:
    ```bash
-   uv run zerknij ui        # „Otwieram ekran w Chrome”
+   uv run zerknij ui        # "Otwieram ekran w Chrome"
    ```
-   Okno Chrome w trybie aplikacji, 800×480. Token trafia do Chrome przez plik `~/.local/state/zerknij/ui-start.html` (0600) z przekierowaniem, a nie przez argumenty procesu. Po każdym przebudowaniu ekranu wystarczy odświeżyć okno (Ctrl+R); restart usługi nie jest potrzebny.
+   A Chrome window in app mode, 800×480. The token reaches Chrome through the file `~/.local/state/zerknij/ui-start.html` (0600) with a redirect, not through process arguments. After every rebuild of the display it is enough to reload the window (Ctrl+R); no service restart needed.
 
-Ekran przewija się co 15 s (Start, Komunikacja, Praca, Claude, Muzyka, Makra), dotyk wstrzymuje przewijanie na 60 s. Przy blokadzie komputera pokazuje tylko przyciemniony zegar.
+The display scrolls every 15 s (Start, Communication, Work, Claude, Music, Macros), a touch pauses scrolling for 60 s. While the computer is locked it shows only a dimmed clock.
 
-### Rozwiązywanie problemów (ekran)
+### Troubleshooting (display)
 
-- **404 „Brak klienta ekranu: ustaw ui.dir w config.yaml i zbuduj display”** (w oknie albo z `zerknij ui`, kod 1): brak `ui.dir` w configu albo pliku `<ui.dir>/index.html`. Zbuduj ekran (krok 1), ustaw `ui.dir` (krok 2), zrestartuj usługę.
-- **Pusta okładka (kafel zastępczy na ekranie Muzyka):** odtwarzacz nie podaje okładki (`art_url` puste w `uv run zerknij state media`), daemon jej nie pobrał (typ inny niż JPEG albo PNG, w logu `media_art_bad_type`; plik ponad 2 MB; błąd sieci) albo okładka to JPEG progresywny, którego ekran nie dekoduje. Przy blokadzie okładki nie ma celowo.
-- **„Brak połączenia z daemonem”:** usługa nie działa (`systemctl --user status zerknij`) albo token w adresie okna jest nieaktualny (np. po usunięciu `api_token`); zamknij okno i uruchom `uv run zerknij ui` ponownie. Po starcie usługi ekran łączy się sam w ciągu kilku sekund.
-- **„Brak tokenu: otwórz przez zerknij ui”:** strona otwarta bez tokenu w adresie (np. ręcznie wpisany `http://127.0.0.1:8765/ui/`). Otwórz ekran przez `uv run zerknij ui`.
-- **„Nie można uruchomić ekranu”:** przeglądarka nie uruchomiła programu (np. uszkodzony albo niepełny `index.html` w trakcie budowania). Przebuduj ekran i odśwież okno.
+- **404 "Brak klienta ekranu: ustaw ui.dir w config.yaml i zbuduj display"** (in the window or from `zerknij ui`, exit code 1): `ui.dir` missing from the config or no `<ui.dir>/index.html`. Build the display (step 1), set `ui.dir` (step 2), restart the service.
+- **Empty cover art (placeholder tile on the Music screen):** the player does not provide cover art (`art_url` empty in `uv run zerknij state media`), the daemon did not fetch it (type other than JPEG or PNG, `media_art_bad_type` in the log; file over 2 MB; network error) or the cover is a progressive JPEG the display does not decode. While locked there is deliberately no cover art.
+- **"Brak połączenia z daemonem"** (no connection to the daemon): the service is not running (`systemctl --user status zerknij`) or the token in the window URL is stale (e.g. after deleting `api_token`); close the window and run `uv run zerknij ui` again. After the service starts the display reconnects by itself within a few seconds.
+- **"Brak tokenu: otwórz przez zerknij ui"** (no token): the page was opened without a token in the URL (e.g. a hand-typed `http://127.0.0.1:8765/ui/`). Open the display with `uv run zerknij ui`.
+- **"Nie można uruchomić ekranu"** (the display could not start): the browser did not start the program (e.g. a corrupt or incomplete `index.html` during a build). Rebuild the display and reload the window.
 
-## Ekran USB (ESP32-S3)
+## USB display (ESP32-S3)
 
-Płytka Waveshare ESP32-S3-Touch-LCD-7 łączy się z daemonem samym kablem USB, przez natywny port USB płytki (wirtualny port szeregowy `/dev/ttyACM*`, VID:PID `303a:1001`). Daemon szuka portów co 2 s, czeka na powitanie od płytki i dopiero wtedy zaczyna sesję: dane dostaje przez tę samą bramkę co WebSocket, więc przy blokadzie komputera płytka pokazuje tylko przyciemniony zegar. Config: `display_usb: {enabled: true}` w `config.yaml` (domyślnie włączone; przy `false` daemon nie dotyka portów szeregowych). Kod firmware, budowanie i ESP-IDF opisuje `display/README.md` (pc30: `~/Desktop/zerknij/display`; Latitude do przeniesienia, dotąd `~/Pulpit/deskstation-display`).
+The Waveshare ESP32-S3-Touch-LCD-7 board connects to the daemon with just a USB cable, through the board's native USB port (virtual serial port `/dev/ttyACM*`, VID:PID `303a:1001`). The daemon scans for ports every 2 s, waits for a greeting from the board and only then starts a session: the board gets its data through the same gate as the WebSocket, so while the computer is locked it shows only a dimmed clock. Config: `display_usb: {enabled: true}` in `config.yaml` (enabled by default; with `false` the daemon does not touch serial ports). Firmware code, building and ESP-IDF are described in `display/README.md`.
 
-### Reguła udev (jednorazowo, krok z `sudo`)
+### udev rule (once, a `sudo` step)
 
-Bez reguły ModemManager może sondować nowy port szeregowy i przeszkadzać w uzgodnieniu, a zwykły użytkownik nie ma dostępu do `/dev/ttyACM*`. Utwórz plik `/etc/udev/rules.d/70-zerknij-esp.rules` z jednym wierszem:
+Without the rule ModemManager may probe the new serial port and disturb the handshake, and a regular user has no access to `/dev/ttyACM*`. Create the file `/etc/udev/rules.d/70-zerknij-esp.rules` with one line:
 
 ```
 ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess"
 ```
 
-Potem wczytaj reguły i wywołaj je dla już wpiętych urządzeń:
+Then reload the rules and trigger them for devices already plugged in:
 
 ```bash
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
-`ID_MM_DEVICE_IGNORE` każe ModemManagerowi ignorować płytkę, a `uaccess` daje zalogowanemu użytkownikowi dostęp do portu bez grupy `dialout` i bez ponownego logowania. Grupa `dialout` (`sudo usermod -aG dialout $USER`, po czym ponowne zalogowanie) zostaje drogą zapasową. Po wczytaniu reguły wypnij i wpnij kabel płytki.
+`ID_MM_DEVICE_IGNORE` makes ModemManager ignore the board, and `uaccess` gives the logged-in user access to the port without the `dialout` group and without logging in again. The `dialout` group (`sudo usermod -aG dialout $USER`, then log in again) remains a fallback. After loading the rule, unplug and replug the board's cable.
 
-Plik z regułą sprzed zmiany nazwy, `70-deskstation-esp.rules`, działa dalej bez zmian: `doctor` czyta treść reguł, a nie nazwy plików.
+A rule file from before the rename, `70-deskstation-esp.rules`, keeps working unchanged: `doctor` reads the content of the rules, not the file names.
 
-### Wgrywanie firmware
+### Flashing the firmware
 
-Port może mieć otwarty tylko jeden program, a daemon po uzgodnieniu otwiera go na wyłączność. Dlatego firmware wgrywa się przy zatrzymanej usłudze:
+Only one program can have the port open, and after the handshake the daemon opens it exclusively. That is why firmware is flashed with the service stopped:
 
 ```bash
-cd <repo display>                     # pc30: ~/Desktop/zerknij/display (Latitude do przeniesienia, dotąd ~/Pulpit/deskstation-display)
+cd ~/zerknij/display
 . ~/esp/esp-idf/export.sh
-idf.py -C firmware -B firmware/build set-target esp32s3   # tylko pierwszy raz (sdkconfig, komponenty z rejestru)
-cmake --build firmware/build -j8      # zbuduj najpierw: sam flash przebudowałby firmware na wszystkich rdzeniach
-ls /dev/ttyACM*                       # port płytki
+idf.py -C firmware -B firmware/build set-target esp32s3   # first time only (sdkconfig, registry components)
+cmake --build firmware/build -j8      # build first: flash alone would rebuild the firmware on all cores
+ls /dev/ttyACM*                       # the board's port
 systemctl --user stop zerknij
 idf.py -C firmware -B firmware/build -p /dev/ttyACM0 flash
 systemctl --user start zerknij
 ```
 
-Po starcie usługi płytka łączy się sama (zwykle w ciągu kilkunastu sekund). Jeśli wgrywanie nie złapie płytki (np. pierwsze wgranie na płytkę z innym firmware, widoczną w `lsusb` jako inne urządzenie niż `303a:1001`): przytrzymaj BOOT, naciśnij RST, puść BOOT i ponów `flash`. Po takim wgraniu płytka zostaje w bootloaderze, więc na koniec naciśnij samo RST.
+After the service starts, the board connects by itself (usually within a dozen or so seconds). If flashing does not catch the board (e.g. the first flash onto a board with other firmware, visible in `lsusb` as a device other than `303a:1001`): hold BOOT, press RST, release BOOT and repeat `flash`. After such a flash the board stays in the bootloader, so press RST alone at the end.
 
-### Kontrola
+### Check
 
 ```bash
-uv run zerknij doctor             # „ekran USB: …” i „ekran USB: ModemManager: …”
+uv run zerknij doctor             # "ekran USB: …" and "ekran USB: ModemManager: …"
 uv run zerknij state health       # health.display_usb: state, port, firmware, since, problem
 ```
 
-Linia „ekran USB” to: wyłączony, brak podłączonej płytki, podłączony (port, wersja firmware, godzina połączenia) albo przeszkoda (brak dostępu do portu, niezgodna wersja łącza). Linia „ekran USB: ModemManager” jest ✔, gdy ModemManager nie działa albo reguła udev z `ID_MM_DEVICE_IGNORE` dla `303a` jest obecna.
+The "ekran USB" line is one of: disabled, no board connected, connected (port, firmware version, connection time) or an obstacle (no access to the port, incompatible link version). The "ekran USB: ModemManager" line is ✔ when ModemManager is not running or the udev rule with `ID_MM_DEVICE_IGNORE` for `303a` is present.
 
-### Rozwiązywanie problemów (ekran USB)
+### Troubleshooting (USB display)
 
-- **„Brak połączenia z daemonem” na płytce:** sprawdź `systemctl --user status zerknij` i `uv run zerknij doctor`. Płytka sama ponawia powitania, a daemon po nieudanym uzgodnieniu próbuje portu jeszcze po 5, 10, 30 i 60 s. Po zatrzymaniu daemona (`stop`) napis pojawia się od razu, po zabiciu procesu do ok. 6 s. Jeśli nic nie pomaga: przepnij kabel (nowe wpięcie zeruje liczniki prób) albo naciśnij RST na płytce.
-- **`doctor`: ✘ „brak dostępu do portu /dev/ttyACM…”:** brak reguły udev z `uaccess` (patrz wyżej) albo użytkownika w grupie `dialout`. Po wczytaniu reguły wypnij i wpnij kabel; `doctor` zgłasza ten stan z `health` usługi, nie z własnego otwarcia portu.
-- **`doctor`: ✘ „ModemManager może sondować płytkę”:** ModemManager działa, a reguły udev z `ID_MM_DEVICE_IGNORE` nie ma. Dodaj ją (patrz wyżej).
-- **`doctor`: ✘ „płytka z niezgodną wersją łącza”:** firmware na płytce mówi inną wersją łącza niż daemon. Wgraj aktualny firmware (wyżej).
-- **„Port zajęty” albo „Could not open /dev/ttyACM0” przy wgrywaniu:** usługa nadal trzyma port. `systemctl --user stop zerknij` i ponów `idf.py … flash`. Jeśli port jest zajęty mimo zatrzymanej usługi: `fuser /dev/ttyACM0` (inny program, np. monitor szeregowy).
-- **Logi łącza:** `journalctl --user -u zerknij | grep usb_display`. Zdarzenia łącza mają tylko stałe pola (zdarzenie, port, kody, liczby), nigdy treści ramek.
-- **Druga płytka albo druga sesja:** płytka dostaje odpowiedź `busy` (zamknięcie z kodem 4002), gdy inna jest już połączona.
+- **"Brak połączenia z daemonem" on the board:** check `systemctl --user status zerknij` and `uv run zerknij doctor`. The board keeps resending greetings, and after a failed handshake the daemon retries the port after 5, 10, 30 and 60 s. After stopping the daemon (`stop`) the message appears immediately, after killing the process within about 6 s. If nothing helps: replug the cable (a new plug-in resets the retry counters) or press RST on the board.
+- **`doctor`: ✘ "brak dostępu do portu /dev/ttyACM…"** (no access to the port): no udev rule with `uaccess` (see above) or the user is not in the `dialout` group. After loading the rule, unplug and replug the cable; `doctor` reports this state from the service's `health`, not from opening the port itself.
+- **`doctor`: ✘ "ModemManager może sondować płytkę"** (ModemManager may probe the board): ModemManager is running and there is no udev rule with `ID_MM_DEVICE_IGNORE`. Add it (see above).
+- **`doctor`: ✘ "płytka z niezgodną wersją łącza"** (board with an incompatible link version): the firmware on the board speaks a different link version than the daemon. Flash current firmware (above).
+- **"Port busy" or "Could not open /dev/ttyACM0" while flashing:** the service still holds the port. `systemctl --user stop zerknij` and repeat `idf.py … flash`. If the port is busy despite the stopped service: `fuser /dev/ttyACM0` (another program, e.g. a serial monitor).
+- **Link logs:** `journalctl --user -u zerknij | grep usb_display`. Link events carry only fixed fields (event, port, codes, numbers), never frame content.
+- **A second board or a second session:** the board gets a `busy` reply (close with code 4002) when another one is already connected.
 
-## Na co dzień
+## Day to day
 
-| Co | Polecenie |
+| What | Command |
 |---|---|
-| logi | `journalctl --user -u zerknij -f` |
-| podgląd strumienia | `uv run zerknij watch` albo `uv run zerknij watch session clock` |
-| zrzut stanu | `uv run zerknij state` albo `uv run zerknij state weather` |
-| odświeżenie tematu | `uv run zerknij action source.refresh '{"topic": "weather"}'` |
-| restart po zmianie configu | `systemctl --user restart zerknij` |
-| repo z review spoza `bitbucket.repos` | `uv run zerknij doctor --discover-repos` |
-| otwarcie ticketu w Chrome | `uv run zerknij action jira.open '{"key": "DEMO-101"}'` |
-| ticket z bieżącej gałęzi `dev_repo` | `uv run zerknij action branch.open_ticket` |
-| liczniki komunikatorów | `uv run zerknij state messengers` |
-| karta Messengera albo WhatsAppa | `uv run zerknij action messengers.open '{"app": "messenger"}'` |
-| dołączenie do spotkania | `uv run zerknij action meet.join '{"event_id": "<id ze state calendar>"}'` |
-| nieprzeczytane maile | `uv run zerknij state mail` |
-| otwarcie maila w webmailu | `uv run zerknij action mail.open '{"id": "<id ze state mail>"}'` |
-| spakowanie rozszerzenia Thunderbirda | `mkdir -p dist && (cd extensions/thunderbird && python3 -m zipfile -c ../../dist/zerknij-thunderbird.xpi *)` |
-| Startup (makro z configu) | `uv run zerknij action macro.run '{"id": "startup"}'` |
-| blokada ekranu (jak Super+L) | `uv run zerknij action session.lock` |
-| tekst standupu | `uv run zerknij action macro.run '{"id": "standup"}' \| python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["text"])'` |
-| odtwarzanie i pauza | `uv run zerknij action media.play_pause` |
-| wyciszenie mikrofonu | `uv run zerknij action mic.toggle_mute` |
-| ekran w oknie Chrome 800×480 | `uv run zerknij ui` |
-| stan płytki USB i ModemManagera | `uv run zerknij doctor` (linie „ekran USB”) |
+| logs | `journalctl --user -u zerknij -f` |
+| stream preview | `uv run zerknij watch` or `uv run zerknij watch session clock` |
+| state dump | `uv run zerknij state` or `uv run zerknij state weather` |
+| refresh a topic | `uv run zerknij action source.refresh '{"topic": "weather"}'` |
+| restart after a config change | `systemctl --user restart zerknij` |
+| repos with reviews outside `bitbucket.repos` | `uv run zerknij doctor --discover-repos` |
+| open a ticket in Chrome | `uv run zerknij action jira.open '{"key": "DEMO-101"}'` |
+| ticket from the current `dev_repo` branch | `uv run zerknij action branch.open_ticket` |
+| messenger counters | `uv run zerknij state messengers` |
+| Messenger or WhatsApp tab | `uv run zerknij action messengers.open '{"app": "messenger"}'` |
+| join a meeting | `uv run zerknij action meet.join '{"event_id": "<id from state calendar>"}'` |
+| unread mail | `uv run zerknij state mail` |
+| open a mail in webmail | `uv run zerknij action mail.open '{"id": "<id from state mail>"}'` |
+| pack the Thunderbird extension | `mkdir -p dist && (cd extensions/thunderbird && python3 -m zipfile -c ../../dist/zerknij-thunderbird.xpi *)` |
+| Startup (macro from the config) | `uv run zerknij action macro.run '{"id": "startup"}'` |
+| screen lock (like Super+L) | `uv run zerknij action session.lock` |
+| standup text | `uv run zerknij action macro.run '{"id": "standup"}' \| python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["text"])'` |
+| play and pause | `uv run zerknij action media.play_pause` |
+| mute the microphone | `uv run zerknij action mic.toggle_mute` |
+| display in an 800×480 Chrome window | `uv run zerknij ui` |
+| USB board and ModemManager state | `uv run zerknij doctor` ("ekran USB" lines) |
 
-## Pliki
+## Files
 
-| Ścieżka | Zawartość | Tryb |
+| Path | Content | Mode |
 |---|---|---|
-| `~/.config/zerknij/config.yaml` | konfiguracja (wzór: `config.example.yaml`) | 0644 |
-| `~/.config/zerknij/api_token` | token API, generowany przy pierwszym starcie | 0600 |
-| `~/.config/zerknij/secrets.yaml` | tokeny Atlassian (Jira, Bitbucket), zakładany ręcznie | 0600 |
-| `~/.config/zerknij/google/client-{work,private}.json` | plik klienta OAuth (Desktop app) z konsoli Google Cloud, zakładany ręcznie | 0600 |
-| `~/.config/zerknij/google/token-{work,private}.json` | token konta Google (z refresh tokenem), zapisywany przez `zerknij auth google` | 0600 |
-| `~/.local/state/zerknij/state.db` | SQLite: ostatni dobry stan tematów, zbiory widzianych ID | 0600 |
-| `~/.local/state/zerknij/ui-start.html` | przekierowanie z tokenem dla okna ekranu (z `zerknij ui`) | 0600 |
-| `~/.config/systemd/user/zerknij.service` | unit usługi (z `install-service`) | 0644 |
-| `~/.config/zerknij/claude-hook.sh` | skrypt hooków Claude Code (z `claude-hooks install`) | 0700 |
-| `~/.claude/settings.json.bak-<czas>` | kopia `settings.json` sprzed każdej zmiany przez `claude-hooks` | tryb oryginału |
-| ustawienia rozszerzenia Chrome (token, adres daemona) | w profilu Chrome (`chrome.storage.local`), usuwane razem z rozszerzeniem | — |
-| `~/.config/autostart/thunderbird.desktop` | autostart Thunderbirda w GNOME, zakładany ręcznie | 0644 |
-| `/etc/udev/rules.d/70-zerknij-esp.rules` (wcześniej `70-deskstation-esp.rules`) | reguła udev płytki ekranu USB (ModemManager ignoruje, `uaccess`), zakładana z `sudo` | 0644 |
+| `~/.config/zerknij/config.yaml` | configuration (template: `config.example.yaml`) | 0644 |
+| `~/.config/zerknij/api_token` | API token, generated on first start | 0600 |
+| `~/.config/zerknij/secrets.yaml` | Atlassian tokens (Jira, Bitbucket), created by hand | 0600 |
+| `~/.config/zerknij/google/client-{work,private}.json` | OAuth client file (Desktop app) from the Google Cloud console, created by hand | 0600 |
+| `~/.config/zerknij/google/token-{work,private}.json` | Google account token (with refresh token), written by `zerknij auth google` | 0600 |
+| `~/.local/state/zerknij/state.db` | SQLite: last good state of topics, sets of seen IDs | 0600 |
+| `~/.local/state/zerknij/ui-start.html` | redirect with the token for the display window (from `zerknij ui`) | 0600 |
+| `~/.config/systemd/user/zerknij.service` | service unit (from `install-service`) | 0644 |
+| `~/.config/zerknij/claude-hook.sh` | Claude Code hook script (from `claude-hooks install`) | 0700 |
+| `~/.claude/settings.json.bak-<time>` | copy of `settings.json` before every change by `claude-hooks` | mode of the original |
+| Chrome extension settings (token, daemon address) | in the Chrome profile (`chrome.storage.local`), removed together with the extension | — |
+| `~/.config/autostart/thunderbird.desktop` | Thunderbird autostart in GNOME, created by hand | 0644 |
+| `/etc/udev/rules.d/70-zerknij-esp.rules` (formerly `70-deskstation-esp.rules`) | udev rule for the USB display board (ModemManager ignores it, `uaccess`), created with `sudo` | 0644 |
 
-## Rozwiązywanie problemów
+## Troubleshooting
 
-- **`session.state` zostaje `unknown`:** `zerknij doctor` pokaże, które źródło blokady nie działa. Pozycje `blokada: logind` i `blokada: GNOME ScreenSaver` sprawdzają szyny w środowisku terminala, a pozycja `API daemona` (`wykrywanie blokady: logind=…, gnome=…`) w samej usłudze. `gnome=unavailable` tylko tam znaczy, że usługa nie ma szyny sesji (`DBUS_SESSION_BUS_ADDRESS` w środowisku usługi: `systemctl --user show-environment`).
-- **`token API: … ma uprawnienia 644`:** `chmod 600 ~/.config/zerknij/api_token`, potem `systemctl --user restart zerknij`.
-- **Błąd konfiguracji przy starcie:** komunikat wskazuje klucz, np. `weather.latitude: Input should be less than or equal to 90`. Nieznane klucze są błędem celowo, żeby literówka nie przeszła po cichu. Po takim błędzie (i po błędzie pliku tokenu) usługa nie jest ponawiana i zostaje `failed`. Po poprawce: `systemctl --user restart zerknij`.
-- **`state_db_corrupt` w logu:** uszkodzona baza stanu została odłożona jako `~/.local/state/zerknij/state.db.corrupt-<czas>` i założona od nowa. Daemon działa dalej. Stare kopie nie są sprzątane, można je usunąć ręcznie.
-- **`secrets.yaml ma uprawnienia 644`:** `chmod 600 ~/.config/zerknij/secrets.yaml`, potem `systemctl --user restart zerknij`. Do tego czasu usługa zostaje `failed` (błąd sekretów, tak jak błąd configu, nie jest ponawiany).
-- **Nieznane nazwy statusów Jiry (`error.kind = "config"` w temacie `jira`, ✘ `Jira: statusy` w `doctor`):** `jira.statuses` musi zawierać nazwy dokładnie jak w Jirze, ze spacjami i wielkością liter. Komunikat podaje nieznane nazwy i najbliższe istniejące, np. `"ToDev" (najbliższe: "To Dev")`. Po poprawce `systemctl --user restart zerknij`.
-- **`HTTP 401` w Jirze przy tokenie z zakresami:** token z zakresami działa tylko przez bramkę; ustaw `jira.api_base: https://api.atlassian.com/ex/jira/<cloudId>` (dla wfirma `96696ad9-9908-44b8-9aa6-01b3952ff26d`) i zrestartuj usługę.
-- **PR-y z repo, którego nie ma w `bitbucket.repos`, nie są widoczne:** `uv run zerknij doctor --discover-repos` wypisuje repo z Twoim review z ostatnich 30 dni spoza configu; dopisz je do `bitbucket.repos` i zrestartuj usługę.
-- **`invalid_grant` albo „token unieważniony” w temacie Google:** Google odrzucił refresh token (np. odebrany dostęp na https://myaccount.google.com/permissions albo zmiana hasła). Uruchom `uv run zerknij auth google --account work`. W projekcie External w trybie „Testing” token traci ważność po 7 dniach; wtedy opublikuj aplikację (https://console.cloud.google.com/auth/audience → „Publish app”) i zaloguj się ponownie.
-- **`Google Chat: HTTP 404 (brak konfiguracji Chat App …)`:** skonfiguruj Chat App (krok 1 w „Google (M3)”). Ten błąd (`error.kind = "config"`) zatrzymuje temat `chat` do restartu, więc potem `systemctl --user restart zerknij`.
-- **Google odrzuca zakres `chat.users.spacesettings` przy `auth google`:** dopisz go na ekranie zgody OAuth projektu (https://console.cloud.google.com/auth/scopes → „Add or remove scopes”, wpisz `https://www.googleapis.com/auth/chat.users.spacesettings`), zapisz i zaloguj się od nowa.
-- **`HTTP 403 (API wyłączone w projekcie Google Cloud …)`:** włącz brakujące API (Calendar, Chat albo Tasks) w projekcie klienta OAuth (krok 1 w „Google (M3)”). Zmiana w konsoli działa po kilku minutach.
-- **Logowanie albo API zablokowane przez administratora Workspace** (np. „Dostęp zablokowany” na ekranie zgody): administrator musi dopuścić aplikację z ekranu zgody (nazwa `Zerknij`, w instalacjach sprzed zmiany nazwy `Deskstation`; identyfikator klienta OAuth) w konsoli administracyjnej Google Workspace, w ustawieniach dostępu aplikacji innych firm. Potem `auth google` od nowa.
-- **✘ `rozszerzenie chrome: niepołączone` w `doctor`:** sprawdź token i adres w opcjach rozszerzenia; błędy w konsoli service workera (link „service worker” przy rozszerzeniu w `chrome://extensions`); zgodę „Dostęp do sieci lokalnej” (`chrome://settings/content/siteDetails?site=chrome-extension%3A%2F%2Fkbghafdjcclncoplmoeejlofdjoljihl`; na pc30 z Chrome 154 nie była potrzebna); na końcu przeładuj rozszerzenie.
-- **`messengers` `stale` z `Chrome niepołączony`:** jak wyżej. Po restarcie usługi połączenie wraca w kilka sekund.
-- **Licznik 0 mimo liczby w tytule karty:** adres karty po przekierowaniu musi pasować do `browser.watch`, a liczba do `browser.unread_regex`; po zmianie `systemctl --user restart zerknij`.
-- **Akcja otwiera nową kartę zamiast przełączyć:** adres karty po przekierowaniu nie zaczyna się od adresu, który otwiera akcja.
-- **Okno Chrome nie wychodzi na wierzch, a GNOME pokazuje „Chrome jest gotowy”:** znane ograniczenie Waylanda; karta i tak jest przełączona.
-- **`meet.autojoin_failed`:** `reason` to `no_prejoin` (brak ekranu przed dołączeniem), `no_join_button` (brak przycisku dołączenia, np. „Przełącz tutaj” przy rozmowie na innym urządzeniu), `toggle_failed` (nie dało się ustawić mikrofonu albo kamery) albo `no_result` (brak wyniku w 60 s: karta zamknięta, konto niezalogowane w tym profilu Chrome, strona logowania Google). Auto-dołączenie działa tylko w karcie otwartej przez `meet.join`.
-- **Dwa wpisy „Zerknij” w `chrome://extensions`** (np. z worktree i z repo): usuń zbędny; usunięcie czyści jego ustawienia, więc w pozostałym sprawdź token.
-- **Nowy token działa bez restartu:** daemon wczytuje `token-<konto>.json` ponownie, gdy plik się zmieni. Po `auth google` wystarczy `uv run zerknij action source.refresh '{"topic": "chat"}'` (i tak samo dla `calendar` i `tasks`); bez tego tematy wracają przy następnej próbie (po błędzie `auth` do 15 min).
-- **`mail` `stale` z „Thunderbird niepołączony” i ✘ `rozszerzenie thunderbird` w `doctor`:** Thunderbird nie działa, rozszerzenie nie jest zainstalowane, w opcjach jest zły token albo w configu brak sekcji `mail` (daemon nie przyjmuje wtedy połączenia rozszerzenia). Po restarcie usługi rozszerzenie łączy się samo w ciągu 30 s.
-- **Thunderbird w tle (`--headless`) a okno Thunderbirda:** przy działającej kopii w tle `thunderbird` nie pokaże okna. Do zmiany kont, opcji rozszerzenia albo ponownego logowania OAuth: `pkill -f 'thunderbird-bin --headless'`, potem `thunderbird`; po skończeniu zamknij okno i uruchom `setsid -f thunderbird --headless` (albo wyloguj się i zaloguj).
-- **Thunderbird odrzuca plik rozszerzenia** („Cannot find id for addon” albo plik uszkodzony): archiwum spakowano nie z wnętrza `extensions/thunderbird` (`manifest.json` musi być w korzeniu archiwum). Spakuj poleceniem z kroku 3 w „Thunderbird (M5)”.
-- **Liczba nieprzeczytanych inna niż w Gmailu webowym:** Gmail liczy wątki z karty „Główne”, a Thunderbird wiadomości ze wszystkich kategorii w Odebranych. Porównuj z licznikiem folderu Odebrane w Thunderbirdzie.
-- **Przeczytany w Gmailu mail długo zostaje na liście:** ustawienia z kroku 2 w „Thunderbird (M5)” dla tego konta.
-- **Konta nie ma w `state mail`:** adres w `mail.accounts` jest inny niż w Thunderbirdzie albo Thunderbird nie ma jeszcze folderu Odebrane tego konta (pierwsza synchronizacja).
-- **`mail.open` otwiera Gmail innego konta albo pusty wynik wyszukiwania:** konto z `authuser` musi być zalogowane w tym profilu Chrome.
-- **`Nie znaleziono programu … w PATH powłoki logowania`** (krok `launch`, także ✘ `… nie ma w PATH powłoki logowania` przy `makro <id>` w `doctor`): programu nie ma w `PATH` powłoki logowania. `doctor` sprawdza program z `PATH` usługi, tak jak uruchomi go `launch`. To samo w terminalu: `env PATH="$(systemctl --user show-environment | sed -n 's/^PATH=//p')" bash -lc 'command -v -- "$1"' bash <program>`. Program dostępny tylko z `.bashrc` (np. z nvm) podaj pełną ścieżką.
-- **`nieznana ikona …; dozwolone: …` przy starcie (błąd configu):** `icon` makra nie jest na liście ikon (sekcja „Macro board”). Komunikat podaje dozwolone nazwy. Tak samo `nieznany kolor …`, a przy `macro_board.favorites` błędy `id … powtarza się`, `nieznane makro …` i więcej niż 3 ulubione. Po poprawce `systemctl --user restart zerknij`.
-- **Krok `launch` uruchamia drugą kopię działającej aplikacji:** `skip_if_running` nie pasuje do nazwy procesu. Przy działającej aplikacji `uv run zerknij doctor` podpowiada nazwę (✘ `skip_if_running <nazwa>: działa <kandydaci>, popraw nazwę`); popraw ją w `config.yaml` i zrestartuj usługę.
-- **Karty terminala się dublują:** liczą się tylko karty otwarte przez makro (znacznik `ZERKNIJ_TAB`). Karta otwarta ręcznie albo przed zmianą kolejności kroków lub kart w makrze nie ma właściwego znacznika; zamknij ją, a następny Startup otworzy kartę ze znacznikiem.
-- **Ostrzeżenia standupu** (`warnings`, „Uwagi:” w tekście): `git fetch <repo>: git: kod wyjścia N` zwykle znaczy, że usługa nie ma agenta SSH z kluczem (`SSH_AUTH_SOCK` w `systemctl --user show-environment`). `git fetch` z usługi nie pyta o hasło, więc klucz musi być w agencie (np. w keyringu GNOME po zalogowaniu). Szczegóły w `journalctl --user -u zerknij` (wpis `git_failed`). Ostrzeżenie `Jira: …` to błąd Jiry jak w temacie `jira`: sekcje Jiry są wtedy puste, a reszta działa.
-- **`media` z `available: false` mimo działającego odtwarzacza:** `media.player` musi być nazwą MPRIS odtwarzacza. `busctl --user list | grep mpris` pokazuje nazwy (`org.mpris.MediaPlayer2.<player>`); po zmianie `systemctl --user restart zerknij`.
+- **`session.state` stays `unknown`:** `zerknij doctor` shows which lock source is not working. The items `blokada: logind` and `blokada: GNOME ScreenSaver` check the buses in the terminal's environment, and the item `API daemona` (`wykrywanie blokady: logind=…, gnome=…`) in the service itself. `gnome=unavailable` only there means the service has no session bus (`DBUS_SESSION_BUS_ADDRESS` in the service environment: `systemctl --user show-environment`).
+- **`token API: … ma uprawnienia 644`** (has permissions 644): `chmod 600 ~/.config/zerknij/api_token`, then `systemctl --user restart zerknij`.
+- **Configuration error at startup:** the message points at the key, e.g. `weather.latitude: Input should be less than or equal to 90`. Unknown keys are errors on purpose, so that a typo does not pass silently. After such an error (and after a token file error) the service is not retried and stays `failed`. After fixing: `systemctl --user restart zerknij`.
+- **`state_db_corrupt` in the log:** the corrupt state database was moved aside as `~/.local/state/zerknij/state.db.corrupt-<time>` and created anew. The daemon keeps running. Old copies are not cleaned up; you can delete them by hand.
+- **`secrets.yaml ma uprawnienia 644`:** `chmod 600 ~/.config/zerknij/secrets.yaml`, then `systemctl --user restart zerknij`. Until then the service stays `failed` (a secrets error, like a config error, is not retried).
+- **Unknown Jira status names (`error.kind = "config"` in the `jira` topic, ✘ `Jira: statusy` in `doctor`):** `jira.statuses` must contain names exactly as in Jira, with spaces and case. The message lists unknown names and the closest existing ones, e.g. `"ToDev" (najbliższe: "To Dev")`. After fixing, `systemctl --user restart zerknij`.
+- **`HTTP 401` from Jira with a scoped token:** a scoped token works only through the gateway; set `jira.api_base: https://api.atlassian.com/ex/jira/<cloudId>` (cloud ID from `https://<site>.atlassian.net/_edge/tenant_info`) and restart the service.
+- **PRs from a repo not in `bitbucket.repos` are not visible:** `uv run zerknij doctor --discover-repos` prints repos with your reviews from the last 30 days outside the config; add them to `bitbucket.repos` and restart the service.
+- **`invalid_grant` or "token unieważniony" (token revoked) in a Google topic:** Google rejected the refresh token (e.g. access removed at https://myaccount.google.com/permissions or a password change). Run `uv run zerknij auth google --account work`. In an External project in "Testing" mode the token expires after 7 days; then publish the app (https://console.cloud.google.com/auth/audience → "Publish app") and log in again.
+- **`Google Chat: HTTP 404 (brak konfiguracji Chat App …)`:** configure the Chat App (step 1 in "Google (M3)"). This error (`error.kind = "config"`) stops the `chat` topic until a restart, so afterwards `systemctl --user restart zerknij`.
+- **Google rejects the `chat.users.spacesettings` scope during `auth google`:** add it on the project's OAuth consent screen (https://console.cloud.google.com/auth/scopes → "Add or remove scopes", enter `https://www.googleapis.com/auth/chat.users.spacesettings`), save and log in again.
+- **`HTTP 403 (API wyłączone w projekcie Google Cloud …)`** (API disabled in the Google Cloud project): enable the missing API (Calendar, Chat or Tasks) in the OAuth client's project (step 1 in "Google (M3)"). A change in the console takes effect after a few minutes.
+- **Login or API blocked by the Workspace administrator** (e.g. "Access blocked" on the consent screen): the administrator must allow the app from the consent screen (name `Zerknij`, `Deskstation` in installations from before the rename; the OAuth client ID) in the Google Workspace admin console, in the third-party app access settings. Then `auth google` again.
+- **✘ `rozszerzenie chrome: niepołączone` (not connected) in `doctor`:** check the token and address in the extension options; errors in the service worker console (the "service worker" link next to the extension in `chrome://extensions`); the "Local network access" permission (`chrome://settings/content/siteDetails?site=chrome-extension%3A%2F%2Fkbghafdjcclncoplmoeejlofdjoljihl`; with Chrome 154 it was not needed in testing); finally reload the extension.
+- **`messengers` `stale` with `Chrome niepołączony`:** as above. After a service restart the connection comes back within a few seconds.
+- **Counter 0 despite a number in the tab title:** the tab URL after redirect must match `browser.watch`, and the number `browser.unread_regex`; after a change `systemctl --user restart zerknij`.
+- **An action opens a new tab instead of switching:** the tab URL after redirect does not start with the URL the action opens.
+- **The Chrome window does not come to the front, and GNOME shows "Chrome is ready":** a known Wayland limitation; the tab is switched anyway.
+- **`meet.autojoin_failed`:** `reason` is `no_prejoin` (no pre-join screen), `no_join_button` (no join button, e.g. "Switch here" when the call is on another device), `toggle_failed` (the microphone or camera could not be set) or `no_result` (no result within 60 s: tab closed, account not logged in to this Chrome profile, Google login page). Auto-join works only in a tab opened by `meet.join`.
+- **Two "Zerknij" entries in `chrome://extensions`** (e.g. from a worktree and from the repo): remove the unneeded one; removing it clears its settings, so check the token in the remaining one.
+- **A new token works without a restart:** the daemon reloads `token-<account>.json` when the file changes. After `auth google` it is enough to run `uv run zerknij action source.refresh '{"topic": "chat"}'` (and likewise for `calendar` and `tasks`); otherwise the topics come back on the next attempt (after an `auth` error within 15 min).
+- **`mail` `stale` with "Thunderbird niepołączony" and ✘ `rozszerzenie thunderbird` in `doctor`:** Thunderbird is not running, the extension is not installed, the options hold a wrong token or the config has no `mail` section (the daemon then refuses the extension's connection). After a service restart the extension reconnects by itself within 30 s.
+- **Thunderbird in the background (`--headless`) and the Thunderbird window:** while a background copy runs, `thunderbird` will not show a window. To change accounts, extension options or redo an OAuth login: `pkill -f 'thunderbird-bin --headless'`, then `thunderbird`; when done close the window and run `setsid -f thunderbird --headless` (or log out and back in).
+- **Thunderbird rejects the extension file** ("Cannot find id for addon" or a corrupt file): the archive was not packed from inside `extensions/thunderbird` (`manifest.json` must be at the archive root). Pack with the command from step 3 in "Thunderbird (M5)".
+- **Unread count differs from Gmail on the web:** Gmail counts threads in the "Primary" tab, Thunderbird messages from all categories in the Inbox. Compare with the Inbox folder counter in Thunderbird.
+- **A mail read in Gmail stays on the list for long:** the settings from step 2 in "Thunderbird (M5)" for that account.
+- **An account is missing from `state mail`:** the address in `mail.accounts` differs from Thunderbird's, or Thunderbird does not have that account's Inbox folder yet (first synchronisation).
+- **`mail.open` opens another account's Gmail or an empty search result:** the account from `authuser` must be logged in to this Chrome profile.
+- **`Nie znaleziono programu … w PATH powłoki logowania`** (program not found in the login shell PATH; `launch` step, also ✘ `… nie ma w PATH powłoki logowania` for `makro <id>` in `doctor`): the program is not on the login shell's `PATH`. `doctor` checks the program with the service `PATH`, the same way `launch` will start it. The same in a terminal: `env PATH="$(systemctl --user show-environment | sed -n 's/^PATH=//p')" bash -lc 'command -v -- "$1"' bash <program>`. Give a program available only from `.bashrc` (e.g. from nvm) with its full path.
+- **`nieznana ikona …; dozwolone: …` (unknown icon; allowed: …) at startup (config error):** the macro's `icon` is not in the icon list (section "Macro board"). The message lists the allowed names. Likewise `nieznany kolor …` (unknown color), and for `macro_board.favorites` the errors `id … powtarza się` (repeated), `nieznane makro …` (unknown macro) and more than 3 favourites. After fixing, `systemctl --user restart zerknij`.
+- **A `launch` step starts a second copy of a running application:** `skip_if_running` does not match the process name. With the application running, `uv run zerknij doctor` suggests the name (✘ `skip_if_running <name>: działa <candidates>, popraw nazwę`); fix it in `config.yaml` and restart the service.
+- **Terminal tabs get duplicated:** only tabs opened by the macro count (marker `ZERKNIJ_TAB`). A tab opened by hand, or before the order of steps or tabs in the macro changed, lacks the right marker; close it, and the next Startup opens a tab with the marker.
+- **Standup warnings** (`warnings`, "Uwagi:" in the text): `git fetch <repo>: git: kod wyjścia N` (exit code N) usually means the service has no SSH agent with the key (`SSH_AUTH_SOCK` in `systemctl --user show-environment`). `git fetch` from the service does not ask for a passphrase, so the key must be in the agent (e.g. in the GNOME keyring after login). Details in `journalctl --user -u zerknij` (entry `git_failed`). The warning `Jira: …` is a Jira error as in the `jira` topic: the Jira sections are then empty, and the rest works.
+- **`media` with `available: false` despite a running player:** `media.player` must be the player's MPRIS name. `busctl --user list | grep mpris` shows the names (`org.mpris.MediaPlayer2.<player>`); after a change `systemctl --user restart zerknij`.
 
 ## M6: Claude
 
-Tematy `claude_usage` (limity planu i statystyki z `ccusage`) i `claude_sessions` (stan sesji Claude Code z hooków).
+Topics `claude_usage` (plan limits and statistics from `ccusage`) and `claude_sessions` (Claude Code session state from hooks).
 
-### ccusage i config
+### ccusage and config
 
-1. `ccusage` na każdej maszynie osobno. Na pc30 powinien już być pod `/home/pc30/.nvm/versions/node/v20.20.2/bin/ccusage`. Gdy go brak (albo na innej maszynie), w terminalu z załadowanym nvm:
+1. `ccusage` on each machine separately. The default `claude.ccusage_command` is node and ccusage from nvm in the home directory (`~/.nvm/versions/node/v20.20.2/bin/node` and `~/.nvm/versions/node/v20.20.2/bin/ccusage`). When ccusage is missing, in a terminal with nvm loaded:
    ```bash
    npm install -g ccusage
    ```
-2. W `~/.config/zerknij/config.yaml` sekcja `claude` ze ścieżkami tej maszyny (`node` i `ccusage`; `which node ccusage` w terminalu z nvm). Pozostałe klucze mają wartości domyślne jak w `config.example.yaml`:
+2. With other paths (another Node version or no nvm): in `~/.config/zerknij/config.yaml` a `claude` section with this machine's paths (`node` and `ccusage`; `which node ccusage` in a terminal with nvm). The other keys have defaults as in `config.example.yaml`:
    ```yaml
    claude:
      ccusage_command:
-       - /home/pc30/.nvm/versions/node/v20.20.2/bin/node
-       - /home/pc30/.nvm/versions/node/v20.20.2/bin/ccusage
+       - /home/user/.nvm/versions/node/v20.20.2/bin/node
+       - /home/user/.nvm/versions/node/v20.20.2/bin/ccusage
    ```
-   Potem `systemctl --user restart zerknij`.
+   Then `systemctl --user restart zerknij`.
 
-Koszt w `stats` (`cost_usd`) to szacunek `ccusage` po cenach API, a nie rozliczenie planu. Limity planu (`session_5h`, `weekly`) daemon czyta z tego samego endpointu co `/usage` w Claude Code, tokenem z `~/.claude/.credentials.json`. Pliku poświadczeń nie zapisuje i tokenu nie odświeża.
+The cost in `stats` (`cost_usd`) is `ccusage`'s estimate at API prices, not the plan's billing. The daemon reads the plan limits (`session_5h`, `weekly`) from the same endpoint as `/usage` in Claude Code, with the token from `~/.claude/.credentials.json`. It never writes the credentials file and never refreshes the token.
 
-### Hooki Claude Code
+### Claude Code hooks
 
 ```bash
 uv run zerknij claude-hooks install
 ```
 
-- Dopisuje do `~/.claude/settings.json` sześć wpisów (`SessionStart`, `UserPromptSubmit`, `Notification`, `PostToolUse`, `Stop`, `SessionEnd`) uruchamiających `~/.config/zerknij/claude-hook.sh`. Inne klucze i cudze hooki zostają.
-- Przed każdą zmianą zapisuje kopię `settings.json.bak-<czas>`, identyczną bajtowo z oryginałem.
-- Ponowne uruchomienie niczego nie dubluje („już zainstalowane”, bez nowej kopii).
-- Plik jest zapisywany na nowo jako JSON z wcięciem 2 spacji, więc jego formatowanie może się zmienić (treść nie).
-- Działające sesje Claude Code wczytują zmianę same, bez restartu.
+- Adds six entries to `~/.claude/settings.json` (`SessionStart`, `UserPromptSubmit`, `Notification`, `PostToolUse`, `Stop`, `SessionEnd`) running `~/.config/zerknij/claude-hook.sh`. Other keys and other people's hooks stay.
+- Before every change it writes a copy `settings.json.bak-<time>`, byte-identical to the original.
+- Running it again duplicates nothing ("już zainstalowane", already installed, no new copy).
+- The file is rewritten as JSON indented with 2 spaces, so its formatting may change (its content does not).
+- Running Claude Code sessions pick up the change by themselves, without a restart.
 
-Sprawdzenie: w sesji Claude Code `/hooks` pokazuje nowe wpisy, a `uv run zerknij doctor` ma ✔ przy `claude: hooki`.
+Check: in a Claude Code session `/hooks` shows the new entries, and `uv run zerknij doctor` has ✔ for `claude: hooki`.
 
-`uv run zerknij claude-hooks uninstall` usuwa tylko wpisy Zerknij (też z kopią). Skrypt `claude-hook.sh` zostaje.
+`uv run zerknij claude-hooks uninstall` removes only the Zerknij entries (also with a copy). The `claude-hook.sh` script stays.
 
-### Rozwiązywanie problemów (M6)
+### Troubleshooting (M6)
 
-- **„Token Claude Code wygasł, uruchom Claude Code”:** Claude Code odświeża token sam przy uruchomieniu. Potem limity wracają najpóźniej po 15 min, od razu po odblokowaniu ekranu albo po `uv run zerknij action source.refresh '{"topic": "claude_usage"}'`.
-- **„Brak pliku poświadczeń Claude Code, zaloguj się w Claude Code”:** brak `~/.claude/.credentials.json` (albo pliku z `claude.credentials_file`). Zaloguj się w Claude Code (`claude`, potem `/login`).
-- **Błędy `ccusage: …`** (w `doctor` przy `claude: ccusage`, w logu `claude_stats_failed`): `ccusage: nie można uruchomić (FileNotFoundError)` to zła ścieżka w `claude.ccusage_command`; `ccusage: kod wyjścia N` pokazuje stderr w `journalctl --user -u zerknij` (wpis `ccusage_failed`). Limity działają dalej, a `stats` zostają z ostatniego udanego odczytu.
-- **Hooki nie działają:** `uv run zerknij doctor`, pozycja `claude: hooki` mówi, czego brakuje (wpisów, aktualnego skryptu po zmianie `api.listen`, `curl`). Zwykle wystarcza ponowne `uv run zerknij claude-hooks install`.
-- **Wyłączony daemon nie przeszkadza Claude Code:** skrypt hooka czeka na daemona najwyżej 1 s, zawsze kończy się kodem 0 i nic nie wypisuje.
+- **"Token Claude Code wygasł, uruchom Claude Code"** (Claude Code token expired, start Claude Code): Claude Code refreshes the token itself on startup. Then limits come back within 15 min at the latest, immediately after unlocking the screen, or after `uv run zerknij action source.refresh '{"topic": "claude_usage"}'`.
+- **"Brak pliku poświadczeń Claude Code, zaloguj się w Claude Code"** (no Claude Code credentials file, log in to Claude Code): `~/.claude/.credentials.json` (or the file from `claude.credentials_file`) is missing. Log in to Claude Code (`claude`, then `/login`).
+- **`ccusage: …` errors** (in `doctor` for `claude: ccusage`, `claude_stats_failed` in the log): `ccusage: nie można uruchomić (FileNotFoundError)` (cannot start) means a wrong path in `claude.ccusage_command`; `ccusage: kod wyjścia N` (exit code N) shows stderr in `journalctl --user -u zerknij` (entry `ccusage_failed`). Limits keep working, and `stats` stay from the last successful read.
+- **Hooks do not work:** `uv run zerknij doctor`, the item `claude: hooki` says what is missing (entries, an up-to-date script after changing `api.listen`, `curl`). Usually running `uv run zerknij claude-hooks install` again is enough.
+- **A stopped daemon does not disturb Claude Code:** the hook script waits for the daemon at most 1 s, always exits with code 0 and prints nothing.

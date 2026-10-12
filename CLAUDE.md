@@ -2,66 +2,66 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Zerknij**: stacja biurkowa, czyli daemon w tle i ekran (web oraz Waveshare ESP32-S3-Touch-LCD-7 przez USB).
+**Zerknij**: a desk station, i.e. a background daemon plus a display (web, and a Waveshare ESP32-S3-Touch-LCD-7 over USB).
 
-- `daemon/`: daemon w Pythonie (uv), instrukcje w `daemon/CLAUDE.md`, spec i plany w `daemon/docs/superpowers/`.
-- `display/`: ekran w C na LVGL (host, web, firmware ESP), instrukcje w `display/CLAUDE.md`.
-- Commity wypychane na origin bez atrybucji Claude (bez `Co-Authored-By` i `Claude-Session`).
+- `daemon/`: Python daemon (uv), instructions in `daemon/CLAUDE.md`, spec and plans in `daemon/docs/superpowers/`.
+- `display/`: C display on LVGL (host, web, ESP firmware), instructions in `display/CLAUDE.md`.
+- Machine-specific or personal notes go to `CLAUDE.local.md` next to a `CLAUDE.md` (git-ignored, loaded by Claude Code automatically).
 
-## Komendy
+## Commands
 
-Daemon, w `daemon/` (Python 3.12 przez uv; testy potrzebują `dbus-daemon`):
+Daemon, in `daemon/` (Python 3.12 via uv; tests need `dbus-daemon`):
 
 ```
 uv sync
-uv run pytest -q                                   # ok. 3,4 tys. testów, ok. 75 s na pc30
+uv run pytest -q                                   # about 3.4k tests
 uv run pytest tests/core/test_store.py::test_registered_topic_starts_as_error -q
-uv run mypy src                                    # tryb strict
+uv run mypy src                                    # strict mode
 uv run ruff check src tests
 uv run ruff format --check src tests
-(cd extensions && node --test)                     # JS rozszerzeń Chrome i Thunderbirda
-uv run zerknij schema > protocol/schema.json   # po zmianie modeli protokołu
+(cd extensions && node --test)                     # JS of the Chrome and Thunderbird extensions
+uv run zerknij schema > protocol/schema.json       # after changing protocol models
 ```
 
-Display, w `display/` (web, firmware ESP i wzorce zrzutów ekranu: `display/CLAUDE.md`):
+Display, in `display/` (web, ESP firmware and snapshot baselines: `display/CLAUDE.md`):
 
 ```
 cmake -B build-host -G Ninja -DDS_PLATFORM=host
 cmake --build build-host -j8
 ctest --test-dir build-host --output-on-failure
-ctest --test-dir build-host -R '^test_proto$' --output-on-failure   # jeden test
+ctest --test-dir build-host -R '^test_proto$' --output-on-failure   # a single test
 ```
 
-Na pc30 działa minikube: buildy najwyżej `-j8`, nic pamięciożernego.
+## Architecture
 
-## Architektura
+Daemon (`daemon/src/zerknij/`), assembled in `app.py` (class `Daemon`):
 
-Daemon (`daemon/src/zerknij/`), składany w `app.py` (klasa `Daemon`):
+- A topic is a pydantic model published by a source from `sources/`: `PollingSource` (`poll()`, `interval()`) or `EventSource` (`run(ctx)`). A source knows only its own client from `integrations/`. `Supervisor` isolates failures and retries with a delay that depends on `ErrorKind`.
+- `StateStore` holds the full state of every topic, and the last good one also in SQLite (`stale` after a restart); a `volatile` topic (`system`) lives only in memory. A topic without its section in the config: `store.register(name, disabled_reason=…)`.
+- Everything sent to clients goes through `PrivacyGate` (`core/privacy.py`) at send time. Outside an `active` session (lock, suspend, logout, `unknown`): `VISIBLE_TOPICS` in full, topics from `COUNTERS` as `{count: N}`, everything else hidden (fail-closed), events trimmed to the fields in `EVENT_FIELDS_WHEN_LOCKED`, actions rejected as `locked`.
+- `ClientHub` (`api/clients.py`) runs the protocol (hello, snapshot, topic, event, action) over a `ClientTransport`: WebSocket `/api/v1/ws` (web display, `zerknij watch`) or USB (`usblink/`: board `303a:1001` on `ttyACM*`, COBS frames with CRC-32). Actions live in `ActionRegistry`, registered by the `register_*_actions` functions from `actions/`; macros in `macros/`.
+- The aiohttp server (default `127.0.0.1:8765`, token on every endpoint) also has `/api/v1/state` and `/api/v1/actions/{name}` (CLI), `/ext/{chrome,thunderbird}` for the extensions (`hubs/`; JS in `extensions/` without a build step, `extensions/common/daemon_link.js` copied byte for byte into `extensions/*/lib/`), `POST /hooks/claude` (Claude Code hooks) and `/ui/` (the built web display from `ui.dir` in the config).
 
-- Temat to model pydantic publikowany przez źródło z `sources/`: `PollingSource` (`poll()`, `interval()`) albo `EventSource` (`run(ctx)`). Źródło zna tylko swojego klienta z `integrations/`. `Supervisor` izoluje awarie i ponawia z opóźnieniem zależnym od `ErrorKind`.
-- `StateStore` trzyma pełny stan każdego tematu, ostatni dobry także w SQLite (po restarcie `stale`); temat `volatile` (`system`) tylko w pamięci. Temat bez swojej sekcji w configu: `store.register(nazwa, disabled_reason=…)`.
-- Wszystko, co wychodzi do klientów, przechodzi przez `PrivacyGate` (`core/privacy.py`) w chwili wysyłki. Poza sesją `active` (blokada, uśpienie, wylogowanie, `unknown`): `VISIBLE_TOPICS` w całości, tematy z `COUNTERS` jako `{count: N}`, reszta ukryta (fail-closed), zdarzenia obcięte do pól z `EVENT_FIELDS_WHEN_LOCKED`, akcje odrzucane jako `locked`.
-- `ClientHub` (`api/clients.py`) prowadzi protokół (hello, snapshot, topic, event, action) po `ClientTransport`: WebSocket `/api/v1/ws` (ekran web, `zerknij watch`) albo USB (`usblink/`: płytka `303a:1001` na `ttyACM*`, ramki COBS z CRC-32). Akcje w `ActionRegistry`, rejestrowane funkcjami `register_*_actions` z `actions/`; makra w `macros/`.
-- Serwer aiohttp (domyślnie `127.0.0.1:8765`, token na każdym endpoincie) ma też `/api/v1/state` i `/api/v1/actions/{nazwa}` (CLI), `/ext/{chrome,thunderbird}` dla rozszerzeń (`hubs/`; JS w `extensions/` bez kroku budowania, `extensions/common/daemon_link.js` kopiowany bajt w bajt do `extensions/*/lib/`), `POST /hooks/claude` (hooki Claude Code) i `/ui/` (zbudowany ekran web z `ui.dir` w configu).
+The daemon ↔ display contract is `daemon/protocol/`:
 
-Kontrakt daemon ↔ display to `daemon/protocol/`:
+- `schema.json` is generated from the message models and `TOPIC_MODELS` (`api/schema.py`); `tests/test_schema.py` fails when it is out of date.
+- `samples/*.json` are written by hand. Daemon tests (`tests/test_protocol_samples.py`) check them against the models and against the `PrivacyGate` projection (the file count is in the test too), and the display's C tests read them via `DS_PROTOCOL_DIR` (default `../daemon/protocol`).
+- `samples/usb/frames.json` holds the USB link frame bytes checked on both sides (`usblink/frames.py`, `display/src/link/ds_link_frame.c`); `macro_icons.json` holds the macro icon and color names (`macros/look.py` and the display).
+- A new topic or a change to its fields goes through: the model (usually `sources/<topic>.py`), `TOPIC_MODELS` and regenerating `schema.json`, a decision in `core/privacy.py` (a topic outside `VISIBLE_TOPICS` and `COUNTERS` disappears entirely while locked), samples, the C parser (`display/src/model/ds_topics.*`, `ds_proto.c`) and the display (`display/src/ui/scr_*.c`).
 
-- `schema.json` jest generowany z modeli wiadomości i `TOPIC_MODELS` (`api/schema.py`); `tests/test_schema.py` pada, gdy jest nieaktualny.
-- `samples/*.json` są pisane ręcznie. Testy daemona (`tests/test_protocol_samples.py`) sprawdzają je z modelami i z projekcją `PrivacyGate` (liczba plików też jest w teście), a testy C ekranu czytają je przez `DS_PROTOCOL_DIR` (domyślnie `../daemon/protocol`).
-- `samples/usb/frames.json` to bajty ramek łącza USB sprawdzane po obu stronach (`usblink/frames.py`, `display/src/link/ds_link_frame.c`); `macro_icons.json` to nazwy ikon i kolorów makr (`macros/look.py` i ekran).
-- Nowy temat albo zmiana jego pól przechodzi przez: model (zwykle `sources/<temat>.py`), `TOPIC_MODELS` i regenerację `schema.json`, decyzję w `core/privacy.py` (temat spoza `VISIBLE_TOPICS` i `COUNTERS` przy blokadzie znika w całości), próbki, parser C (`display/src/model/ds_topics.*`, `ds_proto.c`) i ekran (`display/src/ui/scr_*.c`).
+Display: the same sources (`display/cmake/ds_sources.cmake`) build host (tests with ASan, UBSan and pixel-exact snapshots), web (Emscripten, a single `build-web/index.html`) and ESP-IDF firmware (`display/firmware/`). Only `src/platform/` (host, web) and `firmware/main/` (ESP) depend on the platform. Networking goes through `src/platform/ds_net.h`: web is a WebSocket with the token in the URL, firmware is `src/link/ds_net_usb.c` (USB link, no token), tests use a fake.
 
-Display: te same źródła (`display/cmake/ds_sources.cmake`) budują host (testy z ASan, UBSan i zrzutami porównywanymi piksel w piksel), web (Emscripten, jeden plik `build-web/index.html`) i firmware ESP-IDF (`display/firmware/`). Od platformy zależą tylko `src/platform/` (host, web) i `firmware/main/` (ESP). Sieć idzie przez `src/platform/ds_net.h`: web to WebSocket z tokenem w adresie, firmware `src/link/ds_net_usb.c` (łącze USB, bez tokenu), testy atrapa.
+## Tests and environment
 
-## Testy i środowisko
+- Autouse fixtures in `daemon/tests/conftest.py`: `HOME` and `CLAUDE_CONFIG_DIR` in `tmp_path`, fakes for `systemd-run`, `gnome-terminal`, `pactl` and `pgrep` (exit code 97, `zerknij-test-guard` on stderr), the DBus session bus on a non-existent socket, and opening a real `ttyACM*`/`ttyUSB*` aborts the test. A test that needs such a program provides a fake. DBus only on a private `dbus-daemon` (`tests/helpers/fake_dbus.py`), the daemon via `make_daemon` from `tests/test_app.py`, time from `tests/helpers/clock.py`.
+- The user service (`zerknij install-service`) runs `daemon/.venv/bin/zerknij run` of this checkout, with the package installed as editable: changes in `daemon/src/` and `uv sync` reach the service on its next start (also after a crash, `Restart=on-failure`).
+- `uv run zerknij doctor`, `state [topic]` and `watch [topics]` read from the running service, and `zerknij action` performs real actions (e.g. `session.lock` locks the screen). To experiment with the daemon use a separate instance: `ZERKNIJ_CONFIG_DIR` and `ZERKNIJ_STATE_DIR` in a temporary directory, a different `api.listen` (e.g. `127.0.0.1:18765`), never the service's config.
+- Do not read `~/.config/zerknij*` or `~/.config/deskstation*` (secrets, `api_token`; `deskstation` is the location from before the rename).
+- Firmware is flashed with the service stopped (the daemon holds the USB port exclusively). Before flashing, compare the firmware version from `zerknij doctor` with `main` (`git merge-base --is-ancestor`). An unknown version usually means newer work from elsewhere (another machine or branch), so ask the user.
 
-- Autouse fixture'y w `daemon/tests/conftest.py`: `HOME` i `CLAUDE_CONFIG_DIR` w `tmp_path`, atrapy `systemd-run`, `gnome-terminal`, `pactl` i `pgrep` (kod 97, `zerknij-test-guard` na stderr), szyna sesji DBus na nieistniejącym gnieździe, otwarcie prawdziwego `ttyACM*`/`ttyUSB*` przerywa test. Test, który potrzebuje takiego programu, podaje atrapę. DBus tylko na prywatnym `dbus-daemon` (`tests/helpers/fake_dbus.py`), daemon przez `make_daemon` z `tests/test_app.py`, czas z `tests/helpers/clock.py`.
-- Usługa użytkownika (`zerknij install-service`) uruchamia `daemon/.venv/bin/zerknij run` tego checkoutu, z pakietem zainstalowanym jako editable: zmiany w `daemon/src/` i `uv sync` trafiają do usługi przy jej następnym starcie (także po awarii, `Restart=on-failure`).
-- `uv run zerknij doctor`, `state [temat]` i `watch [tematy]` czytają z działającej usługi, a `zerknij action` wykonuje prawdziwe akcje (np. `session.lock` blokuje ekran). Do prób z daemonem osobna instancja: `ZERKNIJ_CONFIG_DIR` i `ZERKNIJ_STATE_DIR` w katalogu tymczasowym, inny `api.listen` (np. `127.0.0.1:18765`), nigdy config usługi.
-- Nie czytaj `~/.config/zerknij*` i `~/.config/deskstation*` (sekrety, `api_token`; druga maszyna może mieć jeszcze stary układ).
-- Firmware wgrywa się przy zatrzymanej usłudze (daemon trzyma port USB na wyłączność). Przed wgraniem porównaj wersję firmware z `zerknij doctor` z `main` (`git merge-base --is-ancestor`). Nieznana wersja to zwykle nowsza praca z drugiej maszyny, więc wtedy zapytaj użytkownika.
+## Conventions
 
-## Konwencje
-
-- Komentarze, dokumentacja i teksty na ekranie po polsku, identyfikatory po angielsku.
-- Commity po polsku (`feat(…): …`), `git add` z jawnymi ścieżkami.
+- Comments, docstrings, documentation and commit messages in English; identifiers in English.
+- On-screen texts (display, CLI output) stay in Polish for now; they will become translatable later.
+- Commit messages in Conventional Commits style (`feat(…): …`), `git add` with explicit paths.
+- Commits pushed to origin carry no Claude attribution lines (no `Co-Authored-By`, no `Claude-Session`).
