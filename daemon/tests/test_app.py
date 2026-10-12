@@ -65,8 +65,8 @@ TOKEN = "d" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WEATHER = WeatherConfig(latitude=52.23, longitude=21.01)
 NO_BUS = "unix:path=/nonexistent/zerknij-test-bus"  # źródło session i tak nie ruszy
-# Atrapa ccusage: domyślne `claude.ccusage_command` to ścieżki pc30, a prawdziwy ccusage w testach
-# nie startuje.
+# Atrapa ccusage: domyślne `claude.ccusage_command` to ścieżki nvm z katalogu domowego, a prawdziwy
+# ccusage w testach nie startuje.
 FAKE_CCUSAGE = "#!/bin/sh\necho '{\"daily\": []}'\n"
 
 

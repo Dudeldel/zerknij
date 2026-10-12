@@ -10,7 +10,7 @@ Dekoder przyjmuje oba zapisy, bo po ostatnim bloku nigdy nie dopisuje zera.
 
 Kodowanie i dekodowanie bez pętli po bajtach: podział po `0x00` i wycinki, pętla najwyżej po
 blokach COBS. Dlatego czas rośnie z liczbą zer: ramka 2 MiB z losowymi danymi zajmuje
-milisekundy, a 2 MiB samych zer ok. 0,5 s na pc30 i ok. 0,8 s na Latitude (kodowanie
+milisekundy, a 2 MiB samych zer ok. 0,5 do 0,8 s na maszynach deweloperskich (kodowanie
 i dekodowanie razem; limit w teście 1,0 s). To wystarcza, bo
 okładki to skompresowane JPEG i PNG z rzadkimi zerami, tekst JSON nie ma bajtów `0x00`,
 a dekoder daemona ma limit 256 KiB (najgorszy przypadek ok. 30 ms).

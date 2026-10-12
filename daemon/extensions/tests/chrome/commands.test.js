@@ -11,7 +11,7 @@ import {
 } from "../../chrome/lib/commands.js";
 import { fakeChrome } from "./fakes.js";
 
-const JIRA = "https://wfirma.atlassian.net/browse/WF-1";
+const JIRA = "https://demo.atlassian.net/browse/DEMO-1";
 const GMAIL = "https://mail.google.com/mail/u/0/#inbox";
 const CHAT = "https://mail.google.com/chat/u/0/";
 const MESSENGER = "https://www.messenger.com/";
@@ -52,7 +52,7 @@ test("open_or_focus: pasująca karta jest aktywowana, a jej okno dostaje fokus",
   assert.deepEqual(api.callsOf("tabs.create"), []);
 });
 
-test("open_or_focus: karta WF-12 nie trafia w WF-1 (nowa karta w ostatnim oknie)", async () => {
+test("open_or_focus: karta DEMO-12 nie trafia w DEMO-1 (nowa karta w ostatnim oknie)", async () => {
   const api = fakeChrome({ tabs: [tab(7, 1, 0, `${JIRA}2`)], lastFocusedWindow: 1 });
   assert.deepEqual(await openOrFocus(api, { url: JIRA, match: JIRA }), { created: true });
   assert.deepEqual(api.callsOf("tabs.create"), [[{ windowId: 1, url: JIRA, active: true }]]);

@@ -33,7 +33,7 @@ EXPECTED_VIEW = {
     "unread_total": 3,
     "accounts": [
         {"id": "account1", "label": "Praca", "email": "praca@example.invalid", "unread": 2},
-        {"id": "account2", "label": "o2", "email": "o2@example.invalid", "unread": 1},
+        {"id": "account2", "label": "Poczta", "email": "poczta@example.invalid", "unread": 1},
     ],
     "messages": [
         {
@@ -51,7 +51,7 @@ EXPECTED_VIEW = {
             "from": "Kowalski, Jan",
             "subject": "Temat testowy 2",
             "received_at": "2026-10-02T09:00:00+02:00",
-            "url": "https://poczta.o2.pl/",
+            "url": "https://poczta.example.org/",
         },
         {
             "id": "account1/md5:Zm9v+YmFy/w==",
@@ -85,9 +85,9 @@ def mail_config() -> MailConfig:
         accounts=[
             MailAccountConfig(email="praca@example.invalid", label="Praca", webmail="gmail"),
             MailAccountConfig(
-                email="o2@example.invalid",
-                label="o2",
-                webmail=WebmailUrlConfig(url="https://poczta.o2.pl/"),
+                email="poczta@example.invalid",
+                label="Poczta",
+                webmail=WebmailUrlConfig(url="https://poczta.example.org/"),
             ),
         ]
     )

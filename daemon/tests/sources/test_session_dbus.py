@@ -264,7 +264,7 @@ async def test_no_services_means_unknown(private_bus: str, run_session: StartSes
 
 async def test_falls_back_to_list_sessions(private_bus: str, run_session: StartSession) -> None:
     desktop = await export_desktop(
-        private_bus, display=("", "/"), sessions=[("2", UID, "pc30", "seat0", SESSION_PATH)]
+        private_bus, display=("", "/"), sessions=[("2", UID, "user", "seat0", SESSION_PATH)]
     )
     assert desktop.session is not None
     running = await run_session(30.0)

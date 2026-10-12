@@ -93,7 +93,7 @@ if(DS_PLATFORM STREQUAL "web")
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         LINK_DEPENDS "${DS_WEB_SHELL}"
         # wasm-opt z emsdk 6.0.11 (binaryen) wywala się losowo (SIGSEGV, SIGILL,
-        # SIGFPE) przy kilku wątkach na tym module (sprawdzone na pc30, optymalizacja
+        # SIGFPE) przy kilku wątkach na tym module (sprawdzone na maszynie deweloperskiej, optymalizacja
         # -Os do -O3). Jeden wątek jest stabilny, a moduł mały.
         RULE_LAUNCH_LINK "${CMAKE_COMMAND} -E env BINARYEN_CORES=1")
     target_link_options(ds_web PRIVATE

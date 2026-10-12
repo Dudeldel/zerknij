@@ -11,8 +11,8 @@ REPO = Path(__file__).parents[1]
 VALID = (
     "mail:\n"
     "  accounts:\n"
-    "    - {email: praca@example.invalid, label: wFirma, webmail: gmail}\n"
-    '    - {email: o2@example.invalid, label: o2, webmail: {url: "https://poczta.o2.pl/"}}\n'
+    "    - {email: praca@example.invalid, label: Firma, webmail: gmail}\n"
+    '    - {email: poczta@example.invalid, label: Poczta, webmail: {url: "https://poczta.example.org/"}}\n'
 )
 
 
@@ -33,11 +33,11 @@ def test_valid_mail_section(tmp_path: Path) -> None:
     assert config.mail is not None
     first, second = config.mail.accounts
     assert first.email == "praca@example.invalid"
-    assert first.label == "wFirma"
+    assert first.label == "Firma"
     assert first.webmail == "gmail"
-    assert second.webmail == WebmailUrlConfig(url="https://poczta.o2.pl/")
+    assert second.webmail == WebmailUrlConfig(url="https://poczta.example.org/")
     assert isinstance(second.webmail, WebmailUrlConfig)
-    assert second.webmail.url == "https://poczta.o2.pl/"  # końcowy / zostaje
+    assert second.webmail.url == "https://poczta.example.org/"  # końcowy / zostaje
 
 
 def test_no_mail_section(tmp_path: Path) -> None:
@@ -104,8 +104,8 @@ def test_example_config_mail() -> None:
     config = load_config(REPO / "config.example.yaml")
     assert config.mail is not None
     assert [account.label for account in config.mail.accounts] == [
-        "wFirma",
+        "Firma",
         "Prywatny",
-        "o2",
+        "Poczta",
         "Outlook",
     ]

@@ -10,7 +10,7 @@ from zerknij.core.privacy import VISIBLE_TOPICS, PrivacyGate, is_active
 from zerknij.core.topics import ErrorKind, TopicError, TopicState, TopicStatus
 
 NOW = FakeClock().now()
-SECRET = "SEKRET-WF-40005"
+SECRET = "SEKRET-DEMO-40005"
 # Wszystkie tematy spoza VISIBLE_TOPICS z całego specu (§5.4).
 CONTENT_TOPICS = [
     "jira",
@@ -177,7 +177,7 @@ def event(kind: str, data: dict[str, Any]) -> Event:
         ("new_item", {"topic": "mail", "count": [SECRET]}, {"topic": "mail", "count": 1}),
         ("new_item", {"topic": "mail", "count": SECRET}, {"topic": "mail", "count": 1}),
         ("new_item", {"topic": "mail", "count": True}, {"topic": "mail", "count": 1}),
-        ("claude.finished", {"session_id": "s", "project": "wfirma"}, {}),
+        ("claude.finished", {"session_id": "s", "project": "demo"}, {}),
         ("session.changed", {"state": "locked"}, {"state": "locked"}),
         (
             "meeting.soon",

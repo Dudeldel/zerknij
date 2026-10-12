@@ -115,20 +115,20 @@ def line(sha: str, source: str, subject: str, when: str) -> str:
 def test_parse_pushes_groups_and_sorts() -> None:
     raw = "\n".join(
         [
-            line("a1", "refs/remotes/origin/WF-1-a", "Nowszy żółć", "2026-10-02T12:00:00+02:00"),
+            line("a1", "refs/remotes/origin/DEMO-1-a", "Nowszy żółć", "2026-10-02T12:00:00+02:00"),
             line("b1", "origin/test/x", "Środkowy", "2026-10-03T08:00:00+02:00"),
             "zła linia bez separatorów",
-            line("", "origin/WF-9", "Bez sha", "2026-10-02T12:00:00+02:00"),
-            line("c1", "origin/WF-8", "Zła data", "wczoraj"),
-            line("a2", "origin/WF-1-a", "x" * 200, "2026-10-02T09:00:00+02:00"),
+            line("", "origin/DEMO-9", "Bez sha", "2026-10-02T12:00:00+02:00"),
+            line("c1", "origin/DEMO-8", "Zła data", "wczoraj"),
+            line("a2", "origin/DEMO-1-a", "x" * 200, "2026-10-02T09:00:00+02:00"),
         ]
     )
     pushes = parse_pushes(raw, repo="work", ticket_regex=REGEX)
-    # Najnowszy commit decyduje o kolejności: `test/x` (10-03) przed `WF-1-a` (10-02 12:00).
-    assert [push.branch for push in pushes] == ["test/x", "WF-1-a"]
+    # Najnowszy commit decyduje o kolejności: `test/x` (10-03) przed `DEMO-1-a` (10-02 12:00).
+    assert [push.branch for push in pushes] == ["test/x", "DEMO-1-a"]
     assert pushes[0].ticket is None
     wf1 = pushes[1]
-    assert (wf1.repo, wf1.ticket) == ("work", "WF-1")
+    assert (wf1.repo, wf1.ticket) == ("work", "DEMO-1")
     assert [commit.sha for commit in wf1.commits] == ["a1", "a2"]
     assert wf1.commits[0].subject == "Nowszy żółć"
     assert len(wf1.commits[1].subject) == 140
@@ -137,12 +137,12 @@ def test_parse_pushes_groups_and_sorts() -> None:
 def test_parse_pushes_both_source_forms_give_one_branch() -> None:
     raw = "\n".join(
         [
-            line("a", "refs/remotes/origin/WF-1-a", "A", "2026-10-02T12:00:00+02:00"),
-            line("b", "origin/WF-1-a", "B", "2026-10-02T11:00:00+02:00"),
+            line("a", "refs/remotes/origin/DEMO-1-a", "A", "2026-10-02T12:00:00+02:00"),
+            line("b", "origin/DEMO-1-a", "B", "2026-10-02T11:00:00+02:00"),
         ]
     )
     (push,) = parse_pushes(raw, repo="r", ticket_regex=REGEX)
-    assert (push.branch, push.ticket, len(push.commits)) == ("WF-1-a", "WF-1", 2)
+    assert (push.branch, push.ticket, len(push.commits)) == ("DEMO-1-a", "DEMO-1", 2)
 
 
 def test_parse_pushes_strips_only_the_first_origin() -> None:
@@ -172,11 +172,11 @@ def commit_obj(subject: str) -> StandupCommit:
 EXAMPLE_TEXT = (
     "Standup (od pt 02.10)\n"
     "Zrobione (In Dev → To Test):\n"
-    "• WF-40092 Smart Lista zmiana reguły\n"
+    "• DEMO-40092 Lista filtrów zmiana reguły\n"
     "W toku (In Dev):\n"
-    "• WF-40106 Błędny zapis\n"
+    "• DEMO-40106 Błędny zapis\n"
     "Pushe:\n"
-    "• WF-40076-zbiorcze: 3 commity (ostatni: „WF-40076: Scalenie”)\n"
+    "• DEMO-40076-zbiorcze: 3 commity (ostatni: „DEMO-40076: Scalenie”)\n"
     "Blokery: —"
 )
 
@@ -186,17 +186,17 @@ def example_args() -> dict[str, Any]:
         "since": at("2026-10-02"),
         "from_status": "In Dev",
         "to_status": "To Test",
-        "done": [StandupIssue(key="WF-40092", summary="Smart Lista zmiana reguły", url="u")],
-        "in_progress": [StandupIssue(key="WF-40106", summary="Błędny zapis", url="u")],
+        "done": [StandupIssue(key="DEMO-40092", summary="Lista filtrów zmiana reguły", url="u")],
+        "in_progress": [StandupIssue(key="DEMO-40106", summary="Błędny zapis", url="u")],
         "pushes": [
             StandupPush(
                 repo="r",
-                branch="WF-40076-zbiorcze",
-                ticket="WF-40076",
+                branch="DEMO-40076-zbiorcze",
+                ticket="DEMO-40076",
                 commits=[
-                    commit_obj("WF-40076: Scalenie"),
-                    commit_obj("WF-40076: b"),
-                    commit_obj("WF-40076: c"),
+                    commit_obj("DEMO-40076: Scalenie"),
+                    commit_obj("DEMO-40076: b"),
+                    commit_obj("DEMO-40076: c"),
                 ],
             )
         ],
@@ -228,10 +228,10 @@ def test_standup_text_warnings_at_the_end() -> None:
 
 def test_standup_text_truncates_items_to_60() -> None:
     args = example_args() | {
-        "done": [StandupIssue(key="WF-1", summary="d" * 100, url="u")],
+        "done": [StandupIssue(key="DEMO-1", summary="d" * 100, url="u")],
     }
     text = standup_text(**args)
-    assert f"• WF-1 {'d' * 59}…" in text
+    assert f"• DEMO-1 {'d' * 59}…" in text
 
 
 # --- StandupMacro ---
@@ -285,8 +285,10 @@ async def test_macro_reads_jira_with_both_queries(
     route = mock_search(
         respx_mock,
         **{
-            DONE_JQL: httpx.Response(200, json=search_page([issue("WF-1", summary="Zrobione")])),
-            PROGRESS_JQL: httpx.Response(200, json=search_page([issue("WF-2", summary="W toku")])),
+            DONE_JQL: httpx.Response(200, json=search_page([issue("DEMO-1", summary="Zrobione")])),
+            PROGRESS_JQL: httpx.Response(
+                200, json=search_page([issue("DEMO-2", summary="W toku")])
+            ),
         },
     )
     async with httpx.AsyncClient() as http:
@@ -295,9 +297,9 @@ async def test_macro_reads_jira_with_both_queries(
     assert outcome.ok is True and outcome.error is None
     assert outcome.result is not None
     assert outcome.result["done"] == [
-        {"key": "WF-1", "summary": "Zrobione", "url": f"{SITE}/browse/WF-1"}
+        {"key": "DEMO-1", "summary": "Zrobione", "url": f"{SITE}/browse/DEMO-1"}
     ]
-    assert outcome.result["in_progress"][0]["url"] == f"{SITE}/browse/WF-2"
+    assert outcome.result["in_progress"][0]["url"] == f"{SITE}/browse/DEMO-2"
     assert outcome.result["since"] == "2026-10-02T00:00:00+02:00"
     # Repo z configu nie istnieje: jedyne ostrzeżenie.
     assert outcome.result["warnings"] == ["git brak-repo: brak repozytorium"]
@@ -325,14 +327,14 @@ async def test_one_failing_query_keeps_the_other(
         respx_mock,
         **{
             DONE_JQL: httpx.Response(503),
-            PROGRESS_JQL: httpx.Response(200, json=search_page([issue("WF-2")])),
+            PROGRESS_JQL: httpx.Response(200, json=search_page([issue("DEMO-2")])),
         },
     )
     async with httpx.AsyncClient() as http:
         outcome = await macro(config(tmp_path), jira=jira_client(http)).run()
     assert outcome.result is not None
     assert outcome.result["done"] == []
-    assert [item["key"] for item in outcome.result["in_progress"]] == ["WF-2"]
+    assert [item["key"] for item in outcome.result["in_progress"]] == ["DEMO-2"]
     assert outcome.result["warnings"][0] == "Jira: HTTP 503"
 
 
@@ -348,7 +350,7 @@ async def test_secret_summary_stays_out_of_logs(
     respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     respx_mock.post(SEARCH).mock(
-        return_value=httpx.Response(200, json=search_page([issue("WF-1", summary="SEKRET")]))
+        return_value=httpx.Response(200, json=search_page([issue("DEMO-1", summary="SEKRET")]))
     )
     with capture_logs() as logs:
         async with httpx.AsyncClient() as http:
@@ -370,7 +372,7 @@ GIT_ENV_BASE = {
 
 
 def make_work_repo(tmp_path: Path, subject: str) -> tuple[Path, Path]:
-    """`(origin.git, work)`: gałąź `WF-7-x` z jednym commitem po `since`, wypchnięta do origin."""
+    """`(origin.git, work)`: gałąź `DEMO-7-x` z jednym commitem po `since`, wypchnięta do origin."""
     origin = tmp_path / "origin.git"
     work = tmp_path / "work"
     subprocess.run(
@@ -379,38 +381,38 @@ def make_work_repo(tmp_path: Path, subject: str) -> tuple[Path, Path]:
     work.mkdir()
     env = {**GIT_ENV_BASE, "PATH": os.environ["PATH"], "HOME": str(tmp_path)}
     for args in (
-        ["init", "-b", "WF-7-x"],
+        ["init", "-b", "DEMO-7-x"],
         ["remote", "add", "origin", str(origin)],
         ["commit", "--allow-empty", "-m", subject],
-        ["push", "origin", "WF-7-x"],
+        ["push", "origin", "DEMO-7-x"],
     ):
         subprocess.run(["git", "-C", str(work), *args], check=True, capture_output=True, env=env)
     return origin, work
 
 
 async def test_macro_with_real_git_repo(respx_mock: respx.MockRouter, tmp_path: Path) -> None:
-    _, work = make_work_repo(tmp_path, "WF-7: coś")
+    _, work = make_work_repo(tmp_path, "DEMO-7: coś")
     respx_mock.post(SEARCH).mock(return_value=httpx.Response(200, json=search_page([])))
     async with httpx.AsyncClient() as http:
         outcome = await macro(config(tmp_path, repos=[work]), jira=jira_client(http)).run()
     assert outcome.result is not None
     assert outcome.result["warnings"] == []
     (push,) = outcome.result["pushes"]
-    assert (push["repo"], push["branch"], push["ticket"]) == ("work", "WF-7-x", "WF-7")
-    assert "WF-7-x: 1 commit (ostatni: „WF-7: coś”)" in outcome.result["text"]
+    assert (push["repo"], push["branch"], push["ticket"]) == ("work", "DEMO-7-x", "DEMO-7")
+    assert "DEMO-7-x: 1 commit (ostatni: „DEMO-7: coś”)" in outcome.result["text"]
 
 
 async def test_missing_origin_warns_and_keeps_local_pushes(
     respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
-    origin, work = make_work_repo(tmp_path, "WF-7: lokalny")
+    origin, work = make_work_repo(tmp_path, "DEMO-7: lokalny")
     shutil.rmtree(origin)
     respx_mock.post(SEARCH).mock(return_value=httpx.Response(200, json=search_page([])))
     async with httpx.AsyncClient() as http:
         outcome = await macro(config(tmp_path, repos=[work]), jira=jira_client(http)).run()
     assert outcome.result is not None
     assert outcome.result["warnings"][0].startswith("git fetch work: git: kod wyjścia")
-    assert [push["branch"] for push in outcome.result["pushes"]] == ["WF-7-x"]
+    assert [push["branch"] for push in outcome.result["pushes"]] == ["DEMO-7-x"]
 
 
 # --- Daemon ---
@@ -457,9 +459,9 @@ async def test_daemon_macro_run_standup_over_http(
     private_bus: str, tmp_path: Path, respx_mock: respx.MockRouter
 ) -> None:
     respx_mock.post(SEARCH).mock(
-        return_value=httpx.Response(200, json=search_page([issue("WF-1", summary="Opis")]))
+        return_value=httpx.Response(200, json=search_page([issue("DEMO-1", summary="Opis")]))
     )
-    _, work = make_work_repo(tmp_path, "WF-7: coś")
+    _, work = make_work_repo(tmp_path, "DEMO-7: coś")
     desktop = await export_desktop(private_bus)
     daemon = standup_daemon(private_bus, tmp_path, [work])
     await daemon.start()
@@ -472,8 +474,8 @@ async def test_daemon_macro_run_standup_over_http(
             body = await response.json()
         result = body["result"]
         assert set(result) == {"since", "done", "in_progress", "pushes", "warnings", "text"}
-        assert result["done"][0]["key"] == "WF-1"
-        assert result["pushes"][0]["branch"] == "WF-7-x"
+        assert result["done"][0]["key"] == "DEMO-1"
+        assert result["pushes"][0]["branch"] == "DEMO-7-x"
         assert result["warnings"] == []
     finally:
         await daemon.stop()
@@ -492,7 +494,7 @@ async def test_daemon_standup_finished_after_lock_has_only_id_and_ok(
         assert desktop.session is not None
         desktop.session.set_locked(True)
         await wait_until(lambda: not daemon._session_active(), timeout=3)
-        return httpx.Response(200, json=search_page([issue("WF-1", summary="SEKRET")]))
+        return httpx.Response(200, json=search_page([issue("DEMO-1", summary="SEKRET")]))
 
     respx_mock.post(SEARCH).mock(side_effect=lock_then_answer)
     await daemon.start()

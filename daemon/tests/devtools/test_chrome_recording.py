@@ -408,8 +408,7 @@ def test_anonymize_removes_every_secret_value_and_keeps_structure(
     stdout = capsys.readouterr().out
     assert "notatki.txt" in stdout
     for secret in SECRET_VALUES:
-        if secret != "firma":  # przypomnienie zawiera `grep "wfirma|…"`
-            assert secret not in stdout, secret
+        assert secret not in stdout, secret
 
     mapping = raw_dir / "mapping.txt"
     assert stat.S_IMODE(mapping.stat().st_mode) == 0o600

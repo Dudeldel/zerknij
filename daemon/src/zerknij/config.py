@@ -28,11 +28,16 @@ _LISTEN_RE = re.compile(
     r"(?:\[(?P<v6>[0-9A-Fa-f:.]+)\]|(?P<host>[^:\[\]]+)):(?P<port>\d{1,5})", re.ASCII
 )
 _WILDCARD_TO_LOOPBACK = {"0.0.0.0": "127.0.0.1", "::": "::1"}
-# Domyślne `claude.ccusage_command` to ścieżki pc30 ze specu §13; inna maszyna ustawia swoje.
-_PC30_CCUSAGE = [
-    "/home/pc30/.nvm/versions/node/v20.20.2/bin/node",
-    "/home/pc30/.nvm/versions/node/v20.20.2/bin/ccusage",
-]
+_NVM_NODE_BIN = ".nvm/versions/node/v20.20.2/bin"
+
+
+def _default_ccusage_command() -> list[str]:
+    """Domyślne `claude.ccusage_command`: node i ccusage z nvm w katalogu domowym (§13).
+
+    Inna instalacja ustawia swoje ścieżki w sekcji `claude`.
+    """
+    bin_dir = Path.home() / _NVM_NODE_BIN
+    return [str(bin_dir / "node"), str(bin_dir / "ccusage")]
 
 
 class ConfigError(Exception):
@@ -305,7 +310,7 @@ class TasksConfig(_Strict):
 
 
 class WebmailUrlConfig(_Strict):
-    """Stały adres skrzynki webmaila (Outlook, o2): bez linku do pojedynczej wiadomości (§17)."""
+    """Stały adres skrzynki webmaila (Outlook, Poczta): bez linku do wiadomości (§17)."""
 
     url: str
 
@@ -376,7 +381,7 @@ class ClaudeConfig(_Strict):
     credentials_file: Path = Field(default_factory=_default_credentials_file)
     # Nieudokumentowany endpoint limitów: nie częściej niż co minutę.
     usage_interval_s: float = Field(default=120, ge=60)
-    ccusage_command: list[str] = Field(default_factory=lambda: list(_PC30_CCUSAGE))
+    ccusage_command: list[str] = Field(default_factory=_default_ccusage_command)
     stats_interval_s: float = Field(default=600, ge=60)
 
     @field_validator("credentials_file")

@@ -519,7 +519,7 @@ def summarize(files: Mapping[str, Any], order_by_ok: str | None) -> dict[str, An
 
 REVIEW_REMINDER = """
 Przed commitem przejrzyj pliki:
-  grep -rniE "wfirma|dudek|@" {out}    # oczekiwane tylko adresy @example.com
+  grep -rniE "<nazwa firmy>|<nazwisko>|@" {out}    # oczekiwane tylko adresy @example.com
   less {out}/*.json
 Sprawdź też nazwy znanych osób, przestrzeni i fragmenty rozmów. Jeśli coś przeszło, nie commituj
 i zgłoś agentowi nazwę pola (bez wartości). Gdy wszystko jest czyste, powiedz agentowi

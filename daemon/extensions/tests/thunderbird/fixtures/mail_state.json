@@ -1,7 +1,7 @@
 {
   "accounts": [
     {"id": "account1", "name": "Praca", "email": "praca@example.invalid"},
-    {"id": "account2", "name": "o2", "email": "o2@example.invalid"}
+    {"id": "account2", "name": "Poczta", "email": "poczta@example.invalid"}
   ],
   "unread_counts": {"account1": 2, "account2": 1},
   "messages": [

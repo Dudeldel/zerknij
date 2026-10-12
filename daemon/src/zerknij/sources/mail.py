@@ -85,7 +85,7 @@ def message_url(account: MailAccountConfig, message_id: str) -> str:
         if message_id.startswith("md5:"):
             return gmail_inbox_url(account.email)
         return gmail_message_url(account.email, message_id)
-    return account.webmail.url  # stały adres skrzynki (Outlook, o2); §17
+    return account.webmail.url  # stały adres skrzynki (Outlook, Poczta); §17
 
 
 def sender_name(author: str) -> str:

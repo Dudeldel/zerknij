@@ -6,8 +6,8 @@ import pytest
 
 from tests.helpers.clock import FakeClock
 from tests.helpers.mail import (
-    O2_URL,
     OUTLOOK_URL,
+    POCZTA_URL,
     WORK_EMAIL,
     mail_config,
     mail_state,
@@ -30,7 +30,7 @@ from zerknij.sources.mail import (
 )
 
 GMAIL_ID = "account1/work-msg@example.invalid"
-O2_ID = "account3/o2-msg@example.invalid"
+POCZTA_ID = "account3/poczta-msg@example.invalid"
 OUTLOOK_ID = "account4/outlook-msg@example.invalid"
 MD5_ID = "account1/md5:Zm9v+YmFy/w=="
 
@@ -40,7 +40,7 @@ def default_state() -> dict[str, Any]:
         unread_counts={"account1": 2, "account2": 0, "account3": 1, "account4": 1},
         messages=[
             tb_message("account1", "work-msg@example.invalid", tb_id=1),
-            tb_message("account3", "o2-msg@example.invalid", tb_id=2),
+            tb_message("account3", "poczta-msg@example.invalid", tb_id=2),
             tb_message("account4", "outlook-msg@example.invalid", tb_id=3),
             tb_message("account1", "md5:Zm9v+YmFy/w==", tb_id=4),
         ],
@@ -87,9 +87,9 @@ async def test_gmail_message_opens_with_match() -> None:
 
 async def test_o2_and_outlook_open_without_match() -> None:
     registry, _, opener = make_env()
-    assert await registry.invoke("mail.open", {"id": O2_ID}, active=True) == {}
+    assert await registry.invoke("mail.open", {"id": POCZTA_ID}, active=True) == {}
     assert await registry.invoke("mail.open", {"id": OUTLOOK_ID}, active=True) == {}
-    assert opener.urls == [O2_URL, OUTLOOK_URL]
+    assert opener.urls == [POCZTA_URL, OUTLOOK_URL]
     assert opener.matches == [None, None]
 
 
@@ -124,12 +124,12 @@ async def test_stale_topic_with_data_still_works() -> None:
 
 
 async def test_account_not_in_config_is_no_account() -> None:
-    # Temat zbudowany z o2, ale config akcji ma tylko Gmaile (temat z poprzedniego configu).
+    # Temat zbudowany z konta Poczta, ale config akcji ma tylko Gmaile (temat z poprzedniego configu).
     gmail_only = MailConfig(
         accounts=[MailAccountConfig(email=WORK_EMAIL, label="Praca", webmail="gmail")]
     )
     registry, _, opener = make_env(config=gmail_only)
-    error = await error_of(registry, {"id": O2_ID})
+    error = await error_of(registry, {"id": POCZTA_ID})
     assert error.code == "not_found"
     assert error.message == NO_ACCOUNT
     assert opener.urls == []

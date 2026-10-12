@@ -10,9 +10,9 @@ import pytest
 from tests.helpers.extension import connect_extension
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.mail import (
-    O2_EMAIL,
     OTHER_EMAIL,
     OUTLOOK_EMAIL,
+    POCZTA_EMAIL,
     PRIVATE_EMAIL,
     TOKEN,
     WORK_EMAIL,
@@ -36,7 +36,7 @@ def _accounts() -> list[dict[str, Any]]:
     return [
         tb_account("account1", WORK_EMAIL),
         tb_account("account2", PRIVATE_EMAIL),
-        tb_account("account3", O2_EMAIL),
+        tb_account("account3", POCZTA_EMAIL),
         tb_account("account4", OUTLOOK_EMAIL),
         tb_account("account5", OTHER_EMAIL),
     ]

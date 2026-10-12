@@ -161,14 +161,14 @@ def test_dev_repo_existence_is_not_checked(tmp_path: Path) -> None:
 def test_example_config_has_m2_sections() -> None:
     config = load_config(REPO / "config.example.yaml")
     assert config.jira is not None
-    assert config.jira.site == "https://wfirma.atlassian.net"
+    assert config.jira.site == "https://demo.atlassian.net"
     assert config.jira.statuses == ["Draft", "To Dev", "In Dev"]
     assert config.jira.interval_s == 60
     assert config.jira.transitions_allowed == []
     assert config.bitbucket is not None
-    assert (config.bitbucket.workspace, config.bitbucket.repos) == ("wfirma", ["wfirma", "wikrost"])
+    assert (config.bitbucket.workspace, config.bitbucket.repos) == ("demo-ws", ["alpha", "beta"])
     assert config.bitbucket.interval_s == 120
-    assert config.dev_repo == Path("/var/www/wfirma.pl")
+    assert config.dev_repo == Path("/home/user/work/app")
     assert config.branch == BranchConfig()
 
 

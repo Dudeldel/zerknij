@@ -1,6 +1,6 @@
 """Temat `claude_usage` (spec §7.11): limity planu Claude i statystyki z `ccusage`.
 
-Mapowanie odpowiedzi `GET /api/oauth/usage`, potwierdzone nagraniem z pc30 (2026-10-02, plan Team):
+Mapowanie odpowiedzi `GET /api/oauth/usage`, potwierdzone nagraniem (2026-10-02, plan Team):
 
 | Pole tematu                                   | Pole odpowiedzi                                |
 |-----------------------------------------------|------------------------------------------------|

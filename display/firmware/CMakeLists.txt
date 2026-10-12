@@ -1,6 +1,6 @@
 # Firmware ekranu Zerknij: Waveshare ESP32-S3-Touch-LCD-7, ESP-IDF v6.1.
 #
-# Budowanie (na pc30 najwyżej -j8, nie gołe idf.py build):
+# Budowanie (na maszynie z minikube najwyżej -j8, nie gołe idf.py build):
 #   . ~/esp/esp-idf/export.sh
 #   idf.py -C firmware -B firmware/build set-target esp32s3
 #   cmake --build firmware/build -j8

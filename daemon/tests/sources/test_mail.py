@@ -6,10 +6,10 @@ import pytest
 
 from tests.helpers.clock import FakeClock
 from tests.helpers.mail import (
-    O2_EMAIL,
-    O2_URL,
     OTHER_EMAIL,
     OUTLOOK_EMAIL,
+    POCZTA_EMAIL,
+    POCZTA_URL,
     PRIVATE_EMAIL,
     WORK_EMAIL,
     mail_config,
@@ -42,14 +42,14 @@ def _state(**kwargs: object) -> MailState:
 
 
 def test_gmail_inbox_url() -> None:
-    assert gmail_inbox_url("jakub.dudek@wfirma.pl") == (
-        "https://mail.google.com/mail/u/?authuser=jakub.dudek@wfirma.pl"
+    assert gmail_inbox_url("jan.kowalski@example.com") == (
+        "https://mail.google.com/mail/u/?authuser=jan.kowalski@example.com"
     )
 
 
 def test_gmail_message_url_encodes_special_chars() -> None:
-    assert gmail_message_url("jakub.dudek@wfirma.pl", "CAF+ab/cd=ef@mail.example.invalid") == (
-        "https://mail.google.com/mail/u/?authuser=jakub.dudek@wfirma.pl"
+    assert gmail_message_url("jan.kowalski@example.com", "CAF+ab/cd=ef@mail.example.invalid") == (
+        "https://mail.google.com/mail/u/?authuser=jan.kowalski@example.com"
         "#search/rfc822msgid%3ACAF%2Bab%2Fcd%3Def%40mail.example.invalid"
     )
     assert gmail_message_url("a+b@example.invalid", "x%y#z?w&v@example.invalid") == (
@@ -64,9 +64,11 @@ def test_message_url_gmail_and_webmail() -> None:
     assert message_url(gmail, "abc@example.invalid") == gmail_message_url(
         WORK_EMAIL, "abc@example.invalid"
     )
-    o2 = MailAccountConfig(email=O2_EMAIL, label="o2", webmail=WebmailUrlConfig(url=O2_URL))
-    assert message_url(o2, "abc@example.invalid") == O2_URL
-    assert message_url(o2, "md5:xyz") == O2_URL
+    poczta = MailAccountConfig(
+        email=POCZTA_EMAIL, label="Poczta", webmail=WebmailUrlConfig(url=POCZTA_URL)
+    )
+    assert message_url(poczta, "abc@example.invalid") == POCZTA_URL
+    assert message_url(poczta, "md5:xyz") == POCZTA_URL
 
 
 # --- sender_name --------------------------------------------------------------------------------
@@ -103,7 +105,7 @@ def test_build_mail_view_matches_config_accounts() -> None:
         accounts=[
             tb_account("account1", WORK_EMAIL),
             tb_account("account2", "PRYWATNY@example.invalid"),
-            tb_account("account3", O2_EMAIL),
+            tb_account("account3", POCZTA_EMAIL),
             tb_account("account4", OUTLOOK_EMAIL),
             tb_account("account5", OTHER_EMAIL),
         ],
@@ -122,11 +124,11 @@ def test_build_mail_view_matches_config_accounts() -> None:
         ],
     )
     view = build_mail_view(state, mail_config(), max_items=20)
-    assert [a.label for a in view.data.accounts] == ["Praca", "Prywatny", "o2", "Outlook"]
+    assert [a.label for a in view.data.accounts] == ["Praca", "Prywatny", "Poczta", "Outlook"]
     assert [a.email for a in view.data.accounts] == [
         WORK_EMAIL,
         PRIVATE_EMAIL,
-        O2_EMAIL,
+        POCZTA_EMAIL,
         OUTLOOK_EMAIL,
     ]
     assert [a.id for a in view.data.accounts] == ["account1", "account2", "account3", "account4"]
@@ -222,7 +224,7 @@ def test_topic_size_fits_16kb() -> None:
     accounts = [
         tb_account("account1", WORK_EMAIL),
         tb_account("account2", PRIVATE_EMAIL),
-        tb_account("account3", O2_EMAIL),
+        tb_account("account3", POCZTA_EMAIL),
         tb_account("account4", OUTLOOK_EMAIL),
     ]
     counts = {"account1": 5, "account2": 5, "account3": 5, "account4": 5}

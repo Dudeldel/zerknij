@@ -57,25 +57,25 @@ def repos(tmp_path: Path) -> tuple[Path, Path]:
     run_git(work, "init", "-b", "master")
     run_git(work, "remote", "add", "origin", str(origin))
     commit(work, "Start", BEFORE)
-    run_git(work, "checkout", "-b", "WF-1-opis")
-    commit(work, "WF-1: stary", BEFORE)
-    commit(work, "WF-1: pierwszy", AFTER_1)
-    commit(work, "WF-1: drugi", AFTER_2)
+    run_git(work, "checkout", "-b", "DEMO-1-opis")
+    commit(work, "DEMO-1: stary", BEFORE)
+    commit(work, "DEMO-1: pierwszy", AFTER_1)
+    commit(work, "DEMO-1: drugi", AFTER_2)
     # Adres zawierający mój jako fragment: `--author=<…>` z nawiasami go nie łapie.
-    commit(work, "WF-1: cudzy", AFTER_2, author=f"x{ME}")
+    commit(work, "DEMO-1: cudzy", AFTER_2, author=f"x{ME}")
     run_git(work, "checkout", "master")
     commit(work, "Na master", AFTER_1)
     commit(work, "Cudzy", AFTER_1, author="inny@example.invalid")
-    run_git(work, "checkout", "-b", "WF-2-merge")
-    commit(work, "WF-2: zmiana", BEFORE)
+    run_git(work, "checkout", "-b", "DEMO-2-merge")
+    commit(work, "DEMO-2: zmiana", BEFORE)
     run_git(work, "checkout", "master")
     run_git(
         work,
         "merge",
         "--no-ff",
         "-m",
-        "Merge WF-2",
-        "WF-2-merge",
+        "Merge DEMO-2",
+        "DEMO-2-merge",
         env={
             "GIT_AUTHOR_DATE": AFTER_1,
             "GIT_COMMITTER_DATE": AFTER_1,
@@ -96,15 +96,15 @@ async def test_pushes_log_only_my_new_non_excluded_commits(repos: tuple[Path, Pa
     pushes = parse_pushes(raw, repo="work", ticket_regex=BranchConfig().pattern)
     assert len(pushes) == 1
     push = pushes[0]
-    assert (push.repo, push.branch, push.ticket) == ("work", "WF-1-opis", "WF-1")
-    assert [commit.subject for commit in push.commits] == ["WF-1: drugi", "WF-1: pierwszy"]
+    assert (push.repo, push.branch, push.ticket) == ("work", "DEMO-1-opis", "DEMO-1")
+    assert [commit.subject for commit in push.commits] == ["DEMO-1: drugi", "DEMO-1: pierwszy"]
 
 
 async def test_pushes_log_without_exclude_includes_master(repos: tuple[Path, Path]) -> None:
     _, work = repos
     raw = await pushes_log(work, author_email=ME, since=SINCE, exclude=[])
     branches = {line.split(FIELD_SEP)[1] for line in raw.splitlines()}
-    assert branches == {"origin/WF-1-opis", "origin/master"}
+    assert branches == {"origin/DEMO-1-opis", "origin/master"}
 
 
 async def test_fetch_passes_no_prompt_environment(
@@ -134,7 +134,7 @@ async def test_fetch_with_missing_origin_is_git_error(repos: tuple[Path, Path]) 
     assert str(info.value).startswith("git: kod wyjścia ")
     # Lokalne refy nadal czytelne.
     raw = await pushes_log(work, author_email=ME, since=SINCE, exclude=DEFAULT_EXCLUDE_BRANCHES)
-    assert "WF-1: drugi" in raw
+    assert "DEMO-1: drugi" in raw
 
 
 def sleeping_child_git(tmp_path: Path) -> tuple[Path, Path]:

@@ -338,7 +338,7 @@ async def record(
 
 REVIEW_REMINDER = """
 Przed commitem przejrzyj pliki:
-  grep -niE "wfirma|dudek|@" {out}/tabs-*.jsonl {out}/meet-*.json   # tylko adresy @example.com
+  grep -niE "<nazwa firmy>|<nazwisko>|@" {out}/tabs-*.jsonl {out}/meet-*.json   # tylko @example.com
   grep -nE "[0-9]{{6,}}" {out}/tabs-*.jsonl {out}/meet-*.json       # oczekiwane: brak
   less {mapping}                                                    # zamienione słowa
 Słowo interfejsu do zachowania: uruchom ponownie z --allow SŁOWO. Jeśli przeszło imię,

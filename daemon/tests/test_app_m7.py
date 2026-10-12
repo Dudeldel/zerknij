@@ -154,7 +154,7 @@ def mock_atlassian(respx_mock: respx.MockRouter) -> None:
         return_value=httpx.Response(200, json=status_list(ALL_STATUSES))
     )
     respx_mock.post(f"{SITE}/rest/api/3/search/jql").mock(
-        return_value=httpx.Response(200, json=search_page([issue("WF-1", summary="Opis")]))
+        return_value=httpx.Response(200, json=search_page([issue("DEMO-1", summary="Opis")]))
     )
     # Bitbucket daje akcję `branch.open_pr` (bez makra, decyzja 2026-10-06); temat może być w błędzie.
     respx_mock.route(url__startswith=BITBUCKET_API).mock(return_value=httpx.Response(503))
@@ -173,9 +173,9 @@ async def m7(
     await players(status="Playing", metadata=track_metadata())
     install_fake_pactl(tmp_path, monkeypatch)
     fake = Desktop(tmp_path, monkeypatch)
-    tabs_dir = tmp_path / "wfirma.pl"
+    tabs_dir = tmp_path / "app"
     tabs_dir.mkdir()
-    _, work = make_work_repo(tmp_path, "WF-7: coś")
+    _, work = make_work_repo(tmp_path, "DEMO-7: coś")
     daemon = make_daemon(
         private_bus,
         tmp_path / "state.db",
@@ -289,7 +289,7 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
                 status, body = await run_macro(http, url, "standup")
                 assert status == 200, body
                 text = body["result"]["text"]
-                assert "WF-1" in text and "WF-7-x" in text
+                assert "DEMO-1" in text and "DEMO-7-x" in text
 
                 # Blokada: media, mic i macros bez danych, makro odrzucone.
                 desktop_bus.session.set_locked(True)

@@ -39,22 +39,22 @@ display_usb:
 
 # Jira i Bitbucket (M2): tokeny w ~/.config/zerknij/secrets.yaml (0600), instrukcja w docs/setup.md.
 jira:
-  site: https://wfirma.atlassian.net
-  api_base: https://wfirma.atlassian.net   # dla tokenu z zakresami: https://api.atlassian.com/ex/jira/96696ad9-9908-44b8-9aa6-01b3952ff26d
+  site: https://demo.atlassian.net
+  api_base: https://demo.atlassian.net   # dla tokenu z zakresami: https://api.atlassian.com/ex/jira/<cloud-id>
   statuses: ["Draft", "To Dev", "In Dev"]  # nazwy statusów dokładnie jak w Jirze
   interval_s: 60
   transitions_allowed: []                  # pusta lista = wszystkie dostępne przejścia
 
 bitbucket:
-  workspace: wfirma
-  repos: [wfirma, wikrost]                 # repo spoza listy: zerknij doctor --discover-repos
+  workspace: demo-ws
+  repos: [alpha, beta]                     # repo spoza listy: zerknij doctor --discover-repos
   interval_s: 120
 
 # Odtwarzacz MPRIS dla tematu media (nazwa jak w org.mpris.MediaPlayer2.<nazwa>).
 media:
   player: spotify
 
-dev_repo: /var/www/wfirma.pl               # repo robocze tej maszyny (akcje branch.*)
+dev_repo: /home/user/work/app             # repo robocze tej maszyny (akcje branch.*)
 
 branch:
   ticket_regex: '^([A-Z][A-Z0-9]+-\d+)'    # klucz ticketu z nazwy gałęzi (grupa 1)
@@ -63,7 +63,7 @@ branch:
 # Token konta: uv run zerknij auth google --account work
 google:
   accounts:
-    work: {email: jakub.dudek@wfirma.pl}   # adres konta Google, na które logujesz się w auth google
+    work: {email: jan.kowalski@example.com}   # adres konta Google, na które logujesz się w auth google
 
 calendar:
   account: work
@@ -88,24 +88,24 @@ discord:
 claude:
   credentials_file: ~/.claude/.credentials.json   # poświadczenia Claude Code, tylko do odczytu
   usage_interval_s: 120    # limity planu, nie częściej niż co 60 s
-  ccusage_command:         # ścieżki tej maszyny (node i ccusage); tu wartości pc30
-    - /home/pc30/.nvm/versions/node/v20.20.2/bin/node
-    - /home/pc30/.nvm/versions/node/v20.20.2/bin/ccusage
+  ccusage_command:         # ścieżki tej maszyny (node i ccusage); tu przykładowe wartości
+    - /home/user/.nvm/versions/node/v20.20.2/bin/node
+    - /home/user/.nvm/versions/node/v20.20.2/bin/ccusage
   stats_interval_s: 600    # statystyki z ccusage (koszt to szacunek po cenach API)
 
 # Poczta (M5): konta w Thunderbirdzie z rozszerzeniem Zerknij, instrukcja w docs/setup.md.
 # Adres jak w Thunderbirdzie (wielkość liter bez znaczenia); webmail: gmail albo {url: …}.
 mail:
   accounts:
-    - {email: jakub.dudek@wfirma.pl, label: wFirma, webmail: gmail}
+    - {email: jan.kowalski@example.com, label: Firma, webmail: gmail}
     - {email: prywatny@example.invalid, label: Prywatny, webmail: gmail}            # ustaw swój adres
-    - {email: o2@example.invalid, label: o2, webmail: {url: "https://poczta.o2.pl/"}}       # ustaw swój adres
+    - {email: poczta@example.invalid, label: Poczta, webmail: {url: "https://poczta.example.org/"}}       # ustaw swój adres
     - {email: outlook@example.invalid, label: Outlook, webmail: {url: "https://outlook.live.com/mail/0/"}}   # ustaw swój adres
 
 # Standup (M7): makro wbudowane składa listę z Jiry i z git log w repo poniżej.
 standup:
-  repos: [/var/www/wfirma.pl]
-  author_email: jakub.dudek@wfirma.pl
+  repos: [/home/user/work/app]
+  author_email: jan.kowalski@example.com
   from_status: In Dev                      # nazwy statusów dokładnie jak w Jirze
   to_status: To Test
   exclude_branches: ["origin/HEAD", "origin/master", "origin/main", "origin/develop", "origin/stable*", "origin/release*"]
@@ -132,12 +132,12 @@ macros:
       - browser.tabs:
           tabs:
             - https://www.facebook.com/messages/
-            - {url: "https://mail.google.com/mail/u/?authuser=jakub.dudek@wfirma.pl", title: jakub.dudek@wfirma.pl}
-            - {url: "https://mail.google.com/mail/u/?authuser=kubadudek1234@gmail.com", title: kubadudek1234@gmail.com}
-            - https://poczta.o2.pl/
+            - {url: "https://mail.google.com/mail/u/?authuser=jan.kowalski@example.com", title: jan.kowalski@example.com}
+            - {url: "https://mail.google.com/mail/u/?authuser=jan.prywatny@example.org", title: jan.prywatny@example.org}
+            - https://poczta.example.org/
             - https://web.whatsapp.com/
             - https://outlook.cloud.microsoft/mail/
-            - https://tasks.google.com/?authuser=jakub.dudek@wfirma.pl
+            - https://tasks.google.com/?authuser=jan.kowalski@example.com
       # argv idzie przez powłokę logowania (bash -lc), więc spotify ze snapa działa bez pełnej ścieżki.
       # skip_if_running to nazwa procesu (pgrep -x, najwyżej 15 znaków); doctor sprawdza ją z działającą aplikacją.
       - launch: {argv: [discord], skip_if_running: Discord}
@@ -145,8 +145,8 @@ macros:
       - launch: {argv: [keepass2], skip_if_running: cli}   # KeePass2 działa pod Mono jako proces cli (K1)
       - terminal:
           tabs:
-            - {cwd: /var/www/wfirma.pl}
-            - {cwd: /var/www/wfirma.pl, command: claude}
+            - {cwd: /home/user/work/app}
+            - {cwd: /home/user/work/app, command: claude}
   - id: lock
     label: Zablokuj
     icon: lock
@@ -160,4 +160,4 @@ macros:
     steps:
       - browser.tabs:
           tabs:
-            - https://wfirma.atlassian.net/jira/your-work
+            - https://demo.atlassian.net/jira/your-work

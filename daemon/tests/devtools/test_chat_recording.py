@@ -130,10 +130,10 @@ NEW_MSG = message(
     "Faktura dla Kowalskiego gotowa",
 )
 OWN_MSG = message(
-    "AAAAdmJan", "MsgMoja", f"users/{SUB}", "", "2026-09-30T07:30:00Z", "Odpowiedź Jakuba"
+    "AAAAdmJan", "MsgMoja", f"users/{SUB}", "", "2026-09-30T07:30:00Z", "Odpowiedź Anny"
 )
 DM_MSG = message(
-    "AAAAdmJan", "MsgJan", "users/222", "", "2026-09-30T08:00:00Z", "Cześć, tu Jan z wfirma"
+    "AAAAdmJan", "MsgJan", "users/222", "", "2026-09-30T08:00:00Z", "Cześć, tu Jan z Firmy"
 )
 GROUP_MSG = message(
     "AAAAgrupa", "MsgGrupa", "users/444", "Ewa Zielińska", "2026-09-29T08:00:00Z", "Grupa pyta"
@@ -171,16 +171,18 @@ def membership(space: str, user: str, name: str, email: str) -> dict[str, Any]:
 MEMBERS: dict[str, dict[str, Any]] = {
     "AAAAzespol": {
         "memberships": [
-            membership("AAAAzespol", "222", "Jan Kowalski", "jan.kowalski@wfirma.pl"),
-            membership("AAAAzespol", SUB, "Jakub Dudek", "jakub.dudek@wfirma.pl"),
-            membership("AAAAzespol", "555", "", "bez.nazwy@wfirma.pl"),
+            membership("AAAAzespol", "222", "Jan Kowalski", "jan.kowalski@firma.example"),
+            membership("AAAAzespol", SUB, "Anna Nowak", "anna.nowak@firma.example"),
+            membership("AAAAzespol", "555", "", "bez.nazwy@firma.example"),
         ]
     },
-    "AAAAstara": {"memberships": [membership("AAAAstara", "222", "Jan Kowalski", "jk@wfirma.pl")]},
+    "AAAAstara": {
+        "memberships": [membership("AAAAstara", "222", "Jan Kowalski", "jk@firma.example")]
+    },
     "AAAAgrupa": {
         "memberships": [
-            membership("AAAAgrupa", "444", "Ewa Zielińska", "ewa@wfirma.pl"),
-            membership("AAAAgrupa", "222", "Jan Kowalski", "jan.kowalski@wfirma.pl"),
+            membership("AAAAgrupa", "444", "Ewa Zielińska", "ewa@firma.example"),
+            membership("AAAAgrupa", "222", "Jan Kowalski", "jan.kowalski@firma.example"),
         ]
     },
 }
@@ -710,7 +712,7 @@ async def test_anonymize_leaks_no_input_string(
 ) -> None:
     raw = read_dir(recording)
     secrets = set().union(*(input_strings(body) for body in raw.values()))
-    assert "Jan Kowalski" in secrets and "jan.kowalski@wfirma.pl" in secrets
+    assert "Jan Kowalski" in secrets and "jan.kowalski@firma.example" in secrets
     out, files = run_anonymize(recording, tmp_path, project)
     assert set(files) == set(raw)
     for name, body in files.items():
@@ -718,7 +720,7 @@ async def test_anonymize_leaks_no_input_string(
         for secret in secrets:
             assert secret not in dumped, (name, secret)
         written = (out / name).read_text(encoding="utf-8")
-        assert SUB not in written and "wfirma" not in written
+        assert SUB not in written and "firma.example" not in written
 
 
 async def test_anonymize_replaces_by_whitelist(
@@ -823,7 +825,7 @@ async def test_anonymize_summary_equals_input(
     assert files["summary.json"] == summary_in
     printed = capsys.readouterr().out
     assert '"messages_total": 5' in printed
-    assert f'grep -rniE "wfirma|dudek|@" {out}' in printed
+    assert f'grep -rniE "<nazwa firmy>|<nazwisko>|@" {out}' in printed
     assert "fixture'y przejrzane" in printed
 
 

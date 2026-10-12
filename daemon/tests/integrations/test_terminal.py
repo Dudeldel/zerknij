@@ -24,7 +24,7 @@ from zerknij.integrations.terminal import (
     terminal_argv,
 )
 
-REPO = Path("/var/www/wfirma.pl")
+REPO = Path("/home/user/work/app")
 SYSTEM_PYTHON = "/usr/bin/python3"
 
 
@@ -71,10 +71,10 @@ def test_terminal_argv_two_tabs() -> None:
     assert terminal_argv(tabs) == [
         "gnome-terminal",
         "--window",
-        "--working-directory=/var/www/wfirma.pl",
+        "--working-directory=/home/user/work/app",
         f"--command={first}",
         "--tab",
-        "--working-directory=/var/www/wfirma.pl",
+        "--working-directory=/home/user/work/app",
         f"--command={second}",
     ]
     assert [shlex.split(value) for value in command_values(terminal_argv(tabs))] == [

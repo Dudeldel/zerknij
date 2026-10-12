@@ -4,9 +4,9 @@ import pytest
 
 from zerknij.config import ApiConfig, ConfigError, load_config
 
-PC30_CCUSAGE = [
-    "/home/pc30/.nvm/versions/node/v20.20.2/bin/node",
-    "/home/pc30/.nvm/versions/node/v20.20.2/bin/ccusage",
+EXAMPLE_CCUSAGE = [
+    "/home/user/.nvm/versions/node/v20.20.2/bin/node",
+    "/home/user/.nvm/versions/node/v20.20.2/bin/ccusage",
 ]
 
 REPO = Path(__file__).parents[1]
@@ -347,7 +347,8 @@ def test_claude_defaults(tmp_path: Path) -> None:
     # `CLAUDE_CONFIG_DIR` ustawia autouse `isolated_home` w conftest.py.
     assert claude.credentials_file == tmp_path / "claude" / ".credentials.json"
     assert claude.usage_interval_s == 120
-    assert claude.ccusage_command == PC30_CCUSAGE
+    nvm_bin = Path.home() / ".nvm" / "versions" / "node" / "v20.20.2" / "bin"
+    assert claude.ccusage_command == [str(nvm_bin / "node"), str(nvm_bin / "ccusage")]
     assert claude.stats_interval_s == 600
 
 
@@ -398,5 +399,5 @@ def test_example_config_has_claude_section() -> None:
     claude = load_config(REPO / "config.example.yaml").claude
     assert claude.credentials_file == Path.home() / ".claude" / ".credentials.json"
     assert claude.usage_interval_s == 120
-    assert claude.ccusage_command == PC30_CCUSAGE
+    assert claude.ccusage_command == EXAMPLE_CCUSAGE
     assert claude.stats_interval_s == 600

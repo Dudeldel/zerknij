@@ -42,7 +42,7 @@ macros:
     steps:
       - browser.tab_group: {title: komunikacja, color: blue, urls: [https://chat.google.com/]}
       - launch: {argv: [discord], skip_if_running: Discord}
-      - terminal: {tabs: [{cwd: /var/www/wfirma.pl}, {cwd: /var/www/wfirma.pl, command: claude}]}
+      - terminal: {tabs: [{cwd: /home/user/work/app}, {cwd: /home/user/work/app, command: claude}]}
       - action: {name: source.refresh, params: {topic: jira}, continue_on_error: true}
       - wait: {seconds: 2}
 """
@@ -100,7 +100,7 @@ def test_example_steps_have_kinds_and_timeouts(tmp_path: Path) -> None:
     assert [step.continue_on_error for step in steps] == [False, False, False, True, False]
     terminal = steps[2]
     assert isinstance(terminal, TerminalStep)
-    assert terminal.tabs[0].cwd == Path("/var/www/wfirma.pl")
+    assert terminal.tabs[0].cwd == Path("/home/user/work/app")
     assert terminal.tabs[1].command == "claude"
     action = steps[3]
     assert isinstance(action, ActionStep)
@@ -658,8 +658,8 @@ def test_example_config_has_m7_sections() -> None:
     config = load_config(REPO / "config.example.yaml")
     assert config.media.player == "spotify"
     assert config.standup is not None
-    assert config.standup.repos == [Path("/var/www/wfirma.pl")]
-    assert config.standup.author_email == "jakub.dudek@wfirma.pl"
+    assert config.standup.repos == [Path("/home/user/work/app")]
+    assert config.standup.author_email == "jan.kowalski@example.com"
     assert [macro.id for macro in config.macros] == ["startup", "lock", "jira"]
     startup, lock, jira = config.macros
     assert startup.label == "Startup"
@@ -675,17 +675,17 @@ def test_example_config_has_m7_sections() -> None:
     assert [(tab.url, tab.title) for tab in tabs.tabs] == [
         ("https://www.facebook.com/messages/", None),
         (
-            "https://mail.google.com/mail/u/?authuser=jakub.dudek@wfirma.pl",
-            "jakub.dudek@wfirma.pl",
+            "https://mail.google.com/mail/u/?authuser=jan.kowalski@example.com",
+            "jan.kowalski@example.com",
         ),
         (
-            "https://mail.google.com/mail/u/?authuser=kubadudek1234@gmail.com",
-            "kubadudek1234@gmail.com",
+            "https://mail.google.com/mail/u/?authuser=jan.prywatny@example.org",
+            "jan.prywatny@example.org",
         ),
-        ("https://poczta.o2.pl/", None),
+        ("https://poczta.example.org/", None),
         ("https://web.whatsapp.com/", None),
         ("https://outlook.cloud.microsoft/mail/", None),
-        ("https://tasks.google.com/?authuser=jakub.dudek@wfirma.pl", None),
+        ("https://tasks.google.com/?authuser=jan.kowalski@example.com", None),
     ]
     launches = [step for step in startup.steps if isinstance(step, LaunchStep)]
     assert [step.skip_if_running for step in launches] == ["Discord", "spotify", "cli"]
@@ -699,7 +699,7 @@ def test_example_config_has_m7_sections() -> None:
     (jira_tabs,) = jira.steps
     assert isinstance(jira_tabs, BrowserTabsStep)
     assert [(tab.url, tab.title) for tab in jira_tabs.tabs] == [
-        ("https://wfirma.atlassian.net/jira/your-work", None)
+        ("https://demo.atlassian.net/jira/your-work", None)
     ]
     assert config.macro_board == MacroBoardConfig(favorites=["startup", "lock", "standup"])
 

@@ -358,7 +358,7 @@ def test_no_real_user_data() -> None:
     for path in FILES:
         text = path.read_text(encoding="utf-8")
         lowered = text.lower()
-        for forbidden in ("wfirma", "dudek", "@gmail"):
+        for forbidden in ("@gmail",):
             assert forbidden not in lowered, (path.name, forbidden)
         for address in re.findall(r"[\w.+-]+@[\w.-]+", text):
             assert address.endswith("@example.invalid"), (path.name, address)

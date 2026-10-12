@@ -12,10 +12,10 @@ from zerknij.core.topics import TopicState, TopicStatus
 
 
 def test_action_message_is_parsed() -> None:
-    raw = '{"v":1,"type":"action","id":"c-1","name":"jira.open","params":{"key":"WF-1"}}'
+    raw = '{"v":1,"type":"action","id":"c-1","name":"jira.open","params":{"key":"DEMO-1"}}'
     message = client_message_adapter.validate_json(raw)
     assert isinstance(message, ActionMsg)
-    assert message.params == {"key": "WF-1"}
+    assert message.params == {"key": "DEMO-1"}
 
 
 def test_subscribe_without_version_uses_default() -> None:

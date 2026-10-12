@@ -16,11 +16,11 @@ TOKEN = "t" * 40
 
 WORK_EMAIL = "praca@example.invalid"
 PRIVATE_EMAIL = "prywatny@example.invalid"
-O2_EMAIL = "o2@example.invalid"
+POCZTA_EMAIL = "poczta@example.invalid"
 OUTLOOK_EMAIL = "outlook@example.invalid"
 OTHER_EMAIL = "inne@example.invalid"
 
-O2_URL = "https://poczta.o2.pl/"
+POCZTA_URL = "https://poczta.example.org/"
 OUTLOOK_URL = "https://outlook.live.com/mail/0/"
 
 
@@ -32,7 +32,9 @@ def mail_config(*accounts: MailAccountConfig) -> MailConfig:
         accounts=[
             MailAccountConfig(email=WORK_EMAIL, label="Praca", webmail="gmail"),
             MailAccountConfig(email=PRIVATE_EMAIL, label="Prywatny", webmail="gmail"),
-            MailAccountConfig(email=O2_EMAIL, label="o2", webmail=WebmailUrlConfig(url=O2_URL)),
+            MailAccountConfig(
+                email=POCZTA_EMAIL, label="Poczta", webmail=WebmailUrlConfig(url=POCZTA_URL)
+            ),
             MailAccountConfig(
                 email=OUTLOOK_EMAIL, label="Outlook", webmail=WebmailUrlConfig(url=OUTLOOK_URL)
             ),
@@ -74,7 +76,7 @@ def mail_state(
         accounts = [
             tb_account("account1", WORK_EMAIL),
             tb_account("account2", PRIVATE_EMAIL),
-            tb_account("account3", O2_EMAIL),
+            tb_account("account3", POCZTA_EMAIL),
             tb_account("account4", OUTLOOK_EMAIL),
         ]
     if unread_counts is None:

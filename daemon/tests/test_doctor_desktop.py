@@ -116,9 +116,9 @@ def git_run(repo: Path, *args: str) -> str:
 
 def make_repo(tmp_path: Path, branches: list[str]) -> Path:
     """Repo z jednym commitem i gałęziami zdalnymi `refs/remotes/<nazwa>` (bez fetch)."""
-    repo = tmp_path / "wfirma"
+    repo = tmp_path / "app"
     repo.mkdir()
-    git_run(repo, "init", "-b", "WF-1-x")
+    git_run(repo, "init", "-b", "DEMO-1-x")
     git_run(repo, "commit", "--allow-empty", "-m", "start")
     sha = git_run(repo, "rev-parse", "HEAD")
     for branch in branches:
@@ -129,7 +129,7 @@ def make_repo(tmp_path: Path, branches: list[str]) -> Path:
 REFS = [
     "origin/master",
     "origin/develop",
-    "origin/WF-1-x",
+    "origin/DEMO-1-x",
     "origin/stable-2026",
     "origin/hotfix-abc",
 ]
@@ -388,7 +388,7 @@ async def test_standup_note_lists_branches_without_ticket(tmp_path: Path) -> Non
     assert check == Check(
         "standup",
         True,
-        "wfirma: 1 gałęzi bez klucza ticketu poza exclude_branches, np. hotfix-abc",
+        "app: 1 gałęzi bez klucza ticketu poza exclude_branches, np. hotfix-abc",
     )
 
 
@@ -399,7 +399,7 @@ async def test_standup_note_has_at_most_ten_examples(tmp_path: Path) -> None:
     assert check.ok
     examples = ", ".join(["hotfix-abc", *(f"x{n:02d}" for n in range(9))])
     assert check.detail == (
-        f"wfirma: 13 gałęzi bez klucza ticketu poza exclude_branches, np. {examples}"
+        f"app: 13 gałęzi bez klucza ticketu poza exclude_branches, np. {examples}"
     )
 
 

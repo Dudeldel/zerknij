@@ -33,7 +33,7 @@ _SYS_PIDFD_OPEN = 434
 def _syscall_pidfd_open(pid: int) -> int:
     """`pidfd_open` przez libc, gdy Python nie ma `os.pidfd_open`.
 
-    Python z uv (python-build-standalone) bywa zbudowany bez niego, choć jądro je ma (pc30).
+    Python z uv (python-build-standalone) bywa zbudowany bez niego, choć jądro je ma.
     """
     libc = ctypes.CDLL(None, use_errno=True)
     fd = int(libc.syscall(_SYS_PIDFD_OPEN, ctypes.c_int(pid), ctypes.c_uint(0)))

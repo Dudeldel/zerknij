@@ -137,7 +137,7 @@ export function standardScenario() {
     accounts: [
       { id: "account1", name: "Praca", type: "imap", identities: [{ email: "praca@example.invalid" }] },
       { id: "account3", name: "Local Folders", type: "none", identities: [] },
-      { id: "account2", name: "o2", type: "imap", identities: [{ email: " o2@example.invalid " }] },
+      { id: "account2", name: "Poczta", type: "imap", identities: [{ email: " poczta@example.invalid " }] },
     ],
     inboxes: { account1: inbox1, account2: inbox2 },
     folderInfo: {
