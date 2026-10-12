@@ -1111,7 +1111,7 @@
           "type": "object"
         },
         "DisplayUsbHealth": {
-          "description": "Płytka ekranu przez USB (plan ekranu ESP, D4): bez treści, tylko stan łącza.",
+          "description": "Display board over USB (ESP display plan, D4): no content, only the link state.",
           "properties": {
             "firmware": {
               "anyOf": [
@@ -1433,7 +1433,7 @@
     "macros": {
       "$defs": {
         "ErrorBody": {
-          "description": "Błąd kroku albo makra, jak w `action_result`: komunikat tylko ze stałych (§11).",
+          "description": "Step or macro error, as in `action_result`: the message only from constants (§11).",
           "properties": {
             "code": {
               "title": "Code",

@@ -81,8 +81,8 @@ def hook_script(token_file: Path, url: str) -> str:
     token = shlex.quote(str(token_file))
     return (
         "#!/bin/sh\n"
-        "# Hook Claude Code dla daemona Zerknij (spec §7.12),"
-        " z `zerknij claude-hooks install`.\n"
+        "# Claude Code hook for the Zerknij daemon (spec §7.12),"
+        " from `zerknij claude-hooks install`.\n"
         # `-q` (first option) skips ~/.curlrc, and `--noproxy '*'` skips proxies from environment
         # variables: the hook body (prompt, tool output) and the token go only to the daemon.
         "curl -q --noproxy '*' -s -m 1 -X POST"

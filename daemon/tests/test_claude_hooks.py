@@ -131,7 +131,7 @@ def test_hook_script_text_is_exact(tmp_path: Path) -> None:
     url = "http://127.0.0.1:9999/hooks/claude"
     assert hook_script(token, url) == (
         "#!/bin/sh\n"
-        "# Hook Claude Code dla daemona Zerknij (spec §7.12), z `zerknij claude-hooks install`.\n"
+        "# Claude Code hook for the Zerknij daemon (spec §7.12), from `zerknij claude-hooks install`.\n"
         "curl -q --noproxy '*' -s -m 1 -X POST"
         f' -H "Authorization: Bearer $(cat {shlex.quote(str(token))} 2>/dev/null)"'
         " -H 'Content-Type: application/json' --data-binary @- "

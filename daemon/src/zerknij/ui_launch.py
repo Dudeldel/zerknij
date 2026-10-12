@@ -30,7 +30,7 @@ class UiLaunchError(Exception):
 
 
 def _start_page(url: str) -> str:
-    # `<` replaced with `<`, so that the address cannot close the <script> tag.
+    # `<` escaped as `\u003c`, so that the address cannot close the <script> tag.
     literal = json.dumps(url).replace("<", "\\u003c")
     return f"<script>location.replace({literal})</script>\n"
 
