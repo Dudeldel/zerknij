@@ -1,4 +1,4 @@
-"""Akcja `messengers.open` (spec §9): przełącza na kartę komunikatora albo ją otwiera."""
+"""`messengers.open` action (spec §9): switches to the messenger's tab or opens it."""
 
 from typing import Any
 
@@ -9,7 +9,7 @@ from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.integrations.chrome import UrlOpener
 from zerknij.integrations.launcher import LaunchError
 
-# Messenger na facebook.com/messages (decyzja 19); adres jest też `match` dla `open_or_focus`.
+# Messenger at facebook.com/messages (decision 19); the address is also `match` for `open_or_focus`.
 MESSENGER_URLS: dict[MessengerApp, str] = {
     "messenger": "https://www.facebook.com/messages/",
     "whatsapp": "https://web.whatsapp.com/",

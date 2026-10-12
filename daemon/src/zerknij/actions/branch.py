@@ -1,7 +1,7 @@
-"""Ticket i remote z repozytorium `dev_repo` (spec §9, §10.3).
+"""Ticket and remote from the `dev_repo` repository (spec §9, §10.3).
 
-Nazwa gałęzi to dana z zewnątrz, a klucz ticketu trafia do ścieżek URL-i (`/browse/{key}`,
-`/issue/{key}/transitions`), więc każdy klucz przechodzi przez `TICKET_KEY_PATTERN`.
+The branch name is external data, and the ticket key ends up in URL paths (`/browse/{key}`,
+`/issue/{key}/transitions`), so every key goes through `TICKET_KEY_PATTERN`.
 """
 
 import re
@@ -11,12 +11,13 @@ from pathlib import Path
 from zerknij.core.actions import ActionError
 from zerknij.integrations.git import GitError, current_branch, remote_url
 
-# `[0-9]`, nie `\d`: `\d` pasuje do cyfr Unicode (np. arabsko-indyjskich), a klucz trafia do URL-a.
+# `[0-9]`, not `\d`: `\d` matches Unicode digits (e.g. Arabic-Indic ones), and the key ends up in a
+# URL.
 TICKET_KEY_PATTERN = r"^[A-Z][A-Z0-9_]+-[0-9]+$"
 _TICKET_KEY = re.compile(TICKET_KEY_PATTERN)
 _SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-# scp (`git@bitbucket.org:ws/repo.git`) i URL-e (`https://u@bitbucket.org/ws/repo`), host dokładnie
-# `bitbucket.org`; ws i repo sprawdza `_SLUG`.
+# scp (`git@bitbucket.org:ws/repo.git`) and URLs (`https://u@bitbucket.org/ws/repo`), host exactly
+# `bitbucket.org`; ws and repo are checked by `_SLUG`.
 _BITBUCKET_REMOTE = re.compile(
     r"^(?:[A-Za-z][A-Za-z0-9+.-]*://)?(?:[^@/\s]+@)?bitbucket\.org[:/]([^/]+)/(.+?)(?:\.git)?$"
 )
@@ -32,7 +33,7 @@ class BitbucketRemote:
 
 
 def ticket_from_branch(branch: str, regex: re.Pattern[str]) -> str | None:
-    """Klucz ticketu z grupy 1; wynik niepasujący do `TICKET_KEY_PATTERN` to `None`."""
+    """Ticket key from group 1; a result not matching `TICKET_KEY_PATTERN` is `None`."""
     match = regex.search(branch)
     if match is None:
         return None

@@ -1,4 +1,4 @@
-"""Unit `systemd --user` daemona (spec §4.5)."""
+"""The daemon's `systemd --user` unit (spec §4.5)."""
 
 import os
 import subprocess

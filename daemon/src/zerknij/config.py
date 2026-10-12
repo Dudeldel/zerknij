@@ -1,4 +1,4 @@
-"""Wczytywanie i walidacja config.yaml (spec §13). Nieznane klucze są błędem."""
+"""Loading and validation of config.yaml (spec §13). Unknown keys are an error."""
 
 import ipaddress
 import re
@@ -32,20 +32,20 @@ _NVM_NODE_BIN = ".nvm/versions/node/v20.20.2/bin"
 
 
 def _default_ccusage_command() -> list[str]:
-    """Domyślne `claude.ccusage_command`: node i ccusage z nvm w katalogu domowym (§13).
+    """Default `claude.ccusage_command`: node and ccusage from nvm in the home directory (§13).
 
-    Inna instalacja ustawia swoje ścieżki w sekcji `claude`.
+    Another installation sets its own paths in the `claude` section.
     """
     bin_dir = Path.home() / _NVM_NODE_BIN
     return [str(bin_dir / "node"), str(bin_dir / "ccusage")]
 
 
 class ConfigError(Exception):
-    """Błąd konfiguracji z komunikatem czytelnym dla człowieka."""
+    """Configuration error with a message readable by a human."""
 
 
 def _split_listen(listen: str) -> tuple[str, int]:
-    """Rozbija host:port (IPv6 w nawiasach kwadratowych); ValueError przy złej postaci."""
+    """Split host:port (IPv6 in square brackets); ValueError on a malformed value."""
     match = _LISTEN_RE.fullmatch(listen)
     if match is None or int(match["port"]) > 65535:
         raise ValueError(f"api.listen musi mieć postać host:port, jest {listen!r}")
@@ -71,7 +71,7 @@ class ApiConfig(_Strict):
 
     @property
     def client_url(self) -> str:
-        """Adres, pod którym lokalne CLI łączy się z daemonem."""
+        """Address the local CLI uses to connect to the daemon."""
         host = _WILDCARD_TO_LOOPBACK.get(self.host, self.host)
         if ":" in host:
             host = f"[{host}]"
@@ -106,15 +106,16 @@ class WeatherConfig(_Strict):
     interval_s: float = Field(default=900, ge=60)
 
 
-# Nazwa komunikatora w `watch` i w temacie `messengers` (M4).
+# Name of a messenger in `watch` and in the `messengers` topic (M4).
 MessengerApp = Literal["messenger", "whatsapp"]
 
-# Każdy wzorzec listy przechodzi `check_pattern`; błąd trafia do loc z indeksem (`...messenger.0`).
+# Every list pattern goes through `check_pattern`; the error lands in loc with an index
+# (`...messenger.0`).
 _WatchPattern = Annotated[str, AfterValidator(check_pattern)]
 
 
 class BrowserWatch(_Strict):
-    """Wzorce kart raportowanych przez rozszerzenie Chrome (§12, §13); listy mogą być puste."""
+    """Patterns of tabs reported by the Chrome extension (§12, §13); lists may be empty."""
 
     messenger: list[_WatchPattern] = Field(
         default_factory=lambda: ["https://www.facebook.com/messages/*"]
@@ -123,7 +124,7 @@ class BrowserWatch(_Strict):
 
 
 class MeetConfig(_Strict):
-    """Mikrofon i kamera przy auto-dołączaniu do Meet (`meet.join`, §13)."""
+    """Microphone and camera when auto-joining Meet (`meet.join`, §13)."""
 
     microphone: bool = False
     camera: bool = False
@@ -155,16 +156,16 @@ class BrowserConfig(_Strict):
 
     @property
     def unread_pattern(self) -> re.Pattern[str]:
-        """Skompilowany `unread_regex`; liczba nieprzeczytanych to grupa 1."""
+        """Compiled `unread_regex`; the unread count is group 1."""
         return re.compile(self.unread_regex)
 
 
-# Slug Bitbucketa trafia do ścieżki URL-a, więc bez `/`, `..` i znaków zapytania.
+# The Bitbucket slug ends up in a URL path, so no `/`, `..` or question marks.
 _SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*", re.ASCII)
 
 
 def _https_base_url(value: str) -> str:
-    """Adres bazowy `https://host[/ścieżka]` bez query, fragmentu i końcowego `/`."""
+    """Base address `https://host[/path]` without query, fragment and trailing `/`."""
     parts = urlsplit(value)
     if parts.scheme != "https" or not parts.hostname or "?" in value or "#" in value:
         raise ValueError("musi być adresem https://host[/ścieżka], bez zapytania i fragmentu")
@@ -180,7 +181,7 @@ class JiraConfig(_Strict):
 
     @property
     def api_url(self) -> str:
-        """Adres API: `api_base` (bramka dla tokenu z zakresami) albo `site`."""
+        """API address: `api_base` (gateway for a scoped token) or `site`."""
         return self.api_base or self.site
 
     @field_validator("site", "api_base")
@@ -225,7 +226,7 @@ class BranchConfig(_Strict):
 
     @property
     def pattern(self) -> re.Pattern[str]:
-        """Skompilowany wzorzec; klucz ticketu to grupa 1."""
+        """Compiled pattern; the ticket key is group 1."""
         return re.compile(self.ticket_regex)
 
     @field_validator("ticket_regex")
@@ -297,7 +298,7 @@ class ChatConfig(_Strict):
 
 class TasksConfig(_Strict):
     account: GoogleAccountName = "private"
-    # Tytuły list w Google Tasks albo "all".
+    # Google Tasks list titles or "all".
     lists: Literal["all"] | list[str] = "all"
     interval_s: float = Field(default=300, ge=60)
 
@@ -310,7 +311,7 @@ class TasksConfig(_Strict):
 
 
 class WebmailUrlConfig(_Strict):
-    """Stały adres skrzynki webmaila (Outlook, Poczta): bez linku do wiadomości (§17)."""
+    """Fixed address of a webmail inbox (Outlook, Poczta): no link to the message (§17)."""
 
     url: str
 
@@ -326,7 +327,7 @@ class WebmailUrlConfig(_Strict):
             raise ValueError(
                 f"adres webmaila musi zaczynać się od https:// i mieć nazwę hosta: {value!r}"
             )
-        # Adres zostaje bez zmian (końcowy `/` zostaje, więc `_https_base_url` się nie nadaje).
+        # The address stays unchanged (the trailing `/` stays, so `_https_base_url` does not fit).
         return value
 
 
@@ -364,7 +365,7 @@ class MailConfig(_Strict):
         return self
 
     def account_for(self, email: str) -> MailAccountConfig | None:
-        """Pierwsze konto o adresie równym po `casefold()`, inaczej `None`."""
+        """First account whose address is equal after `casefold()`, otherwise `None`."""
         key = email.casefold()
         for account in self.accounts:
             if account.email.casefold() == key:
@@ -373,13 +374,13 @@ class MailConfig(_Strict):
 
 
 def _default_credentials_file() -> Path:
-    """Domyślny plik Claude Code; `CLAUDE_CONFIG_DIR` czytany przy tworzeniu configu."""
+    """Default Claude Code file; `CLAUDE_CONFIG_DIR` is read when the config is created."""
     return paths.claude_dir() / ".credentials.json"
 
 
 class ClaudeConfig(_Strict):
     credentials_file: Path = Field(default_factory=_default_credentials_file)
-    # Nieudokumentowany endpoint limitów: nie częściej niż co minutę.
+    # Undocumented limits endpoint: no more often than once a minute.
     usage_interval_s: float = Field(default=120, ge=60)
     ccusage_command: list[str] = Field(default_factory=_default_ccusage_command)
     stats_interval_s: float = Field(default=600, ge=60)
@@ -398,7 +399,9 @@ class ClaudeConfig(_Strict):
 
 
 class DiscordConfig(_Strict):
-    """Discord (snap): argv akcji `discord.open`; powiadomienia i licznik idą z szyny sesji."""
+    """Discord (snap): argv of the `discord.open` action; notifications and the counter come from
+    the session bus.
+    """
 
     command: list[str] = Field(default_factory=lambda: ["discord"])
 
@@ -412,7 +415,7 @@ class DiscordConfig(_Strict):
         return value
 
 
-# --- Media i makra (M7, spec §10, §13) ---
+# --- Media and macros (M7, spec §10, §13) ---
 
 DEFAULT_STEP_TIMEOUT_S = 30.0
 WAIT_TIMEOUT_MARGIN_S = 5.0
@@ -427,7 +430,7 @@ STEP_KINDS: tuple[str, ...] = (
     "action",
     "wait",
 )
-# Makra wbudowane powstają w daemonie; config nie może zająć ich id.
+# Built-in macros are created in the daemon; the config cannot take their ids.
 BUILTIN_MACRO_IDS: tuple[str, ...] = ("standup", "branch.open_ticket")
 DEFAULT_EXCLUDE_BRANCHES: list[str] = [
     "origin/HEAD",
@@ -439,7 +442,7 @@ DEFAULT_EXCLUDE_BRANCHES: list[str] = [
 ]
 
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-# Numeracja jak w `date.weekday()`.
+# Numbering as in `date.weekday()`.
 WEEKDAY_INDEX: dict[Weekday, int] = {
     "mon": 0,
     "tue": 1,
@@ -453,7 +456,7 @@ WEEKDAY_INDEX: dict[Weekday, int] = {
 _MACRO_ID_RE = re.compile(MACRO_ID_PATTERN)
 _ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*", re.ASCII)
 _ACTION_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
-# Nazwa procesu w jądrze ma najwyżej 15 znaków, a `pgrep -x` porównuje właśnie ją.
+# A process name in the kernel has at most 15 characters, and `pgrep -x` compares exactly that.
 _PROCESS_NAME_MAX = 15
 _PLAYER_RE = re.compile(r"[A-Za-z_-][A-Za-z0-9_-]*(\.[A-Za-z_-][A-Za-z0-9_-]*)*", re.ASCII)
 _PLAYER_MAX = 200
@@ -466,7 +469,7 @@ _BROWSER_TAB_TITLE_MAX = 200
 
 
 class MediaConfig(_Strict):
-    """Odtwarzacz MPRIS, którego pilnuje temat `media` (nazwa bez przedrostka szyny)."""
+    """MPRIS player watched by the `media` topic (name without the bus prefix)."""
 
     player: str = "spotify"
 
@@ -541,7 +544,7 @@ class StandupConfig(_Strict):
 
 
 class _Step(_Strict):
-    """Wspólna część kroków makra; w YAML krok to mapa `{<KIND>: {pola}}`."""
+    """Shared part of macro steps; in YAML a step is a map `{<KIND>: {fields}}`."""
 
     KIND: ClassVar[str]
 
@@ -631,10 +634,10 @@ class TabGroupStep(_Step):
 
 
 class BrowserTab(_Strict):
-    """Karta kroku `browser.tabs`; w YAML sam adres albo mapa `{url, title}`.
+    """Card of the `browser.tabs` step; in YAML just the address or a map `{url, title}`.
 
-    `title` to fragment tytułu karty (bez rozróżniania wielkości liter), np. adres konta Gmail:
-    karty dwóch kont różnią się po przekierowaniu tylko numerem `/u/<n>/`.
+    `title` is a fragment of the tab title (case-insensitive), e.g. a Gmail account address:
+    tabs of two accounts differ after the redirect only by the `/u/<n>/` number.
     """
 
     url: str
@@ -663,7 +666,9 @@ class BrowserTab(_Strict):
 
 
 class BrowserTabsStep(_Step):
-    """Karty Chrome bez grupy: otwarte zostają, brakujące są dokładane (bez dublowania)."""
+    """Chrome tabs without a group: existing ones stay open, missing ones are added (no
+    duplicates).
+    """
 
     KIND: ClassVar[str] = "browser.tabs"
 
@@ -736,7 +741,7 @@ MacroStep = LaunchStep | TabGroupStep | BrowserTabsStep | TerminalStep | ActionS
 
 
 def _step_tag(value: Any) -> str | None:
-    """Rodzaj kroku z surowego YAML (`{rodzaj: pola}`) albo z gotowego obiektu; inaczej `None`."""
+    """Step kind from raw YAML (`{kind: fields}`) or from a ready object; otherwise `None`."""
     if isinstance(value, _Step):
         return value.KIND
     if isinstance(value, dict) and len(value) == 1:
@@ -799,7 +804,9 @@ class MacroConfig(_Strict):
 
 
 class MacroBoardConfig(_Strict):
-    """Macro board na ekranie: ulubione makra (wiersze stanu na ekranie Makra, w tej kolejności)."""
+    """Macro board on the display: favorite macros (state rows on the Macros screen, in that
+    order).
+    """
 
     favorites: list[str] = Field(default_factory=list, max_length=FAVORITES_MAX)
 
@@ -815,7 +822,7 @@ class MacroBoardConfig(_Strict):
 
 
 class UiConfig(_Strict):
-    """Klient ekranu (display): katalog ze zbudowanym `index.html`, serwowanym pod `/ui/`."""
+    """Display client: directory with the built `index.html`, served under `/ui/`."""
 
     dir: Path | None = None
 
@@ -831,9 +838,9 @@ class UiConfig(_Strict):
 
 
 class DisplayUsbConfig(_Strict):
-    """Płytka ekranu przez USB (`/dev/ttyACM*`, 303a:1001).
+    """Display board over USB (`/dev/ttyACM*`, 303a:1001).
 
-    Przy `false` daemon nie dotyka portów szeregowych ani sysfs.
+    With `false` the daemon does not touch serial ports or sysfs.
     """
 
     enabled: bool = True

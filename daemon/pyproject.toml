@@ -1,7 +1,7 @@
 [project]
 name = "zerknij"
 version = "0.1.0"
-description = "Zerknij v2: daemon zbierający dane z pracy, z akcjami i makrami"
+description = "Zerknij v2: a daemon collecting data from work, with actions and macros"
 requires-python = ">=3.12"
 dependencies = [
     "aiohttp>=3.14",
@@ -53,7 +53,7 @@ mypy_path = "src"
 packages = ["zerknij"]
 
 [[tool.mypy.overrides]]
-# Bez py.typed (google.auth i google.oauth2 mają własne typy).
+# No py.typed (google.auth and google.oauth2 ship their own types).
 module = ["google_auth_oauthlib.*", "oauthlib.*"]
 ignore_missing_imports = true
 

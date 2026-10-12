@@ -1,12 +1,13 @@
-"""Jedna sesja z płytką ekranu po uzgodnieniu: klient protokołu, puls, okładka, strażnik zapisu.
+"""One session with the display board after the handshake: protocol client, heartbeat, cover art,
+write guard.
 
-Sesja żyje na otwartym porcie płytki (`link._BoardPort`), który czyta port i przekazuje jej
-ramki. Klient protokołu to zwykły `ClientConnection` z `ClientHub.serve`, więc bramka
-prywatności jest ta sama co dla WebSocketu.
+The session lives on the board's open port (`link._BoardPort`), which reads the port and passes it
+the frames. The protocol client is a plain `ClientConnection` from `ClientHub.serve`, so the privacy
+gate is the same as for the WebSocket.
 
-Koniec sesji to `UsbTransport.end`: synchronicznie zamyka transport, dopisuje `end(code)` do
-bufora i budzi `run`, który anuluje zadania sesji i czeka na wysłanie `end` najwyżej
-`close_flush_s`.
+The end of the session is `UsbTransport.end`: it synchronously closes the transport, appends
+`end(code)` to the buffer and wakes `run`, which cancels the session tasks and waits for `end` to be
+sent for at most `close_flush_s`.
 """
 
 from __future__ import annotations
@@ -43,14 +44,15 @@ from zerknij.usblink.transport import (
 
 log = structlog.get_logger(__name__)
 
-# Prośby o okładkę czekające w daemonie (ESP wysyła najwyżej 4 naraz); dalej czytnik czeka.
+# Cover-art requests waiting in the daemon (the ESP sends at most 4 at a time); beyond that the
+# reader waits.
 ART_QUEUE_MAX = 8
 _ART_STATUSES = frozenset({404, 502})
 
 
 @dataclass(frozen=True)
 class UsbTiming:
-    """Czasy łącza (kontrakt łącza, tabela „Czasy i liczniki”); w testach skrócone."""
+    """Link timings (link contract, "Timings and counters" table); shortened in tests."""
 
     scan_interval_s: float = 2.0
     handshake_timeout_s: float = 3.0
@@ -64,11 +66,11 @@ class UsbTiming:
 
 
 class UsbSession:
-    """Sesja na porcie po `hello_reply(ok)`.
+    """Session on the port after `hello_reply(ok)`.
 
-    `on_end(session, code, reason)` dostaje koniec sesji synchronicznie (raz),
-    `on_port_error` błąd portu. `board_done` to przyszłość końca portu: przerywa czekanie na
-    wysłanie `end`, bo port i tak się zamyka.
+    `on_end(session, code, reason)` receives the end of the session synchronously (once),
+    `on_port_error` a port error. `board_done` is the future of the port's end: it interrupts the
+    wait for `end` to be sent, because the port is closing anyway.
     """
 
     def __init__(
@@ -100,13 +102,13 @@ class UsbSession:
     def ending(self) -> bool:
         return self.transport.closed
 
-    # --- wejście od czytnika portu ---
+    # --- input from the port reader ---
 
     async def deliver_text(self, payload: bytes) -> None:
         try:
             item: str | bytes = payload.decode("utf-8")
         except UnicodeDecodeError:
-            item = payload  # ClientConnection odpowie `bad_message`
+            item = payload  # ClientConnection will answer `bad_message`
         await self.transport.deliver(item)
 
     async def request_art(self, seq: int) -> None:
@@ -117,7 +119,9 @@ class UsbSession:
             self._pong.set()
 
     def on_bad_frame(self) -> None:
-        """Zepsuta ramka po uzgodnieniu: `bad_frames_max` w oknie kończy sesję kodem 1002."""
+        """Broken frame after the handshake: `bad_frames_max` within the window ends the session
+        with code 1002.
+        """
         now = time.monotonic()
         self._bad_frames.append(now)
         while self._bad_frames and now - self._bad_frames[0] > self._timing.bad_frames_window_s:
@@ -126,7 +130,7 @@ class UsbSession:
             self.transport.end(CODE_BAD_FRAMES, "bad_frames")
 
     def reply_hello(self, attempt: int) -> None:
-        """Ponowne `hello_reply(ok)` na zdublowane powitanie (sesja bez zmian)."""
+        """Repeated `hello_reply(ok)` for a duplicated greeting (session unchanged)."""
         try:
             self.transport.write(
                 encode_frame(FrameType.HELLO_REPLY, HelloReply(HelloStatus.OK, attempt).pack())
@@ -135,7 +139,7 @@ class UsbSession:
             pass
 
     def stop(self) -> None:
-        """Zatrzymanie daemona: ostatni snapshot bez treści i `end(4001)` (bez czekania)."""
+        """Daemon stop: the last snapshot without content and `end(4001)` (without waiting)."""
         self.transport.stop(self._redacted_snapshot)
 
     def _redacted_snapshot(self) -> str:
@@ -145,10 +149,12 @@ class UsbSession:
         self._art_requests.close()
         self._on_end(self, code, reason)
 
-    # --- przebieg ---
+    # --- run ---
 
     async def run(self) -> bool:
-        """Do końca sesji; wynik: czy `end` zdążył wyjść (False: płytka nie odbiera)."""
+        """Until the end of the session; result: whether `end` managed to go out (False: the
+        board does not receive).
+        """
         tasks = [
             asyncio.create_task(self._serve()),
             asyncio.create_task(self._pulse()),
@@ -156,10 +162,10 @@ class UsbSession:
             asyncio.create_task(self._watch_writes()),
         ]
         try:
-            # `wait`, nie `await`: anulowanie `run` nie może anulować przyszłości transportu.
+            # `wait`, not `await`: cancelling `run` must not cancel the transport's future.
             await asyncio.wait((self.transport.ended,))
         finally:
-            self.transport.end(None, "cancelled")  # nic nie robi po zwykłym końcu
+            self.transport.end(None, "cancelled")  # does nothing after a regular end
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
@@ -169,16 +175,17 @@ class UsbSession:
         try:
             await self._hub.serve(self.transport)
         except Exception as exc:
-            # Bez treści wyjątku (może nieść dane tematu).
+            # Without the exception text (it may carry topic data).
             log.error("usb_display_serve_failed", error=type(exc).__name__)
-        # `serve` wraca dopiero po zamknięciu transportu; inaczej to błąd wewnętrzny.
+        # `serve` returns only after the transport is closed; otherwise it is an internal error.
         self.transport.end(CODE_INTERNAL, "internal")
 
     async def _pulse(self) -> None:
-        """`ping` co `ping_interval_s`, następny dopiero po pongu poprzedniego.
+        """`ping` every `ping_interval_s`, the next one only after the previous one's pong.
 
-        Czas na pong liczy się od chwili, gdy bajty pingu trafiły do jądra: ping za dużą
-        ramką okładki czeka w buforze, a brak postępu zapisu łapie `_watch_writes`.
+        The time for the pong counts from the moment the ping bytes reached the kernel: a ping
+        behind a large cover-art frame waits in the buffer, and the lack of write progress is caught
+        by `_watch_writes`.
         """
         loop = asyncio.get_running_loop()
         port = self._out.port
@@ -206,7 +213,7 @@ class UsbSession:
                 return
 
     async def _watch_writes(self) -> None:
-        """Brak postępu zapisu przez `write_stall_s` przy niepustym buforze: kod 1006."""
+        """No write progress for `write_stall_s` with a non-empty buffer: code 1006."""
         port = self._out.port
         stall = self._timing.write_stall_s
         while True:
@@ -223,7 +230,9 @@ class UsbSession:
                 return
 
     async def _answer_art(self, seq: int) -> None:
-        """Okładka po kolei (kontrakt łącza, „Okładka”); stan sesji w chwili wpisu do bufora."""
+        """Cover art one at a time (link contract, "Cover art"); session state at the moment of
+        writing to the buffer.
+        """
         if not self._hub.active():
             self._reply_art(seq, 423)
             return
@@ -233,20 +242,21 @@ class UsbSession:
         except ArtError as error:
             self._reply_art(seq, error.status if error.status in _ART_STATUSES else 502)
             return
-        except Exception as exc:  # ValueError z `pack` albo nieprzewidziany błąd źródła
+        except Exception as exc:  # ValueError from `pack` or an unexpected source error
             log.warning("usb_display_art_failed", error=type(exc).__name__)
             self._reply_art(seq, 502)
             return
-        # Kodowanie poza pętlą zdarzeń; ramka nie zależy od stanu sesji, decyzja niżej.
+        # Encoding outside the event loop; the frame does not depend on session state, the decision
+        # is below.
         frame = await asyncio.to_thread(encode_frame, FrameType.ART_REPLY, payload)
         port = self._out.port
         try:
-            while port.pending > 0:  # okładka tylko do pustego bufora
+            while port.pending > 0:  # cover art only into an empty buffer
                 await port.drain_below(1)
         except PortError as exc:
             self.transport.fail(exc)
             raise ConnectionResetError("błąd portu USB") from None
-        # Bez `await` od tego miejsca do wpisu: stan sesji z chwili zapisu (fail-closed).
+        # No `await` from here to the write: session state from the moment of writing (fail-closed).
         if self.transport.closed:
             raise ConnectionResetError("sesja USB zakończona")
         if not self._hub.active():
@@ -259,7 +269,9 @@ class UsbSession:
             raise ConnectionResetError("błąd portu USB") from None
 
     def _reply_art(self, seq: int, status: int) -> None:
-        """Odpowiedź bez obrazu; poza `active` zawsze 423 (sprawdzane w chwili zapisu)."""
+        """Reply without an image; outside `active` always 423 (checked at the moment of
+        writing).
+        """
         if not self._hub.active():
             status = 423
         self.transport.write(
@@ -281,6 +293,6 @@ class UsbSession:
             if not waiter.done():
                 waiter.cancel()
         if waiter.done() and not waiter.cancelled():
-            waiter.exception()  # błąd portu obsłuży czytnik; tu tylko odebrany
+            waiter.exception()  # the port error is handled by the reader; here only retrieved
             return True
         return self._board_done.done()

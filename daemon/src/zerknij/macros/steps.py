@@ -1,9 +1,9 @@
-"""Kroki makr (spec §10.1) i makra wbudowane `branch.*` (§10.3).
+"""Macro steps (spec §10.1) and the built-in `branch.*` macros (§10.3).
 
-Wykonawca kroku dostaje krok z configu i `StepContext`, a zwraca `True`, gdy krok pominął
-(np. program już działa). Błąd zgłasza przez `ActionError` z komunikatem tylko ze stałych.
-Zadania 5 i 6 dopisują wykonawców `launch`, `browser.tab_group` i `terminal` na końcu pliku;
-`browser.tabs` stoi obok `browser.tab_group`.
+A step executor gets a step from the config and a `StepContext`, and returns `True` when the step
+was skipped (e.g. the program is already running). It reports an error through `ActionError` with a
+message only from constants. Tasks 5 and 6 add the `launch`, `browser.tab_group` and `terminal`
+executors at the end of the file; `browser.tabs` stands next to `browser.tab_group`.
 """
 
 import asyncio
@@ -49,7 +49,7 @@ StepExecutor = Callable[[Any, StepContext], Awaitable[bool]]
 
 
 def action_executor(registry: ActionRegistry) -> StepExecutor:
-    """Krok `action`: akcja z rejestru; jej wynik nie trafia do wyniku makra."""
+    """`action` step: an action from the registry; its result does not go into the macro result."""
 
     async def execute(step: ActionStep, ctx: StepContext) -> bool:
         await registry.invoke(step.name, dict(step.params), active=ctx.active())
@@ -64,7 +64,7 @@ async def wait_executor(step: WaitStep, ctx: StepContext) -> bool:
 
 
 class StepsMacro:
-    """Makro z listy kroków: po kolei, każdy pod własnym limitem czasu (spec §10.1)."""
+    """A macro from a list of steps: one by one, each under its own time limit (spec §10.1)."""
 
     def __init__(
         self,
@@ -82,7 +82,7 @@ class StepsMacro:
         self.icon = icon
         self.color = color
         self._steps = list(steps)
-        # Bez kopii: zadania 5 i 6 dopisują wykonawców do słownika daemona.
+        # No copy: tasks 5 and 6 add executors to the daemon's dictionary.
         self._executors = executors
         self._active = active
 
@@ -92,7 +92,7 @@ class StepsMacro:
         for index, step in enumerate(self._steps):
             locked = not self._active()
             if locked:
-                # Decyzja 2: poza `active` makro staje, także przy `continue_on_error`.
+                # Decision 2: outside `active` the macro stops, also with `continue_on_error`.
                 error: ErrorBody | None = ErrorBody(code="locked", message=LOCKED_MESSAGE)
                 skipped = False
             else:
@@ -127,8 +127,9 @@ class StepsMacro:
         except asyncio.CancelledError as exc:
             current = asyncio.current_task()
             if current is not None and current.cancelling() > 0:
-                raise  # anulowanie zadania makra (`close()`), nie błąd kroku
-            # Wykonawca dostał CancelledError z cudzej anulowanej future: zwykły błąd kroku.
+                raise  # cancellation of the macro task (`close()`), not a step error
+            # The executor got a CancelledError from someone else's cancelled future: a plain step
+            # error.
             return False, self._crashed(kind, index, exc)
         except TimeoutError as exc:
             if timeout.expired():
@@ -139,14 +140,14 @@ class StepsMacro:
         return bool(skipped), None
 
     def _crashed(self, kind: str, index: int, exc: BaseException) -> ErrorBody:
-        # Traceback tylko do logu; wynik i `health` dostają nazwę klasy (spec §11, §12).
+        # Traceback only to the log; the result and `health` get the class name (spec §11, §12).
         log.exception("macro_step_crashed", macro=self.id, index=index, kind=kind)
         return ErrorBody(
             code="failed", message=f"{kind}: nieoczekiwany błąd ({type(exc).__name__})"
         )
 
 
-# Bez makra „PR z gałęzi” (decyzja użytkownika 2026-10-06); akcja `branch.open_pr` zostaje.
+# Without a "PR z gałęzi" macro (user decision 2026-10-06); the `branch.open_pr` action stays.
 BRANCH_MACRO_LABELS: dict[str, str] = {
     "branch.open_ticket": "Ticket z gałęzi",
 }
@@ -158,7 +159,7 @@ def branch_macros(
     *,
     active: Callable[[], bool],
 ) -> list[StepsMacro]:
-    """Makra `branch.*` (spec §10.3): jedno na akcję obecną w rejestrze (Jira, Bitbucket)."""
+    """`branch.*` macros (spec §10.3): one per action present in the registry (Jira, Bitbucket)."""
     names = set(registry.names())
     return [
         StepsMacro(
@@ -176,13 +177,13 @@ def branch_macros(
 
 
 def launch_executor(launcher: Launcher) -> StepExecutor:
-    """Krok `launch`: program przez `Launcher` (powłoka logowania, decyzja 3), `skip_if_running`."""
+    """`launch` step: a program through `Launcher` (login shell, decision 3), `skip_if_running`."""
 
     async def execute(step: LaunchStep, ctx: StepContext) -> bool:
         try:
             if step.skip_if_running is not None and await is_running(step.skip_if_running):
                 return True
-            # Metoda z obiektu przy każdym wywołaniu: testy podmieniają ją na `Daemon.launcher`.
+            # Method from the object on every call: tests replace it with `Daemon.launcher`.
             await launcher.launch(step.argv, env=step.env or None, login_shell=True)
         except LaunchError as exc:
             raise ActionError("failed", str(exc)) from exc
@@ -194,7 +195,9 @@ def launch_executor(launcher: Launcher) -> StepExecutor:
 
 
 def tab_group_executor(hub: BrowserHub) -> StepExecutor:
-    """Krok `browser.tab_group`: idempotentna grupa kart z M4 (bez rozszerzenia startuje Chrome)."""
+    """`browser.tab_group` step: an idempotent tab group from M4 (without the extension it starts
+    Chrome).
+    """
 
     async def execute(step: TabGroupStep, ctx: StepContext) -> bool:
         try:
@@ -209,7 +212,9 @@ def tab_group_executor(hub: BrowserHub) -> StepExecutor:
 
 
 def browser_tabs_executor(hub: BrowserHub) -> StepExecutor:
-    """Krok `browser.tabs`: karty bez grupy, bez dublowania (bez rozszerzenia startuje Chrome)."""
+    """`browser.tabs` step: tabs without a group, no duplicates (without the extension it starts
+    Chrome).
+    """
 
     async def execute(step: BrowserTabsStep, ctx: StepContext) -> bool:
         try:
@@ -223,10 +228,10 @@ def browser_tabs_executor(hub: BrowserHub) -> StepExecutor:
     return execute
 
 
-# --- krok `terminal` (zadanie 6) ---
+# --- `terminal` step (task 6) ---
 
-# Decyzja 8: po uruchomieniu krok czeka, aż powłoki nowych kart pokażą znaczniki w `/proc`,
-# najwyżej tyle i nie dłużej niż połowa limitu kroku. Czytane w chwili wywołania (testy).
+# Decision 8: after launching, the step waits until the shells of the new tabs show markers in
+# `/proc`, at most that long and no longer than half the step limit. Read at call time (tests).
 TERMINAL_CONFIRM_S = 5.0
 TERMINAL_POLL_S = 0.1
 
@@ -236,9 +241,9 @@ def _missing_dirs(tabs: Sequence[TerminalTab]) -> list[Path]:
 
 
 async def _confirm_tabs(markers: set[str], prefix: str, limit_s: float) -> set[str]:
-    """Czeka do `limit_s`, aż wszystkie `markers` pojawią się w `/proc`; zwraca brakujące.
+    """Waits up to `limit_s` until all `markers` appear in `/proc`; returns the missing ones.
 
-    Błąd przeszukania (`OSError`) idzie dalej; anulowanie i limit kroku też.
+    A search error (`OSError`) propagates; so do cancellation and the step limit.
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + limit_s
@@ -251,11 +256,11 @@ async def _confirm_tabs(markers: set[str], prefix: str, limit_s: float) -> set[s
 
 
 def terminal_executor(launcher: Launcher) -> StepExecutor:
-    """Krok `terminal`: nowe okno tylko z kartami, których znaczników brak (decyzja 1).
+    """`terminal` step: a new window only with the tabs whose markers are missing (decision 1).
 
-    Gdy wszystkie karty kroku żyją, krok jest pominięty. Po uruchomieniu krok czeka na
-    znaczniki nowych kart (decyzja 8), żeby powtórzone zaraz makro ich nie zdublowało.
-    Log ma tylko liczby kart.
+    When all tabs of the step are alive, the step is skipped. After launching, the step waits for
+    the markers of the new tabs (decision 8), so that a macro repeated right away does not duplicate
+    them. The log has only tab counts.
     """
 
     async def execute(step: TerminalStep, ctx: StepContext) -> bool:

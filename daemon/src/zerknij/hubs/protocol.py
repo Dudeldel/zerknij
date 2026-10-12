@@ -1,8 +1,8 @@
-"""Wspólny protokół rozszerzeń (spec §8): `{"v": 1, "type": …}` przez WS `/ext/{nazwa}`.
+"""Shared extension protocol (spec §8): `{"v": 1, "type": …}` over WS `/ext/{name}`.
 
-Ramki od rozszerzeń niosą treść (tytuły kart, nadawców i tematy maili). Ani ramka, ani
-`ValidationError` pydantic (zawiera `input_value`) nie może trafić do logu, dlatego
-`BadFrame` niesie tylko stały powód.
+Frames from extensions carry content (tab titles, senders and subjects of mails). Neither the frame
+nor the pydantic `ValidationError` (it contains `input_value`) may reach the log, so `BadFrame`
+carries only a constant reason.
 """
 
 import json
@@ -26,12 +26,13 @@ VERSION_RE = re.compile(VERSION_PATTERN)
 CODE_RE = re.compile(CODE_PATTERN)
 KIND_RE = re.compile(KIND_PATTERN)
 
-# Samotne surogaty: `json.loads` przepuszcza je z `"\ud83d"`, a poprawne pary łączy w jeden znak.
+# Lone surrogates: `json.loads` lets them through from `"\ud83d"`, and joins valid pairs into one
+# character.
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 class BadFrame(Exception):
-    """Ramka odrzucona przed walidacją modelu; `reason` to stała nadająca się do logu."""
+    """Frame rejected before model validation; `reason` is a constant fit for the log."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
@@ -43,7 +44,7 @@ def _clean_text(text: str) -> str:
 
 
 def _clean(value: Any) -> Any:
-    """Zamienia samotne surogaty na U+FFFD w każdym napisie (kluczach i wartościach)."""
+    """Replaces lone surrogates with U+FFFD in every string (keys and values)."""
     if isinstance(value, str):
         return _clean_text(value)
     if isinstance(value, list):
@@ -54,15 +55,15 @@ def _clean(value: Any) -> Any:
 
 
 def parse_frame(data: str) -> dict[str, Any]:
-    """Ramka tekstowa jako obiekt z `v == 1` i poprawnym `type`; inaczej `BadFrame`.
+    """Text frame as an object with `v == 1` and a valid `type`; otherwise `BadFrame`.
 
-    Napisy bez samotnych surogatów: inaczej `model_dump_json`, zapis tematu do SQLite
-    i `quote` rzuciłyby wyjątek na tytule karty albo temacie maila.
+    Strings without lone surrogates: otherwise `model_dump_json`, saving the topic to SQLite and
+    `quote` would raise an exception on a tab title or a mail subject.
     """
     try:
         frame = _clean(json.loads(data))
     except (ValueError, RecursionError):
-        # Bez łańcucha: JSONDecodeError trzyma cały dokument w `doc`.
+        # Without the chain: JSONDecodeError holds the whole document in `doc`.
         raise BadFrame("json") from None
     if not isinstance(frame, dict):
         raise BadFrame("not_object")
@@ -76,8 +77,8 @@ def parse_frame(data: str) -> dict[str, Any]:
 
 
 class _ExtMessage(BaseModel):
-    # Nieznane pola ignorowane (rozszerzenie z repo bywa nowsze albo starsze od daemona),
-    # wymagane pola bez rzutowania typów.
+    # Unknown fields ignored (the extension from the repo may be newer or older than the daemon),
+    # required fields without type coercion.
     model_config = ConfigDict(extra="ignore", strict=True)
 
 
@@ -89,8 +90,8 @@ class ExtHello(_ExtMessage):
 
 class ExtCmdError(_ExtMessage):
     code: str
-    # Dowolna wartość: hub jej nie używa (tekst nie wychodzi poza hub), a zły typ nie może
-    # zamienić odmowy rozszerzenia w brak odpowiedzi po limicie czasu.
+    # Any value: the hub does not use it (the text does not leave the hub), and a wrong type must
+    # not turn the extension's refusal into no answer after a timeout.
     message: Any = None
 
 

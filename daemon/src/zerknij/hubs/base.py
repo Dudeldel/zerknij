@@ -1,12 +1,12 @@
-"""Bazowy hub rozszerzenia (spec §4.1, §8): jedno połączenie WS, `hello`, `config`, RPC.
+"""Base extension hub (spec §4.1, §8): one WS connection, `hello`, `config`, RPC.
 
-Hub nigdy nie wysyła niczego klientom API: dane z rozszerzeń trafiają do nich wyłącznie
-jako tematy i zdarzenia przez `StateStore`/`EventBus` i `PrivacyGate` (spec §6). Wejścia
-z rozszerzeń są przyjmowane także przy blokadzie.
+The hub never sends anything to API clients: data from extensions reaches them only as topics and
+events through `StateStore`/`EventBus` and `PrivacyGate` (spec §6). Input from extensions is
+accepted also while locked.
 
-Logi bez treści z rozszerzenia (spec §12): tylko nazwa zdarzenia, `ext`, `type` (po
-sprawdzeniu wzorca), `reason` (stała), `code`, `bytes`, `error` (nazwa klasy) i `version`
-(po walidacji). Nigdy `id`, `params`, `result`, `error.message`, `payload` ani `data`.
+Logs without content from the extension (spec §12): only the event name, `ext`, `type` (after the
+pattern check), `reason` (a constant), `code`, `bytes`, `error` (class name) and `version` (after
+validation). Never `id`, `params`, `result`, `error.message`, `payload` or `data`.
 """
 
 import asyncio
@@ -50,7 +50,7 @@ STOPPING_MESSAGE = b"daemon stopping"
 
 
 class ExtensionError(Exception):
-    """Błąd komendy rozszerzenia; `message` składa się wyłącznie ze stałych (spec §12)."""
+    """Extension command error; `message` consists solely of constants (spec §12)."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message)
@@ -80,12 +80,12 @@ def to_action_error(exc: ExtensionError) -> ActionError:
 
 
 class HubSubscription:
-    """Powiadomienia o zmianie stanu huba, z koalescencją jak `StateStore.Subscription`."""
+    """Hub state change notifications, with coalescing like `StateStore.Subscription`."""
 
     def __init__(self, hub: "ExtensionHub") -> None:
         self._hub = hub
         self._dirty = asyncio.Event()
-        self._dirty.set()  # pierwsze `wait()` wraca od razu
+        self._dirty.set()  # the first `wait()` returns at once
 
     def mark(self) -> None:
         self._dirty.set()
@@ -99,14 +99,15 @@ class HubSubscription:
 
 
 class _Connection:
-    """Jedno połączenie WS rozszerzenia z blokadą wysyłki."""
+    """One WS connection of an extension with a send lock."""
 
     def __init__(self, ws: web.WebSocketResponse) -> None:
         self.ws = ws
         self._send_lock = asyncio.Lock()
 
     async def send(self, message: Mapping[str, Any]) -> None:
-        # `ensure_ascii`: samotny surogat w parametrach nie wywróci kodowania UTF-8 ramki.
+        # `ensure_ascii`: a lone surrogate in the parameters will not break the frame's UTF-8
+        # encoding.
         text = json.dumps(message)
         async with self._send_lock:
             if self.ws.closed:
@@ -119,8 +120,9 @@ class _Connection:
 
 @dataclass
 class _Pending:
-    """Oczekująca komenda. Przyszłość dostaje wynik albo błąd jako wartość, nie wyjątek:
-    rozstrzygnięta po anulowaniu wołającego nie zgłosi „Future exception was never retrieved”.
+    """Pending command. The future gets the result or error as a value, not an exception: one
+    resolved after the caller was cancelled will not report "Future exception was never
+    retrieved".
     """
 
     connection: _Connection
@@ -128,7 +130,7 @@ class _Pending:
 
 
 class ExtensionHub:
-    """Hub jednego rozszerzenia: aktywne jest najwyżej jedno połączenie (nowsze zastępuje)."""
+    """Hub of one extension: at most one connection is active (a newer one replaces it)."""
 
     def __init__(self, *, name: str, label: str, clock: Clock) -> None:
         if NAME_RE.fullmatch(name) is None:
@@ -147,7 +149,7 @@ class ExtensionHub:
         self._closing = False
         self._tasks: set[asyncio.Task[None]] = set()
 
-    # --- stan ---
+    # --- state ---
 
     @property
     def connected(self) -> bool:
@@ -155,7 +157,7 @@ class ExtensionHub:
 
     @property
     def closing(self) -> bool:
-        """Czy `close()` już ruszyło (tylko odczyt)."""
+        """Whether `close()` has already started (read only)."""
         return self._closing
 
     @property
@@ -188,7 +190,7 @@ class ExtensionHub:
             return False
         return True
 
-    # --- metody dla podklas ---
+    # --- methods for subclasses ---
 
     def config_payload(self) -> dict[str, Any]:
         return {}
@@ -211,7 +213,8 @@ class ExtensionHub:
         return [web.get(f"/ext/{self.name}", self.handle)]
 
     async def handle(self, request: web.Request) -> web.WebSocketResponse:
-        # Token sprawdził już middleware aplikacji API, przed uzgodnieniem połączenia (§5.1).
+        # The token was already checked by the API application's middleware, before the connection
+        # handshake (§5.1).
         ws = web.WebSocketResponse(
             heartbeat=HEARTBEAT_S,
             timeout=CLOSE_TIMEOUT_S,
@@ -237,8 +240,8 @@ class ExtensionHub:
         return ws
 
     async def _receive_hello(self, ws: web.WebSocketResponse) -> ExtHello | None:
-        """Zwalidowane `hello` albo `None` (połączenie zamknięte kodem `BAD_HELLO_CODE`
-        albo przez rozszerzenie)."""
+        """Validated `hello` or `None` (connection closed with code `BAD_HELLO_CODE` or by the
+        extension)."""
         try:
             message = await ws.receive(timeout=HELLO_TIMEOUT_S)
         except TimeoutError:
@@ -252,11 +255,13 @@ class ExtensionHub:
         return outcome
 
     def _check_hello(self, message: WSMessage) -> ExtHello | str | None:
-        """`hello`, powód odrzucenia (stała) albo `None`, gdy połączenie już się skończyło."""
+        """`hello`, the rejection reason (a constant) or `None` when the connection has already
+        ended.
+        """
         if message.type == WSMsgType.BINARY:
             return "binary"
         if message.type != WSMsgType.TEXT:
-            return None  # zamknięcie przez rozszerzenie albo ramka ponad limit (1009)
+            return None  # closed by the extension or a frame over the limit (1009)
         try:
             frame = parse_frame(message.data)
         except BadFrame as exc:
@@ -275,12 +280,12 @@ class ExtensionHub:
 
     async def _accept(self, connection: _Connection, hello: ExtHello) -> bool:
         if self._closing:
-            # `hello` w trakcie zatrzymania: bez `config` i bez zmiany stanu.
+            # `hello` during shutdown: no `config` and no state change.
             await connection.close(WSCloseCode.GOING_AWAY, STOPPING_MESSAGE)
             return False
         config = {**self.config_payload(), "v": EXT_PROTOCOL_VERSION, "type": "config"}
         previous = self._active
-        # Przełączenie bez `await`: `finally` starego połączenia widzi już nowe jako aktywne.
+        # Switch without `await`: the old connection's `finally` already sees the new one as active.
         self._active = connection
         self._version = hello.version
         self._since = self._clock.now()
@@ -288,14 +293,14 @@ class ExtensionHub:
         if previous is not None:
             self._fail_pending(previous)
             log.info("ext_replaced", ext=self.name)
-            # W tle: stare połączenie, które nie odpowiada na zamknięcie, nie opóźni `config`
-            # ani odbioru ramek nowego.
+            # In the background: an old connection that does not answer the close will not delay
+            # `config` or the receipt of the new one's frames.
             task = asyncio.create_task(self._close_replaced(previous))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
-        # `config` jako pierwsza wiadomość: blokada wysyłki nowego połączenia jest wolna, więc
-        # `send` zajmuje ją bez oddawania sterowania pętli, zanim `request` (np. po
-        # `wait_connected`) zdąży wysłać komendę.
+        # `config` as the first message: the new connection's send lock is free, so `send` takes it
+        # without yielding control to the loop, before `request` (e.g. after `wait_connected`)
+        # manages to send a command.
         await self._send_config(connection, config)
         self._call_handler(self.on_connected, reason="on_connected")
         self.notify()
@@ -303,7 +308,7 @@ class ExtensionHub:
         return True
 
     async def _send_config(self, connection: _Connection, config: Mapping[str, Any]) -> None:
-        # Nieudana wysyłka: pętla odbioru zaraz się skończy i obsłuży rozłączenie.
+        # Failed send: the receive loop will end shortly and handle the disconnect.
         with contextlib.suppress(ConnectionError):
             await connection.send(config)
 
@@ -324,8 +329,8 @@ class ExtensionHub:
     def _dispatch(self, connection: _Connection, data: str) -> None:
         size = len(data.encode("utf-8", "surrogatepass"))
         if connection is not self._active:
-            # Zastąpione połączenie odbiera ramki, dopóki nie dostanie 4002: jego stan
-            # nie może trafić do podklasy po `on_connected` nowego.
+            # A replaced connection receives frames until it gets 4002: its state must not reach the
+            # subclass after the new one's `on_connected`.
             log.debug("ext_stale_frame", ext=self.name, bytes=size)
             return
         try:
@@ -335,7 +340,7 @@ class ExtensionHub:
             return
         kind: str = frame["type"]
         if kind == "ping":
-            return  # aktywność service workera Chrome (§8.1); żywotność sprawdza heartbeat WS
+            return  # Chrome service worker activity (§8.1); liveness is checked by the WS heartbeat
         if kind == "hello":
             log.warning("ext_duplicate_hello", ext=self.name)
         elif kind == "cmd_result":
@@ -373,9 +378,10 @@ class ExtensionHub:
         self._call_handler(lambda: self.on_event(event.kind, event.data), type="event")
 
     def _call_handler(self, handler: Callable[[], None], **fields: str) -> None:
-        """Metoda podklasy; z wyjątku do logu trafia tylko nazwa klasy (komunikat niesie treść).
+        """Subclass method; from the exception only the class name goes to the log (the message
+        carries content).
 
-        `fields` to `type` (typ ramki po sprawdzeniu wzorca) albo `reason` (stała).
+        `fields` is `type` (the frame type after the pattern check) or `reason` (a constant).
         """
         try:
             handler()
@@ -392,7 +398,7 @@ class ExtensionHub:
         log.info("ext_disconnected", ext=self.name, code=connection.ws.close_code)
 
     def _fail_pending(self, connection: _Connection | None = None) -> None:
-        """Kończy oczekujące komendy połączenia (`None`: wszystkie) `ExtensionUnavailable`."""
+        """Ends the connection's pending commands (`None`: all) with `ExtensionUnavailable`."""
         message = f"{self.label}: rozszerzenie rozłączyło się w trakcie komendy"
         for request_id, pending in list(self._pending.items()):
             if connection is None or pending.connection is connection:
@@ -405,13 +411,13 @@ class ExtensionHub:
     async def request(
         self, cmd: str, params: Mapping[str, Any] | None = None, *, timeout_s: float
     ) -> dict[str, Any]:
-        """Komenda `cmd` do rozszerzenia (spec §4.1); błędy jako `ExtensionError`."""
+        """Command `cmd` to the extension (spec §4.1); errors as `ExtensionError`."""
         if TYPE_RE.fullmatch(cmd) is None:
             raise ValueError(f"Niepoprawna nazwa komendy: {cmd!r}")
         not_connected = f"{self.label}: rozszerzenie niepołączone"
         connection = self._active
         if connection is None or self._closing:
-            # W trakcie zatrzymania nic już nie wysyłamy.
+            # During shutdown we send nothing any more.
             raise ExtensionUnavailable(not_connected)
         request_id = f"d{self._next_id}"
         self._next_id += 1
@@ -450,17 +456,17 @@ class ExtensionHub:
             f"{self.label}: komenda {cmd} nie powiodła się ({code})", code=code
         )
 
-    # --- zatrzymanie ---
+    # --- shutdown ---
 
     async def close(self) -> None:
-        """Zamyka połączenia kodem 1001 w limicie `CLOSE_TIMEOUT_S`; idempotentne."""
+        """Closes the connections with code 1001 within `CLOSE_TIMEOUT_S`; idempotent."""
         if self._closing:
             return
         self._closing = True
         self._fail_pending()
         closing = [
             *(c.close(WSCloseCode.GOING_AWAY, STOPPING_MESSAGE) for c in self._connections),
-            *self._tasks,  # zamykanie zastąpionych połączeń
+            *self._tasks,  # closing the replaced connections
         ]
         if not closing:
             return

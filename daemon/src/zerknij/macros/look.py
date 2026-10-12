@@ -1,13 +1,13 @@
-"""Wygląd makr: ikony, kolory i ulubione (kontrakt z ekranem, spec macro boardu).
+"""Macro look: icons, colors and favorites (contract with the display, macro board spec).
 
-Listy są zamkniętym słownikiem. Ekran zna te same nazwy z `protocol/macro_icons.json`, a nazwę
-spoza listy traktuje jak brak (`null`).
+The lists are a closed vocabulary. The display knows the same names from
+`protocol/macro_icons.json`, and treats a name outside the list as absent (`null`).
 """
 
 from zerknij.hubs.watch import TAB_GROUP_COLORS
 
-# Kolejność ma znaczenie tylko dla `protocol/macro_icons.json` i listy w dokumentacji
-# (ekran mapuje po nazwie).
+# The order matters only for `protocol/macro_icons.json` and the list in the documentation (the
+# display maps by name).
 MACRO_ICONS: tuple[str, ...] = (
     "mail",
     "chat",
@@ -66,10 +66,10 @@ MACRO_ICONS: tuple[str, ...] = (
 
 MACRO_COLORS: tuple[str, ...] = TAB_GROUP_COLORS
 
-# Ile makr ekran pokazuje jako ulubione (wiersze stanu na ekranie Makra).
+# How many macros the display shows as favorites (state rows on the Macros screen).
 FAVORITES_MAX = 3
 
-# Wygląd makr wbudowanych: id -> (ikona, kolor).
+# Look of the built-in macros: id -> (icon, color).
 BUILTIN_LOOKS: dict[str, tuple[str, str]] = {
     "standup": ("record_voice_over", "purple"),
     "branch.open_ticket": ("confirmation_number", "blue"),

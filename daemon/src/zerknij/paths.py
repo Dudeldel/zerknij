@@ -1,4 +1,4 @@
-"""Ścieżki plików daemona (XDG), z możliwością nadpisania zmiennymi środowiska w testach."""
+"""Daemon file paths (XDG), overridable with environment variables in tests."""
 
 import os
 from pathlib import Path
@@ -49,7 +49,7 @@ def google_token_file(account: str) -> Path:
 
 
 def claude_dir() -> Path:
-    """Katalog konfiguracji Claude Code: `$CLAUDE_CONFIG_DIR` albo `~/.claude`."""
+    """Claude Code configuration directory: `$CLAUDE_CONFIG_DIR` or `~/.claude`."""
     override = os.environ.get("CLAUDE_CONFIG_DIR")
     if override:
         return Path(override)

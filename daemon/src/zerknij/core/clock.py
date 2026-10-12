@@ -1,4 +1,4 @@
-"""Źródło czasu: prawdziwe w daemonie, sterowane w testach."""
+"""Time source: real in the daemon, controlled in tests."""
 
 import time
 from datetime import datetime
@@ -20,6 +20,6 @@ class SystemClock:
         return datetime.now(TZ)
 
     def monotonic(self) -> float:
-        # CLOCK_BOOTTIME liczy też czas uśpienia: limit „raz na 5 s” (spec §11) to czas
-        # rzeczywisty, więc odświeżenie po wybudzeniu nie przepada.
+        # CLOCK_BOOTTIME also counts sleep time: the "once per 5 s" limit (spec §11) is wall-clock
+        # time, so a refresh after wake-up is not lost.
         return time.clock_gettime(time.CLOCK_BOOTTIME)

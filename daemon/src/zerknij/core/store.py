@@ -1,7 +1,8 @@
-"""Magazyn stanu tematów (spec §4.1).
+"""Topic state store (spec §4.1).
 
-Pełne migawki, subskrypcje z koalescencją, trwałość ostatniego dobrego stanu. Temat ulotny
-(`volatile`, np. `system`) żyje tylko w pamięci: nie trafia do SQLite i nie wraca po restarcie.
+Full snapshots, subscriptions with coalescing, persistence of the last good state. A volatile topic
+(`volatile`, e.g. `system`) lives only in memory: it does not go to SQLite and does not come back
+after a restart.
 """
 
 import asyncio
@@ -21,7 +22,7 @@ RESTORED = "Dane z poprzedniego uruchomienia"
 
 
 class Subscription:
-    """Subskrypcja zmian z koalescencją: dla każdego tematu trzyma tylko najnowszy stan."""
+    """Change subscription with coalescing: for each topic it keeps only the latest state."""
 
     def __init__(self, store: "StateStore") -> None:
         self._store = store
@@ -65,17 +66,18 @@ class StateStore:
         self._states[name] = TopicState(status=status, error=error)
 
     def is_volatile(self, name: str) -> bool:
-        """Czy temat żyje tylko w pamięci (bez zapisu do SQLite i bez `restore`)."""
+        """Whether the topic lives only in memory (no write to SQLite and no `restore`)."""
         return name in self._volatile
 
     def restore(self) -> None:
-        """Wczytuje ostatni dobry stan zarejestrowanych, włączonych tematów jako `stale`.
+        """Loads the last good state of registered, enabled topics as `stale`.
 
-        Tematy ulotne zostają w stanie z `register`, nawet gdy baza ma ich wiersz (np. z wersji,
-        w której temat nie był ulotny).
+        Volatile topics stay in the state from `register`, even when the database has a row for them
+        (e.g. from a version in which the topic was not volatile).
 
-        Wywołuj przed startem źródeł: nadpisuje bieżący stan tematu stanem `stale`. Baza to pamięć
-        podręczna, więc błąd odczytu nie zatrzymuje startu: tematy zostają bez danych.
+        Call before the sources start: it overwrites the topic's current state with the `stale`
+        state. The database is a cache, so a read error does not stop startup: topics stay without
+        data.
         """
         try:
             saved = self._db.load_topics()
@@ -98,12 +100,11 @@ class StateStore:
             self._set(name, state)
 
     def publish(self, name: str, data: BaseModel) -> None:
-        """Ustawia temat na `ok` z nowymi danymi.
+        """Sets the topic to `ok` with new data.
 
-        `updated_at` to moment ostatniego udanego odczytu. Subskrybenci dostają powiadomienie
-        tylko wtedy, gdy zmienił się status lub dane. Zapis do SQLite jest po najlepszych
-        chęciach: jego błąd nie może zablokować stanu w pamięci ani powiadomień. Temat ulotny
-        nie jest zapisywany.
+        `updated_at` is the moment of the last successful read. Subscribers are notified only when
+        the status or data changed. The write to SQLite is best-effort: its error must not block the
+        in-memory state or the notifications. A volatile topic is not saved.
         """
         previous = self._states[name]
         dumped = data.model_dump(mode="json")

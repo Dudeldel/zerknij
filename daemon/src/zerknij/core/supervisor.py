@@ -1,4 +1,4 @@
-"""Uruchamianie źródeł danych (spec §11): izolacja, backoff, odświeżanie na żądanie."""
+"""Running data sources (spec §11): isolation, backoff, on-demand refresh."""
 
 import asyncio
 import math
@@ -27,12 +27,14 @@ REFRESH_MIN_INTERVAL_S = 5.0
 EVENT_RESTART_MIN_S = 1.0
 EVENT_RESTART_MAX_S = 60.0
 STOP_TIMEOUT_S = 3.0
-# 2.0**1024 rzuca OverflowError; już 2**32 × interwał od 1 s przekracza MAX_BACKOFF_S.
+# 2.0**1024 raises OverflowError; already 2**32 × a 1 s interval exceeds MAX_BACKOFF_S.
 MAX_BACKOFF_EXPONENT = 32
 
 
 def _cancel_requested() -> bool:
-    """Czy zadanie anulowano z zewnątrz (stop), a nie wyciekł CancelledError z biblioteki."""
+    """Whether the task was cancelled from outside (stop), rather than a CancelledError leaking
+    from a library.
+    """
     task = asyncio.current_task()
     return task is not None and task.cancelling() > 0
 
@@ -49,13 +51,16 @@ def next_delay(
     retry_after_s: float | None,
     jitter: float,
 ) -> float | None:
-    """Opóźnienie kolejnej próby po `failures` kolejnych błędach; None oznacza: nie ponawiaj."""
+    """Delay before the next attempt after `failures` consecutive errors; None means: do not
+    retry.
+    """
     if kind == ErrorKind.CONFIG:
         return None
     if kind == ErrorKind.AUTH:
         return AUTH_RETRY_S
     if kind == ErrorKind.RATE_LIMIT:
-        # 0, nan i inf nie niosą użytecznej wskazówki: 0 dałoby pętlę bez pauzy, inf wieczny sen.
+        # 0, nan and inf carry no useful hint: 0 would give a loop without a pause, inf an eternal
+        # sleep.
         if retry_after_s is None or not math.isfinite(retry_after_s) or retry_after_s <= 0:
             return RATE_LIMIT_DEFAULT_S
         return retry_after_s
@@ -65,16 +70,16 @@ def next_delay(
 
 class PollingSource(ABC):
     topic: str
-    # Temat ulotny: tylko w pamięci, bez SQLite i bez przebudowy `health` po samej zmianie danych.
+    # Volatile topic: memory only, no SQLite and no rebuild of `health` on a mere data change.
     volatile: bool = False
 
     @abstractmethod
     async def poll(self) -> BaseModel:
-        """Pełny stan tematu albo SourceFailure. Nie może połykać CancelledError."""
+        """Full topic state or SourceFailure. Must not swallow CancelledError."""
 
     @abstractmethod
     def interval(self) -> float:
-        """Sekundy do następnego odczytu po sukcesie."""
+        """Seconds until the next read after a success."""
 
 
 class EventSource(ABC):
@@ -83,7 +88,7 @@ class EventSource(ABC):
 
     @abstractmethod
     async def run(self, ctx: "SourceContext") -> None:
-        """Działa aż do anulowania; publikuje przez `ctx`. Nie może połykać CancelledError."""
+        """Runs until cancelled; publishes through `ctx`. Must not swallow CancelledError."""
 
 
 class SourceContext:
@@ -108,7 +113,7 @@ class SourceContext:
         self._supervisor.refresh_all()
 
     async def sleep(self, seconds: float) -> None:
-        """Czeka `seconds` albo krócej, jeśli ktoś zażąda odświeżenia tematu."""
+        """Waits `seconds` or less if someone requests a refresh of the topic."""
         await self._supervisor.sleep_or_wake(self.topic, seconds)
 
 
@@ -155,16 +160,16 @@ class Supervisor:
         for task in self._tasks:
             task.cancel()
         if self._tasks:
-            # asyncio.wait, nie gather: źródło połykające anulowanie nie może zawiesić zamknięcia.
+            # asyncio.wait, not gather: a source swallowing cancellation must not hang the shutdown.
             _, pending = await asyncio.wait(self._tasks, timeout=STOP_TIMEOUT_S)
             for task in pending:
                 log.error("source_stop_timeout", task=task.get_name())
         self._tasks.clear()
 
     def _on_task_done(self, topic: str, task: asyncio.Task[None]) -> None:
-        """Ostatnia linia obrony: zadanie źródła nie kończy się po cichu ani z nieaktualnym `ok`."""
+        """Last line of defense: a source task does not end silently or with a stale `ok`."""
         if self._stopping or task not in self._tasks:
-            return  # zamykanie albo sierota po stop(), która kończy się po ponownym start()
+            return  # closing, or an orphan after stop() that ends after start() is called again
         if task.cancelled():
             reason = "CancelledError"
             log.error("source_task_died", topic=topic, reason=reason)
@@ -172,11 +177,11 @@ class Supervisor:
             reason = type(exc).__name__
             log.error("source_task_died", topic=topic, exc_info=exc)
         else:
-            return  # zwykłe wyjście (config) zostało już zgłoszone przez store.fail
+            return  # a regular exit (config) has already been reported by store.fail
         self.store.fail(topic, ErrorKind.INTERNAL, f"Źródło zatrzymane ({reason})")
 
     def refresh(self, topic: str) -> bool:
-        """Budzi źródło tematu, najwyżej raz na 5 s. Zwraca False dla nieznanego tematu."""
+        """Wakes the topic's source, at most once per 5 s. Returns False for an unknown topic."""
         wake = self._wake.get(topic)
         if wake is None:
             return False
@@ -201,7 +206,9 @@ class Supervisor:
         wake.clear()
 
     def _backoff_base(self, source: PollingSource) -> float:
-        """`interval()` do backoffu; jeśli sam rzuca, najdłuższa przerwa zamiast śmierci pętli."""
+        """`interval()` for backoff; if it raises itself, the longest pause instead of the loop
+        dying.
+        """
         try:
             return source.interval()
         except Exception:
@@ -232,7 +239,7 @@ class Supervisor:
                 await self.sleep_or_wake(source.topic, interval)
                 continue
             if _cancel_requested():
-                raise asyncio.CancelledError  # wyjątek z `finally` źródła nie zasłania stop()
+                raise asyncio.CancelledError  # a `finally` exception must not hide stop()
             failures += 1
             self.store.fail(source.topic, failure.kind, failure.message)
             log.warning(
@@ -272,7 +279,7 @@ class Supervisor:
             except Exception as exc:
                 failure = _crashed(source.topic, exc)
             if _cancel_requested():
-                raise asyncio.CancelledError  # wyjątek z `finally` źródła nie zasłania stop()
+                raise asyncio.CancelledError  # a `finally` exception must not hide stop()
             self.store.fail(source.topic, failure.kind, failure.message)
             log.warning(
                 "source_failed", topic=source.topic, kind=str(failure.kind), error=failure.message

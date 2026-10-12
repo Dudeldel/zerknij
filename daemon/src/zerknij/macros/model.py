@@ -1,4 +1,4 @@
-"""Wyniki makr i dane tematu `macros` (spec §5.4, §10.1)."""
+"""Macro results and `macros` topic data (spec §5.4, §10.1)."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 
 class ErrorBody(BaseModel):
-    """Błąd kroku albo makra, jak w `action_result`: komunikat tylko ze stałych (§11)."""
+    """Step or macro error, as in `action_result`: the message only from constants (§11)."""
 
     code: str
     message: str
@@ -22,7 +22,7 @@ class StepResult(BaseModel):
 
 
 class MacroResult(BaseModel):
-    """Wynik makra; `steps` ma tylko wykonane kroki (stąd `index`)."""
+    """Macro result; `steps` has only the executed steps (hence `index`)."""
 
     ok: bool
     steps: list[StepResult]
@@ -50,7 +50,7 @@ class MacrosData(BaseModel):
 
 @dataclass(frozen=True)
 class MacroOutcome:
-    """Koniec makra. `result` trafia do `action_result` i `macro.finished`; `None` przy awarii."""
+    """End of a macro. `result` goes to `action_result` and `macro.finished`; `None` on failure."""
 
     ok: bool
     result: dict[str, Any] | None

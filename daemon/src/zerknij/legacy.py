@@ -1,7 +1,7 @@
-"""Instalacja sprzed zmiany nazwy (deskstation → zerknij, issue #3).
+"""Installation from before the rename (deskstation → zerknij, issue #3).
 
-Stare katalogi przechodzą na nowe przez `rename` (te same uprawnienia), tylko gdy nowych
-jeszcze nie ma i nie są nadpisane zmienną `ZERKNIJ_*_DIR`. Nic nie jest nadpisywane.
+Old directories become new ones through `rename` (same permissions), only when the new ones do not
+exist yet and are not overridden by a `ZERKNIJ_*_DIR` variable. Nothing is overwritten.
 """
 
 import os
@@ -17,7 +17,7 @@ LEGACY_UNIT = f"{LEGACY_NAME}.service"
 
 
 class LegacyError(Exception):
-    """Błąd migracji czytelny dla człowieka; stary stan zostaje nietknięty."""
+    """Migration error readable by a human; the old state stays untouched."""
 
 
 def legacy_config_dir() -> Path:
@@ -48,11 +48,12 @@ def migrate_dirs() -> list[str]:
 
 
 def migrate_hooks(url: Callable[[], str], *, now: datetime) -> list[str]:
-    """Wpisy wskazujące stary skrypt hooka zastępuje wpisami nowego (skrypt z nowym tokenem).
+    """Entries pointing to the old hook script are replaced with entries of the new one (script with
+    a new token).
 
-    Najpierw nowe wpisy, potem usunięcie starych: błąd w połowie nie zostawia Claude Code bez
-    hooków, a ponowne uruchomienie dokańcza pracę. Przy `ZERKNIJ_CONFIG_DIR` (osobna instancja)
-    prawdziwy `settings.json` zostaje nietknięty.
+    New entries first, then removal of the old ones: an error halfway does not leave Claude Code
+    without hooks, and rerunning finishes the job. With `ZERKNIJ_CONFIG_DIR` (a separate instance)
+    the real `settings.json` stays untouched.
     """
     if os.environ.get("ZERKNIJ_CONFIG_DIR"):
         return []
@@ -81,9 +82,9 @@ def legacy_unit_path() -> Path:
 
 
 def retire_legacy_unit() -> list[str]:
-    """Zatrzymuje, wyłącza i usuwa stary unit; jego proces trzyma port API i łącze USB.
+    """Stops, disables and removes the old unit; its process holds the API port and the USB link.
 
-    Gdy `systemctl` zawiedzie, unit zostaje na miejscu i leci `LegacyError`.
+    When `systemctl` fails, the unit stays in place and `LegacyError` is raised.
     """
     path = legacy_unit_path()
     if not path.exists():

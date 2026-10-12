@@ -1,4 +1,4 @@
-"""Akcje `tasks.complete` i `tasks.uncomplete` (spec §9)."""
+"""`tasks.complete` and `tasks.uncomplete` actions (spec §9)."""
 
 from typing import Any
 
@@ -12,7 +12,7 @@ from zerknij.sources.tasks import TasksSource
 class TaskIdParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # `<lista>/<zadanie>`, każda część do 200 znaków; postać sprawdza źródło.
+    # `<list>/<task>`, each part up to 200 characters; the shape is checked by the source.
     id: str = Field(min_length=3, max_length=401)
 
 

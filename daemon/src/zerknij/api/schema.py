@@ -1,4 +1,4 @@
-"""JSON Schema protokołu (spec §5.6), zapisywany w protocol/schema.json."""
+"""JSON Schema of the protocol (spec §5.6), written to protocol/schema.json."""
 
 import json
 from typing import Any
@@ -27,7 +27,7 @@ from zerknij.sources.system import SystemData
 from zerknij.sources.tasks import TasksData
 from zerknij.sources.weather import WeatherData
 
-# Temat -> model jego `data`. Każdy etap dopisuje tu swoje tematy.
+# Topic -> model of its `data`. Every stage adds its topics here.
 TOPIC_MODELS: dict[str, type[BaseModel]] = {
     "claude_sessions": ClaudeSessionsData,
     "claude_usage": ClaudeUsageData,
@@ -43,25 +43,25 @@ TOPIC_MODELS: dict[str, type[BaseModel]] = {
     "tasks": TasksData,
     # M4 (Chrome)
     "messengers": MessengersData,
-    # Discord (szyna sesji)
+    # Discord (session bus)
     "discord": DiscordData,
     # M5 (Thunderbird)
     "mail": MailData,
-    # M7 (pulpit)
+    # M7 (desktop)
     "media": MediaData,
     "mic": MicData,
     "macros": MacrosData,
-    # Statystyki komputera
+    # Computer stats
     "system": SystemData,
 }
 
 
 class WireSchema(GenerateJsonSchema):
-    """Każde pole jest wymagane, także to z wartością domyślną.
+    """Every field is required, also those with a default value.
 
-    Domyślny generator pydantic pomija w `required` pola z wartością domyślną, więc `v`,
-    `type`, `result`, `error` czy `updated_at` wyszłyby jako opcjonalne. Daemon wysyła
-    zawsze wszystkie pola (także `null`), a spec §5.2 wymaga `v` i `type` w każdej wiadomości.
+    The default pydantic generator leaves fields with a default out of `required`, so `v`, `type`,
+    `result`, `error` or `updated_at` would come out as optional. The daemon always sends all fields
+    (also `null`), and spec §5.2 requires `v` and `type` in every message.
     """
 
     def field_is_required(

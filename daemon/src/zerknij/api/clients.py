@@ -1,9 +1,9 @@
-"""Połączenia klientów (spec §5): hello, snapshot, tematy, zdarzenia, akcje.
+"""Client connections (spec §5): hello, snapshot, topics, events, actions.
 
-Klient rozmawia po transporcie (`ClientTransport`: WebSocket albo USB). Wszystko, co
-wychodzi do klienta, przechodzi przez PrivacyGate (spec §6) w chwili wysyłki: wiadomość
-powstaje pod blokadą wysyłki połączenia, ze stanem sesji odczytanym tuż przed zapisem do
-transportu (`ClientConnection.send`).
+A client talks over a transport (`ClientTransport`: WebSocket or USB). Everything that goes out to
+the client passes through PrivacyGate (spec §6) at send time: the message is built under the
+connection's send lock, with the session state read right before the write to the transport
+(`ClientConnection.send`).
 """
 
 import asyncio
@@ -39,20 +39,20 @@ log = structlog.get_logger(__name__)
 
 HEARTBEAT_S = 15.0
 CLOSE_TIMEOUT_S = 1.0
-# Limit całego `close_all` (klienci zamykani równolegle). Budżet zatrzymania: server.STOP_MAX_S.
+# Limit for the whole `close_all` (clients are closed in parallel). Stop budget: server.STOP_MAX_S.
 CLOSE_ALL_TIMEOUT_S = 1.0
 SESSION_ENDED_CODE = 4001
 LOCKED_DURING_ACTION = "Komputer zablokowano w trakcie akcji; mogła się wykonać, wynik jest ukryty"
 
-# Buduje wiadomość z `active` odczytanym pod blokadą wysyłki (ClientConnection.send).
+# Builds the message with `active` read under the send lock (ClientConnection.send).
 MessageBuilder = Callable[[bool], BaseModel]
 
 
 def project_action_result(result: ActionResultMsg, active: bool) -> ActionResultMsg:
-    """Wynik akcji przez bramkę (spec §6): poza `active` wychodzi wyłącznie błąd `locked`.
+    """Action result through the gate (spec §6): outside `active` only a `locked` error goes out.
 
-    Akcja zaczęta przy `active` może skończyć się po blokadzie. Jej skutek już zaszedł,
-    ale wynik i treść innych błędów zostają ukryte.
+    An action started under `active` may finish after locking. Its effect has already happened, but
+    the result and the content of other errors stay hidden.
     """
     if active or (result.error is not None and result.error.code == "locked"):
         return result
@@ -82,7 +82,7 @@ class ClientHub:
         return is_active(self.store.get("session"))
 
     def projected(self, topics: set[str] | None = None, *, active: bool) -> dict[str, TopicState]:
-        """Tematy po bramce. `active` odczytuje wołający w chwili wysyłki."""
+        """Topics after the gate. The caller reads `active` at send time."""
         return {
             name: self.gate.project_topic(name, state, active=active)
             for name, state in self.store.snapshot().items()
@@ -90,7 +90,9 @@ class ClientHub:
         }
 
     async def invoke(self, message: ActionMsg) -> ActionResultMsg:
-        """Wywołuje akcję. Wynik jest jeszcze przed bramką: rzutuje go `project_action_result`."""
+        """Invokes an action. The result is still before the gate: `project_action_result`
+        projects it.
+        """
         try:
             result = await self.registry.invoke(message.name, message.params, active=self.active())
         except ActionError as exc:
@@ -98,26 +100,27 @@ class ClientHub:
             return ActionResultMsg(id=message.id, ok=False, error=error)
         try:
             reply = ActionResultMsg(id=message.id, ok=True, result=result)
-            reply.model_dump_json()  # wynik spoza JSON wywróciłby dopiero wysyłkę
+            reply.model_dump_json()  # a non-JSON result would only break the send
         except (ValidationError, PydanticSerializationError) as exc:
-            # Bez treści wyjątku w logu, bo niesie wynik akcji.
+            # No exception text in the log, because it carries the action result.
             log.error("action_bad_result", action=message.name, error=type(exc).__name__)
             error = ActionErrorBody(code="failed", message=f"{message.name}: niepoprawny wynik")
             return ActionResultMsg(id=message.id, ok=False, error=error)
         return reply
 
     async def handle(self, request: web.Request) -> web.WebSocketResponse:
-        # Bez permessage-deflate: ramki powyżej 16 KiB aiohttp kompresuje w executorze, więc
-        # między rzutowaniem a zapisem do transportu byłby `await` (ClientConnection.send).
+        # Without permessage-deflate: aiohttp compresses frames above 16 KiB in an executor, so
+        # there would be an `await` between projection and the write to the transport
+        # (ClientConnection.send).
         ws = web.WebSocketResponse(heartbeat=HEARTBEAT_S, timeout=CLOSE_TIMEOUT_S, compress=False)
         await ws.prepare(request)
         await self.serve(WsTransport(ws))
         return ws
 
     async def serve(self, transport: ClientTransport) -> None:
-        """Rejestruje połączenie na transporcie i obsługuje je do końca."""
+        """Registers the connection on the transport and handles it to the end."""
         if self._closing:
-            # Połączenie przyjęte w trakcie zatrzymania: bez hello i snapshotu, od razu 4001.
+            # Connection accepted during shutdown: no hello and no snapshot, 4001 at once.
             await transport.close(SESSION_ENDED_CODE, b"session ended")
             return
         connection = ClientConnection(self, transport)
@@ -130,11 +133,11 @@ class ClientHub:
             self._connections.discard(connection)
 
     async def close_all(self) -> None:
-        """Ostatni snapshot z ukrytą treścią i zamknięcie kodem 4001 (spec §6, §11).
+        """Last snapshot with hidden content and closing with code 4001 (spec §6, §11).
 
-        Klienci zamykani są równolegle, całość trwa najwyżej `CLOSE_ALL_TIMEOUT_S`, więc
-        zablokowany klient nie wstrzyma zatrzymania daemona. `eager_start`: zdrowy klient
-        dostaje snapshot i 4001 od razu, zanim forwardery wyślą cokolwiek innego.
+        Clients are closed in parallel, the whole thing takes at most `CLOSE_ALL_TIMEOUT_S`, so a
+        blocked client does not hold up the daemon stop. `eager_start`: a healthy client gets the
+        snapshot and 4001 at once, before the forwarders send anything else.
         """
         self._closing = True
         loop = asyncio.get_running_loop()
@@ -146,8 +149,8 @@ class ClientHub:
             async with asyncio.timeout(CLOSE_ALL_TIMEOUT_S):
                 results = await asyncio.gather(*tasks, return_exceptions=True)
         except TimeoutError:
-            # Klient, który nie odbiera: transport zamknie aiohttp (anulowane `ws.close` albo
-            # `runner.cleanup`), a rozłączenie każe mu wyczyścić ekran (spec §6).
+            # A client that does not receive: aiohttp will close the transport (cancelled `ws.close`
+            # or `runner.cleanup`), and the disconnect makes it clear the screen (spec §6).
             log.warning("client_close_timeout", timeout_s=CLOSE_ALL_TIMEOUT_S)
             return
         for result in results:
@@ -159,19 +162,19 @@ class ClientConnection:
     def __init__(self, hub: ClientHub, transport: ClientTransport) -> None:
         self.hub = hub
         self.transport = transport
-        self.topics: set[str] | None = None  # None: wszystkie
+        self.topics: set[str] | None = None  # None: all
         self._send_lock = asyncio.Lock()
         self._action_tasks: set[asyncio.Task[None]] = set()
 
     async def send(self, build: MessageBuilder) -> None:
-        """Buduje i wysyła wiadomość pod blokadą wysyłki (spec §6, fail-closed).
+        """Builds and sends a message under the send lock (spec §6, fail-closed).
 
-        `build` dostaje `active` odczytane tuż przed zapisem, bez `await` pomiędzy. Wiadomość
-        zrzutowana przy `active` nie czeka więc w kolejce do blokady i nie wyjdzie po
-        zablokowaniu ekranu. `send_text` wpisuje bajty do bufora transportu, zanim odda
-        sterowanie pętli; czeka dopiero potem (kontrakt w `zerknij.api.transport`).
-        Bajty, które w chwili blokady już są w buforze transportu (wolny klient), i tak
-        wyjdą: tego nie da się cofnąć.
+        `build` gets `active` read right before the write, with no `await` in between. A message
+        projected under `active` therefore does not wait in the lock queue and will not go out after
+        the screen is locked. `send_text` writes the bytes into the transport buffer before it
+        yields control to the loop; it waits only afterwards (contract in `zerknij.api.transport`).
+        Bytes that are already in the transport buffer at the moment of locking (a slow client) will
+        go out anyway: this cannot be undone.
         """
         async with self._send_lock:
             if self.transport.closed:
@@ -183,7 +186,7 @@ class ClientConnection:
         await self.send(self._snapshot)
 
     async def end_session(self) -> None:
-        """Snapshot z ukrytą treścią niezależnie od stanu sesji, potem kod 4001 (spec §6)."""
+        """Snapshot with hidden content regardless of session state, then code 4001 (spec §6)."""
         with contextlib.suppress(ConnectionError):
             await self.send(lambda _active: self._snapshot(active=False))
         await self.transport.close(SESSION_ENDED_CODE, b"session ended")
@@ -194,7 +197,7 @@ class ClientConnection:
         forwarders: list[asyncio.Task[None]] = []
         try:
             hello = HelloMsg(daemon=self.hub.version, topics=self.hub.store.names())
-            await self.send(lambda _active: hello)  # nazwy tematów i wersja to nie treść
+            await self.send(lambda _active: hello)  # topic names and version are not content
             await self.send_snapshot()
             forwarders = [
                 asyncio.create_task(self._guard(partial(self._forward_topics, topics_sub))),
@@ -202,8 +205,8 @@ class ClientConnection:
             ]
             await self._receive()
         finally:
-            # Subskrypcje przed `gather`: ponowne anulowanie w trakcie czekania nie może ich
-            # zostawić w magazynie i szynie.
+            # Subscriptions before `gather`: a repeated cancellation while waiting must not leave
+            # them in the store and bus.
             topics_sub.close()
             events_sub.close()
             tasks = [*forwarders, *self._action_tasks]
@@ -222,17 +225,17 @@ class ClientConnection:
         return EventMsg(kind=projected.kind, at=projected.at, data=projected.data)
 
     async def _guard(self, forward: Callable[[], Awaitable[None]]) -> None:
-        """Forwarder kończy się tylko anulowaniem; każde inne wyjście zamyka połączenie.
+        """A forwarder ends only by cancellation; any other exit closes the connection.
 
-        Klient z martwym forwarderem tematów nie dostałby snapshotu po blokadzie, a zerwane
-        połączenie każe mu wyczyścić ekran (spec §6), więc zamknięcie jest fail-closed.
+        A client with a dead topic forwarder would not get a snapshot after locking, and a broken
+        connection makes it clear the screen (spec §6), so closing is fail-closed.
         """
         try:
             await forward()
         except ConnectionError as exc:
             log.debug("client_connection_error", error=str(exc))
         except Exception as exc:
-            # Bez treści wyjątku w logu, bo może nieść dane tematu lub zdarzenia.
+            # No exception text in the log, because it may carry topic or event data.
             log.error("client_forwarder_failed", error=type(exc).__name__)
         await self.transport.close(WSCloseCode.INTERNAL_ERROR, b"internal error")
 
@@ -257,7 +260,7 @@ class ClientConnection:
             async for frame in frames:
                 await self._on_frame(frame)
         finally:
-            # Generator transportu domknięty od razu, nie dopiero przez finalizator pętli.
+            # Transport generator closed at once, not only by the loop's finalizer.
             if isinstance(frames, AsyncGenerator):
                 await frames.aclose()
         if self.transport.close_code not in (None, WSCloseCode.OK, SESSION_ENDED_CODE):
@@ -286,7 +289,7 @@ class ClientConnection:
     async def _run_action(self, message: ActionMsg) -> None:
         result = await self.hub.invoke(message)
         try:
-            # Bramka w chwili wysyłki, nie wywołania: akcja mogła skończyć się po blokadzie.
+            # Gate at send time, not at call time: the action may have finished after locking.
             await self.send(partial(project_action_result, result))
         except ConnectionError as exc:
             log.debug("client_connection_error", error=str(exc))

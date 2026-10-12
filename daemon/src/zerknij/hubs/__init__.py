@@ -1,1 +1,1 @@
-"""Huby rozszerzeń (spec §4.1, §8): połączenia WS z rozszerzeniami Chrome i Thunderbirda."""
+"""Extension hubs (spec §4.1, §8): WS connections with the Chrome and Thunderbird extensions."""

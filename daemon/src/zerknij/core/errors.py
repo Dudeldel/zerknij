@@ -1,13 +1,13 @@
-"""Sklasyfikowany błąd źródła danych (spec §5.3 `error.kind`, §11)."""
+"""Classified data source error (spec §5.3 `error.kind`, §11)."""
 
 from zerknij.core.topics import ErrorKind
 
 
 class SourceFailure(Exception):
-    """Błąd źródła z klasyfikacją.
+    """Source error with a classification.
 
-    `message` widzą klienci, także przez temat `health` przy zablokowanym ekranie, więc nie może
-    zawierać treści (tematów maili, tytułów, treści odpowiedzi) ani sekretów.
+    `message` is seen by clients, also through the `health` topic while the screen is locked, so it
+    must not contain content (email subjects, titles, response content) or secrets.
     """
 
     def __init__(

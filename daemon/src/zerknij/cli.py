@@ -1,4 +1,4 @@
-"""Polecenia `zerknij …` (spec §4.4)."""
+"""`zerknij …` commands (spec §4.4)."""
 
 import argparse
 import asyncio
@@ -16,8 +16,8 @@ from zerknij.config import ApiConfig, ConfigError, load_config
 from zerknij.logging_setup import configure_logging, masker
 from zerknij.secrets import SecretsError, load_secrets
 
-# `state` to odczyt z pamięci daemona; dłuższe czekanie znaczy, że daemon wisi. `action` zostaje
-# przy domyślnych 5 min aiohttp, bo akcja może trwać do swojego limitu w rejestrze.
+# `state` reads from the daemon's memory; a longer wait means the daemon hangs. `action` keeps
+# aiohttp's default 5 min, because an action may run up to its limit in the registry.
 STATE_TIMEOUT_S = 10.0
 HTTP_UNAUTHORIZED = 401
 
@@ -57,7 +57,8 @@ def _run() -> int:
 
     old_unit = legacy.legacy_unit_path()
     if old_unit.exists():
-        # Stary daemon może jeszcze działać na starych katalogach: nie ruszamy ich spod niego.
+        # An old daemon may still be running on the old directories: we do not touch them from under
+        # it.
         print(
             f"Znaleziono {old_unit}: przejście ze starej nazwy przez `zerknij install-service`",
             file=sys.stderr,
@@ -107,7 +108,7 @@ def _client_api() -> ApiConfig:
 
 
 def _migrate_legacy() -> None:
-    """Instalacja sprzed zmiany nazwy (issue #3): katalogi, potem hooki Claude Code."""
+    """Installation from before the rename (issue #3): directories, then the Claude Code hooks."""
     from zerknij import legacy
 
     report = legacy.migrate_dirs()
@@ -173,7 +174,7 @@ RELOAD_NOTE = "Działające sesje Claude Code wczytają zmianę same (`/hooks` p
 
 def _claude_hooks(operation: str) -> int:
     settings = paths.claude_settings_file()
-    # Ścieżki bezwzględne, bo Claude Code uruchamia hook w katalogu sesji.
+    # Absolute paths, because Claude Code runs the hook in the session directory.
     script = paths.claude_hook_script().absolute()
     token_file = paths.api_token_file().absolute()
     try:
@@ -259,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "doctor":
         from zerknij.doctor import print_checks, run_checks
 
-        # Logi integracji (maskowane) tylko od WARNING, żeby nie mieszały się z wynikami.
+        # Integration logs (masked) only from WARNING, so that they do not mix with the results.
         configure_logging("WARNING")
         return print_checks(asyncio.run(run_checks(discover_repos=args.discover_repos)))
     try:
@@ -275,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     except json.JSONDecodeError as exc:
         print(f"Odpowiedź daemona nie jest poprawnym JSON-em: {exc}", file=sys.stderr)
     except aiohttp.ClientResponseError as exc:
-        # Także 401 i odpowiedź nie-JSON (ContentTypeError) oraz odrzucone uzgodnienie WS.
+        # Also 401 and a non-JSON response (ContentTypeError) and a rejected WS handshake.
         print(_rejected(exc.status), file=sys.stderr)
     except TimeoutError:
         print("Daemon nie odpowiada: przekroczony czas oczekiwania", file=sys.stderr)

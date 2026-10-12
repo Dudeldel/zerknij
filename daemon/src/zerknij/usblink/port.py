@@ -1,17 +1,18 @@
-"""Port szeregowy płytki ekranu: tryb surowy termios i I/O przez pętlę asyncio, bez wątków.
+"""Serial port of the display board: raw termios mode and I/O through the asyncio loop, no threads.
 
-DTR i RTS nie są tu nigdy zmieniane: jądro (cdc_acm) podnosi oba jednym żądaniem przy otwarciu
-i opuszcza oba przy zamknięciu (`HUPCL`), dlatego ESP32-S3 (USB-Serial-JTAG) się nie resetuje.
-Ustawianie linii pojedynczo (`TIOCMBIS`, `TIOCMBIC`, `TIOCMSET`) mogłoby wejść w sekwencję
-resetu, więc tych wywołań nie ma.
+DTR and RTS are never changed here: the kernel (cdc_acm) raises both with one request on open
+and drops both on close (`HUPCL`), which is why the ESP32-S3 (USB-Serial-JTAG) does not reset.
+Setting the lines one by one (`TIOCMBIS`, `TIOCMBIC`, `TIOCMSET`) could trigger the reset
+sequence, so those calls are absent.
 
-`write` wpisuje bajty do bufora od razu, bez `await`; wysyła je pisarz pętli. Na tym opiera się
-bramka prywatności sesji USB: ramka trafia do bufora pod tą samą blokadą, pod którą powstała.
+`write` puts bytes into the buffer immediately, without `await`; the loop's writer sends them.
+The privacy gate of the USB session relies on this: a frame lands in the buffer under the same
+lock under which it was built.
 
-Odczyt i zapis idą przez `loop.add_reader` i `add_writer`, bez wątków. W wątku (`asyncio.to_thread`)
-są tylko wywołania, które na cdc_acm wysyłają synchroniczne komunikaty sterujące USB i przy
-zawieszonej płytce mogą czekać do 5 s: otwarcie z `tcsetattr` (SET_LINE_CODING) i końcowe
-`os.close` w `aclose` (HUPCL: SET_CONTROL_LINE_STATE).
+Reading and writing go through `loop.add_reader` and `add_writer`, without threads. Only the
+calls that send synchronous USB control messages on cdc_acm, and may wait up to 5 s with a
+hung board, run in a thread (`asyncio.to_thread`): the open with `tcsetattr`
+(SET_LINE_CODING) and the final `os.close` in `aclose` (HUPCL: SET_CONTROL_LINE_STATE).
 """
 
 from __future__ import annotations
@@ -40,12 +41,12 @@ _OPEN_KINDS: dict[int, PortErrorKind] = {
     errno.ENODEV: "gone",
     errno.ENXIO: "gone",
 }
-# Błędy odczytu i zapisu, po których urządzenia już nie ma (odłączenie, rozłączenie).
+# Read and write errors after which the device is gone (unplugged, disconnected).
 _GONE_ERRNOS = frozenset({errno.EIO, errno.ENODEV, errno.ENXIO, errno.ENOENT})
 
 
 class PortError(Exception):
-    """Błąd portu z rodzajem i (opcjonalnie) nazwą kodu `errno`; komunikat tylko ze stałych."""
+    """Port error with a kind and (optionally) an `errno` code name; message from constants only."""
 
     def __init__(self, kind: PortErrorKind, detail: str | None = None) -> None:
         self.kind: PortErrorKind = kind
@@ -74,7 +75,7 @@ def _termios_errno(exc: termios.error) -> int | None:
 
 
 def _open_raw(path: Path) -> int:
-    """Otwiera port i ustawia tryb surowy (blokujące: wołane w wątku)."""
+    """Opens the port and sets raw mode (blocking: called in a thread)."""
     try:
         fd = os.open(path, _OPEN_FLAGS)
     except OSError as exc:
@@ -101,7 +102,7 @@ def _close_quietly(fd: int) -> None:
 
 
 class SerialPort:
-    """Otwarty port szeregowy. Tworzony przez `SerialPort.open`, zamykany przez `aclose`/`close`."""
+    """Open serial port. Created by `SerialPort.open`, closed by `aclose`/`close`."""
 
     _KERNEL_QUEUE_POLL_S = 0.01
 
@@ -125,12 +126,12 @@ class SerialPort:
 
     @classmethod
     async def open(cls, path: Path) -> SerialPort:
-        """Otwiera port w trybie surowym z `CLOCAL` i `HUPCL`; DTR i RTS ustawia jądro.
+        """Opens the port in raw mode with `CLOCAL` and `HUPCL`; the kernel sets DTR and RTS.
 
-        `os.open` i termios idą w wątku (komunikaty sterujące USB). Błędy: `permission`
-        (EACCES, EPERM), `busy` (EBUSY, np. port w trybie wyłącznym), `gone` (brak pliku albo
-        urządzenia), `io` (reszta, także plik, który nie jest terminalem). Anulowanie w trakcie
-        otwierania zamyka deskryptor, gdy wątek skończy.
+        `os.open` and termios run in a thread (USB control messages). Errors: `permission`
+        (EACCES, EPERM), `busy` (EBUSY, e.g. port in exclusive mode), `gone` (no file or device),
+        `io` (the rest, including a file that is not a terminal). Cancelling during the open closes
+        the descriptor once the thread finishes.
         """
         loop = asyncio.get_running_loop()
         opening = asyncio.ensure_future(asyncio.to_thread(_open_raw, path))
@@ -143,31 +144,31 @@ class SerialPort:
 
     @property
     def pending(self) -> int:
-        """Bajty w buforze daemona, jeszcze nieoddane do jądra."""
+        """Bytes in the daemon's buffer, not yet handed to the kernel."""
         return self._pending
 
     @property
     def written(self) -> int:
-        """Bajty oddane jądru od otwarcia portu."""
+        """Bytes handed to the kernel since the port was opened."""
         return self._written
 
     @property
     def end_mark(self) -> int:
-        """Pozycja końca bufora w strumieniu: `written + pending`.
+        """Position of the buffer end in the stream: `written + pending`.
 
-        Odczytana tuż po `write` wskazuje koniec zapisanych bajtów; `wait_written(end_mark)`
-        czeka, aż wszystkie trafią do jądra.
+        Read right after `write`, it points to the end of the written bytes;
+        `wait_written(end_mark)` waits until all of them reach the kernel.
         """
         return self._written + self._pending
 
-    # --- odczyt ---
+    # --- reading ---
 
     async def read(self) -> bytes:
-        """Czeka na dane i zwraca to, co jest dostępne (niepusty wynik).
+        """Waits for data and returns what is available (non-empty result).
 
-        EOF albo EIO (odłączona płytka) daje `PortError("gone")`. Naraz czyta jeden wywołujący.
-        Czytnik pętli tylko budzi `read`; bajty czyta sam `read` po przebudzeniu, więc
-        anulowanie nigdy ich nie gubi.
+        EOF or EIO (unplugged board) gives `PortError("gone")`. One caller reads at a time.
+        The loop's reader only wakes `read`; `read` itself reads the bytes after waking up, so
+        cancellation never loses them.
         """
         self._check_usable()
         if self._reading:
@@ -192,7 +193,7 @@ class SerialPort:
             self._reading = False
 
     def _try_read(self) -> bytes | None:
-        """Bajty z deskryptora albo `None`, gdy nic nie czeka; błędy jako `PortError`."""
+        """Bytes from the descriptor, or `None` when nothing is waiting; errors as `PortError`."""
         try:
             data = os.read(self._fd, _READ_CHUNK)
         except BlockingIOError:
@@ -213,14 +214,14 @@ class SerialPort:
         if waiter is not None and not waiter.done():
             waiter.set_result(None)
 
-    # --- zapis ---
+    # --- writing ---
 
     def write(self, data: bytes) -> None:
-        """Wpisuje bajty do bufora od razu i synchronicznie; wysyła je pisarz pętli.
+        """Puts bytes into the buffer immediately and synchronously; the loop's writer sends them.
 
-        Port zamknięty, zamykany (`aclose`) albo po błędzie daje `PortError`. Pusty bufor
-        uzupełniony zapisem ustawia `last_progress` na teraz, żeby czas bez postępu liczył się
-        od tej chwili.
+        A closed port, one being closed (`aclose`) or one after an error gives `PortError`. An empty
+        buffer refilled by a write sets `last_progress` to now, so that the time without progress is
+        counted from that moment.
         """
         self._check_usable()
         if self._closing:
@@ -243,9 +244,9 @@ class SerialPort:
             chunk = self._out[0]
             view = memoryview(chunk)[self._out_offset :]
             try:
-                # Fragmenty w buforze są niepuste, więc `os.write` na deskryptorze
-                # nieblokującym zwraca liczbę > 0 albo rzuca `BlockingIOError`; wyniku 0
-                # nie ma, a z nim pętli pisarza bez postępu.
+                # Chunks in the buffer are non-empty, so `os.write` on a non-blocking
+                # descriptor returns a number > 0 or raises `BlockingIOError`; a result of 0
+                # does not occur, and neither does a writer loop without progress.
                 written = os.write(self._fd, view)
             except BlockingIOError:
                 break
@@ -267,9 +268,9 @@ class SerialPort:
         self._wake_drain_waiters()
 
     async def drain_below(self, limit: int) -> None:
-        """Czeka, aż w buforze będzie mniej niż `limit` bajtów (`drain_below(1)`: pusty bufor).
+        """Waits until the buffer holds fewer than `limit` bytes (`drain_below(1)`: empty buffer).
 
-        Błąd portu albo zamknięcie przerywa czekanie z `PortError`.
+        A port error or closing interrupts the wait with `PortError`.
         """
         if limit < 1:
             raise ValueError("limit musi być dodatni")
@@ -286,9 +287,9 @@ class SerialPort:
                 self._drain_waiters.remove(entry)
 
     async def wait_written(self, mark: int) -> None:
-        """Czeka, aż jądro dostanie bajty do pozycji `mark` w strumieniu (`end_mark`).
+        """Waits until the kernel has received bytes up to stream position `mark` (`end_mark`).
 
-        Błąd portu albo zamknięcie przerywa czekanie z `PortError`.
+        A port error or closing interrupts the wait with `PortError`.
         """
         self._check_usable()
         if self._written >= mark:
@@ -310,10 +311,10 @@ class SerialPort:
             if self._written >= mark and not waiter.done():
                 waiter.set_result(None)
 
-    # --- tryb wyłączny i zamknięcie ---
+    # --- exclusive mode and closing ---
 
     def set_exclusive(self) -> None:
-        """`TIOCEXCL`: kolejne otwarcie portu przez inny program daje `EBUSY`."""
+        """`TIOCEXCL`: a subsequent open of the port by another program gives `EBUSY`."""
         self._check_usable()
         try:
             fcntl.ioctl(self._fd, termios.TIOCEXCL)
@@ -321,15 +322,15 @@ class SerialPort:
             raise _io_error(exc.errno) from None
         self._exclusive = True
 
-    async def aclose(self, timeout: float) -> None:  # noqa: ASYNC109 (limit z kontraktu D4)
-        """Zamyka port po wysłaniu tego, co już zapisano, najdłużej `timeout` sekund.
+    async def aclose(self, timeout: float) -> None:  # noqa: ASYNC109 (limit from contract D4)
+        """Closes the port after sending what was already written, at most `timeout` seconds.
 
-        Kolejno: `drain_below(1)` (bufor daemona do jądra), potem czekanie co ok. 10 ms, aż
-        kolejka wyjściowa jądra (`TIOCOUTQ`, na cdc_acm URB w locie) będzie pusta. Kolejka,
-        która dalej stoi po limicie (płytka nie odbiera), jest porzucana (`TCOFLUSH`), żeby
-        zamknięcie w jądrze nie czekało do `closing_wait` (30 s dla cdc_acm). Końcowe
-        `os.close` idzie w wątku. Od początku `aclose` `write` daje `PortError`. Błąd portu
-        przerywa czekanie i zamyka port od razu. Idempotentne.
+        In order: `drain_below(1)` (daemon buffer to kernel), then polling about every 10 ms until
+        the kernel's output queue (`TIOCOUTQ`, in-flight URBs on cdc_acm) is empty. A queue that
+        is still stuck after the limit (the board is not receiving) is discarded (`TCOFLUSH`), so
+        that the close in the kernel does not wait up to `closing_wait` (30 s for cdc_acm). The
+        final `os.close` runs in a thread. From the start of `aclose`, `write` gives `PortError`.
+        A port error interrupts the wait and closes the port at once. Idempotent.
         """
         if self._closed or self._closing:
             return
@@ -337,7 +338,7 @@ class SerialPort:
         try:
             async with asyncio.timeout(timeout):
                 await self.drain_below(1)
-                # Jądro nie daje zdarzenia opróżnienia kolejki, więc odpytywanie.
+                # The kernel gives no queue-drained event, hence the polling.
                 while self._kernel_out_queue() > 0:  # noqa: ASYNC110
                     await asyncio.sleep(self._KERNEL_QUEUE_POLL_S)
         except (TimeoutError, PortError):
@@ -348,15 +349,15 @@ class SerialPort:
         await asyncio.to_thread(_close_quietly, fd)
 
     def close(self) -> None:
-        """Zamyka port od razu (idempotentne): ścieżka błędu i odłączenia.
+        """Closes the port at once (idempotent): the error and disconnect path.
 
-        Zdejmuje czytnik i pisarza, porzuca bufor daemona i niewysłaną kolejkę jądra.
-        Czekający na `read` i `drain_below` dostają `PortError("io", "closed")`.
+        Removes the reader and writer, discards the daemon buffer and the unsent kernel queue.
+        Callers waiting in `read` and `drain_below` get `PortError("io", "closed")`.
 
-        Ryzyko: `os.close` jest tu synchroniczne. Na cdc_acm z `HUPCL` jądro wysyła przy nim
-        komunikat sterujący USB (opuszczenie DTR i RTS), który przy zawieszonej, ale wciąż
-        wpiętej płytce może zablokować pętlę do 5 s. Przy odłączonym urządzeniu wraca od razu.
-        Zwykłe zamknięcie to `aclose`.
+        Risk: `os.close` is synchronous here. On cdc_acm with `HUPCL` the kernel sends a USB
+        control message on it (dropping DTR and RTS), which with a hung but still plugged-in board
+        can block the loop for up to 5 s. With the device unplugged it returns at once.
+        The regular close is `aclose`.
         """
         if self._closed:
             return
@@ -364,7 +365,7 @@ class SerialPort:
         _close_quietly(self._shutdown())
 
     def _shutdown(self) -> int:
-        """Wszystko z zamknięcia poza samym `os.close`; zwraca deskryptor do zamknięcia."""
+        """Everything from closing except the `os.close` itself; returns the descriptor to close."""
         self._closed = True
         self._loop.remove_reader(self._fd)
         self._remove_writer()
@@ -385,10 +386,10 @@ class SerialPort:
         return self._fd
 
     def _kernel_out_queue(self) -> int:
-        """Bajty w kolejce wyjściowej jądra (`TIOCOUTQ`).
+        """Bytes in the kernel's output queue (`TIOCOUTQ`).
 
-        Pseudo-terminal zawsze zgłasza 0 (bajty od razu lądują w buforze wejściowym drugiej
-        strony), więc w testach na pseudo-terminalach nic nie jest porzucane przy zamknięciu.
+        A pseudo-terminal always reports 0 (bytes land straight in the other side's input buffer),
+        so in tests on pseudo-terminals nothing is discarded on close.
         """
         try:
             raw = fcntl.ioctl(self._fd, termios.TIOCOUTQ, struct.pack("i", 0))
@@ -396,7 +397,7 @@ class SerialPort:
             return 0
         return int(struct.unpack("i", raw)[0])
 
-    # --- stan ---
+    # --- state ---
 
     def _check_usable(self) -> None:
         if self._closed:
@@ -410,7 +411,7 @@ class SerialPort:
             self._writer_registered = False
 
     def _fail(self, error: PortError) -> None:
-        """Pierwszy błąd I/O: port bezużyteczny do zamknięcia, czekający dostają błąd."""
+        """First I/O error: the port is unusable until closed, waiting callers get the error."""
         if self._error is not None or self._closed:
             return
         self._error = error
@@ -428,7 +429,7 @@ class SerialPort:
 
 
 def _close_opened_fd(opening: asyncio.Future[int]) -> None:
-    """Po anulowanym `open`: zamyka deskryptor, jeśli wątek zdążył go otworzyć."""
+    """After a cancelled `open`: closes the descriptor if the thread managed to open it."""
     if opening.cancelled() or opening.exception() is not None:
         return
     _close_quietly(opening.result())

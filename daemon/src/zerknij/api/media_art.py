@@ -1,8 +1,10 @@
-"""`GET /api/v1/media/art`: okładka bieżącego utworu pobrana przez daemona (plan ekranu, zad. 7).
+"""`GET /api/v1/media/art`: cover art of the current track fetched by the daemon (display plan, task
+7).
 
-Ekran (WebAssembly w przeglądarce) nie pobiera okładek sam: adres pochodzi z odtwarzacza, a
-CORS i prywatność wymagają pośrednika za tokenem i bramką. Okładka jest tylko przy `active`.
-Komunikaty błędów powstają ze stałych (usługa, kod HTTP, klasa wyjątku), bez treści odpowiedzi.
+The display (WebAssembly in the browser) does not fetch cover art itself: the address comes from the
+player, and CORS and privacy require an intermediary behind the token and the gate. The cover art is
+present only under `active`. Error messages are built from constants (service, HTTP code, exception
+class), without the response content.
 """
 
 import asyncio
@@ -32,7 +34,7 @@ BAD_TYPE_MESSAGE = f"{SERVICE}: nieobsługiwany typ"
 
 
 class ArtError(Exception):
-    """Błąd okładki. `message` to zawsze stała, nigdy fragment odpowiedzi."""
+    """Cover-art error. `message` is always a constant, never a fragment of the response."""
 
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
@@ -42,7 +44,7 @@ class ArtError(Exception):
 
 
 def _fetchable(url: str) -> bool:
-    """Tylko `http` i `https` z hostem (nie `file:`, nie ścieżka bez hosta)."""
+    """Only `http` and `https` with a host (not `file:`, not a path without a host)."""
     try:
         parts = urlsplit(url)
         return parts.scheme in ("http", "https") and bool(parts.hostname)
@@ -54,7 +56,7 @@ class MediaArt:
     def __init__(self, http: httpx.AsyncClient, current_url: Callable[[], str | None]) -> None:
         self._http = http
         self._current_url = current_url
-        # Ostatnia para (adres, bajty, typ); zmiana adresu zastępuje wpis.
+        # The last triple (address, bytes, type); a change of address replaces the entry.
         self._cached: tuple[str, bytes, str] | None = None
         self._lock = asyncio.Lock()
 
@@ -63,7 +65,7 @@ class MediaArt:
         if url is None or not _fetchable(url):
             raise ArtError(404, "not_found", NO_ART_MESSAGE)
         async with self._lock:
-            # Adres odczytany ponownie pod blokadą: czekający widzi wynik poprzedniego pobrania.
+            # Address read again under the lock: a waiter sees the result of the previous fetch.
             url = self._current_url()
             if url is None or not _fetchable(url):
                 raise ArtError(404, "not_found", NO_ART_MESSAGE)
@@ -78,12 +80,14 @@ class MediaArt:
             return body, content_type
 
     async def _download(self, url: str) -> tuple[bytes, str]:
-        # `identity`: limit rozmiaru liczy bajty z sieci, a kompresja (bomba dekompresji) odpada.
+        # `identity`: the size limit counts bytes from the network, and compression (a decompression
+        # bomb) is excluded.
         async with self._http.stream(
             "GET", url, headers={"Accept-Encoding": "identity"}
         ) as response:
             try:
-                # Bez treści: check_response loguje `response.text`, a strumienia nie czytamy.
+                # Without content: check_response logs `response.text`, and we do not read the
+                # stream.
                 check_response(
                     httpx.Response(response.status_code, headers=response.headers), SERVICE
                 )
@@ -109,7 +113,9 @@ class MediaArt:
 
 
 def media_art_routes(art: MediaArt, active: Callable[[], bool]) -> list[web.RouteDef]:
-    """Trasa dla `build_app(extra_routes=…)`; token sprawdza middleware z `build_app`."""
+    """Route for `build_app(extra_routes=…)`; the token is checked by the middleware from
+    `build_app`.
+    """
 
     def locked() -> web.Response:
         return error_response("locked", LOCKED_MESSAGE, status=423)
@@ -121,7 +127,7 @@ def media_art_routes(art: MediaArt, active: Callable[[], bool]) -> list[web.Rout
             body, content_type = await art.get()
         except ArtError as error:
             return error_response(error.code, error.message, status=error.status)
-        # Blokada mogła zajść w trakcie pobierania: bramka w chwili odpowiedzi.
+        # Locking may have happened during the fetch: gate at response time.
         if not active():
             return locked()
         return web.Response(

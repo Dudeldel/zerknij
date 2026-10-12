@@ -1,8 +1,9 @@
-"""Akcje Bitbucketa `bitbucket.open` i `branch.open_pr` (spec §9, §10.3).
+"""Bitbucket actions `bitbucket.open` and `branch.open_pr` (spec §9, §10.3).
 
-Klient przysyła tylko `id` PR-a (`<repo>#<nr>`). Adres do otwarcia daemon bierze z własnego stanu
-tematu `bitbucket` albo buduje z `origin` repo `dev_repo`; nic z parametrów nie trafia do URL-a.
-Żaden `SourceFailure` nie wychodzi z akcji: rejestr zamieniłby go na „nieoczekiwany błąd”.
+The client sends only the PR `id` (`<repo>#<number>`). The daemon takes the address to open from its
+own state of the `bitbucket` topic or builds it from the `origin` of the `dev_repo` repo; nothing
+from the parameters goes into the URL. No `SourceFailure` leaves an action: the registry would turn
+it into "nieoczekiwany błąd" (unexpected error).
 """
 
 from pathlib import Path
@@ -20,8 +21,8 @@ from zerknij.integrations.chrome import UrlOpener
 from zerknij.integrations.launcher import LaunchError
 
 TOPIC = "bitbucket"
-# Silnik regex pydantica (Rust): `$` to tylko koniec tekstu (bez końcowego `\n`), a `[0-9]` zamiast
-# `\d`, które pasuje do cyfr Unicode.
+# pydantic's regex engine (Rust): `$` is only the end of the text (without a trailing `\n`), and
+# `[0-9]` instead of `\d`, which matches Unicode digits.
 PrId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*#[0-9]{1,10}$")]
 
 
@@ -50,7 +51,9 @@ def register_bitbucket_actions(
             raise ActionError("failed", str(exc)) from exc
 
     def known_url(pr_id: str) -> str | None:
-        """Adres PR-a o danym `id` z tematu (także `stale`); `None`, gdy go tam nie ma."""
+        """Address of the PR with the given `id` from the topic (also `stale`); `None` when it is
+        not there.
+        """
         state = store.get(TOPIC)
         if state is None or state.data is None:
             return None
@@ -82,8 +85,8 @@ def register_bitbucket_actions(
         if numbers:
             await open_url(pr_url(workspace, repo, numbers[0]))
             return {"id": f"{repo}#{numbers[0]}"}
-        # Domyślne `match` (pochodzenie + ścieżka) trafiłoby w stronę nowego PR-a innej gałęzi;
-        # pełny adres z `source=<gałąź>` celuje w kartę dla tej gałęzi (decyzja 1).
+        # The default `match` (origin + path) would hit the page of a new PR of another branch; the
+        # full address with `source=<branch>` targets the tab for that branch (decision 1).
         new_url = new_pr_url(workspace, repo, branch)
         await open_url(new_url, match=new_url)
         return {"id": None}

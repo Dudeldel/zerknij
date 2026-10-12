@@ -1,1 +1,1 @@
-"""Łącze USB z płytką ekranu."""
+"""USB link to the display board."""

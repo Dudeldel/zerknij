@@ -1,4 +1,4 @@
-"""Akcja `session.lock`: blokada ekranu przez logind (makro „Super+L”, decyzja 2026-10-06)."""
+"""`session.lock` action: screen lock through logind (the "Super+L" macro, decision 2026-10-06)."""
 
 from zerknij.core.actions import ActionError, ActionRegistry, NoParams
 from zerknij.sources.session import SessionLockError, SessionSource

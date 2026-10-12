@@ -1,3 +1,3 @@
-"""Zerknij v2: daemon zbierający dane z pracy."""
+"""Zerknij v2: a daemon collecting data from work."""
 
 __version__ = "0.1.0"

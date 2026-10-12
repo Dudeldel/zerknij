@@ -1,7 +1,7 @@
-"""Kontrole Google w `zerknij doctor` (spec §4.4): pliki, poświadczenia i łączność.
+"""Google checks in `zerknij doctor` (spec §4.4): files, credentials and connectivity.
 
-Wynik trafia tylko do terminala użytkownika, więc może nieść nazwy list Tasks; komunikaty
-błędów i tak pochodzą z `SourceFailure` (bez treści odpowiedzi i sekretów).
+The result goes only to the user's terminal, so it may carry Tasks list names; error messages come
+from `SourceFailure` anyway (without response content and secrets).
 """
 
 import os
@@ -26,13 +26,13 @@ from zerknij.sources.calendar import LOOKAHEAD, LOOKBACK, parse_events
 AccountFactory = Callable[[GoogleAccountName], GoogleAccount]
 TopicCheck = Callable[[Config, httpx.AsyncClient, GoogleAccount], Awaitable[Check]]
 
-# Temat -> nazwa pozycji w `doctor`.
+# Topic -> entry name in `doctor`.
 CHECK_NAMES = {"calendar": "kalendarz", "chat": "chat", "tasks": "tasks"}
 
 
 def _default_accounts(config: Config) -> AccountFactory:
     def factory(name: GoogleAccountName) -> GoogleAccount:
-        # Config sprawdza, że konto każdego tematu ma wpis w google.accounts.
+        # The config checks that the account of every topic has an entry in google.accounts.
         assert config.google is not None
         email = config.google.accounts[name].email
         return GoogleAccount(name, email, paths.google_token_file(name))
@@ -41,7 +41,7 @@ def _default_accounts(config: Config) -> AccountFactory:
 
 
 def _used_accounts(config: Config) -> list[GoogleAccountName]:
-    """Konta włączonych tematów, w kolejności pierwszego użycia (`calendar`, `chat`, `tasks`)."""
+    """Accounts of enabled topics, in order of first use (`calendar`, `chat`, `tasks`)."""
     used: list[GoogleAccountName] = []
     for section in (config.calendar, config.chat, config.tasks):
         if section is not None and section.account not in used:
@@ -83,7 +83,7 @@ async def _check_calendar(config: Config, http: httpx.AsyncClient, account: Goog
 
 
 async def _check_chat(config: Config, http: httpx.AsyncClient, account: GoogleAccount) -> Check:
-    # 404 (brak Chat App) to SourceFailure z podpowiedzią z klienta.
+    # 404 (no Chat App) is a SourceFailure with a hint from the client.
     spaces = await ChatClient(http, account).list_spaces()
     return Check(CHECK_NAMES["chat"], True, f"{len(spaces)} przestrzeni")
 
@@ -128,9 +128,10 @@ async def google_checks(
     http_factory: Callable[[], httpx.AsyncClient] = make_http_client,
     account_factory: AccountFactory | None = None,
 ) -> list[Check]:
-    """Pozycja na każde używane konto, potem na każdy temat (`calendar`, `chat`, `tasks`).
+    """An entry for every used account, then for every topic (`calendar`, `chat`, `tasks`).
 
-    Temat konta, które nie przeszło kontroli, jest pomijany: jego błąd mówi już pozycja konta.
+    The topic of an account that failed its check is skipped: its error is already reported by the
+    account entry.
     """
     names = _used_accounts(config)
     if not names:

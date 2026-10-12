@@ -1,4 +1,4 @@
-"""Konfiguracja structlog: JSON na stdout (journald) z maskowaniem sekretów (spec §11)."""
+"""structlog configuration: JSON on stdout (journald) with secret masking (spec §11)."""
 
 import json
 import logging
@@ -18,17 +18,17 @@ MIN_SECRET_LENGTH = 8
 SENSITIVE_SUFFIXES = ("token", "secret", "password", "authorization", "cookie", "api_key", "apikey")
 QUIET_LOGGERS = ("httpx", "httpcore", "aiohttp.access")
 HANDLER_NAME = "zerknij-json"
-# Loggery serwera aiohttp, które zapisują wyjątki z obsługi żądań (web_protocol).
+# aiohttp server loggers that record exceptions from request handling (web_protocol).
 AIOHTTP_SERVER_LOGGERS = ("aiohttp.server", "aiohttp.web", "aiohttp.access", "aiohttp.internal")
 
 
 def is_sensitive_key(key: object) -> bool:
-    """Klucz wrażliwy: znormalizowana nazwa równa lub kończąca się jednym z sufiksów."""
+    """Sensitive key: normalized name equal to or ending with one of the suffixes."""
     return str(key).lower().replace("-", "_").endswith(SENSITIVE_SUFFIXES)
 
 
 class SecretMasker:
-    """Procesor structlog: maskuje znane wartości sekretów i pola o wrażliwych nazwach."""
+    """structlog processor: masks known secret values and fields with sensitive names."""
 
     def __init__(self) -> None:
         self._secrets: set[str] = set()
@@ -42,7 +42,7 @@ class SecretMasker:
         self._longest_first = tuple(sorted(self._secrets, key=len, reverse=True))
 
     def remove(self, *values: str) -> None:
-        """Zdejmuje wartości (i ich wersje z `quote()`); nieznana wartość to nie błąd."""
+        """Removes the values (and their `quote()` forms); an unknown value is not an error."""
         for value in values:
             self._secrets.discard(value)
             self._secrets.discard(quote(value, safe=""))
@@ -91,7 +91,7 @@ masker = SecretMasker()
 
 
 def _json_default(obj: object) -> str:
-    """Zapasowa serializacja nieprymitywów: zamaskowany repr."""
+    """Fallback serialization of non-primitives: a masked repr."""
     try:
         text = repr(obj)
     except Exception:
@@ -100,10 +100,10 @@ def _json_default(obj: object) -> str:
 
 
 class MaskingStreamHandler(logging.StreamHandler):  # type: ignore[type-arg]
-    """StreamHandler, który przy błędzie formatowania nie wypisuje surowego rekordu."""
+    """StreamHandler that does not print the raw record on a formatting error."""
 
     def handleError(self, record: logging.LogRecord) -> None:
-        # Domyślny handleError drukuje na stderr msg i args sprzed maskowania.
+        # The default handleError prints msg and args to stderr from before masking.
         error = masker.mask_text(repr(sys.exc_info()[1]))
         line = {"event": "logging_error", "level": "error", "logger": record.name, "error": error}
         try:
@@ -122,14 +122,15 @@ def _exception_chain(exc: BaseException | None) -> list[BaseException]:
 
 
 class HttpParserErrorFilter(logging.Filter):
-    """Usuwa z rekordów aiohttp treść wyjątków parsera HTTP.
+    """Removes the exception text of the HTTP parser from aiohttp records.
 
-    Przy błędzie ramkowania (zła długość kawałka, `Content-Length` krótszy niż ciało) parser
-    aiohttp cytuje w treści `BadHttpMessage`/`BadHttpMethod` bajty wokół błędu, czyli fragment
-    ciała, np. hooka Claude z promptem. `web_protocol` loguje taki wyjątek z `exc_info`, zanim
-    zadziała middleware tokenu. Filtr działa na loggerze, więc zmienia rekord, zanim zobaczy go
-    jakikolwiek handler (także pytest `caplog`). Zostaje komunikat aiohttp (stały tekst i adres
-    klienta), nazwy klas łańcucha wyjątków i kod HTTP.
+    On a framing error (wrong chunk length, `Content-Length` shorter than the body) the aiohttp
+    parser quotes in the text of `BadHttpMessage`/`BadHttpMethod` the bytes around the error, i.e. a
+    fragment of the body, e.g. of a Claude hook with a prompt. `web_protocol` logs such an exception
+    with `exc_info` before the token middleware kicks in. The filter works on the logger, so it
+    changes the record before any handler sees it (also pytest `caplog`). What remains is the
+    aiohttp message (fixed text and client address), the class names of the exception chain and the
+    HTTP code.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:

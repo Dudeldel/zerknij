@@ -1,15 +1,15 @@
-"""Nagranie odpowiedzi Google Chat API i ich anonimizacja do fixture'ów (spec §7.7, §17).
+"""Recording of Google Chat API responses and their anonymization into fixtures (spec §7.7, §17).
 
-Narzędzie deweloperskie, uruchamiane ręcznie przez użytkownika:
+A developer tool, run manually by the user:
 
     uv run python -m zerknij.devtools.chat_recording record --out DIR [--spaces N]
     uv run python -m zerknij.devtools.chat_recording anonymize --in DIR --out DIR2
 
-`record` zapisuje surowe odpowiedzi (tryb 0600, katalog 0700) wyłącznie poza katalogiem
-projektu. `anonymize` przepisuje je według białej listy: zostają klucze, liczby, wartości
-logiczne i wyliczenia; nazwy zasobów, nazwy wyświetlane, treści, adresy e-mail i znaczniki czasu
-są zamieniane spójnie we wszystkich plikach, a każdy inny napis staje się `"x"`. Tylko wynik
-`anonymize` może trafić do repo, i to po przeglądzie użytkownika.
+`record` saves the raw responses (mode 0600, directory 0700) only outside the project directory.
+`anonymize` rewrites them according to an allowlist: keys, numbers, booleans and enumerations stay;
+resource names, display names, content, e-mail addresses and timestamps are replaced consistently
+across all files, and every other string becomes `"x"`. Only the output of `anonymize` may go into
+the repo, and only after the user's review.
 """
 
 import argparse
@@ -43,7 +43,7 @@ SERVICE = "Google Chat"
 DEFAULT_SPACES = 6
 SPACES_FIELDS = "spaces(name,displayName,spaceType,lastActiveTime),nextPageToken"
 ORDER_BY = "createTime desc"
-# Druga próba po HTTP 400, gdy API nie przyjmie małych liter.
+# Second attempt after HTTP 400, when the API does not accept lowercase.
 ORDER_BY_UPPER = "createTime DESC"
 GUARANTEED_TYPES = ("DIRECT_MESSAGE", "GROUP_CHAT", "SPACE")
 SPACE_FILES = ("readstate", "unread", "recent", "members")
@@ -51,7 +51,7 @@ RECORDING_FILE_RE = re.compile(
     r"me|spaces|summary|space-[1-9]\d*-(?:readstate|unread|recent|members)"
 )
 
-# Najwcześniejszy znacznik czasu po anonimizacji (z dokładnością do ułamka sekundy).
+# Earliest timestamp after anonymization (to a fraction of a second).
 ANON_EPOCH = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
 
 EXIT_OK = 0
@@ -59,7 +59,7 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 
 _UPPER_ENUM = re.compile(r"[A-Z][A-Z0-9_]*")
-# Klucz → postać wartości, która zostaje bez zmian; inna wartość pod tym kluczem to `"x"`.
+# Key → form of the value that stays unchanged; any other value under that key is `"x"`.
 ENUM_VALUES: dict[str, re.Pattern[str]] = {
     "spaceType": _UPPER_ENUM,
     "type": _UPPER_ENUM,
@@ -77,18 +77,18 @@ TIME_KEYS = frozenset(
 )
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _RFC3339 = re.compile(r"(\d{4}-\d{2}-\d{2})([Tt])(\d{2}:\d{2}:\d{2})(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
-# Kolekcje w nazwach zasobów Chat; identyfikator po nich jest zamieniany.
+# Collections in Chat resource names; the identifier after them is replaced.
 _ID_PREFIXES = {"spaces": "SPACE", "messages": "MSG", "threads": "THREAD"}
 _SINGLETONS = frozenset({"spaceReadState", "threadReadState"})
 _USER_ID_BASE = 1_000_000_000
 _UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
-# --- wspólne ---
+# --- shared ---
 
 
 def find_project_root() -> Path | None:
-    """Katalog z `pyproject.toml` nad tym modułem."""
+    """Directory with `pyproject.toml` above this module."""
     for parent in Path(__file__).resolve().parents:
         if (parent / "pyproject.toml").is_file():
             return parent
@@ -144,7 +144,7 @@ def _space_file(index: int, kind: str) -> str:
     return f"space-{index}-{kind}.json"
 
 
-# --- znaczniki czasu ---
+# --- timestamps ---
 
 
 def _offset_tz(offset: str) -> timezone:
@@ -156,19 +156,19 @@ def _offset_tz(offset: str) -> timezone:
 
 @dataclass(frozen=True)
 class Timestamp:
-    """Znacznik RFC 3339 rozłożony tak, żeby po przesunięciu zachować postać napisu."""
+    """RFC 3339 timestamp decomposed so that after a shift it keeps the form of the string."""
 
-    seconds: int  # pełne sekundy od epoki (UTC)
-    separator: str  # "T" albo "t"
-    fraction: str  # np. ".123456789" albo ""
-    offset: str  # "Z" albo np. "+02:00"
+    seconds: int  # whole seconds since the epoch (UTC)
+    separator: str  # "T" or "t"
+    fraction: str  # e.g. ".123456789" or ""
+    offset: str  # "Z" or e.g. "+02:00"
 
     def sort_key(self) -> tuple[int, int]:
         digits = self.fraction[1:]
         return self.seconds, int(digits.ljust(9, "0")[:9]) if digits else 0
 
     def shifted(self, delta_s: int) -> str:
-        """Przesunięty o całe sekundy: ułamek i strefa zostają takie jak w oryginale."""
+        """Shifted by whole seconds: the fraction and timezone stay as in the original."""
         local = datetime.fromtimestamp(self.seconds + delta_s, _offset_tz(self.offset))
         date, time = local.strftime("%Y-%m-%d"), local.strftime("%H:%M:%S")
         return f"{date}{self.separator}{time}{self.fraction}{self.offset}"
@@ -187,7 +187,7 @@ def parse_timestamp(text: str) -> Timestamp | None:
 
 
 def _epoch_s(moment: datetime) -> int:
-    """Pełne sekundy od epoki, bez zaokrągleń `float`."""
+    """Whole seconds since the epoch, without `float` rounding."""
     return (moment - _UNIX_EPOCH) // timedelta(seconds=1)
 
 
@@ -201,7 +201,7 @@ def _recency(space: Mapping[str, Any]) -> tuple[int, int]:
 
 
 def select_spaces(spaces: Iterable[Mapping[str, Any]], limit: int) -> list[Mapping[str, Any]]:
-    """Do `limit` przestrzeni od najnowszej, z co najmniej jedną każdego typu, jeśli są."""
+    """Up to `limit` spaces from the newest, with at least one of every type, if there are any."""
     ordered = sorted(
         (
             space
@@ -231,7 +231,9 @@ async def _get(
     url: str,
     params: Mapping[str, str | int],
 ) -> Any:
-    """Treść JSON albo, przy błędzie HTTP, sam kod i przyczyny (bez reszty treści)."""
+    """JSON content or, on an HTTP error, just the code and reasons (without the rest of the
+    content).
+    """
     response = await google_request(
         http, account, "GET", url, service=SERVICE, scopes=SCOPES_CHAT, params=params
     )
@@ -249,7 +251,7 @@ async def _get_ordered(
     *,
     retry: bool,
 ) -> tuple[Any, str]:
-    """Zapytanie z `orderBy`; przy `retry` po HTTP 400 jedna próba z `ORDER_BY_UPPER`."""
+    """Query with `orderBy`; with `retry` after HTTP 400 one attempt with `ORDER_BY_UPPER`."""
     body = await _get(http, account, url, {**params, "orderBy": order_by})
     if retry and order_by != ORDER_BY_UPPER and _is_error(body) and body["_status"] == 400:
         order_by = ORDER_BY_UPPER
@@ -258,7 +260,7 @@ async def _get_ordered(
 
 
 def lookback_filter(now: datetime, lookback_days: int) -> str:
-    """Filtr dla przestrzeni bez `lastReadTime`, jak w źródle `chat`: teraz − `lookback_days`."""
+    """Filter for spaces without `lastReadTime`, as in the `chat` source: now − `lookback_days`."""
     since = now.astimezone(UTC) - timedelta(days=lookback_days)
     return f'createTime > "{since.strftime("%Y-%m-%dT%H:%M:%SZ")}"'
 
@@ -285,7 +287,7 @@ async def _fetch(
         files[_space_file(index, "readstate")] = readstate
         last_read = readstate.get("lastReadTime") if isinstance(readstate, Mapping) else None
         if isinstance(last_read, str) and last_read:
-            # Napis z odpowiedzi bez zmian: zaokrąglenie nanosekund zgubiłoby wiadomości.
+            # String from the response unchanged: rounding the nanoseconds would lose messages.
             unread_filter = f'createTime > "{last_read}"'
         else:
             unread_filter = lookback_filter(now, lookback_days)
@@ -301,7 +303,7 @@ async def _fetch(
         if not _is_error(unread) and order_by_ok is None:
             order_by_ok = order_by
         files[_space_file(index, "unread")] = unread
-        # `recent` z wariantem, który przeszedł dla `unread`; bez niego sam próbuje obu.
+        # `recent` with the variant that passed for `unread`; without it, it tries both itself.
         files[_space_file(index, "recent")], _ = await _get_ordered(
             http,
             account,
@@ -317,7 +319,7 @@ async def _fetch(
 
 
 def _missing_dirs(directory: Path) -> list[Path] | str:
-    """Brakujące katalogi od najwyższego albo opis, dlaczego `directory` nie da się użyć."""
+    """Missing directories from the top down, or a description of why `directory` cannot be used."""
     missing: list[Path] = []
     current = directory
     while not current.exists():
@@ -332,7 +334,9 @@ def _missing_dirs(directory: Path) -> list[Path] | str:
 
 
 def _create_dirs(directory: Path, mode: int) -> str | None:
-    """Tworzy `directory` i brakujące katalogi nad nim; tryb tylko dla utworzonych tu."""
+    """Creates `directory` and the missing directories above it; the mode only for those created
+    here.
+    """
     planned = _missing_dirs(directory)
     if isinstance(planned, str):
         return planned
@@ -355,7 +359,7 @@ def _write_private(path: Path, text: str) -> None:
 def _write_files(
     directory: Path, files: Mapping[str, Any], write: Callable[[Path, str], None]
 ) -> None:
-    """Cały zestaw od nowa: pliki nagrania z poprzedniego przebiegu są usuwane."""
+    """The whole set anew: recording files from the previous run are removed."""
     for stale in _recording_files(directory):
         stale.unlink()
     for name, body in files.items():
@@ -363,7 +367,7 @@ def _write_files(
 
 
 def _prepare_record(out: Path, project_root: Path | None) -> tuple[Path, Config] | int:
-    """Kontrole przed pierwszym zapytaniem (bez zmian na dysku); liczba to kod wyjścia."""
+    """Checks before the first query (no changes on disk); the number is the exit code."""
     target = out.expanduser().resolve()
     if _refuse_in_project(target, project_root, "--out"):
         return EXIT_USAGE
@@ -406,7 +410,7 @@ async def record(
     assert config.chat is not None
     if account is None:
         name = config.chat.account
-        assert config.google is not None  # sprawdza walidacja configu
+        assert config.google is not None  # checked by config validation
         email = config.google.accounts[name].email
         account = GoogleAccount(name, email, paths.google_token_file(name))
     try:
@@ -415,7 +419,7 @@ async def record(
     except SourceFailure as exc:
         _err(exc.message)
         return EXIT_FAILED
-    # Katalog przed pierwszym zapytaniem Chat: nic pobranego nie przepada przez zły `--out`.
+    # Directory before the first Chat query: nothing fetched is lost because of a bad `--out`.
     problem = await asyncio.to_thread(_create_dirs, target, 0o700)
     if problem is not None:
         _err(f"--out {target}: {problem}.")
@@ -451,7 +455,7 @@ async def record(
 
 
 def summarize(files: Mapping[str, Any], order_by_ok: str | None) -> dict[str, Any]:
-    """Same liczniki pól nagrania, bez żadnej treści."""
+    """Only counters of recording fields, without any content."""
     me_file = files.get("me.json")
     me = me_file.get("user") if isinstance(me_file, Mapping) else None
     spaces = _items(files.get("spaces.json"), "spaces")
@@ -527,7 +531,7 @@ i zgłoś agentowi nazwę pola (bez wartości). Gdy wszystko jest czyste, powied
 
 
 def _classify(value: str, key: str | None) -> str:
-    """Rodzaj zamiany napisu; wszystko, czego nie rozpoznano, kończy jako `"x"`."""
+    """Kind of string replacement; everything not recognized ends up as `"x"`."""
     if not value:
         return "keep"
     if key in ENUM_VALUES:
@@ -564,7 +568,7 @@ def _is_space(parent: Mapping[str, Any] | None) -> bool:
 
 
 class Anonymizer:
-    """Zamiana według białej listy, spójna dla wszystkich plików jednego nagrania."""
+    """Replacement according to the allowlist, consistent across all files of one recording."""
 
     def __init__(self, delta_s: int) -> None:
         self._delta_s = delta_s
@@ -617,7 +621,7 @@ class Anonymizer:
         return "x"
 
     def _resource(self, value: str) -> str | None:
-        """Nazwa zasobu Chat, segment po segmencie; nieznana kolekcja: `None`."""
+        """Chat resource name, segment by segment; unknown collection: `None`."""
         segments = value.split("/")
         if segments[0] not in ("spaces", "users"):
             return None
@@ -641,7 +645,7 @@ class Anonymizer:
         if collection == "users":
             return ident if ident == "me" else self._user(ident)
         if collection == "members":
-            # Członkostwo człowieka ma ID jego użytkownika: ta sama zamiana co `users/<id>`.
+            # A human's membership has the ID of their user: the same replacement as `users/<id>`.
             if re.fullmatch(r"[0-9]+", ident):
                 return self._user(ident)
             return self._mapped("members", ident, lambda n: f"MEMBER{n:04d}")
@@ -724,7 +728,7 @@ def anonymize(src: Path, out: Path, *, project_root: Path | None = None) -> int:
     return EXIT_OK
 
 
-# --- wiersz poleceń ---
+# --- command line ---
 
 
 def _positive_int(text: str) -> int:
@@ -753,6 +757,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # Logi tylko od poziomu ERROR (z maskowaniem sekretów), żeby nie mieszały się z wynikiem.
+    # Logs only from the ERROR level (with secret masking), so that they do not mix with the output.
     configure_logging("ERROR")
     sys.exit(main())

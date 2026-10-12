@@ -1,4 +1,4 @@
-"""Akcja `macro.run` (spec §9, §10.1)."""
+"""`macro.run` action (spec §9, §10.1)."""
 
 from typing import Any
 
@@ -8,7 +8,7 @@ from zerknij.config import MACRO_ID_MAX, MACRO_ID_PATTERN
 from zerknij.core.actions import ActionRegistry
 from zerknij.macros.engine import MacroEngine
 
-# Makro ma własne limity kroków; domyślne 30 s rejestru ucięłoby np. Startup.
+# A macro has its own step limits; the registry's default 30 s would cut off e.g. Startup.
 MACRO_ACTION_TIMEOUT_S = 600.0
 
 

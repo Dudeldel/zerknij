@@ -1,10 +1,10 @@
-"""Kontrole pulpitu w `zerknij doctor` (M7, spec §4.4, §13).
+"""Desktop checks in `zerknij doctor` (M7, spec §4.4, §13).
 
-Pozycje: media, mic, statystyki komputera, Discord, makra, ulubione makra i `standup`.
+Entries: media, mic, computer stats, Discord, macros, favorite macros and `standup`.
 
-Wynik trafia tylko do terminala użytkownika. `doctor` niczego nie uruchamia poza poleceniami do
-odczytu (`systemctl --user show-environment`, `bash -lc 'command -v …'`, `pgrep`, `pactl get-*`,
-`git rev-parse` i `for-each-ref`) i nie robi `git fetch`.
+The result goes only to the user's terminal. `doctor` runs nothing apart from read-only commands
+(`systemctl --user show-environment`, `bash -lc 'command -v …'`, `pgrep`, `pactl get-*`, `git
+rev-parse` and `for-each-ref`) and does no `git fetch`.
 """
 
 import asyncio
@@ -47,19 +47,20 @@ from zerknij.sources.discord_logic import MONITOR_RULES
 from zerknij.sources.jira import find_unknown_statuses, format_unknown_statuses
 
 COMMAND_CHECK_TIMEOUT_S = 5.0
-# Stała modułu, żeby testy mogły podstawić atrapę (czytana w chwili wywołania).
+# Module constant so that tests can substitute a fake (read at call time).
 SYSTEMCTL = "systemctl"
 SYSTEMCTL_TIMEOUT_S = 5.0
 UNKNOWN_SERVICE_PATH = (
     "PATH usługi nieznany (systemctl --user show-environment), sprawdzono PATH terminala"
 )
-# Ta sama powłoka logowania co przy `launch` (decyzja 3); ostatnie "bash" to `$0`.
+# The same login shell as in `launch` (decision 3); the last "bash" is `$0`.
 _COMMAND_CHECK = (LOGIN_SHELL_PREFIX[0], "-lc", 'command -v -- "$1"', "bash")
-# Jądro obcina nazwę procesu do tylu znaków.
+# The kernel truncates the process name to this many characters.
 _COMM_MAX = 15
-# Najkrótszy `basename(argv[0])`, który dopasowuje się podłańcuchem nazwy procesu.
+# The shortest `basename(argv[0])` that matches as a substring of the process name.
 _MIN_SUBSTRING = 4
-# Interpretery i programy uruchamiające inne programy: ich nazwa nie mówi, jaka to aplikacja.
+# Interpreters and programs that launch other programs: their name does not say which application it
+# is.
 _GENERIC_PROGRAMS = frozenset(
     {"bash", "sh", "dash", "zsh", "env", "snap", "flatpak", "python", "python3", "node"}
 )
@@ -68,7 +69,7 @@ NO_SESSION_BUS = "brak szyny sesji DBus"
 
 
 async def check_media(config: Config) -> Check:
-    """Czy odtwarzacz z `media.player` ma swoją nazwę na szynie sesji (limit 2 s)."""
+    """Whether the player from `media.player` has its name on the session bus (2 s limit)."""
     name = f"media ({config.media.player})"
     try:
         bus = await asyncio.wait_for(connect(None, BusType.SESSION), CALL_TIMEOUT_S)
@@ -86,7 +87,9 @@ async def check_media(config: Config) -> Check:
 
 
 async def check_discord() -> Check:
-    """Czy szyna sesji pozwala na monitor (jak źródło `discord`) i czy Discord działa."""
+    """Whether the session bus allows a monitor (like the `discord` source) and whether Discord
+    is running.
+    """
     name = "Discord"
     buses: list[MessageBus] = []
     try:
@@ -96,7 +99,7 @@ async def check_discord() -> Check:
             except Exception:
                 return Check(name, False, NO_SESSION_BUS)
         monitor, queries = buses
-        # Podsłuchane wiadomości są odrzucane; handler pilnuje, żeby monitor nic nie wysłał.
+        # Eavesdropped messages are discarded; the handler makes sure the monitor sends nothing.
         monitor.add_message_handler(monitor_handler(monitor, lambda _msg: None))
         try:
             await become_monitor(monitor, MONITOR_RULES)
@@ -143,7 +146,9 @@ def _system_stats_check() -> Check:
 
 
 async def check_system_stats() -> Check:
-    """Czujnik temperatury, interfejsy sieci i dysk tematu `system` (odczyty plików w wątku)."""
+    """Temperature sensor, network interfaces and disk of the `system` topic (file reads in a
+    thread).
+    """
     return await asyncio.to_thread(_system_stats_check)
 
 
@@ -153,10 +158,11 @@ def _kill_group(process: asyncio.subprocess.Process) -> None:
 
 
 async def _service_path() -> str | None:
-    """`PATH` usługi z `systemctl --user show-environment`; `None`, gdy nie da się go odczytać.
+    """Service `PATH` from `systemctl --user show-environment`; `None` when it cannot be read.
 
-    Usługa (i `launch`) startuje z `PATH` menedżera `systemd --user`, a nie terminala, z którego
-    wywołano `doctor`: programy dopisane do `PATH` np. przez nvm w `.bashrc` usługa nie widzi.
+    The service (and `launch`) starts with the `PATH` of the `systemd --user` manager, not of the
+    terminal `doctor` was run from: programs added to `PATH` e.g. by nvm in `.bashrc` are not seen
+    by the service.
     """
     try:
         process = await asyncio.create_subprocess_exec(
@@ -188,9 +194,9 @@ async def _service_path() -> str | None:
 
 
 async def _login_shell_problem(program: str, path: str) -> str | None:
-    """Problem, gdy powłoka logowania z `PATH` równym `path` nie znajduje `program`.
+    """Problem when a login shell with `PATH` equal to `path` does not find `program`.
 
-    Tak `launch` uruchomi program z usługi (decyzja 3).
+    This is how `launch` will start the program from the service (decision 3).
     """
     try:
         process = await asyncio.create_subprocess_exec(
@@ -200,7 +206,7 @@ async def _login_shell_problem(program: str, path: str) -> str | None:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             env={**os.environ, "PATH": path},
-            # Własna grupa: przy limicie ginie też wszystko, co uruchomiły pliki profilu.
+            # Own group: on the limit, everything started by the profile files dies too.
             start_new_session=True,
         )
     except OSError:
@@ -220,13 +226,12 @@ async def _login_shell_problem(program: str, path: str) -> str | None:
 
 
 def _candidates(name: str, argv0: str, names: set[str]) -> list[str]:
-    """Działające procesy, które mogą być aplikacją z kroku (spec §10.2), bez względu na litery.
+    """Running processes that may be the application of a step (spec §10.2), case-insensitive.
 
-    Kandydat ma nazwę równą `name` albo `basename(argv[0])` (obciętej do 15 znaków jak w jądrze)
-    albo zawiera tę drugą, gdy ma co najmniej `_MIN_SUBSTRING` znaków. Sama `name` nie
-    dopasowuje się podłańcuchem: krótkie nazwy jak `cli` pasowałyby do `gsd-clipboard`. Gdy
-    `argv[0]` to interpreter albo program uruchamiający (`bash`, `env`, `snap`…), liczy się
-    tylko `name`.
+    A candidate has a name equal to `name` or to `basename(argv[0])` (truncated to 15 characters as
+    in the kernel), or contains the latter when it has at least `_MIN_SUBSTRING` characters. `name`
+    alone does not match as a substring: short names like `cli` would match `gsd-clipboard`. When
+    `argv[0]` is an interpreter or a launcher (`bash`, `env`, `snap`…), only `name` counts.
     """
     program = Path(argv0).name.lower()[:_COMM_MAX]
     if program in _GENERIC_PROGRAMS:
@@ -244,7 +249,7 @@ class _Report:
     def __init__(self) -> None:
         self.problems: list[str] = []
         self.notes: list[str] = []
-        # Uwagi pokazywane zawsze, także obok problemów.
+        # Notes are always shown, also next to problems.
         self.caveats: list[str] = []
         self._programs: dict[str, str | None] = {}
         self._names: set[str] | None = None
@@ -297,7 +302,7 @@ class _Report:
 
 
 async def check_macro(macro: MacroConfig) -> Check:
-    """Programy kroków w `PATH` powłoki logowania, nazwy `skip_if_running` i katalogi kart."""
+    """Step programs in the login shell's `PATH`, `skip_if_running` names and tab directories."""
     report = _Report()
     for step in macro.steps:
         if isinstance(step, LaunchStep):
@@ -334,7 +339,8 @@ async def _check_standup_repo(
     unmatched = [pattern for pattern in patterns if not any(fnmatchcase(r, pattern) for r in refs)]
     if unmatched:
         report.problem(f"{repo.name}: wzorce bez gałęzi: {', '.join(unmatched)}")
-    # Gałęzie „wyglądające na główne” (§13): poza wzorcami, bez klucza ticketu po `origin/`.
+    # Branches "that look like main" (§13): outside the patterns, without a ticket key after
+    # `origin/`.
     regex = config.branch.pattern
     mains = [
         ref.partition("/")[2]
@@ -352,7 +358,9 @@ async def _check_standup_repo(
 
 
 async def check_standup(config: Config, secrets: Secrets | None) -> Check:
-    """Repozytoria, wzorce `exclude_branches` i statusy Jiry makra `standup` (bez `git fetch`)."""
+    """Repositories, `exclude_branches` patterns and Jira statuses of the `standup` macro (no
+    `git fetch`).
+    """
     standup = config.standup
     assert standup is not None
     report = _Report()
@@ -375,8 +383,8 @@ async def check_standup(config: Config, secrets: Secrets | None) -> Check:
 
 
 def check_favorites(config: Config) -> Check:
-    """Ulubione makra, które daemon opublikuje w temacie `macros` (bez wejścia-wyjścia)."""
-    # Makra dostępne jak w daemonie: z configu, potem `standup`, potem `branch.open_ticket`.
+    """Favorite macros the daemon will publish in the `macros` topic (no I/O)."""
+    # Macros available as in the daemon: from the config, then `standup`, then `branch.open_ticket`.
     available = [macro.id for macro in config.macros]
     missing_section = {
         "standup": "standup" if config.standup is None else None,
@@ -400,8 +408,8 @@ def check_favorites(config: Config) -> Check:
 
 
 async def desktop_checks(config: Config, secrets: Secrets | None) -> list[Check]:
-    """`media`, `mic`, statystyki komputera, Discord (przy sekcji), makra z configu, ulubione
-    i `standup` (przy sekcji)."""
+    """`media`, `mic`, computer stats, Discord (with its section), config macros, favorites and
+    `standup` (with its section)."""
     checks = [await check_media(config), await check_mic(), await check_system_stats()]
     if config.discord is not None:
         checks.append(await check_discord())

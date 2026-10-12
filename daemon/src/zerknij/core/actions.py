@@ -1,4 +1,4 @@
-"""Rejestr akcji (spec §9): walidacja parametrów, blokada poza `active`, kody błędów."""
+"""Action registry (spec §9): parameter validation, blocking outside `active`, error codes."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -16,7 +16,7 @@ Handler = Callable[[Any], Awaitable[dict[str, Any]]]
 
 
 class NoParams(BaseModel):
-    """Parametry akcji bez parametrów: każdy klucz jest błędem."""
+    """Parameters of an action without parameters: every key is an error."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -36,7 +36,9 @@ class _Action:
 
 
 def _failed(name: str, exc: Exception) -> ActionError:
-    """Nieoczekiwany wyjątek: traceback tylko do logu, klient dostaje nazwę typu (spec §11, §12)."""
+    """Unexpected exception: traceback only to the log, the client gets the type name (spec §11,
+    §12).
+    """
     log.exception("action_failed", action=name)
     return ActionError("failed", f"{name}: nieoczekiwany błąd ({type(exc).__name__})")
 

@@ -1,8 +1,9 @@
-"""Akcje Jiry i `branch.open_ticket` (spec §9, §10.3).
+"""Jira actions and `branch.open_ticket` (spec §9, §10.3).
 
-Klient przysyła tylko nazwę akcji i klucz ticketu. Adresy powstają z configu i zwalidowanego
-klucza (`TICKET_KEY_PATTERN`), więc nic z parametrów nie trafia do URL-a bez sprawdzenia.
-Żaden `SourceFailure` nie wychodzi z akcji: rejestr zamieniłby go na „nieoczekiwany błąd”.
+The client sends only the action name and the ticket key. Addresses are built from the config and
+the validated key (`TICKET_KEY_PATTERN`), so nothing from the parameters goes into a URL unchecked.
+No `SourceFailure` leaves an action: the registry would turn it into "nieoczekiwany błąd"
+(unexpected error).
 """
 
 import re
@@ -28,10 +29,11 @@ from zerknij.integrations.launcher import LaunchError
 
 BRANCH_KEY = "@branch"
 MAX_KEY_LENGTH = 32
-# `fullmatch`, nie `match`: `$` w `re` przepuszcza końcowy `\n`, a klucz trafia do ścieżki URL-a.
+# `fullmatch`, not `match`: `$` in `re` lets a trailing `\n` through, and the key ends up in a URL
+# path.
 _KEY = re.compile(TICKET_KEY_PATTERN)
 
-# `Field(pattern=...)` używa silnika Rust, w którym `$` oznacza wyłącznie koniec tekstu.
+# `Field(pattern=...)` uses the Rust engine, in which `$` means only the end of the text.
 TicketKey = Annotated[str, Field(pattern=TICKET_KEY_PATTERN, max_length=MAX_KEY_LENGTH)]
 
 
@@ -59,7 +61,8 @@ class TransitionParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     key: str
-    # Rust regex jak wyżej: `\n` na końcu nie przejdzie; `[0-9]`, bo `\d` łapie cyfry Unicode.
+    # Rust regex as above: a trailing `\n` will not pass; `[0-9]`, because `\d` matches Unicode
+    # digits.
     transition_id: Annotated[str, Field(pattern=r"^[0-9]{1,10}$")]
 
     _check_key = field_validator("key")(_checked_key_or_branch)
@@ -97,7 +100,7 @@ def register_jira_actions(
             raise ActionError("failed", str(exc)) from exc
 
     async def allowed_transitions(key: str) -> list[dict[str, str]]:
-        """Przejścia ticketu po filtrze `transitions_allowed` (po nazwie przejścia)."""
+        """Ticket transitions after the `transitions_allowed` filter (by transition name)."""
         try:
             entries = await client.transitions(key)
             found = [_parse_transition(entry) for entry in entries]
@@ -149,7 +152,7 @@ def register_jira_actions(
 
 
 def _parse_transition(entry: Any) -> dict[str, str]:
-    """`{id, name, to_status}` z wpisu odpowiedzi; zły kształt to KeyError/TypeError."""
+    """`{id, name, to_status}` from a response entry; a wrong shape is KeyError/TypeError."""
     transition_id, name, to_status = entry["id"], entry["name"], entry["to"]["name"]
     if not all(isinstance(value, str) for value in (transition_id, name, to_status)):
         raise TypeError("transition")

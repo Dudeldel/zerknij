@@ -1,4 +1,4 @@
-"""Stan tematu wysyłany klientom (spec §5.3)."""
+"""Topic state sent to clients (spec §5.3)."""
 
 from datetime import datetime
 from enum import StrEnum

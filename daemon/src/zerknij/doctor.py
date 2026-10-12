@@ -1,7 +1,7 @@
-"""`zerknij doctor` (spec §4.4): kontrola konfiguracji i integracji.
+"""`zerknij doctor` (spec §4.4): configuration and integration checks.
 
-`doctor` niczego nie zapisuje: ani configu, tokenu i bazy, ani `settings.json` czy skryptu hooka
-Claude Code.
+`doctor` writes nothing: not the config, token or database, nor Claude Code's `settings.json` or
+hook script.
 """
 
 import asyncio
@@ -45,17 +45,17 @@ from zerknij.sources.jira import find_unknown_statuses, format_unknown_statuses
 from zerknij.sources.weather import parse_forecast
 from zerknij.usblink.link import safe_firmware
 
-# Zawieszona szyna, systemctl albo daemon nie mogą zatrzymać `doctor` bez wyniku.
+# A hung bus, systemctl or daemon must not stop `doctor` from producing a result.
 SYSTEMCTL_TIMEOUT_S = 5.0
 API_TIMEOUT_S = 5.0
-# Stan usługi, przy którym podpowiadamy logi zamiast instalacji (np. pętla restartów).
+# Service state for which we suggest logs instead of installation (e.g. a restart loop).
 DISCOVERY_NAME = "Bitbucket: repo z review (30 dni)"
 DISCOVERY_DAYS = 30
 DISCOVERY_CONCURRENCY = 4
 SERVICE_STATES_WITH_LOGS = frozenset({"failed", "activating", "deactivating"})
 MISSING = "—"
 PORT_PATTERN = re.compile(r"/dev/ttyACM\d+")
-# ModemManager i reguły udev (plan ekranu ESP, D5); testy podmieniają obie stałe.
+# ModemManager and udev rules (ESP display plan, D5); tests replace both constants.
 MODEMMANAGER_COMMAND = ("systemctl", "is-active", "ModemManager")
 UDEV_RULE_DIRS = (
     Path("/etc/udev/rules.d"),
@@ -94,7 +94,7 @@ def check_token() -> tuple[Check, str | None]:
 
 
 def check_secrets(config: Config | None) -> tuple[Check, Secrets | None]:
-    """`secrets.yaml` (spec §4.3): tryb 0600 i sekcje wymagane przez config."""
+    """`secrets.yaml` (spec §4.3): mode 0600 and the sections required by the config."""
     name = "sekrety"
     if config is None:
         return Check(name, False, "pominięto: błąd config.yaml"), None
@@ -114,7 +114,7 @@ def check_secrets(config: Config | None) -> tuple[Check, Secrets | None]:
 
 
 async def _connect(bus_type: BusType) -> MessageBus:
-    """Domyślna szyna `bus_type`; TimeoutError, gdy nie odpowiada w `CALL_TIMEOUT_S`."""
+    """Default bus `bus_type`; TimeoutError when it does not answer within `CALL_TIMEOUT_S`."""
     return await asyncio.wait_for(connect(None, bus_type), CALL_TIMEOUT_S)
 
 
@@ -170,7 +170,7 @@ async def check_weather(config: Config) -> Check:
 
 
 async def check_jira(config: Config, secrets: Secrets | None) -> list[Check]:
-    """Nazwy statusów z `jira.statuses` i jedno wyszukiwanie (spec §7.4)."""
+    """Status names from `jira.statuses` and one search (spec §7.4)."""
     if config.jira is None:
         return [Check("Jira", True, "wyłączona (brak sekcji jira)")]
     if secrets is None or secrets.jira is None:
@@ -198,7 +198,9 @@ async def check_jira(config: Config, secrets: Secrets | None) -> list[Check]:
 
 
 async def check_dev_repo(config: Config) -> Check:
-    """`dev_repo`: gałąź, ticket z gałęzi i origin (akcje `branch.*` i `"@branch"`)."""
+    """`dev_repo`: branch, ticket from the branch and origin (the `branch.*` actions and
+    `"@branch"`).
+    """
     name = "dev_repo"
     if config.dev_repo is None:
         return Check(
@@ -211,7 +213,7 @@ async def check_dev_repo(config: Config) -> Check:
     ticket = ticket_from_branch(branch, config.branch.pattern) if branch else None
     try:
         remote = parse_bitbucket_remote(await remote_url(config.dev_repo))
-    except GitError:  # brak originu
+    except GitError:  # no origin
         remote = None
     detail = f"{f'gałąź {branch}' if branch else 'odłączony HEAD'}, ticket {ticket or 'brak'}, "
     if remote is not None:
@@ -223,7 +225,7 @@ async def check_dev_repo(config: Config) -> Check:
 
 
 async def check_bitbucket(config: Config, secrets: Secrets | None) -> list[Check]:
-    """Jedno zapytanie o PR-y do review w każdym repo z `bitbucket.repos` (spec §7.5)."""
+    """One query for PRs to review in every repo from `bitbucket.repos` (spec §7.5)."""
     if config.bitbucket is None:
         return [Check("Bitbucket", True, "wyłączony (brak sekcji bitbucket)")]
     if secrets is None or secrets.bitbucket is None:
@@ -244,7 +246,7 @@ async def check_bitbucket(config: Config, secrets: Secrets | None) -> list[Check
 async def check_repo_discovery(
     config: Config, secrets: Secrets | None, *, now: datetime | None = None
 ) -> Check:
-    """Repo workspace'u z moim review w ostatnich 30 dniach, których nie ma w `bitbucket.repos`."""
+    """Workspace repos with my review in the last 30 days that are not in `bitbucket.repos`."""
     name = DISCOVERY_NAME
     if config.bitbucket is None:
         return Check(name, False, "pominięto: brak sekcji bitbucket w config.yaml")
@@ -269,7 +271,8 @@ async def check_repo_discovery(
         except SourceFailure as exc:
             return Check(name, False, exc.message)
         finally:
-            # Po pierwszym błędzie reszta zapytań nie ma po co dalej działać (klient się zamyka).
+            # After the first error there is no point in running the remaining queries (the client
+            # is closing).
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
@@ -304,7 +307,7 @@ def _valid_until(expires_at: datetime | None) -> str:
 
 
 async def check_claude_usage(config: Config) -> Check:
-    """Jedno zapytanie o limity; szczegół składa się z liczb i czasów, nigdy z tokenu."""
+    """One limits query; the detail consists of numbers and times, never of the token."""
     name = "claude: limity"
     try:
         credentials = read_credentials(config.claude.credentials_file)
@@ -347,9 +350,9 @@ def _script_is_current(script: Path, expected: str) -> bool:
 
 
 def check_claude_hooks(api: ApiConfig) -> Check:
-    """Wpisy w `settings.json` i skrypt takie, jakie zostawiłby `claude-hooks install` teraz."""
+    """Entries in `settings.json` and the script as `claude-hooks install` would leave them now."""
     name = "claude: hooki"
-    # Ścieżki bezwzględne jak w `cli._claude_hooks` (Claude Code uruchamia hook w katalogu sesji).
+    # Absolute paths as in `cli._claude_hooks` (Claude Code runs the hook in the session directory).
     script = paths.claude_hook_script().absolute()
     try:
         document = claude_hooks.load_settings(paths.claude_settings_file())
@@ -423,9 +426,10 @@ async def check_daemon(api: ApiConfig, token: str) -> Check:
 
 
 async def _fetch_state(api: ApiConfig, token: str) -> Any | None:
-    """Odpowiedź `/api/v1/state` albo None, gdy daemon nie odpowiada poprawnie.
+    """Response of `/api/v1/state` or None when the daemon does not answer correctly.
 
-    Problem z API zgłasza już `check_daemon`, więc kontrole z `health` po prostu milczą.
+    An API problem is already reported by `check_daemon`, so the checks based on `health` simply
+    stay silent.
     """
     headers = {"Authorization": f"Bearer {token}"}
     timeout = aiohttp.ClientTimeout(total=API_TIMEOUT_S)
@@ -442,10 +446,10 @@ async def _fetch_state(api: ApiConfig, token: str) -> Any | None:
 
 
 async def check_extensions(api: ApiConfig, token: str) -> list[Check]:
-    """Pozycja na rozszerzenie z `health.extensions` daemona (spec §4.4, §5.4).
+    """Entry for an extension from the daemon's `health.extensions` (spec §4.4, §5.4).
 
-    Pusta lista, gdy daemon nie odpowiada, odpowiedź jest spoza protokołu albo `health` nie jest
-    aktualny (`ok`): problem z API zgłasza już `check_daemon`.
+    Empty list when the daemon does not answer, the response is outside the protocol or `health` is
+    not current (`ok`): an API problem is already reported by `check_daemon`.
     """
     body = await _fetch_state(api, token)
     if body is None:
@@ -457,9 +461,9 @@ async def check_extensions(api: ApiConfig, token: str) -> list[Check]:
 
 
 async def check_display_usb(api: ApiConfig, token: str) -> list[Check]:
-    """Linia „ekran USB” z `health.display_usb` (plan ekranu ESP, D5).
+    """The "USB display" line from `health.display_usb` (ESP display plan, D5).
 
-    Pusta lista w tych samych przypadkach co `check_extensions`.
+    Empty list in the same cases as `check_extensions`.
     """
     body = await _fetch_state(api, token)
     if body is None:
@@ -476,10 +480,12 @@ def _display_usb_check(body: Any) -> Check:
         raise ValueError("health nieaktualny")
     entry = DisplayUsbHealth.model_validate(health["data"]["display_usb"])
     name = "ekran USB"
-    # `port` i `firmware` pochodzą z odpowiedzi daemona i trafiają na terminal: tylko znany kształt.
+    # `port` and `firmware` come from the daemon's response and reach the terminal: only a known
+    # shape.
     port = entry.port if entry.port and PORT_PATTERN.fullmatch(entry.port) else MISSING
     if entry.problem == "permission":
-        # Przy `connected` pole `port` to port podłączonej płytki, nie ten bez dostępu.
+        # With `connected` the `port` field is the port of the connected board, not the one without
+        # access.
         shown = port if entry.state != "connected" else MISSING
         return Check(name, False, f"brak dostępu do portu {shown}: reguła udev z docs/setup.md")
     if entry.problem == "version":
@@ -495,7 +501,7 @@ def _display_usb_check(body: Any) -> Check:
 
 
 def modemmanager_active(command: Sequence[str] | None = None) -> bool:
-    """Czy `systemctl is-active ModemManager` mówi `active` (brak programu albo błąd: nie)."""
+    """Whether `systemctl is-active ModemManager` says `active` (no program or an error: no)."""
     argv = list(MODEMMANAGER_COMMAND if command is None else command)
     try:
         result = subprocess.run(
@@ -533,7 +539,7 @@ def check_modemmanager(
     *,
     is_active: Callable[[], bool] | None = None,
 ) -> Check:
-    """ModemManager nie może sondować płytki (303a): nieaktywny albo reguła udev go pomija."""
+    """ModemManager must not probe the board (303a): inactive or a udev rule skips it."""
     name = "ekran USB: ModemManager"
     active = modemmanager_active() if is_active is None else is_active()
     if not active:
@@ -560,12 +566,12 @@ def _extension_checks(body: Any) -> list[Check]:
 
 
 def _session_and_detection(body: Any) -> tuple[str, dict[str, str]]:
-    """Stan sesji i `health.session_detection` z `/api/v1/state`.
+    """Session state and `health.session_detection` from `/api/v1/state`.
 
-    Kontrole szyn wyżej działają w środowisku terminala, a usługa w środowisku menedżera
-    `systemd --user`, więc o wykrywaniu blokady w samym daemonie mówi tylko jego `health`.
-    `health` przywrócony z poprzedniego uruchomienia (`stale`) nie jest aktualny, więc liczy się
-    tylko `ok`. Odpowiedź spoza protokołu daje LookupError, TypeError albo AttributeError.
+    The bus checks above run in the terminal's environment, and the service in the `systemd --user`
+    manager's environment, so only the daemon's own `health` tells whether lock detection works in
+    the daemon itself. A `health` restored from the previous run (`stale`) is not current, so only
+    `ok` counts. A response outside the protocol gives LookupError, TypeError or AttributeError.
     """
     topics = body["topics"]
     session = topics["session"]["data"] or {}
@@ -590,13 +596,13 @@ async def run_checks(*, discover_repos: bool = False) -> list[Check]:
         checks.extend(await check_jira(config, secrets))
         checks.append(await check_dev_repo(config))
         checks.extend(await check_bitbucket(config, secrets))
-        from zerknij.doctor_google import google_checks  # doctor_google importuje Check
+        from zerknij.doctor_google import google_checks  # doctor_google imports Check
 
         checks.extend(await google_checks(config))
         checks.append(await check_claude_usage(config))
         checks.append(await check_ccusage(config))
         checks.append(check_claude_hooks(config.api))
-        from zerknij.doctor_desktop import desktop_checks  # doctor_desktop importuje Check
+        from zerknij.doctor_desktop import desktop_checks  # doctor_desktop imports Check
 
         checks.extend(await desktop_checks(config, secrets))
         if config.display_usb.enabled:

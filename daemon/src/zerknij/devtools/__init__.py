@@ -1,1 +1,1 @@
-"""Narzędzia deweloperskie uruchamiane ręcznie (`python -m`), poza poleceniem `zerknij`."""
+"""Developer tools run manually (`python -m`), outside the `zerknij` command."""

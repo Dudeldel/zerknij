@@ -1,19 +1,19 @@
-"""Ramki łącza USB z ekranem ESP32-S3 (plan ekranu ESP, „Kontrakt łącza USB (wersja 1)”).
+"""USB link frames with the ESP32-S3 display (ESP display plan, "USB link contract (version 1)").
 
-Ramka przed kodowaniem to `typ (1 B) | dane | CRC-32 (4 B, LE)`, z CRC-32/ISO-HDLC
-(`zlib.crc32`) liczonym z `typ | dane`. Całość idzie w COBS (bloki do 254 B), a po niej bajt
-`0x00`. Ten sam kontrakt implementuje C w repo display, a `protocol/samples/usb/frames.json`
-pilnuje, żeby obie strony dawały te same bajty.
+A frame before encoding is `type (1 B) | data | CRC-32 (4 B, LE)`, with CRC-32/ISO-HDLC
+(`zlib.crc32`) computed over `type | data`. The whole thing goes through COBS (blocks up to 254 B),
+followed by a `0x00` byte. The same contract is implemented by the C code in the display repo, and
+`protocol/samples/usb/frames.json` makes sure both sides produce the same bytes.
 
-Wariant COBS: po pełnym bloku `FF` na samym końcu danych nie ma bloku `01` (najkrótszy zapis).
-Dekoder przyjmuje oba zapisy, bo po ostatnim bloku nigdy nie dopisuje zera.
+COBS variant: after a full `FF` block at the very end of the data there is no `01` block (shortest
+encoding). The decoder accepts both encodings, because it never appends a zero after the last block.
 
-Kodowanie i dekodowanie bez pętli po bajtach: podział po `0x00` i wycinki, pętla najwyżej po
-blokach COBS. Dlatego czas rośnie z liczbą zer: ramka 2 MiB z losowymi danymi zajmuje
-milisekundy, a 2 MiB samych zer ok. 0,5 do 0,8 s na maszynach deweloperskich (kodowanie
-i dekodowanie razem; limit w teście 1,0 s). To wystarcza, bo
-okładki to skompresowane JPEG i PNG z rzadkimi zerami, tekst JSON nie ma bajtów `0x00`,
-a dekoder daemona ma limit 256 KiB (najgorszy przypadek ok. 30 ms).
+Encoding and decoding without a per-byte loop: splitting on `0x00` and slices, a loop at most over
+COBS blocks. Hence the time grows with the number of zeros: a 2 MiB frame of random data takes
+milliseconds, while 2 MiB of nothing but zeros takes about 0.5 to 0.8 s on development machines
+(encoding and decoding together; the test limit is 1.0 s). That is enough, because cover art is
+compressed JPEG and PNG with sparse zeros, JSON text has no `0x00` bytes, and the daemon's decoder
+has a 256 KiB limit (worst case about 30 ms).
 """
 
 import struct
@@ -31,7 +31,7 @@ DAEMON_MAX_PAYLOAD = 262_144
 DEVICE_MAX_PAYLOAD = 2_097_152 + 1024
 
 FIRMWARE_MAX_BYTES = 32
-# Typ, dane i CRC: najmniejsza ramka po dekodowaniu ma 5 B.
+# Type, data and CRC: the smallest frame after decoding is 5 B.
 _OVERHEAD = 5
 _BLOCK = 254
 
@@ -64,12 +64,12 @@ class FrameError:
     kind: Literal["too_long", "cobs", "short", "crc"]
 
 
-# Kod bloku dla grupy krótszej niż 254 B: długość n daje bajt n + 1 (gotowe obiekty `bytes`).
+# Block code for a group shorter than 254 B: length n gives byte n + 1 (ready-made `bytes` objects).
 _CODE_FOR_LEN = [bytes((n + 1,)) for n in range(_BLOCK)]
 
 
 def _short_blocks(groups: list[bytes]) -> list[bytes]:
-    """Grupy krótsze niż 254 B jako bloki `kod | grupa`, bez pętli w Pythonie."""
+    """Groups shorter than 254 B as `code | group` blocks, without a Python loop."""
     parts: list[bytes] = [b""] * (2 * len(groups))
     parts[0::2] = map(_CODE_FOR_LEN.__getitem__, map(len, groups))
     parts[1::2] = groups
@@ -86,13 +86,13 @@ def _cobs_encode(raw: bytes) -> bytes:
         parts += _short_blocks(groups[start:index])
         group = groups[index]
         full = len(group) - len(group) % _BLOCK
-        # Pełne bloki `FF` (254 B bez domyślnego zera po sobie).
+        # Full `FF` blocks (254 B without the implicit zero after them).
         for pos in range(0, full, _BLOCK):
             parts.append(b"\xff")
             parts.append(group[pos : pos + _BLOCK])
         rest = group[full:]
-        # Blok z resztą grupy i domyślnym zerem. Pominięty tylko wtedy, gdy dane kończą się
-        # dokładnie pełnym blokiem.
+        # Block with the rest of the group and the implicit zero. Omitted only when the data ends
+        # exactly on a full block.
         if rest or index != last:
             parts.append(bytes((len(rest) + 1,)))
             parts.append(rest)
@@ -102,7 +102,9 @@ def _cobs_encode(raw: bytes) -> bytes:
 
 
 def _cobs_decode(segment: bytes) -> bytes | None:
-    """Odcinek bez `0x00` na dane albo None, gdy blok sięga poza koniec odcinka."""
+    """Segment without `0x00` as data, or None when a block reaches beyond the end of the
+    segment.
+    """
     parts: list[bytes] = []
     end = len(segment)
     pos = 0
@@ -119,7 +121,7 @@ def _cobs_decode(segment: bytes) -> bytes | None:
 
 
 def encode_frame(frame_type: int, payload: bytes) -> bytes:
-    """Ramka zakodowana COBS z końcowym `0x00`."""
+    """Frame encoded with COBS, with the trailing `0x00`."""
     if not 0 <= frame_type <= 0xFF:
         raise ValueError("typ ramki spoza bajtu")
     body = bytes((frame_type,)) + payload
@@ -128,17 +130,17 @@ def encode_frame(frame_type: int, payload: bytes) -> bytes:
 
 
 def max_segment_len(max_payload: int) -> int:
-    """Najdłuższy odcinek (bez `0x00`), który dekoder z limitem danych `max_payload` dekoduje."""
+    """Longest segment (without `0x00`) that a decoder with data limit `max_payload` decodes."""
     raw = max_payload + _OVERHEAD
     return raw + -(-raw // _BLOCK) + 1
 
 
 class FrameDecoder:
-    """Dekoder strumienia: dzieli po `0x00`, kontrole w kolejności z kontraktu łącza.
+    """Stream decoder: splits on `0x00`, checks in the order from the link contract.
 
-    `feed` nie rzuca wyjątków. Wynik nie zależy od podziału strumienia na kawałki. Bajty odcinka
-    dłuższego niż `max_segment_len` nie są przechowywane: `too_long` pada od razu, a reszta
-    odcinka do najbliższego `0x00` jest odrzucana.
+    `feed` raises no exceptions. The result does not depend on how the stream is split into chunks.
+    Bytes of a segment longer than `max_segment_len` are not stored: `too_long` is reported at once,
+    and the rest of the segment up to the next `0x00` is discarded.
     """
 
     def __init__(self, max_payload: int) -> None:
@@ -149,15 +151,15 @@ class FrameDecoder:
 
     @property
     def buffered(self) -> int:
-        """Liczba przechowywanych bajtów niedokończonego odcinka (najwyżej `max_segment_len`)."""
+        """Number of stored bytes of the unfinished segment (at most `max_segment_len`)."""
         return len(self._buf)
 
     def feed(self, data: bytes | bytearray) -> list[Frame | FrameError]:
-        """Kolejny kawałek strumienia (`bytes` albo `bytearray`) na ramki i błędy z niego.
+        """Next chunk of the stream (`bytes` or `bytearray`) into frames and errors from it.
 
-        Wynik zawiera odcinki zakończone w tym kawałku oraz `too_long` dla odcinka, który
-        właśnie przekroczył limit (także bez `0x00` na końcu). Niedokończony odcinek w limicie
-        czeka na dalsze bajty.
+        The result contains segments terminated in this chunk, and `too_long` for a segment that has
+        just exceeded the limit (also without a trailing `0x00`). An unfinished segment within the
+        limit waits for more bytes.
         """
         out: list[Frame | FrameError] = []
         pieces = bytes(data).split(b"\x00")
@@ -200,7 +202,7 @@ class FrameDecoder:
         return Frame(raw[0], raw[1:-4])
 
 
-# --- Układ danych ramek ---
+# --- Frame data layout ---
 
 
 def _pack(fmt: str, *values: int) -> bytes:
@@ -216,7 +218,7 @@ def _printable_ascii(raw: bytes) -> bool:
 
 @dataclass(frozen=True)
 class HelloDevice:
-    """`"DSKS"`, wersja łącza u8, numer próby u32, wersja firmware (ASCII 0x20–0x7E, 1–32 B)."""
+    """`"DSKS"`, link version u8, attempt number u32, firmware version (ASCII 0x20-0x7E, 1-32 B)."""
 
     link_version: int
     attempt: int
@@ -246,7 +248,7 @@ class HelloDevice:
 
 @dataclass(frozen=True)
 class HelloReply:
-    """Status u8 (`HelloStatus`), numer próby u32 z `hello_device`."""
+    """Status u8 (`HelloStatus`), attempt number u32 from `hello_device`."""
 
     status: int
     attempt: int
@@ -278,22 +280,22 @@ class _U32:
 
 @dataclass(frozen=True)
 class ArtRequest(_U32):
-    """Numer prośby u32."""
+    """Request number u32."""
 
 
 @dataclass(frozen=True)
 class Ping(_U32):
-    """Numer u32."""
+    """Number u32."""
 
 
 @dataclass(frozen=True)
 class Pong(_U32):
-    """Numer u32 z pingu."""
+    """Number u32 from the ping."""
 
 
 @dataclass(frozen=True)
 class End:
-    """Kod u16 (4001, 1011, 1006, 1002, 1009)."""
+    """Code u16 (4001, 1011, 1006, 1002, 1009)."""
 
     code: int
 
@@ -309,9 +311,9 @@ class End:
 
 @dataclass(frozen=True)
 class ArtReply:
-    """Numer prośby u32, status u16, długość typu u8, typ (ASCII), bajty obrazu.
+    """Request number u32, status u16, type length u8, type (ASCII), image bytes.
 
-    Typ i bajty tylko przy 200 (bajtów najwyżej `MAX_ART_BYTES`), przy innych statusach puste.
+    Type and bytes only with 200 (at most `MAX_ART_BYTES` bytes), empty for other statuses.
     """
 
     seq: int

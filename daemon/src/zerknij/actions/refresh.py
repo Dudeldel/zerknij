@@ -1,4 +1,4 @@
-"""Akcja `source.refresh` (spec §9)."""
+"""`source.refresh` action (spec §9)."""
 
 from typing import Any
 

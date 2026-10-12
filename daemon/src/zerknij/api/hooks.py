@@ -1,12 +1,12 @@
-"""Endpoint `POST /hooks/claude` (spec §7.12, §12): wejście hooków Claude Code.
+"""`POST /hooks/claude` endpoint (spec §7.12, §12): input of Claude Code hooks.
 
-Ciało hooka niesie treść (`prompt`, `message`, `tool_input`, `tool_response`, ścieżkę
-transkryptu). Daemon bierze z niego tylko pięć pól `ClaudeHook`. Reszta nie wychodzi poza
-`parse_hook`: nie trafia do bazy, logów, tematów, zdarzeń, wyjątków ani odpowiedzi. Komunikaty
-błędów i wpisy w logu składają się wyłącznie ze stałych, długości ciała i nazwy klasy wyjątku.
+The hook body carries content (`prompt`, `message`, `tool_input`, `tool_response`, the transcript
+path). The daemon takes from it only the five `ClaudeHook` fields. The rest does not leave
+`parse_hook`: it does not reach the database, logs, topics, events, exceptions or responses. Error
+messages and log entries consist solely of constants, the body length and the exception class name.
 
-Token sprawdza middleware z `build_app`, zanim handler przeczyta choć bajt ciała. Hooki są
-przyjmowane także przy blokadzie (spec §6): to dane do daemona, a nie od niego.
+The token is checked by the middleware from `build_app` before the handler reads a single byte of
+the body. Hooks are accepted also while locked (spec §6): this is data to the daemon, not from it.
 """
 
 import json
@@ -24,7 +24,7 @@ from zerknij.sources.claude_sessions_logic import ClaudeHook
 log = structlog.get_logger(__name__)
 
 HOOK_PATH = "/hooks/claude"
-# `PostToolUse` niesie `tool_response`, zwykle poniżej 1 MiB. Ponad limit ginie tylko ten hook.
+# `PostToolUse` carries `tool_response`, usually under 1 MiB. Over the limit only this hook is lost.
 MAX_HOOK_BODY_BYTES = 4 * 1024 * 1024
 READ_CHUNK_BYTES = 64 * 1024
 
@@ -36,7 +36,7 @@ MAX_NOTIFICATION_TYPE_CHARS = 64
 
 
 class HookRejected(Exception):
-    """Odrzucone ciało hooka. `message` to zawsze stała, nigdy fragment ciała."""
+    """Rejected hook body. `message` is always a constant, never a fragment of the body."""
 
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
@@ -45,7 +45,7 @@ class HookRejected(Exception):
         self.message = message
 
 
-# (status HTTP, kod, komunikat): same stałe.
+# (HTTP status, code, message): constants only.
 BAD_JSON = (400, "bad_message", "Niepoprawny JSON")
 NOT_OBJECT = (400, "bad_message", "Oczekiwano obiektu JSON")
 BAD_EVENT = (400, "invalid_params", "hook_event_name: wymagany niepusty napis")
@@ -56,24 +56,29 @@ _INVALID = object()
 
 
 def _short_text(value: Any, max_chars: int) -> str | None:
-    """Napis najwyżej `max_chars` znaków; inny typ albo dłuższy napis to brak pola."""
+    """A string of at most `max_chars` characters; another type or a longer string means the
+    field is missing.
+    """
     return value if isinstance(value, str) and len(value) <= max_chars else None
 
 
 def _decode(body: bytes) -> Any:
-    """JSON z UTF-8 albo `_INVALID`. Wyjątek parsera cytuje wejście, więc nie wychodzi stąd."""
+    """JSON from UTF-8 or `_INVALID`. The parser exception quotes the input, so it does not leave
+    here.
+    """
     try:
         return json.loads(body.decode("utf-8"))
     except (ValueError, RecursionError):
-        # ValueError obejmuje JSONDecodeError (z całym ciałem w `doc`) i UnicodeDecodeError.
+        # ValueError covers JSONDecodeError (with the whole body in `doc`) and UnicodeDecodeError.
         return _INVALID
 
 
 def parse_hook(body: bytes) -> ClaudeHook:
-    """Pięć pól `ClaudeHook` z ciała hooka; reszta ciała jest odrzucana. Rzuca `HookRejected`.
+    """The five `ClaudeHook` fields from the hook body; the rest of the body is discarded. Raises
+    `HookRejected`.
 
-    `HookRejected` powstaje poza blokiem `except`, więc nie niesie wyjątku parsera jako
-    `__context__`.
+    `HookRejected` is created outside the `except` block, so it does not carry the parser exception
+    as `__context__`.
     """
     payload = _decode(body)
     if payload is _INVALID:
@@ -108,11 +113,11 @@ def parse_hook(body: bytes) -> ClaudeHook:
 
 
 async def _read_capped(request: web.Request) -> tuple[bytes | None, int]:
-    """Ciało najwyżej `MAX_HOOK_BODY_BYTES` i liczba bajtów; None: ciało ponad limit.
+    """Body of at most `MAX_HOOK_BODY_BYTES` and the byte count; None: the body is over the limit.
 
-    Domyślny `client_max_size` aiohttp (1 MiB) dotyczy `request.read()`, więc dla tej trasy
-    liczymy bajty sami, przerywając odczyt tuż po przekroczeniu limitu. Resztę ciała aiohttp
-    odrzuca po odpowiedzi, nie buforując jej.
+    aiohttp's default `client_max_size` (1 MiB) applies to `request.read()`, so for this route we
+    count bytes ourselves, stopping the read right after the limit is exceeded. aiohttp discards the
+    rest of the body after the response, without buffering it.
     """
     declared = request.content_length
     if declared is not None and declared > MAX_HOOK_BODY_BYTES:
@@ -126,16 +131,17 @@ async def _read_capped(request: web.Request) -> tuple[bytes | None, int]:
 
 
 def claude_hook_routes(sink: Callable[[ClaudeHook], None]) -> list[web.RouteDef]:
-    """Trasa `POST /hooks/claude` dla `build_app(extra_routes=…)`; `sink` dostaje każdy hook.
+    """The `POST /hooks/claude` route for `build_app(extra_routes=…)`; `sink` receives every hook.
 
-    aiohttp odpowiada na `Expect: 100-continue` przed middleware'ami, więc obsługa `Expect`
-    sprawdza token sama (ten sam, który `build_app` zapisuje pod `API_TOKEN_KEY`).
+    aiohttp answers `Expect: 100-continue` before the middlewares, so the `Expect` handler checks
+    the token itself (the same one `build_app` stores under `API_TOKEN_KEY`).
     """
 
     async def expect(request: web.Request) -> web.StreamResponse | None:
-        """Zły token albo `Content-Length` ponad limit: odpowiedź zamiast `100 Continue`.
+        """Wrong token or `Content-Length` over the limit: a response instead of `100 Continue`.
 
-        Klient nie wysyła wtedy ciała. Inaczej domyślna obsługa aiohttp (`100 Continue`).
+        The client then does not send the body. Otherwise aiohttp's default handling (`100
+        Continue`).
         """
         if not request_authorized(request):
             return web.Response(status=401, text=UNAUTHORIZED_TEXT)
@@ -157,10 +163,11 @@ def claude_hook_routes(sink: Callable[[ClaudeHook], None]) -> list[web.RouteDef]
             return error_response(rejected.code, rejected.message, status=rejected.status)
         log.debug("claude_hook", hook_event=hook.event, session_id=hook.session_id)
         try:
-            # Synchronicznie: zdarzenie jest w EventBus, zanim 204 opuści handler.
+            # Synchronously: the event is in the EventBus before 204 leaves the handler.
             sink(hook)
         except Exception as exc:
-            # Bez exc_info: traceback i treść wyjątku mogłyby nieść dane spoza stałych.
+            # Without exc_info: the traceback and exception text could carry data beyond the
+            # constants.
             name = type(exc).__name__
             log.error("claude_hook_failed", error=name)
             return error_response("failed", f"Błąd obsługi hooka ({name})", status=500)

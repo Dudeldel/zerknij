@@ -1,22 +1,23 @@
-"""Wzorce `browser.watch` (spec §12, §13): walidacja, dopasowanie i domyślne `match`.
+"""`browser.watch` patterns (spec §12, §13): validation, matching and the default `match`.
 
-Ten moduł celowo nie importuje niczego z pakietu `zerknij`, żeby `config.py` mógł go
-importować bez cyklu. Ta sama semantyka dopasowania żyje po stronie JS w `extensions/chrome/
-lib/urls.js`; wspólne wektory w `tests/fixtures/chrome/url_vectors.json` pilnują zgodności.
+This module deliberately imports nothing from the `zerknij` package, so that `config.py` can import
+it without a cycle. The same matching semantics live on the JS side in
+`extensions/chrome/lib/urls.js`; shared vectors in `tests/fixtures/chrome/url_vectors.json` keep
+them consistent.
 """
 
 import re
 from collections.abc import Mapping, Sequence
 from urllib.parse import urlsplit
 
-# Wzorzec karty: tylko https, host małymi literami z co najmniej jedną kropką (opcjonalnie
-# `*.` na początku), bez portu, ścieżka od `/`, w ścieżce `*` to dowolny ciąg, bez spacji i `#`.
-# Host `*` (wszystkie strony) jest niedozwolony: rozszerzenie raportowałoby każdą kartę (§12).
+# Tab pattern: https only, a lowercase host with at least one dot (optionally `*.` at the start), no
+# port, path from `/`, in the path `*` is any string, no spaces and `#`. Host `*` (all sites) is not
+# allowed: the extension would report every tab (§12).
 WATCH_PATTERN_RE = re.compile(r"^https://(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+/[^\s#]*$", re.ASCII)
 
 _HTTPS_PREFIX = "https://"
 
-# Kolory grup kart Chrome (`chrome.tabGroups`); używa ich `BrowserHub.tab_group` i config makr.
+# Chrome tab group colors (`chrome.tabGroups`); used by `BrowserHub.tab_group` and the macro config.
 TAB_GROUP_COLORS: tuple[str, ...] = (
     "grey",
     "blue",
@@ -31,7 +32,7 @@ TAB_GROUP_COLORS: tuple[str, ...] = (
 
 
 def check_pattern(pattern: str) -> str:
-    """Zwraca wzorzec, gdy pasuje do `WATCH_PATTERN_RE`; inaczej `ValueError`."""
+    """Returns the pattern when it matches `WATCH_PATTERN_RE`; otherwise `ValueError`."""
     if WATCH_PATTERN_RE.fullmatch(pattern) is None:
         raise ValueError(
             f"niepoprawny wzorzec {pattern!r}: oczekiwano https://host/ścieżka, "
@@ -41,7 +42,7 @@ def check_pattern(pattern: str) -> str:
 
 
 def _split_pattern(pattern: str) -> tuple[str, str] | None:
-    """Rozbija poprawny wzorzec na (hostspec z ewentualnym `*.`, ścieżka od `/`)."""
+    """Splits a valid pattern into (hostspec with an optional `*.`, path from `/`)."""
     if WATCH_PATTERN_RE.fullmatch(pattern) is None:
         return None
     rest = pattern[len(_HTTPS_PREFIX) :]
@@ -50,13 +51,13 @@ def _split_pattern(pattern: str) -> tuple[str, str] | None:
 
 
 def _glob_to_regex(path_pattern: str) -> re.Pattern[str]:
-    """Ścieżka wzorca jako regex: `*` to dowolny ciąg, reszta dosłownie (z wielkością liter)."""
+    """Pattern path as a regex: `*` is any string, the rest literal (case-sensitive)."""
     parts = [re.escape(piece) for piece in path_pattern.split("*")]
     return re.compile(".*".join(parts), re.DOTALL)
 
 
 def pattern_matches(url: str, pattern: str) -> bool:
-    """Czy adres (skanonizowany przez Chrome, `tab.url`) pasuje do wzorca `watch`."""
+    """Whether the address (canonicalized by Chrome, `tab.url`) matches the `watch` pattern."""
     parsed = _split_pattern(pattern)
     if parsed is None:
         return False
@@ -81,7 +82,7 @@ def pattern_matches(url: str, pattern: str) -> bool:
 
 
 def watched_apps(url: str, watch: Mapping[str, Sequence[str]]) -> list[str]:
-    """Klucze `watch` (w kolejności słownika), dla których któryś wzorzec pasuje do adresu."""
+    """`watch` keys (in dictionary order) for which some pattern matches the address."""
     return [
         app
         for app, patterns in watch.items()
@@ -90,7 +91,7 @@ def watched_apps(url: str, watch: Mapping[str, Sequence[str]]) -> list[str]:
 
 
 def default_match(url: str) -> str:
-    """`{schemat}://{host}{:port nie-domyślny}{ścieżka albo "/"}` bez zapytania i fragmentu."""
+    """`{scheme}://{host}{:non-default port}{path or "/"}` without query and fragment."""
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     default_port = {"https": 443, "http": 80}.get(parts.scheme)

@@ -1,15 +1,15 @@
-"""Łącze z płytką ekranu przez USB: wyszukiwanie, uzgodnienie, sesje (plan ekranu ESP, D4).
+"""Link to the display board over USB: scanning, handshake, sessions (ESP display plan, D4).
 
-Kto co robi:
-- `UsbDisplayLink` co `scan_interval_s` czyta sysfs (`scan.find_candidates`) i dla każdego
-  nowego portu płytki uruchamia zadanie portu: otwarcie, `_BoardPort.run`, zamknięcie,
-  ponowienia według `probe_retry_s`.
-- `_BoardPort` jest jedynym czytelnikiem portu. Do pierwszego poprawnego `hello_device` nic
-  nie pisze (obce urządzenia `303a:1001` nie dostają ani bajtu), potem odpowiada na powitania
-  i prowadzi sesje (`UsbSession`). Port zostaje otwarty między sesjami.
-- Zatrzymanie (`close`): każda sesja dostaje od razu ostatni snapshot bez treści i `end(4001)`
-  (jeśli `ClientHub.close_all` nie zrobił tego pierwszy), potem port zamyka `aclose` z
-  limitem; całość mieści się w `server.STOP_MAX_S`.
+Who does what:
+- `UsbDisplayLink` reads sysfs every `scan_interval_s` (`scan.find_candidates`) and for every
+  new board port starts a port task: open, `_BoardPort.run`, close, retries according to
+  `probe_retry_s`.
+- `_BoardPort` is the only reader of the port. Until the first valid `hello_device` it writes
+  nothing (foreign `303a:1001` devices do not get a single byte), then it answers greetings
+  and runs sessions (`UsbSession`). The port stays open between sessions.
+- Stop (`close`): every session immediately gets the last snapshot without content and
+  `end(4001)` (if `ClientHub.close_all` did not do it first), then the port is closed by
+  `aclose` with a limit; the whole thing fits within `server.STOP_MAX_S`.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ DEFAULT_TIMING = UsbTiming()
 
 
 def safe_firmware(value: str | None) -> str | None:
-    """Wersja firmware do `health` i logów: ASCII 0x20–0x7E, najwyżej 32 znaki."""
+    """Firmware version for `health` and logs: ASCII 0x20-0x7E, at most 32 characters."""
     if value is None:
         return None
     cleaned = "".join(ch for ch in value if 0x20 <= ord(ch) <= 0x7E)[: frames.FIRMWARE_MAX_BYTES]
@@ -65,12 +65,12 @@ def safe_firmware(value: str | None) -> str | None:
 
 
 class _Outcome(enum.Enum):
-    TIMEOUT = "timeout"  # brak `hello_device` w `handshake_timeout_s`
-    BUSY = "busy"  # inna płytka połączona
-    VERSION = "version"  # niezgodna wersja łącza
-    PORT_ERROR = "port_error"  # błąd I/O albo odłączenie
-    STALLED = "stalled"  # `end` nie wyszedł w `close_flush_s`: płytka nie odbiera
-    CLOSING = "closing"  # zatrzymanie daemona
+    TIMEOUT = "timeout"  # no `hello_device` within `handshake_timeout_s`
+    BUSY = "busy"  # another board connected
+    VERSION = "version"  # incompatible link version
+    PORT_ERROR = "port_error"  # I/O error or disconnect
+    STALLED = "stalled"  # `end` was not sent within `close_flush_s`: the board does not receive
+    CLOSING = "closing"  # daemon stop
 
 
 _HANDSHAKE_FAILURES = frozenset({_Outcome.TIMEOUT, _Outcome.BUSY, _Outcome.VERSION})
@@ -83,7 +83,7 @@ class _ProbeState:
 
 
 class _BoardPort:
-    """Otwarty port płytki: czytnik, uzgodnienie i sesje."""
+    """Open board port: reader, handshake and sessions."""
 
     def __init__(self, link: UsbDisplayLink, candidate: PortCandidate, port: SerialPort) -> None:
         self.link = link
@@ -91,7 +91,7 @@ class _BoardPort:
         self.name = str(candidate.path)
         self.port = port
         self.out = OutBuffer(port)
-        self.verified = False  # było `hello_reply(ok)`: port w trybie wyłącznym
+        self.verified = False  # `hello_reply(ok)` happened: port in exclusive mode
         self.session: UsbSession | None = None
         self.attempt: int | None = None
         self.firmware: str | None = None
@@ -111,7 +111,7 @@ class _BoardPort:
         try:
             await asyncio.wait((self._done,))
         finally:
-            self.finish(_Outcome.CLOSING)  # anulowanie `run`
+            self.finish(_Outcome.CLOSING)  # `run` cancelled
             timer.cancel()
             reader.cancel()
             session = self.session
@@ -144,16 +144,16 @@ class _BoardPort:
         except PortError as exc:
             self._port_failed(exc)
         except Exception as exc:
-            # Bez treści wyjątku (może nieść dane ramki). Port zamykany jak po błędzie I/O
-            # (bez `end`): następne wyszukiwanie otworzy go od nowa, zamiast zostawić port
-            # w trybie wyłącznym bez czytelnika.
+            # Without the exception text (it may carry frame data). The port is closed as after an
+            # I/O error (without `end`): the next scan will open it anew, instead of leaving the
+            # port in exclusive mode without a reader.
             log.error("usb_display_reader_failed", port=self.name, error=type(exc).__name__)
             self._port_failed(PortError("io", "reader"))
 
     async def _dispatch(self, item: Frame | FrameError) -> None:
         session = self.session
         if isinstance(item, FrameError):
-            # Przed uzgodnieniem i między sesjami zepsute ramki są pomijane bez liczenia.
+            # Before the handshake and between sessions, broken frames are skipped without counting.
             if session is not None:
                 session.on_bad_frame()
             return
@@ -163,7 +163,7 @@ class _BoardPort:
                 self._on_hello(hello)
             return
         if session is None:
-            return  # przed uzgodnieniem liczy się tylko poprawne `hello_device`
+            return  # before the handshake only a valid `hello_device` counts
         if item.type == FrameType.TEXT:
             await session.deliver_text(item.payload)
         elif item.type == FrameType.PONG:
@@ -174,19 +174,19 @@ class _BoardPort:
             request = ArtRequest.unpack(item.payload)
             if request is not None:
                 await session.request_art(request.seq)
-        # Nieznany typ albo zły układ danych: pominięte, bez liczenia do błędów.
+        # Unknown type or wrong data layout: skipped, not counted as errors.
 
     def _on_hello(self, hello: HelloDevice) -> None:
-        """Uzgodnienie (kontrakt łącza, „Uzgodnienie i sesje”, punkty 1 i 2)."""
+        """Handshake (link contract, "Handshake and sessions", points 1 and 2)."""
         link = self.link
         if link.closing:
             return
         session = self.session
         if session is not None:
             if hello.attempt == self.attempt:
-                session.reply_hello(hello.attempt)  # zdublowane powitanie z bufora USB
+                session.reply_hello(hello.attempt)  # duplicated greeting from the USB buffer
                 return
-            session.transport.end(None, "new_attempt")  # nowa próba: bez ramki `end`
+            session.transport.end(None, "new_attempt")  # new attempt: no `end` frame
         if hello.link_version != LINK_VERSION:
             link.problem = "version"
             self._refuse(HelloStatus.VERSION, hello.attempt, _Outcome.VERSION)
@@ -252,13 +252,13 @@ class _BoardPort:
                 log.error("usb_display_session_failed", error=type(task.exception()).__name__)
             return
         if not task.result():
-            # `end` nie wyszedł: port zamknięty bez czekania (porzuca stare ramki), następne
-            # wyszukiwanie otworzy go od nowa.
+            # `end` was not sent: the port is closed without waiting (discards old frames), the next
+            # scan will open it anew.
             self.finish(_Outcome.STALLED)
 
 
 class UsbDisplayLink:
-    """Wyszukiwanie płytki i sesje USB; zadanie daemona obok serwera API (nie źródło)."""
+    """Board scanning and USB sessions; a daemon task alongside the API server (not a source)."""
 
     def __init__(
         self,
@@ -274,12 +274,12 @@ class UsbDisplayLink:
         self.art = art
         self.timing = timing
         self.clock = clock or SystemClock()
-        # None: `scan.SYSFS_ROOT` i `scan.DEV_ROOT` z chwili wywołania (strażnik testów).
+        # None: `scan.SYSFS_ROOT` and `scan.DEV_ROOT` at call time (test guard).
         self._sysfs_root = sysfs_root
         self._dev_root = dev_root
         self.owner: _BoardPort | None = None
         self.problem: Problem | None = None
-        # Port, którego dotyczy `problem = "permission"` (ścieżka i klucz urządzenia).
+        # Port affected by `problem = "permission"` (path and device key).
         self._permission_port: PortCandidate | None = None
         self.closing = False
         self._probes: dict[str, _ProbeState] = {}
@@ -289,14 +289,16 @@ class UsbDisplayLink:
         self._scan_task: asyncio.Task[None] | None = None
         self._deadline = math.inf
 
-    # --- API dla daemona ---
+    # --- API for the daemon ---
 
     def start(self) -> None:
         if self._scan_task is None and not self.closing:
             self._scan_task = asyncio.create_task(self._scan_loop())
 
     async def close(self) -> None:
-        """Zatrzymanie: snapshot bez treści i `end(4001)` od razu, porty zamknięte w budżecie."""
+        """Stop: snapshot without content and `end(4001)` at once, ports closed within the
+        budget.
+        """
         if self.closing:
             return
         self.closing = True
@@ -307,7 +309,7 @@ class UsbDisplayLink:
         for path, task in self._tasks.items():
             board = self._boards.get(path)
             if board is None:
-                task.cancel()  # jeszcze otwierany: `SerialPort.open` zamknie deskryptor sam
+                task.cancel()  # still being opened: `SerialPort.open` closes the descriptor itself
                 continue
             if board.session is not None:
                 board.session.stop()
@@ -335,7 +337,7 @@ class UsbDisplayLink:
             port = str(self._permission_port.path)
         return DisplayUsbHealth(state="searching", port=port, problem=self.problem)
 
-    # --- zdarzenia od portów ---
+    # --- events from ports ---
 
     def session_started(self, board: _BoardPort) -> None:
         self.owner = board
@@ -347,10 +349,10 @@ class UsbDisplayLink:
     def session_gone(self, board: _BoardPort) -> None:
         if self.owner is board:
             self.owner = None
-            # Rozłączenie aktywnej płytki zeruje liczniki pozostałych portów.
+            # Disconnecting the active board resets the counters of the remaining ports.
             self._probes.clear()
 
-    # --- wyszukiwanie ---
+    # --- scanning ---
 
     async def _scan_loop(self) -> None:
         while True:
@@ -368,7 +370,7 @@ class UsbDisplayLink:
         for key in [key for key in self._open_errors if key not in keys]:
             del self._open_errors[key]
         if self._permission_port is not None and self._permission_port.device_key not in keys:
-            self._clear_permission()  # urządzenie bez dostępu zniknęło
+            self._clear_permission()  # a device without access disappeared
         now = asyncio.get_running_loop().time()
         for candidate in candidates:
             if candidate.path in self._tasks:
@@ -390,9 +392,9 @@ class UsbDisplayLink:
         try:
             port = await SerialPort.open(candidate.path)
         except PortError as exc:
-            # `permission`, `busy`, `gone`: urządzenie nie otwarte w jądrze, kolejna próba przy
-            # następnym wyszukiwaniu. `io` zdarza się już po otwarciu w jądrze (DTR i RTS
-            # przełączone), więc liczy się do ponowień jak próba bez uzgodnienia.
+            # `permission`, `busy`, `gone`: the device was not opened in the kernel, next attempt at
+            # the next scan. `io` happens after the kernel open (DTR and RTS toggled), so it counts
+            # toward retries like an attempt without a handshake.
             if exc.kind == "permission":
                 self.problem = "permission"
                 self._permission_port = candidate
@@ -427,14 +429,14 @@ class UsbDisplayLink:
 
     async def _close_port(self, port: SerialPort, outcome: _Outcome) -> None:
         if outcome is _Outcome.PORT_ERROR:
-            port.close()  # błąd albo odłączenie: bez czekania
+            port.close()  # error or disconnect: no waiting
         elif outcome is _Outcome.STALLED:
-            await port.aclose(0.0)  # porzuca niewysłane ramki
+            await port.aclose(0.0)  # discards unsent frames
         elif outcome is _Outcome.CLOSING:
             remaining = self._deadline - asyncio.get_running_loop().time()
             await port.aclose(max(0.0, min(self.timing.close_flush_s, remaining)))
         else:
-            await port.aclose(self.timing.close_flush_s)  # odmowa wychodzi przed zamknięciem
+            await port.aclose(self.timing.close_flush_s)  # refusal goes out before closing
 
     def _after(self, board: _BoardPort, outcome: _Outcome) -> None:
         if outcome is _Outcome.PORT_ERROR:
@@ -447,7 +449,9 @@ class UsbDisplayLink:
             self._failed(board.candidate.device_key)
 
     def _failed(self, key: str) -> None:
-        """Próba bez uzgodnienia: następna po `probe_retry_s`, po ostatniej port ignorowany."""
+        """Attempt without a handshake: the next one after `probe_retry_s`, after the last one
+        the port is ignored.
+        """
         state = self._probes.setdefault(key, _ProbeState())
         state.failures += 1
         delays = self.timing.probe_retry_s

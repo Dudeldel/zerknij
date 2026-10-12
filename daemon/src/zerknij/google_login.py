@@ -1,7 +1,8 @@
-"""`zerknij auth google --account <konto>`: zgoda OAuth i zapis tokenu (spec §4.3, §4.4, §14).
+"""`zerknij auth google --account <account>`: OAuth consent and saving the token (spec §4.3, §4.4,
+§14).
 
-Na wyjściu nigdy nie ma access tokenu, refresh tokenu ani `client_secret`. Komunikaty błędów
-nie przytaczają odpowiedzi serwera Google, tylko nazwę klasy wyjątku.
+The output never contains an access token, refresh token or `client_secret`. Error messages do not
+quote the Google server's response, only the exception class name.
 """
 
 import base64
@@ -29,7 +30,7 @@ CONSENT_TIMEOUT_S = 300
 PERMISSIONS_URL = "https://myaccount.google.com/permissions"
 RELAX_SCOPE_ENV = "OAUTHLIB_RELAX_TOKEN_SCOPE"
 PROMPT_MESSAGE = "Otwieram przeglądarkę. Jeśli się nie otworzyła, wejdź na ten adres:\n{url}"
-# Biblioteka wysyła tę stronę jako text/plain bez kodowania znaków, więc tylko ASCII.
+# The library sends this page as text/plain without a character encoding, so ASCII only.
 SUCCESS_MESSAGE = "Zerknij: zgoda zapisana. Wynik jest w terminalu, mozesz zamknac te karte."
 
 FlowFactory = Callable[[Path, Sequence[str]], Any]
@@ -42,7 +43,9 @@ def _fail(message: str, code: int = 1) -> int:
 
 @contextmanager
 def _relaxed_token_scope() -> Iterator[None]:
-    """Częściowa zgoda nie kończy się wyjątkiem oauthlib; przyznane zakresy sprawdzamy sami."""
+    """Partial consent does not end with an oauthlib exception; we check the granted scopes
+    ourselves.
+    """
     previous = os.environ.get(RELAX_SCOPE_ENV)
     os.environ[RELAX_SCOPE_ENV] = "1"
     try:
@@ -55,7 +58,9 @@ def _relaxed_token_scope() -> Iterator[None]:
 
 
 def _id_token_claims(id_token: object) -> dict[str, Any] | None:
-    """Treść tokenu ID bez weryfikacji podpisu: przyszedł prosto z serwera tokenów przez TLS."""
+    """ID token content without signature verification: it came straight from the token server
+    over TLS.
+    """
     if not isinstance(id_token, str):
         return None
     parts = id_token.split(".")
@@ -64,7 +69,7 @@ def _id_token_claims(id_token: object) -> dict[str, Any] | None:
     payload = parts[1]
     try:
         claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    except ValueError:  # binascii.Error, JSONDecodeError i UnicodeDecodeError
+    except ValueError:  # binascii.Error, JSONDecodeError and UnicodeDecodeError
         return None
     return claims if isinstance(claims, dict) else None
 
@@ -85,7 +90,7 @@ def auth_google(
     *,
     flow_factory: FlowFactory = InstalledAppFlow.from_client_secrets_file,
 ) -> int:
-    """Zgoda OAuth dla konta i zapis tokenu; zwraca kod wyjścia."""
+    """OAuth consent for an account and saving the token; returns the exit code."""
     retry = f"Uruchom ponownie: zerknij auth google --account {account}"
     config_file = paths.config_file()
     try:
@@ -129,7 +134,7 @@ def auth_google(
 
     try:
         with _relaxed_token_scope():
-            # Any: metody Credentials (np. to_json) nie mają adnotacji typów.
+            # Any: the `Credentials` methods (e.g. to_json) have no type annotations.
             credentials: Any = flow.run_local_server(
                 host="127.0.0.1",
                 port=0,
@@ -149,7 +154,7 @@ def auth_google(
         return _fail(
             f"Logowanie nie powiodło się ({type(exc).__name__}); nic nie zapisano. {retry}"
         )
-    except OSError as exc:  # także wyjątki requests (dziedziczą po OSError)
+    except OSError as exc:  # also requests exceptions (they inherit from OSError)
         return _fail(f"Błąd połączenia podczas logowania ({type(exc).__name__}); {retry}")
     except KeyboardInterrupt:
         return _fail("Przerwano; nic nie zapisano.")

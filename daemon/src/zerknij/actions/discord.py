@@ -1,4 +1,4 @@
-"""Akcja `discord.open`: uruchamia Discorda albo wyciąga okno działającej aplikacji."""
+"""`discord.open` action: starts Discord or raises the window of the running application."""
 
 from zerknij.config import DiscordConfig
 from zerknij.core.actions import ActionError, ActionRegistry, NoParams
@@ -10,7 +10,9 @@ DISABLED = "Brak sekcji discord w config.yaml"
 def register_discord_actions(
     registry: ActionRegistry, launcher: Launcher, config: DiscordConfig | None
 ) -> None:
-    """Akcja jest zawsze zarejestrowana, żeby makra i ekran nie trafiały na nieznaną akcję."""
+    """The action is always registered, so that macros and the display do not hit an unknown
+    action.
+    """
 
     async def open_app(_params: NoParams) -> dict[str, object]:
         if config is None:

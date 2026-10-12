@@ -1,9 +1,10 @@
-"""Tokeny integracji z `secrets.yaml` (spec §4.3, §13): plik 0600, wartości do maskowania w logach.
+"""Integration tokens from `secrets.yaml` (spec §4.3, §13): a 0600 file, values for masking in logs.
 
-Komunikaty błędów nigdy nie zawierają treści pliku: PyYAML wkleja do `str(exc)` linię z błędem
-(często tę z tokenem), a pydantic dokleja `input_value`. Dlatego z błędu YAML bierzemy tylko
-numer linii, z błędu walidacji tylko położenie i opis, a nazwę nieznanego klucza zastępujemy
-stałym napisem (bez spacji po dwukropku token staje się nazwą klucza).
+Error messages never contain the file content: PyYAML puts the line with the error (often the one
+with the token) into `str(exc)`, and pydantic appends `input_value`. That is why from a YAML error
+we take only the line number, from a validation error only the location and description, and the
+name of an unknown key is replaced with a fixed string (without a space after the colon the token
+becomes the key name).
 """
 
 import base64
@@ -22,7 +23,7 @@ _UNKNOWN_KEY = "(nieznany klucz)"
 
 
 class SecretsError(Exception):
-    """Błąd pliku sekretów z komunikatem czytelnym dla człowieka, bez treści pliku."""
+    """Secrets file error with a message readable by a human, without the file content."""
 
 
 class AtlassianCredentials(_Strict):
@@ -47,7 +48,7 @@ class AtlassianCredentials(_Strict):
         return httpx.BasicAuth(self.email, self.api_token.get_secret_value())
 
     def basic_token(self) -> str:
-        """`base64(email:api_token)`, dokładnie jak w nagłówku `Authorization: Basic …` httpx."""
+        """`base64(email:api_token)`, exactly as in httpx's `Authorization: Basic …` header."""
         userpass = f"{self.email}:{self.api_token.get_secret_value()}".encode()
         return base64.b64encode(userpass).decode("ascii")
 
@@ -60,7 +61,7 @@ class Secrets(_Strict):
         return [name for name in ("jira", "bitbucket") if getattr(self, name) is not None]
 
     def mask_values(self) -> list[str]:
-        """Wartości do `logging_setup.masker`: e-mail, token i ich postać Basic."""
+        """Values for `logging_setup.masker`: e-mail, token and their Basic form."""
         values: list[str] = []
         for creds in (self.jira, self.bitbucket):
             if creds is not None:
@@ -85,7 +86,7 @@ def _location(loc: tuple[int | str, ...]) -> str:
 
 
 def load_secrets(path: Path, config: Config) -> Secrets:
-    """Wczytuje sekrety; sekcje wymagane przez config muszą być obecne. Błąd: SecretsError."""
+    """Loads the secrets; sections required by the config must be present. Error: SecretsError."""
     required = _required_sections(config)
     try:
         mode = stat.S_IMODE(path.stat().st_mode)
@@ -121,8 +122,8 @@ def _parse(path: Path, text: str) -> Secrets:
         where = f" (linia {mark.line + 1})" if mark is not None else ""
         raise SecretsError(f"{path}: niepoprawny YAML{where}") from None
     except ValueError:
-        # Konstruktor PyYAML rzuca zwykły ValueError dla wartości wyglądającej jak zła data
-        # (np. `2026-13-45`); jego treść może zawierać fragment wartości, więc bez niej.
+        # The PyYAML constructor raises a plain ValueError for a value that looks like a bad date
+        # (e.g. `2026-13-45`); its text may contain a fragment of the value, so without it.
         raise SecretsError(f"{path}: niepoprawny YAML") from None
     if raw is None:
         raw = {}

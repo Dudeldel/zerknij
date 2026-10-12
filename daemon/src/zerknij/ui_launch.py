@@ -1,8 +1,9 @@
-"""`zerknij ui` (ekran, spec display §3.2): okno Chrome 800x480 z klientem display.
+"""`zerknij ui` (display, spec display §3.2): an 800x480 Chrome window with the display client.
 
-Token nie trafia do argv Chrome (lista procesów jest widoczna dla innych użytkowników maszyny).
-Chrome dostaje adres pliku `ui-start.html` (0600, w katalogu stanu), który przekierowuje na
-`/ui/?token=…` daemona. Plik zostaje na dysku: Chrome czyta go po starcie programu.
+The token does not go into Chrome's argv (the process list is visible to other users of the
+machine). Chrome gets the address of the `ui-start.html` file (0600, in the state directory), which
+redirects to the daemon's `/ui/?token=…`. The file stays on disk: Chrome reads it after the program
+starts.
 """
 
 import json
@@ -23,17 +24,19 @@ __all__ = ["MISSING_UI_MESSAGE", "UI_START_FILE", "UiLaunchError", "open_ui"]
 
 
 class UiLaunchError(Exception):
-    """Nie można otworzyć ekranu; komunikat tylko ze stałych i nazw plików (bez tokenu)."""
+    """The display cannot be opened; the message only from constants and file names (without the
+    token).
+    """
 
 
 def _start_page(url: str) -> str:
-    # `<` zamienione na <, żeby adres nie mógł zamknąć znacznika <script>.
+    # `<` replaced with `<`, so that the address cannot close the <script> tag.
     literal = json.dumps(url).replace("<", "\\u003c")
     return f"<script>location.replace({literal})</script>\n"
 
 
 def _write_private_atomic(target: Path, text: str) -> None:
-    """Zapis przez plik tymczasowy 0600 w tym samym katalogu i `os.replace`."""
+    """Write through a temporary 0600 file in the same directory and `os.replace`."""
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     temp = target.with_name(f".{target.name}.{secrets.token_hex(4)}.tmp")
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -47,7 +50,7 @@ def _write_private_atomic(target: Path, text: str) -> None:
 
 
 async def open_ui(config: Config, token: str, *, launcher: Launcher) -> Path:
-    """Zapisuje `ui-start.html` i uruchamia Chrome w oknie aplikacji; zwraca ścieżkę pliku."""
+    """Writes `ui-start.html` and starts Chrome in an app window; returns the file path."""
     ui_dir = config.ui.dir
     if ui_dir is None or not (ui_dir / "index.html").is_file():
         raise UiLaunchError(MISSING_UI_MESSAGE)

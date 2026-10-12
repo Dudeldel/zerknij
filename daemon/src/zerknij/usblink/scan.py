@@ -1,8 +1,8 @@
-"""Wyszukiwanie płytki ekranu w sysfs: porty `ttyACM*` urządzenia USB `303a:1001`.
+"""Finding the display board in sysfs: `ttyACM*` ports of the USB device `303a:1001`.
 
-Nazwy w `/dev/serial/by-id/` nie niosą VID i PID, dlatego źródłem jest sysfs: z
-`class/tty/ttyACMn/device` katalog interfejsu USB, a w katalogu nadrzędnym (urządzenie USB)
-`idVendor`, `idProduct`, `busnum` i `devnum`.
+Names in `/dev/serial/by-id/` carry no VID and PID, so sysfs is the source: from
+`class/tty/ttyACMn/device` the USB interface directory, and in the parent directory (the USB
+device) `idVendor`, `idProduct`, `busnum` and `devnum`.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ _PORT_NAME = re.compile(r"ttyACM(\d+)")
 
 @dataclass(frozen=True)
 class PortCandidate:
-    """Port płytki: `path` do otwarcia i `device_key` jednego wpięcia urządzenia.
+    """Board port: `path` to open and `device_key` of a single plug-in of the device.
 
-    `device_key` składa się ze ścieżki urządzenia USB w sysfs, `busnum` i `devnum`. Jądro nadaje
-    nowy `devnum` przy każdym wpięciu, więc ponowne wpięcie daje nowy klucz.
+    `device_key` consists of the USB device path in sysfs, `busnum` and `devnum`. The kernel assigns
+    a new `devnum` on every plug-in, so replugging gives a new key.
     """
 
     path: Path
@@ -34,10 +34,10 @@ class PortCandidate:
 def find_candidates(
     sysfs_root: Path | None = None, dev_root: Path | None = None
 ) -> list[PortCandidate]:
-    """Porty płytek w kolejności numerów `ttyACM`.
+    """Board ports in `ttyACM` number order.
 
-    Bez argumentów czyta `SYSFS_ROOT` i `DEV_ROOT` z chwili wywołania (testy przestawiają je na
-    puste katalogi). Wpisy z brakującymi plikami albo zepsutymi dowiązaniami są pomijane.
+    Without arguments it reads `SYSFS_ROOT` and `DEV_ROOT` at call time (tests point them at
+    empty directories). Entries with missing files or broken links are skipped.
     """
     sysfs = SYSFS_ROOT if sysfs_root is None else sysfs_root
     dev = DEV_ROOT if dev_root is None else dev_root
@@ -58,7 +58,7 @@ def find_candidates(
 
 
 def _board_key(tty_entry: Path) -> str | None:
-    """Klucz urządzenia, gdy port należy do płytki, inaczej `None`."""
+    """Device key when the port belongs to the board, otherwise `None`."""
     try:
         interface = (tty_entry / "device").resolve(strict=True)
         usb_device = interface.parent
@@ -69,7 +69,7 @@ def _board_key(tty_entry: Path) -> str | None:
         busnum = _read(usb_device / "busnum")
         devnum = _read(usb_device / "devnum")
     except (OSError, RuntimeError, ValueError):
-        # RuntimeError: pętla dowiązań w `resolve` (Python 3.12).
+        # RuntimeError: symlink loop in `resolve` (Python 3.12).
         return None
     if not busnum or not devnum:
         return None

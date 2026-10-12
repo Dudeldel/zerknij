@@ -1,13 +1,13 @@
-"""Transport klienta: to, po czym `ClientConnection` rozmawia z ekranem (WebSocket albo USB).
+"""Client transport: what `ClientConnection` uses to talk to the display (WebSocket or USB).
 
-Kontrakt fail-closed (spec daemona §6): `ClientConnection.send` buduje wiadomość ze stanem
-sesji odczytanym pod blokadą wysyłki i od razu woła `send_text`. Transport musi wpisać
-całe bajty wiadomości do swojego bufora wyjściowego, zanim coroutine `send_text` pierwszy
-raz odda sterowanie pętli; czekać (drain, przepływ) wolno dopiero potem. Transport, który
-oddaje sterowanie przed wpisem (np. kompresja w executorze i blokada kompresora writera,
-kolejka z osobnym zadaniem piszącym), łamie bramkę: wiadomość zrzutowana przy `active`
-mogłaby wyjść po blokadzie ekranu. Bajty, które w chwili blokady już są w buforze, i tak
-wyjdą: tego nie da się cofnąć.
+Fail-closed contract (daemon spec §6): `ClientConnection.send` builds the message with the session
+state read under the send lock and immediately calls `send_text`. The transport must write the whole
+message bytes into its output buffer before the `send_text` coroutine first yields control to the
+loop; waiting (drain, flow control) is allowed only afterwards. A transport that yields control
+before the write (e.g. compression in an executor and a lock on the writer's compressor, a queue
+with a separate writing task) breaks the gate: a message projected under `active` could go out after
+the screen is locked. Bytes that are already in the buffer at the moment of locking will go out
+anyway: this cannot be undone.
 """
 
 from collections.abc import AsyncIterator
@@ -19,37 +19,37 @@ from aiohttp import WSMsgType, web
 class ClientTransport(Protocol):
     @property
     def closed(self) -> bool:
-        """Transport zamknięty przez którąkolwiek stronę; wysyłka już nic nie da."""
+        """Transport closed by either side; sending no longer does anything."""
         ...
 
     @property
     def close_code(self) -> int | None:
-        """Kod zamknięcia (jak w WS), `None` przed zamknięciem albo bez kodu."""
+        """Close code (as in WS), `None` before closing or without a code."""
         ...
 
     async def send_text(self, data: str) -> None:
-        """Jedna wiadomość protokołu.
+        """One protocol message.
 
-        Bajty trafiają do bufora transportu przed pierwszym oddaniem sterowania (kontrakt
-        fail-closed w opisie modułu). Zamknięty transport daje `ConnectionError`.
+        The bytes go into the transport buffer before the first yield of control (the fail-closed
+        contract in the module description). A closed transport gives `ConnectionError`.
         """
         ...
 
     def receive(self) -> AsyncIterator[str | bytes]:
-        """Wiadomości od klienta: tekst albo bajty. Kończy się przy zamknięciu transportu."""
+        """Messages from the client: text or bytes. Ends when the transport closes."""
         ...
 
     async def close(self, code: int, message: bytes = b"") -> None:
-        """Zamyka transport z kodem (jak w WS). Ponowne zamknięcie nic nie robi."""
+        """Closes the transport with a code (as in WS). Closing again does nothing."""
         ...
 
 
 class WsTransport:
-    """WebSocket aiohttp jako transport klienta.
+    """aiohttp WebSocket as the client transport.
 
-    Wymaga odpowiedzi bez permessage-deflate (`ClientHub.handle`): ramki powyżej 16 KiB
-    aiohttp kompresuje w executorze (pod blokadą kompresora writera), więc przed wpisem do
-    bufora byłby `await`.
+    Requires a response without permessage-deflate (`ClientHub.handle`): aiohttp compresses frames
+    above 16 KiB in an executor (under the writer's compressor lock), so there would be an `await`
+    before the write to the buffer.
     """
 
     def __init__(self, ws: web.WebSocketResponse) -> None:
@@ -66,12 +66,12 @@ class WsTransport:
     async def send_text(self, data: str) -> None:
         if self._ws.closed:
             raise ConnectionResetError("WebSocket zamknięty")
-        # Bez kompresji `send_str` wpisuje ramkę do transportu przed pierwszym `await`
-        # (czeka dopiero na drain).
+        # Without compression `send_str` writes the frame to the transport before the first `await`
+        # (it waits only for the drain).
         await self._ws.send_str(data)
 
     async def receive(self) -> AsyncIterator[str | bytes]:
-        # Iteracja kończy się na CLOSE/CLOSING/CLOSED; pozostałe typy (np. ERROR) pomijane.
+        # Iteration ends on CLOSE/CLOSING/CLOSED; other types (e.g. ERROR) are skipped.
         async for frame in self._ws:
             if frame.type == WSMsgType.TEXT:
                 yield frame.data

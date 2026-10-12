@@ -1,7 +1,7 @@
-"""Serwer HTTP/WS daemona (spec §5.1).
+"""The daemon's HTTP/WS server (spec §5.1).
 
-Odpowiedzi HTTP powstają w handlerze ze stanem sesji odczytanym w tym samym kroku pętli,
-a aiohttp zapisuje je do transportu, zanim odda sterowanie pętli (bez kompresji odpowiedzi).
+HTTP responses are built in the handler with the session state read in the same loop step, and
+aiohttp writes them to the transport before it yields control to the loop (no response compression).
 """
 
 import json
@@ -14,7 +14,7 @@ from zerknij.api.auth import API_TOKEN_KEY, auth_middleware
 from zerknij.api.clients import CLOSE_ALL_TIMEOUT_S, ClientHub, project_action_result
 from zerknij.api.protocol import ActionMsg, ActionResultMsg
 
-# Kod HTTP dla błędów akcji wywoływanych przez POST /api/v1/actions/{name}.
+# HTTP code for errors of actions invoked through POST /api/v1/actions/{name}.
 HTTP_STATUS_BY_ERROR = {
     "locked": 423,
     "unknown_action": 404,
@@ -25,15 +25,15 @@ HTTP_STATUS_BY_ERROR = {
     "no_ticket_in_branch": 404,
 }
 
-# Tyle AppRunner czeka przy zatrzymaniu na trwające żądania HTTP, zanim je anuluje, i drugi raz
-# tyle na koniec anulowanych (aiohttp RequestHandler.shutdown).
+# This long AppRunner waits on stop for ongoing HTTP requests before cancelling them, and the same
+# again at the end for the cancelled ones (aiohttp RequestHandler.shutdown).
 SHUTDOWN_TIMEOUT_S = 0.25
-# Górna granica `ApiServer.stop`. Razem z Supervisor.stop mieści się w 5 s ze spec §11.
+# Upper bound of `ApiServer.stop`. Together with Supervisor.stop it fits in the 5 s from spec §11.
 STOP_MAX_S = CLOSE_ALL_TIMEOUT_S + 2 * SHUTDOWN_TIMEOUT_S
 
 
 def error_response(code: str, message: str, *, status: int) -> web.Response:
-    """Błąd HTTP w formacie `{"ok": false, "error": {"code", "message"}}`."""
+    """HTTP error in the format `{"ok": false, "error": {"code", "message"}}`."""
     return web.json_response(
         {"ok": False, "error": {"code": code, "message": message}}, status=status
     )
@@ -50,7 +50,7 @@ def _action_response(result: ActionResultMsg) -> web.Response:
 def build_app(
     hub: ClientHub, token: str, *, extra_routes: Sequence[web.RouteDef] = ()
 ) -> web.Application:
-    """Aplikacja API. `extra_routes` (np. `/hooks/claude`) przechodzą przez ten sam token."""
+    """API application. `extra_routes` (e.g. `/hooks/claude`) go through the same token."""
     app = web.Application(middlewares=[auth_middleware(token)])
     app[API_TOKEN_KEY] = token
 
@@ -62,21 +62,22 @@ def build_app(
     async def action(request: web.Request) -> web.Response:
         name = request.match_info["name"]
         if not hub.active():
-            # Spec §6: poza `active` każda akcja dostaje `locked`, także z błędnym ciałem, więc
-            # ciała nie czytamy. Rejestr odrzuca akcję, zanim sprawdzi parametry.
+            # Spec §6: outside `active` every action gets `locked`, even with a wrong body, so we do
+            # not read the body. The registry rejects the action before it checks the parameters.
             return _action_response(await hub.invoke(ActionMsg(id="http", name=name)))
         params: Any = {}
         if request.can_read_body:
             try:
-                # Bajty, nie text(): JSON to UTF-8 (RFC 8259), a nieznany charset z nagłówka
-                # dałby LookupError. ValueError obejmuje JSONDecodeError i UnicodeDecodeError.
+                # Bytes, not text(): JSON is UTF-8 (RFC 8259), and an unknown charset from the
+                # header would give LookupError. ValueError covers JSONDecodeError and
+                # UnicodeDecodeError.
                 params = json.loads(await request.read())
             except (ValueError, RecursionError):
                 return error_response("bad_message", "Niepoprawny JSON", status=400)
         if not isinstance(params, dict):
             return error_response("invalid_params", "Oczekiwano obiektu", status=400)
         result = await hub.invoke(ActionMsg(id="http", name=name, params=params))
-        # Bramka w chwili odpowiedzi, nie wywołania: akcja mogła skończyć się po blokadzie.
+        # Gate at response time, not at call time: the action may have finished after locking.
         return _action_response(project_action_result(result, hub.active()))
 
     app.router.add_get("/api/v1/ws", hub.handle)
@@ -106,7 +107,9 @@ class ApiServer:
         )
 
     async def start(self) -> None:
-        """Nasłuch na `host:port`. Błąd (np. zajęty port) zostawia runner posprzątany."""
+        """Listening on `host:port`. An error (e.g. the port is taken) leaves the runner cleaned
+        up.
+        """
         await self._runner.setup()
         try:
             await web.TCPSite(self._runner, self._host, self._port).start()
@@ -116,10 +119,10 @@ class ApiServer:
 
     @property
     def bound_port(self) -> int:
-        """Faktyczny port po `start()` (przydatne przy `listen: 127.0.0.1:0` w testach)."""
+        """Actual port after `start()` (useful with `listen: 127.0.0.1:0` in tests)."""
         return int(self._runner.addresses[0][1])
 
     async def stop(self) -> None:
-        """Klienci WS (snapshot z ukrytą treścią, 4001), potem HTTP; najwyżej `STOP_MAX_S`."""
+        """WS clients (snapshot with hidden content, 4001), then HTTP; at most `STOP_MAX_S`."""
         await self._hub.close_all()
         await self._runner.cleanup()

@@ -1,1 +1,1 @@
-"""Makra (spec §10): silnik, kroki, makra wbudowane."""
+"""Macros (spec §10): engine, steps, built-in macros."""

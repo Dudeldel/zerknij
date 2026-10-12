@@ -1,18 +1,19 @@
-"""Nagranie kart Chrome i ekranu Meet oraz ich anonimizacja do fixture'ów (plan M4, K2).
+"""Recording of Chrome tabs and the Meet screen and their anonymization into fixtures (plan M4, K2).
 
-Narzędzie deweloperskie, uruchamiane ręcznie przez użytkownika:
+A developer tool, run manually by the user:
 
     uv run python -m zerknij.devtools.chrome_recording record --out DIR [--port 8799]
     uv run python -m zerknij.devtools.chrome_recording anonymize --in DIR --out DIR2 \\
         [--allow SŁOWO]...
 
-`record` udaje daemona dla prawdziwego rozszerzenia Chrome (`/ext/chrome`): po `hello` wysyła
-`config` z wzorcami komunikatorów i zapisuje każdą ramkę `tabs` bez zmian (tryb 0600, katalog
-0700) wyłącznie poza katalogiem projektu. Linie wpisane w terminal trafiają do nagrania jako
-notatki. Ekran przed dołączeniem do Meet nagrywa `meet_snippet.js` w konsoli DevTools.
-`anonymize` przepisuje nagranie według białej listy: słowa interfejsu, liczby krótsze niż
-6 cyfr, znane hosty i segmenty adresów zostają, reszta jest zamieniana spójnie we wszystkich
-plikach. Tylko wynik `anonymize` może trafić do repo, i to po przeglądzie użytkownika.
+`record` impersonates the daemon for the real Chrome extension (`/ext/chrome`): after `hello` it
+sends `config` with the messenger patterns and saves every `tabs` frame unchanged (mode 0600,
+directory 0700) only outside the project directory. Lines typed into the terminal go into the
+recording as notes. The screen before joining Meet is recorded by `meet_snippet.js` in the DevTools
+console. `anonymize` rewrites the recording according to an allowlist: interface words, numbers
+shorter than 6 digits, known hosts and address segments stay, the rest is replaced consistently
+across all files. Only the output of `anonymize` may go into the repo, and only after the user's
+review.
 """
 
 import argparse
@@ -71,7 +72,7 @@ OTHER_HOST = "other.example"
 MARKER_FRAGMENT = "zerknij-autojoin"
 DIGITS_PLACEHOLDER = "000000"
 
-# Kolejność alternatyw ma znaczenie: adres e-mail i kod spotkania przed pojedynczymi słowami.
+# The order of alternatives matters: the e-mail address and meeting code before single words.
 _TOKEN = re.compile(
     r"(?P<email>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)"
     r"|(?P<meet>\b[a-z]{3}-[a-z]{4}-[a-z]{3}\b)"
@@ -82,7 +83,7 @@ _MEET_CODE = re.compile(r"[a-z]{3}-[a-z]{4}-[a-z]{3}")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _QUERY_KEY = re.compile(r"[A-Za-z0-9_.-]{1,40}")
 _VERSION = re.compile(r"\d{1,5}(?:\.\d{1,5}){0,3}")
-# Wartości atrybutów stanu (`data-is-muted`, `aria-pressed`, `disabled`…) w `changes`.
+# Values of state attributes (`data-is-muted`, `aria-pressed`, `disabled`…) in `changes`.
 _STATE_VALUE = re.compile(r"(?:true|false|mixed)?")
 _MIN_SECRET_DIGITS = 6
 
@@ -93,7 +94,7 @@ KEPT_KEYS = frozenset(
 )
 
 
-# --- wspólne ---
+# --- shared ---
 
 
 def _err(message: str) -> None:
@@ -117,7 +118,9 @@ def _refuse_in_project(path: Path, project_root: Path | None, what: str) -> bool
 
 
 def _make_dirs(directory: Path, mode: int) -> str | None:
-    """Tworzy `directory` z brakującymi katalogami nad nim; tryb tylko dla utworzonych tu."""
+    """Creates `directory` with the missing directories above it; the mode only for those created
+    here.
+    """
     missing: list[Path] = []
     current = directory
     while not current.exists():
@@ -158,9 +161,10 @@ def _elapsed_ms() -> Callable[[], int]:
 def recorder_app(
     sink: Callable[[dict[str, Any]], None], *, clock: Callable[[], int] | None = None
 ) -> web.Application:
-    """Atrapa `/ext/chrome`: `config` po `hello` i zapis ramek `tabs` przez `sink`.
+    """Fake `/ext/chrome`: `config` after `hello` and saving `tabs` frames through `sink`.
 
-    `clock` daje milisekundy od startu nagrania (`t_ms`). Token z `?token=` jest pomijany.
+    `clock` gives milliseconds since the start of the recording (`t_ms`). The `?token=` token is
+    ignored.
     """
     now = clock if clock is not None else _elapsed_ms()
 
@@ -221,11 +225,11 @@ def _next_tabs_file(directory: Path) -> Path:
 def _watch_notes(
     loop: asyncio.AbstractEventLoop, fd: int, note: Callable[[str], None]
 ) -> Callable[[], None] | None:
-    """Każda linia z terminala (`fd`) to notatka; EOF kończy tylko odczyt notatek.
+    """Every line from the terminal (`fd`) is a note; EOF only ends reading notes.
 
-    Odczyt `os.read` w pętli zdarzeń, bez wątku blokującego na `sys.stdin` (taki wątek
-    potrafi zablokować zamknięcie interpretera po Ctrl+C). Zwraca funkcję zatrzymującą
-    albo `None`, gdy `fd` nie da się obserwować (np. zwykły plik zamiast terminala).
+    `os.read` in the event loop, without a thread blocking on `sys.stdin` (such a thread can block
+    the interpreter's shutdown after Ctrl+C). Returns a stopping function or `None` when `fd` cannot
+    be observed (e.g. a regular file instead of a terminal).
     """
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     pending = ""
@@ -259,7 +263,7 @@ def _watch_notes(
 
 
 def _prepare_record(out: Path, project_root: Path | None) -> tuple[Path, IO[str]] | int:
-    """Katalog 0700 i nowy plik `tabs-<n>.jsonl` (0600); liczba to kod wyjścia."""
+    """A 0700 directory and a new `tabs-<n>.jsonl` file (0600); the number is the exit code."""
     target = out.expanduser().resolve()
     if _refuse_in_project(target, project_root, "--out"):
         return EXIT_USAGE
@@ -346,7 +350,7 @@ nazwisko, adres albo kod spotkania, nie commituj i zgłoś agentowi nazwę pola 
 
 
 def _letters(n: int) -> str:
-    """0 → "aaa", 1 → "aab"… (pierwsza grupa zastępczego kodu spotkania)."""
+    """0 → "aaa", 1 → "aab"… (the first group of the substitute meeting code)."""
     out = ""
     for _ in range(3):
         n, rest = divmod(n, 26)
@@ -355,7 +359,7 @@ def _letters(n: int) -> str:
 
 
 class Anonymizer:
-    """Zamiana tekstów i adresów, spójna dla wszystkich plików jednego nagrania."""
+    """Replacement of texts and addresses, consistent across all files of one recording."""
 
     def __init__(self, allow: Iterable[str] = ()) -> None:
         self._allowed = {word.casefold() for word in (*ALLOWED_WORDS, *allow)}
@@ -448,7 +452,7 @@ class Anonymizer:
         if key in KEPT_KEYS:
             return value
         if key == "text" and parent.get("type") == "note":
-            return value  # notatkę pisze użytkownik; przegląd przed commitem
+            return value  # the note is written by the user; review before the commit
         if key == "version" and parent.get("type") == "connected" and _VERSION.fullmatch(value):
             return value
         if key in TEXT_KEYS:
@@ -541,7 +545,7 @@ def anonymize(
     return EXIT_OK
 
 
-# --- wiersz poleceń ---
+# --- command line ---
 
 
 def _port(text: str) -> int:
@@ -574,6 +578,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # Logi tylko od poziomu ERROR (z maskowaniem sekretów), żeby nie mieszały się z wynikiem.
+    # Logs only from the ERROR level (with secret masking), so that they do not mix with the output.
     configure_logging("ERROR")
     sys.exit(main())

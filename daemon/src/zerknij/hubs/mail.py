@@ -1,8 +1,9 @@
-"""Hub Thunderbirda (spec §4.1, §8.2): przyjmuje `mail_state`, waliduje, trzyma ostatni stan.
+"""Thunderbird hub (spec §4.1, §8.2): accepts `mail_state`, validates, keeps the last state.
 
-Treść poczty (temat, nadawca, adres, Message-ID) niesie ramka `mail_state`. Ani ramka, ani
-`ValidationError` pydantic (zawiera `input_value`) nie może trafić do logów (spec §12), dlatego
-błąd walidacji zapisuje tylko stałe (`ext`, `type`, `reason`). Hub nie ma komend (§8.2).
+Mail content (subject, sender, address, Message-ID) is carried by the `mail_state` frame. Neither
+the frame nor the pydantic `ValidationError` (it contains `input_value`) may reach the logs (spec
+§12), so a validation error records only constants (`ext`, `type`, `reason`). The hub has no
+commands (§8.2).
 """
 
 from datetime import UTC, datetime
@@ -38,7 +39,7 @@ MAX_DATE_YEAR = 9998
 
 
 class MailStateAccount(BaseModel):
-    # Nieznane pola ignorowane (rozszerzenie bywa nowsze od daemona), bez rzutowania typów.
+    # Unknown fields ignored (the extension may be newer than the daemon), without type coercion.
     model_config = ConfigDict(extra="ignore")
 
     id: StrictStr = Field(pattern=ACCOUNT_ID_PATTERN)
@@ -47,7 +48,7 @@ class MailStateAccount(BaseModel):
 
 
 class MailStateMessage(BaseModel):
-    # `from` to słowo kluczowe Pythona: w JSON pod `from`, w modelu jako `sender`.
+    # `from` is a Python keyword: in JSON under `from`, in the model as `sender`.
     model_config = ConfigDict(
         extra="ignore",
         validate_by_name=True,
@@ -67,7 +68,7 @@ class MailStateMessage(BaseModel):
     @field_validator("date", mode="before")
     @classmethod
     def _date_is_str(cls, value: Any) -> Any:
-        # Lax `AwareDatetime` przyjąłby też liczbę (znacznik uniksowy); dopuszczamy tylko napis.
+        # Lax `AwareDatetime` would also accept a number (a Unix timestamp); we allow only a string.
         if not isinstance(value, str):
             raise ValueError("date musi być napisem ISO 8601 ze strefą")
         return value
@@ -75,7 +76,7 @@ class MailStateMessage(BaseModel):
     @field_validator("date", mode="after")
     @classmethod
     def _date_in_range(cls, value: datetime) -> datetime:
-        # Rok po przeliczeniu na UTC: rok 9999 wywraca `astimezone` przy budowie tematu.
+        # Year after conversion to UTC: year 9999 breaks `astimezone` when the topic is built.
         try:
             year = value.astimezone(UTC).year
         except (OverflowError, OSError, ValueError):
@@ -108,7 +109,7 @@ class MailState(BaseModel):
 
 
 class MailHub(ExtensionHub):
-    """Hub rozszerzenia Thunderbirda; trzyma ostatni `mail_state` bieżącego połączenia."""
+    """Thunderbird extension hub; keeps the last `mail_state` of the current connection."""
 
     def __init__(self, clock: Clock) -> None:
         super().__init__(name="thunderbird", label="Thunderbird", clock=clock)
@@ -125,14 +126,15 @@ class MailHub(ExtensionHub):
         try:
             state = MailState.model_validate(payload)
         except ValidationError:
-            # Bez treści ramki ani wyjątku: to treść poczty (spec §12).
+            # Without the frame or exception content: it is mail content (spec §12).
             log.warning("ext_bad_frame", ext=self.name, type=MAIL_STATE_TYPE, reason="fields")
             return
         self._mail_state = state
         self.notify()
 
     def on_connected(self) -> None:
-        # Stare dane nie wracają jako świeże (kontrakt fundamentu); `notify()` woła baza.
+        # Old data does not come back as fresh (foundation contract); `notify()` is called by the
+        # database.
         self._mail_state = None
 
     def on_disconnected(self) -> None:

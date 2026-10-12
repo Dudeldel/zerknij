@@ -1,4 +1,4 @@
-"""Wiadomości protokołu klientów (spec §5.2)."""
+"""Client protocol messages (spec §5.2)."""
 
 from datetime import datetime
 from typing import Annotated, Any, Literal

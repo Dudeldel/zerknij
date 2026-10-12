@@ -1,8 +1,8 @@
-"""Hub rozszerzenia Chrome (spec §4.1, §8.1): raport obserwowanych kart i `open_or_focus`.
+"""Chrome extension hub (spec §4.1, §8.1): report of watched tabs and `open_or_focus`.
 
-Treść kart (tytuły, adresy) niesie ramka `tabs`; nie trafia do logów, tematów, `health`
-ani komunikatów błędów (spec §12). W logu tylko liczby, wartości logiczne i stałe.
-Meet i `tab_group` dokłada zadanie 7, `open_tabs` krok makra `browser.tabs`.
+Tab content (titles, addresses) is carried by the `tabs` frame; it does not reach logs, topics,
+`health` or error messages (spec §12). The log has only numbers, booleans and constants. Meet and
+`tab_group` are added by task 7, `open_tabs` by the `browser.tabs` macro step.
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -36,7 +36,7 @@ MAX_TABS = 500
 MAX_URL_CHARS = 8192
 MAX_TITLE_CHARS = 1024
 
-# Meet i tab_group (zadanie 7); open_tabs ma ten sam budżet co tab_group.
+# Meet and tab_group (task 7); open_tabs has the same budget as tab_group.
 MEET_JOIN_TIMEOUT_S = 5.0
 AUTOJOIN_RESULT_TIMEOUT_S = 60.0
 MEET_REASONS = frozenset({"no_prejoin", "no_join_button", "toggle_failed"})
@@ -48,7 +48,7 @@ OPEN_TABS_TITLE_MAX = 200
 
 
 class ExtTab(BaseModel):
-    """Jedna obserwowana karta z ramki `tabs` (klucze snake_case jak w rozszerzeniu)."""
+    """One watched tab from the `tabs` frame (snake_case keys as in the extension)."""
 
     model_config = ConfigDict(strict=True, extra="ignore", frozen=True)
 
@@ -67,7 +67,7 @@ class ExtTabs(BaseModel):
 
 
 class ExtMeetResult(BaseModel):
-    """Wynik auto-dołączenia z content scriptu Meet (zdarzenie `event`)."""
+    """Auto-join result from the Meet content script (the `event` event)."""
 
     model_config = ConfigDict(strict=True, extra="ignore")
 
@@ -77,14 +77,14 @@ class ExtMeetResult(BaseModel):
 
 @dataclass
 class _AutojoinWait:
-    """Oczekiwanie na wynik auto-dołączenia pod kluczem ścieżki Meet."""
+    """Waiting for the auto-join result under the Meet path key."""
 
     event_id: str
     timer: TimerHandle
 
 
 class BrowserHub(ExtensionHub):
-    """Hub Chrome: trzyma ostatni raport obserwowanych kart i wysyła komendy otwierania."""
+    """Chrome hub: keeps the last report of watched tabs and sends open commands."""
 
     def __init__(
         self,
@@ -140,7 +140,7 @@ class BrowserHub(ExtensionHub):
         self.notify()
 
     async def open_or_focus(self, url: str, match: str) -> bool:
-        """Przełącza na istniejącą kartę albo otwiera nową; `True` = nowa karta."""
+        """Switches to an existing tab or opens a new one; `True` = a new tab."""
         result = await self.request(
             "open_or_focus", {"url": url, "match": match}, timeout_s=OPEN_TIMEOUT_S
         )
@@ -149,7 +149,7 @@ class BrowserHub(ExtensionHub):
         return created
 
     async def meet_join(self, url: str, *, event_id: str) -> bool:
-        """Wysyła `meet_join`; przy auto-dołączaniu zbroi oczekiwanie na wynik."""
+        """Sends `meet_join`; with auto-join it arms the wait for the result."""
         result = await self.request("meet_join", {"url": url}, timeout_s=MEET_JOIN_TIMEOUT_S)
         autojoin = result.get("autojoin") is True
         log.info("chrome_meet_join", ext=self.name, autojoin=autojoin)
@@ -193,7 +193,9 @@ class BrowserHub(ExtensionHub):
         )
 
     async def tab_group(self, title: str, color: str, urls: Sequence[str]) -> dict[str, Any]:
-        """Grupa kart (§9, M7): przy braku rozszerzenia startuje Chrome i czeka na połączenie."""
+        """Tab group (§9, M7): without the extension it starts Chrome and waits for the
+        connection.
+        """
         if not 1 <= len(title) <= 64 or not title.isprintable():
             raise ValueError("tab_group: tytuł grupy musi mieć 1–64 znaki")
         if color not in TAB_GROUP_COLORS:
@@ -212,10 +214,11 @@ class BrowserHub(ExtensionHub):
         return {"created": created}
 
     async def open_tabs(self, tabs: Sequence[Mapping[str, str | None]]) -> dict[str, Any]:
-        """Karty bez grupy (krok `browser.tabs`): otwarte zostają, brakujące są dokładane.
+        """Tabs without a group (the `browser.tabs` step): existing ones stay open, missing ones are
+        added.
 
-        Przy braku rozszerzenia startuje Chrome z pierwszym adresem i czeka na połączenie;
-        rozszerzenie zastaje wtedy tę kartę otwartą i jej nie dubluje.
+        Without the extension it starts Chrome with the first address and waits for the connection;
+        the extension then finds that tab open and does not duplicate it.
         """
         params = _open_tabs_params(tabs)
         await self._ensure_connected(params[0]["url"])
@@ -225,7 +228,9 @@ class BrowserHub(ExtensionHub):
         return {"created": created}
 
     async def _ensure_connected(self, url: str) -> None:
-        """Bez połączonego rozszerzenia startuje Chrome z `url` i czeka na połączenie."""
+        """Without a connected extension it starts Chrome with `url` and waits for the
+        connection.
+        """
         if self.connected:
             return
         if self._launch_browser is None:
@@ -245,13 +250,15 @@ class BrowserHub(ExtensionHub):
 
 
 def _created_count(result: Mapping[str, Any]) -> int:
-    """Liczba nowych kart z wyniku komendy; wszystko poza liczbą nieujemną to 0."""
+    """Number of new tabs from the command result; anything other than a non-negative number is
+    0.
+    """
     raw = result.get("created")
     return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0 else 0
 
 
 def _open_tabs_params(tabs: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
-    """Parametry `open_tabs`: 1–20 kart `{url}` albo `{url, title}` (`title: None` pomijany)."""
+    """`open_tabs` parameters: 1–20 tabs `{url}` or `{url, title}` (`title: None` is omitted)."""
     items = list(tabs)
     if not 1 <= len(items) <= OPEN_TABS_MAX:
         raise ValueError(f"open_tabs: oczekiwano 1–{OPEN_TABS_MAX} kart")
@@ -277,7 +284,7 @@ def _open_tabs_params(tabs: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]
 
 
 class ExtensionUrlOpener:
-    """`UrlOpener` dla akcji otwierania: rozszerzenie, gdy połączone; inaczej `fallback`."""
+    """`UrlOpener` for open actions: the extension when connected; otherwise `fallback`."""
 
     def __init__(self, hub: BrowserHub, fallback: UrlOpener) -> None:
         self._hub = hub

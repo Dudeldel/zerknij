@@ -1,4 +1,4 @@
-"""Akcje `mic.toggle_mute` i `mic.set_mute` (spec §9): wyciszenie domyślnego mikrofonu."""
+"""`mic.toggle_mute` and `mic.set_mute` actions (spec §9): muting the default microphone."""
 
 from typing import Literal
 

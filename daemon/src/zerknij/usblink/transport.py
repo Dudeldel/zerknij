@@ -1,14 +1,16 @@
-"""Transport klienta po USB: jedna sesja z płytką ekranu (`ClientTransport` z `api/transport.py`).
+"""Client transport over USB: one session with the display board (`ClientTransport` from
+`api/transport.py`).
 
-Kontrakt fail-closed jak w WebSocket: `send_text` koduje ramkę i wpisuje ją do bufora portu
-(`SerialPort.write`, synchronicznie), zanim pierwszy raz odda sterowanie pętli. Czeka dopiero
-potem, aż w buforze zostanie mniej niż `SEND_WAIT_BELOW` bajtów (bez ramki okładki).
+Fail-closed contract like the WebSocket one: `send_text` encodes the frame and writes it into the
+port buffer (`SerialPort.write`, synchronously) before it first yields control to the loop. Only
+then does it wait until fewer than `SEND_WAIT_BELOW` bytes remain in the buffer (not counting the
+cover-art frame).
 
-Koniec sesji (`UsbTransport.end`) jest synchroniczny: transport od razu jest zamknięty
-(`ClientConnection.send` nic już nie wyśle), ramka `end` trafia do bufora portu bez blokady
-wysyłki, a czekanie w `send_text` przerywa `ConnectionError`. Dzięki temu płytka, która nie
-odbiera, nie wstrzyma końca sesji ani zatrzymania daemona (uwaga D2a: `ClientConnection.send`
-trzyma blokadę wysyłki w czasie czekania na bufor).
+Ending the session (`UsbTransport.end`) is synchronous: the transport is closed at once
+(`ClientConnection.send` will send nothing more), the `end` frame goes into the port buffer without
+the send lock, and the wait in `send_text` is interrupted with `ConnectionError`. Thanks to that, a
+board that does not receive will not hold up the end of the session or the daemon stop (note D2a:
+`ClientConnection.send` holds the send lock while waiting for the buffer).
 """
 
 from __future__ import annotations
@@ -25,14 +27,14 @@ from zerknij.usblink.port import PortError, SerialPort
 
 log = structlog.get_logger(__name__)
 
-# Bufor wyjściowy daemona (kontrakt łącza): bez ramki okładki w trakcie wysyłki.
+# Daemon output buffer (link contract): without the cover-art frame while sending.
 OUT_BUFFER_MAX = 512 * 1024
-# `send_text` wraca, gdy w buforze (bez okładki) zostało mniej bajtów.
+# `send_text` returns when fewer bytes (without the cover art) remain in the buffer.
 SEND_WAIT_BELOW = 256 * 1024
-# Wiadomości od płytki czekające na `ClientConnection` (dalej czytnik portu czeka).
+# Messages from the board waiting for `ClientConnection` (beyond that the port reader waits).
 INCOMING_MAX = 32
 
-# Kody `end` (kontrakt łącza) i powody w logach.
+# `end` codes (link contract) and reasons in logs.
 CODE_STOP = 4001
 CODE_INTERNAL = 1011
 CODE_DEAD = 1006
@@ -40,7 +42,7 @@ CODE_BAD_FRAMES = 1002
 CODE_OVERFLOW = 1009
 _CLOSE_REASONS = {CODE_STOP: "stop", CODE_INTERNAL: "internal"}
 
-# Komunikaty wyjątków tylko ze stałych (trafiają do logu `client_connection_error`).
+# Exception messages come from constants only (they end up in the `client_connection_error` log).
 _CLOSED = "sesja USB zakończona"
 _PORT_FAILED = "błąd portu USB"
 
@@ -48,28 +50,30 @@ _MESSAGE_TYPE = re.compile(rb'"type"\s*:\s*"([a-z_]{1,32})"')
 
 
 class BufferFull(Exception):
-    """Bufor wyjściowy (bez okładki i ramki tekstu w trakcie wysyłki) ma już `OUT_BUFFER_MAX` B."""
+    """The output buffer (without cover art and the text frame being sent) already holds
+    `OUT_BUFFER_MAX` B.
+    """
 
 
 class OutBuffer:
-    """Bufor wyjściowy portu z limitem; ramka okładki leży poza limitem.
+    """Output buffer of the port with a limit; the cover-art frame is outside the limit.
 
-    Okładka trafia do bufora tylko wtedy, gdy jest pusty, więc zawsze stoi na początku
-    kolejki. Bajty okładki jeszcze niewysłane to `art_end - port.written`.
+    The cover art goes into the buffer only when it is empty, so it always stands at the head of the
+    queue. Cover-art bytes not yet sent are `art_end - port.written`.
 
-    Limit: zapis odrzucony (`BufferFull`), gdy w buforze czeka już `OUT_BUFFER_MAX` bajtów
-    poza okładką i poza ramką tekstu, na której wysłanie właśnie czeka `send_text`
-    (`write(..., text=True)` do `release_text`). Tak liczony bufor przy zwykłym ruchu ma
-    najwyżej `SEND_WAIT_BELOW` (reszta poprzedniego tekstu, po której `send_text` wrócił) plus
-    drobne ramki sterujące, więc ping, odpowiedź o okładkę ani powitanie za największą
-    wiadomością nie dają fałszywego 1009. Limit osiąga płytka, która zasypuje daemona
-    prośbami (okładka, powitania) i nie odbiera odpowiedzi.
+    Limit: a write is rejected (`BufferFull`) when `OUT_BUFFER_MAX` bytes are already waiting in the
+    buffer, not counting the cover art and the text frame whose sending `send_text` is currently
+    waiting on (`write(..., text=True)` until `release_text`). A buffer counted this way holds, in
+    normal traffic, at most `SEND_WAIT_BELOW` (the rest of the previous text, after which
+    `send_text` returned) plus small control frames, so a ping, a cover-art reply or a greeting
+    after the largest message do not cause a false 1009. The limit is reached by a board that floods
+    the daemon with requests (cover art, greetings) and does not receive the replies.
     """
 
     def __init__(self, port: SerialPort) -> None:
         self.port = port
         self._art_end = 0
-        # Ramka tekstu w trakcie `send_text`: pozycje początku i końca w strumieniu portu.
+        # Text frame during `send_text`: start and end positions in the port stream.
         self._text_start = 0
         self._text_end = 0
 
@@ -80,13 +84,13 @@ class OutBuffer:
         return max(0, self._text_end - max(self.port.written, self._text_start))
 
     def queued(self) -> int:
-        """Bajty w buforze poza ramką okładki."""
+        """Bytes in the buffer outside the cover-art frame."""
         return self.port.pending - self._art_unsent()
 
     def write(self, frame: bytes, *, text: bool = False) -> int:
-        """Ramka z limitem bufora; zwraca pozycję jej końca (`SerialPort.end_mark`).
+        """Frame with the buffer limit; returns the position of its end (`SerialPort.end_mark`).
 
-        `text=True`: ramka `send_text`, poza limitem do `release_text`.
+        `text=True`: a `send_text` frame, outside the limit until `release_text`.
         """
         if self.queued() - self._text_unsent() >= OUT_BUFFER_MAX:
             raise BufferFull
@@ -97,26 +101,31 @@ class OutBuffer:
         return mark
 
     def release_text(self) -> None:
-        """`send_text` wrócił albo przerwał czekanie: reszta ramki znów liczy się do limitu."""
+        """`send_text` returned or abandoned the wait: the rest of the frame counts toward the
+        limit again.
+        """
         self._text_start = self._text_end = 0
 
     def write_unchecked(self, frame: bytes) -> int:
-        """Ramka bez limitu (powitania przed sesją, `end`, ostatni snapshot przy zatrzymaniu)."""
+        """Frame without a limit (greetings before the session, `end`, the last snapshot on
+        stop).
+        """
         self.port.write(frame)
         return self.port.end_mark
 
     def write_art(self, frame: bytes) -> int:
-        """Ramka okładki, tylko do pustego bufora."""
+        """Cover-art frame, only into an empty buffer."""
         if self.port.pending:
             raise RuntimeError("okładka tylko do pustego bufora")
         self._art_end = self.write_unchecked(frame)
         return self._art_end
 
     def backlog_target(self, mark: int, below: int) -> int | None:
-        """Ile bajtów musi przyjąć jądro, żeby do `mark` zostało mniej niż `below` poza okładką.
+        """How many bytes the kernel must accept so that fewer than `below` remain before `mark`,
+        outside the cover art.
 
-        `None`: warunek już spełniony. Okładka stoi zawsze przed `mark` (zapisana do pustego
-        bufora), więc po osiągnięciu wyniku jest już cała wysłana.
+        `None`: the condition is already met. The cover art always stands before `mark` (it was
+        written into an empty buffer), so once the result is reached it has been fully sent.
         """
         written = self.port.written
         if mark - written - self._art_unsent() < below:
@@ -125,7 +134,7 @@ class OutBuffer:
 
 
 class Mailbox[T]:
-    """Kolejka z limitem i zamknięciem: `put` czeka na miejsce, `get` po zamknięciu daje None."""
+    """Queue with a limit and closing: `put` waits for room, `get` after closing gives None."""
 
     def __init__(self, maxsize: int) -> None:
         self._items: deque[T] = deque()
@@ -162,16 +171,16 @@ class Mailbox[T]:
 
 
 def message_type(raw: bytes) -> str:
-    """Typ wiadomości protokołu do logu (tylko `[a-z_]`, bez treści)."""
+    """Protocol message type for the log (only `[a-z_]`, no content)."""
     match = _MESSAGE_TYPE.search(raw[:64])
     return match.group(1).decode("ascii") if match else "unknown"
 
 
 class UsbTransport:
-    """`ClientTransport` jednej sesji USB. Tworzy go i prowadzi `UsbSession`.
+    """`ClientTransport` of one USB session. Created and driven by `UsbSession`.
 
-    `on_end(code, reason)` dostaje koniec sesji (synchronicznie, raz). `on_port_error`
-    dostaje błąd portu zauważony przy zapisie albo czekaniu.
+    `on_end(code, reason)` receives the end of the session (synchronously, once). `on_port_error`
+    receives a port error noticed while writing or waiting.
     """
 
     def __init__(
@@ -190,7 +199,7 @@ class UsbTransport:
         self._closed = False
         self._close_code: int | None = None
         self._ended: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-        self.end_mark: int | None = None  # koniec ramki `end` w strumieniu portu
+        self.end_mark: int | None = None  # end of the `end` frame in the port stream
         self.reason: str | None = None
 
     @property
@@ -203,7 +212,7 @@ class UsbTransport:
 
     @property
     def ended(self) -> asyncio.Future[None]:
-        """Rozstrzygnięty przy końcu sesji (nigdy anulowany przez czekających)."""
+        """Resolved at the end of the session (never cancelled by waiters)."""
         return self._ended
 
     # --- ClientTransport ---
@@ -215,9 +224,9 @@ class UsbTransport:
         if len(raw) > MAX_TEXT_BYTES:
             log.warning("usb_display_message_too_large", type=message_type(raw), size=len(raw))
             if not self._active():
-                # Wiadomość zbudowana poza `active` mogła ukrywać treść (np. snapshot po
-                # blokadzie): bez niej płytka pokazywałaby stary stan, więc koniec sesji.
-                # `active` jest tu tym samym odczytem co przy budowie (bez `await` pomiędzy).
+                # A message built outside `active` might have hidden content (e.g. a snapshot after
+                # locking): without it the board would show stale state, so the session ends.
+                # `active` here is the same read as when it was built (no `await` in between).
                 self.end(CODE_OVERFLOW, "message_too_large")
                 raise ConnectionResetError(_CLOSED)
             return
@@ -230,24 +239,25 @@ class UsbTransport:
             self._out.release_text()
 
     async def receive(self) -> AsyncIterator[str | bytes]:
-        # Bez sprzątania z `await` w `finally` (uwaga D2c): koniec przez zamknięcie skrzynki.
+        # No cleanup with `await` in `finally` (note D2c): the end comes through closing the
+        # mailbox.
         while (item := await self._incoming.get()) is not None:
             yield item
 
     async def close(self, code: int, message: bytes = b"") -> None:
         self.end(code, _CLOSE_REASONS.get(code, "closed"))
 
-    # --- dla sesji i czytnika portu ---
+    # --- for the session and the port reader ---
 
     async def deliver(self, item: str | bytes) -> None:
-        """Wiadomość od płytki dla `ClientConnection`; czeka, gdy skrzynka jest pełna."""
+        """Message from the board for `ClientConnection`; waits when the mailbox is full."""
         await self._incoming.put(item)
 
     def write(self, frame: bytes, *, text: bool = False) -> int:
-        """Ramka z limitem bufora (synchronicznie). Każdy błąd jako `ConnectionError`.
+        """Frame with the buffer limit (synchronous). Every error as `ConnectionError`.
 
-        Przepełnienie kończy sesję kodem 1009, błąd portu kończy ją bez `end` (uwaga D2b:
-        `ClientHub.serve` łapie tylko `ConnectionError`).
+        Overflow ends the session with code 1009, a port error ends it without `end` (note D2b:
+        `ClientHub.serve` catches only `ConnectionError`).
         """
         if self._closed:
             raise ConnectionResetError(_CLOSED)
@@ -261,15 +271,15 @@ class UsbTransport:
             raise ConnectionResetError(_PORT_FAILED) from None
 
     def fail(self, exc: PortError) -> None:
-        """Błąd portu: sesja kończy się bez ramki `end`."""
+        """Port error: the session ends without an `end` frame."""
         self._on_port_error(exc)
         self.end(None, "port_error")
 
     def end(self, code: int | None, reason: str) -> None:
-        """Koniec sesji (idempotentny, synchroniczny): `end(code)` prosto do bufora portu.
+        """End of the session (idempotent, synchronous): `end(code)` straight into the port buffer.
 
-        Bez blokady wysyłki i bez limitu bufora: ramka ląduje za wszystkim, co już czeka.
-        `code=None` kończy bez ramki (nowe powitanie, błąd portu).
+        Without the send lock and without the buffer limit: the frame lands behind everything
+        already waiting. `code=None` ends without a frame (new greeting, port error).
         """
         if self._closed:
             return
@@ -289,12 +299,12 @@ class UsbTransport:
         self._on_end(code, reason)
 
     def stop(self, redacted_snapshot: Callable[[], str]) -> None:
-        """Zatrzymanie daemona: ostatni snapshot bez treści i `end(4001)`, bez czekania.
+        """Daemon stop: the last snapshot without content and `end(4001)`, without waiting.
 
-        Gdy `ClientHub.close_all` zdążył zrobić to sam, transport jest już zamknięty i nic się
-        nie dzieje. Inaczej (np. `end_session` czeka na blokadę wysyłki trzymaną przez wolną
-        płytkę) obie ramki trafiają do bufora od razu, a czekający `send_text` dostaje
-        `ConnectionError` i zwalnia blokadę.
+        When `ClientHub.close_all` managed to do this itself, the transport is already closed and
+        nothing happens. Otherwise (e.g. `end_session` waits on the send lock held by a slow board)
+        both frames go into the buffer at once, and the waiting `send_text` gets `ConnectionError`
+        and releases the lock.
         """
         if self._closed:
             return
@@ -307,7 +317,9 @@ class UsbTransport:
         self.end(CODE_STOP, "stop")
 
     async def _wait_written(self, target: int) -> None:
-        """Czeka na wysyłkę do `target`; koniec sesji przerywa czekanie z `ConnectionError`."""
+        """Waits for the send to `target`; the end of the session interrupts the wait with
+        `ConnectionError`.
+        """
         waiter = asyncio.ensure_future(self._out.port.wait_written(target))
         try:
             await asyncio.wait((waiter, self._ended), return_when=asyncio.FIRST_COMPLETED)

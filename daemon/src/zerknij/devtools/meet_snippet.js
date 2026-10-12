@@ -1,9 +1,10 @@
-// Zerknij: nagranie ekranu przed dołączeniem do Google Meet (plan M4, krok K2).
+// Zerknij: recording of the screen before joining Google Meet (plan M4, step K2).
 //
-// Wklej całość w konsoli DevTools na ekranie przed dołączeniem i naciśnij Enter. Skrypt
-// niczego nie wysyła: przez 60 s zapisuje przyciski i zmiany ich stanu, a wynik (napis JSON)
-// zostawia w zmiennej window.zerknijMeet. Skopiuj go poleceniem konsoli copy z argumentem
-// zerknijMeet (Console Utilities API działa tylko wpisane ręcznie, nie z timera).
+// Paste the whole thing into the DevTools console on the screen before joining and press
+// Enter. The script sends nothing: for 60 s it records the buttons and changes of their state,
+// and leaves the result (a JSON string) in the variable window.zerknijMeet. Copy it with the
+// console command copy with the argument zerknijMeet (the Console Utilities API works only
+// when typed by hand, not from a timer).
 (() => {
   const DURATION_MS = 60000;
   const MAX_TEXT = 200;
@@ -13,7 +14,7 @@
   const started = performance.now();
 
   const squeeze = (value) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
-  const known = new Map(); // element → indeks z pierwszego opisu
+  const known = new Map(); // element → index from the first description
 
   const describe = (element, i) => ({
     i,
@@ -31,7 +32,7 @@
     attrs: element.getAttributeNames(),
   });
 
-  // querySelectorAll z listą selektorów daje elementy bez powtórzeń, w kolejności dokumentu.
+  // querySelectorAll with a selector list gives elements without repeats, in document order.
   const snapshot = () =>
     Array.from(document.querySelectorAll(SELECTOR)).map((element) => {
       if (!known.has(element)) known.set(element, known.size);
@@ -72,7 +73,7 @@
     observer.disconnect();
     result.elements_end = snapshot();
     window.zerknijMeet = JSON.stringify(result);
-    // Napis sklejony, żeby w pliku nie było wywołania funkcji copy (skrypt jej nie woła).
+    // Concatenated so that the file has no call of the copy function (the script never calls it).
     console.log("Zerknij: gotowe, wpisz copy" + "(zerknijMeet)");
   }, DURATION_MS);
 })();

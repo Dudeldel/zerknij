@@ -1,9 +1,9 @@
-"""Hooki Claude Code w `settings.json` (spec §7.12): `zerknij claude-hooks install|uninstall`.
+"""Claude Code hooks in `settings.json` (spec §7.12): `zerknij claude-hooks install|uninstall`.
 
-`settings.json` to plik, w którym użytkownik pracuje na co dzień i który Claude Code zapisuje
-sam. Dlatego najpierw pełna walidacja (błąd zostawia plik nietknięty), przed zapisem kopia
-identyczna bajtowo z oryginałem, zapis atomowy z kontrolą, że plik nie zmienił się od odczytu,
-a komunikaty błędów składają się tylko ze ścieżki i stałego opisu: w `env` bywają sekrety.
+`settings.json` is the file the user works in every day and which Claude Code writes itself. Hence
+full validation first (an error leaves the file untouched), a backup byte-identical to the original
+before writing, an atomic write with a check that the file has not changed since it was read, and
+error messages consisting only of the path and a fixed description: `env` may hold secrets.
 """
 
 import copy
@@ -33,14 +33,14 @@ SETTINGS_MODE = 0o600
 DIR_MODE = 0o700
 SCRIPT_MODE = 0o700
 BACKUP_TIME_FORMAT = "%Y%m%d-%H%M%S"
-# Nazwa zdarzenia trafia do komunikatu tylko wtedy, gdy wygląda jak nazwa hooka Claude Code.
+# The event name goes into the message only when it looks like a Claude Code hook name.
 MAX_EVENT_LABEL = 64
 UNCHANGED = "plik bez zmian"
 NON_FINITE = "liczba spoza zakresu JSON (NaN albo nieskończoność)"
 
 
 class HooksError(Exception):
-    """Błąd czytelny dla człowieka: ścieżka i stały opis, nigdy treść pliku."""
+    """Error readable by a human: the path and a fixed description, never the file content."""
 
 
 @dataclass(frozen=True)
@@ -73,7 +73,7 @@ class _NonFiniteError(ValueError):
 
 
 def hook_command(script: Path) -> str:
-    """Polecenie wpisu hooka; po nim `install` i `uninstall` rozpoznają nasz wpis."""
+    """Command of the hook entry; `install` and `uninstall` recognize our entry by it."""
     return shlex.quote(str(script))
 
 
@@ -83,8 +83,8 @@ def hook_script(token_file: Path, url: str) -> str:
         "#!/bin/sh\n"
         "# Hook Claude Code dla daemona Zerknij (spec §7.12),"
         " z `zerknij claude-hooks install`.\n"
-        # `-q` (pierwsza opcja) pomija ~/.curlrc, a `--noproxy '*'` proxy ze zmiennych
-        # środowiska: ciało hooka (prompt, wyjście narzędzi) i token idą tylko do daemona.
+        # `-q` (first option) skips ~/.curlrc, and `--noproxy '*'` skips proxies from environment
+        # variables: the hook body (prompt, tool output) and the token go only to the daemon.
         "curl -q --noproxy '*' -s -m 1 -X POST"
         f' -H "Authorization: Bearer $(cat {token} 2>/dev/null)"'
         " -H 'Content-Type: application/json' --data-binary @- "
@@ -93,7 +93,7 @@ def hook_script(token_file: Path, url: str) -> str:
 
 
 def load_settings(settings_file: Path) -> dict[str, Any]:
-    """Dokument `settings.json` po walidacji; brak pliku to `{}`."""
+    """`settings.json` document after validation; a missing file is `{}`."""
     original = _read(settings_file)
     if original is None:
         return {}
@@ -101,7 +101,7 @@ def load_settings(settings_file: Path) -> dict[str, Any]:
 
 
 def installed_events(document: dict[str, Any], command: str) -> frozenset[str]:
-    """Zdarzenia, w których jest już nasz obiekt hooka (dowolne zdarzenia, nie tylko sześć)."""
+    """Events that already have our hook object (any events, not just the six)."""
     hooks = document.get("hooks")
     if not isinstance(hooks, dict):
         return frozenset()
@@ -126,7 +126,7 @@ def install(
     command = hook_command(script_file)
     present = installed_events(document, command)
     added = tuple(event for event in HOOK_EVENTS if event not in present)
-    # Serializacja przed jakimkolwiek zapisem: błąd nie zostawia nawet skryptu.
+    # Serialization before any write: an error does not leave even the script behind.
     data = _serialize(settings_file, _with_hooks(document, command, added)) if added else None
     script_changed = _save_script(script_file, hook_script(token_file, url))
     backup = None
@@ -141,7 +141,7 @@ def install(
 
 
 def uninstall(settings_file: Path, script_file: Path, *, now: datetime) -> UninstallResult:
-    """Usuwa nasze wpisy. Skrypt zostaje: §7.12 mówi tylko o wpisach."""
+    """Removes our entries. The script stays: §7.12 only talks about entries."""
     original = _read(settings_file)
     if original is None:
         return UninstallResult(settings_changed=False, removed=0, backup=None)
@@ -153,7 +153,7 @@ def uninstall(settings_file: Path, script_file: Path, *, now: datetime) -> Unins
     return UninstallResult(settings_changed=True, removed=removed, backup=backup)
 
 
-# --- dokument ---
+# --- document ---
 
 
 def _is_ours(hook: object, command: str) -> bool:
@@ -171,7 +171,7 @@ def _with_hooks(document: dict[str, Any], command: str, events: tuple[str, ...])
 
 
 def _without_hooks(document: dict[str, Any], command: str) -> tuple[dict[str, Any], int]:
-    """Bez naszych obiektów hooka; znikają tylko grupy, listy i `hooks` opróżnione przez to."""
+    """Without our hook objects; only groups, lists and `hooks` emptied by this disappear."""
     if "hooks" not in document:
         return document, 0
     updated = copy.deepcopy(document)
@@ -209,7 +209,7 @@ def _os_reason(exc: OSError) -> str:
 
 
 def _pairs_without_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    # Powtórzony klucz zginąłby przy ponownym zapisie, a `uninstall` nie przywróciłby oryginału.
+    # A repeated key would be lost on a rewrite, and `uninstall` would not restore the original.
     document = dict(pairs)
     if len(document) != len(pairs):
         raise _DuplicateKeyError
@@ -217,8 +217,8 @@ def _pairs_without_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def _finite_float(text: str) -> float:
-    # `1e400` daje inf, a `json.dumps` zapisałby `Infinity`, czyli JSON, którego Claude Code
-    # nie wczyta.
+    # `1e400` gives inf, and `json.dumps` would write `Infinity`, which is JSON that Claude Code
+    # will not load.
     value = float(text)
     if not math.isfinite(value):
         raise _NonFiniteError
@@ -226,11 +226,12 @@ def _finite_float(text: str) -> float:
 
 
 def _reject_constant(_name: str) -> float:
-    raise _NonFiniteError  # literały `NaN`, `Infinity`, `-Infinity`
+    raise _NonFiniteError  # the literals `NaN`, `Infinity`, `-Infinity`
 
 
 def _parse(path: Path, data: bytes) -> dict[str, Any]:
-    # `from None` wszędzie: JSONDecodeError trzyma w `.doc` cały plik, nie wiążemy go z błędem.
+    # `from None` everywhere: JSONDecodeError holds the whole file in `.doc`, we do not tie it to
+    # the error.
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -284,17 +285,17 @@ def _serialize(path: Path, document: dict[str, Any]) -> bytes:
     try:
         text = json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False)
         return (text + "\n").encode("utf-8")
-    except UnicodeEncodeError:  # np. samotny surogat z sekwencji `\ud800`
+    except UnicodeEncodeError:  # e.g. a lone surrogate from a `\ud800` sequence
         raise _unchanged(path, "dokumentu nie da się zapisać w UTF-8") from None
-    except ValueError:  # druga linia obrony po `_parse`: nigdy nie zapisujemy `NaN`/`Infinity`
+    except ValueError:  # second line of defense after `_parse`: we never write `NaN`/`Infinity`
         raise _unchanged(path, NON_FINITE) from None
 
 
-# --- pliki ---
+# --- files ---
 
 
 def _read(path: Path) -> _Original | None:
-    """Bajty i tryb pliku (przez dowiązanie do celu); brak pliku to None."""
+    """Bytes and mode of the file (through the symlink to the target); a missing file is None."""
     try:
         with path.open("rb") as handle:
             mode = stat.S_IMODE(os.fstat(handle.fileno()).st_mode)
@@ -306,7 +307,7 @@ def _read(path: Path) -> _Original | None:
 
 
 def _write_temp(directory: Path, name: str, data: bytes, mode: int) -> Path:
-    """Plik tymczasowy obok celu (ten sam system plików dla `os.replace`) z trybem `mode`."""
+    """Temporary file next to the target (same filesystem for `os.replace`) with mode `mode`."""
     fd, temp = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as handle:
@@ -328,7 +329,7 @@ def _save_script(script_file: Path, content: str) -> bool:
             if mode == SCRIPT_MODE and handle.read() == data:
                 return False
     except OSError:
-        pass  # brak albo nieczytelny: zapis niżej powie, co jest nie tak
+        pass  # missing or unreadable: the write below will say what is wrong
     try:
         script_file.parent.mkdir(parents=True, exist_ok=True, mode=DIR_MODE)
         temp = _write_temp(script_file.parent, script_file.name, data, SCRIPT_MODE)
@@ -343,7 +344,9 @@ def _save_script(script_file: Path, content: str) -> bool:
 
 
 def _backup(settings_file: Path, original: _Original, now: datetime) -> Path:
-    """Kopia `<settings>.bak-<czas>` (przy kolizji `-2`, `-3`, …) z bajtami i trybem oryginału."""
+    """Copy `<settings>.bak-<time>` (on collision `-2`, `-3`, …) with the bytes and mode of the
+    original.
+    """
     base = f"{settings_file.name}.bak-{now.strftime(BACKUP_TIME_FORMAT)}"
     for attempt in itertools.count(1):
         candidate = settings_file.with_name(base if attempt == 1 else f"{base}-{attempt}")
@@ -357,7 +360,7 @@ def _backup(settings_file: Path, original: _Original, now: datetime) -> Path:
             ) from None
         try:
             with os.fdopen(fd, "wb") as handle:
-                os.fchmod(handle.fileno(), original.mode)  # bez wpływu umask
+                os.fchmod(handle.fileno(), original.mode)  # unaffected by umask
                 handle.write(original.data)
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -382,7 +385,7 @@ def _current_bytes(target: Path, shown: Path) -> bytes | None:
 def _save_settings(
     settings_file: Path, original: _Original | None, data: bytes, now: datetime
 ) -> Path | None:
-    """Kopia, potem atomowa podmiana celu (dowiązanie symboliczne zostaje); zwraca ścieżkę kopii."""
+    """Copy, then an atomic swap of the target (a symlink stays); returns the path of the copy."""
     target = Path(os.path.realpath(settings_file))
     if original is None:
         mode, backup = SETTINGS_MODE, None
@@ -402,7 +405,8 @@ def _save_settings(
                 settings_file, f"nie można zapisać pliku ({_os_reason(exc)})"
             ) from None
         try:
-            # Claude Code mógł zapisać plik po naszym odczycie: wtedy nie nadpisujemy jego zmiany.
+            # Claude Code may have written the file after our read: then we do not overwrite its
+            # change.
             expected = None if original is None else original.data
             if _current_bytes(target, settings_file) != expected:
                 raise HooksError(
@@ -420,5 +424,5 @@ def _save_settings(
                 temp.unlink(missing_ok=True)
     finally:
         if not replaced and backup is not None:
-            backup.unlink(missing_ok=True)  # nic się nie zmieniło, kopia byłaby myląca
+            backup.unlink(missing_ok=True)  # nothing changed, a backup would be misleading
     return backup

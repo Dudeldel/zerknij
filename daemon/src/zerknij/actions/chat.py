@@ -1,4 +1,4 @@
-"""Akcja `chat.open` (spec §9): otwiera przestrzeń Chat pod adresem z tematu `chat`."""
+"""`chat.open` action (spec §9): opens the Chat space at the address from the `chat` topic."""
 
 from typing import Any
 
@@ -19,7 +19,9 @@ class ChatOpenParams(BaseModel):
 
 
 def _space_url(store: StateStore, space_id: str) -> str:
-    """URL przestrzeni z danych tematu, także `stale`; klient nie podaje adresu (spec §9)."""
+    """Space URL from the topic data, also `stale`; the client does not give the address (spec
+    §9).
+    """
     state = store.get("chat")
     data = state.data if state is not None else None
     spaces = data.get("spaces") if data is not None else None

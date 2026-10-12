@@ -1,7 +1,8 @@
-"""Akcja `meet.join` (spec §9): dołącza do spotkania Meet z tematu `calendar`.
+"""`meet.join` action (spec §9): joins a Meet meeting from the `calendar` topic.
 
-Adres do dołączenia ma `authuser` konta `work`, a przy połączonym rozszerzeniu idzie przez
-`BrowserHub.meet_join` (auto-dołączanie). Bez rozszerzenia otwiera adres w Chrome.
+The address to join carries the `authuser` of the `work` account, and with a connected extension it
+goes through `BrowserHub.meet_join` (auto-join). Without the extension it opens the address in
+Chrome.
 """
 
 from typing import Any
@@ -27,7 +28,9 @@ class JoinParams(BaseModel):
 
 
 def meet_join_url(meet_url: str, email: str) -> str | None:
-    """Adres Meet z `authuser=<email>` zamiast dotychczasowego, bez fragmentu; `None` spoza Meet."""
+    """Meet address with `authuser=<email>` instead of the existing one, without the fragment;
+    `None` outside Meet.
+    """
     parts = urlsplit(meet_url)
     if parts.scheme != "https" or (parts.hostname or "").lower() != MEET_HOST:
         return None
@@ -42,7 +45,7 @@ def meet_join_url(meet_url: str, email: str) -> str | None:
 
 
 def _meet_url_for(store: StateStore, event_id: str) -> str:
-    """`meet_url` spotkania o danym `id` z tematu `calendar` (także `stale`)."""
+    """`meet_url` of the meeting with the given `id` from the `calendar` topic (also `stale`)."""
     state = store.get("calendar")
     data = state.data if state is not None else None
     events = data.get("events") if isinstance(data, dict) else None
@@ -73,7 +76,7 @@ def register_meet_actions(
         meet_url = _meet_url_for(store, params.event_id)
         target = meet_join_url(meet_url, email)
         if target is None:
-            # Link spoza Meet (decyzja 7): otwórz surowy adres, bez auto-dołączania.
+            # Non-Meet link (decision 7): open the raw address, no auto-join.
             await open_fallback(meet_url)
             return {"autojoin": False}
         if hub.connected:
@@ -82,7 +85,7 @@ def register_meet_actions(
             except ExtensionError as exc:
                 raise to_action_error(exc) from exc
             return {"autojoin": autojoin}
-        # Awaryjnie przez Chrome, bez znacznika #zerknij-autojoin.
+        # Fallback through Chrome, without the #zerknij-autojoin marker.
         await open_fallback(target)
         return {"autojoin": False}
 

@@ -1,8 +1,9 @@
-"""Trasa `GET /ui/` (ekran, spec display §3.2): jeden plik `index.html` zbudowanego display.
+"""`GET /ui/` route (display, spec display §3.2): the single `index.html` file of the built display.
 
-Token sprawdza middleware z `build_app` (w adresie `?token=` albo w nagłówku), więc handler nie
-widzi żądań bez tokenu. Plik jest czytany przy każdym żądaniu: przebudowanie display nie wymaga
-restartu daemona. Inne ścieżki pod `/ui/` to 404; nic poza tym jednym plikiem nie jest serwowane.
+The token is checked by the middleware from `build_app` (in the `?token=` address or in a header),
+so the handler does not see requests without a token. The file is read on every request: rebuilding
+the display does not require a daemon restart. Other paths under `/ui/` are 404; nothing besides
+that one file is served.
 """
 
 import asyncio
@@ -18,7 +19,7 @@ UNKNOWN_UI_PATH_MESSAGE = "Nie ma takiego zasobu ekranu"
 
 
 def ui_routes(index: Path | None) -> list[web.RouteDef]:
-    """Trasy `/ui/` dla `build_app(extra_routes=…)`; `index` to `ui.dir/index.html` albo `None`."""
+    """`/ui/` routes for `build_app(extra_routes=…)`; `index` is `ui.dir/index.html` or `None`."""
 
     async def serve(_request: web.Request) -> web.StreamResponse:
         if index is None:

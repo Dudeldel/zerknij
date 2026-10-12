@@ -1,4 +1,4 @@
-"""Akcje `media.*` (spec §9): sterowanie odtwarzaczem MPRIS z configu."""
+"""`media.*` actions (spec §9): control of the MPRIS player from the config."""
 
 from typing import Any
 

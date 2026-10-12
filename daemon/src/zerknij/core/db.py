@@ -1,8 +1,7 @@
-"""Trwały stan daemona w SQLite: ostatni dobry stan tematów i zbiory widzianych ID.
+"""Persistent daemon state in SQLite: the last good state of topics and sets of seen IDs.
 
-Baza to pamięć podręczna, więc jej uszkodzenie nie może zatrzymać daemona: uszkodzony plik jest
-odkładany obok (`state.db.corrupt-<czas>`) i zakładany od nowa, a nieczytelny wiersz tematu
-pomijany.
+The database is a cache, so its corruption must not stop the daemon: a corrupted file is set aside
+(`state.db.corrupt-<time>`) and created anew, and an unreadable topic row is skipped.
 """
 
 import json
@@ -42,13 +41,13 @@ CREATE TABLE IF NOT EXISTS claude_sessions (
 );
 """
 
-# Kody SQLite oznaczające uszkodzony plik. Przy innych błędach (blokada, uprawnienia, dysk) plik
-# zostaje na miejscu: to nie jest uszkodzenie, a odłożenie zgubiłoby dobre dane.
+# SQLite codes meaning a corrupted file. With other errors (lock, permissions, disk) the file stays
+# in place: that is not corruption, and setting it aside would lose good data.
 _CORRUPTION_CODES = frozenset({sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB})
 
 
 class ClaudeSessionRow(NamedTuple):
-    """Wiersz sesji Claude Code (spec §7.12). `state` to surowy napis, walidowany przez źródło."""
+    """Claude Code session row (spec §7.12). `state` is a raw string, validated by the source."""
 
     id: str
     cwd: str
@@ -59,13 +58,13 @@ class ClaudeSessionRow(NamedTuple):
 
 
 class _CorruptFileError(sqlite3.DatabaseError):
-    """`PRAGMA quick_check` znalazł uszkodzenie, którego samo otwarcie pliku nie zgłasza."""
+    """`PRAGMA quick_check` found corruption that merely opening the file does not report."""
 
 
 def _is_corruption(exc: sqlite3.DatabaseError) -> bool:
     if isinstance(exc, _CorruptFileError):
         return True
-    # Błędy zgłaszane przez sam moduł (np. zamknięta baza) nie mają kodu SQLite.
+    # Errors reported by the module itself (e.g. a closed database) have no SQLite code.
     return (getattr(exc, "sqlite_errorcode", 0) & 0xFF) in _CORRUPTION_CODES
 
 
@@ -75,16 +74,16 @@ def _create_schema(conn: sqlite3.Connection) -> None:
 
 
 def _open_file(path: Path) -> sqlite3.Connection:
-    # Plik z uprawnieniami 0600 od początku; chmod naprawia plik istniejący z innymi.
+    # File with 0600 permissions from the start; chmod fixes an existing file that has others.
     os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
     os.chmod(path, 0o600)
-    # Zapisuje tylko ten proces, więc krótki timeout nie blokuje pętli zdarzeń.
+    # Only this process writes, so a short timeout does not block the event loop.
     conn = sqlite3.connect(str(path), timeout=0.1)
     try:
         conn.execute("PRAGMA journal_mode=WAL")
-        # NORMAL w trybie WAL jest spójny po awarii; FULL kosztowałby fsync przy każdym commit.
+        # NORMAL in WAL mode is consistent after a crash; FULL would cost an fsync on every commit.
         conn.execute("PRAGMA synchronous=NORMAL")
-        # Uszkodzona strona nie daje błędu przy otwarciu, dopiero przy zapisie albo odczycie.
+        # A corrupted page gives no error on open, only on write or read.
         problems = [row[0] for row in conn.execute("PRAGMA quick_check")]
         if problems != ["ok"]:
             raise _CorruptFileError(problems[0])
@@ -96,10 +95,10 @@ def _open_file(path: Path) -> sqlite3.Connection:
 
 
 def _move_aside(path: Path) -> Path:
-    """Przenosi uszkodzony plik obok, do wglądu; zwraca jego nową ścieżkę.
+    """Moves the corrupted file aside for inspection; returns its new path.
 
-    Pliki -wal i -shm usuwa już zamknięcie połączenia, a ich pozostałość przy nowym, pustym pliku
-    SQLite pomija.
+    The -wal and -shm files are removed by closing the connection, and SQLite ignores their
+    leftovers next to a new, empty file.
     """
     target = path.with_name(f"{path.name}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}")
     os.replace(path, target)
@@ -108,10 +107,9 @@ def _move_aside(path: Path) -> Path:
 
 class Database:
     def __init__(self, path: Path | None) -> None:
-        """`path=None` otwiera bazę w pamięci (testy).
+        """`path=None` opens an in-memory database (tests).
 
-        Uszkodzony plik jest odkładany obok i zakładany od nowa. Inne błędy otwarcia przechodzą
-        do wołającego.
+        A corrupted file is set aside and created anew. Other open errors go to the caller.
         """
         if path is None:
             self._conn = sqlite3.connect(":memory:")
@@ -140,7 +138,7 @@ class Database:
         self._conn.commit()
 
     def load_topics(self) -> dict[str, tuple[dict[str, Any], datetime]]:
-        """Zapisane tematy. Nieczytelny wiersz jest pomijany z wpisem w logu (bez treści)."""
+        """Saved topics. An unreadable row is skipped with a log entry (without content)."""
         topics: dict[str, tuple[dict[str, Any], datetime]] = {}
         for name, data, ts in self._conn.execute("SELECT name, data, updated_at FROM topics"):
             try:
@@ -209,7 +207,7 @@ class Database:
         self._conn.commit()
 
     def load_claude_sessions(self) -> list[ClaudeSessionRow]:
-        """Zapisane sesje. Wiersz z nieczytelną datą jest pomijany z wpisem w logu (tylko `id`)."""
+        """Saved sessions. A row with an unreadable date is skipped with a log entry (only `id`)."""
         rows: list[ClaudeSessionRow] = []
         query = "SELECT id, cwd, project, state, since, last_event_at FROM claude_sessions"
         for session_id, cwd, project, state, since, last_event_at in self._conn.execute(query):
@@ -222,7 +220,7 @@ class Database:
                 )
                 continue
             if parsed_since.tzinfo is None or parsed_last.tzinfo is None:
-                # Czas bez strefy nie da się porównać z zegarem daemona.
+                # A time without a timezone cannot be compared with the daemon's clock.
                 log.warning(
                     "claude_session_row_skipped", session_id=session_id, error="NaiveDatetime"
                 )

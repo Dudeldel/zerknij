@@ -1,8 +1,8 @@
-"""Makro wbudowane `standup` (spec §10.3): Jira (zrobione, w toku) i pushe z `git log`.
+"""Built-in `standup` macro (spec §10.3): Jira (done, in progress) and pushes from `git log`.
 
-Błędy zewnętrzne nie przerywają makra (decyzja 2026-10-05): trafiają do `warnings` i do sekcji
-„Uwagi:” w `text`. Komunikaty ostrzeżeń składają się tylko ze stałych, nazw repo z configu i
-kodów (§11), bo `macro.finished` i logi nie mogą nieść treści ticketów ani commitów.
+External errors do not interrupt the macro (decision 2026-10-05): they go to `warnings` and to the
+"Uwagi:" section in `text`. Warning messages consist only of constants, repo names from the config
+and codes (§11), because `macro.finished` and logs must not carry ticket or commit content.
 """
 
 import asyncio
@@ -68,7 +68,7 @@ class StandupResult(BaseModel):
 
 
 def standup_since(today: date, workdays: Sequence[Weekday]) -> datetime:
-    """Północ (`TZ`) ostatniego dnia roboczego ściśle przed `today`, najwyżej 7 dni wstecz."""
+    """Midnight (`TZ`) of the last working day strictly before `today`, at most 7 days back."""
     indexes = {WEEKDAY_INDEX[day] for day in workdays}
     for back in range(1, MAX_LOOKBACK_DAYS + 1):
         day = today - timedelta(days=back)
@@ -90,16 +90,18 @@ def in_progress_jql(from_status: str) -> str:
 
 
 def _branch_of(source: str) -> str:
-    """Gałąź ze źródła `--source`: bez `refs/remotes/` i bez pierwszego `origin/`."""
+    """Branch from the `--source` source: without `refs/remotes/` and without the first
+    `origin/`.
+    """
     branch = source.removeprefix(REMOTE_PREFIX)
     return branch.removeprefix(ORIGIN_PREFIX)
 
 
 def parse_pushes(raw: str, *, repo: str, ticket_regex: re.Pattern[str]) -> list[StandupPush]:
-    """Wiersze `pushes_log` pogrupowane po gałęzi; nowsze pushe pierwsze.
+    """`pushes_log` rows grouped by branch; newer pushes first.
 
-    Commity gałęzi zostają w kolejności `git log` (najnowszy pierwszy). Wiersze z inną liczbą
-    pól, pustym sha albo źródłem, albo datą bez strefy lub nieparsowalną są pomijane.
+    A branch's commits stay in `git log` order (newest first). Rows with a different number of
+    fields, an empty sha or source, or a date without a timezone or an unparsable one are skipped.
     """
     by_branch: dict[str, list[StandupCommit]] = {}
     for line in raw.splitlines():
@@ -240,7 +242,7 @@ class StandupMacro:
             warnings.append(message)
 
     async def _issues(self, jql: str, warnings: list[str]) -> list[StandupIssue]:
-        """Tickety z `jql`; błąd Jiry to ostrzeżenie i pusta lista (decyzja 4)."""
+        """Tickets from `jql`; a Jira error is a warning and an empty list (decision 4)."""
         if self._jira is None or self._site is None:
             self._warn(warnings, NO_JIRA_WARNING)
             return []
@@ -261,7 +263,7 @@ class StandupMacro:
         try:
             await fetch(repo)
         except GitError as exc:
-            # Dalej na lokalnych refach: pushe sprzed ostatniego fetchu i tak są w repo.
+            # Continue on local refs: pushes from before the last fetch are in the repo anyway.
             warnings.append(f"git fetch {name}: {exc}")
         try:
             raw = await pushes_log(

@@ -1,4 +1,4 @@
-"""Token API (spec §5.1, §12): plik 0600, wymagany na każdym endpoincie."""
+"""API token (spec §5.1, §12): a 0600 file, required on every endpoint."""
 
 import hmac
 import os
@@ -11,7 +11,7 @@ from aiohttp.typedefs import Handler, Middleware
 
 MIN_TOKEN_LENGTH = 32
 UNAUTHORIZED_TEXT = "Brak lub niepoprawny token"
-# Token aplikacji API dla kodu, który działa przed middleware'ami (np. obsługa `Expect`).
+# API application token for code that runs before the middlewares (e.g. `Expect` handling).
 API_TOKEN_KEY = web.AppKey("zerknij_api_token", str)
 
 
@@ -20,10 +20,10 @@ class TokenFileError(Exception):
 
 
 def read_api_token(path: Path) -> str:
-    """Czyta token, wymagając trybu 0600.
+    """Reads the token, requiring mode 0600.
 
-    Brak pliku to FileNotFoundError (doctor i CLI podpowiadają wtedy pierwsze `run`),
-    każdy inny problem z plikiem to TokenFileError.
+    A missing file is FileNotFoundError (doctor and the CLI then hint at the first `run`), any other
+    problem with the file is TokenFileError.
     """
     try:
         mode = stat.S_IMODE(path.stat().st_mode)
@@ -42,7 +42,7 @@ def read_api_token(path: Path) -> str:
 
 
 def ensure_api_token(path: Path) -> str:
-    """Zwraca istniejący token albo tworzy nowy (32 bajty, urlsafe) w pliku 0600."""
+    """Returns the existing token or creates a new one (32 bytes, urlsafe) in a 0600 file."""
     try:
         return read_api_token(path)
     except FileNotFoundError:
@@ -57,7 +57,7 @@ def ensure_api_token(path: Path) -> str:
         with os.fdopen(fd, "w", encoding="ascii") as handle:
             handle.write(token + "\n")
     except OSError as exc:
-        # Pusty plik zablokowałby każdy następny start („token krótszy…”).
+        # An empty file would block every following start ("token shorter…").
         path.unlink(missing_ok=True)
         raise TokenFileError(f"{path}: nie można zapisać tokenu ({exc.strerror})") from exc
     return token
@@ -71,8 +71,8 @@ def request_token(request: web.Request) -> str | None:
 
 
 def token_matches(given: str | None, expected: str) -> bool:
-    # Token jest urlsafe, więc ASCII. Tekst spoza ASCII (np. surogaty, którymi aiohttp oddaje
-    # bajty spoza UTF-8 z nagłówka) nie pasuje, zamiast rzucić UnicodeEncodeError (HTTP 500).
+    # The token is urlsafe, so ASCII. Non-ASCII text (e.g. the surrogates aiohttp uses to pass
+    # non-UTF-8 header bytes) does not match, instead of raising UnicodeEncodeError (HTTP 500).
     return (
         given is not None
         and given.isascii()
@@ -81,7 +81,7 @@ def token_matches(given: str | None, expected: str) -> bool:
 
 
 def request_authorized(request: web.Request) -> bool:
-    """Ta sama reguła co `auth_middleware`, z tokenem z `request.app[API_TOKEN_KEY]`."""
+    """The same rule as `auth_middleware`, with the token from `request.app[API_TOKEN_KEY]`."""
     return token_matches(request_token(request), request.app[API_TOKEN_KEY])
 
 

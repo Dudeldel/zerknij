@@ -1,4 +1,4 @@
-"""Złożenie daemona i jego cykl życia (spec §4, §11)."""
+"""Assembling the daemon and its lifecycle (spec §4, §11)."""
 
 import asyncio
 import signal
@@ -99,7 +99,7 @@ SHUTDOWN_TIMEOUT_S = 5.0
 
 
 class StartupError(Exception):
-    """Daemon nie może wystartować (np. zajęty port); komunikat czytelny dla człowieka."""
+    """The daemon cannot start (e.g. the port is taken); message readable by a human."""
 
 
 class Daemon:
@@ -118,17 +118,17 @@ class Daemon:
     ) -> None:
         self.config = config
         self.secrets = secrets or Secrets()
-        # Spójność sekretów z configiem przed otwarciem bazy i utworzeniem klientów HTTP:
-        # StartupError nie zostawia po sobie niczego do sprzątania.
+        # Consistency of secrets with the config before opening the database and creating HTTP
+        # clients: StartupError leaves nothing behind to clean up.
         jira_credentials = self.secrets.jira
         bitbucket_credentials = self.secrets.bitbucket
         if config.jira is not None and jira_credentials is None:
             raise StartupError("Brak sekcji jira w secrets.yaml")
         if config.bitbucket is not None and bitbucket_credentials is None:
             raise StartupError("Brak sekcji bitbucket w secrets.yaml")
-        # Huby rozszerzeń (spec §4.1): przed otwarciem bazy, więc powtórzona nazwa nie zostawia
-        # nic do sprzątania. Bloki M4 i M5 dopisują swoje huby (`self.extensions[hub.name] = hub`)
-        # przed utworzeniem `ApiServer`; opener i akcje powstają dopiero niżej.
+        # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
+        # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
+        # before `ApiServer` is created; the opener and actions only come into being further below.
         self.extensions: dict[str, ExtensionHub] = {}
         for hub in extension_hubs:
             if hub.name in self.extensions:
@@ -148,10 +148,10 @@ class Daemon:
         self._http_factory = http_factory
         self._http_clients: list[httpx.AsyncClient] = []
         self.launcher = Launcher()
-        # Blok M4: hub Chrome i opener z rozszerzeniem. Nazwa `ChromeOpener` z modułu `app`
-        # zostaje fallbackiem (podmiana w testach dalej działa).
+        # M4 block: the Chrome hub and the opener with the extension. The name `ChromeOpener` from
+        # the `app` module stays as a fallback (substitution in tests still works).
         fallback = ChromeOpener(self.launcher, config.browser.chrome_command)
-        # `launch_browser`: Chrome startuje z pierwszym adresem grupy jak przy otwieraniu (M7).
+        # `launch_browser`: Chrome starts with the first address of the group as when opening (M7).
         self.browser_hub = BrowserHub(
             clock=self.clock,
             browser=config.browser,
@@ -171,7 +171,7 @@ class Daemon:
             self.store.register("weather", disabled_reason="Brak sekcji weather w config.yaml")
         self.jira_client: JiraClient | None = None
         if config.jira is not None:
-            assert jira_credentials is not None  # sprawdzone na początku __init__
+            assert jira_credentials is not None  # checked at the start of __init__
             self.jira_client = JiraClient(
                 self.new_http_client(), api_url=config.jira.api_url, credentials=jira_credentials
             )
@@ -197,7 +197,7 @@ class Daemon:
             self.store.register("jira", disabled_reason="Brak sekcji jira w config.yaml")
         self.bitbucket_client: BitbucketClient | None = None
         if config.bitbucket is not None:
-            assert bitbucket_credentials is not None  # sprawdzone na początku __init__
+            assert bitbucket_credentials is not None  # checked at the start of __init__
             self.bitbucket_client = BitbucketClient(
                 self.new_http_client(), credentials=bitbucket_credentials
             )
@@ -233,7 +233,8 @@ class Daemon:
                 stats=CcusageClient(config.claude.ccusage_command),
             )
         )
-        # Blok M4: akcja meet.join wymaga tematu calendar i konta `work` (adres do authuser, §9).
+        # M4 block: the meet.join action requires the calendar topic and the `work` account (address
+        # for authuser, §9).
         if (
             config.calendar is not None
             and config.google is not None
@@ -247,7 +248,8 @@ class Daemon:
                 email=config.google.accounts["work"].email,
             )
 
-        # Blok M4: temat messengers z kart Chrome i akcja messengers.open (zawsze włączone).
+        # M4 block: the messengers topic from Chrome tabs and the messengers.open action (always
+        # enabled).
         self.supervisor.add(
             MessengersSource(
                 self.browser_hub, config.browser, initial=partial(self._topic_data, "messengers")
@@ -255,7 +257,8 @@ class Daemon:
         )
         register_messengers_actions(self.registry, self.opener)
 
-        # Discord: temat ulotny z monitora szyny sesji; akcja discord.open zawsze zarejestrowana.
+        # Discord: a volatile topic from the session bus monitor; the discord.open action is always
+        # registered.
         if config.discord is not None:
             self.supervisor.add(
                 DiscordSource(max_items=config.api.max_items, bus_address=session_bus_address)
@@ -264,7 +267,8 @@ class Daemon:
             self.store.register("discord", disabled_reason="Brak sekcji discord w config.yaml")
         register_discord_actions(self.registry, self.launcher, config.discord)
 
-        # M5 (Thunderbird): hub, źródło i akcja albo temat `disabled` (wzór Jira i Bitbucket).
+        # M5 (Thunderbird): hub, source and action, or a `disabled` topic (pattern of Jira and
+        # Bitbucket).
         self.mail_hub: MailHub | None = None
         if config.mail is not None:
             self.mail_hub = MailHub(self.clock)
@@ -284,21 +288,22 @@ class Daemon:
         else:
             self.store.register("mail", disabled_reason="Brak sekcji mail w config.yaml")
 
-        # Blok M7: temat media (MPRIS) i akcje media.* (zawsze włączone).
+        # M7 block: the media topic (MPRIS) and the media.* actions (always enabled).
         self.media = MediaSource(config.media, bus_address=session_bus_address)
         self.supervisor.add(self.media)
         register_media_actions(self.registry, self.media)
 
-        # M7: temat mic z pactl (zawsze włączony) i akcje mic.*.
+        # M7: the mic topic from pactl (always enabled) and the mic.* actions.
         self.mic = MicSource()
         self.supervisor.add(self.mic)
         register_mic_actions(self.registry, self.mic)
         register_session_actions(self.registry, self.session)
 
-        # Statystyki komputera: temat ulotny `system` co 2 s (zawsze włączony, bez configu).
+        # Computer stats: a volatile `system` topic every 2 s (always enabled, no config).
         self.supervisor.add(SystemSource())
 
-        # M7: temat makr (silnik niżej, po akcjach, bo makra wbudowane zależą od rejestru).
+        # M7: the macros topic (engine below, after the actions, because built-in macros depend on
+        # the registry).
         self.store.register("macros")
 
         daemon_info = DaemonHealth(version=__version__, started_at=self.clock.now())
@@ -314,8 +319,8 @@ class Daemon:
 
         register_refresh(self.registry, self.supervisor)
 
-        # M7: silnik makr po wszystkich akcjach (makra wbudowane powstają z rejestru). Zadanie 6
-        # dopisuje wykonawcę kroku `terminal` do `step_executors`.
+        # M7: the macro engine after all actions (built-in macros are created from the registry).
+        # Task 6 adds the `terminal` step executor to `step_executors`.
         self.step_executors: dict[str, StepExecutor] = {
             "action": action_executor(self.registry),
             "wait": wait_executor,
@@ -360,9 +365,10 @@ class Daemon:
         register_macro_actions(self.registry, self.macros)
 
         self.hub = ClientHub(self.store, self.events, self.gate, self.registry, version=__version__)
-        # Okładka: jedna `MediaArt` dla trasy HTTP i łącza USB (wspólna pamięć ostatniej okładki).
+        # Cover art: one `MediaArt` for the HTTP route and the USB link (shared memory of the last
+        # cover).
         self.media_art = MediaArt(self.new_http_client(), self._media_art_url)
-        # Ekran USB (plan ekranu ESP, D4): zadanie daemona obok serwera, nie źródło.
+        # USB display (ESP display plan, D4): a daemon task alongside the server, not a source.
         self.usb_link: UsbDisplayLink | None = (
             UsbDisplayLink(self.hub, self.media_art, clock=self.clock)
             if config.display_usb.enabled
@@ -383,17 +389,18 @@ class Daemon:
         self._started = False
 
     def _add_google(self) -> None:
-        """Tematy Google (spec §7.7–§7.9): konto raz na nazwę, własny klient HTTP na temat.
+        """Google topics (spec §7.7–§7.9): an account once per name, a separate HTTP client per
+        topic.
 
-        Brak pliku tokenu nie zatrzymuje startu: tematy konta dostają błąd `auth` z podpowiedzią,
-        a token zapisany później przez `zerknij auth google` działa bez restartu.
+        A missing token file does not stop startup: the account's topics get an `auth` error with a
+        hint, and a token saved later by `zerknij auth google` works without a restart.
         """
         config = self.config
         accounts: dict[GoogleAccountName, GoogleAccount] = {}
 
         def account(name: GoogleAccountName) -> GoogleAccount:
             if name not in accounts:
-                # Config sprawdza, że konto każdego tematu ma wpis w google.accounts.
+                # The config checks that the account of every topic has an entry in google.accounts.
                 assert config.google is not None
                 email = config.google.accounts[name].email
                 accounts[name] = GoogleAccount(name, email, paths.google_token_file(name))
@@ -439,38 +446,44 @@ class Daemon:
             self.store.register("tasks", disabled_reason="Brak sekcji tasks w config.yaml")
 
     def _extensions_health(self) -> dict[str, ExtensionHealth]:
-        """Stan hubów w chwili budowy tematu `health` (kolejność dopisywania hubów nieważna)."""
+        """State of the hubs at the time the `health` topic is built (the order in which hubs
+        were added does not matter).
+        """
         return {name: hub.health() for name, hub in self.extensions.items()}
 
     def _display_usb_health(self) -> DisplayUsbHealth:
-        """Stan ekranu USB w chwili budowy tematu `health` (`disabled` bez łącza)."""
+        """State of the USB display at the time the `health` topic is built (`disabled` without
+        the link).
+        """
         return display_usb_disabled() if self.usb_link is None else self.usb_link.health()
 
     def _session_active(self) -> bool:
-        """Stan sesji przed każdym krokiem makra (spec §10.1, decyzja 2)."""
+        """Session state before every macro step (spec §10.1, decision 2)."""
         return is_active(self.store.get("session"))
 
     def _topic_data(self, topic: str) -> dict[str, Any] | None:
-        """Bieżące `data` tematu w store (po starcie także przywrócone z bazy)."""
+        """Current `data` of the topic in the store (after startup also restored from the
+        database).
+        """
         state = self.store.get(topic)
         return None if state is None else state.data
 
     def _media_art_url(self) -> str | None:
-        """Adres okładki z tematu `media` (`MediaData.art_url`)."""
+        """Cover-art address from the `media` topic (`MediaData.art_url`)."""
         data = self._topic_data("media")
         value = None if data is None else data.get("art_url")
         return value if isinstance(value, str) else None
 
     def new_http_client(self) -> httpx.AsyncClient:
-        """Własny klient HTTP dla jednej integracji (spec §11); `_release` zamyka wszystkie."""
+        """Own HTTP client for one integration (spec §11); `_release` closes all of them."""
         client = self._http_factory()
         self._http_clients.append(client)
         return client
 
     async def start(self) -> None:
-        """Przywrócenie stanu, API, źródła (spec §11). Błąd API to StartupError po sprzątnięciu.
+        """Restoring state, API, sources (spec §11). An API error is a StartupError after cleanup.
 
-        Tylko raz: sprzątanie po nieudanym drugim starcie zamknęłoby działający daemon.
+        Only once: cleanup after a failed second start would shut down the running daemon.
         """
         if self._started:
             raise RuntimeError("Daemon.start() można wywołać tylko raz")
@@ -487,7 +500,7 @@ class Daemon:
             ) from exc
         self.supervisor.start()
         if self.usb_link is not None:
-            self.usb_link.start()  # po starcie API (plan ekranu ESP, D4)
+            self.usb_link.start()  # after the API starts (ESP display plan, D4)
         log.info(
             "daemon_started",
             version=__version__,
@@ -497,14 +510,15 @@ class Daemon:
 
     async def stop(self) -> None:
         self.session.mark_logging_out()
-        # Huby zamykają się równolegle z serwerem (rozszerzenia dostają 1001): budżet §11 bez zmian.
-        # `eager_start`: `close_all` serwera rusza synchronicznie jak dotąd (klienci dostają
-        # ostatni snapshot i 4001, zanim forwardery wyślą cokolwiek innego).
+        # Hubs close in parallel with the server (extensions get 1001): the §11 budget is unchanged.
+        # `eager_start`: the server's `close_all` starts synchronously as before (clients get the
+        # last snapshot and 4001 before the forwarders send anything else).
         loop = asyncio.get_running_loop()
         server_stop = asyncio.Task(self.server.stop(), loop=loop, eager_start=True)
-        # Makra też równolegle (≤ CLOSE_TIMEOUT_S), przed źródłami: budżet §11 bez zmian.
-        # Łącze USB równolegle (≤ server.STOP_MAX_S): płytka dostaje snapshot bez treści i
-        # `end(4001)` od `close_all` albo od samego łącza, gdy `close_all` czeka na płytkę.
+        # Macros also in parallel (≤ CLOSE_TIMEOUT_S), before the sources: the §11 budget is
+        # unchanged. The USB link in parallel (≤ server.STOP_MAX_S): the board gets a snapshot
+        # without content and `end(4001)` from `close_all` or from the link itself when `close_all`
+        # is waiting for the board.
         results = await asyncio.gather(
             server_stop,
             self.macros.close(),
@@ -521,7 +535,7 @@ class Daemon:
             if isinstance(result, Exception):
                 log.warning("extension_close_failed", error=type(result).__name__)
         if isinstance(server_result, BaseException):
-            raise server_result  # jak dotąd: błąd serwera przerywa zatrzymanie
+            raise server_result  # as before: a server error interrupts the stop
         await self.supervisor.stop()
         if self.calendar is not None:
             self.calendar.close()
@@ -533,7 +547,9 @@ class Daemon:
             await self.usb_link.close()
 
     async def _release(self) -> None:
-        """Zamyka klientów HTTP integracji i SQLite; błąd jednego klienta nie wstrzymuje reszty."""
+        """Closes the integration HTTP clients and SQLite; an error of one client does not hold
+        up the rest.
+        """
         for client in self._http_clients:
             try:
                 await client.aclose()
@@ -543,7 +559,7 @@ class Daemon:
 
 
 async def run_daemon(config: Config, *, token: str, secrets: Secrets, db_path: Path) -> None:
-    """Działa do SIGTERM albo SIGINT. Gdy nie może wystartować, rzuca StartupError."""
+    """Runs until SIGTERM or SIGINT. When it cannot start, it raises StartupError."""
     daemon = Daemon(config, token=token, db_path=db_path, secrets=secrets)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

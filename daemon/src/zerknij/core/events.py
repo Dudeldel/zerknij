@@ -1,4 +1,4 @@
-"""Zdarzenia chwilowe (spec §5.5)."""
+"""Transient events (spec §5.5)."""
 
 import asyncio
 from datetime import datetime
@@ -26,7 +26,7 @@ class EventSubscription:
 
     def push(self, event: Event) -> None:
         if self._queue.full():
-            self._queue.get_nowait()  # wolny odbiorca traci najstarsze zdarzenia
+            self._queue.get_nowait()  # a slow consumer loses the oldest events
         self._queue.put_nowait(event)
 
     async def next(self) -> Event:
@@ -37,10 +37,10 @@ class EventSubscription:
 
 
 class EventBus:
-    """Szyna zdarzeń chwilowych.
+    """Bus of transient events.
 
-    `emit` wywołuj tylko z wątku pętli zdarzeń (kolejki to `asyncio.Queue`). Zdarzenia niosą
-    surową treść: rzutuj je przez `PrivacyGate` przy dostarczeniu, nie przy emisji.
+    Call `emit` only from the event loop thread (the queues are `asyncio.Queue`). Events carry raw
+    content: project them through `PrivacyGate` at delivery, not at emission.
     """
 
     def __init__(self, clock: Clock) -> None:

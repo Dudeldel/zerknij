@@ -1,7 +1,7 @@
-"""Akcja `mail.open` (spec §9): otwiera wiadomość pod adresem webmaila z tematu `mail`.
+"""`mail.open` action (spec §9): opens a message at the webmail address from the `mail` topic.
 
-Komunikaty błędów składają się wyłącznie ze stałych i `LaunchError` (stałe i nazwa programu);
-nigdy nie powtarzają `id` od klienta ani treści poczty (spec §12).
+Error messages consist solely of constants and `LaunchError` (constants and the program name); they
+never repeat the client's `id` or the mail content (spec §12).
 """
 
 from typing import Any
@@ -29,7 +29,7 @@ def register_mail_actions(
     registry: ActionRegistry, *, store: StateStore, opener: UrlOpener, config: MailConfig
 ) -> None:
     def _message(message_id: str) -> dict[str, Any]:
-        """Wpis o tym `id` w danych tematu `mail` (także `stale`); inaczej `not_found`."""
+        """Entry with this `id` in the `mail` topic data (also `stale`); otherwise `not_found`."""
         state = store.get("mail")
         data = state.data if state is not None else None
         messages = data.get("messages") if data is not None else None
@@ -40,7 +40,9 @@ def register_mail_actions(
         raise ActionError("not_found", NOT_FOUND)
 
     def _url_and_match(message: dict[str, Any]) -> tuple[str, str | None]:
-        """Adres z tematu oraz `match` (decyzja 8): pełny link dla Gmaila, `None` dla reszty."""
+        """Address from the topic plus `match` (decision 8): the full link for Gmail, `None` for
+        the rest.
+        """
         state = store.get("mail")
         data = state.data if state is not None else None
         accounts = data.get("accounts") if data is not None else None
