@@ -9,22 +9,6 @@ import pytest
 from dbus_fast import Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 
-from deskstation.core import supervisor as supervisor_module
-from deskstation.core.clock import SystemClock
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus, EventSubscription
-from deskstation.core.privacy import is_active
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import Supervisor
-from deskstation.core.topics import TopicStatus
-from deskstation.integrations.dbus_util import (
-    CALL_TIMEOUT_S,
-    DBUS_NAME,
-    DBUS_PATH,
-    call,
-    wait_disconnected,
-)
-from deskstation.sources.session import RESOLVE_RETRY_S, SessionSource
 from tests.helpers.fake_dbus import (
     SESSION_PATH,
     UID,
@@ -36,6 +20,22 @@ from tests.helpers.fake_dbus import (
 )
 from tests.helpers.sources import ScriptedSource, Value
 from tests.helpers.wait import wait_until
+from zerknij.core import supervisor as supervisor_module
+from zerknij.core.clock import SystemClock
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus, EventSubscription
+from zerknij.core.privacy import is_active
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
+from zerknij.core.topics import TopicStatus
+from zerknij.integrations.dbus_util import (
+    CALL_TIMEOUT_S,
+    DBUS_NAME,
+    DBUS_PATH,
+    call,
+    wait_disconnected,
+)
+from zerknij.sources.session import RESOLVE_RETRY_S, SessionSource
 
 PROPERTIES = "org.freedesktop.DBus.Properties"
 SESSION_IFACE = "org.freedesktop.login1.Session"

@@ -17,17 +17,17 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient
 from pydantic import BaseModel, ConfigDict
 
-from deskstation.api.clients import SESSION_ENDED_CODE, ClientHub
-from deskstation.api.server import build_app
-from deskstation.api.transport import WsTransport
-from deskstation.core.actions import ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.store import StateStore
-from deskstation.sources.session_logic import SessionData, SessionStateName
 from tests.helpers.clock import FakeClock
 from tests.helpers.wait import wait_until
+from zerknij.api.clients import SESSION_ENDED_CODE, ClientHub
+from zerknij.api.server import build_app
+from zerknij.api.transport import WsTransport
+from zerknij.core.actions import ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.store import StateStore
+from zerknij.sources.session_logic import SessionData, SessionStateName
 
 TOKEN = "t" * 40
 

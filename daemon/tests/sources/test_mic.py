@@ -7,19 +7,19 @@ from pathlib import Path
 import pytest
 from structlog.testing import capture_logs
 
-from deskstation.core.db import Database
-from deskstation.core.errors import SourceFailure
-from deskstation.core.events import EventBus
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import SourceContext, Supervisor
-from deskstation.core.topics import ErrorKind, TopicState, TopicStatus
-from deskstation.integrations import pactl
-from deskstation.integrations.pactl import PactlError, PactlSubscription
-from deskstation.sources import mic
-from deskstation.sources.mic import CHECK_INTERVAL_S, MicSource
 from tests.helpers.clock import FakeClock
 from tests.helpers.fake_pactl import SECRET, FakePactl, install_fake_pactl, pid_gone
 from tests.helpers.wait import wait_until
+from zerknij.core.db import Database
+from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import SourceContext, Supervisor
+from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.integrations import pactl
+from zerknij.integrations.pactl import PactlError, PactlSubscription
+from zerknij.sources import mic
+from zerknij.sources.mic import CHECK_INTERVAL_S, MicSource
 
 Env = tuple[StateStore, MicSource, FakePactl]
 

@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 
-from deskstation.core.events import MAX_QUEUE, EventBus
 from tests.helpers.clock import FakeClock
+from zerknij.core.events import MAX_QUEUE, EventBus
 
 
 async def test_emit_reaches_subscriber() -> None:

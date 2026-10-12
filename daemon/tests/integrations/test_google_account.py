@@ -11,16 +11,6 @@ import pytest
 import requests
 from google.auth.exceptions import RefreshError, TransportError
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations.google_account import GoogleAccount, default_refresh
-from deskstation.integrations.google_auth import (
-    SCOPE_CALENDAR,
-    SCOPE_TASKS,
-    SCOPES_IDENTITY,
-    write_token_file,
-)
-from deskstation.logging_setup import MASK, masker
 from tests.helpers.google import (
     CLIENT_SECRET,
     EMAIL,
@@ -30,8 +20,18 @@ from tests.helpers.google import (
     expiry,
     token_info,
 )
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.google_account import GoogleAccount, default_refresh
+from zerknij.integrations.google_auth import (
+    SCOPE_CALENDAR,
+    SCOPE_TASKS,
+    SCOPES_IDENTITY,
+    write_token_file,
+)
+from zerknij.logging_setup import MASK, masker
 
-FIX = "uruchom deskstation auth google --account work"
+FIX = "uruchom zerknij auth google --account work"
 
 
 @pytest.fixture(autouse=True)

@@ -9,10 +9,17 @@ from typing import Any
 import pytest
 from structlog.testing import capture_logs
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations import sysstats
-from deskstation.integrations.sysstats import (
+from tests.helpers.fake_sysstats import (
+    add_hwmon,
+    add_net,
+    add_stat_process,
+    write_cpu,
+    write_meminfo,
+)
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations import sysstats
+from zerknij.integrations.sysstats import (
     CPU_UNREADABLE,
     CpuTimes,
     cpu_percent,
@@ -20,7 +27,7 @@ from deskstation.integrations.sysstats import (
     read_processes,
     top_cpu,
 )
-from deskstation.sources.system import (
+from zerknij.sources.system import (
     HISTORY_POINTS,
     INTERVAL_S,
     TOP_PROCESSES,
@@ -34,13 +41,6 @@ from deskstation.sources.system import (
     SystemTemperature,
     TopCpuProcess,
     TopMemoryProcess,
-)
-from tests.helpers.fake_sysstats import (
-    add_hwmon,
-    add_net,
-    add_stat_process,
-    write_cpu,
-    write_meminfo,
 )
 
 PAGE = 4096

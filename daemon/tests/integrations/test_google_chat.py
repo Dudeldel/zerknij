@@ -5,13 +5,13 @@ import httpx
 import pytest
 import respx
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations.google_account import GoogleAccount
-from deskstation.integrations.google_auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
-from deskstation.integrations.google_chat import API, SERVICE, ChatClient
 from tests.helpers.chat import ME_SUB, SECRET
 from tests.helpers.google import OLD_TOKEN, FakeRefresh, token_info
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.google_account import GoogleAccount
+from zerknij.integrations.google_auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
+from zerknij.integrations.google_chat import API, SERVICE, ChatClient
 
 SPACES_URL = f"{API}/spaces"
 SPACES_FIELDS = "spaces(name,displayName,spaceType,lastActiveTime),nextPageToken"

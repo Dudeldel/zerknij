@@ -12,19 +12,6 @@ import pytest
 import respx
 from aiohttp.test_utils import TestClient
 
-from deskstation.actions.jira import register_jira_actions
-from deskstation.api.clients import ClientHub
-from deskstation.api.server import build_app
-from deskstation.config import BranchConfig
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import Supervisor
-from deskstation.integrations.jira import JiraClient
-from deskstation.integrations.launcher import LaunchError
-from deskstation.sources.session_logic import SessionData, SessionStateName
 from tests.helpers.clock import FakeClock
 from tests.helpers.jira_fixtures import (
     CREDENTIALS,
@@ -36,6 +23,19 @@ from tests.helpers.jira_fixtures import (
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.sources import ScriptedSource, Value
 from tests.helpers.wait import wait_until
+from zerknij.actions.jira import register_jira_actions
+from zerknij.api.clients import ClientHub
+from zerknij.api.server import build_app
+from zerknij.config import BranchConfig
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
+from zerknij.integrations.jira import JiraClient
+from zerknij.integrations.launcher import LaunchError
+from zerknij.sources.session_logic import SessionData, SessionStateName
 
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 TRANSITIONS = "/rest/api/3/issue/DEMO-101/transitions"

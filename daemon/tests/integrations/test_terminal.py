@@ -12,9 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.config import TerminalTab
-from deskstation.integrations import procs
-from deskstation.integrations.terminal import (
+from tests.helpers.fake_proc import add_process, add_tab, add_terminal_server
+from zerknij.config import TerminalTab
+from zerknij.integrations import procs
+from zerknij.integrations.terminal import (
     GNOME_TERMINAL,
     MARKER_ENV,
     running_markers,
@@ -22,7 +23,6 @@ from deskstation.integrations.terminal import (
     tab_marker,
     terminal_argv,
 )
-from tests.helpers.fake_proc import add_process, add_tab, add_terminal_server
 
 REPO = Path("/var/www/wfirma.pl")
 SYSTEM_PYTHON = "/usr/bin/python3"
@@ -34,7 +34,7 @@ def command_values(argv: list[str]) -> list[str]:
 
 def test_constants() -> None:
     assert GNOME_TERMINAL == "gnome-terminal"
-    assert MARKER_ENV == "DESKSTATION_TAB"
+    assert MARKER_ENV == "ZERKNIJ_TAB"
 
 
 def test_tab_marker() -> None:
@@ -45,7 +45,7 @@ def test_tab_argv_with_command() -> None:
     tab = TerminalTab(cwd=REPO, command="claude")
     assert tab_argv(tab, "startup/4/1") == [
         "env",
-        "DESKSTATION_TAB=startup/4/1",
+        "ZERKNIJ_TAB=startup/4/1",
         "bash",
         "-ic",
         "claude\nexec bash",
@@ -54,7 +54,7 @@ def test_tab_argv_with_command() -> None:
 
 def test_tab_argv_without_command() -> None:
     tab = TerminalTab(cwd=REPO)
-    assert tab_argv(tab, "startup/4/0") == ["env", "DESKSTATION_TAB=startup/4/0", "bash"]
+    assert tab_argv(tab, "startup/4/0") == ["env", "ZERKNIJ_TAB=startup/4/0", "bash"]
 
 
 def two_tabs() -> list[tuple[TerminalTab, str]]:
@@ -196,7 +196,7 @@ def proc_tree(tmp_path: Path) -> Path:
     proc = tmp_path / "proc"
     add_terminal_server(proc)
     add_tab(proc, 100, "startup/4/0", extra=b"A=1\0")
-    (proc / "100" / "environ").write_bytes(b"A=1\0DESKSTATION_TAB=startup/4/0\0B=2\0")
+    (proc / "100" / "environ").write_bytes(b"A=1\0ZERKNIJ_TAB=startup/4/0\0B=2\0")
     add_tab(proc, 101, "startup/4/1")
     add_tab(proc, 102, "other/1/0")
     add_tab(proc, 103, "startup/4/2")
@@ -236,7 +236,7 @@ def test_only_tab_shells_count(tmp_path: Path) -> None:
     proc = tmp_path / "proc"
     add_terminal_server(proc)
     add_tab(proc, 100, "startup/0/0")
-    marker = b"DESKSTATION_TAB=startup/0/1\0"
+    marker = b"ZERKNIJ_TAB=startup/0/1\0"
     # Program uruchomiony w karcie: dziedziczy znacznik, ale rodzicem jest powłoka.
     add_process(proc, 101, marker, ppid=100, comm="claude")
     # Program, który przeżył zamkniętą kartę i trafił do `systemd --user`.
@@ -256,10 +256,10 @@ def test_only_tab_shells_count(tmp_path: Path) -> None:
 def test_parent_pid_survives_paren_in_comm(tmp_path: Path, comm: str) -> None:
     proc = tmp_path / "proc"
     add_terminal_server(proc)
-    add_process(proc, 100, b"DESKSTATION_TAB=startup/0/0\0", comm=comm)
+    add_process(proc, 100, b"ZERKNIJ_TAB=startup/0/0\0", comm=comm)
     # `comm` udaje pola `stat` z rodzicem 50; prawdziwy rodzic (7) to nie serwer. Czytanie
     # od pierwszego `)` dałoby fałszywe trafienie.
-    add_process(proc, 101, b"DESKSTATION_TAB=startup/0/1\0", comm="x) S 50 (y", ppid=7)
+    add_process(proc, 101, b"ZERKNIJ_TAB=startup/0/1\0", comm="x) S 50 (y", ppid=7)
     assert running_markers("startup/0/", proc=proc) == {"startup/0/0"}
 
 
@@ -277,10 +277,10 @@ def test_malformed_stat_is_skipped(tmp_path: Path) -> None:
 def test_running_markers_ignores_bad_utf8_and_unrelated_entries(tmp_path: Path) -> None:
     proc = tmp_path / "proc"
     add_terminal_server(proc)
-    add_process(proc, 200, b"DESKSTATION_TAB=startup/0/\xff0\0XDESKSTATION_TAB=startup/0/7\0")
-    add_process(proc, 201, b"DESKSTATION_TAB_X=startup/0/8\0DESKSTATION_TAB=\0")
-    add_process(proc, "abc", b"DESKSTATION_TAB=startup/0/9\0")
-    (proc / "202").write_bytes(b"DESKSTATION_TAB=startup/0/6\0")  # plik zamiast katalogu
+    add_process(proc, 200, b"ZERKNIJ_TAB=startup/0/\xff0\0XZERKNIJ_TAB=startup/0/7\0")
+    add_process(proc, 201, b"ZERKNIJ_TAB_X=startup/0/8\0ZERKNIJ_TAB=\0")
+    add_process(proc, "abc", b"ZERKNIJ_TAB=startup/0/9\0")
+    (proc / "202").write_bytes(b"ZERKNIJ_TAB=startup/0/6\0")  # plik zamiast katalogu
     assert running_markers("startup/0/", proc=proc) == {"startup/0/0"}
 
 

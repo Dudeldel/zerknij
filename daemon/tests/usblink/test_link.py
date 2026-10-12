@@ -9,14 +9,14 @@ from pathlib import Path
 import pytest
 from structlog.testing import capture_logs
 
-from deskstation.api import clients, server
-from deskstation.usblink import transport
-from deskstation.usblink.frames import FrameType, HelloStatus, encode_frame
-from deskstation.usblink.port import SerialPort
-from deskstation.usblink.session import UsbSession
 from tests.helpers.usb_board import FakeBoard
 from tests.helpers.wait import wait_until
 from tests.usblink.conftest import FAST, SECRET, Mail, UsbRig
+from zerknij.api import clients, server
+from zerknij.usblink import transport
+from zerknij.usblink.frames import FrameType, HelloStatus, encode_frame
+from zerknij.usblink.port import SerialPort
+from zerknij.usblink.session import UsbSession
 
 
 def count_opens(monkeypatch: pytest.MonkeyPatch) -> list[Path]:

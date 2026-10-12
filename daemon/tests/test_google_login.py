@@ -1,4 +1,4 @@
-"""`deskstation auth google` z atrapą przepływu OAuth (bez przeglądarki i sieci)."""
+"""`zerknij auth google` z atrapą przepływu OAuth (bez przeglądarki i sieci)."""
 
 import base64
 import datetime
@@ -14,9 +14,9 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import WSGITimeoutError
 from oauthlib.oauth2 import AccessDeniedError, InvalidGrantError
 
-from deskstation import paths
-from deskstation.google_login import auth_google
-from deskstation.integrations.google_auth import (
+from zerknij import paths
+from zerknij.google_login import auth_google
+from zerknij.integrations.google_auth import (
     SCOPE_CALENDAR,
     SCOPE_TASKS,
     SCOPES_CHAT,
@@ -112,7 +112,7 @@ def config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         client = directory / "google" / f"client-{account}.json"
         client.write_text(json.dumps({"installed": {"client_secret": CLIENT_SECRET}}))
         client.chmod(0o600)
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(directory))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(directory))
     monkeypatch.delenv(RELAX, raising=False)
     return directory
 
@@ -164,8 +164,8 @@ def test_success_writes_token_file(config_dir: Path, capsys: pytest.CaptureFixtu
 
     assert str(token_file) in output
     assert "Jan.Kowalski@Example.com" in output
-    assert """uv run deskstation action source.refresh '{"topic": "calendar"}'""" in output
-    assert """uv run deskstation action source.refresh '{"topic": "chat"}'""" in output
+    assert """uv run zerknij action source.refresh '{"topic": "calendar"}'""" in output
+    assert """uv run zerknij action source.refresh '{"topic": "chat"}'""" in output
     assert '"tasks"' not in output
 
 

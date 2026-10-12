@@ -12,8 +12,6 @@ import pytest
 import structlog
 from aiohttp.test_utils import TestClient
 
-from deskstation.hubs.mail import MailHub
-from deskstation.logging_setup import HANDLER_NAME, configure_logging
 from tests.helpers.clock import FakeClock
 from tests.helpers.extension import connect_extension
 from tests.helpers.mail import (
@@ -25,6 +23,8 @@ from tests.helpers.mail import (
     tb_message,
 )
 from tests.helpers.wait import wait_until
+from zerknij.hubs.mail import MailHub
+from zerknij.logging_setup import HANDLER_NAME, configure_logging
 
 SECRET = "SEKRET"
 

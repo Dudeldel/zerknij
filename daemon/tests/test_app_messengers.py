@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from deskstation.api.schema import TOPIC_MODELS
-from deskstation.sources.messengers import MessengersData
 from tests.test_app import NO_BUS, make_daemon
+from zerknij.api.schema import TOPIC_MODELS
+from zerknij.sources.messengers import MessengersData
 
 
 def test_topic_before_health_and_action_registered(tmp_path: Path) -> None:

@@ -5,8 +5,8 @@ from typing import Any
 
 from pydantic import SecretStr
 
-from deskstation.config import JiraConfig
-from deskstation.secrets import AtlassianCredentials
+from zerknij.config import JiraConfig
+from zerknij.secrets import AtlassianCredentials
 
 SITE = "https://demo.atlassian.net"
 GATEWAY = "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000"

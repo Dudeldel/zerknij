@@ -7,12 +7,12 @@ import httpx
 import pytest
 import respx
 
-from deskstation import __version__
-from deskstation.config import Config, JiraConfig, WeatherConfig
-from deskstation.doctor import check_secrets, check_weather, run_checks
-from deskstation.integrations.openmeteo import FORECAST_URL
 from tests.sources.test_weather import forecast
 from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
+from zerknij import __version__
+from zerknij.config import Config, JiraConfig, WeatherConfig
+from zerknij.doctor import check_secrets, check_weather, run_checks
+from zerknij.integrations.openmeteo import FORECAST_URL
 
 EMAIL = "ktos@example.invalid"
 SECRET = "test-token-SEKRET"
@@ -23,7 +23,7 @@ JIRA = Config(jira=JiraConfig(site="https://demo.atlassian.net", statuses=["Draf
 def config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     path = tmp_path / "config"
     path.mkdir()
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(path))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(path))
     return path
 
 
@@ -94,7 +94,7 @@ async def test_run_checks_lists_secrets_after_token(
     monkeypatch: pytest.MonkeyPatch, config_dir: Path, tmp_path: Path
 ) -> None:
     (config_dir / "config.yaml").write_text("", encoding="utf-8")
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", NO_SYSTEM_BUS)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     monkeypatch.setattr(shutil, "which", lambda name: None)
@@ -109,4 +109,4 @@ async def test_check_weather_uses_integration_http_client(respx_mock: respx.Mock
     route = respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
     check = await check_weather(Config(weather=WeatherConfig(latitude=52.23, longitude=21.01)))
     assert check.ok
-    assert route.calls.last.request.headers["User-Agent"] == f"deskstation/{__version__}"
+    assert route.calls.last.request.headers["User-Agent"] == f"zerknij/{__version__}"

@@ -8,12 +8,12 @@ import aiohttp
 import pytest
 from structlog.testing import capture_logs
 
-from deskstation.app import SHUTDOWN_TIMEOUT_S, Daemon
-from deskstation.core.clock import SystemClock
 from tests.helpers.extension import RecordingHub, connect_extension
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, TOKEN, make_daemon, receive_until, snapshot_with_session
+from zerknij.app import SHUTDOWN_TIMEOUT_S, Daemon
+from zerknij.core.clock import SystemClock
 
 
 def hub() -> RecordingHub:

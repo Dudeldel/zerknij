@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.config import DEFAULT_EXCLUDE_BRANCHES, BranchConfig
-from deskstation.core.clock import TZ
-from deskstation.integrations import git
-from deskstation.integrations.git import FIELD_SEP, GitError, fetch, pushes_log
-from deskstation.macros.standup import parse_pushes
+from zerknij.config import DEFAULT_EXCLUDE_BRANCHES, BranchConfig
+from zerknij.core.clock import TZ
+from zerknij.integrations import git
+from zerknij.integrations.git import FIELD_SEP, GitError, fetch, pushes_log
+from zerknij.macros.standup import parse_pushes
 
 ME = "ja@example.invalid"
 SINCE = datetime(2026, 10, 2, 0, 0, tzinfo=TZ)

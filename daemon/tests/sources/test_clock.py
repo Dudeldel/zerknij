@@ -2,9 +2,9 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from deskstation.core.clock import TZ
-from deskstation.sources.clock import ClockSource, clock_data
 from tests.helpers.clock import FakeClock
+from zerknij.core.clock import TZ
+from zerknij.sources.clock import ClockSource, clock_data
 
 
 def test_clock_data_has_polish_weekday_and_full_minute() -> None:

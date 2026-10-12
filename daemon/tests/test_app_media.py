@@ -4,14 +4,14 @@ from pathlib import Path
 
 import aiohttp
 
-from deskstation.api.schema import TOPIC_MODELS
-from deskstation.config import MediaConfig
-from deskstation.core.topics import TopicStatus
-from deskstation.sources.media import MediaData
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.fake_mpris import ExportPlayer, track_metadata
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, NO_BUS, make_daemon, receive_until, snapshot_with_session, status
+from zerknij.api.schema import TOPIC_MODELS
+from zerknij.config import MediaConfig
+from zerknij.core.topics import TopicStatus
+from zerknij.sources.media import MediaData
 
 
 def test_topic_after_mail_before_health_and_actions_registered(tmp_path: Path) -> None:

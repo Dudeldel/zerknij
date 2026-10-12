@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from deskstation.config import Config, DisplayUsbConfig, UiConfig, load_config
+from zerknij.config import Config, DisplayUsbConfig, UiConfig, load_config
 
 REPO = Path(__file__).resolve().parent.parent
 

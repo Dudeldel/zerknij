@@ -7,21 +7,21 @@ import aiohttp
 import pytest
 from aiohttp.test_utils import TestClient
 
-from deskstation.config import BrowserConfig
-from deskstation.core.actions import ACTION_TIMEOUT_S
-from deskstation.core.events import EventBus
-from deskstation.hubs import browser as browser_mod
-from deskstation.hubs.base import ExtensionUnavailable, to_action_error
-from deskstation.hubs.browser import (
-    TAB_GROUP_CONNECT_S,
-    TAB_GROUP_TIMEOUT_S,
-    BrowserHub,
-)
-from deskstation.integrations.launcher import LAUNCH_CHECK_S, LaunchError
 from tests.helpers.clock import FakeClock
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.wait import wait_until
 from tests.hubs.test_browser import TOKEN, AiohttpClient, base_url, make_app
+from zerknij.config import BrowserConfig
+from zerknij.core.actions import ACTION_TIMEOUT_S
+from zerknij.core.events import EventBus
+from zerknij.hubs import browser as browser_mod
+from zerknij.hubs.base import ExtensionUnavailable, to_action_error
+from zerknij.hubs.browser import (
+    TAB_GROUP_CONNECT_S,
+    TAB_GROUP_TIMEOUT_S,
+    BrowserHub,
+)
+from zerknij.integrations.launcher import LAUNCH_CHECK_S, LaunchError
 
 URLS = [
     "https://mail.google.com/",

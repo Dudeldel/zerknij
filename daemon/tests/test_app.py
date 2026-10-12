@@ -16,9 +16,17 @@ import pytest
 import respx
 import structlog
 
-from deskstation import __version__, app
-from deskstation.app import SHUTDOWN_TIMEOUT_S, Daemon, StartupError, run_daemon
-from deskstation.config import (
+from tests.helpers.chat import FakeChatApi, iso, membership
+from tests.helpers.chat import message as chat_message
+from tests.helpers.chat import space as chat_space
+from tests.helpers.fake_dbus import UID, export_desktop
+from tests.helpers.google import token_info
+from tests.helpers.tasks import task, task_list
+from tests.helpers.wait import wait_until
+from tests.sources.test_weather import forecast
+from zerknij import __version__, app
+from zerknij.app import SHUTDOWN_TIMEOUT_S, Daemon, StartupError, run_daemon
+from zerknij.config import (
     ApiConfig,
     BrowserConfig,
     CalendarConfig,
@@ -31,40 +39,32 @@ from deskstation.config import (
     TasksConfig,
     WeatherConfig,
 )
-from deskstation.core.clock import Clock, SystemClock
-from deskstation.core.db import Database
-from deskstation.core.store import RESTORED
-from deskstation.core.topics import ErrorKind, TopicStatus
-from deskstation.hubs.base import ExtensionHub
-from deskstation.hubs.browser import ExtensionUrlOpener
-from deskstation.integrations.anthropic_usage import USAGE_URL
-from deskstation.integrations.google_account import GoogleAccount
-from deskstation.integrations.google_auth import (
+from zerknij.core.clock import Clock, SystemClock
+from zerknij.core.db import Database
+from zerknij.core.store import RESTORED
+from zerknij.core.topics import ErrorKind, TopicStatus
+from zerknij.hubs.base import ExtensionHub
+from zerknij.hubs.browser import ExtensionUrlOpener
+from zerknij.integrations.anthropic_usage import USAGE_URL
+from zerknij.integrations.google_account import GoogleAccount
+from zerknij.integrations.google_auth import (
     SCOPE_CALENDAR,
     SCOPE_TASKS,
     SCOPES_CHAT,
     SCOPES_IDENTITY,
     write_token_file,
 )
-from deskstation.integrations.google_calendar import EVENTS_URL
-from deskstation.integrations.google_tasks import API as TASKS_API
-from deskstation.integrations.http_client import make_http_client
-from deskstation.integrations.openmeteo import FORECAST_URL
-from deskstation.secrets import Secrets
-from deskstation.sources.session import SessionSource
-from tests.helpers.chat import FakeChatApi, iso, membership
-from tests.helpers.chat import message as chat_message
-from tests.helpers.chat import space as chat_space
-from tests.helpers.fake_dbus import UID, export_desktop
-from tests.helpers.google import token_info
-from tests.helpers.tasks import task, task_list
-from tests.helpers.wait import wait_until
-from tests.sources.test_weather import forecast
+from zerknij.integrations.google_calendar import EVENTS_URL
+from zerknij.integrations.google_tasks import API as TASKS_API
+from zerknij.integrations.http_client import make_http_client
+from zerknij.integrations.openmeteo import FORECAST_URL
+from zerknij.secrets import Secrets
+from zerknij.sources.session import SessionSource
 
 TOKEN = "d" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WEATHER = WeatherConfig(latitude=52.23, longitude=21.01)
-NO_BUS = "unix:path=/nonexistent/deskstation-test-bus"  # źródło session i tak nie ruszy
+NO_BUS = "unix:path=/nonexistent/zerknij-test-bus"  # źródło session i tak nie ruszy
 # Atrapa ccusage: domyślne `claude.ccusage_command` to ścieżki pc30, a prawdziwy ccusage w testach
 # nie startuje.
 FAKE_CCUSAGE = "#!/bin/sh\necho '{\"daily\": []}'\n"
@@ -327,7 +327,7 @@ async def test_first_client_gets_restored_weather(
         await wait_until(lambda: status(first, "weather") == TopicStatus.OK, timeout=3)
     finally:
         await first.stop()
-    assert route.calls.last.request.headers["User-Agent"] == f"deskstation/{__version__}"
+    assert route.calls.last.request.headers["User-Agent"] == f"zerknij/{__version__}"
     fresh = first.store.get("weather")
     assert fresh is not None
 
@@ -579,7 +579,7 @@ def google_sections(*, tasks_account: GoogleAccountName = "work") -> dict[str, A
 def google_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     config_dir = tmp_path / "config"
     config_dir.mkdir()
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     return config_dir
 
 

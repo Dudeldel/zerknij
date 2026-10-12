@@ -4,9 +4,9 @@ import os
 import pwd
 from pathlib import Path
 
-from deskstation import paths
+from zerknij import paths
 
-REMOVED = ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "DESKSTATION_CONFIG_DIR", "DESKSTATION_STATE_DIR")
+REMOVED = ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "ZERKNIJ_CONFIG_DIR", "ZERKNIJ_STATE_DIR")
 
 
 def test_home_is_a_directory_in_tmp_path_not_the_real_one(tmp_path: Path) -> None:
@@ -17,8 +17,8 @@ def test_home_is_a_directory_in_tmp_path_not_the_real_one(tmp_path: Path) -> Non
 
 
 def test_default_config_and_state_dirs_live_in_tmp_path(tmp_path: Path) -> None:
-    assert paths.config_dir() == tmp_path / "home" / ".config" / "deskstation"
-    assert paths.state_dir() == tmp_path / "home" / ".local" / "state" / "deskstation"
+    assert paths.config_dir() == tmp_path / "home" / ".config" / "zerknij"
+    assert paths.state_dir() == tmp_path / "home" / ".local" / "state" / "zerknij"
 
 
 def test_claude_dir_is_in_tmp_path_and_overrides_are_unset(tmp_path: Path) -> None:

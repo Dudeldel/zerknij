@@ -6,8 +6,8 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
-from deskstation.core.clock import Clock
-from deskstation.hubs.base import ExtensionHub
+from zerknij.core.clock import Clock
+from zerknij.hubs.base import ExtensionHub
 
 
 async def next_json(ws: aiohttp.ClientWebSocketResponse, *, timeout: float = 2.0) -> dict[str, Any]:

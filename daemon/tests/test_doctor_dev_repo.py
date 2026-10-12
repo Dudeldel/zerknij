@@ -3,8 +3,8 @@
 import subprocess
 from pathlib import Path
 
-from deskstation.config import BitbucketConfig, Config
-from deskstation.doctor import Check, check_dev_repo
+from zerknij.config import BitbucketConfig, Config
+from zerknij.doctor import Check, check_dev_repo
 
 BITBUCKET = BitbucketConfig(workspace="demo-ws", repos=["alpha"])
 

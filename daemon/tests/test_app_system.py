@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from deskstation.core.topics import TopicStatus
 from tests.helpers.wait import wait_until
 from tests.test_app import NO_BUS, make_daemon, status
+from zerknij.core.topics import TopicStatus
 
 
 async def test_daemon_registers_and_publishes_system(tmp_path: Path) -> None:

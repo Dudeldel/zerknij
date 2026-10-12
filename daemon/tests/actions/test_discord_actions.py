@@ -4,10 +4,10 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from deskstation.actions.discord import DISABLED, register_discord_actions
-from deskstation.config import DiscordConfig
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.integrations.launcher import LaunchError
+from zerknij.actions.discord import DISABLED, register_discord_actions
+from zerknij.config import DiscordConfig
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.integrations.launcher import LaunchError
 
 
 class FakeLauncher:

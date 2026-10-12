@@ -10,22 +10,22 @@ from dbus_fast import Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 from structlog.testing import capture_logs
 
-from deskstation.config import MediaConfig
-from deskstation.core.actions import ActionError
-from deskstation.core.clock import SystemClock
-from deskstation.core.db import Database
-from deskstation.core.errors import SourceFailure
-from deskstation.core.events import EventBus
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import SourceContext, Supervisor
-from deskstation.core.topics import ErrorKind, TopicState, TopicStatus
-from deskstation.integrations.dbus_util import DBUS_NAME, DBUS_PATH, call
-from deskstation.integrations.mpris import MPRIS_PATH
-from deskstation.sources import media as media_module
-from deskstation.sources.media import MediaSource, unavailable_data
 from tests.helpers.fake_dbus import start_private_bus
 from tests.helpers.fake_mpris import ExportPlayer, export_player, track_metadata
 from tests.helpers.wait import wait_until
+from zerknij.config import MediaConfig
+from zerknij.core.actions import ActionError
+from zerknij.core.clock import SystemClock
+from zerknij.core.db import Database
+from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import SourceContext, Supervisor
+from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.integrations.dbus_util import DBUS_NAME, DBUS_PATH, call
+from zerknij.integrations.mpris import MPRIS_PATH
+from zerknij.sources import media as media_module
+from zerknij.sources.media import MediaSource, unavailable_data
 
 CONFIG = MediaConfig(player="testplayer")
 PLAYING = {
@@ -253,7 +253,7 @@ async def test_missing_bus_socket_is_source_failure() -> None:
     clock = SystemClock()
     store = StateStore(Database(None), clock)
     supervisor = Supervisor(store, EventBus(clock), clock)
-    source = MediaSource(CONFIG, bus_address="unix:path=/nonexistent/deskstation-media-bus")
+    source = MediaSource(CONFIG, bus_address="unix:path=/nonexistent/zerknij-media-bus")
     supervisor.add(source)
     with pytest.raises(SourceFailure) as info:
         await asyncio.wait_for(source.run(SourceContext(supervisor, "media")), 2.0)

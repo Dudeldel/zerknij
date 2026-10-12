@@ -6,14 +6,14 @@ import httpx
 import pytest
 import respx
 
-from deskstation.config import WeatherConfig
-from deskstation.core.clock import TZ
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations import openmeteo
-from deskstation.integrations.openmeteo import FORECAST_URL, OpenMeteoClient
-from deskstation.sources.weather import WeatherSource, parse_forecast
 from tests.helpers.clock import FakeClock
+from zerknij.config import WeatherConfig
+from zerknij.core.clock import TZ
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations import openmeteo
+from zerknij.integrations.openmeteo import FORECAST_URL, OpenMeteoClient
+from zerknij.sources.weather import WeatherSource, parse_forecast
 
 NOW = datetime(2026, 9, 29, 10, 45, tzinfo=TZ)
 

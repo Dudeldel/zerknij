@@ -7,13 +7,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation import cli, doctor
-from deskstation.cli import build_parser, main
-from deskstation.config import Config
-from deskstation.core.errors import SourceFailure
-from deskstation.doctor import Check, check_repo_discovery, run_checks
-from deskstation.integrations.bitbucket import API, BitbucketClient
-from deskstation.secrets import Secrets
 from tests.helpers.bitbucket_fixtures import (
     CREDENTIALS,
     MY_UUID,
@@ -24,6 +17,13 @@ from tests.helpers.bitbucket_fixtures import (
     repo_page,
     user_body,
 )
+from zerknij import cli, doctor
+from zerknij.cli import build_parser, main
+from zerknij.config import Config
+from zerknij.core.errors import SourceFailure
+from zerknij.doctor import Check, check_repo_discovery, run_checks
+from zerknij.integrations.bitbucket import API, BitbucketClient
+from zerknij.secrets import Secrets
 
 REPOS = f"{API}/repositories/{WORKSPACE}"
 SECRETS = Secrets(bitbucket=CREDENTIALS)
@@ -281,8 +281,8 @@ def setup_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         encoding="utf-8",
     )
     secrets_file.chmod(0o600)
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
 
@@ -327,8 +327,8 @@ async def test_run_checks_with_flag_and_broken_config_skips_discovery(
 ) -> None:
     config_dir = tmp_path / "config"
     config_dir.mkdir()
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))  # bez config.yaml
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))  # bez config.yaml
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     checks = await run_checks(discover_repos=True)

@@ -5,11 +5,11 @@ from pathlib import Path
 import aiohttp
 import pytest
 
-from deskstation.core.topics import TopicStatus
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.fake_pactl import install_fake_pactl
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, NO_BUS, make_daemon, receive_until, snapshot_with_session, status
+from zerknij.core.topics import TopicStatus
 
 
 async def test_daemon_publishes_mic_and_runs_actions(

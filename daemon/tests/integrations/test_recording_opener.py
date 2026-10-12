@@ -1,8 +1,8 @@
 import pytest
 
-from deskstation.integrations.chrome import UrlOpener
-from deskstation.integrations.launcher import LaunchError
 from tests.helpers.opener import RecordingOpener
+from zerknij.integrations.chrome import UrlOpener
+from zerknij.integrations.launcher import LaunchError
 
 
 async def test_open_records_urls_in_order() -> None:

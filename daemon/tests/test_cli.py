@@ -8,17 +8,17 @@ from pathlib import Path
 import pytest
 import structlog
 
-from deskstation import cli, paths
-from deskstation.api.hooks import HOOK_PATH
-from deskstation.app import StartupError
-from deskstation.claude_hooks import HOOK_EVENTS
-from deskstation.cli import build_parser, main
-from deskstation.integrations.launcher import Launcher, LaunchError
-from deskstation.logging_setup import SecretMasker
-from deskstation.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.wait import wait_until
 from tests.test_app import NO_BUS, TOKEN, make_daemon
+from zerknij import cli, paths
+from zerknij.api.hooks import HOOK_PATH
+from zerknij.app import StartupError
+from zerknij.claude_hooks import HOOK_EVENTS
+from zerknij.cli import build_parser, main
+from zerknij.integrations.launcher import Launcher, LaunchError
+from zerknij.logging_setup import SecretMasker
+from zerknij.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE
 
 
 def test_parser_knows_all_commands() -> None:
@@ -37,12 +37,12 @@ def test_parser_knows_all_commands() -> None:
 
 def test_schema_command_prints_json(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["schema"]) == 0
-    assert '"title": "Deskstation protocol"' in capsys.readouterr().out
+    assert '"title": "Zerknij protocol"' in capsys.readouterr().out
 
 
 def test_doctor_configures_masked_logging_at_warning(monkeypatch: pytest.MonkeyPatch) -> None:
     # Bez tego structlog wypisuje między wynikami doctor logi INFO i to bez maskowania sekretów.
-    from deskstation import cli, doctor
+    from zerknij import cli, doctor
 
     calls: list[str] = []
     monkeypatch.setattr(cli, "configure_logging", calls.append)
@@ -58,7 +58,7 @@ def test_doctor_configures_masked_logging_at_warning(monkeypatch: pytest.MonkeyP
 def test_run_with_missing_config_exits_2(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path))
     assert main(["run"]) == 2
     assert "Brak pliku konfiguracji" in capsys.readouterr().err
 
@@ -66,7 +66,7 @@ def test_run_with_missing_config_exits_2(
 def test_state_without_token_file_explains(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path))
     assert main(["state"]) == 1
     assert "czy daemon był uruchomiony" in capsys.readouterr().err
 
@@ -77,17 +77,17 @@ def test_run_reports_startup_error_and_exits_1(
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     (config_dir / "config.yaml").write_text("api:\n  listen: 127.0.0.1:8765\n", encoding="utf-8")
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     message = "Nie można uruchomić API na 127.0.0.1:8765: Address already in use"
 
     async def failing_run_daemon(*args: object, **kwargs: object) -> None:
         raise StartupError(message)
 
-    monkeypatch.setattr("deskstation.app.run_daemon", failing_run_daemon)
+    monkeypatch.setattr("zerknij.app.run_daemon", failing_run_daemon)
     # Bez globalnych skutków ubocznych: ani konfiguracji logowania, ani wpisu w globalnym masker.
-    monkeypatch.setattr("deskstation.cli.configure_logging", lambda level: None)
-    monkeypatch.setattr("deskstation.cli.masker", SecretMasker())
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.masker", SecretMasker())
     assert main(["run"]) == 1
     assert message in capsys.readouterr().err
 
@@ -102,7 +102,7 @@ def use_daemon(
     token_file = config_dir / "api_token"
     token_file.write_text(token + "\n", encoding="ascii")
     token_file.chmod(0o600)
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
 
 
 @pytest.fixture
@@ -163,7 +163,7 @@ async def test_rejected_token_is_not_reported_as_daemon_down(
 def test_action_with_invalid_params_json_explains(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path))
     assert main(["action", "source.refresh", "{topic: weather}"]) == 1
     assert capsys.readouterr().err.startswith("Parametry akcji nie są poprawnym JSON-em: ")
 
@@ -215,7 +215,7 @@ def test_auth_google_calls_login(monkeypatch: pytest.MonkeyPatch) -> None:
         calls.append(account)
         return 7
 
-    monkeypatch.setattr("deskstation.google_login.auth_google", fake_auth_google)
+    monkeypatch.setattr("zerknij.google_login.auth_google", fake_auth_google)
     assert main(["auth", "google", "--account", "work"]) == 7
     assert main(["auth", "google", "--account", "private"]) == 7
     assert calls == ["work", "private"]
@@ -238,7 +238,7 @@ def test_auth_google_argument_errors(argv: list[str]) -> None:
 
 def use_claude_dirs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[Path, Path]:
     """Config daemona w `tmp_path`; `CLAUDE_CONFIG_DIR` ustawia już strażnik z conftest.py."""
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "config"))
     settings, script = paths.claude_settings_file(), paths.claude_hook_script()
     assert settings == tmp_path / "claude" / "settings.json"
     assert script == tmp_path / "config" / "claude-hook.sh"
@@ -253,28 +253,28 @@ def test_claude_hooks_install_and_uninstall(
     out, err = capsys.readouterr()
     assert settings.is_file()
     assert script.is_file()
-    assert "Dodano hooki Deskstation w " in out
+    assert "Dodano hooki Zerknij w " in out
     assert ", ".join(HOOK_EVENTS) in out
     assert f"Skrypt hooka: {script}" in out
     assert "/hooks" in out
-    assert "hook zacznie działać po pierwszym `deskstation run`" in err
+    assert "hook zacznie działać po pierwszym `zerknij run`" in err
     assert f"http://127.0.0.1:8765{HOOK_PATH}" in script.read_text(encoding="utf-8")
     assert shlex.quote(str(tmp_path / "config" / "api_token")) in script.read_text(encoding="utf-8")
 
     (tmp_path / "config" / "api_token").write_text(TOKEN + "\n", encoding="ascii")
     assert main(["claude-hooks", "install"]) == 0
     out, err = capsys.readouterr()
-    assert f"Hooki Deskstation już zainstalowane w {settings}" in out
+    assert f"Hooki Zerknij już zainstalowane w {settings}" in out
     assert err == ""
 
     assert main(["claude-hooks", "uninstall"]) == 0
     out, err = capsys.readouterr()
-    assert f"Usunięto wpisy hooków Deskstation z {settings}: {len(HOOK_EVENTS)}" in out
+    assert f"Usunięto wpisy hooków Zerknij z {settings}: {len(HOOK_EVENTS)}" in out
     assert f"Kopia poprzedniej wersji: {settings}.bak-" in out
     assert json.loads(settings.read_text(encoding="utf-8")) == {}
 
     assert main(["claude-hooks", "uninstall"]) == 0
-    assert f"Brak hooków Deskstation w {settings}" in capsys.readouterr().out
+    assert f"Brak hooków Zerknij w {settings}" in capsys.readouterr().out
 
 
 def test_claude_hooks_use_configured_api_address(
@@ -320,7 +320,7 @@ def ui_setup(
     config_file.write_text(
         f"api:\n  listen: 127.0.0.1:8765\nui:\n  dir: {web_dir}\n", encoding="utf-8"
     )
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     calls: list[list[str]] = []
 
     async def fake_launch(self: Launcher, argv: Sequence[str], **kwargs: object) -> None:

@@ -1,8 +1,8 @@
 """Kontrakt między modułami Claude: `claude-hooks install`, endpoint hooków i automat sesji."""
 
-from deskstation import claude_hooks
-from deskstation.api import hooks
-from deskstation.sources import claude_sessions_logic
+from zerknij import claude_hooks
+from zerknij.api import hooks
+from zerknij.sources import claude_sessions_logic
 
 
 def test_installed_events_are_the_events_of_the_session_automaton() -> None:

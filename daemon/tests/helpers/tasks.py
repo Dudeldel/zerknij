@@ -7,9 +7,9 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from deskstation.config import TasksConfig
-from deskstation.sources.tasks import TasksData, TasksSource
 from tests.helpers.clock import FakeClock
+from zerknij.config import TasksConfig
+from zerknij.sources.tasks import TasksData, TasksSource
 
 SECRET = "SEKRET-TRESC"
 

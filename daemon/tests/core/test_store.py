@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.core.db import Database
-from deskstation.core.store import NOT_YET_READ, RESTORED, StateStore
-from deskstation.core.topics import ErrorKind, TopicStatus
 from tests.helpers.clock import FakeClock
 from tests.helpers.sources import Value
+from zerknij.core.db import Database
+from zerknij.core.store import NOT_YET_READ, RESTORED, StateStore
+from zerknij.core.topics import ErrorKind, TopicStatus
 
 
 @pytest.fixture

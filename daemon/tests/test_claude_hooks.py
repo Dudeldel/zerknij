@@ -1,4 +1,4 @@
-"""`deskstation claude-hooks install|uninstall` (spec §7.12) wyłącznie na plikach w `tmp_path`."""
+"""`zerknij claude-hooks install|uninstall` (spec §7.12) wyłącznie na plikach w `tmp_path`."""
 
 import asyncio
 import json
@@ -18,8 +18,8 @@ import pytest
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
-from deskstation import claude_hooks
-from deskstation.claude_hooks import (
+from zerknij import claude_hooks
+from zerknij.claude_hooks import (
     HOOK_EVENTS,
     HOOK_URL_PATH,
     HooksError,
@@ -113,7 +113,7 @@ def our_entries(document: dict[str, Any], event: str, command: str) -> list[dict
 
 
 def test_hook_url_path_matches_daemon_endpoint() -> None:
-    from deskstation.api.hooks import HOOK_PATH
+    from zerknij.api.hooks import HOOK_PATH
 
     assert HOOK_URL_PATH == HOOK_PATH == "/hooks/claude"
     assert HOOK_EVENTS == (
@@ -131,7 +131,7 @@ def test_hook_script_text_is_exact(tmp_path: Path) -> None:
     url = "http://127.0.0.1:9999/hooks/claude"
     assert hook_script(token, url) == (
         "#!/bin/sh\n"
-        "# Hook Claude Code dla daemona Deskstation (spec §7.12), z `deskstation claude-hooks install`.\n"
+        "# Hook Claude Code dla daemona Zerknij (spec §7.12), z `zerknij claude-hooks install`.\n"
         "curl -q --noproxy '*' -s -m 1 -X POST"
         f' -H "Authorization: Bearer $(cat {shlex.quote(str(token))} 2>/dev/null)"'
         " -H 'Content-Type: application/json' --data-binary @- "
@@ -140,10 +140,10 @@ def test_hook_script_text_is_exact(tmp_path: Path) -> None:
 
 
 def test_hook_script_with_default_values_matches_spec_line() -> None:
-    script = hook_script(Path("/home/u/.config/deskstation/api_token"), URL)
+    script = hook_script(Path("/home/u/.config/zerknij/api_token"), URL)
     assert script.splitlines()[2] == (
         "curl -q --noproxy '*' -s -m 1 -X POST"
-        ' -H "Authorization: Bearer $(cat /home/u/.config/deskstation/api_token'
+        ' -H "Authorization: Bearer $(cat /home/u/.config/zerknij/api_token'
         " 2>/dev/null)\" -H 'Content-Type: application/json' --data-binary @- "
         "http://127.0.0.1:8765/hooks/claude >/dev/null 2>&1; exit 0"
     )

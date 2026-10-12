@@ -5,15 +5,15 @@ import os
 import pytest
 from dbus_fast.aio import MessageBus
 
-from deskstation.integrations.dbus_util import (
+from tests.helpers.fake_dbus import start_private_bus
+from tests.helpers.wait import wait_until
+from zerknij.integrations.dbus_util import (
     MONITORING_IFACE,
     DBusCallError,
     become_monitor,
     connection_pid,
     list_names,
 )
-from tests.helpers.fake_dbus import start_private_bus
-from tests.helpers.wait import wait_until
 
 
 def test_monitoring_interface_name() -> None:

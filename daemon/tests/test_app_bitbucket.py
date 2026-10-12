@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.app import StartupError
-from deskstation.core.topics import TopicStatus
-from deskstation.integrations.bitbucket import BitbucketClient
-from deskstation.secrets import Secrets
 from tests.helpers.bitbucket_fixtures import CREDENTIALS, bitbucket_config
 from tests.helpers.jira_fixtures import jira_config
 from tests.test_app import NO_BUS, WEATHER, RecordingFactory, make_daemon
+from zerknij.app import StartupError
+from zerknij.core.topics import TopicStatus
+from zerknij.integrations.bitbucket import BitbucketClient
+from zerknij.secrets import Secrets
 
 
 async def test_bitbucket_section_creates_client_and_topic(tmp_path: Path) -> None:

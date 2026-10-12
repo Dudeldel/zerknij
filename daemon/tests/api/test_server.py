@@ -11,24 +11,24 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient
 from pydantic import BaseModel, ConfigDict
 
-from deskstation.api import clients, server
-from deskstation.api.clients import (
+from tests.helpers.clock import FakeClock
+from tests.helpers.wait import wait_until
+from zerknij.api import clients, server
+from zerknij.api.clients import (
     LOCKED_DURING_ACTION,
     SESSION_ENDED_CODE,
     ClientConnection,
     ClientHub,
 )
-from deskstation.api.server import STOP_MAX_S, ApiServer, build_app
-from deskstation.api.transport import WsTransport
-from deskstation.core.actions import ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import STOP_TIMEOUT_S
-from deskstation.sources.session_logic import SessionData, SessionStateName
-from tests.helpers.clock import FakeClock
-from tests.helpers.wait import wait_until
+from zerknij.api.server import STOP_MAX_S, ApiServer, build_app
+from zerknij.api.transport import WsTransport
+from zerknij.core.actions import ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import STOP_TIMEOUT_S
+from zerknij.sources.session_logic import SessionData, SessionStateName
 
 TOKEN = "t" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}

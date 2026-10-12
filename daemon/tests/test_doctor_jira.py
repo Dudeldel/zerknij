@@ -6,9 +6,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation.config import Config
-from deskstation.doctor import Check, check_jira, run_checks
-from deskstation.secrets import Secrets
 from tests.helpers.jira_fixtures import (
     ALL_STATUSES,
     CREDENTIALS,
@@ -19,6 +16,9 @@ from tests.helpers.jira_fixtures import (
     search_page,
     status_list,
 )
+from zerknij.config import Config
+from zerknij.doctor import Check, check_jira, run_checks
+from zerknij.secrets import Secrets
 
 SECRETS = Secrets(jira=CREDENTIALS)
 
@@ -103,8 +103,8 @@ async def test_run_checks_runs_jira_after_weather(
         "jira:\n  email: ktos@example.invalid\n  api_token: test-token-jira-123\n", encoding="utf-8"
     )
     secrets_file.chmod(0o600)
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)

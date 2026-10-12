@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from deskstation.usblink.frames import (
+from zerknij.usblink.frames import (
     DAEMON_MAX_PAYLOAD,
     DEVICE_MAX_PAYLOAD,
     LINK_VERSION,

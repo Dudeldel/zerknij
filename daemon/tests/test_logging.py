@@ -11,7 +11,7 @@ import structlog
 from aiohttp.http_exceptions import BadHttpMessage, BadHttpMethod
 from pydantic import BaseModel
 
-from deskstation.logging_setup import (
+from zerknij.logging_setup import (
     AIOHTTP_SERVER_LOGGERS,
     HANDLER_NAME,
     MASK,
@@ -19,7 +19,7 @@ from deskstation.logging_setup import (
     configure_logging,
     http_parser_error_filter,
 )
-from deskstation.logging_setup import masker as global_masker
+from zerknij.logging_setup import masker as global_masker
 
 SECRET = "supersekretnytoken123"
 PINNED_LOGGERS = ("httpx", "httpcore", "aiohttp.access")
@@ -265,13 +265,13 @@ def test_structlog_kwarg_secret_is_masked_in_json_line(
     configure: Callable[[str], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     configure("INFO")
-    structlog.get_logger("deskstation.test").info("wywołanie", url=f"http://x/?k={SECRET}")
+    structlog.get_logger("zerknij.test").info("wywołanie", url=f"http://x/?k={SECRET}")
     out = capsys.readouterr().out
     assert SECRET not in out
     (record,) = parse(out)
     assert record["event"] == "wywołanie"
     assert record["url"] == f"http://x/?k={MASK}"
-    assert record["logger"] == "deskstation.test"
+    assert record["logger"] == "zerknij.test"
     assert record["level"] == "info"
     assert "timestamp" in record
 
@@ -280,7 +280,7 @@ def test_exception_traceback_is_masked(
     configure: Callable[[str], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     configure("INFO")
-    log = structlog.get_logger("deskstation.test")
+    log = structlog.get_logger("zerknij.test")
     try:
         raise RuntimeError(f"bad {SECRET}")
     except RuntimeError:
@@ -289,7 +289,7 @@ def test_exception_traceback_is_masked(
     assert SECRET not in out
     (record,) = parse(out)
     assert record["level"] == "error"
-    assert record["logger"] == "deskstation.test"
+    assert record["logger"] == "zerknij.test"
     assert f"RuntimeError: bad {MASK}" in record["exception"]
 
 
@@ -309,12 +309,12 @@ def test_non_primitive_values_are_masked(
     configure: Callable[[str], None], capsys: pytest.CaptureFixture[str], value: object
 ) -> None:
     configure("INFO")
-    structlog.get_logger("deskstation.test").error("fail", error=value)
+    structlog.get_logger("zerknij.test").error("fail", error=value)
     out = capsys.readouterr().out
     assert SECRET not in out
     (record,) = parse(out)
     assert MASK in json.dumps(record["error"])
-    assert record["logger"] == "deskstation.test"
+    assert record["logger"] == "zerknij.test"
 
 
 def test_stdlib_logger_goes_to_stdout_as_masked_json(
@@ -367,7 +367,7 @@ def test_pinned_libraries_follow_a_stricter_level(
 ) -> None:
     configure("ERROR")
     logging.getLogger("httpx").warning("uwaga")
-    structlog.get_logger("deskstation.test").warning("uwaga")
+    structlog.get_logger("zerknij.test").warning("uwaga")
     logging.getLogger("httpx").error("błąd")
     assert [r["event"] for r in parse(capsys.readouterr().out)] == ["błąd"]
 
@@ -376,11 +376,11 @@ def test_info_level_hides_debug_for_structlog_and_stdlib(
     configure: Callable[[str], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     configure("INFO")
-    log = structlog.get_logger("deskstation.test")
+    log = structlog.get_logger("zerknij.test")
     log.debug("ukryte")
-    logging.getLogger("deskstation.std").debug("ukryte std")
+    logging.getLogger("zerknij.std").debug("ukryte std")
     log.info("widoczne")
-    logging.getLogger("deskstation.std").info("widoczne std")
+    logging.getLogger("zerknij.std").info("widoczne std")
     assert [r["event"] for r in parse(capsys.readouterr().out)] == ["widoczne", "widoczne std"]
 
 
@@ -388,8 +388,8 @@ def test_debug_level_shows_debug(
     configure: Callable[[str], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     configure("DEBUG")
-    structlog.get_logger("deskstation.test").debug("szczegóły", n=1)
-    logging.getLogger("deskstation.std").debug("szczegóły std")
+    structlog.get_logger("zerknij.test").debug("szczegóły", n=1)
+    logging.getLogger("zerknij.std").debug("szczegóły std")
     records = parse(capsys.readouterr().out)
     assert [(r["level"], r["event"]) for r in records] == [
         ("debug", "szczegóły"),
@@ -405,8 +405,8 @@ def test_configuring_twice_does_not_duplicate_handlers_or_lines(
     formatter_type = structlog.stdlib.ProcessorFormatter
     ours = [h for h in logging.getLogger().handlers if isinstance(h.formatter, formatter_type)]
     assert len(ours) == 1
-    structlog.get_logger("deskstation.test").info("raz")
-    logging.getLogger("deskstation.std").info("raz std")
+    structlog.get_logger("zerknij.test").info("raz")
+    logging.getLogger("zerknij.std").info("raz std")
     assert [r["event"] for r in parse(capsys.readouterr().out)] == ["raz", "raz std"]
 
 
@@ -416,7 +416,7 @@ def test_logging_never_raises_on_lone_surrogates_or_cycles(
     configure("INFO")
     cyclic: dict[str, Any] = {}
     cyclic["self"] = cyclic
-    log = structlog.get_logger("deskstation.test")
+    log = structlog.get_logger("zerknij.test")
     log.info("surogat", value="\ud800")
     log.info("cykl", data=cyclic, keys={1: "a", ("x",): "b"})
     captured = capsys.readouterr()
@@ -455,7 +455,7 @@ def test_processor_error_does_not_leak_event_dict(
             raise RuntimeError("zły klucz")
 
     configure("INFO")
-    structlog.get_logger("deskstation.test").info(
+    structlog.get_logger("zerknij.test").info(
         "x", token_url=f"https://h/?k={SECRET}", bad={_BrokenKey(): 1}
     )
     captured = capsys.readouterr()

@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.api.schema import TOPIC_MODELS
-from deskstation.config import DiscordConfig
-from deskstation.core.actions import ActionError
-from deskstation.core.topics import ErrorKind, TopicStatus
-from deskstation.sources.discord_logic import DiscordData
 from tests.test_app import NO_BUS, make_daemon
+from zerknij.api.schema import TOPIC_MODELS
+from zerknij.config import DiscordConfig
+from zerknij.core.actions import ActionError
+from zerknij.core.topics import ErrorKind, TopicStatus
+from zerknij.sources.discord_logic import DiscordData
 
 
 def test_topic_between_messengers_and_mail_and_volatile(tmp_path: Path) -> None:

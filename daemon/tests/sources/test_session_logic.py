@@ -2,7 +2,8 @@ import itertools
 
 import pytest
 
-from deskstation.sources.session_logic import (
+from tests.helpers.clock import FakeClock
+from zerknij.sources.session_logic import (
     SessionData,
     SessionInputs,
     SessionStateName,
@@ -10,7 +11,6 @@ from deskstation.sources.session_logic import (
     Transition,
     compute_state,
 )
-from tests.helpers.clock import FakeClock
 
 S = SessionStateName
 SOURCE_VALUES = (None, False, True)

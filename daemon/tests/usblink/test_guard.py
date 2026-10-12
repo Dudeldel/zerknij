@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.usblink import scan
-from deskstation.usblink.port import SerialPort
 from tests.helpers.serial import pty_pair
+from zerknij.usblink import scan
+from zerknij.usblink.port import SerialPort
 
 
 def test_scan_roots_point_to_empty_test_dirs(tmp_path: Path) -> None:
@@ -19,7 +19,7 @@ def test_scan_roots_point_to_empty_test_dirs(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("path", ["/dev/ttyACM0", "/dev/ttyUSB3", "/dev/../dev/ttyACM1"])
 async def test_real_serial_port_fails_the_test(path: str, serial_guard: list[str]) -> None:
-    with pytest.raises(pytest.fail.Exception, match="deskstation-test-guard"):
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
         await SerialPort.open(Path(path))
     serial_guard.clear()  # tutaj błąd strażnika jest oczekiwany
 
@@ -27,7 +27,7 @@ async def test_real_serial_port_fails_the_test(path: str, serial_guard: list[str
 async def test_symlink_to_real_port_fails_the_test(tmp_path: Path, serial_guard: list[str]) -> None:
     link = tmp_path / "ttyACM0"
     link.symlink_to("/dev/ttyACM0")
-    with pytest.raises(pytest.fail.Exception, match="deskstation-test-guard"):
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
         await SerialPort.open(link)
     serial_guard.clear()
 

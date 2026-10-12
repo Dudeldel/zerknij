@@ -17,26 +17,26 @@ import pytest
 import structlog
 from aiohttp.test_utils import TestClient
 
-from deskstation.api.clients import ClientHub
-from deskstation.api.hooks import (
+from tests.helpers.clock import FakeClock
+from zerknij.api.clients import ClientHub
+from zerknij.api.hooks import (
     HOOK_PATH,
     MAX_HOOK_BODY_BYTES,
     HookRejected,
     claude_hook_routes,
     parse_hook,
 )
-from deskstation.api.server import build_app
-from deskstation.core.actions import ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus, EventSubscription
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import Supervisor
-from deskstation.logging_setup import HANDLER_NAME, configure_logging
-from deskstation.sources.claude_sessions import ClaudeSessionsSource
-from deskstation.sources.claude_sessions_logic import FINISHED, ClaudeHook
-from deskstation.sources.session_logic import SessionData, SessionStateName
-from tests.helpers.clock import FakeClock
+from zerknij.api.server import build_app
+from zerknij.core.actions import ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus, EventSubscription
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
+from zerknij.logging_setup import HANDLER_NAME, configure_logging
+from zerknij.sources.claude_sessions import ClaudeSessionsSource
+from zerknij.sources.claude_sessions_logic import FINISHED, ClaudeHook
+from zerknij.sources.session_logic import SessionData, SessionStateName
 
 TOKEN = "h" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}

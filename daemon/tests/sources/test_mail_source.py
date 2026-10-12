@@ -13,15 +13,6 @@ import pytest
 import structlog
 from aiohttp.test_utils import TestClient
 
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.seen import SeenStore
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import Supervisor
-from deskstation.core.topics import ErrorKind, TopicStatus
-from deskstation.hubs.mail import MailHub, MailState
-from deskstation.logging_setup import HANDLER_NAME, configure_logging
-from deskstation.sources.mail import NOT_CONNECTED, MailSource, build_mail_view
 from tests.helpers.clock import FakeClock
 from tests.helpers.extension import connect_extension
 from tests.helpers.mail import (
@@ -34,6 +25,15 @@ from tests.helpers.mail import (
 )
 from tests.helpers.wait import wait_until
 from tests.sources.test_new_items import delivered
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.seen import SeenStore
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
+from zerknij.core.topics import ErrorKind, TopicStatus
+from zerknij.hubs.mail import MailHub, MailState
+from zerknij.logging_setup import HANDLER_NAME, configure_logging
+from zerknij.sources.mail import NOT_CONNECTED, MailSource, build_mail_view
 
 SECRET = "SEKRET"
 COUNTS1 = {"account1": 1, "account2": 0, "account3": 0, "account4": 0}

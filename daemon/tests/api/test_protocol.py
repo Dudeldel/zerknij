@@ -1,14 +1,14 @@
 import pytest
 from pydantic import ValidationError
 
-from deskstation.api.protocol import (
+from zerknij.api.protocol import (
     ActionMsg,
     SubscribeMsg,
     TopicMsg,
     client_message_adapter,
     server_message_adapter,
 )
-from deskstation.core.topics import TopicState, TopicStatus
+from zerknij.core.topics import TopicState, TopicStatus
 
 
 def test_action_message_is_parsed() -> None:

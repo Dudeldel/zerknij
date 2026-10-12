@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.config import ConfigError, WebmailUrlConfig, load_config
+from zerknij.config import ConfigError, WebmailUrlConfig, load_config
 
 REPO = Path(__file__).parents[1]
 

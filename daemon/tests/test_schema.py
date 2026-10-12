@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from deskstation.api.schema import TOPIC_MODELS, build_schema, schema_json
+from zerknij.api.schema import TOPIC_MODELS, build_schema, schema_json
 
 SCHEMA_FILE = Path(__file__).parents[1] / "protocol" / "schema.json"
 
@@ -15,7 +15,7 @@ def test_schema_covers_messages_and_topics() -> None:
 
 def test_schema_file_is_current() -> None:
     assert SCHEMA_FILE.read_text(encoding="utf-8") == schema_json(), (
-        "Nieaktualny protocol/schema.json. Uruchom: uv run deskstation schema > protocol/schema.json"
+        "Nieaktualny protocol/schema.json. Uruchom: uv run zerknij schema > protocol/schema.json"
     )
 
 

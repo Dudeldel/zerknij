@@ -7,16 +7,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations.jira import (
-    AUTH_HINT,
-    MAX_PAGES,
-    SEARCH_FIELDS,
-    JiraClient,
-    build_jql,
-    issue_url,
-)
 from tests.helpers.jira_fixtures import (
     CREDENTIALS,
     GATEWAY,
@@ -25,6 +15,16 @@ from tests.helpers.jira_fixtures import (
     issue,
     search_page,
     status_list,
+)
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.jira import (
+    AUTH_HINT,
+    MAX_PAGES,
+    SEARCH_FIELDS,
+    JiraClient,
+    build_jql,
+    issue_url,
 )
 
 SEARCH = "/rest/api/3/search/jql"

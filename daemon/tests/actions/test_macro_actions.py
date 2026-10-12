@@ -6,21 +6,21 @@ from typing import Any
 
 import pytest
 
-from deskstation.actions import macros as macro_actions
-from deskstation.actions.macros import (
+from tests.helpers.clock import FakeClock
+from tests.helpers.wait import wait_until
+from zerknij.actions import macros as macro_actions
+from zerknij.actions.macros import (
     MACRO_ACTION_TIMEOUT_S,
     MacroRunParams,
     register_macro_actions,
 )
-from deskstation.config import ActionStep, MacroStep, WaitStep
-from deskstation.core import actions as core_actions
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.core.events import EventBus
-from deskstation.macros.engine import MacroEngine
-from deskstation.macros.model import MacrosData
-from deskstation.macros.steps import StepExecutor, StepsMacro, action_executor, wait_executor
-from tests.helpers.clock import FakeClock
-from tests.helpers.wait import wait_until
+from zerknij.config import ActionStep, MacroStep, WaitStep
+from zerknij.core import actions as core_actions
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.events import EventBus
+from zerknij.macros.engine import MacroEngine
+from zerknij.macros.model import MacrosData
+from zerknij.macros.steps import StepExecutor, StepsMacro, action_executor, wait_executor
 
 
 class Env:

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.config import ApiConfig, ConfigError, load_config
+from zerknij.config import ApiConfig, ConfigError, load_config
 
 PC30_CCUSAGE = [
     "/home/pc30/.nvm/versions/node/v20.20.2/bin/node",

@@ -12,7 +12,8 @@ import json
 import os
 from typing import Any
 
-from deskstation.usblink.frames import (
+from tests.helpers.serial import PtyPair
+from zerknij.usblink.frames import (
     DEVICE_MAX_PAYLOAD,
     ArtReply,
     ArtRequest,
@@ -27,7 +28,6 @@ from deskstation.usblink.frames import (
     Pong,
     encode_frame,
 )
-from tests.helpers.serial import PtyPair
 
 
 class FakeBoard:

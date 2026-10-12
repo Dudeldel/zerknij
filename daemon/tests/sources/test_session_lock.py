@@ -2,11 +2,11 @@
 
 import pytest
 
-from deskstation.actions.session import register_session_actions
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.core.clock import SystemClock
-from deskstation.sources.session import SessionLockError, SessionSource
 from tests.helpers.fake_dbus import UID, export_desktop
+from zerknij.actions.session import register_session_actions
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.clock import SystemClock
+from zerknij.sources.session import SessionLockError, SessionSource
 
 NO_LOGIND = "Blokada ekranu: logind (org.freedesktop.DBus.Error.ServiceUnknown)"
 NO_SESSION = "Blokada ekranu: brak sesji graficznej"

@@ -8,13 +8,13 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient
 from structlog.testing import capture_logs
 
-from deskstation.api.auth import auth_middleware
-from deskstation.config import BrowserConfig, MeetConfig
-from deskstation.core.events import EventBus
-from deskstation.hubs.browser import BrowserHub
 from tests.helpers.clock import FakeClock
 from tests.helpers.extension import connect_extension
 from tests.helpers.wait import wait_until
+from zerknij.api.auth import auth_middleware
+from zerknij.config import BrowserConfig, MeetConfig
+from zerknij.core.events import EventBus
+from zerknij.hubs.browser import BrowserHub
 
 TOKEN = "t" * 40
 SECRET = "SEKRET"

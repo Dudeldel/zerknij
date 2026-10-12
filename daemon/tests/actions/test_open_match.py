@@ -7,20 +7,20 @@ from typing import Any
 import httpx
 import respx
 
-from deskstation.actions.bitbucket import register_bitbucket_actions
-from deskstation.actions.jira import register_jira_actions
-from deskstation.config import BranchConfig
-from deskstation.core.actions import ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import Supervisor
-from deskstation.integrations.bitbucket import API, BitbucketClient, new_pr_url
-from deskstation.integrations.jira import JiraClient, issue_url
 from tests.helpers.bitbucket_fixtures import CREDENTIALS, WORKSPACE, pr_page, pull_request
 from tests.helpers.clock import FakeClock
 from tests.helpers.jira_fixtures import SITE, jira_config
 from tests.helpers.opener import RecordingOpener
+from zerknij.actions.bitbucket import register_bitbucket_actions
+from zerknij.actions.jira import register_jira_actions
+from zerknij.config import BranchConfig
+from zerknij.core.actions import ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
+from zerknij.integrations.bitbucket import API, BitbucketClient, new_pr_url
+from zerknij.integrations.jira import JiraClient, issue_url
 
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 ALPHA_PULLS = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"
@@ -77,8 +77,8 @@ async def test_open_pr_existing_pr_uses_default_match(tmp_path: Path) -> None:
 
 
 async def test_bitbucket_open_uses_default_match() -> None:
-    from deskstation.sources.bitbucket import BitbucketData
     from tests.actions.test_bitbucket_actions import review
+    from zerknij.sources.bitbucket import BitbucketData
 
     store = StateStore(Database(None), FakeClock())
     store.register("bitbucket")

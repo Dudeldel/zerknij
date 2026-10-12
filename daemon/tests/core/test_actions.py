@@ -5,7 +5,7 @@ import pytest
 import structlog
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from deskstation.core.actions import ActionError, ActionRegistry
+from zerknij.core.actions import ActionError, ActionRegistry
 
 
 class EchoParams(BaseModel):

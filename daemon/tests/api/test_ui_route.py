@@ -10,18 +10,18 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient
 
-from deskstation.api.clients import ClientHub
-from deskstation.api.server import build_app
-from deskstation.api.ui import MISSING_UI_MESSAGE, ui_routes
-from deskstation.config import Config, UiConfig
-from deskstation.core.actions import ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.store import StateStore
 from tests.helpers.clock import FakeClock
 from tests.helpers.fake_dbus import export_desktop
 from tests.test_app import AUTH, TOKEN, make_daemon
+from zerknij.api.clients import ClientHub
+from zerknij.api.server import build_app
+from zerknij.api.ui import MISSING_UI_MESSAGE, ui_routes
+from zerknij.config import Config, UiConfig
+from zerknij.core.actions import ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.store import StateStore
 
 HTML = "<!doctype html><title>Ekran</title><p>zażółć gęślą jaźń</p>\n"
 NOT_FOUND = {"ok": False, "error": {"code": "not_found", "message": MISSING_UI_MESSAGE}}

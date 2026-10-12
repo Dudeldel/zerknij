@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 from structlog.testing import capture_logs
 
-from deskstation.integrations import pactl
-from deskstation.integrations.pactl import (
+from tests.helpers.fake_pactl import SECRET, FakePactl, install_fake_pactl, pid_gone
+from tests.helpers.wait import wait_until
+from zerknij.integrations import pactl
+from zerknij.integrations.pactl import (
     PactlError,
     PactlSubscription,
     get_default_source,
@@ -16,8 +18,6 @@ from deskstation.integrations.pactl import (
     is_relevant_event,
     set_source_mute,
 )
-from tests.helpers.fake_pactl import SECRET, FakePactl, install_fake_pactl, pid_gone
-from tests.helpers.wait import wait_until
 
 
 @pytest.fixture

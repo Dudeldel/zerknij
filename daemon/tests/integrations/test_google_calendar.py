@@ -5,13 +5,13 @@ import httpx
 import pytest
 import respx
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations.google_account import GoogleAccount
-from deskstation.integrations.google_auth import write_token_file
-from deskstation.integrations.google_calendar import EVENTS_URL, CalendarClient
 from tests.helpers.clock import FakeClock
 from tests.helpers.google import OLD_TOKEN, FakeRefresh, token_info
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.google_account import GoogleAccount
+from zerknij.integrations.google_auth import write_token_file
+from zerknij.integrations.google_calendar import EVENTS_URL, CalendarClient
 
 SECRET_BODY = "SEKRET-TRESC"
 

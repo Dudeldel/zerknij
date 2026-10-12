@@ -1,6 +1,6 @@
 """Atrapa `pactl` do testów (M7): skrypt Pythona ze stanem w plikach, nigdy prawdziwy program.
 
-Atrapa podstawia `deskstation.integrations.pactl.PACTL`. Każde wywołanie dopisuje JSON
+Atrapa podstawia `zerknij.integrations.pactl.PACTL`. Każde wywołanie dopisuje JSON
 `{argv, LC_ALL}` do `calls.jsonl`. Tryby awarii (`mode`): `fail` (kod 1, na stderr `SEKRET`),
 `garbage` (wypisuje `Wyciszenie: tak`), `sleep` (śpi 30 s); dotyczą wszystkich poleceń poza
 `subscribe`.
@@ -139,7 +139,7 @@ def install_fake_pactl(
         encoding="utf-8",
     )
     path.chmod(0o755)
-    monkeypatch.setattr("deskstation.integrations.pactl.PACTL", str(path))
+    monkeypatch.setattr("zerknij.integrations.pactl.PACTL", str(path))
     fake = FakePactl(state_dir, path)
     fake.set_state(muted=muted, source=source, mode="ok")
     return fake

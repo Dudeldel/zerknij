@@ -16,10 +16,11 @@ from typing import Any
 import pytest
 import structlog
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations import ccusage
-from deskstation.integrations.ccusage import (
+from tests.helpers.wait import wait_until
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations import ccusage
+from zerknij.integrations.ccusage import (
     CCUSAGE_TIMEOUT_S,
     MAX_OUTPUT_BYTES,
     CcusageClient,
@@ -27,7 +28,6 @@ from deskstation.integrations.ccusage import (
     UsageTotals,
     summarize,
 )
-from tests.helpers.wait import wait_until
 
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "ccusage_daily.json"
 MARKER = "TAJNY-ZNACZNIK-7f3a"

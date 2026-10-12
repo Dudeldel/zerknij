@@ -6,10 +6,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation.config import Config
-from deskstation.doctor import Check, check_bitbucket, run_checks
-from deskstation.integrations.bitbucket import API
-from deskstation.secrets import Secrets
 from tests.helpers.bitbucket_fixtures import (
     CREDENTIALS,
     WORKSPACE,
@@ -18,6 +14,10 @@ from tests.helpers.bitbucket_fixtures import (
     pull_request,
     user_body,
 )
+from zerknij.config import Config
+from zerknij.doctor import Check, check_bitbucket, run_checks
+from zerknij.integrations.bitbucket import API
+from zerknij.secrets import Secrets
 
 SECRETS = Secrets(bitbucket=CREDENTIALS)
 ALPHA = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"
@@ -85,8 +85,8 @@ async def test_run_checks_runs_bitbucket_after_dev_repo(
         encoding="utf-8",
     )
     secrets_file.chmod(0o600)
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)

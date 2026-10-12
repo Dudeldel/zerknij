@@ -6,9 +6,9 @@ from typing import Any
 from aiohttp import web
 from aiohttp.test_utils import TestClient
 
-from deskstation.api.auth import auth_middleware
-from deskstation.config import MailAccountConfig, MailConfig, WebmailUrlConfig
-from deskstation.hubs.base import ExtensionHub
+from zerknij.api.auth import auth_middleware
+from zerknij.config import MailAccountConfig, MailConfig, WebmailUrlConfig
+from zerknij.hubs.base import ExtensionHub
 
 AiohttpClient = Callable[[web.Application], Awaitable[TestClient[Any, Any]]]
 

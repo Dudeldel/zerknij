@@ -18,9 +18,9 @@ from typing import Any
 
 import pytest
 
-from deskstation.integrations import launcher
-from deskstation.integrations.launcher import Launcher, LaunchError
 from tests.helpers.wait import wait_until
+from zerknij.integrations import launcher
+from zerknij.integrations.launcher import Launcher, LaunchError
 
 # Okno rozpoznania błędu w testach, które czekają na zakończenie atrapy: dzięki niemu wynik nie
 # zależy od tego, czy atrapa (start interpretera) zdąży w domyślnych 0,5 s.
@@ -155,7 +155,7 @@ async def test_systemd_run_argv_is_exact(dry: FakeSystemdRun) -> None:
     await Launcher(str(dry.path)).launch(argv)
     (call,) = dry.calls()
     unit = dry.unit()
-    assert re.fullmatch(r"--unit=deskstation-app-google-chrome-[0-9a-f]{8}", unit)
+    assert re.fullmatch(r"--unit=zerknij-app-google-chrome-[0-9a-f]{8}", unit)
     assert call["argv"] == ["--user", "--scope", "--collect", unit, "--", *argv]
 
 
@@ -172,7 +172,7 @@ async def test_unit_name_is_sanitized_and_truncated(
     dry: FakeSystemdRun, program: str, name: str
 ) -> None:
     await Launcher(str(dry.path)).launch([program])
-    assert re.fullmatch(rf"--unit=deskstation-app-{name}-[0-9a-f]{{8}}", dry.unit())
+    assert re.fullmatch(rf"--unit=zerknij-app-{name}-[0-9a-f]{{8}}", dry.unit())
 
 
 async def test_each_launch_has_a_different_random_suffix(dry: FakeSystemdRun) -> None:
@@ -311,7 +311,7 @@ def test_syscall_pidfd_open_error_is_oserror() -> None:
 # Osobny interpreter: `Popen` jest tu opakowany tylko po to, by wypisać PID od razu po starcie.
 SURVIVAL_SCRIPT = """
 import asyncio, subprocess, sys, types
-from deskstation.integrations import launcher
+from zerknij.integrations import launcher
 
 class Popen(subprocess.Popen):
     def __init__(self, *args, **kwargs):
@@ -394,7 +394,7 @@ async def test_login_shell_argv_is_exact_and_not_parsed(
         "--audio-api=pulseaudio",
         *tricky,
     ]
-    assert re.fullmatch(r"--unit=deskstation-app-prog-[0-9a-f]{8}", fake.unit())
+    assert re.fullmatch(r"--unit=zerknij-app-prog-[0-9a-f]{8}", fake.unit())
     assert call["argv"][:3] == ["--user", "--scope", "--collect"]
     await wait_until(lambda: prog_output(prog) is not None, timeout=5)
     assert (prog_output(prog) or {})["argv"] == ["--audio-api=pulseaudio", *tricky]

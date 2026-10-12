@@ -7,18 +7,18 @@ import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from deskstation.hubs.protocol import VERSION_RE
+from zerknij.hubs.protocol import VERSION_RE
 
 EXTENSION = Path(__file__).parents[1] / "extensions" / "thunderbird"
 
 EXPECTED_MANIFEST = {
     "manifest_version": 2,
-    "name": "Deskstation",
-    "description": "Stan poczty dla daemona Deskstation",
+    "name": "Zerknij",
+    "description": "Stan poczty dla daemona Zerknij",
     "version": "0.1.0",
     "browser_specific_settings": {
         "gecko": {
-            "id": "thunderbird@deskstation.invalid",
+            "id": "thunderbird@zerknij.invalid",
             "strict_min_version": "128.0",
         }
     },
@@ -65,7 +65,7 @@ def test_manifest_is_exact() -> None:
 
 
 def test_xpi_layout(tmp_path: Path) -> None:
-    names = build_xpi(tmp_path / "deskstation-thunderbird.xpi")
+    names = build_xpi(tmp_path / "zerknij-thunderbird.xpi")
 
     assert EXPECTED_FILES <= set(names)
     for name in names:
@@ -76,7 +76,7 @@ def test_xpi_layout(tmp_path: Path) -> None:
 
 
 def test_relative_imports_point_into_archive(tmp_path: Path) -> None:
-    names = set(build_xpi(tmp_path / "deskstation-thunderbird.xpi"))
+    names = set(build_xpi(tmp_path / "zerknij-thunderbird.xpi"))
 
     for name in names:
         if not name.endswith(".js"):

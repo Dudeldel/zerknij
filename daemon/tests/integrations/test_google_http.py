@@ -6,17 +6,17 @@ import httpx
 import pytest
 import respx
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations.google_account import GoogleAccount
-from deskstation.integrations.google_auth import SCOPE_CALENDAR, write_token_file
-from deskstation.integrations.google_http import (
+from tests.helpers.google import OLD_TOKEN, FakeRefresh, token_info
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.google_account import GoogleAccount
+from zerknij.integrations.google_auth import SCOPE_CALENDAR, write_token_file
+from zerknij.integrations.google_http import (
     check_google_response,
     google_json,
     google_request,
 )
-from deskstation.logging_setup import masker
-from tests.helpers.google import OLD_TOKEN, FakeRefresh, token_info
+from zerknij.logging_setup import masker
 
 SERVICE = "Google Calendar"
 URL = "https://www.googleapis.com/calendar/v3/users/me/calendarList"
@@ -71,7 +71,7 @@ def test_401_is_auth_with_hint() -> None:
     failure = failure_for(httpx.Response(401, json=google_error(401)))
     assert failure.kind is ErrorKind.AUTH
     assert failure.message == (
-        "Google Calendar: HTTP 401 (uruchom deskstation auth google --account work)"
+        "Google Calendar: HTTP 401 (uruchom zerknij auth google --account work)"
     )
 
 
@@ -136,7 +136,7 @@ def test_other_403_is_auth_with_hint(response: httpx.Response) -> None:
     failure = failure_for(response)
     assert failure.kind is ErrorKind.AUTH
     assert failure.message == (
-        "Google Calendar: HTTP 403 (brak uprawnień, uruchom deskstation auth google --account work)"
+        "Google Calendar: HTTP 403 (brak uprawnień, uruchom zerknij auth google --account work)"
     )
 
 

@@ -9,10 +9,10 @@ import yaml
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
-from deskstation import doctor, paths
-from deskstation.config import ApiConfig
-from deskstation.doctor import Check, check_extensions, run_checks
 from tests.test_app import FAKE_CCUSAGE, TOKEN
+from zerknij import doctor, paths
+from zerknij.config import ApiConfig
+from zerknij.doctor import Check, check_extensions, run_checks
 
 SINCE = "2026-10-02T10:15:00+00:00"  # w Europe/Warsaw (CEST): 12:15
 
@@ -131,8 +131,8 @@ async def test_run_checks_lists_extensions_right_after_daemon_api(
     ccusage.chmod(0o700)
     config = {"api": {"listen": api.listen}, "claude": {"ccusage_command": [str(ccusage)]}}
     (config_dir / "config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     monkeypatch.setattr(shutil, "which", lambda name: None)

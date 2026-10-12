@@ -6,7 +6,7 @@ from typing import Any
 
 from google.oauth2.credentials import Credentials
 
-from deskstation.integrations.google_auth import SCOPE_CALENDAR, SCOPES_IDENTITY
+from zerknij.integrations.google_auth import SCOPE_CALENDAR, SCOPES_IDENTITY
 
 EMAIL = "a@example.com"
 OLD_TOKEN = "ya29.syntetyczny-access"

@@ -4,12 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.app import StartupError
-from deskstation.core.topics import TopicStatus
-from deskstation.integrations.jira import JiraClient
-from deskstation.secrets import Secrets
 from tests.helpers.jira_fixtures import CREDENTIALS, jira_config
 from tests.test_app import NO_BUS, RecordingFactory, make_daemon
+from zerknij.app import StartupError
+from zerknij.core.topics import TopicStatus
+from zerknij.integrations.jira import JiraClient
+from zerknij.secrets import Secrets
 
 
 async def test_jira_section_creates_client_and_topic(tmp_path: Path) -> None:

@@ -5,23 +5,23 @@ from dataclasses import dataclass
 import pytest
 from pydantic import BaseModel
 
-from deskstation.core import supervisor as supervisor_module
-from deskstation.core.db import Database
-from deskstation.core.errors import SourceFailure
-from deskstation.core.events import EventBus
-from deskstation.core.privacy import is_active
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import (
+from tests.helpers.clock import FakeClock
+from tests.helpers.sources import ScriptedSource, Value
+from tests.helpers.wait import wait_until
+from zerknij.core import supervisor as supervisor_module
+from zerknij.core.db import Database
+from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus
+from zerknij.core.privacy import is_active
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import (
     EventSource,
     PollingSource,
     SourceContext,
     Supervisor,
     next_delay,
 )
-from deskstation.core.topics import ErrorKind, TopicStatus
-from tests.helpers.clock import FakeClock
-from tests.helpers.sources import ScriptedSource, Value
-from tests.helpers.wait import wait_until
+from zerknij.core.topics import ErrorKind, TopicStatus
 
 
 def test_next_delay_rules() -> None:

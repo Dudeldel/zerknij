@@ -3,11 +3,11 @@ from typing import Any
 
 import pytest
 
-from deskstation.core import privacy
-from deskstation.core.events import Event
-from deskstation.core.privacy import VISIBLE_TOPICS, PrivacyGate, is_active
-from deskstation.core.topics import ErrorKind, TopicError, TopicState, TopicStatus
 from tests.helpers.clock import FakeClock
+from zerknij.core import privacy
+from zerknij.core.events import Event
+from zerknij.core.privacy import VISIBLE_TOPICS, PrivacyGate, is_active
+from zerknij.core.topics import ErrorKind, TopicError, TopicState, TopicStatus
 
 NOW = FakeClock().now()
 SECRET = "SEKRET-WF-40005"

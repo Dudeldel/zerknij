@@ -1,4 +1,4 @@
-"""`deskstation doctor` (spec §4.4) bez prawdziwych szyn, systemctl i sieci."""
+"""`zerknij doctor` (spec §4.4) bez prawdziwych szyn, systemctl i sieci."""
 
 import json
 import os
@@ -18,11 +18,18 @@ import yaml
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
-from deskstation import claude_hooks, doctor, paths
-from deskstation.app import Daemon
-from deskstation.config import ApiConfig, ClaudeConfig, Config
-from deskstation.core.clock import TZ
-from deskstation.doctor import (
+from tests.helpers.clock import FakeClock
+from tests.helpers.fake_dbus import SESSION_PATH, UID, export_desktop
+from tests.helpers.wait import wait_until
+from tests.sources.test_claude_usage import EXPIRED_AT, write_credentials
+from tests.sources.test_claude_usage import TOKEN as CLAUDE_TOKEN
+from tests.sources.test_claude_usage import fixture as usage_fixture
+from tests.test_app import NO_BUS, TOKEN, make_daemon
+from zerknij import claude_hooks, doctor, paths
+from zerknij.app import Daemon
+from zerknij.config import ApiConfig, ClaudeConfig, Config
+from zerknij.core.clock import TZ
+from zerknij.doctor import (
     Check,
     check_ccusage,
     check_claude_hooks,
@@ -35,20 +42,13 @@ from deskstation.doctor import (
     print_checks,
     run_checks,
 )
-from deskstation.integrations.anthropic_usage import USAGE_URL
-from deskstation.integrations.claude_credentials import EXPIRED_MESSAGE, MISSING_MESSAGE
-from deskstation.logging_setup import masker
-from deskstation.sources.session import OK, UNAVAILABLE
-from tests.helpers.clock import FakeClock
-from tests.helpers.fake_dbus import SESSION_PATH, UID, export_desktop
-from tests.helpers.wait import wait_until
-from tests.sources.test_claude_usage import EXPIRED_AT, write_credentials
-from tests.sources.test_claude_usage import TOKEN as CLAUDE_TOKEN
-from tests.sources.test_claude_usage import fixture as usage_fixture
-from tests.test_app import NO_BUS, TOKEN, make_daemon
+from zerknij.integrations.anthropic_usage import USAGE_URL
+from zerknij.integrations.claude_credentials import EXPIRED_MESSAGE, MISSING_MESSAGE
+from zerknij.logging_setup import masker
+from zerknij.sources.session import OK, UNAVAILABLE
 
-NO_SYSTEM_BUS = "unix:path=/nonexistent/deskstation-doctor-system-bus"
-NO_SESSION_BUS = "unix:path=/nonexistent/deskstation-doctor-session-bus"
+NO_SYSTEM_BUS = "unix:path=/nonexistent/zerknij-doctor-system-bus"
+NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-doctor-session-bus"
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ def test_check_token_without_file_does_not_create_it(
 ) -> None:
     config_dir = tmp_path / "config"  # w tmp_path leży już katalog domowy z conftest.py
     config_dir.mkdir()
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     check, token = check_token()
     assert (check.ok, token) == (False, None)
     assert "powstanie przy pierwszym `run`" in check.detail
@@ -84,7 +84,7 @@ def test_check_token_without_file_does_not_create_it(
 
 
 def test_check_token_reports_wrong_mode(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path))
     path = tmp_path / "api_token"
     path.write_text(TOKEN + "\n", encoding="ascii")
     path.chmod(0o644)
@@ -135,9 +135,9 @@ async def test_unresponsive_bus_does_not_hang_doctor(
     ("stdout", "ok", "hint"),
     [
         ("active\n", True, ""),
-        ("inactive\n", False, " (instalacja: deskstation install-service)"),
-        ("activating\n", False, " (logi: journalctl --user -u deskstation)"),
-        ("failed\n", False, " (logi: journalctl --user -u deskstation)"),
+        ("inactive\n", False, " (instalacja: zerknij install-service)"),
+        ("activating\n", False, " (logi: journalctl --user -u zerknij)"),
+        ("failed\n", False, " (logi: journalctl --user -u zerknij)"),
     ],
 )
 def test_check_service_reads_is_active(
@@ -152,9 +152,9 @@ def test_check_service_reads_is_active(
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(subprocess, "run", fake_run)
     state = stdout.strip()
-    assert check_service() == Check("usługa systemd", ok, f"deskstation.service: {state}{hint}")
+    assert check_service() == Check("usługa systemd", ok, f"zerknij.service: {state}{hint}")
     [(command, kwargs)] = calls
-    assert command == ["systemctl", "--user", "is-active", "deskstation.service"]
+    assert command == ["systemctl", "--user", "is-active", "zerknij.service"]
     assert kwargs["timeout"] == doctor.SYSTEMCTL_TIMEOUT_S
 
 
@@ -236,8 +236,8 @@ async def test_check_daemon_does_not_hang_on_silent_port(
 @pytest.mark.parametrize(
     ("body", "detail"),
     [
-        ('{"topics": []}', "odpowiedź spoza protokołu deskstation"),
-        ("[1, 2]", "odpowiedź spoza protokołu deskstation"),
+        ('{"topics": []}', "odpowiedź spoza protokołu zerknij"),
+        ("[1, 2]", "odpowiedź spoza protokołu zerknij"),
         ("{", "odpowiedź nie jest poprawnym JSON-em"),
     ],
 )
@@ -260,8 +260,8 @@ async def test_run_checks_is_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path
     """`doctor` niczego nie tworzy, także tokenu (to robi tylko `run`)."""
     config_dir, state_dir = tmp_path / "config", tmp_path / "state"
     config_dir.mkdir()
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(state_dir))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(state_dir))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", NO_SYSTEM_BUS)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     monkeypatch.setattr(shutil, "which", lambda name: None)
@@ -294,7 +294,7 @@ def test_print_checks_marks_and_exit_code(capsys: pytest.CaptureFixture[str]) ->
 # --- Claude ---
 
 CCUSAGE_FIXTURE = Path(__file__).parent / "fixtures" / "ccusage_daily.json"
-HOOKS_HINT = "(deskstation claude-hooks install)"
+HOOKS_HINT = "(zerknij claude-hooks install)"
 
 
 @pytest.fixture
@@ -405,7 +405,7 @@ async def test_check_ccusage_exit_code(tmp_path: Path) -> None:
 
 
 def install_hooks() -> None:
-    """Jak `deskstation claude-hooks install` z domyślnym API, na plikach z `isolated_home`."""
+    """Jak `zerknij claude-hooks install` z domyślnym API, na plikach z `isolated_home`."""
     claude_hooks.install(
         paths.claude_settings_file(),
         paths.claude_hook_script().absolute(),
@@ -507,8 +507,8 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
 ) -> None:
     config_dir, state_dir = tmp_path / "config", tmp_path / "state"
     config_dir.mkdir()
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(state_dir))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(state_dir))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", NO_SYSTEM_BUS)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     monkeypatch.setattr(shutil, "which", lambda name: None)

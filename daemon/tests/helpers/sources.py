@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel
 
-from deskstation.core.supervisor import PollingSource
+from zerknij.core.supervisor import PollingSource
 
 
 class Value(BaseModel):

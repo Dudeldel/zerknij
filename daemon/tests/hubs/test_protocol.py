@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from deskstation.hubs.protocol import (
+from zerknij.hubs.protocol import (
     BAD_HELLO_CODE,
     EXT_PROTOCOL_VERSION,
     HELLO_TIMEOUT_S,

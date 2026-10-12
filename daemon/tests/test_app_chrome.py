@@ -9,10 +9,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation import app
-from deskstation.hubs import browser as browser_mod
-from deskstation.hubs.browser import ExtensionUrlOpener
-from deskstation.secrets import Secrets
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.jira_fixtures import ALL_STATUSES, SITE, jira_config, status_list
@@ -20,6 +16,10 @@ from tests.helpers.jira_fixtures import CREDENTIALS as JIRA_CREDENTIALS
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, TOKEN, RecordingFactory, make_daemon
+from zerknij import app
+from zerknij.hubs import browser as browser_mod
+from zerknij.hubs.browser import ExtensionUrlOpener
+from zerknij.secrets import Secrets
 
 ISSUE_URL = f"{SITE}/browse/DEMO-101"
 

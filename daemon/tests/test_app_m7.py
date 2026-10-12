@@ -17,12 +17,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation.app import Daemon
-from deskstation.config import MacroConfig, MediaConfig, StandupConfig, TerminalTab
-from deskstation.integrations import procs
-from deskstation.integrations.bitbucket import API as BITBUCKET_API
-from deskstation.integrations.terminal import MARKER_ENV, terminal_argv
-from deskstation.secrets import Secrets
 from tests.helpers import bitbucket_fixtures
 from tests.helpers.clock import PinnedClock
 from tests.helpers.extension import connect_extension, next_json
@@ -42,6 +36,12 @@ from tests.helpers.jira_fixtures import (
 from tests.helpers.wait import wait_until
 from tests.macros.test_standup import NOW, make_work_repo
 from tests.test_app import AUTH, TOKEN, make_daemon, receive_until, snapshot_with_session
+from zerknij.app import Daemon
+from zerknij.config import MacroConfig, MediaConfig, StandupConfig, TerminalTab
+from zerknij.integrations import procs
+from zerknij.integrations.bitbucket import API as BITBUCKET_API
+from zerknij.integrations.terminal import MARKER_ENV, terminal_argv
+from zerknij.secrets import Secrets
 
 ALL_TOPICS = [
     "session",

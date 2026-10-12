@@ -4,10 +4,10 @@ from typing import Any
 
 import pytest
 
-from deskstation.actions.tasks import TaskIdParams, register_tasks_actions
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.sources.tasks import TasksSource
 from tests.helpers.tasks import FakeClient, Published, make_source, simple_client
+from zerknij.actions.tasks import TaskIdParams, register_tasks_actions
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.sources.tasks import TasksSource
 
 
 class FakeSupervisor:

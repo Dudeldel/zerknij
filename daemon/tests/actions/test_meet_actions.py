@@ -5,16 +5,16 @@ from typing import Any
 
 import pytest
 
-from deskstation.actions.meet import meet_join_url, register_meet_actions
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.store import StateStore
-from deskstation.core.topics import ErrorKind
-from deskstation.hubs.base import ExtensionTimeout
-from deskstation.integrations.launcher import LaunchError
-from deskstation.sources.calendar import CalendarData, CalendarEvent
 from tests.helpers.clock import FakeClock
 from tests.helpers.opener import RecordingOpener
+from zerknij.actions.meet import meet_join_url, register_meet_actions
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.store import StateStore
+from zerknij.core.topics import ErrorKind
+from zerknij.hubs.base import ExtensionTimeout
+from zerknij.integrations.launcher import LaunchError
+from zerknij.sources.calendar import CalendarData, CalendarEvent
 
 EMAIL = "a@example.com"
 MEET_URL = "https://meet.google.com/abc-defg-hij"

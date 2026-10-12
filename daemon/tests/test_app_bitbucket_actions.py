@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from deskstation.secrets import Secrets
 from tests.helpers.bitbucket_fixtures import CREDENTIALS, bitbucket_config
 from tests.test_app import NO_BUS, make_daemon
+from zerknij.secrets import Secrets
 
 BITBUCKET_ACTIONS = ["bitbucket.open", "branch.open_pr"]
 

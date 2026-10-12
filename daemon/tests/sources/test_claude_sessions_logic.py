@@ -4,7 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from deskstation.sources.claude_sessions_logic import (
+from tests.helpers.clock import FakeClock
+from zerknij.sources.claude_sessions_logic import (
     FINISHED,
     HOOK_EVENTS,
     NEEDS_INPUT,
@@ -15,7 +16,6 @@ from deskstation.sources.claude_sessions_logic import (
     ClaudeSessionState,
     apply_hook,
 )
-from tests.helpers.clock import FakeClock
 
 S = ClaudeSessionState
 NOW = FakeClock().now()

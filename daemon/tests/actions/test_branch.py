@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.actions.branch import (
+from zerknij.actions.branch import (
     TICKET_KEY_PATTERN,
     BitbucketRemote,
     branch_ticket,
@@ -15,8 +15,8 @@ from deskstation.actions.branch import (
     parse_bitbucket_remote,
     ticket_from_branch,
 )
-from deskstation.api.server import HTTP_STATUS_BY_ERROR
-from deskstation.core.actions import ActionError
+from zerknij.api.server import HTTP_STATUS_BY_ERROR
+from zerknij.core.actions import ActionError
 
 DEFAULT_REGEX = re.compile(r"^([A-Z][A-Z0-9]+-\d+)")
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]

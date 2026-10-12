@@ -9,10 +9,10 @@ import yaml
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
-from deskstation import doctor, paths
-from deskstation.config import ApiConfig
-from deskstation.doctor import Check, check_display_usb, check_modemmanager, run_checks
 from tests.test_app import FAKE_CCUSAGE, TOKEN
+from zerknij import doctor, paths
+from zerknij.config import ApiConfig
+from zerknij.doctor import Check, check_display_usb, check_modemmanager, run_checks
 
 SINCE = "2026-10-02T10:15:00+00:00"  # w Europe/Warsaw (CEST): 12:15
 RULE = (
@@ -232,7 +232,7 @@ def test_modemmanager_inactive_is_ok(tmp_path: Path) -> None:
 
 
 def test_modemmanager_active_with_rule_is_ok(tmp_path: Path) -> None:
-    dirs = rule_dirs(tmp_path, **{"70_deskstation_esp.rules": f"# komentarz\n{RULE}\n"})
+    dirs = rule_dirs(tmp_path, **{"70_zerknij_esp.rules": f"# komentarz\n{RULE}\n"})
     check = check_modemmanager(dirs, is_active=lambda: True)
     assert check == Check("ekran USB: ModemManager", True, "reguła udev obecna")
 
@@ -321,8 +321,8 @@ async def run_with_daemon(
         "display_usb": {"enabled": enabled},
     }
     (config_dir / "config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(config_dir))
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     monkeypatch.setattr(shutil, "which", lambda name: None)

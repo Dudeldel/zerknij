@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.core import seen as seen_module
-from deskstation.core.db import Database
-from deskstation.core.seen import BULK_THRESHOLD, SeenStore, new_item_payloads
+from zerknij.core import seen as seen_module
+from zerknij.core.db import Database
+from zerknij.core.seen import BULK_THRESHOLD, SeenStore, new_item_payloads
 
 
 def test_first_diff_only_seeds() -> None:

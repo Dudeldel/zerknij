@@ -10,7 +10,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient
 
-from deskstation.api.auth import (
+from zerknij.api.auth import (
     TokenFileError,
     auth_middleware,
     ensure_api_token,

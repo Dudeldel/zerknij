@@ -9,17 +9,17 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
-from deskstation.api.clients import ClientHub
-from deskstation.api.media_art import MediaArt
-from deskstation.core.actions import ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.store import StateStore
-from deskstation.sources.session_logic import SessionData, SessionStateName
-from deskstation.usblink.link import UsbDisplayLink, UsbTiming
 from tests.helpers.clock import FakeClock
 from tests.helpers.serial import FakeSysfs, PtyPair, make_pty_pair
+from zerknij.api.clients import ClientHub
+from zerknij.api.media_art import MediaArt
+from zerknij.core.actions import ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.store import StateStore
+from zerknij.sources.session_logic import SessionData, SessionStateName
+from zerknij.usblink.link import UsbDisplayLink, UsbTiming
 
 FAST = UsbTiming(
     scan_interval_s=0.02,

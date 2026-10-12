@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from deskstation.core.clock import SystemClock
+from zerknij.core.clock import SystemClock
 
 
 def test_system_clock_monotonic_counts_suspend(monkeypatch: pytest.MonkeyPatch) -> None:

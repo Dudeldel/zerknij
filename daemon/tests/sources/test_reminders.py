@@ -2,11 +2,11 @@ import asyncio
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
-from deskstation.core.clock import TZ
-from deskstation.core.events import EventBus, EventSubscription
-from deskstation.sources.calendar import CalendarEvent
-from deskstation.sources.reminders import ReminderKey, ReminderScheduler, plan_reminders
 from tests.helpers.clock import FakeClock
+from zerknij.core.clock import TZ
+from zerknij.core.events import EventBus, EventSubscription
+from zerknij.sources.calendar import CalendarEvent
+from zerknij.sources.reminders import ReminderKey, ReminderScheduler, plan_reminders
 
 
 def meeting(

@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from deskstation import doctor
-from deskstation.integrations import sysstats
-from deskstation.usblink import port as usb_port
-from deskstation.usblink import scan as usb_scan
 from tests.helpers.fake_dbus import private_bus
 from tests.helpers.fake_mpris import players
 from tests.helpers.fake_sysstats import minimal_tree
+from zerknij import doctor
+from zerknij.integrations import sysstats
+from zerknij.usblink import port as usb_port
+from zerknij.usblink import scan as usb_scan
 
 __all__ = ["players", "private_bus"]
 
@@ -20,23 +20,23 @@ __all__ = ["players", "private_bus"]
 _PATH_OVERRIDES = (
     "XDG_CONFIG_HOME",
     "XDG_STATE_HOME",
-    "DESKSTATION_CONFIG_DIR",
-    "DESKSTATION_STATE_DIR",
+    "ZERKNIJ_CONFIG_DIR",
+    "ZERKNIJ_STATE_DIR",
 )
 
 # Programy pulpitu, których test nie może uruchomić naprawdę (M7): zamiast nich strażnik.
 _GUARDED_PROGRAMS = ("systemd-run", "gnome-terminal", "pactl", "pgrep")
-_GUARD_SCRIPT = '#!/bin/sh\necho "deskstation-test-guard: $0" >&2\nexit 97\n'
-_NO_SESSION_BUS = "unix:path=/nonexistent/deskstation-test-session-bus"
+_GUARD_SCRIPT = '#!/bin/sh\necho "zerknij-test-guard: $0" >&2\nexit 97\n'
+_NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-test-session-bus"
 
 
 @pytest.fixture(autouse=True)
 def isolated_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Żaden test nie dotyka prawdziwego katalogu domowego.
 
-    Pod `~/.config/deskstation/` leżą sekrety, a `~/.claude/settings.json` to plik, w którym
+    Pod `~/.config/zerknij/` leżą sekrety, a `~/.claude/settings.json` to plik, w którym
     użytkownik pracuje na co dzień. Dlatego `HOME` i `CLAUDE_CONFIG_DIR` wskazują na `tmp_path`,
-    a zmienne XDG i `DESKSTATION_*` są usunięte. Test, który ustawia je sam (`monkeypatch.setenv`),
+    a zmienne XDG i `ZERKNIJ_*` są usunięte. Test, który ustawia je sam (`monkeypatch.setenv`),
     działa po tym fixture'ze i dalej może to robić.
     """
     home = tmp_path / "home"
@@ -108,13 +108,13 @@ def serial_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[li
     async def guarded_open(cls: type[usb_port.SerialPort], path: Path) -> usb_port.SerialPort:
         if _is_real_serial_port(path):
             violations.append(str(path))
-            pytest.fail(f"deskstation-test-guard: test otwiera prawdziwy port {path}")
+            pytest.fail(f"zerknij-test-guard: test otwiera prawdziwy port {path}")
         return await original_open(cls, path)
 
     monkeypatch.setattr(usb_port.SerialPort, "open", classmethod(guarded_open))
     yield violations
     if violations:
-        pytest.fail(f"deskstation-test-guard: test otwierał prawdziwe porty: {violations}")
+        pytest.fail(f"zerknij-test-guard: test otwierał prawdziwe porty: {violations}")
 
 
 @pytest.fixture(autouse=True)
@@ -126,7 +126,7 @@ def modemmanager_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     rules = tmp_path / "guard-udev-rules"
     rules.mkdir()
     monkeypatch.setattr(doctor, "UDEV_RULE_DIRS", (rules,))
-    monkeypatch.setattr(doctor, "MODEMMANAGER_COMMAND", ("/nonexistent/deskstation-systemctl",))
+    monkeypatch.setattr(doctor, "MODEMMANAGER_COMMAND", ("/nonexistent/zerknij-systemctl",))
 
 
 @pytest.fixture(autouse=True)

@@ -20,7 +20,7 @@ def test_guard_programs_come_first_on_path(tmp_path: Path) -> None:
 def test_guard_program_fails_with_97_and_message(program: str) -> None:
     result = subprocess.run([program, "-x", "x"], capture_output=True, text=True, check=False)
     assert result.returncode == 97
-    assert "deskstation-test-guard" in result.stderr
+    assert "zerknij-test-guard" in result.stderr
     assert result.stdout == ""
 
 
@@ -30,5 +30,5 @@ def test_pgrep_guard_exit_code() -> None:
 
 def test_session_bus_points_to_a_missing_socket() -> None:
     address = os.environ["DBUS_SESSION_BUS_ADDRESS"]
-    assert address == "unix:path=/nonexistent/deskstation-test-session-bus"
+    assert address == "unix:path=/nonexistent/zerknij-test-session-bus"
     assert not Path(address.removeprefix("unix:path=")).exists()

@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
-from deskstation.usblink.port import PortError, SerialPort
 from tests.helpers.serial import FakeSysfs, PtyPair, pty_pair
 from tests.helpers.wait import wait_until
+from zerknij.usblink.port import PortError, SerialPort
 
 
 @pytest.fixture

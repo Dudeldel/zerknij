@@ -4,21 +4,6 @@ from datetime import datetime
 
 import pytest
 
-from deskstation.api.schema import build_schema
-from deskstation.config import MailAccountConfig, MailConfig, WebmailUrlConfig
-from deskstation.core.clock import TZ
-from deskstation.core.db import Database
-from deskstation.core.store import StateStore
-from deskstation.core.topics import TopicState, TopicStatus
-from deskstation.hubs.mail import MailState
-from deskstation.sources.mail import (
-    build_mail_view,
-    gmail_inbox_url,
-    gmail_message_url,
-    message_url,
-    new_mail_filter,
-    sender_name,
-)
 from tests.helpers.clock import FakeClock
 from tests.helpers.mail import (
     O2_EMAIL,
@@ -31,6 +16,21 @@ from tests.helpers.mail import (
     mail_state,
     tb_account,
     tb_message,
+)
+from zerknij.api.schema import build_schema
+from zerknij.config import MailAccountConfig, MailConfig, WebmailUrlConfig
+from zerknij.core.clock import TZ
+from zerknij.core.db import Database
+from zerknij.core.store import StateStore
+from zerknij.core.topics import TopicState, TopicStatus
+from zerknij.hubs.mail import MailState
+from zerknij.sources.mail import (
+    build_mail_view,
+    gmail_inbox_url,
+    gmail_message_url,
+    message_url,
+    new_mail_filter,
+    sender_name,
 )
 
 

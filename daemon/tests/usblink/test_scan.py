@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.usblink import scan
-from deskstation.usblink.scan import PortCandidate, find_candidates
 from tests.helpers.serial import FakeSysfs
+from zerknij.usblink import scan
+from zerknij.usblink.scan import PortCandidate, find_candidates
 
 
 def test_constants() -> None:

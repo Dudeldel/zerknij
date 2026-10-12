@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.integrations import procs
-from deskstation.integrations.procs import ProcessCheckError, is_running
 from tests.helpers.wait import wait_until
+from zerknij.integrations import procs
+from zerknij.integrations.procs import ProcessCheckError, is_running
 
 FAKE_PGREP = """#!/bin/sh
 printf '%s\\n' "$$" > {pid}

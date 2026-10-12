@@ -11,16 +11,16 @@ import pytest
 import respx
 import structlog
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations import anthropic_usage, http_errors
-from deskstation.integrations.anthropic_usage import (
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations import anthropic_usage, http_errors
+from zerknij.integrations.anthropic_usage import (
     ANTHROPIC_BETA,
     SERVICE,
     USAGE_URL,
     AnthropicUsageClient,
 )
-from deskstation.logging_setup import HANDLER_NAME, configure_logging, masker
+from zerknij.logging_setup import HANDLER_NAME, configure_logging, masker
 
 TOKEN = "sk-ant-oat01-SYNTETYCZNY-0000"
 MARKER = "ZNACZNIK-TRESCI-7f3a"

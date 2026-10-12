@@ -30,7 +30,7 @@ from dbus_fast.annotations import (
 from dbus_fast.constants import PropertyAccess
 from dbus_fast.service import ServiceInterface, dbus_method, dbus_property, dbus_signal
 
-from deskstation.integrations.dbus_util import wait_disconnected
+from zerknij.integrations.dbus_util import wait_disconnected
 
 UID = 1000
 SESSION_PATH = "/org/freedesktop/login1/session/_32"
@@ -324,7 +324,7 @@ class PrivateBus:
 async def start_private_bus(*, deny_monitor: bool = False) -> AsyncIterator[PrivateBus]:
     if shutil.which("dbus-daemon") is None:
         pytest.skip("brak dbus-daemon")
-    with tempfile.TemporaryDirectory(prefix="deskstation-dbus-") as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="zerknij-dbus-") as tmpdir:
         config = Path(tmpdir) / "bus.conf"
         extra = DENY_MONITOR if deny_monitor else ""
         config.write_text(BUS_CONFIG.format(tmpdir=escape(tmpdir), extra=extra), encoding="utf-8")

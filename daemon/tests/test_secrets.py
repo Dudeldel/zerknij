@@ -12,11 +12,11 @@ import pytest
 import structlog
 from pydantic import SecretStr
 
-from deskstation.app import Daemon
-from deskstation.config import ApiConfig, BitbucketConfig, Config, JiraConfig
-from deskstation.logging_setup import MASK, configure_logging, masker
-from deskstation.secrets import AtlassianCredentials, Secrets, SecretsError, load_secrets
 from tests.test_app import TOKEN
+from zerknij.app import Daemon
+from zerknij.config import ApiConfig, BitbucketConfig, Config, JiraConfig
+from zerknij.logging_setup import MASK, configure_logging, masker
+from zerknij.secrets import AtlassianCredentials, Secrets, SecretsError, load_secrets
 
 EMAIL = "ktos@example.invalid"
 JIRA_TOKEN = "test-token-abcdef123"

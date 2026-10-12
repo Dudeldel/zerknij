@@ -6,9 +6,17 @@ import httpx
 import pytest
 import respx
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations.bitbucket import (
+from tests.helpers.bitbucket_fixtures import (
+    CREDENTIALS,
+    MY_UUID,
+    WORKSPACE,
+    pr_page,
+    pull_request,
+    user_body,
+)
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.bitbucket import (
     API,
     AUTH_HINT,
     MAX_PAGES,
@@ -19,14 +27,6 @@ from deskstation.integrations.bitbucket import (
     bbql_string,
     new_pr_url,
     pr_url,
-)
-from tests.helpers.bitbucket_fixtures import (
-    CREDENTIALS,
-    MY_UUID,
-    WORKSPACE,
-    pr_page,
-    pull_request,
-    user_body,
 )
 
 PULLS = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"

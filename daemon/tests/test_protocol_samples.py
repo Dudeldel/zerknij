@@ -9,21 +9,21 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from deskstation import __version__
-from deskstation.api.protocol import ServerMessage, server_message_adapter
-from deskstation.api.schema import TOPIC_MODELS
-from deskstation.core.events import Event
-from deskstation.core.privacy import EVENT_FIELDS_WHEN_LOCKED, PrivacyGate
-from deskstation.core.topics import TopicState
-from deskstation.macros.look import MACRO_COLORS, MACRO_ICONS
-from deskstation.macros.standup import (
+from tests.test_app import NO_BUS, make_daemon
+from zerknij import __version__
+from zerknij.api.protocol import ServerMessage, server_message_adapter
+from zerknij.api.schema import TOPIC_MODELS
+from zerknij.core.events import Event
+from zerknij.core.privacy import EVENT_FIELDS_WHEN_LOCKED, PrivacyGate
+from zerknij.core.topics import TopicState
+from zerknij.macros.look import MACRO_COLORS, MACRO_ICONS
+from zerknij.macros.standup import (
     StandupCommit,
     StandupIssue,
     StandupPush,
     standup_text,
 )
-from deskstation.sources.preview import preview
-from tests.test_app import NO_BUS, make_daemon
+from zerknij.sources.preview import preview
 
 SAMPLES = Path(__file__).resolve().parents[1] / "protocol" / "samples"
 FILES = sorted(SAMPLES.glob("*.json"))

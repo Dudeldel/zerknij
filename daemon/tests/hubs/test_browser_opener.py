@@ -6,15 +6,15 @@ import aiohttp
 import pytest
 from aiohttp.test_utils import TestClient
 
-from deskstation.core.actions import ActionError
-from deskstation.hubs import browser as browser_mod
-from deskstation.hubs.browser import BrowserHub, ExtensionUrlOpener
-from deskstation.integrations.chrome import INVALID_URL_MESSAGE
-from deskstation.integrations.launcher import LaunchError
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
 from tests.hubs.test_browser import TOKEN, AiohttpClient, base_url, make_app, make_hub
+from zerknij.core.actions import ActionError
+from zerknij.hubs import browser as browser_mod
+from zerknij.hubs.browser import BrowserHub, ExtensionUrlOpener
+from zerknij.integrations.chrome import INVALID_URL_MESSAGE
+from zerknij.integrations.launcher import LaunchError
 
 DEMO = "https://demo.atlassian.net/browse/DEMO-101"
 SECRET = "SEKRET"

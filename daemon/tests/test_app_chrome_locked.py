@@ -13,10 +13,6 @@ from typing import Any
 import aiohttp
 import pytest
 
-from deskstation import app
-from deskstation.core.topics import TopicStatus
-from deskstation.sources import messengers
-from deskstation.sources.calendar import CalendarData, CalendarEvent
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.opener import RecordingOpener
@@ -34,6 +30,10 @@ from tests.test_app import (
     status,
 )
 from tests.test_app_atlassian import post_action
+from zerknij import app
+from zerknij.core.topics import TopicStatus
+from zerknij.sources import messengers
+from zerknij.sources.calendar import CalendarData, CalendarEvent
 
 SECRET = "SEKRET"
 FB_TAB = "https://www.facebook.com/messages/e2ee/t/1"

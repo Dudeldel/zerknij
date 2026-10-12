@@ -14,12 +14,17 @@ import pytest
 import respx
 from structlog.testing import capture_logs
 
-from deskstation.app import Daemon
-from deskstation.config import BranchConfig, MacroConfig, StandupConfig, Weekday
-from deskstation.core.clock import TZ
-from deskstation.integrations.git import FIELD_SEP
-from deskstation.integrations.jira import JiraClient
-from deskstation.macros.standup import (
+from tests.helpers.clock import PinnedClock
+from tests.helpers.fake_dbus import export_desktop
+from tests.helpers.jira_fixtures import CREDENTIALS, SITE, issue, jira_config, search_page
+from tests.helpers.wait import wait_until
+from tests.test_app import AUTH, NO_BUS, make_daemon, receive_until, snapshot_with_session
+from zerknij.app import Daemon
+from zerknij.config import BranchConfig, MacroConfig, StandupConfig, Weekday
+from zerknij.core.clock import TZ
+from zerknij.integrations.git import FIELD_SEP
+from zerknij.integrations.jira import JiraClient
+from zerknij.macros.standup import (
     StandupCommit,
     StandupIssue,
     StandupMacro,
@@ -31,12 +36,7 @@ from deskstation.macros.standup import (
     standup_since,
     standup_text,
 )
-from deskstation.secrets import Secrets
-from tests.helpers.clock import PinnedClock
-from tests.helpers.fake_dbus import export_desktop
-from tests.helpers.jira_fixtures import CREDENTIALS, SITE, issue, jira_config, search_page
-from tests.helpers.wait import wait_until
-from tests.test_app import AUTH, NO_BUS, make_daemon, receive_until, snapshot_with_session
+from zerknij.secrets import Secrets
 
 REGEX = BranchConfig().pattern
 SEARCH = SITE + "/rest/api/3/search/jql"

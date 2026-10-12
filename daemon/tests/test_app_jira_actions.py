@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from deskstation.secrets import Secrets
 from tests.helpers.jira_fixtures import CREDENTIALS, jira_config
 from tests.test_app import NO_BUS, make_daemon
+from zerknij.secrets import Secrets
 
 JIRA_ACTIONS = ["branch.open_ticket", "jira.open", "jira.transition", "jira.transitions"]
 

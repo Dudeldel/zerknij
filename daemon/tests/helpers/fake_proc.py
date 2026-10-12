@@ -30,4 +30,4 @@ def add_terminal_server(proc: Path, pid: int = SERVER_PID) -> Path:
 
 def add_tab(proc: Path, pid: int, marker: str, *, extra: bytes = b"") -> Path:
     """Powłoka karty: dziecko serwera terminala ze znacznikiem w środowisku."""
-    return add_process(proc, pid, extra + f"DESKSTATION_TAB={marker}\0".encode())
+    return add_process(proc, pid, extra + f"ZERKNIJ_TAB={marker}\0".encode())

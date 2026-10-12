@@ -14,22 +14,22 @@ import pytest
 import respx
 from aiohttp.test_utils import TestClient
 
-from deskstation.api.clients import ClientHub
-from deskstation.api.media_art import ART_MAX_BYTES, MediaArt, media_art_routes
-from deskstation.api.server import build_app
-from deskstation.core.actions import ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.store import StateStore
-from deskstation.integrations.http_client import make_http_client
-from deskstation.sources.media import MediaData
-from deskstation.sources.session_logic import SessionData, SessionStateName
 from tests.helpers.clock import FakeClock
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH as AUTH_APP
 from tests.test_app import make_daemon
+from zerknij.api.clients import ClientHub
+from zerknij.api.media_art import ART_MAX_BYTES, MediaArt, media_art_routes
+from zerknij.api.server import build_app
+from zerknij.core.actions import ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.store import StateStore
+from zerknij.integrations.http_client import make_http_client
+from zerknij.sources.media import MediaData
+from zerknij.sources.session_logic import SessionData, SessionStateName
 
 TOKEN = "a" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}

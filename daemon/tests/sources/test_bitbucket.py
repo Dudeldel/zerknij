@@ -9,20 +9,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation.core.clock import TZ
-from deskstation.core.db import Database
-from deskstation.core.errors import SourceFailure
-from deskstation.core.events import EventBus, EventSubscription
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.seen import SeenStore
-from deskstation.core.topics import ErrorKind, TopicState, TopicStatus
-from deskstation.integrations.bitbucket import API, AUTH_HINT, BitbucketClient
-from deskstation.sources.bitbucket import (
-    BitbucketData,
-    BitbucketSource,
-    my_state,
-    parse_reviews,
-)
 from tests.helpers.bitbucket_fixtures import (
     CREDENTIALS,
     MY_UUID,
@@ -35,6 +21,20 @@ from tests.helpers.bitbucket_fixtures import (
     user_body,
 )
 from tests.helpers.clock import FakeClock
+from zerknij.core.clock import TZ
+from zerknij.core.db import Database
+from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus, EventSubscription
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.seen import SeenStore
+from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.integrations.bitbucket import API, AUTH_HINT, BitbucketClient
+from zerknij.sources.bitbucket import (
+    BitbucketData,
+    BitbucketSource,
+    my_state,
+    parse_reviews,
+)
 
 USER = f"{API}/user"
 ALPHA = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"

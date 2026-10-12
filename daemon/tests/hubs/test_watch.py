@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from deskstation.config import BrowserWatch
-from deskstation.hubs.watch import check_pattern, default_match, pattern_matches, watched_apps
+from zerknij.config import BrowserWatch
+from zerknij.hubs.watch import check_pattern, default_match, pattern_matches, watched_apps
 
 REPO = Path(__file__).parents[2]
 VECTORS = json.loads((REPO / "tests/fixtures/chrome/url_vectors.json").read_text(encoding="utf-8"))
@@ -74,7 +74,7 @@ def test_watched_apps_overlapping_patterns_count_for_both() -> None:
 
 def test_config_import_has_no_cycle() -> None:
     result = subprocess.run(
-        [sys.executable, "-c", "import deskstation.config"],
+        [sys.executable, "-c", "import zerknij.config"],
         capture_output=True,
         text=True,
     )
@@ -84,5 +84,5 @@ def test_config_import_has_no_cycle() -> None:
 def test_hubs_init_imports_nothing() -> None:
     # Kontrakt fundamentu: `hubs/__init__.py` nie importuje nic, więc `config.py` może
     # importować `hubs.watch` bez cyklu. Jeśli to się zmieni, zadanie trzeba przemyśleć.
-    init = (REPO / "src/deskstation/hubs/__init__.py").read_text(encoding="utf-8")
+    init = (REPO / "src/zerknij/hubs/__init__.py").read_text(encoding="utf-8")
     assert "import" not in init

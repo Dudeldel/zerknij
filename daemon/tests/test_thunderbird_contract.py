@@ -6,16 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.config import MailAccountConfig, MailConfig, WebmailUrlConfig
-from deskstation.hubs import mail as hub
-from deskstation.hubs.mail import MailState
-from deskstation.sources.mail import build_mail_view
+from zerknij.config import MailAccountConfig, MailConfig, WebmailUrlConfig
+from zerknij.hubs import mail as hub
+from zerknij.hubs.mail import MailState
+from zerknij.sources.mail import build_mail_view
 
 EXTENSIONS = Path(__file__).parents[1] / "extensions"
 FIXTURE = EXTENSIONS / "tests" / "thunderbird" / "fixtures" / "mail_state.json"
 MAIL_STATE_JS = EXTENSIONS / "thunderbird" / "lib" / "mail_state.js"
 
-# Stała JS (nazwa) -> stała Pythona w `deskstation.hubs.mail`.
+# Stała JS (nazwa) -> stała Pythona w `zerknij.hubs.mail`.
 NUMERIC_CONSTANTS = {
     "MAX_ACCOUNTS": "MAX_STATE_ACCOUNTS",
     "MAX_MESSAGES": "MAX_STATE_MESSAGES",

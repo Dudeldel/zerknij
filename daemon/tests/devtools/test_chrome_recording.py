@@ -14,8 +14,9 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient
 
-from deskstation.devtools import chrome_recording
-from deskstation.devtools.chrome_recording import (
+from tests.helpers.wait import wait_until
+from zerknij.devtools import chrome_recording
+from zerknij.devtools.chrome_recording import (
     ALLOWED_WORDS,
     RECORD_WATCH,
     Anonymizer,
@@ -24,7 +25,6 @@ from deskstation.devtools.chrome_recording import (
     record,
     recorder_app,
 )
-from tests.helpers.wait import wait_until
 
 AiohttpClient = Callable[[web.Application], Awaitable[TestClient[Any, Any]]]
 
@@ -273,7 +273,7 @@ TABS_LINES = [
 
 MEET = {
     "kind": "meet_snapshot",
-    "href": "https://meet.google.com/xyz-abcd-efg?authuser=jan.kowalski@firma.example#deskstation-autojoin",
+    "href": "https://meet.google.com/xyz-abcd-efg?authuser=jan.kowalski@firma.example#zerknij-autojoin",
     "title": "Meet – xyz-abcd-efg",
     "elements": [
         {
@@ -391,7 +391,7 @@ def test_anonymize_removes_every_secret_value_and_keeps_structure(
     meet = json.loads((out / "meet-prejoin.json").read_text(encoding="utf-8"))
     assert (
         meet["href"]
-        == "https://meet.google.com/aaa-bbbb-ccc?authuser=osoba1@example.com#deskstation-autojoin"
+        == "https://meet.google.com/aaa-bbbb-ccc?authuser=osoba1@example.com#zerknij-autojoin"
     )
     assert meet["title"] == "Meet – aaa-bbbb-ccc"
     join, toggle = meet["elements"]
@@ -511,7 +511,7 @@ def test_meet_snippet_sends_nothing() -> None:
     source = SNIPPET.read_text(encoding="utf-8")
     for forbidden in ("fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "copy("):
         assert forbidden not in source, forbidden
-    assert "deskstationMeet" in source
+    assert "zerknijMeet" in source
     assert "MutationObserver" in source
 
 

@@ -8,8 +8,17 @@ from typing import Any
 
 import pytest
 
-from deskstation.integrations import sysstats
-from deskstation.integrations.sysstats import (
+from tests.helpers.fake_sysstats import (
+    add_hwmon,
+    add_net,
+    add_stat_process,
+    add_thermal_zone,
+    minimal_tree,
+    write_cpu,
+    write_meminfo,
+)
+from zerknij.integrations import sysstats
+from zerknij.integrations.sysstats import (
     CPU_UNREADABLE,
     MEMORY_UNREADABLE,
     CpuTimes,
@@ -29,15 +38,6 @@ from deskstation.integrations.sysstats import (
     read_processes,
     top_cpu,
     top_memory,
-)
-from tests.helpers.fake_sysstats import (
-    add_hwmon,
-    add_net,
-    add_stat_process,
-    add_thermal_zone,
-    minimal_tree,
-    write_cpu,
-    write_meminfo,
 )
 
 PAGE = 4096
@@ -357,7 +357,7 @@ def test_disk_usage_of_zero_denominator() -> None:
 
 
 def test_disk_usage_of_missing_path() -> None:
-    assert disk_usage(Path("/nonexistent-deskstation")) is None
+    assert disk_usage(Path("/nonexistent-zerknij")) is None
 
 
 def test_disk_usage_of_real_directory(tmp_path: Path) -> None:

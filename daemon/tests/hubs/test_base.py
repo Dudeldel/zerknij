@@ -12,22 +12,22 @@ import structlog
 from aiohttp import WSCloseCode, WSMsgType, web
 from aiohttp.test_utils import TestClient
 
-from deskstation.api.auth import auth_middleware
-from deskstation.core.actions import ActionError
-from deskstation.hubs import base
-from deskstation.hubs.base import (
+from tests.helpers.clock import FakeClock
+from tests.helpers.extension import RecordingHub, connect_extension, next_json
+from tests.helpers.wait import wait_until
+from zerknij.api.auth import auth_middleware
+from zerknij.core.actions import ActionError
+from zerknij.hubs import base
+from zerknij.hubs.base import (
     ExtensionCommandFailed,
     ExtensionHub,
     ExtensionTimeout,
     ExtensionUnavailable,
     to_action_error,
 )
-from deskstation.hubs.protocol import BAD_HELLO_CODE, MAX_MESSAGE_BYTES, REPLACED_CODE
-from deskstation.logging_setup import HANDLER_NAME, configure_logging
-from deskstation.sources.health import ExtensionHealth
-from tests.helpers.clock import FakeClock
-from tests.helpers.extension import RecordingHub, connect_extension, next_json
-from tests.helpers.wait import wait_until
+from zerknij.hubs.protocol import BAD_HELLO_CODE, MAX_MESSAGE_BYTES, REPLACED_CODE
+from zerknij.logging_setup import HANDLER_NAME, configure_logging
+from zerknij.sources.health import ExtensionHealth
 
 TOKEN = "t" * 40
 SECRET = "SEKRET"

@@ -6,17 +6,17 @@ from typing import Any
 
 import pytest
 
-from deskstation.config import ActionStep, WaitStep
-from deskstation.core.actions import ActionError
-from deskstation.core.events import Event, EventBus, EventSubscription
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.topics import TopicState, TopicStatus
-from deskstation.macros import engine as engine_module
-from deskstation.macros.engine import CLOSE_TIMEOUT_S, TOPIC, MacroEngine
-from deskstation.macros.model import ErrorBody, LastRun, MacroOutcome, MacrosData
-from deskstation.macros.steps import StepContext, StepsMacro, wait_executor
 from tests.helpers.clock import FakeClock
 from tests.helpers.wait import wait_until
+from zerknij.config import ActionStep, WaitStep
+from zerknij.core.actions import ActionError
+from zerknij.core.events import Event, EventBus, EventSubscription
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.topics import TopicState, TopicStatus
+from zerknij.macros import engine as engine_module
+from zerknij.macros.engine import CLOSE_TIMEOUT_S, TOPIC, MacroEngine
+from zerknij.macros.model import ErrorBody, LastRun, MacroOutcome, MacrosData
+from zerknij.macros.steps import StepContext, StepsMacro, wait_executor
 
 RESULT: dict[str, Any] = {
     "ok": True,

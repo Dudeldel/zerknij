@@ -6,8 +6,8 @@ import pytest
 import structlog
 from dbus_fast import Message, MessageType, Variant
 
-from deskstation.sources import discord_logic as dl
-from deskstation.sources.discord_logic import (
+from zerknij.sources import discord_logic as dl
+from zerknij.sources.discord_logic import (
     APP_URI,
     LAUNCHER_ENTRY,
     NOTIFICATIONS,

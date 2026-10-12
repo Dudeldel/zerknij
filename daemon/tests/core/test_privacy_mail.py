@@ -2,10 +2,10 @@
 
 from typing import Any
 
-from deskstation.core.events import Event
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.topics import TopicState, TopicStatus
 from tests.helpers.clock import FakeClock
+from zerknij.core.events import Event
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.topics import TopicState, TopicStatus
 
 SECRET = "SEKRET"
 

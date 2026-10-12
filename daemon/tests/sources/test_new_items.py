@@ -3,11 +3,11 @@ from typing import Any
 
 import structlog
 
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus, EventSubscription
-from deskstation.core.seen import BULK_THRESHOLD, SeenStore
-from deskstation.sources.new_items import announce_new_items
 from tests.helpers.clock import FakeClock
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus, EventSubscription
+from zerknij.core.seen import BULK_THRESHOLD, SeenStore
+from zerknij.sources.new_items import announce_new_items
 
 END = "test.end"
 

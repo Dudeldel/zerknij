@@ -6,12 +6,12 @@ from typing import Any
 
 import pytest
 
-from deskstation.config import BrowserTab, BrowserTabsStep, LaunchStep, TabGroupStep, WaitStep
-from deskstation.core.actions import ActionError
-from deskstation.hubs.base import ExtensionTimeout, ExtensionUnavailable
-from deskstation.integrations import procs
-from deskstation.integrations.launcher import LaunchError
-from deskstation.macros.steps import (
+from zerknij.config import BrowserTab, BrowserTabsStep, LaunchStep, TabGroupStep, WaitStep
+from zerknij.core.actions import ActionError
+from zerknij.hubs.base import ExtensionTimeout, ExtensionUnavailable
+from zerknij.integrations import procs
+from zerknij.integrations.launcher import LaunchError
+from zerknij.macros.steps import (
     StepContext,
     StepExecutor,
     StepsMacro,

@@ -4,8 +4,8 @@ from collections.abc import Sequence
 
 import pytest
 
-from deskstation.integrations.chrome import ChromeOpener, UrlOpener
-from deskstation.integrations.launcher import Launcher, LaunchError
+from zerknij.integrations.chrome import ChromeOpener, UrlOpener
+from zerknij.integrations.launcher import Launcher, LaunchError
 
 
 class RecordingLauncher(Launcher):

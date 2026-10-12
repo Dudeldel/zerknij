@@ -5,11 +5,11 @@ from typing import Any
 
 import pytest
 
-from deskstation.actions.mic import register_mic_actions
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.integrations import pactl
-from deskstation.sources.mic import MicSource
 from tests.helpers.fake_pactl import SECRET, FakePactl, install_fake_pactl
+from zerknij.actions.mic import register_mic_actions
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.integrations import pactl
+from zerknij.sources.mic import MicSource
 
 
 @pytest.fixture

@@ -10,25 +10,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation.core.clock import TZ
-from deskstation.core.db import Database
-from deskstation.core.errors import SourceFailure
-from deskstation.core.events import EventBus, EventSubscription
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.seen import SeenStore
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import Supervisor
-from deskstation.core.topics import ErrorKind, TopicState, TopicStatus
-from deskstation.integrations.jira import JiraClient
-from deskstation.sources.jira import (
-    JiraData,
-    JiraSource,
-    UnknownStatus,
-    build_jira_data,
-    find_unknown_statuses,
-    format_unknown_statuses,
-    parse_issues,
-)
 from tests.helpers.clock import FakeClock
 from tests.helpers.jira_fixtures import (
     ALL_STATUSES,
@@ -42,6 +23,25 @@ from tests.helpers.jira_fixtures import (
     status_list,
 )
 from tests.helpers.wait import wait_until
+from zerknij.core.clock import TZ
+from zerknij.core.db import Database
+from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus, EventSubscription
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.seen import SeenStore
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
+from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.integrations.jira import JiraClient
+from zerknij.sources.jira import (
+    JiraData,
+    JiraSource,
+    UnknownStatus,
+    build_jira_data,
+    find_unknown_statuses,
+    format_unknown_statuses,
+    parse_issues,
+)
 
 SEARCH = SITE + "/rest/api/3/search/jql"
 STATUS = SITE + "/rest/api/3/status"

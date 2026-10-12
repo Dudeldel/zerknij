@@ -6,17 +6,17 @@ from pathlib import Path
 import aiohttp
 import pytest
 
-from deskstation.app import SHUTDOWN_TIMEOUT_S
-from deskstation.config import DisplayUsbConfig
-from deskstation.usblink import link as usb_link_module
-from deskstation.usblink import scan
-from deskstation.usblink.frames import FrameType
-from deskstation.usblink.scan import PortCandidate
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.serial import FakeSysfs, make_pty_pair
 from tests.helpers.usb_board import FakeBoard
 from tests.test_app import AUTH, make_daemon
 from tests.test_app_extensions import base_url
+from zerknij.app import SHUTDOWN_TIMEOUT_S
+from zerknij.config import DisplayUsbConfig
+from zerknij.usblink import link as usb_link_module
+from zerknij.usblink import scan
+from zerknij.usblink.frames import FrameType
+from zerknij.usblink.scan import PortCandidate
 
 
 async def health_display_usb(daemon: object) -> dict[str, object]:

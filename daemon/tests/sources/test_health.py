@@ -5,16 +5,16 @@ from typing import Any
 
 import pytest
 
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import Supervisor
-from deskstation.core.topics import ErrorKind, TopicStatus
-from deskstation.sources import health as health_module
-from deskstation.sources.health import DaemonHealth, HealthData, HealthSource, build_health
 from tests.helpers.clock import FakeClock
 from tests.helpers.sources import Value
 from tests.helpers.wait import wait_until
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
+from zerknij.core.topics import ErrorKind, TopicStatus
+from zerknij.sources import health as health_module
+from zerknij.sources.health import DaemonHealth, HealthData, HealthSource, build_health
 
 DETECTION = {"logind": "ok", "gnome": "unavailable"}
 

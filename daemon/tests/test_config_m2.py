@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from deskstation.config import BranchConfig, ConfigError, JiraConfig, load_config
-from deskstation.secrets import AtlassianCredentials, Secrets
 from tests.test_app import NO_BUS, make_daemon
+from zerknij.config import BranchConfig, ConfigError, JiraConfig, load_config
+from zerknij.secrets import AtlassianCredentials, Secrets
 
 REPO = Path(__file__).parents[1]
 SITE = "https://demo.atlassian.net"

@@ -6,8 +6,8 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from deskstation import config as config_module
-from deskstation.config import (
+from zerknij import config as config_module
+from zerknij.config import (
     BUILTIN_MACRO_IDS,
     DEFAULT_EXCLUDE_BRANCHES,
     DEFAULT_STEP_TIMEOUT_S,
@@ -30,8 +30,8 @@ from deskstation.config import (
     WaitStep,
     load_config,
 )
-from deskstation.hubs import browser, watch
-from deskstation.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
+from zerknij.hubs import browser, watch
+from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 
 REPO = Path(__file__).parents[1]
 

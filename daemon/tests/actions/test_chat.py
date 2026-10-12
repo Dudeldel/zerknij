@@ -4,15 +4,15 @@ from typing import Any
 
 import pytest
 
-from deskstation.actions.chat import ChatOpenParams, register_chat_actions
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.store import StateStore
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations.launcher import LaunchError
-from deskstation.sources.chat import ChatData, ChatLast, ChatSpace
 from tests.helpers.clock import DEFAULT_START, FakeClock
 from tests.helpers.opener import RecordingOpener
+from zerknij.actions.chat import ChatOpenParams, register_chat_actions
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.store import StateStore
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.launcher import LaunchError
+from zerknij.sources.chat import ChatData, ChatLast, ChatSpace
 
 NOT_FOUND = "chat.open: brak przestrzeni o tym id w temacie chat"
 

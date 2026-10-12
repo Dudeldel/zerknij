@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from deskstation.core.clock import TZ, SystemClock
+from zerknij.core.clock import TZ, SystemClock
 
 DEFAULT_START = datetime(2026, 9, 29, 10, 20, 6, tzinfo=TZ)
 

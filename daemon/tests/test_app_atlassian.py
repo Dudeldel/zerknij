@@ -9,9 +9,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation import app
-from deskstation.core.topics import TopicStatus
-from deskstation.secrets import Secrets
 from tests.helpers.bitbucket_fixtures import (
     CREDENTIALS as BITBUCKET_CREDENTIALS,
 )
@@ -35,6 +32,9 @@ from tests.helpers.jira_fixtures import CREDENTIALS as JIRA_CREDENTIALS
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, RecordingFactory, make_daemon, status
+from zerknij import app
+from zerknij.core.topics import TopicStatus
+from zerknij.secrets import Secrets
 
 BITBUCKET_API = "https://api.bitbucket.org/2.0"
 LEAK_MARKER = "SEKRET"

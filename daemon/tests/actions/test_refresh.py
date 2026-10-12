@@ -6,15 +6,15 @@ from typing import Any
 
 import pytest
 
-from deskstation.actions.refresh import register_refresh
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.events import EventBus
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import REFRESH_MIN_INTERVAL_S, Supervisor
 from tests.helpers.clock import FakeClock
 from tests.helpers.sources import ScriptedSource, Value
 from tests.helpers.wait import wait_until
+from zerknij.actions.refresh import register_refresh
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.events import EventBus
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import REFRESH_MIN_INTERVAL_S, Supervisor
 
 Env = tuple[ActionRegistry, ScriptedSource, FakeClock]
 

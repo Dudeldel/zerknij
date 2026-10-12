@@ -10,8 +10,15 @@ import httpx
 import pytest
 import respx
 
-from deskstation import doctor_desktop
-from deskstation.config import (
+from tests.helpers.fake_dbus import FakeDiscordApp, start_private_bus
+from tests.helpers.fake_mpris import ExportPlayer
+from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
+from tests.helpers.fake_proc import add_process
+from tests.helpers.fake_sysstats import add_hwmon, add_net
+from tests.helpers.jira_fixtures import ALL_STATUSES, CREDENTIALS, SITE, jira_config, status_list
+from tests.helpers.wait import wait_until
+from zerknij import doctor_desktop
+from zerknij.config import (
     Config,
     DiscordConfig,
     MacroBoardConfig,
@@ -19,8 +26,8 @@ from deskstation.config import (
     MediaConfig,
     StandupConfig,
 )
-from deskstation.doctor import Check
-from deskstation.doctor_desktop import (
+from zerknij.doctor import Check
+from zerknij.doctor_desktop import (
     check_discord,
     check_favorites,
     check_macro,
@@ -30,16 +37,9 @@ from deskstation.doctor_desktop import (
     check_system_stats,
     desktop_checks,
 )
-from deskstation.integrations import git, procs, sysstats
-from deskstation.integrations.git import GitError
-from deskstation.secrets import Secrets
-from tests.helpers.fake_dbus import FakeDiscordApp, start_private_bus
-from tests.helpers.fake_mpris import ExportPlayer
-from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
-from tests.helpers.fake_proc import add_process
-from tests.helpers.fake_sysstats import add_hwmon, add_net
-from tests.helpers.jira_fixtures import ALL_STATUSES, CREDENTIALS, SITE, jira_config, status_list
-from tests.helpers.wait import wait_until
+from zerknij.integrations import git, procs, sysstats
+from zerknij.integrations.git import GitError
+from zerknij.secrets import Secrets
 
 PLAYER = MediaConfig(player="testplayer")
 NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
@@ -224,7 +224,7 @@ async def test_mic_with_fake_pactl(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 
 async def test_mic_without_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("deskstation.integrations.pactl.PACTL", str(tmp_path / "brak-pactl"))
+    monkeypatch.setattr("zerknij.integrations.pactl.PACTL", str(tmp_path / "brak-pactl"))
     assert await check_mic() == Check("mic", False, "pactl: brak programu")
 
 
@@ -477,10 +477,10 @@ async def test_system_stats_with_sensor_and_interfaces() -> None:
 
 
 async def test_system_stats_without_disk_data(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sysstats, "DISK_PATH", Path("/nonexistent-deskstation"))
+    monkeypatch.setattr(sysstats, "DISK_PATH", Path("/nonexistent-zerknij"))
     check = await check_system_stats()
     assert check.ok
-    assert check.detail.endswith("; dysk /nonexistent-deskstation: brak danych")
+    assert check.detail.endswith("; dysk /nonexistent-zerknij: brak danych")
 
 
 @pytest.mark.parametrize(

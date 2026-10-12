@@ -12,16 +12,19 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from structlog.testing import capture_logs
 
-from deskstation.api.auth import auth_middleware
-from deskstation.config import BrowserConfig, BrowserWatch
-from deskstation.core.db import Database
-from deskstation.core.events import Event, EventBus, EventSubscription
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import Supervisor
-from deskstation.core.topics import TopicStatus
-from deskstation.hubs.browser import BrowserHub, ExtTab
-from deskstation.sources import messengers
-from deskstation.sources.messengers import (
+from tests.helpers.clock import FakeClock
+from tests.helpers.extension import connect_extension
+from tests.helpers.wait import wait_until
+from zerknij.api.auth import auth_middleware
+from zerknij.config import BrowserConfig, BrowserWatch
+from zerknij.core.db import Database
+from zerknij.core.events import Event, EventBus, EventSubscription
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
+from zerknij.core.topics import TopicStatus
+from zerknij.hubs.browser import BrowserHub, ExtTab
+from zerknij.sources import messengers
+from zerknij.sources.messengers import (
     NOT_CONNECTED,
     TOPIC,
     DisplayUnread,
@@ -31,9 +34,6 @@ from deskstation.sources.messengers import (
     initial_reference,
     unread_from_title,
 )
-from tests.helpers.clock import FakeClock
-from tests.helpers.extension import connect_extension
-from tests.helpers.wait import wait_until
 
 DEFAULT = re.compile(r"\((\d+)\)")
 FB = "https://www.facebook.com/messages/e2ee/t/1"

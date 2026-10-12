@@ -7,17 +7,17 @@ from typing import Any
 import aiohttp
 import pytest
 
-from deskstation.api.schema import TOPIC_MODELS
-from deskstation.app import Daemon
-from deskstation.config import MacroBoardConfig, MacroConfig
-from deskstation.core.actions import ActionError
-from deskstation.macros.model import MacrosData
-from deskstation.secrets import Secrets
 from tests.helpers import bitbucket_fixtures, jira_fixtures
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, NO_BUS, TOKEN, make_daemon, receive_until, snapshot_with_session
+from zerknij.api.schema import TOPIC_MODELS
+from zerknij.app import Daemon
+from zerknij.config import MacroBoardConfig, MacroConfig
+from zerknij.core.actions import ActionError
+from zerknij.macros.model import MacrosData
+from zerknij.secrets import Secrets
 
 DEMO = MacroConfig.model_validate(
     {

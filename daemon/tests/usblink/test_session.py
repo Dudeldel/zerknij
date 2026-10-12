@@ -8,8 +8,13 @@ from dataclasses import replace
 import pytest
 from structlog.testing import capture_logs
 
-from deskstation.sources.session_logic import SessionStateName
-from deskstation.usblink.frames import (
+from tests.api.test_transport import StepProbe
+from tests.helpers.serial import PtyPair, pty_pair
+from tests.helpers.usb_board import FakeBoard
+from tests.helpers.wait import wait_until
+from tests.usblink.conftest import FAST, SECRET, Mail, UsbRig
+from zerknij.sources.session_logic import SessionStateName
+from zerknij.usblink.frames import (
     DEVICE_MAX_PAYLOAD,
     MAX_ART_BYTES,
     MAX_TEXT_BYTES,
@@ -21,13 +26,8 @@ from deskstation.usblink.frames import (
     Ping,
     encode_frame,
 )
-from deskstation.usblink.port import PortError, SerialPort
-from deskstation.usblink.transport import OUT_BUFFER_MAX, SEND_WAIT_BELOW, OutBuffer, UsbTransport
-from tests.api.test_transport import StepProbe
-from tests.helpers.serial import PtyPair, pty_pair
-from tests.helpers.usb_board import FakeBoard
-from tests.helpers.wait import wait_until
-from tests.usblink.conftest import FAST, SECRET, Mail, UsbRig
+from zerknij.usblink.port import PortError, SerialPort
+from zerknij.usblink.transport import OUT_BUFFER_MAX, SEND_WAIT_BELOW, OutBuffer, UsbTransport
 
 # --- UsbTransport na samym porcie ---
 

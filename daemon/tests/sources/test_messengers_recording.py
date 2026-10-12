@@ -33,10 +33,10 @@ from typing import Any
 
 import pytest
 
-from deskstation.config import BrowserWatch
-from deskstation.hubs.browser import ExtTab
-from deskstation.hubs.watch import watched_apps
-from deskstation.sources.messengers import (
+from zerknij.config import BrowserWatch
+from zerknij.hubs.browser import ExtTab
+from zerknij.hubs.watch import watched_apps
+from zerknij.sources.messengers import (
     APPS,
     AppState,
     DisplayUnread,

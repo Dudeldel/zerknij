@@ -10,13 +10,13 @@ import httpx
 import pytest
 import respx
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.devtools import chat_recording
-from deskstation.devtools.chat_recording import anonymize, main, record, select_spaces
-from deskstation.integrations.google_auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
-from deskstation.logging_setup import masker
 from tests.helpers.google import EMAIL, OLD_TOKEN, token_info
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.devtools import chat_recording
+from zerknij.devtools.chat_recording import anonymize, main, record, select_spaces
+from zerknij.integrations.google_auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
+from zerknij.logging_setup import masker
 
 TOKEN = "ya29.ATRAPA-TOKEN-chat"
 SUB = "111222333444"
@@ -279,7 +279,7 @@ def config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     directory = tmp_path / "config"
     directory.mkdir()
     (directory / "config.yaml").write_text(CONFIG, encoding="utf-8")
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(directory))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(directory))
     return directory
 
 
@@ -570,7 +570,7 @@ async def test_record_auth_failure_prints_message_and_writes_nothing(
     project: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    message = "Google (work): brak tokenu, uruchom deskstation auth google --account work"
+    message = "Google (work): brak tokenu, uruchom zerknij auth google --account work"
     account = FakeAccount(SourceFailure(ErrorKind.AUTH, message))
     out = tmp_path / "chat"
     code = await record(out, 6, project_root=project, account=account)

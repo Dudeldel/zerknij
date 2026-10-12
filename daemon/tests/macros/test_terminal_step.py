@@ -10,14 +10,14 @@ from typing import Any
 import pytest
 from structlog.testing import capture_logs
 
-from deskstation.config import TerminalStep, TerminalTab
-from deskstation.core.actions import ActionError
-from deskstation.integrations import procs
-from deskstation.integrations.launcher import Launcher, LaunchError
-from deskstation.integrations.terminal import terminal_argv
-from deskstation.macros import steps
-from deskstation.macros.steps import StepContext, StepsMacro, terminal_executor
 from tests.helpers.fake_proc import add_process, add_tab, add_terminal_server
+from zerknij.config import TerminalStep, TerminalTab
+from zerknij.core.actions import ActionError
+from zerknij.integrations import procs
+from zerknij.integrations.launcher import Launcher, LaunchError
+from zerknij.integrations.terminal import terminal_argv
+from zerknij.macros import steps
+from zerknij.macros.steps import StepContext, StepsMacro, terminal_executor
 
 
 class RecordingLauncher(Launcher):
@@ -138,7 +138,7 @@ async def test_program_that_outlived_tab_does_not_block(repo: Path, proc: Path) 
     """Decyzja 6: `claude` z zamkniętej karty (rodzic `systemd`) nie zastępuje karty."""
     add_tab(proc, 100, "startup/4/0")
     add_process(proc, 60, b"", ppid=1, comm="systemd")
-    add_process(proc, 101, b"DESKSTATION_TAB=startup/4/1\0", ppid=60, comm="claude")
+    add_process(proc, 101, b"ZERKNIJ_TAB=startup/4/1\0", ppid=60, comm="claude")
     launcher = RecordingLauncher(on_launch=tabs_appear(proc, "startup/4/1"))
     step = make_step(repo)
     assert await terminal_executor(launcher)(step, CTX) is False

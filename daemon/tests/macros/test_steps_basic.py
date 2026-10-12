@@ -9,7 +9,7 @@ import pytest
 import structlog
 from pydantic import BaseModel, ConfigDict
 
-from deskstation.config import (
+from zerknij.config import (
     ActionStep,
     LaunchStep,
     MacroStep,
@@ -17,9 +17,9 @@ from deskstation.config import (
     TerminalTab,
     WaitStep,
 )
-from deskstation.core.actions import ActionError, ActionRegistry, NoParams
-from deskstation.macros.model import ErrorBody, MacroOutcome
-from deskstation.macros.steps import (
+from zerknij.core.actions import ActionError, ActionRegistry, NoParams
+from zerknij.macros.model import ErrorBody, MacroOutcome
+from zerknij.macros.steps import (
     BRANCH_MACRO_LABELS,
     LOCKED_MESSAGE,
     StepContext,

@@ -15,27 +15,27 @@ import pytest
 import respx
 import structlog
 
-from deskstation.config import ClaudeConfig
-from deskstation.core.clock import TZ
-from deskstation.core.db import Database
-from deskstation.core.errors import SourceFailure
-from deskstation.core.events import EventBus
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import Supervisor
-from deskstation.core.topics import ErrorKind, TopicStatus
-from deskstation.integrations.anthropic_usage import USAGE_URL, AnthropicUsageClient
-from deskstation.integrations.ccusage import CcusageClient, ClaudeStats, UsageTotals
-from deskstation.integrations.claude_credentials import EXPIRED_MESSAGE
-from deskstation.logging_setup import masker
-from deskstation.sources.claude_usage import (
+from tests.helpers.clock import FakeClock
+from tests.helpers.wait import wait_until
+from zerknij.config import ClaudeConfig
+from zerknij.core.clock import TZ
+from zerknij.core.db import Database
+from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
+from zerknij.core.topics import ErrorKind, TopicStatus
+from zerknij.integrations.anthropic_usage import USAGE_URL, AnthropicUsageClient
+from zerknij.integrations.ccusage import CcusageClient, ClaudeStats, UsageTotals
+from zerknij.integrations.claude_credentials import EXPIRED_MESSAGE
+from zerknij.logging_setup import masker
+from zerknij.sources.claude_usage import (
     UNRECOGNIZED_MESSAGE,
     ClaudeUsageData,
     ClaudeUsageSource,
     UsageWindow,
     parse_usage,
 )
-from tests.helpers.clock import FakeClock
-from tests.helpers.wait import wait_until
 
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "claude_usage.json"
 TOPIC = "claude_usage"

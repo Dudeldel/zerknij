@@ -1,4 +1,4 @@
-"""Kontrole Google w `deskstation doctor` (spec §4.4) na `respx` i plikach w `tmp_path`."""
+"""Kontrole Google w `zerknij doctor` (spec §4.4) na `respx` i plikach w `tmp_path`."""
 
 import shutil
 from collections.abc import Callable
@@ -10,8 +10,11 @@ import httpx
 import pytest
 import respx
 
-from deskstation import doctor, paths
-from deskstation.config import (
+from tests.helpers.google import EMAIL, FakeRefresh, token_info
+from tests.helpers.tasks import task_list
+from tests.test_app import RecordingFactory, meet_event
+from zerknij import doctor, paths
+from zerknij.config import (
     CalendarConfig,
     ChatConfig,
     Config,
@@ -20,23 +23,20 @@ from deskstation.config import (
     GoogleConfig,
     TasksConfig,
 )
-from deskstation.doctor import Check
-from deskstation.doctor_google import google_checks
-from deskstation.integrations.google_account import GoogleAccount
-from deskstation.integrations.google_auth import (
+from zerknij.doctor import Check
+from zerknij.doctor_google import google_checks
+from zerknij.integrations.google_account import GoogleAccount
+from zerknij.integrations.google_auth import (
     SCOPE_CALENDAR,
     SCOPE_TASKS,
     SCOPES_CHAT,
     SCOPES_IDENTITY,
     write_token_file,
 )
-from deskstation.integrations.google_calendar import EVENTS_URL
-from deskstation.integrations.google_chat import API as CHAT_API
-from deskstation.integrations.google_chat import NO_CHAT_APP
-from deskstation.integrations.google_tasks import API as TASKS_API
-from tests.helpers.google import EMAIL, FakeRefresh, token_info
-from tests.helpers.tasks import task_list
-from tests.test_app import RecordingFactory, meet_event
+from zerknij.integrations.google_calendar import EVENTS_URL
+from zerknij.integrations.google_chat import API as CHAT_API
+from zerknij.integrations.google_chat import NO_CHAT_APP
+from zerknij.integrations.google_tasks import API as TASKS_API
 
 PRIVATE_EMAIL = "b@example.com"
 ALL_SCOPES = sorted({*SCOPES_IDENTITY, SCOPE_CALENDAR, *SCOPES_CHAT, SCOPE_TASKS})
@@ -49,7 +49,7 @@ SECRET = "SEKRET-TRESC"
 def config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     directory = tmp_path / "config"
     directory.mkdir()
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(directory))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(directory))
     return directory
 
 
@@ -206,7 +206,7 @@ async def test_account_failure_uses_source_failure_message(config_dir: Path) -> 
     assert check == Check(
         "google (work)",
         False,
-        "Google (work): brak tokenu, uruchom deskstation auth google --account work",
+        "Google (work): brak tokenu, uruchom zerknij auth google --account work",
     )
     assert factory.clients == []
 
@@ -322,7 +322,7 @@ async def test_run_checks_includes_google_after_atlassian(
     config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (config_dir / "config.yaml").write_text("{}\n", encoding="utf-8")
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-google-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-google-session")
     monkeypatch.setattr(shutil, "which", lambda name: None)

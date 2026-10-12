@@ -10,26 +10,6 @@ import httpx
 import pytest
 import respx
 
-from deskstation.config import ChatConfig
-from deskstation.core.clock import TZ
-from deskstation.core.db import Database
-from deskstation.core.errors import SourceFailure
-from deskstation.core.events import EventBus, EventSubscription
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.seen import SeenStore
-from deskstation.core.topics import ErrorKind, TopicState, TopicStatus
-from deskstation.integrations.google_account import GoogleAccount
-from deskstation.integrations.google_auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
-from deskstation.integrations.google_chat import ChatClient
-from deskstation.sources.chat import (
-    MAX_CONCURRENT,
-    MEMBERS_TTL_S,
-    MUTED,
-    ChatData,
-    ChatLast,
-    ChatSource,
-    ChatSpace,
-)
 from tests.helpers.chat import (
     ME,
     ME_SUB,
@@ -43,6 +23,26 @@ from tests.helpers.chat import (
 )
 from tests.helpers.clock import FakeClock
 from tests.helpers.google import FakeRefresh, token_info
+from zerknij.config import ChatConfig
+from zerknij.core.clock import TZ
+from zerknij.core.db import Database
+from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus, EventSubscription
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.seen import SeenStore
+from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.integrations.google_account import GoogleAccount
+from zerknij.integrations.google_auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
+from zerknij.integrations.google_chat import ChatClient
+from zerknij.sources.chat import (
+    MAX_CONCURRENT,
+    MEMBERS_TTL_S,
+    MUTED,
+    ChatData,
+    ChatLast,
+    ChatSource,
+    ChatSpace,
+)
 
 NOW = datetime(2026, 9, 29, 10, 20, 6, tzinfo=TZ)
 END = "test.end"
@@ -799,8 +799,7 @@ async def test_token_with_four_old_scopes_is_auth_error_with_fix(tmp_path: Path)
             await source.poll()
     assert info.value.kind is ErrorKind.AUTH
     assert info.value.message == (
-        "Google (work): token bez wymaganych uprawnień, "
-        "uruchom deskstation auth google --account work"
+        "Google (work): token bez wymaganych uprawnień, uruchom zerknij auth google --account work"
     )
 
 

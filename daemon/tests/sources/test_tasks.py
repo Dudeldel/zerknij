@@ -5,12 +5,12 @@ from typing import Any
 
 import pytest
 
-from deskstation.core.actions import ActionError
-from deskstation.core.errors import SourceFailure
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.topics import ErrorKind, TopicState, TopicStatus
-from deskstation.sources.tasks import TaskItem, TasksData
 from tests.helpers.tasks import SECRET, FakeClient, make_source, simple_client, task, task_list
+from zerknij.core.actions import ActionError
+from zerknij.core.errors import SourceFailure
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.sources.tasks import TaskItem, TasksData
 
 
 def ids(data: TasksData) -> list[str]:
@@ -128,7 +128,7 @@ async def test_unknown_list_title_is_config_without_name() -> None:
         await source.poll()
     assert info.value.kind is ErrorKind.CONFIG
     assert info.value.message == (
-        "Google Tasks: nieznane listy w tasks.lists (1), szczegóły w deskstation doctor"
+        "Google Tasks: nieznane listy w tasks.lists (1), szczegóły w zerknij doctor"
     )
     assert "Nieistnieje" not in info.value.message
 

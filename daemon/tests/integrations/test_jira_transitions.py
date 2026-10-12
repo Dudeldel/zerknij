@@ -7,10 +7,10 @@ import httpx
 import pytest
 import respx
 
-from deskstation.core.errors import SourceFailure
-from deskstation.integrations.atlassian import ResourceNotFound
-from deskstation.integrations.jira import JiraClient
 from tests.helpers.jira_fixtures import CREDENTIALS, GATEWAY, transitions_body
+from zerknij.core.errors import SourceFailure
+from zerknij.integrations.atlassian import ResourceNotFound
+from zerknij.integrations.jira import JiraClient
 
 PATH = "/rest/api/3/issue/DEMO-101/transitions"
 

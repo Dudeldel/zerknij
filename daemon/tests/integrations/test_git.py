@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from deskstation.integrations import git
-from deskstation.integrations.git import GitError, current_branch, remote_url
+from zerknij.integrations import git
+from zerknij.integrations.git import GitError, current_branch, remote_url
 
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 

@@ -18,28 +18,6 @@ from dbus_fast.aio import MessageBus
 from pydantic import BaseModel
 from structlog.testing import capture_logs
 
-from deskstation.core import supervisor as supervisor_module
-from deskstation.core.clock import SystemClock
-from deskstation.core.db import Database
-from deskstation.core.errors import SourceFailure
-from deskstation.core.events import Event, EventBus
-from deskstation.core.store import StateStore
-from deskstation.core.supervisor import SourceContext, Supervisor
-from deskstation.core.topics import ErrorKind, TopicState, TopicStatus
-from deskstation.sources.discord import (
-    DISCONNECTED,
-    NO_BUS,
-    DiscordSource,
-    is_discord_pid,
-    read_comm,
-)
-from deskstation.sources.discord_logic import (
-    BusInput,
-    DiscordState,
-    NewItem,
-    NotifyCall,
-    conversation_id,
-)
 from tests.helpers.fake_dbus import (
     FakeDiscordApp,
     PrivateBus,
@@ -47,6 +25,28 @@ from tests.helpers.fake_dbus import (
     start_private_bus,
 )
 from tests.helpers.wait import wait_until
+from zerknij.core import supervisor as supervisor_module
+from zerknij.core.clock import SystemClock
+from zerknij.core.db import Database
+from zerknij.core.errors import SourceFailure
+from zerknij.core.events import Event, EventBus
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import SourceContext, Supervisor
+from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.sources.discord import (
+    DISCONNECTED,
+    NO_BUS,
+    DiscordSource,
+    is_discord_pid,
+    read_comm,
+)
+from zerknij.sources.discord_logic import (
+    BusInput,
+    DiscordState,
+    NewItem,
+    NotifyCall,
+    conversation_id,
+)
 
 MAX_ITEMS = 20
 DM = "Marta Wiśniewska"
@@ -309,7 +309,7 @@ async def test_monitor_denied_is_unavailable_error() -> None:
 
 async def test_missing_bus_is_source_failure() -> None:
     source = DiscordSource(
-        max_items=MAX_ITEMS, bus_address="unix:path=/nonexistent/deskstation-discord-bus"
+        max_items=MAX_ITEMS, bus_address="unix:path=/nonexistent/zerknij-discord-bus"
     )
     with pytest.raises(SourceFailure) as info:
         await asyncio.wait_for(source.run(SourceContext(make_supervisor(), "discord")), 2.0)

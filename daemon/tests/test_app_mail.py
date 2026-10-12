@@ -7,9 +7,6 @@ from typing import Any
 import aiohttp
 import pytest
 
-from deskstation import app
-from deskstation.core.topics import TopicStatus
-from deskstation.sources.mail import gmail_message_url
 from tests.helpers.extension import connect_extension
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.mail import (
@@ -28,6 +25,9 @@ from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, make_daemon, status
 from tests.test_app_atlassian import post_action, receive_text_until
+from zerknij import app
+from zerknij.core.topics import TopicStatus
+from zerknij.sources.mail import gmail_message_url
 
 SECRET = "SEKRET"
 

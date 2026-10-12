@@ -6,14 +6,14 @@ from typing import Any
 
 import pytest
 
-from deskstation.config import CalendarConfig
-from deskstation.core.clock import TZ
-from deskstation.core.errors import SourceFailure
-from deskstation.core.events import EventBus
-from deskstation.core.privacy import PrivacyGate
-from deskstation.core.topics import ErrorKind, TopicState, TopicStatus
-from deskstation.sources.calendar import CalendarSource, parse_events
 from tests.helpers.clock import FakeClock
+from zerknij.config import CalendarConfig
+from zerknij.core.clock import TZ
+from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus
+from zerknij.core.privacy import PrivacyGate
+from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.sources.calendar import CalendarSource, parse_events
 
 NOW = datetime(2026, 9, 29, 10, 20, 6, tzinfo=TZ)
 MEET = "https://meet.google.com/aaa-bbbb-ccc"

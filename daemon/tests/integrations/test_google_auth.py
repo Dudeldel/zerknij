@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from deskstation.config import Config
-from deskstation.integrations import google_auth
-from deskstation.integrations.google_auth import (
+from zerknij.config import Config
+from zerknij.integrations import google_auth
+from zerknij.integrations.google_auth import (
     SCOPE_CALENDAR,
     SCOPE_TASKS,
     SCOPES_CHAT,

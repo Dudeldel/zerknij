@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from deskstation import service_unit
-from deskstation.service_unit import (
+from zerknij import service_unit
+from zerknij.service_unit import (
     UNIT_NAME,
     daemon_executable,
     install_service,
@@ -16,8 +16,8 @@ from deskstation.service_unit import (
 
 
 def test_render_unit_ties_service_to_graphical_session() -> None:
-    unit = render_unit(Path("/opt/ds/.venv/bin/deskstation"))
-    assert "ExecStart=/opt/ds/.venv/bin/deskstation run\n" in unit
+    unit = render_unit(Path("/opt/ds/.venv/bin/zerknij"))
+    assert "ExecStart=/opt/ds/.venv/bin/zerknij run\n" in unit
     assert "PartOf=graphical-session.target\n" in unit
     assert "WantedBy=graphical-session.target\n" in unit
     assert "Restart=on-failure\n" in unit
@@ -32,12 +32,12 @@ def test_unit_path_honours_xdg_config_home(monkeypatch: pytest.MonkeyPatch, tmp_
 def test_daemon_executable_comes_from_running_venv(monkeypatch: pytest.MonkeyPatch) -> None:
     """Ścieżka z `sys.prefix`, więc nie zależy od katalogu, z którego wywołano polecenie."""
     monkeypatch.setattr(sys, "prefix", "/opt/ds/.venv")
-    assert daemon_executable() == Path("/opt/ds/.venv/bin/deskstation")
+    assert daemon_executable() == Path("/opt/ds/.venv/bin/zerknij")
 
 
 @pytest.fixture
 def executable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    path = tmp_path / "venv" / "bin" / "deskstation"
+    path = tmp_path / "venv" / "bin" / "zerknij"
     path.parent.mkdir(parents=True)
     path.write_text("#!/bin/sh\n", encoding="utf-8")
     monkeypatch.setattr(service_unit, "daemon_executable", lambda: path)

@@ -11,9 +11,9 @@ from urllib.parse import unquote
 
 import pytest
 
-from deskstation.config import ApiConfig, Config, UiConfig
-from deskstation.integrations.launcher import Launcher, LaunchError
-from deskstation.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE, UiLaunchError, open_ui
+from zerknij.config import ApiConfig, Config, UiConfig
+from zerknij.integrations.launcher import Launcher, LaunchError
+from zerknij.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE, UiLaunchError, open_ui
 
 TOKEN = "k" * 20 + "_-" + "Z" * 20
 
@@ -41,7 +41,7 @@ class FakeLauncher(Launcher):
 @pytest.fixture
 def state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     path = tmp_path / "state"
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(path))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(path))
     return path
 
 
@@ -162,7 +162,7 @@ async def test_temp_file_name_has_random_suffix(
         names.append(Path(path).name)
         return real_open(path, *args, **kwargs)
 
-    monkeypatch.setattr("deskstation.ui_launch.os.open", spy)
+    monkeypatch.setattr("zerknij.ui_launch.os.open", spy)
     config = make_config(tmp_path)
     for _ in range(2):
         await open_ui(config, TOKEN, launcher=FakeLauncher())

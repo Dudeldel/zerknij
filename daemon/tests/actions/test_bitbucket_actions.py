@@ -11,17 +11,17 @@ import httpx
 import pytest
 import respx
 
-from deskstation.actions.bitbucket import register_bitbucket_actions
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.store import StateStore
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations.bitbucket import API, BitbucketClient
-from deskstation.integrations.launcher import LaunchError
-from deskstation.sources.bitbucket import BitbucketData, BitbucketReview
 from tests.helpers.bitbucket_fixtures import CREDENTIALS, WORKSPACE, pr_page, pull_request
 from tests.helpers.clock import FakeClock
 from tests.helpers.opener import RecordingOpener
+from zerknij.actions.bitbucket import register_bitbucket_actions
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.store import StateStore
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.bitbucket import API, BitbucketClient
+from zerknij.integrations.launcher import LaunchError
+from zerknij.sources.bitbucket import BitbucketData, BitbucketReview
 
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 ALPHA_PULLS = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"

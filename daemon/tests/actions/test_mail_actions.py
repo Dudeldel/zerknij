@@ -4,20 +4,6 @@ from typing import Any
 
 import pytest
 
-from deskstation.actions.mail import NO_ACCOUNT, NOT_FOUND, MailOpenParams, register_mail_actions
-from deskstation.config import MailAccountConfig, MailConfig
-from deskstation.core.actions import ActionError, ActionRegistry
-from deskstation.core.db import Database
-from deskstation.core.store import StateStore
-from deskstation.core.topics import ErrorKind
-from deskstation.hubs.mail import MailState
-from deskstation.integrations.launcher import LaunchError
-from deskstation.sources.mail import (
-    MAIL_ID_MAX_CHARS,
-    build_mail_view,
-    gmail_inbox_url,
-    gmail_message_url,
-)
 from tests.helpers.clock import FakeClock
 from tests.helpers.mail import (
     O2_URL,
@@ -28,6 +14,20 @@ from tests.helpers.mail import (
     tb_message,
 )
 from tests.helpers.opener import RecordingOpener
+from zerknij.actions.mail import NO_ACCOUNT, NOT_FOUND, MailOpenParams, register_mail_actions
+from zerknij.config import MailAccountConfig, MailConfig
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.db import Database
+from zerknij.core.store import StateStore
+from zerknij.core.topics import ErrorKind
+from zerknij.hubs.mail import MailState
+from zerknij.integrations.launcher import LaunchError
+from zerknij.sources.mail import (
+    MAIL_ID_MAX_CHARS,
+    build_mail_view,
+    gmail_inbox_url,
+    gmail_message_url,
+)
 
 GMAIL_ID = "account1/work-msg@example.invalid"
 O2_ID = "account3/o2-msg@example.invalid"

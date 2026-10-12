@@ -1,12 +1,12 @@
-"""`deskstation run` z `secrets.yaml`: kod 2 przy błędzie, sekrety do daemona i do maskowania."""
+"""`zerknij run` z `secrets.yaml`: kod 2 przy błędzie, sekrety do daemona i do maskowania."""
 
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from deskstation.cli import main
-from deskstation.logging_setup import MASK, SecretMasker
+from zerknij.cli import main
+from zerknij.logging_setup import MASK, SecretMasker
 
 EMAIL = "ktos@example.invalid"
 JIRA_TOKEN = "test-token-abcdef123"
@@ -19,8 +19,8 @@ def config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     path = tmp_path / "config"
     path.mkdir()
     (path / "config.yaml").write_text(CONFIG, encoding="utf-8")
-    monkeypatch.setenv("DESKSTATION_CONFIG_DIR", str(path))
-    monkeypatch.setenv("DESKSTATION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(path))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     return path
 
 
@@ -33,9 +33,9 @@ def fake_run(monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict[str, Any]], Sec
         calls.append(kwargs)
 
     local = SecretMasker()
-    monkeypatch.setattr("deskstation.app.run_daemon", run_daemon)
-    monkeypatch.setattr("deskstation.cli.configure_logging", lambda level: None)
-    monkeypatch.setattr("deskstation.cli.masker", local)
+    monkeypatch.setattr("zerknij.app.run_daemon", run_daemon)
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.masker", local)
     return calls, local
 
 

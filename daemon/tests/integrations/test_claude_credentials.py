@@ -11,16 +11,16 @@ from typing import Any
 import pytest
 import structlog
 
-from deskstation.core.errors import SourceFailure
-from deskstation.core.topics import ErrorKind
-from deskstation.integrations.claude_credentials import (
+from tests.helpers.clock import DEFAULT_START
+from zerknij.core.errors import SourceFailure
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.claude_credentials import (
     EXPIRED_MESSAGE,
     ClaudeCredentials,
     ensure_not_expired,
     read_credentials,
 )
-from deskstation.logging_setup import MASK, masker
-from tests.helpers.clock import DEFAULT_START
+from zerknij.logging_setup import MASK, masker
 
 TOKEN = "sk-ant-oat01-SYNTETYCZNY-0000"
 REFRESH = "REFRESH-SYNTETYCZNY"

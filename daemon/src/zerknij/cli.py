@@ -1,0 +1,255 @@
+"""Polecenia `zerknij …` (spec §4.4)."""
+
+import argparse
+import asyncio
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import aiohttp
+
+from zerknij import claude_hooks, paths
+from zerknij.api.auth import TokenFileError, ensure_api_token, read_api_token
+from zerknij.api.schema import schema_json
+from zerknij.config import ApiConfig, ConfigError, load_config
+from zerknij.logging_setup import configure_logging, masker
+from zerknij.secrets import SecretsError, load_secrets
+
+# `state` to odczyt z pamięci daemona; dłuższe czekanie znaczy, że daemon wisi. `action` zostaje
+# przy domyślnych 5 min aiohttp, bo akcja może trwać do swojego limitu w rejestrze.
+STATE_TIMEOUT_S = 10.0
+HTTP_UNAUTHORIZED = 401
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="zerknij", description="Zerknij daemon")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("run", help="uruchom daemona na pierwszym planie")
+    watch = sub.add_parser("watch", help="podgląd strumienia WS na żywo")
+    watch.add_argument("topics", nargs="*", help="zawęż do tematów")
+    state = sub.add_parser("state", help="jednorazowy zrzut stanu")
+    state.add_argument("topic", nargs="?")
+    action = sub.add_parser("action", help="wywołaj akcję")
+    action.add_argument("name")
+    action.add_argument("params", nargs="?", default="{}", help="parametry jako JSON")
+    sub.add_parser("schema", help="wypisz JSON Schema protokołu")
+    doctor = sub.add_parser("doctor", help="sprawdź konfigurację i integracje")
+    doctor.add_argument(
+        "--discover-repos",
+        action="store_true",
+        help="wypisz repo Bitbucketa z moim review w 30 dniach, których nie ma w bitbucket.repos",
+    )
+    sub.add_parser("install-service", help="zainstaluj i uruchom unit systemd --user")
+    auth = sub.add_parser("auth", help="logowanie do usług zewnętrznych")
+    auth_sub = auth.add_subparsers(dest="provider", required=True)
+    google = auth_sub.add_parser("google", help="zgoda OAuth konta Google i zapis tokenu")
+    google.add_argument("--account", required=True, choices=["work", "private"])
+    sub.add_parser("ui", help="otwórz ekran (klient display) w oknie Chrome 800x480")
+    hooks = sub.add_parser("claude-hooks", help="dodaj lub usuń hooki Claude Code (§7.12)")
+    hooks.add_argument("operation", choices=["install", "uninstall"])
+    return parser
+
+
+def _run() -> int:
+    from zerknij.app import StartupError, run_daemon
+
+    try:
+        config = load_config(paths.config_file())
+        secrets = load_secrets(paths.secrets_file(), config)
+        token = ensure_api_token(paths.api_token_file())
+    except (ConfigError, SecretsError, TokenFileError) as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    configure_logging(config.logging.level)
+    masker.add(token, *secrets.mask_values())
+    try:
+        asyncio.run(run_daemon(config, token=token, secrets=secrets, db_path=paths.state_db_file()))
+    except StartupError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+def _ui() -> int:
+    from zerknij.integrations.launcher import Launcher, LaunchError
+    from zerknij.ui_launch import UiLaunchError, open_ui
+
+    try:
+        config = load_config(paths.config_file())
+        token = read_api_token(paths.api_token_file())
+        asyncio.run(open_ui(config, token, launcher=Launcher()))
+    except FileNotFoundError:
+        print(f"Brak {paths.api_token_file()}; czy daemon był uruchomiony?", file=sys.stderr)
+        return 1
+    except (ConfigError, TokenFileError, UiLaunchError, LaunchError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print("Otwieram ekran w Chrome")
+    return 0
+
+
+def _client_api() -> ApiConfig:
+    try:
+        return load_config(paths.config_file()).api
+    except ConfigError:
+        return ApiConfig()
+
+
+async def _state(topic: str | None) -> int:
+    api, token = _client_api(), read_api_token(paths.api_token_file())
+    headers = {"Authorization": f"Bearer {token}"}
+    timeout = aiohttp.ClientTimeout(total=STATE_TIMEOUT_S)
+    async with (
+        aiohttp.ClientSession(headers=headers, timeout=timeout) as http,
+        http.get(f"{api.client_url}/api/v1/state") as response,
+    ):
+        response.raise_for_status()
+        body = await response.json()
+    topics = body["topics"]
+    if topic is not None and topic not in topics:
+        print(f"Nieznany temat {topic!r}; dostępne: {', '.join(topics)}", file=sys.stderr)
+        return 1
+    output = topics[topic] if topic is not None else body
+    print(json.dumps(output, indent=2, ensure_ascii=False))
+    return 0
+
+
+async def _action(name: str, params_json: str) -> int:
+    try:
+        params = json.loads(params_json)
+    except json.JSONDecodeError as exc:
+        print(f"Parametry akcji nie są poprawnym JSON-em: {exc}", file=sys.stderr)
+        return 1
+    api, token = _client_api(), read_api_token(paths.api_token_file())
+    async with (
+        aiohttp.ClientSession(headers={"Authorization": f"Bearer {token}"}) as http,
+        http.post(f"{api.client_url}/api/v1/actions/{name}", json=params) as response,
+    ):
+        body = await response.json()
+    print(json.dumps(body, indent=2, ensure_ascii=False))
+    return 0 if body.get("ok") else 1
+
+
+async def _watch(topics: list[str]) -> int:
+    api, token = _client_api(), read_api_token(paths.api_token_file())
+    async with (
+        aiohttp.ClientSession(headers={"Authorization": f"Bearer {token}"}) as http,
+        http.ws_connect(f"{api.client_url}/api/v1/ws") as ws,
+    ):
+        if topics:
+            await ws.send_json({"v": 1, "type": "subscribe", "topics": topics})
+        async for message in ws:
+            if message.type == aiohttp.WSMsgType.TEXT:
+                print(message.data, flush=True)
+        print(f"# rozłączono, kod {ws.close_code}", file=sys.stderr)
+    return 0
+
+
+RELOAD_NOTE = "Działające sesje Claude Code wczytają zmianę same (`/hooks` pokazuje wpisy)."
+
+
+def _claude_hooks(operation: str) -> int:
+    settings = paths.claude_settings_file()
+    # Ścieżki bezwzględne, bo Claude Code uruchamia hook w katalogu sesji.
+    script = paths.claude_hook_script().absolute()
+    token_file = paths.api_token_file().absolute()
+    try:
+        if operation == "install":
+            url = f"{_client_api().client_url}{claude_hooks.HOOK_URL_PATH}"
+            installed = claude_hooks.install(
+                settings, script, token_file=token_file, url=url, now=datetime.now()
+            )
+            _report_install(installed, settings, script, token_file)
+        else:
+            _report_uninstall(
+                claude_hooks.uninstall(settings, script, now=datetime.now()), settings
+            )
+    except claude_hooks.HooksError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+def _report_install(
+    result: claude_hooks.InstallResult, settings: Path, script: Path, token_file: Path
+) -> None:
+    if result.added_events:
+        print(f"Dodano hooki Zerknij w {settings}: {', '.join(result.added_events)}")
+    else:
+        print(f"Hooki Zerknij już zainstalowane w {settings}")
+    if result.backup is not None:
+        print(f"Kopia poprzedniej wersji: {result.backup}")
+    print(f"Skrypt hooka: {script}" + (" (zapisany)" if result.script_changed else ""))
+    if not token_file.exists():
+        print(
+            f"Uwaga: brak {token_file}; hook zacznie działać po pierwszym `zerknij run`",
+            file=sys.stderr,
+        )
+    if result.settings_changed:
+        print(RELOAD_NOTE)
+
+
+def _report_uninstall(result: claude_hooks.UninstallResult, settings: Path) -> None:
+    if not result.removed:
+        print(f"Brak hooków Zerknij w {settings}")
+        return
+    print(f"Usunięto wpisy hooków Zerknij z {settings}: {result.removed}")
+    if result.backup is not None:
+        print(f"Kopia poprzedniej wersji: {result.backup}")
+    print(RELOAD_NOTE)
+
+
+def _rejected(status: int) -> str:
+    if status == HTTP_UNAUTHORIZED:
+        return f"Daemon odrzucił token z {paths.api_token_file()} (HTTP 401)"
+    return f"Daemon odrzucił żądanie: HTTP {status}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "run":
+        return _run()
+    if args.command == "schema":
+        print(schema_json(), end="")
+        return 0
+    if args.command == "install-service":
+        from zerknij.service_unit import install_service
+
+        return install_service()
+    if args.command == "auth":
+        from zerknij.google_login import auth_google
+
+        return auth_google(args.account)
+    if args.command == "ui":
+        return _ui()
+    if args.command == "claude-hooks":
+        return _claude_hooks(args.operation)
+    if args.command == "doctor":
+        from zerknij.doctor import print_checks, run_checks
+
+        # Logi integracji (maskowane) tylko od WARNING, żeby nie mieszały się z wynikami.
+        configure_logging("WARNING")
+        return print_checks(asyncio.run(run_checks(discover_repos=args.discover_repos)))
+    try:
+        if args.command == "state":
+            return asyncio.run(_state(args.topic))
+        if args.command == "action":
+            return asyncio.run(_action(args.name, args.params))
+        return asyncio.run(_watch(args.topics))
+    except FileNotFoundError:
+        print(f"Brak {paths.api_token_file()}; czy daemon był uruchomiony?", file=sys.stderr)
+    except TokenFileError as exc:
+        print(exc, file=sys.stderr)
+    except json.JSONDecodeError as exc:
+        print(f"Odpowiedź daemona nie jest poprawnym JSON-em: {exc}", file=sys.stderr)
+    except aiohttp.ClientResponseError as exc:
+        # Także 401 i odpowiedź nie-JSON (ContentTypeError) oraz odrzucone uzgodnienie WS.
+        print(_rejected(exc.status), file=sys.stderr)
+    except TimeoutError:
+        print("Daemon nie odpowiada: przekroczony czas oczekiwania", file=sys.stderr)
+    except aiohttp.ClientError as exc:
+        print(f"Daemon nie odpowiada: {exc}", file=sys.stderr)
+    except KeyboardInterrupt:
+        return 0
+    return 1
