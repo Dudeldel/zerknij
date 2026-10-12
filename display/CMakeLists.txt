@@ -6,7 +6,7 @@ if(DS_PLATFORM STREQUAL "web" AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATI
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-project(deskstation_display LANGUAGES C CXX)
+project(zerknij_display LANGUAGES C CXX)
 
 # --- Opcje ---------------------------------------------------------------
 

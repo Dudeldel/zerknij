@@ -13,7 +13,7 @@
 static lv_obj_t *make_smoke_label(void)
 {
     lv_obj_t *label = lv_label_create(lv_screen_active());
-    lv_label_set_text(label, "Deskstation");
+    lv_label_set_text(label, "Zerknij");
     lv_obj_center(label);
     return label;
 }

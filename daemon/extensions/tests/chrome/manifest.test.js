@@ -14,9 +14,9 @@ test("manifest ma dokładnie oczekiwane klucze i wartości (poza key)", () => {
   const { key, ...rest } = manifest;
   assert.deepEqual(rest, {
     manifest_version: 3,
-    name: "Deskstation",
+    name: "Zerknij",
     version: "0.1.0",
-    description: "Czujnik kart i wykonawca akcji przeglądarki dla daemona Deskstation.",
+    description: "Czujnik kart i wykonawca akcji przeglądarki dla daemona Zerknij.",
     minimum_chrome_version: "116",
     background: { service_worker: "service-worker.js", type: "module" },
     permissions: ["tabs", "tabGroups", "storage"],

@@ -56,7 +56,7 @@ test("isWatched", () => {
 test("withMarker", () => {
   assert.equal(
     withMarker("https://meet.google.com/abc-defg-hij?authuser=a@example.com"),
-    "https://meet.google.com/abc-defg-hij?authuser=a@example.com#deskstation-autojoin",
+    "https://meet.google.com/abc-defg-hij?authuser=a@example.com#zerknij-autojoin",
   );
   assert.equal(
     withMarker("https://meet.google.com/abc-defg-hij#x"),

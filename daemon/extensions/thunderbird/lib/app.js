@@ -30,7 +30,7 @@ export function startExtension({ messenger, WebSocketImpl = globalThis.WebSocket
     isConnected: () => link.status === "connected",
     timers,
     // Tylko nazwa klasy: komunikat błędu bywa treścią poczty (np. nazwą folderu).
-    onError: (error) => console.warn("deskstation: błąd zbierania stanu poczty", error?.name),
+    onError: (error) => console.warn("zerknij: błąd zbierania stanu poczty", error?.name),
   });
 
   messenger.messages.onNewMailReceived.addListener((folder) => {

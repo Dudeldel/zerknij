@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Deskstation",
+  "name": "Zerknij",
   "version": "0.1.0",
-  "description": "Czujnik kart i wykonawca akcji przeglądarki dla daemona Deskstation.",
+  "description": "Czujnik kart i wykonawca akcji przeglądarki dla daemona Zerknij.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuwtLlo1jgSbD+lSMScMKGplXBxeDSHs7txFTT/FmRpNBt11ksUvfS4LnsM+u14b2n38pWlF8LEOQpQhXKGhu/uy5h7BXJaCKBqoGjbGevSVBC8mM6RHHcENx5UfRAGnkkNCchXUCbiEbPB3p3gSlQ040FhTRBWD3jVSG5ACfXoR84irX5vIgOYtCTDjBMnD1eBb6qNHF5yx9Xvg8ONxi09cHN27NxLmh3MhPOh4si7WD8IzhPC68TiXVH2INwVwnAocP/ZRfz8PiXjS30X7Yyt7goTrg5PALriElgj4oL7Q7b7Oaw5cxB7Aq6fQLWARK7IbC6/5sQ3p4c1wcJpKdqwIDAQAB",
   "background": {"service_worker": "service-worker.js", "type": "module"},

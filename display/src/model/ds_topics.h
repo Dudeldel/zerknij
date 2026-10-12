@@ -26,11 +26,11 @@
 /*
  * Id do akcji, których limit w daemonie przekracza DS_STR_ID (limit + NUL;
  * te id są ASCII, więc znaki daemona to bajty):
- * - mail.open: MAIL_ID_MAX_CHARS 1063 w src/deskstation/sources/mail.py
+ * - mail.open: MAIL_ID_MAX_CHARS 1063 w src/zerknij/sources/mail.py
  *   (account_id do 64 + "/" + Message-ID do 998);
- * - meet.join: event_id max_length 1024 w src/deskstation/actions/meet.py
+ * - meet.join: event_id max_length 1024 w src/zerknij/actions/meet.py
  *   (id wydarzeń kalendarza, także next_id i zdarzenia meeting.soon);
- * - tasks.*: id max_length 401 w src/deskstation/actions/tasks.py
+ * - tasks.*: id max_length 401 w src/zerknij/actions/tasks.py
  *   ("<lista>/<zadanie>", każda część do 200).
  */
 #define DS_STR_MAIL_ID 1064

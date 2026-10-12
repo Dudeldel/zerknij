@@ -1,4 +1,4 @@
-# Tablica partycji ekranu Deskstation (flash 8 MB): nvs 24 KiB i jedna
+# Tablica partycji ekranu Zerknij (flash 8 MB): nvs 24 KiB i jedna
 # aplikacja 4 MiB (bez OTA, bez phy_init: Wi-Fi i Bluetooth nieużywane).
 # Name,   Type, SubType, Offset,  Size
 nvs,      data, nvs,     0x9000,  0x6000

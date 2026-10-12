@@ -1,11 +1,11 @@
 {
   "manifest_version": 2,
-  "name": "Deskstation",
-  "description": "Stan poczty dla daemona Deskstation",
+  "name": "Zerknij",
+  "description": "Stan poczty dla daemona Zerknij",
   "version": "0.1.0",
   "browser_specific_settings": {
     "gecko": {
-      "id": "thunderbird@deskstation.invalid",
+      "id": "thunderbird@zerknij.invalid",
       "strict_min_version": "128.0"
     }
   },

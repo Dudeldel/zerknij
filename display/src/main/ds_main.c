@@ -48,7 +48,7 @@ void ds_main_start(lv_display_t *disp, ds_main_model_hook_t hook)
      * USB (ds_net_needs_token false) łączy się bez tokenu. */
     const char *token = ds_platform_token();
     if (ds_net_needs_token() && (token == NULL || token[0] == '\0')) {
-        ds_ui_set_offline_text("Brak tokenu: otwórz przez deskstation ui");
+        ds_ui_set_offline_text("Brak tokenu: otwórz przez zerknij ui");
     }
 
     ds_app_set_listener(&s_listener);

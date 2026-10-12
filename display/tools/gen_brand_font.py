@@ -116,7 +116,7 @@ def main() -> None:
         metrics[slug] = (UPM, min(x for x, _ in glyphs[slug].coordinates))
     builder.setupHorizontalMetrics(metrics)
     builder.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
-    builder.setupNameTable({"familyName": "Deskstation Brands", "styleName": "Regular"})
+    builder.setupNameTable({"familyName": "Zerknij Brands", "styleName": "Regular"})
     builder.setupOS2(
         sTypoAscender=ASCENT, sTypoDescender=DESCENT, usWinAscent=ASCENT, usWinDescent=-DESCENT
     )

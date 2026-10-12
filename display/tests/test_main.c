@@ -176,7 +176,7 @@ static void test_empty_token_shows_hint(void)
     ds_main_start(s_disp, NULL);
     ds_test_render();
     TEST_ASSERT_EQUAL_INT(0, ds_fake_net_connect_count());
-    TEST_ASSERT_EQUAL_INT(1, count_labels(lv_screen_active(), "Brak tokenu: otwórz przez deskstation ui"));
+    TEST_ASSERT_EQUAL_INT(1, count_labels(lv_screen_active(), "Brak tokenu: otwórz przez zerknij ui"));
     TEST_ASSERT_EQUAL_INT(0, count_labels(lv_screen_active(), "Brak połączenia z daemonem"));
 }
 
@@ -189,7 +189,7 @@ static void test_usb_without_token_no_hint(void)
     ds_test_render();
     TEST_ASSERT_EQUAL_INT(1, ds_fake_net_connect_count());
     TEST_ASSERT_EQUAL_STRING("usb", ds_fake_net_last_url());
-    TEST_ASSERT_EQUAL_INT(0, count_labels(lv_screen_active(), "Brak tokenu: otwórz przez deskstation ui"));
+    TEST_ASSERT_EQUAL_INT(0, count_labels(lv_screen_active(), "Brak tokenu: otwórz przez zerknij ui"));
 }
 
 int main(void)

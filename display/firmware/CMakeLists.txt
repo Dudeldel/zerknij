@@ -1,4 +1,4 @@
-# Firmware ekranu Deskstation: Waveshare ESP32-S3-Touch-LCD-7, ESP-IDF v6.1.
+# Firmware ekranu Zerknij: Waveshare ESP32-S3-Touch-LCD-7, ESP-IDF v6.1.
 #
 # Budowanie (na pc30 najwyżej -j8, nie gołe idf.py build):
 #   . ~/esp/esp-idf/export.sh
@@ -33,4 +33,4 @@ idf_build_set_property(COMPILE_DEFINITIONS "DS_ART_MAX_PNG_PIXELS=262144u" APPEN
 # pętli UI (32 KiB).
 idf_build_set_property(COMPILE_DEFINITIONS "CJSON_NESTING_LIMIT=64" APPEND)
 
-project(deskstation_display)
+project(zerknij_display)

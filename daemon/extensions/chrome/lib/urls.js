@@ -1,7 +1,7 @@
-// Adresy: ta sama semantyka co `deskstation.hubs.watch` w Pythonie (wektory w
+// Adresy: ta sama semantyka co `zerknij.hubs.watch` w Pythonie (wektory w
 // tests/fixtures/chrome/url_vectors.json). Bez API przeglądarki.
 
-export const MARKER = "#deskstation-autojoin";
+export const MARKER = "#zerknij-autojoin";
 export const BOUNDARY_CHARS = "/?#&";
 
 const WATCH_PATTERN_RE = /^https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/[^\s#]*$/;

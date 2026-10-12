@@ -1,7 +1,7 @@
 // Logika auto-dołączania w Meet (§8.1, zadanie 8): rozpoznanie przycisku dołączenia
 // i przełączników mikrofonu i kamery oraz automat `runAutojoin`. Skrypt klasyczny
 // (decyzja 9): content scripty nie obsługują `import`, więc moduł ustawia
-// `globalThis.DeskstationMeet`, a `content/meet.js` ładuje się po nim. Bez DOM i bez
+// `globalThis.ZerknijMeet`, a `content/meet.js` ładuje się po nim. Bez DOM i bez
 // API przeglądarki: opisy elementów, kliknięcia, ustawienia i timery przychodzą
 // w parametrach, więc całość działa w `node --test` przez `node:vm`.
 //
@@ -9,7 +9,7 @@
 // oba przełączniki są rozpoznane i ich stan zgadza się z `browser.meet`. Wynik to tylko
 // stałe (`kind`, `reason`), nigdy treść strony.
 (() => {
-  const MARKER = "#deskstation-autojoin";
+  const MARKER = "#zerknij-autojoin";
   const AUTOJOIN_WAIT_MS = 20000;
   const POLL_MS = 250;
   const TOGGLE_CONFIRM_MS = 2000;
@@ -213,7 +213,7 @@
     }
   }
 
-  globalThis.DeskstationMeet = Object.freeze({
+  globalThis.ZerknijMeet = Object.freeze({
     MARKER,
     AUTOJOIN_WAIT_MS,
     POLL_MS,

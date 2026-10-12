@@ -283,7 +283,7 @@ static void test_snapshot_disconnected(void)
 }
 
 /* Zadanie 12: bez tokenu w adresie warstwa braku połączenia z innym napisem. */
-#define NO_TOKEN_TEXT "Brak tokenu: otwórz przez deskstation ui"
+#define NO_TOKEN_TEXT "Brak tokenu: otwórz przez zerknij ui"
 #define OFFLINE_TEXT "Brak połączenia z daemonem"
 
 static void test_offline_text_no_token(void)

@@ -1,4 +1,4 @@
-# Firmware ekranu Deskstation na Waveshare ESP32-S3-Touch-LCD-7 (ESP-IDF v6.1).
+# Firmware ekranu Zerknij na Waveshare ESP32-S3-Touch-LCD-7 (ESP-IDF v6.1).
 # Ustawienia procesora, flash, PSRAM i cache jak w oficjalnym demie Waveshare
 # examples/ESP-IDF/09_lvgl_v9_demo/sdkconfig.defaults
 # (github.com/waveshareteam/ESP32-S3-Touch-LCD-7, commit bc51a84).

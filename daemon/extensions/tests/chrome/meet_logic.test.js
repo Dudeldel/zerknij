@@ -6,11 +6,11 @@ import vm from "node:vm";
 import { FakeTimers } from "./fakes.js";
 
 // lib/meet_logic.js to skrypt klasyczny (decyzja 9): uruchamiamy go w pustym kontekście vm,
-// tak jak content script, i bierzemy DeskstationMeet z tego kontekstu.
+// tak jak content script, i bierzemy ZerknijMeet z tego kontekstu.
 const SOURCE = readFileSync(new URL("../../chrome/lib/meet_logic.js", import.meta.url), "utf8");
 const context = vm.createContext({});
 vm.runInContext(SOURCE, context, { filename: "meet_logic.js" });
-const M = context.DeskstationMeet;
+const M = context.ZerknijMeet;
 
 /** Obiekty z kontekstu vm pochodzą z innego realm-u: porównujemy po JSON. */
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -37,7 +37,7 @@ const camera = (muted) => ({
 });
 
 test("stałe modułu", () => {
-  assert.equal(M.MARKER, "#deskstation-autojoin");
+  assert.equal(M.MARKER, "#zerknij-autojoin");
   assert.equal(M.AUTOJOIN_WAIT_MS, 20000);
   assert.equal(M.POLL_MS, 250);
   assert.equal(M.TOGGLE_CONFIRM_MS, 2000);

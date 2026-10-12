@@ -8,11 +8,11 @@
 #   tools/web-smoke.sh --daemon <url>   strona z <url>/ui/ działającego daemona
 #                                       (np. http://127.0.0.1:18765); token z
 #                                       --token-file <plik>, domyślnie
-#                                       $DESKSTATION_CONFIG_DIR/api_token albo
-#                                       ~/.config/deskstation/api_token
+#                                       $ZERKNIJ_CONFIG_DIR/api_token albo
+#                                       ~/.config/zerknij/api_token
 #
 # Token nie trafia do argv: Chrome otwiera plik 0600 w tymczasowym profilu
-# z przekierowaniem (jak deskstation ui).
+# z przekierowaniem (jak zerknij ui).
 set -euo pipefail
 
 usage() {
@@ -51,7 +51,7 @@ if [[ -z "$daemon" && ! -f "$build/index.html" ]]; then
 fi
 if [[ -n "$daemon" ]]; then
     if [[ -z "$token_file" ]]; then
-        token_file="${DESKSTATION_CONFIG_DIR:-$HOME/.config/deskstation}/api_token"
+        token_file="${ZERKNIJ_CONFIG_DIR:-$HOME/.config/zerknij}/api_token"
     fi
     if [[ ! -r "$token_file" ]]; then
         echo "web-smoke: brak pliku tokenu $token_file" >&2

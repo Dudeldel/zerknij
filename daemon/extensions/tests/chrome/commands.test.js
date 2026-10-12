@@ -117,7 +117,7 @@ test("meet_join: bez karty spotkania nowa karta ze znacznikiem i autojoin: true"
   const api = fakeChrome({ tabs: [tab(1, 1, 0, "https://meet.google.com/xyz-abcd-efg")], lastFocusedWindow: 1 });
   assert.deepEqual(await meetJoin(api, { url: MEET }), { autojoin: true });
   assert.deepEqual(api.callsOf("tabs.create"), [
-    [{ windowId: 1, url: `${MEET}#deskstation-autojoin`, active: true }],
+    [{ windowId: 1, url: `${MEET}#zerknij-autojoin`, active: true }],
   ]);
   assert.deepEqual(api.callsOf("windows.update"), [[1, { focused: true }]]);
 });
@@ -138,7 +138,7 @@ test("meet_join: otwarta karta spotkania tylko przełączona, bez zmiany adresu"
 test("meet_join: bez okien nowe okno z adresem ze znacznikiem", async () => {
   const api = fakeChrome({ tabs: [] });
   assert.deepEqual(await meetJoin(api, { url: MEET }), { autojoin: true });
-  assert.deepEqual(api.callsOf("windows.create"), [[{ url: `${MEET}#deskstation-autojoin`, focused: true }]]);
+  assert.deepEqual(api.callsOf("windows.create"), [[{ url: `${MEET}#zerknij-autojoin`, focused: true }]]);
 });
 
 test("meet_join: niepoprawny url to bad_params", async () => {

@@ -1,7 +1,7 @@
 // Zbieranie pełnego stanu poczty dla daemona (spec §7.6): konta, liczniki nieprzeczytanych
 // w Odebranych i do 50 najnowszych nieprzeczytanych. `messenger` jest wstrzykiwany.
 //
-// Limity są takie same jak w daemonie (`deskstation.hubs.mail`; pilnuje ich
+// Limity są takie same jak w daemonie (`zerknij.hubs.mail`; pilnuje ich
 // `tests/test_thunderbird_contract.py`): pozycja, która by ich nie spełniła, jest pomijana albo
 // ucinana tutaj, bo daemon odrzuca cały niepoprawny stan.
 

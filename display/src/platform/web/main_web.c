@@ -34,7 +34,7 @@ int main(void)
     }
     lv_sdl_mouse_create();
     /* SDL ustawia tytuł strony na „LVGL Simulator”. */
-    emscripten_set_window_title("Deskstation");
+    emscripten_set_window_title("Zerknij");
 
     ds_main_start(disp, NULL);
 

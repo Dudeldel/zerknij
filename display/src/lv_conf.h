@@ -1,5 +1,5 @@
 /*
- * Konfiguracja LVGL v9.6.0 dla ekranu Deskstation.
+ * Konfiguracja LVGL v9.6.0 dla ekranu Zerknij.
  *
  * Plik zawiera tylko ustawienia różne od domyślnych albo wymagane przez plan;
  * resztę uzupełnia lv_conf_internal.h. LVGL dostaje ścieżkę przez LV_CONF_PATH

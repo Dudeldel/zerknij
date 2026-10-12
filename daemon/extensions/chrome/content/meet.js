@@ -6,7 +6,7 @@
 // Prywatność: DOM jest czytany tylko lokalnie. Do service workera idą wyłącznie stałe
 // (`type`, `kind`, `reason`), a do konsoli nic.
 (() => {
-  const M = globalThis.DeskstationMeet;
+  const M = globalThis.ZerknijMeet;
   if (!M || location.hash !== M.MARKER) return;
 
   const SELECTOR = 'button, [role="button"]';
