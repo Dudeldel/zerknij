@@ -20,7 +20,7 @@ uv run mypy src                                    # tryb strict
 uv run ruff check src tests
 uv run ruff format --check src tests
 (cd extensions && node --test)                     # JS rozszerzeń Chrome i Thunderbirda
-uv run deskstation schema > protocol/schema.json   # po zmianie modeli protokołu
+uv run zerknij schema > protocol/schema.json   # po zmianie modeli protokołu
 ```
 
 Display, w `display/` (web, firmware ESP i wzorce zrzutów ekranu: `display/CLAUDE.md`):
@@ -36,12 +36,12 @@ Na pc30 działa minikube: buildy najwyżej `-j8`, nic pamięciożernego.
 
 ## Architektura
 
-Daemon (`daemon/src/deskstation/`), składany w `app.py` (klasa `Daemon`):
+Daemon (`daemon/src/zerknij/`), składany w `app.py` (klasa `Daemon`):
 
 - Temat to model pydantic publikowany przez źródło z `sources/`: `PollingSource` (`poll()`, `interval()`) albo `EventSource` (`run(ctx)`). Źródło zna tylko swojego klienta z `integrations/`. `Supervisor` izoluje awarie i ponawia z opóźnieniem zależnym od `ErrorKind`.
 - `StateStore` trzyma pełny stan każdego tematu, ostatni dobry także w SQLite (po restarcie `stale`); temat `volatile` (`system`) tylko w pamięci. Temat bez swojej sekcji w configu: `store.register(nazwa, disabled_reason=…)`.
 - Wszystko, co wychodzi do klientów, przechodzi przez `PrivacyGate` (`core/privacy.py`) w chwili wysyłki. Poza sesją `active` (blokada, uśpienie, wylogowanie, `unknown`): `VISIBLE_TOPICS` w całości, tematy z `COUNTERS` jako `{count: N}`, reszta ukryta (fail-closed), zdarzenia obcięte do pól z `EVENT_FIELDS_WHEN_LOCKED`, akcje odrzucane jako `locked`.
-- `ClientHub` (`api/clients.py`) prowadzi protokół (hello, snapshot, topic, event, action) po `ClientTransport`: WebSocket `/api/v1/ws` (ekran web, `deskstation watch`) albo USB (`usblink/`: płytka `303a:1001` na `ttyACM*`, ramki COBS z CRC-32). Akcje w `ActionRegistry`, rejestrowane funkcjami `register_*_actions` z `actions/`; makra w `macros/`.
+- `ClientHub` (`api/clients.py`) prowadzi protokół (hello, snapshot, topic, event, action) po `ClientTransport`: WebSocket `/api/v1/ws` (ekran web, `zerknij watch`) albo USB (`usblink/`: płytka `303a:1001` na `ttyACM*`, ramki COBS z CRC-32). Akcje w `ActionRegistry`, rejestrowane funkcjami `register_*_actions` z `actions/`; makra w `macros/`.
 - Serwer aiohttp (domyślnie `127.0.0.1:8765`, token na każdym endpoincie) ma też `/api/v1/state` i `/api/v1/actions/{nazwa}` (CLI), `/ext/{chrome,thunderbird}` dla rozszerzeń (`hubs/`; JS w `extensions/` bez kroku budowania, `extensions/common/daemon_link.js` kopiowany bajt w bajt do `extensions/*/lib/`), `POST /hooks/claude` (hooki Claude Code) i `/ui/` (zbudowany ekran web z `ui.dir` w configu).
 
 Kontrakt daemon ↔ display to `daemon/protocol/`:
@@ -55,11 +55,11 @@ Display: te same źródła (`display/cmake/ds_sources.cmake`) budują host (test
 
 ## Testy i środowisko
 
-- Autouse fixture'y w `daemon/tests/conftest.py`: `HOME` i `CLAUDE_CONFIG_DIR` w `tmp_path`, atrapy `systemd-run`, `gnome-terminal`, `pactl` i `pgrep` (kod 97, `deskstation-test-guard` na stderr), szyna sesji DBus na nieistniejącym gnieździe, otwarcie prawdziwego `ttyACM*`/`ttyUSB*` przerywa test. Test, który potrzebuje takiego programu, podaje atrapę. DBus tylko na prywatnym `dbus-daemon` (`tests/helpers/fake_dbus.py`), daemon przez `make_daemon` z `tests/test_app.py`, czas z `tests/helpers/clock.py`.
-- Usługa użytkownika (`deskstation install-service`) uruchamia `daemon/.venv/bin/deskstation run` tego checkoutu, z pakietem zainstalowanym jako editable: zmiany w `daemon/src/` i `uv sync` trafiają do usługi przy jej następnym starcie (także po awarii, `Restart=on-failure`).
-- `uv run deskstation doctor`, `state [temat]` i `watch [tematy]` czytają z działającej usługi, a `deskstation action` wykonuje prawdziwe akcje (np. `session.lock` blokuje ekran). Do prób z daemonem osobna instancja: `DESKSTATION_CONFIG_DIR` i `DESKSTATION_STATE_DIR` w katalogu tymczasowym, inny `api.listen` (np. `127.0.0.1:18765`), nigdy config usługi.
-- Nie czytaj `~/.config/deskstation*` (sekrety, `api_token`).
-- Firmware wgrywa się przy zatrzymanej usłudze (daemon trzyma port USB na wyłączność). Przed wgraniem porównaj wersję firmware z `deskstation doctor` z `main` (`git merge-base --is-ancestor`). Nieznana wersja to zwykle nowsza praca z drugiej maszyny, więc wtedy zapytaj użytkownika.
+- Autouse fixture'y w `daemon/tests/conftest.py`: `HOME` i `CLAUDE_CONFIG_DIR` w `tmp_path`, atrapy `systemd-run`, `gnome-terminal`, `pactl` i `pgrep` (kod 97, `zerknij-test-guard` na stderr), szyna sesji DBus na nieistniejącym gnieździe, otwarcie prawdziwego `ttyACM*`/`ttyUSB*` przerywa test. Test, który potrzebuje takiego programu, podaje atrapę. DBus tylko na prywatnym `dbus-daemon` (`tests/helpers/fake_dbus.py`), daemon przez `make_daemon` z `tests/test_app.py`, czas z `tests/helpers/clock.py`.
+- Usługa użytkownika (`zerknij install-service`) uruchamia `daemon/.venv/bin/zerknij run` tego checkoutu, z pakietem zainstalowanym jako editable: zmiany w `daemon/src/` i `uv sync` trafiają do usługi przy jej następnym starcie (także po awarii, `Restart=on-failure`).
+- `uv run zerknij doctor`, `state [temat]` i `watch [tematy]` czytają z działającej usługi, a `zerknij action` wykonuje prawdziwe akcje (np. `session.lock` blokuje ekran). Do prób z daemonem osobna instancja: `ZERKNIJ_CONFIG_DIR` i `ZERKNIJ_STATE_DIR` w katalogu tymczasowym, inny `api.listen` (np. `127.0.0.1:18765`), nigdy config usługi.
+- Nie czytaj `~/.config/zerknij*` i `~/.config/deskstation*` (sekrety, `api_token`; druga maszyna może mieć jeszcze stary układ).
+- Firmware wgrywa się przy zatrzymanej usłudze (daemon trzyma port USB na wyłączność). Przed wgraniem porównaj wersję firmware z `zerknij doctor` z `main` (`git merge-base --is-ancestor`). Nieznana wersja to zwykle nowsza praca z drugiej maszyny, więc wtedy zapytaj użytkownika.
 
 ## Konwencje
 

@@ -1,4 +1,4 @@
-# Konfiguracja daemona Deskstation: skopiuj do ~/.config/deskstation/config.yaml.
+# Konfiguracja daemona Zerknij: skopiuj do ~/.config/zerknij/config.yaml.
 # Nieznane klucze są błędem (literówka nie przejdzie po cichu).
 
 api:
@@ -27,7 +27,7 @@ browser:
   meet: {microphone: false, camera: false}   # mikrofon i kamera przy auto-dołączaniu (meet.join)
 
 # Ekran (display): katalog ze zbudowanym index.html; daemon serwuje go pod /ui/, a
-# `uv run deskstation ui` otwiera okno Chrome 800x480 (token trafia do Chrome przez plik 0600).
+# `uv run zerknij ui` otwiera okno Chrome 800x480 (token trafia do Chrome przez plik 0600).
 ui:
   dir: ~/Desktop/zerknij/display/build-web
 
@@ -37,7 +37,7 @@ ui:
 display_usb:
   enabled: true
 
-# Jira i Bitbucket (M2): tokeny w ~/.config/deskstation/secrets.yaml (0600), instrukcja w docs/setup.md.
+# Jira i Bitbucket (M2): tokeny w ~/.config/zerknij/secrets.yaml (0600), instrukcja w docs/setup.md.
 jira:
   site: https://wfirma.atlassian.net
   api_base: https://wfirma.atlassian.net   # dla tokenu z zakresami: https://api.atlassian.com/ex/jira/96696ad9-9908-44b8-9aa6-01b3952ff26d
@@ -47,7 +47,7 @@ jira:
 
 bitbucket:
   workspace: wfirma
-  repos: [wfirma, wikrost]                 # repo spoza listy: deskstation doctor --discover-repos
+  repos: [wfirma, wikrost]                 # repo spoza listy: zerknij doctor --discover-repos
   interval_s: 120
 
 # Odtwarzacz MPRIS dla tematu media (nazwa jak w org.mpris.MediaPlayer2.<nazwa>).
@@ -59,8 +59,8 @@ dev_repo: /var/www/wfirma.pl               # repo robocze tej maszyny (akcje bra
 branch:
   ticket_regex: '^([A-Z][A-Z0-9]+-\d+)'    # klucz ticketu z nazwy gałęzi (grupa 1)
 
-# Google (M3): pliki klienta i tokenów w ~/.config/deskstation/google/ (0600), instrukcja w docs/setup.md.
-# Token konta: uv run deskstation auth google --account work
+# Google (M3): pliki klienta i tokenów w ~/.config/zerknij/google/ (0600), instrukcja w docs/setup.md.
+# Token konta: uv run zerknij auth google --account work
 google:
   accounts:
     work: {email: jakub.dudek@wfirma.pl}   # adres konta Google, na które logujesz się w auth google
@@ -93,7 +93,7 @@ claude:
     - /home/pc30/.nvm/versions/node/v20.20.2/bin/ccusage
   stats_interval_s: 600    # statystyki z ccusage (koszt to szacunek po cenach API)
 
-# Poczta (M5): konta w Thunderbirdzie z rozszerzeniem Deskstation, instrukcja w docs/setup.md.
+# Poczta (M5): konta w Thunderbirdzie z rozszerzeniem Zerknij, instrukcja w docs/setup.md.
 # Adres jak w Thunderbirdzie (wielkość liter bez znaczenia); webmail: gmail albo {url: …}.
 mail:
   accounts:

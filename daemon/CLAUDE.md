@@ -1,4 +1,4 @@
-# Deskstation v2: daemon
+# Zerknij: daemon
 
 Daemon w tle (Ubuntu 22.04, GNOME 42 na Waylandzie) zbierający dane i wykonujący akcje dla stacji biurkowej. Najpierw daemon ma działać bezbłędnie, prezentacja (web/desktop, potem Waveshare ESP32-S3-Touch-LCD-7) przyjdzie później.
 
@@ -142,6 +142,6 @@ Decyzja: reszta M1 w lżejszym trybie (implementer, potem jeden łączony przegl
 - v1 (`~/Desktop/desktopstation`) działała słabo. Nie jest wzorcem ani argumentem za decyzją, najwyżej źródłem wskazówek do sprawdzenia.
 - Bitbucket przez REST API per repo, nie przez MCP Atlassian Rovo (koszt agenta).
 - Blokada ekranu jest najważniejsza (w v1 nie działała): logind `LockedHint` jako źródło główne, `org.gnome.ScreenSaver.ActiveChanged` jako zapasowe.
-- `~/.config/deskstation/` zawiera sekrety v2 (`api_token`, od M2 `secrets.yaml`), a `~/.config/deskstation-v1/` kopię plików v1 z sekretami: nie odczytuj, nie nadpisuj, nie commituj.
+- `~/.config/zerknij/` (do zmiany nazwy `~/.config/deskstation/`; druga maszyna może mieć jeszcze stary układ) zawiera sekrety v2 (`api_token`, od M2 `secrets.yaml`), a `~/.config/deskstation-v1/` kopię plików v1 z sekretami: nie odczytuj, nie nadpisuj, nie commituj.
 - `sudo` wymaga hasła: polecenia uprzywilejowane użytkownik wykonuje sam.
 - Na tej maszynie działa też minikube ze środowiskiem deweloperskim wfirma. Nie uruchamiaj testów obciążeniowych ani niczego pamięciożernego.

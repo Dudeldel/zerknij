@@ -1,4 +1,4 @@
-# Deskstation daemon: instalacja
+# Zerknij daemon: instalacja
 
 Dokument rośnie z każdym etapem. Obecny zakres: **M1** (rdzeń, blokada ekranu, zegar, pogoda), **M2** (Jira, Bitbucket), **M3** (Google Calendar, Chat, Tasks), **M6** (Claude: limity, statystyki, sesje z hooków).
 
@@ -17,29 +17,42 @@ Dokument rośnie z każdym etapem. Obecny zakres: **M1** (rdzeń, blokada ekranu
    ```
 2. Katalog konfiguracji i config:
    ```bash
-   mkdir -p ~/.config/deskstation && chmod 700 ~/.config/deskstation
-   cp -n config.example.yaml ~/.config/deskstation/config.yaml
+   mkdir -p ~/.config/zerknij && chmod 700 ~/.config/zerknij
+   cp -n config.example.yaml ~/.config/zerknij/config.yaml
    ```
-   `cp -n` nie nadpisuje istniejącego pliku. Jeśli w `~/.config/deskstation/` są już pliki innej wersji (np. v1), przenieś je najpierw w inne miejsce.
+   `cp -n` nie nadpisuje istniejącego pliku. Jeśli w `~/.config/zerknij/` są już pliki innej wersji (np. v1), przenieś je najpierw w inne miejsce.
    W `config.yaml` ustaw `weather.latitude` i `weather.longitude` na swoją lokalizację.
-   Przykładowy config ma włączone sekcje `jira` i `bitbucket`, więc bez `~/.config/deskstation/secrets.yaml` krok 3 kończy się błędem „Brak pliku … secrets.yaml”. Przed krokiem 3 załóż `secrets.yaml` i uzupełnij te sekcje według kroków 1–3 z sekcji [Atlassian (M2)](#atlassian-m2) albo, na start bez Jiry i Bitbucketa, usuń z `config.yaml` sekcje `jira` i `bitbucket`.
+   Przykładowy config ma włączone sekcje `jira` i `bitbucket`, więc bez `~/.config/zerknij/secrets.yaml` krok 3 kończy się błędem „Brak pliku … secrets.yaml”. Przed krokiem 3 załóż `secrets.yaml` i uzupełnij te sekcje według kroków 1–3 z sekcji [Atlassian (M2)](#atlassian-m2) albo, na start bez Jiry i Bitbucketa, usuń z `config.yaml` sekcje `jira` i `bitbucket`.
 3. Próbne uruchomienie na pierwszym planie (Ctrl+C kończy):
    ```bash
-   uv run deskstation run
+   uv run zerknij run
    ```
-   Przy pierwszym starcie powstaje `~/.config/deskstation/api_token` (tryb 0600).
+   Przy pierwszym starcie powstaje `~/.config/zerknij/api_token` (tryb 0600).
 4. W drugim terminalu:
    ```bash
-   uv run deskstation state session   # "state": "active"
+   uv run zerknij state session   # "state": "active"
    ```
-5. Zakończ próbne uruchomienie z kroku 3 (Ctrl+C), bo usługa nie wystartuje na zajętym porcie. Potem usługa `systemd --user` (zapisuje `~/.config/systemd/user/deskstation.service`, włącza ją i uruchamia):
+5. Zakończ próbne uruchomienie z kroku 3 (Ctrl+C), bo usługa nie wystartuje na zajętym porcie. Potem usługa `systemd --user` (zapisuje `~/.config/systemd/user/zerknij.service`, włącza ją i uruchamia):
    ```bash
-   uv run deskstation install-service
+   uv run zerknij install-service
    ```
 6. Kontrola:
    ```bash
-   uv run deskstation doctor          # wszystkie pozycje z ✔
+   uv run zerknij doctor          # wszystkie pozycje z ✔
    ```
+
+## Przejście z deskstation
+
+Projekt nazywał się wcześniej `deskstation` (pakiet, polecenie, usługa, katalogi). Przy aktualizacji istniejącej instalacji:
+
+1. Zatrzymaj starą usługę: `systemctl --user stop deskstation.service`.
+2. `git pull`, potem w `daemon/`: `uv sync`.
+3. `uv run zerknij install-service`. Polecenie zatrzymuje, wyłącza i usuwa starą usługę `deskstation.service`, przenosi `~/.config/deskstation` i `~/.local/state/deskstation` do `~/.config/zerknij` i `~/.local/state/zerknij` (tylko gdy nowych katalogów jeszcze nie ma; przy ustawionych `ZERKNIJ_CONFIG_DIR` i `ZERKNIJ_STATE_DIR` pomija przenoszenie), przepina hooki Claude Code na nowy skrypt, instaluje i uruchamia `zerknij.service`. Wypisuje, co przeniosło.
+4. `uv run zerknij doctor`.
+5. Chrome: odśwież rozszerzenie w `chrome://extensions` (identyfikator jest stały, token zostaje).
+6. Thunderbird: usuń stare rozszerzenie „Deskstation”, zainstaluj `extensions/thunderbird` od nowa (nowy identyfikator, sekcja „Thunderbird (M5)”) i wpisz token w opcjach.
+7. Karty `gnome-terminal` otwarte przed przejściem mają stary znacznik (`DESKSTATION_TAB`) i makra ich nie rozpoznają, dopóki nie zostaną otwarte od nowa.
+8. Ekran web: jeśli `ui.dir` wskazuje na `build-web`, zbuduj go ponownie. Firmware nie wymaga wgrywania z powodu zmiany nazwy.
 
 ## Atlassian (M2)
 
@@ -50,8 +63,8 @@ Tematy `jira` (moje tickety) i `bitbucket` (PR-y do mojego review) oraz akcje `j
    - Bitbucket: „Create API token with scopes” → aplikacja Bitbucket, zakresy `read:repository:bitbucket`, `read:pullrequest:bitbucket`, `read:user:bitbucket`.
 2. **`secrets.yaml`** (tryb 0600, inaczej daemon nie wystartuje). Polecenie nie nadpisuje istniejącego pliku:
    ```bash
-   (umask 077 && touch ~/.config/deskstation/secrets.yaml) && chmod 600 ~/.config/deskstation/secrets.yaml
-   nano ~/.config/deskstation/secrets.yaml
+   (umask 077 && touch ~/.config/zerknij/secrets.yaml) && chmod 600 ~/.config/zerknij/secrets.yaml
+   nano ~/.config/zerknij/secrets.yaml
    ```
    Treść:
    ```yaml
@@ -66,9 +79,9 @@ Tematy `jira` (moje tickety) i `bitbucket` (PR-y do mojego review) oraz akcje `j
 3. **`config.yaml`:** dopisz z `config.example.yaml` sekcje `jira`, `bitbucket`, `dev_repo` (ścieżka repo roboczego tej maszyny) i `branch`. `jira.statuses` to nazwy statusów dokładnie jak w Jirze (wielkość liter i spacje). Przy tokenie Jiry z zakresami ustaw `jira.api_base: https://api.atlassian.com/ex/jira/96696ad9-9908-44b8-9aa6-01b3952ff26d` (bramka `api.atlassian.com`); `jira.site` zostaje adresem do linków.
 4. **Restart i kontrola:**
    ```bash
-   systemctl --user restart deskstation
-   uv run deskstation doctor                    # ✔ także przy sekrety, Jira, Bitbucket
-   uv run deskstation watch jira bitbucket
+   systemctl --user restart zerknij
+   uv run zerknij doctor                    # ✔ także przy sekrety, Jira, Bitbucket
+   uv run zerknij watch jira bitbucket
    ```
 
 ## Google (M3)
@@ -81,43 +94,43 @@ Tematy `calendar` (spotkania z Meet, zdarzenia `meeting.soon`), `chat` (nieprzec
      - https://console.cloud.google.com/apis/library/calendar-json.googleapis.com
      - https://console.cloud.google.com/apis/library/chat.googleapis.com
      - https://console.cloud.google.com/apis/library/tasks.googleapis.com
-   - ekran zgody: https://console.cloud.google.com/auth/overview → „Get started”, nazwa aplikacji `Deskstation`, e-mail pomocy: adres służbowy, **Audience: Internal** (bez publikacji; token nie wygasa po 7 dniach);
+   - ekran zgody: https://console.cloud.google.com/auth/overview → „Get started”, nazwa aplikacji `Zerknij`, e-mail pomocy: adres służbowy, **Audience: Internal** (bez publikacji; token nie wygasa po 7 dniach);
    - klient OAuth: https://console.cloud.google.com/auth/clients → „Create client” → typ **Desktop app** → „Create” → „Download JSON”;
-   - **Chat App** (bez niej Chat API odpowiada 404): https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat, nazwa `Deskstation`, awatar `https://developers.google.com/chat/images/quickstart-app-avatar.png`, opis `Odczyt nieprzeczytanych wiadomości`, **funkcje interaktywne wyłączone** („Enable Interactive features” odznaczone), „Save”. Pole „Utwórz tę aplikację do czatu jako dodatek do Workspace” zostaw zaznaczone (jego odznaczenia nie da się cofnąć; z tym wariantem działa pc30).
+   - **Chat App** (bez niej Chat API odpowiada 404): https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat, nazwa `Zerknij`, awatar `https://developers.google.com/chat/images/quickstart-app-avatar.png`, opis `Odczyt nieprzeczytanych wiadomości`, **funkcje interaktywne wyłączone** („Enable Interactive features” odznaczone), „Save”. Pole „Utwórz tę aplikację do czatu jako dodatek do Workspace” zostaw zaznaczone (jego odznaczenia nie da się cofnąć; z tym wariantem działa pc30).
 2. **Plik klienta** (na każdej maszynie; `~/Pobrane` albo `~/Downloads`):
    ```bash
-   install -d -m 700 ~/.config/deskstation/google
-   install -m 600 ~/Pobrane/client_secret_<id-klienta>.json ~/.config/deskstation/google/client-work.json
+   install -d -m 700 ~/.config/zerknij/google
+   install -m 600 ~/Pobrane/client_secret_<id-klienta>.json ~/.config/zerknij/google/client-work.json
    ```
 3. **`config.yaml`:** dopisz z `config.example.yaml` sekcje `google`, `calendar`, `chat` i `tasks`. `google.accounts.work.email` to adres konta, na które się logujesz. `tasks.lists` to `all` albo tytuły list dokładnie jak w Google Tasks.
 4. **Logowanie** (na każdej maszynie, po kroku 3, bo polecenie czyta adres z configu):
    ```bash
-   uv run deskstation auth google --account work
+   uv run zerknij auth google --account work
    ```
-   Otwiera przeglądarkę. Wybierz konto służbowe i **zaznacz wszystkie uprawnienia** na ekranie zgody. Na końcu karta pokazuje „Deskstation: zgoda zapisana”, a terminal ścieżkę tokenu (`~/.config/deskstation/google/token-work.json`, 0600). Przy częściowej zgodzie albo innym koncie nic nie jest zapisywane, a komunikat mówi, co zrobić.
+   Otwiera przeglądarkę. Wybierz konto służbowe i **zaznacz wszystkie uprawnienia** na ekranie zgody. Na końcu karta pokazuje „Zerknij: zgoda zapisana”, a terminal ścieżkę tokenu (`~/.config/zerknij/google/token-work.json`, 0600). Przy częściowej zgodzie albo innym koncie nic nie jest zapisywane, a komunikat mówi, co zrobić.
 5. **Restart i kontrola:**
    ```bash
-   systemctl --user restart deskstation
-   uv run deskstation doctor                    # ✔ także przy google (work), kalendarz, chat, tasks
-   uv run deskstation watch chat calendar tasks
+   systemctl --user restart zerknij
+   uv run zerknij doctor                    # ✔ także przy google (work), kalendarz, chat, tasks
+   uv run zerknij watch chat calendar tasks
    ```
-6. **Aktualizacja do wersji z wyciszonymi przestrzeniami Chat** (na każdej maszynie): temat `chat` pomija przestrzenie wyciszone w Google Chat (`spaceNotificationSetting`), co wymaga nowego zakresu `chat.users.spacesettings`. Po aktualizacji uruchom `uv run deskstation auth google --account work` i zaznacz wszystkie uprawnienia. Do tego czasu temat `chat` ma błąd „token bez wymaganych uprawnień, uruchom deskstation auth google --account work”. Potem `uv run deskstation action source.refresh '{"topic": "chat"}'` albo restart usługi.
+6. **Aktualizacja do wersji z wyciszonymi przestrzeniami Chat** (na każdej maszynie): temat `chat` pomija przestrzenie wyciszone w Google Chat (`spaceNotificationSetting`), co wymaga nowego zakresu `chat.users.spacesettings`. Po aktualizacji uruchom `uv run zerknij auth google --account work` i zaznacz wszystkie uprawnienia. Do tego czasu temat `chat` ma błąd „token bez wymaganych uprawnień, uruchom zerknij auth google --account work”. Potem `uv run zerknij action source.refresh '{"topic": "chat"}'` albo restart usługi.
 
 ## Chrome (M4)
 
 Temat `messengers` (liczba nieprzeczytanych z tytułów kart Messengera i WhatsAppa, zdarzenie `new_item` przy wzroście), przełączanie na istniejącą kartę we wszystkich akcjach otwierania (`jira.open`, `bitbucket.open`, `chat.open`, `branch.open_ticket`, `branch.open_pr`), akcja `messengers.open` oraz `meet.join` z auto-dołączaniem w Meet. Messenger to karta `https://www.facebook.com/messages/…` (messenger.com nie jest obserwowany).
 
-1. **Rozszerzenie:** `chrome://extensions` → „Tryb dewelopera” (prawy górny róg) → „Załaduj rozpakowane” → katalog `extensions/chrome` z repo tej maszyny (pc30: `~/Desktop/zerknij/daemon/extensions/chrome`; `jdud-Latitude-5420` do przeniesienia, dotąd `~/Pulpit/deskstation-daemon/extensions/chrome`). Katalogi z kropką (np. `.worktrees`) okno wyboru ukrywa: Ctrl+H albo Ctrl+L i wklejenie ścieżki. Identyfikator rozszerzenia „Deskstation” to zawsze `kbghafdjcclncoplmoeejlofdjoljihl` (klucz w `manifest.json`).
-2. **Opcje:** przy rozszerzeniu „Szczegóły” → „Opcje rozszerzenia”: Token z `cat ~/.config/deskstation/api_token`, Adres daemona pusty (`ws://127.0.0.1:8765`) albo zgodny z `api.listen` → „Zapisz”.
-3. **Config (opcjonalnie):** sekcja `browser` z `config.example.yaml`; bez niej obowiązują wartości domyślne jak w przykładzie. `browser.meet` ustala mikrofon i kamerę przy auto-dołączaniu (domyślnie oba wyłączone). Po zmianie `systemctl --user restart deskstation`.
+1. **Rozszerzenie:** `chrome://extensions` → „Tryb dewelopera” (prawy górny róg) → „Załaduj rozpakowane” → katalog `extensions/chrome` z repo tej maszyny (pc30: `~/Desktop/zerknij/daemon/extensions/chrome`; `jdud-Latitude-5420` do przeniesienia, dotąd `~/Pulpit/deskstation-daemon/extensions/chrome`). Katalogi z kropką (np. `.worktrees`) okno wyboru ukrywa: Ctrl+H albo Ctrl+L i wklejenie ścieżki. Identyfikator rozszerzenia „Zerknij” to zawsze `kbghafdjcclncoplmoeejlofdjoljihl` (klucz w `manifest.json`).
+2. **Opcje:** przy rozszerzeniu „Szczegóły” → „Opcje rozszerzenia”: Token z `cat ~/.config/zerknij/api_token`, Adres daemona pusty (`ws://127.0.0.1:8765`) albo zgodny z `api.listen` → „Zapisz”.
+3. **Config (opcjonalnie):** sekcja `browser` z `config.example.yaml`; bez niej obowiązują wartości domyślne jak w przykładzie. `browser.meet` ustala mikrofon i kamerę przy auto-dołączaniu (domyślnie oba wyłączone). Po zmianie `systemctl --user restart zerknij`.
 4. **Oszczędzanie pamięci:** `chrome://settings/performance` → „Zawsze utrzymuj aktywność tych witryn” → dodaj `facebook.com` i `web.whatsapp.com`. Uśpiona karta nie zmienia tytułu, więc licznik by zastygł.
 5. **Kontrola:**
    ```bash
-   uv run deskstation doctor            # ✔ rozszerzenie chrome: połączone, wersja 0.1.0
-   uv run deskstation state messengers
+   uv run zerknij doctor            # ✔ rozszerzenie chrome: połączone, wersja 0.1.0
+   uv run zerknij state messengers
    ```
 
-Po `git pull` ze zmianami w `extensions/chrome`: ikona odświeżania przy „Deskstation” w `chrome://extensions`. Licznik pokazuje spadek (np. po przeczytaniu) z opóźnieniem ok. 5 s, a wzrost od razu, więc migający tytuł karty z nową wiadomością nie zmienia tematu.
+Po `git pull` ze zmianami w `extensions/chrome`: ikona odświeżania przy „Zerknij” w `chrome://extensions`. Licznik pokazuje spadek (np. po przeczytaniu) z opóźnieniem ok. 5 s, a wzrost od razu, więc migający tytuł karty z nową wiadomością nie zmienia tematu.
 
 ## Thunderbird (M5)
 
@@ -135,12 +148,12 @@ Temat `mail` (nieprzeczytane z Odebranych czterech skrzynek w Thunderbirdzie, zd
 3. **Spakowanie i instalacja rozszerzenia** (z katalogu repo tej maszyny). Przed spakowaniem `git status --short --ignored extensions/thunderbird` ma nic nie wypisać (ukryte pliki z podkatalogów, np. kopie robocze edytora, trafiłyby do XPI):
    ```bash
    mkdir -p dist
-   (cd extensions/thunderbird && python3 -m zipfile -c ../../dist/deskstation-thunderbird.xpi *)
-   cp dist/deskstation-thunderbird.xpi "$(xdg-user-dir DOWNLOAD)/"
+   (cd extensions/thunderbird && python3 -m zipfile -c ../../dist/zerknij-thunderbird.xpi *)
+   cp dist/zerknij-thunderbird.xpi "$(xdg-user-dir DOWNLOAD)/"
    ```
-   W Thunderbirdzie „Add-ons and Themes” → zębatka → „Install Add-on From File…” → `deskstation-thunderbird.xpi` z katalogu pobranych → „Add”. Rozszerzenie zostaje po restarcie Thunderbirda. Aktualizacja: spakuj i zainstaluj tak samo, bez odinstalowywania (odinstalowanie kasuje token z opcji).
-4. **Token w opcjach rozszerzenia:** „Add-ons and Themes” → Deskstation → opcje: „Adres daemona” `ws://127.0.0.1:8765` (zmień tylko przy innym `api.listen`) i „Token API”, czyli zawartość `~/.config/deskstation/api_token` (`cat ~/.config/deskstation/api_token`), potem „Zapisz”.
-5. **`config.yaml`:** dopisz z `config.example.yaml` sekcję `mail` z adresami i etykietami swoich kont (adres jak w Thunderbirdzie, wielkość liter bez znaczenia), potem `systemctl --user restart deskstation`.
+   W Thunderbirdzie „Add-ons and Themes” → zębatka → „Install Add-on From File…” → `zerknij-thunderbird.xpi` z katalogu pobranych → „Add”. Rozszerzenie zostaje po restarcie Thunderbirda. Aktualizacja: spakuj i zainstaluj tak samo, bez odinstalowywania (odinstalowanie kasuje token z opcji).
+4. **Token w opcjach rozszerzenia:** „Add-ons and Themes” → Zerknij → opcje: „Adres daemona” `ws://127.0.0.1:8765` (zmień tylko przy innym `api.listen`) i „Token API”, czyli zawartość `~/.config/zerknij/api_token` (`cat ~/.config/zerknij/api_token`), potem „Zapisz”.
+5. **`config.yaml`:** dopisz z `config.example.yaml` sekcję `mail` z adresami i etykietami swoich kont (adres jak w Thunderbirdzie, wielkość liter bez znaczenia), potem `systemctl --user restart zerknij`.
 6. **Autostart Thunderbirda w tle** (polecenie nie nadpisuje istniejącego pliku). `--headless` uruchamia Thunderbirda bez okna: konta się synchronizują, a rozszerzenie łączy z daemonem. `Exec=thunderbird --headless` działa dla pakietu deb i dla snapa (`/snap/bin` jest w `PATH` sesji). Istniejący plik bez `--headless`: `sed -i 's/^Exec=thunderbird$/Exec=thunderbird --headless/' ~/.config/autostart/thunderbird.desktop`.
    ```bash
    mkdir -p ~/.config/autostart
@@ -154,13 +167,13 @@ Temat `mail` (nieprzeczytane z Odebranych czterech skrzynek w Thunderbirdzie, zd
    ```
 7. **Kontrola:**
    ```bash
-   uv run deskstation doctor                    # ✔ rozszerzenie thunderbird: połączone, wersja 0.1.0
-   uv run deskstation state mail                # konta z mail.accounts
+   uv run zerknij doctor                    # ✔ rozszerzenie thunderbird: połączone, wersja 0.1.0
+   uv run zerknij state mail                # konta z mail.accounts
    ```
 
 ## Pulpit (M7)
 
-Tematy `media` (odtwarzacz) i `mic` (mikrofon), akcje `media.*`, `mic.*`, `session.lock` (blokada ekranu jak Super+L) i `macro.run`, temat `macros` z makrami z configu i wbudowanymi (`standup` z etykietą „Podsumowanie wczoraj”, `branch.open_ticket`; akcja `branch.open_pr` nie ma makra) oraz zdarzenie `macro.finished`. Każda maszyna ma własne sekcje `standup` i `macros` w `config.yaml`. Dopisz je dopiero wtedy, gdy usługa działa z kodem M7 (`uv run deskstation install-service`): starszy kod odrzuca nieznane klucze, a usługa zostaje `failed`.
+Tematy `media` (odtwarzacz) i `mic` (mikrofon), akcje `media.*`, `mic.*`, `session.lock` (blokada ekranu jak Super+L) i `macro.run`, temat `macros` z makrami z configu i wbudowanymi (`standup` z etykietą „Podsumowanie wczoraj”, `branch.open_ticket`; akcja `branch.open_pr` nie ma makra) oraz zdarzenie `macro.finished`. Każda maszyna ma własne sekcje `standup` i `macros` w `config.yaml`. Dopisz je dopiero wtedy, gdy usługa działa z kodem M7 (`uv run zerknij install-service`): starszy kod odrzuca nieznane klucze, a usługa zostaje `failed`.
 
 ### Media
 
@@ -208,7 +221,7 @@ macros:
 - **`browser.tabs`:** karty w Chrome bez grupy, przez rozszerzenie z M4. `tabs` to lista 1–20 elementów: sam adres http(s) albo mapa `{url, title}`, gdzie opcjonalny `title` (1–200 znaków) to fragment tytułu karty, porównywany bez rozróżniania wielkości liter. Karta pasuje do elementu, gdy jej adres zaczyna się od pochodzenia i ścieżki adresu elementu (zapytanie, np. `?authuser=`, się nie liczy), a przy `title` także jej tytuł zawiera `title`. Pasująca karta zostaje tam, gdzie jest (w swoim oknie i ewentualnej grupie, bez przenoszenia). Brakująca otwiera się w tle w ostatnio aktywnym oknie (bez okien w nowym oknie). Jedna karta liczy się dla jednego elementu, a z kilku pasujących wygrywa ostatnio używana. Na końcu karta pierwszego elementu staje się aktywna. Powtórzone makro niczego nie dubluje. W odróżnieniu od `browser.tab_group` krok nie tworzy grupy: zapisanych i zamkniętych grup rozszerzenie nie widzi, więc `browser.tab_group` zakładał wtedy drugą grupę o tej samej nazwie. `title` rozróżnia konta Gmail w jednym profilu: po przekierowaniu oba mają adres `https://mail.google.com/mail/u/<numer>/…`, a różni je tylko adres e-mail w tytule karty. Karta w trakcie ładowania może jeszcze nie mieć e-maila w tytule, więc Startup powtórzony od razu po pierwszym może dołożyć drugą kartę tego samego konta Gmail. Bez połączonego rozszerzenia daemon uruchamia Chrome z pierwszym adresem i czeka na połączenie; tej karty rozszerzenie już nie dubluje. Komendę `open_tabs` zna rozszerzenie z tej wersji repo: po `git pull` odśwież je w `chrome://extensions`, inaczej krok kończy się błędem `failed`.
 - **`launch`:** `argv` to lista (bez parsowania powłoki), ale program startuje przez powłokę logowania (`bash -lc`), więc `PATH` jest taki jak w terminalu. Dlatego `spotify` ze snapa działa bez pełnej ścieżki, choć usługa nie ma `/snap/bin` w swoim `PATH`. Aplikacja startuje we własnym scope systemd i przeżywa restart oraz zatrzymanie daemona. Opcjonalne `env` dopisuje zmienne środowiskowe.
 - **`skip_if_running`:** nazwa procesu (`pgrep -x`), najwyżej 15 znaków, bo jądro obcina nazwę procesu do 15 znaków. Gdy proces o tej nazwie działa, krok jest pominięty (`skipped: true`). Nazwa procesu bywa inna niż nazwa programu: KeePass2 działa pod Mono jako `cli`. `doctor` sprawdza nazwę przy działającej aplikacji (pozycja `makro <id>`), a programy z `argv` w powłoce logowania z `PATH` usługi (`systemctl --user show-environment`).
-- **`terminal`:** jedno nowe okno GNOME Terminal z kartami (`cwd` i opcjonalne `command`, jedna linia). Karta z `command` uruchamia go w `bash -ic` (z `.bashrc`, np. nvm), a po jego zakończeniu zostaje powłoka. Każda karta dostaje w środowisku znacznik `DESKSTATION_TAB=<makro>/<krok>/<karta>`. Przy powtórzeniu makra daemon szuka znaczników w powłokach kart i otwiera w nowym oknie tylko brakujące karty: zamknięta karta wraca przy następnym Startupie, a otwarte się nie dublują. Gdy są wszystkie, krok jest pominięty. Liczy się tylko powłoka karty (proces, którego rodzicem jest GNOME Terminal). Program uruchomiony w karcie dziedziczy znacznik, ale gdy przeżyje zamkniętą kartę (np. serwer z `npm run dev &`), nie blokuje jej przywrócenia. Karta otwarta ręcznie nie ma znacznika, więc się nie liczy. Po otwarciu kart krok czeka do 5 s, aż ich powłoki pojawią się w systemie, więc makro powtórzone zaraz po pierwszym niczego nie dubluje. Karta dziedziczy środowisko usługi, a nie terminala, z którego wywołano akcję (np. `PATH` usługi bez `/snap/bin`). Programy dopisywane do `PATH` w `.bashrc` (np. `claude` przez nvm) są dostępne, bo powłoka karty czyta `.bashrc`.
+- **`terminal`:** jedno nowe okno GNOME Terminal z kartami (`cwd` i opcjonalne `command`, jedna linia). Karta z `command` uruchamia go w `bash -ic` (z `.bashrc`, np. nvm), a po jego zakończeniu zostaje powłoka. Każda karta dostaje w środowisku znacznik `ZERKNIJ_TAB=<makro>/<krok>/<karta>`. Przy powtórzeniu makra daemon szuka znaczników w powłokach kart i otwiera w nowym oknie tylko brakujące karty: zamknięta karta wraca przy następnym Startupie, a otwarte się nie dublują. Gdy są wszystkie, krok jest pominięty. Liczy się tylko powłoka karty (proces, którego rodzicem jest GNOME Terminal). Program uruchomiony w karcie dziedziczy znacznik, ale gdy przeżyje zamkniętą kartę (np. serwer z `npm run dev &`), nie blokuje jej przywrócenia. Karta otwarta ręcznie nie ma znacznika, więc się nie liczy. Po otwarciu kart krok czeka do 5 s, aż ich powłoki pojawią się w systemie, więc makro powtórzone zaraz po pierwszym niczego nie dubluje. Karta dziedziczy środowisko usługi, a nie terminala, z którego wywołano akcję (np. `PATH` usługi bez `/snap/bin`). Programy dopisywane do `PATH` w `.bashrc` (np. `claude` przez nvm) są dostępne, bo powłoka karty czyta `.bashrc`.
 - **`action`:** akcja daemona, np. `{action: {name: source.refresh, params: {topic: jira}}}`.
 - **`wait`:** przerwa, np. `{wait: {seconds: 2}}`.
 
@@ -267,9 +280,9 @@ standup:
 ### Kontrola
 
 ```bash
-systemctl --user restart deskstation
-uv run deskstation doctor          # ✔ media (spotify), mic, makro startup, ulubione makra, standup
-uv run deskstation watch media mic macros
+systemctl --user restart zerknij
+uv run zerknij doctor          # ✔ media (spotify), mic, makro startup, ulubione makra, standup
+uv run zerknij watch media mic macros
 ```
 
 ## Statystyki komputera
@@ -297,7 +310,7 @@ discord:
   command: [discord]   # argv akcji discord.open, przez bash -lc jak kroki launch makr
 ```
 
-Dopisz ją dopiero wtedy, gdy usługa działa z kodem tego etapu (`uv run deskstation install-service`): starszy kod odrzuca nieznane klucze.
+Dopisz ją dopiero wtedy, gdy usługa działa z kodem tego etapu (`uv run zerknij install-service`): starszy kod odrzuca nieznane klucze.
 
 Powiadomienia muszą być włączone w ustawieniach Discorda (Powiadomienia → powiadomienia na pulpicie). Discord wysyła je tylko wtedy, gdy jego okno nie jest aktywne i gdy nie ma statusu „Nie przeszkadzać”, więc wiadomości czytane na bieżąco w otwartym oknie nie trafiają na ekran. Licznik nieprzeczytanych bierze się z ikony aplikacji i spada po przeczytaniu.
 
@@ -310,7 +323,7 @@ Lista rozmów żyje tylko w pamięci: po restarcie usługi (albo daemona po bł�
 
 ## Ekran (display)
 
-Ekran stacji to katalog `display/` wspólnego repo (`~/Desktop/zerknij/display`) (C na LVGL, w przeglądarce przez WebAssembly, 800×480). Daemon serwuje zbudowany plik `index.html` pod `/ui/` (token w adresie, jak każdy endpoint), a `deskstation ui` otwiera go w oknie Chrome. Okładkę utworu ekran pobiera przez daemona (`GET /api/v1/media/art`, tylko przy sesji `active`). Wymagania budowania (cmake, ninja, emsdk 6.0.11) opisuje `README.md` repo display.
+Ekran stacji to katalog `display/` wspólnego repo (`~/Desktop/zerknij/display`) (C na LVGL, w przeglądarce przez WebAssembly, 800×480). Daemon serwuje zbudowany plik `index.html` pod `/ui/` (token w adresie, jak każdy endpoint), a `zerknij ui` otwiera go w oknie Chrome. Okładkę utworu ekran pobiera przez daemona (`GET /api/v1/media/art`, tylko przy sesji `active`). Wymagania budowania (cmake, ninja, emsdk 6.0.11) opisuje `README.md` repo display.
 
 1. Zbudowanie ekranu:
    ```bash
@@ -319,30 +332,30 @@ Ekran stacji to katalog `display/` wspólnego repo (`~/Desktop/zerknij/display`)
    emcmake cmake -B build-web -G Ninja -DDS_PLATFORM=web   # tylko za pierwszym razem
    cmake --build build-web -j8                             # wynik: build-web/index.html
    ```
-2. W `~/.config/deskstation/config.yaml` katalog ze zbudowanym ekranem:
+2. W `~/.config/zerknij/config.yaml` katalog ze zbudowanym ekranem:
    ```yaml
    ui:
      dir: ~/Desktop/zerknij/display/build-web
    ```
-   Starszy kod daemona odrzuca nieznany klucz `ui` (usługa zostaje `failed`), więc najpierw usługa z kodem ekranu (`uv run deskstation install-service`).
+   Starszy kod daemona odrzuca nieznany klucz `ui` (usługa zostaje `failed`), więc najpierw usługa z kodem ekranu (`uv run zerknij install-service`).
 3. Restart usługi:
    ```bash
-   systemctl --user restart deskstation
+   systemctl --user restart zerknij
    ```
 4. Otwarcie ekranu:
    ```bash
-   uv run deskstation ui        # „Otwieram ekran w Chrome”
+   uv run zerknij ui        # „Otwieram ekran w Chrome”
    ```
-   Okno Chrome w trybie aplikacji, 800×480. Token trafia do Chrome przez plik `~/.local/state/deskstation/ui-start.html` (0600) z przekierowaniem, a nie przez argumenty procesu. Po każdym przebudowaniu ekranu wystarczy odświeżyć okno (Ctrl+R); restart usługi nie jest potrzebny.
+   Okno Chrome w trybie aplikacji, 800×480. Token trafia do Chrome przez plik `~/.local/state/zerknij/ui-start.html` (0600) z przekierowaniem, a nie przez argumenty procesu. Po każdym przebudowaniu ekranu wystarczy odświeżyć okno (Ctrl+R); restart usługi nie jest potrzebny.
 
 Ekran przewija się co 15 s (Start, Komunikacja, Praca, Claude, Muzyka, Makra), dotyk wstrzymuje przewijanie na 60 s. Przy blokadzie komputera pokazuje tylko przyciemniony zegar.
 
 ### Rozwiązywanie problemów (ekran)
 
-- **404 „Brak klienta ekranu: ustaw ui.dir w config.yaml i zbuduj display”** (w oknie albo z `deskstation ui`, kod 1): brak `ui.dir` w configu albo pliku `<ui.dir>/index.html`. Zbuduj ekran (krok 1), ustaw `ui.dir` (krok 2), zrestartuj usługę.
-- **Pusta okładka (kafel zastępczy na ekranie Muzyka):** odtwarzacz nie podaje okładki (`art_url` puste w `uv run deskstation state media`), daemon jej nie pobrał (typ inny niż JPEG albo PNG, w logu `media_art_bad_type`; plik ponad 2 MB; błąd sieci) albo okładka to JPEG progresywny, którego ekran nie dekoduje. Przy blokadzie okładki nie ma celowo.
-- **„Brak połączenia z daemonem”:** usługa nie działa (`systemctl --user status deskstation`) albo token w adresie okna jest nieaktualny (np. po usunięciu `api_token`); zamknij okno i uruchom `uv run deskstation ui` ponownie. Po starcie usługi ekran łączy się sam w ciągu kilku sekund.
-- **„Brak tokenu: otwórz przez deskstation ui”:** strona otwarta bez tokenu w adresie (np. ręcznie wpisany `http://127.0.0.1:8765/ui/`). Otwórz ekran przez `uv run deskstation ui`.
+- **404 „Brak klienta ekranu: ustaw ui.dir w config.yaml i zbuduj display”** (w oknie albo z `zerknij ui`, kod 1): brak `ui.dir` w configu albo pliku `<ui.dir>/index.html`. Zbuduj ekran (krok 1), ustaw `ui.dir` (krok 2), zrestartuj usługę.
+- **Pusta okładka (kafel zastępczy na ekranie Muzyka):** odtwarzacz nie podaje okładki (`art_url` puste w `uv run zerknij state media`), daemon jej nie pobrał (typ inny niż JPEG albo PNG, w logu `media_art_bad_type`; plik ponad 2 MB; błąd sieci) albo okładka to JPEG progresywny, którego ekran nie dekoduje. Przy blokadzie okładki nie ma celowo.
+- **„Brak połączenia z daemonem”:** usługa nie działa (`systemctl --user status zerknij`) albo token w adresie okna jest nieaktualny (np. po usunięciu `api_token`); zamknij okno i uruchom `uv run zerknij ui` ponownie. Po starcie usługi ekran łączy się sam w ciągu kilku sekund.
+- **„Brak tokenu: otwórz przez zerknij ui”:** strona otwarta bez tokenu w adresie (np. ręcznie wpisany `http://127.0.0.1:8765/ui/`). Otwórz ekran przez `uv run zerknij ui`.
 - **„Nie można uruchomić ekranu”:** przeglądarka nie uruchomiła programu (np. uszkodzony albo niepełny `index.html` w trakcie budowania). Przebuduj ekran i odśwież okno.
 
 ## Ekran USB (ESP32-S3)
@@ -351,7 +364,7 @@ Płytka Waveshare ESP32-S3-Touch-LCD-7 łączy się z daemonem samym kablem USB,
 
 ### Reguła udev (jednorazowo, krok z `sudo`)
 
-Bez reguły ModemManager może sondować nowy port szeregowy i przeszkadzać w uzgodnieniu, a zwykły użytkownik nie ma dostępu do `/dev/ttyACM*`. Utwórz plik `/etc/udev/rules.d/70-deskstation-esp.rules` z jednym wierszem:
+Bez reguły ModemManager może sondować nowy port szeregowy i przeszkadzać w uzgodnieniu, a zwykły użytkownik nie ma dostępu do `/dev/ttyACM*`. Utwórz plik `/etc/udev/rules.d/70-zerknij-esp.rules` z jednym wierszem:
 
 ```
 ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess"
@@ -365,6 +378,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 `ID_MM_DEVICE_IGNORE` każe ModemManagerowi ignorować płytkę, a `uaccess` daje zalogowanemu użytkownikowi dostęp do portu bez grupy `dialout` i bez ponownego logowania. Grupa `dialout` (`sudo usermod -aG dialout $USER`, po czym ponowne zalogowanie) zostaje drogą zapasową. Po wczytaniu reguły wypnij i wpnij kabel płytki.
 
+Plik z regułą sprzed zmiany nazwy, `70-deskstation-esp.rules`, działa dalej bez zmian: `doctor` czyta treść reguł, a nie nazwy plików.
+
 ### Wgrywanie firmware
 
 Port może mieć otwarty tylko jeden program, a daemon po uzgodnieniu otwiera go na wyłączność. Dlatego firmware wgrywa się przy zatrzymanej usłudze:
@@ -375,9 +390,9 @@ cd <repo display>                     # pc30: ~/Desktop/zerknij/display (Latitud
 idf.py -C firmware -B firmware/build set-target esp32s3   # tylko pierwszy raz (sdkconfig, komponenty z rejestru)
 cmake --build firmware/build -j8      # zbuduj najpierw: sam flash przebudowałby firmware na wszystkich rdzeniach
 ls /dev/ttyACM*                       # port płytki
-systemctl --user stop deskstation
+systemctl --user stop zerknij
 idf.py -C firmware -B firmware/build -p /dev/ttyACM0 flash
-systemctl --user start deskstation
+systemctl --user start zerknij
 ```
 
 Po starcie usługi płytka łączy się sama (zwykle w ciągu kilkunastu sekund). Jeśli wgrywanie nie złapie płytki (np. pierwsze wgranie na płytkę z innym firmware, widoczną w `lsusb` jako inne urządzenie niż `303a:1001`): przytrzymaj BOOT, naciśnij RST, puść BOOT i ponów `flash`. Po takim wgraniu płytka zostaje w bootloaderze, więc na koniec naciśnij samo RST.
@@ -385,89 +400,89 @@ Po starcie usługi płytka łączy się sama (zwykle w ciągu kilkunastu sekund)
 ### Kontrola
 
 ```bash
-uv run deskstation doctor             # „ekran USB: …” i „ekran USB: ModemManager: …”
-uv run deskstation state health       # health.display_usb: state, port, firmware, since, problem
+uv run zerknij doctor             # „ekran USB: …” i „ekran USB: ModemManager: …”
+uv run zerknij state health       # health.display_usb: state, port, firmware, since, problem
 ```
 
 Linia „ekran USB” to: wyłączony, brak podłączonej płytki, podłączony (port, wersja firmware, godzina połączenia) albo przeszkoda (brak dostępu do portu, niezgodna wersja łącza). Linia „ekran USB: ModemManager” jest ✔, gdy ModemManager nie działa albo reguła udev z `ID_MM_DEVICE_IGNORE` dla `303a` jest obecna.
 
 ### Rozwiązywanie problemów (ekran USB)
 
-- **„Brak połączenia z daemonem” na płytce:** sprawdź `systemctl --user status deskstation` i `uv run deskstation doctor`. Płytka sama ponawia powitania, a daemon po nieudanym uzgodnieniu próbuje portu jeszcze po 5, 10, 30 i 60 s. Po zatrzymaniu daemona (`stop`) napis pojawia się od razu, po zabiciu procesu do ok. 6 s. Jeśli nic nie pomaga: przepnij kabel (nowe wpięcie zeruje liczniki prób) albo naciśnij RST na płytce.
+- **„Brak połączenia z daemonem” na płytce:** sprawdź `systemctl --user status zerknij` i `uv run zerknij doctor`. Płytka sama ponawia powitania, a daemon po nieudanym uzgodnieniu próbuje portu jeszcze po 5, 10, 30 i 60 s. Po zatrzymaniu daemona (`stop`) napis pojawia się od razu, po zabiciu procesu do ok. 6 s. Jeśli nic nie pomaga: przepnij kabel (nowe wpięcie zeruje liczniki prób) albo naciśnij RST na płytce.
 - **`doctor`: ✘ „brak dostępu do portu /dev/ttyACM…”:** brak reguły udev z `uaccess` (patrz wyżej) albo użytkownika w grupie `dialout`. Po wczytaniu reguły wypnij i wpnij kabel; `doctor` zgłasza ten stan z `health` usługi, nie z własnego otwarcia portu.
 - **`doctor`: ✘ „ModemManager może sondować płytkę”:** ModemManager działa, a reguły udev z `ID_MM_DEVICE_IGNORE` nie ma. Dodaj ją (patrz wyżej).
 - **`doctor`: ✘ „płytka z niezgodną wersją łącza”:** firmware na płytce mówi inną wersją łącza niż daemon. Wgraj aktualny firmware (wyżej).
-- **„Port zajęty” albo „Could not open /dev/ttyACM0” przy wgrywaniu:** usługa nadal trzyma port. `systemctl --user stop deskstation` i ponów `idf.py … flash`. Jeśli port jest zajęty mimo zatrzymanej usługi: `fuser /dev/ttyACM0` (inny program, np. monitor szeregowy).
-- **Logi łącza:** `journalctl --user -u deskstation | grep usb_display`. Zdarzenia łącza mają tylko stałe pola (zdarzenie, port, kody, liczby), nigdy treści ramek.
+- **„Port zajęty” albo „Could not open /dev/ttyACM0” przy wgrywaniu:** usługa nadal trzyma port. `systemctl --user stop zerknij` i ponów `idf.py … flash`. Jeśli port jest zajęty mimo zatrzymanej usługi: `fuser /dev/ttyACM0` (inny program, np. monitor szeregowy).
+- **Logi łącza:** `journalctl --user -u zerknij | grep usb_display`. Zdarzenia łącza mają tylko stałe pola (zdarzenie, port, kody, liczby), nigdy treści ramek.
 - **Druga płytka albo druga sesja:** płytka dostaje odpowiedź `busy` (zamknięcie z kodem 4002), gdy inna jest już połączona.
 
 ## Na co dzień
 
 | Co | Polecenie |
 |---|---|
-| logi | `journalctl --user -u deskstation -f` |
-| podgląd strumienia | `uv run deskstation watch` albo `uv run deskstation watch session clock` |
-| zrzut stanu | `uv run deskstation state` albo `uv run deskstation state weather` |
-| odświeżenie tematu | `uv run deskstation action source.refresh '{"topic": "weather"}'` |
-| restart po zmianie configu | `systemctl --user restart deskstation` |
-| repo z review spoza `bitbucket.repos` | `uv run deskstation doctor --discover-repos` |
-| otwarcie ticketu w Chrome | `uv run deskstation action jira.open '{"key": "DEMO-101"}'` |
-| ticket z bieżącej gałęzi `dev_repo` | `uv run deskstation action branch.open_ticket` |
-| liczniki komunikatorów | `uv run deskstation state messengers` |
-| karta Messengera albo WhatsAppa | `uv run deskstation action messengers.open '{"app": "messenger"}'` |
-| dołączenie do spotkania | `uv run deskstation action meet.join '{"event_id": "<id ze state calendar>"}'` |
-| nieprzeczytane maile | `uv run deskstation state mail` |
-| otwarcie maila w webmailu | `uv run deskstation action mail.open '{"id": "<id ze state mail>"}'` |
-| spakowanie rozszerzenia Thunderbirda | `mkdir -p dist && (cd extensions/thunderbird && python3 -m zipfile -c ../../dist/deskstation-thunderbird.xpi *)` |
-| Startup (makro z configu) | `uv run deskstation action macro.run '{"id": "startup"}'` |
-| blokada ekranu (jak Super+L) | `uv run deskstation action session.lock` |
-| tekst standupu | `uv run deskstation action macro.run '{"id": "standup"}' \| python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["text"])'` |
-| odtwarzanie i pauza | `uv run deskstation action media.play_pause` |
-| wyciszenie mikrofonu | `uv run deskstation action mic.toggle_mute` |
-| ekran w oknie Chrome 800×480 | `uv run deskstation ui` |
-| stan płytki USB i ModemManagera | `uv run deskstation doctor` (linie „ekran USB”) |
+| logi | `journalctl --user -u zerknij -f` |
+| podgląd strumienia | `uv run zerknij watch` albo `uv run zerknij watch session clock` |
+| zrzut stanu | `uv run zerknij state` albo `uv run zerknij state weather` |
+| odświeżenie tematu | `uv run zerknij action source.refresh '{"topic": "weather"}'` |
+| restart po zmianie configu | `systemctl --user restart zerknij` |
+| repo z review spoza `bitbucket.repos` | `uv run zerknij doctor --discover-repos` |
+| otwarcie ticketu w Chrome | `uv run zerknij action jira.open '{"key": "DEMO-101"}'` |
+| ticket z bieżącej gałęzi `dev_repo` | `uv run zerknij action branch.open_ticket` |
+| liczniki komunikatorów | `uv run zerknij state messengers` |
+| karta Messengera albo WhatsAppa | `uv run zerknij action messengers.open '{"app": "messenger"}'` |
+| dołączenie do spotkania | `uv run zerknij action meet.join '{"event_id": "<id ze state calendar>"}'` |
+| nieprzeczytane maile | `uv run zerknij state mail` |
+| otwarcie maila w webmailu | `uv run zerknij action mail.open '{"id": "<id ze state mail>"}'` |
+| spakowanie rozszerzenia Thunderbirda | `mkdir -p dist && (cd extensions/thunderbird && python3 -m zipfile -c ../../dist/zerknij-thunderbird.xpi *)` |
+| Startup (makro z configu) | `uv run zerknij action macro.run '{"id": "startup"}'` |
+| blokada ekranu (jak Super+L) | `uv run zerknij action session.lock` |
+| tekst standupu | `uv run zerknij action macro.run '{"id": "standup"}' \| python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["text"])'` |
+| odtwarzanie i pauza | `uv run zerknij action media.play_pause` |
+| wyciszenie mikrofonu | `uv run zerknij action mic.toggle_mute` |
+| ekran w oknie Chrome 800×480 | `uv run zerknij ui` |
+| stan płytki USB i ModemManagera | `uv run zerknij doctor` (linie „ekran USB”) |
 
 ## Pliki
 
 | Ścieżka | Zawartość | Tryb |
 |---|---|---|
-| `~/.config/deskstation/config.yaml` | konfiguracja (wzór: `config.example.yaml`) | 0644 |
-| `~/.config/deskstation/api_token` | token API, generowany przy pierwszym starcie | 0600 |
-| `~/.config/deskstation/secrets.yaml` | tokeny Atlassian (Jira, Bitbucket), zakładany ręcznie | 0600 |
-| `~/.config/deskstation/google/client-{work,private}.json` | plik klienta OAuth (Desktop app) z konsoli Google Cloud, zakładany ręcznie | 0600 |
-| `~/.config/deskstation/google/token-{work,private}.json` | token konta Google (z refresh tokenem), zapisywany przez `deskstation auth google` | 0600 |
-| `~/.local/state/deskstation/state.db` | SQLite: ostatni dobry stan tematów, zbiory widzianych ID | 0600 |
-| `~/.local/state/deskstation/ui-start.html` | przekierowanie z tokenem dla okna ekranu (z `deskstation ui`) | 0600 |
-| `~/.config/systemd/user/deskstation.service` | unit usługi (z `install-service`) | 0644 |
-| `~/.config/deskstation/claude-hook.sh` | skrypt hooków Claude Code (z `claude-hooks install`) | 0700 |
+| `~/.config/zerknij/config.yaml` | konfiguracja (wzór: `config.example.yaml`) | 0644 |
+| `~/.config/zerknij/api_token` | token API, generowany przy pierwszym starcie | 0600 |
+| `~/.config/zerknij/secrets.yaml` | tokeny Atlassian (Jira, Bitbucket), zakładany ręcznie | 0600 |
+| `~/.config/zerknij/google/client-{work,private}.json` | plik klienta OAuth (Desktop app) z konsoli Google Cloud, zakładany ręcznie | 0600 |
+| `~/.config/zerknij/google/token-{work,private}.json` | token konta Google (z refresh tokenem), zapisywany przez `zerknij auth google` | 0600 |
+| `~/.local/state/zerknij/state.db` | SQLite: ostatni dobry stan tematów, zbiory widzianych ID | 0600 |
+| `~/.local/state/zerknij/ui-start.html` | przekierowanie z tokenem dla okna ekranu (z `zerknij ui`) | 0600 |
+| `~/.config/systemd/user/zerknij.service` | unit usługi (z `install-service`) | 0644 |
+| `~/.config/zerknij/claude-hook.sh` | skrypt hooków Claude Code (z `claude-hooks install`) | 0700 |
 | `~/.claude/settings.json.bak-<czas>` | kopia `settings.json` sprzed każdej zmiany przez `claude-hooks` | tryb oryginału |
 | ustawienia rozszerzenia Chrome (token, adres daemona) | w profilu Chrome (`chrome.storage.local`), usuwane razem z rozszerzeniem | — |
 | `~/.config/autostart/thunderbird.desktop` | autostart Thunderbirda w GNOME, zakładany ręcznie | 0644 |
-| `/etc/udev/rules.d/70-deskstation-esp.rules` | reguła udev płytki ekranu USB (ModemManager ignoruje, `uaccess`), zakładana z `sudo` | 0644 |
+| `/etc/udev/rules.d/70-zerknij-esp.rules` (wcześniej `70-deskstation-esp.rules`) | reguła udev płytki ekranu USB (ModemManager ignoruje, `uaccess`), zakładana z `sudo` | 0644 |
 
 ## Rozwiązywanie problemów
 
-- **`session.state` zostaje `unknown`:** `deskstation doctor` pokaże, które źródło blokady nie działa. Pozycje `blokada: logind` i `blokada: GNOME ScreenSaver` sprawdzają szyny w środowisku terminala, a pozycja `API daemona` (`wykrywanie blokady: logind=…, gnome=…`) w samej usłudze. `gnome=unavailable` tylko tam znaczy, że usługa nie ma szyny sesji (`DBUS_SESSION_BUS_ADDRESS` w środowisku usługi: `systemctl --user show-environment`).
-- **`token API: … ma uprawnienia 644`:** `chmod 600 ~/.config/deskstation/api_token`, potem `systemctl --user restart deskstation`.
-- **Błąd konfiguracji przy starcie:** komunikat wskazuje klucz, np. `weather.latitude: Input should be less than or equal to 90`. Nieznane klucze są błędem celowo, żeby literówka nie przeszła po cichu. Po takim błędzie (i po błędzie pliku tokenu) usługa nie jest ponawiana i zostaje `failed`. Po poprawce: `systemctl --user restart deskstation`.
-- **`state_db_corrupt` w logu:** uszkodzona baza stanu została odłożona jako `~/.local/state/deskstation/state.db.corrupt-<czas>` i założona od nowa. Daemon działa dalej. Stare kopie nie są sprzątane, można je usunąć ręcznie.
-- **`secrets.yaml ma uprawnienia 644`:** `chmod 600 ~/.config/deskstation/secrets.yaml`, potem `systemctl --user restart deskstation`. Do tego czasu usługa zostaje `failed` (błąd sekretów, tak jak błąd configu, nie jest ponawiany).
-- **Nieznane nazwy statusów Jiry (`error.kind = "config"` w temacie `jira`, ✘ `Jira: statusy` w `doctor`):** `jira.statuses` musi zawierać nazwy dokładnie jak w Jirze, ze spacjami i wielkością liter. Komunikat podaje nieznane nazwy i najbliższe istniejące, np. `"ToDev" (najbliższe: "To Dev")`. Po poprawce `systemctl --user restart deskstation`.
+- **`session.state` zostaje `unknown`:** `zerknij doctor` pokaże, które źródło blokady nie działa. Pozycje `blokada: logind` i `blokada: GNOME ScreenSaver` sprawdzają szyny w środowisku terminala, a pozycja `API daemona` (`wykrywanie blokady: logind=…, gnome=…`) w samej usłudze. `gnome=unavailable` tylko tam znaczy, że usługa nie ma szyny sesji (`DBUS_SESSION_BUS_ADDRESS` w środowisku usługi: `systemctl --user show-environment`).
+- **`token API: … ma uprawnienia 644`:** `chmod 600 ~/.config/zerknij/api_token`, potem `systemctl --user restart zerknij`.
+- **Błąd konfiguracji przy starcie:** komunikat wskazuje klucz, np. `weather.latitude: Input should be less than or equal to 90`. Nieznane klucze są błędem celowo, żeby literówka nie przeszła po cichu. Po takim błędzie (i po błędzie pliku tokenu) usługa nie jest ponawiana i zostaje `failed`. Po poprawce: `systemctl --user restart zerknij`.
+- **`state_db_corrupt` w logu:** uszkodzona baza stanu została odłożona jako `~/.local/state/zerknij/state.db.corrupt-<czas>` i założona od nowa. Daemon działa dalej. Stare kopie nie są sprzątane, można je usunąć ręcznie.
+- **`secrets.yaml ma uprawnienia 644`:** `chmod 600 ~/.config/zerknij/secrets.yaml`, potem `systemctl --user restart zerknij`. Do tego czasu usługa zostaje `failed` (błąd sekretów, tak jak błąd configu, nie jest ponawiany).
+- **Nieznane nazwy statusów Jiry (`error.kind = "config"` w temacie `jira`, ✘ `Jira: statusy` w `doctor`):** `jira.statuses` musi zawierać nazwy dokładnie jak w Jirze, ze spacjami i wielkością liter. Komunikat podaje nieznane nazwy i najbliższe istniejące, np. `"ToDev" (najbliższe: "To Dev")`. Po poprawce `systemctl --user restart zerknij`.
 - **`HTTP 401` w Jirze przy tokenie z zakresami:** token z zakresami działa tylko przez bramkę; ustaw `jira.api_base: https://api.atlassian.com/ex/jira/<cloudId>` (dla wfirma `96696ad9-9908-44b8-9aa6-01b3952ff26d`) i zrestartuj usługę.
-- **PR-y z repo, którego nie ma w `bitbucket.repos`, nie są widoczne:** `uv run deskstation doctor --discover-repos` wypisuje repo z Twoim review z ostatnich 30 dni spoza configu; dopisz je do `bitbucket.repos` i zrestartuj usługę.
-- **`invalid_grant` albo „token unieważniony” w temacie Google:** Google odrzucił refresh token (np. odebrany dostęp na https://myaccount.google.com/permissions albo zmiana hasła). Uruchom `uv run deskstation auth google --account work`. W projekcie External w trybie „Testing” token traci ważność po 7 dniach; wtedy opublikuj aplikację (https://console.cloud.google.com/auth/audience → „Publish app”) i zaloguj się ponownie.
-- **`Google Chat: HTTP 404 (brak konfiguracji Chat App …)`:** skonfiguruj Chat App (krok 1 w „Google (M3)”). Ten błąd (`error.kind = "config"`) zatrzymuje temat `chat` do restartu, więc potem `systemctl --user restart deskstation`.
+- **PR-y z repo, którego nie ma w `bitbucket.repos`, nie są widoczne:** `uv run zerknij doctor --discover-repos` wypisuje repo z Twoim review z ostatnich 30 dni spoza configu; dopisz je do `bitbucket.repos` i zrestartuj usługę.
+- **`invalid_grant` albo „token unieważniony” w temacie Google:** Google odrzucił refresh token (np. odebrany dostęp na https://myaccount.google.com/permissions albo zmiana hasła). Uruchom `uv run zerknij auth google --account work`. W projekcie External w trybie „Testing” token traci ważność po 7 dniach; wtedy opublikuj aplikację (https://console.cloud.google.com/auth/audience → „Publish app”) i zaloguj się ponownie.
+- **`Google Chat: HTTP 404 (brak konfiguracji Chat App …)`:** skonfiguruj Chat App (krok 1 w „Google (M3)”). Ten błąd (`error.kind = "config"`) zatrzymuje temat `chat` do restartu, więc potem `systemctl --user restart zerknij`.
 - **Google odrzuca zakres `chat.users.spacesettings` przy `auth google`:** dopisz go na ekranie zgody OAuth projektu (https://console.cloud.google.com/auth/scopes → „Add or remove scopes”, wpisz `https://www.googleapis.com/auth/chat.users.spacesettings`), zapisz i zaloguj się od nowa.
 - **`HTTP 403 (API wyłączone w projekcie Google Cloud …)`:** włącz brakujące API (Calendar, Chat albo Tasks) w projekcie klienta OAuth (krok 1 w „Google (M3)”). Zmiana w konsoli działa po kilku minutach.
-- **Logowanie albo API zablokowane przez administratora Workspace** (np. „Dostęp zablokowany” na ekranie zgody): administrator musi dopuścić aplikację `Deskstation` (identyfikator klienta OAuth) w konsoli administracyjnej Google Workspace, w ustawieniach dostępu aplikacji innych firm. Potem `auth google` od nowa.
+- **Logowanie albo API zablokowane przez administratora Workspace** (np. „Dostęp zablokowany” na ekranie zgody): administrator musi dopuścić aplikację z ekranu zgody (nazwa `Zerknij`, w instalacjach sprzed zmiany nazwy `Deskstation`; identyfikator klienta OAuth) w konsoli administracyjnej Google Workspace, w ustawieniach dostępu aplikacji innych firm. Potem `auth google` od nowa.
 - **✘ `rozszerzenie chrome: niepołączone` w `doctor`:** sprawdź token i adres w opcjach rozszerzenia; błędy w konsoli service workera (link „service worker” przy rozszerzeniu w `chrome://extensions`); zgodę „Dostęp do sieci lokalnej” (`chrome://settings/content/siteDetails?site=chrome-extension%3A%2F%2Fkbghafdjcclncoplmoeejlofdjoljihl`; na pc30 z Chrome 154 nie była potrzebna); na końcu przeładuj rozszerzenie.
 - **`messengers` `stale` z `Chrome niepołączony`:** jak wyżej. Po restarcie usługi połączenie wraca w kilka sekund.
-- **Licznik 0 mimo liczby w tytule karty:** adres karty po przekierowaniu musi pasować do `browser.watch`, a liczba do `browser.unread_regex`; po zmianie `systemctl --user restart deskstation`.
+- **Licznik 0 mimo liczby w tytule karty:** adres karty po przekierowaniu musi pasować do `browser.watch`, a liczba do `browser.unread_regex`; po zmianie `systemctl --user restart zerknij`.
 - **Akcja otwiera nową kartę zamiast przełączyć:** adres karty po przekierowaniu nie zaczyna się od adresu, który otwiera akcja.
 - **Okno Chrome nie wychodzi na wierzch, a GNOME pokazuje „Chrome jest gotowy”:** znane ograniczenie Waylanda; karta i tak jest przełączona.
 - **`meet.autojoin_failed`:** `reason` to `no_prejoin` (brak ekranu przed dołączeniem), `no_join_button` (brak przycisku dołączenia, np. „Przełącz tutaj” przy rozmowie na innym urządzeniu), `toggle_failed` (nie dało się ustawić mikrofonu albo kamery) albo `no_result` (brak wyniku w 60 s: karta zamknięta, konto niezalogowane w tym profilu Chrome, strona logowania Google). Auto-dołączenie działa tylko w karcie otwartej przez `meet.join`.
-- **Dwa wpisy „Deskstation” w `chrome://extensions`** (np. z worktree i z repo): usuń zbędny; usunięcie czyści jego ustawienia, więc w pozostałym sprawdź token.
-- **Nowy token działa bez restartu:** daemon wczytuje `token-<konto>.json` ponownie, gdy plik się zmieni. Po `auth google` wystarczy `uv run deskstation action source.refresh '{"topic": "chat"}'` (i tak samo dla `calendar` i `tasks`); bez tego tematy wracają przy następnej próbie (po błędzie `auth` do 15 min).
+- **Dwa wpisy „Zerknij” w `chrome://extensions`** (np. z worktree i z repo): usuń zbędny; usunięcie czyści jego ustawienia, więc w pozostałym sprawdź token.
+- **Nowy token działa bez restartu:** daemon wczytuje `token-<konto>.json` ponownie, gdy plik się zmieni. Po `auth google` wystarczy `uv run zerknij action source.refresh '{"topic": "chat"}'` (i tak samo dla `calendar` i `tasks`); bez tego tematy wracają przy następnej próbie (po błędzie `auth` do 15 min).
 - **`mail` `stale` z „Thunderbird niepołączony” i ✘ `rozszerzenie thunderbird` w `doctor`:** Thunderbird nie działa, rozszerzenie nie jest zainstalowane, w opcjach jest zły token albo w configu brak sekcji `mail` (daemon nie przyjmuje wtedy połączenia rozszerzenia). Po restarcie usługi rozszerzenie łączy się samo w ciągu 30 s.
 - **Thunderbird w tle (`--headless`) a okno Thunderbirda:** przy działającej kopii w tle `thunderbird` nie pokaże okna. Do zmiany kont, opcji rozszerzenia albo ponownego logowania OAuth: `pkill -f 'thunderbird-bin --headless'`, potem `thunderbird`; po skończeniu zamknij okno i uruchom `setsid -f thunderbird --headless` (albo wyloguj się i zaloguj).
 - **Thunderbird odrzuca plik rozszerzenia** („Cannot find id for addon” albo plik uszkodzony): archiwum spakowano nie z wnętrza `extensions/thunderbird` (`manifest.json` musi być w korzeniu archiwum). Spakuj poleceniem z kroku 3 w „Thunderbird (M5)”.
@@ -476,11 +491,11 @@ Linia „ekran USB” to: wyłączony, brak podłączonej płytki, podłączony 
 - **Konta nie ma w `state mail`:** adres w `mail.accounts` jest inny niż w Thunderbirdzie albo Thunderbird nie ma jeszcze folderu Odebrane tego konta (pierwsza synchronizacja).
 - **`mail.open` otwiera Gmail innego konta albo pusty wynik wyszukiwania:** konto z `authuser` musi być zalogowane w tym profilu Chrome.
 - **`Nie znaleziono programu … w PATH powłoki logowania`** (krok `launch`, także ✘ `… nie ma w PATH powłoki logowania` przy `makro <id>` w `doctor`): programu nie ma w `PATH` powłoki logowania. `doctor` sprawdza program z `PATH` usługi, tak jak uruchomi go `launch`. To samo w terminalu: `env PATH="$(systemctl --user show-environment | sed -n 's/^PATH=//p')" bash -lc 'command -v -- "$1"' bash <program>`. Program dostępny tylko z `.bashrc` (np. z nvm) podaj pełną ścieżką.
-- **`nieznana ikona …; dozwolone: …` przy starcie (błąd configu):** `icon` makra nie jest na liście ikon (sekcja „Macro board”). Komunikat podaje dozwolone nazwy. Tak samo `nieznany kolor …`, a przy `macro_board.favorites` błędy `id … powtarza się`, `nieznane makro …` i więcej niż 3 ulubione. Po poprawce `systemctl --user restart deskstation`.
-- **Krok `launch` uruchamia drugą kopię działającej aplikacji:** `skip_if_running` nie pasuje do nazwy procesu. Przy działającej aplikacji `uv run deskstation doctor` podpowiada nazwę (✘ `skip_if_running <nazwa>: działa <kandydaci>, popraw nazwę`); popraw ją w `config.yaml` i zrestartuj usługę.
-- **Karty terminala się dublują:** liczą się tylko karty otwarte przez makro (znacznik `DESKSTATION_TAB`). Karta otwarta ręcznie albo przed zmianą kolejności kroków lub kart w makrze nie ma właściwego znacznika; zamknij ją, a następny Startup otworzy kartę ze znacznikiem.
-- **Ostrzeżenia standupu** (`warnings`, „Uwagi:” w tekście): `git fetch <repo>: git: kod wyjścia N` zwykle znaczy, że usługa nie ma agenta SSH z kluczem (`SSH_AUTH_SOCK` w `systemctl --user show-environment`). `git fetch` z usługi nie pyta o hasło, więc klucz musi być w agencie (np. w keyringu GNOME po zalogowaniu). Szczegóły w `journalctl --user -u deskstation` (wpis `git_failed`). Ostrzeżenie `Jira: …` to błąd Jiry jak w temacie `jira`: sekcje Jiry są wtedy puste, a reszta działa.
-- **`media` z `available: false` mimo działającego odtwarzacza:** `media.player` musi być nazwą MPRIS odtwarzacza. `busctl --user list | grep mpris` pokazuje nazwy (`org.mpris.MediaPlayer2.<player>`); po zmianie `systemctl --user restart deskstation`.
+- **`nieznana ikona …; dozwolone: …` przy starcie (błąd configu):** `icon` makra nie jest na liście ikon (sekcja „Macro board”). Komunikat podaje dozwolone nazwy. Tak samo `nieznany kolor …`, a przy `macro_board.favorites` błędy `id … powtarza się`, `nieznane makro …` i więcej niż 3 ulubione. Po poprawce `systemctl --user restart zerknij`.
+- **Krok `launch` uruchamia drugą kopię działającej aplikacji:** `skip_if_running` nie pasuje do nazwy procesu. Przy działającej aplikacji `uv run zerknij doctor` podpowiada nazwę (✘ `skip_if_running <nazwa>: działa <kandydaci>, popraw nazwę`); popraw ją w `config.yaml` i zrestartuj usługę.
+- **Karty terminala się dublują:** liczą się tylko karty otwarte przez makro (znacznik `ZERKNIJ_TAB`). Karta otwarta ręcznie albo przed zmianą kolejności kroków lub kart w makrze nie ma właściwego znacznika; zamknij ją, a następny Startup otworzy kartę ze znacznikiem.
+- **Ostrzeżenia standupu** (`warnings`, „Uwagi:” w tekście): `git fetch <repo>: git: kod wyjścia N` zwykle znaczy, że usługa nie ma agenta SSH z kluczem (`SSH_AUTH_SOCK` w `systemctl --user show-environment`). `git fetch` z usługi nie pyta o hasło, więc klucz musi być w agencie (np. w keyringu GNOME po zalogowaniu). Szczegóły w `journalctl --user -u zerknij` (wpis `git_failed`). Ostrzeżenie `Jira: …` to błąd Jiry jak w temacie `jira`: sekcje Jiry są wtedy puste, a reszta działa.
+- **`media` z `available: false` mimo działającego odtwarzacza:** `media.player` musi być nazwą MPRIS odtwarzacza. `busctl --user list | grep mpris` pokazuje nazwy (`org.mpris.MediaPlayer2.<player>`); po zmianie `systemctl --user restart zerknij`.
 
 ## M6: Claude
 
@@ -492,37 +507,37 @@ Tematy `claude_usage` (limity planu i statystyki z `ccusage`) i `claude_sessions
    ```bash
    npm install -g ccusage
    ```
-2. W `~/.config/deskstation/config.yaml` sekcja `claude` ze ścieżkami tej maszyny (`node` i `ccusage`; `which node ccusage` w terminalu z nvm). Pozostałe klucze mają wartości domyślne jak w `config.example.yaml`:
+2. W `~/.config/zerknij/config.yaml` sekcja `claude` ze ścieżkami tej maszyny (`node` i `ccusage`; `which node ccusage` w terminalu z nvm). Pozostałe klucze mają wartości domyślne jak w `config.example.yaml`:
    ```yaml
    claude:
      ccusage_command:
        - /home/pc30/.nvm/versions/node/v20.20.2/bin/node
        - /home/pc30/.nvm/versions/node/v20.20.2/bin/ccusage
    ```
-   Potem `systemctl --user restart deskstation`.
+   Potem `systemctl --user restart zerknij`.
 
 Koszt w `stats` (`cost_usd`) to szacunek `ccusage` po cenach API, a nie rozliczenie planu. Limity planu (`session_5h`, `weekly`) daemon czyta z tego samego endpointu co `/usage` w Claude Code, tokenem z `~/.claude/.credentials.json`. Pliku poświadczeń nie zapisuje i tokenu nie odświeża.
 
 ### Hooki Claude Code
 
 ```bash
-uv run deskstation claude-hooks install
+uv run zerknij claude-hooks install
 ```
 
-- Dopisuje do `~/.claude/settings.json` sześć wpisów (`SessionStart`, `UserPromptSubmit`, `Notification`, `PostToolUse`, `Stop`, `SessionEnd`) uruchamiających `~/.config/deskstation/claude-hook.sh`. Inne klucze i cudze hooki zostają.
+- Dopisuje do `~/.claude/settings.json` sześć wpisów (`SessionStart`, `UserPromptSubmit`, `Notification`, `PostToolUse`, `Stop`, `SessionEnd`) uruchamiających `~/.config/zerknij/claude-hook.sh`. Inne klucze i cudze hooki zostają.
 - Przed każdą zmianą zapisuje kopię `settings.json.bak-<czas>`, identyczną bajtowo z oryginałem.
 - Ponowne uruchomienie niczego nie dubluje („już zainstalowane”, bez nowej kopii).
 - Plik jest zapisywany na nowo jako JSON z wcięciem 2 spacji, więc jego formatowanie może się zmienić (treść nie).
 - Działające sesje Claude Code wczytują zmianę same, bez restartu.
 
-Sprawdzenie: w sesji Claude Code `/hooks` pokazuje nowe wpisy, a `uv run deskstation doctor` ma ✔ przy `claude: hooki`.
+Sprawdzenie: w sesji Claude Code `/hooks` pokazuje nowe wpisy, a `uv run zerknij doctor` ma ✔ przy `claude: hooki`.
 
-`uv run deskstation claude-hooks uninstall` usuwa tylko wpisy Deskstation (też z kopią). Skrypt `claude-hook.sh` zostaje.
+`uv run zerknij claude-hooks uninstall` usuwa tylko wpisy Zerknij (też z kopią). Skrypt `claude-hook.sh` zostaje.
 
 ### Rozwiązywanie problemów (M6)
 
-- **„Token Claude Code wygasł, uruchom Claude Code”:** Claude Code odświeża token sam przy uruchomieniu. Potem limity wracają najpóźniej po 15 min, od razu po odblokowaniu ekranu albo po `uv run deskstation action source.refresh '{"topic": "claude_usage"}'`.
+- **„Token Claude Code wygasł, uruchom Claude Code”:** Claude Code odświeża token sam przy uruchomieniu. Potem limity wracają najpóźniej po 15 min, od razu po odblokowaniu ekranu albo po `uv run zerknij action source.refresh '{"topic": "claude_usage"}'`.
 - **„Brak pliku poświadczeń Claude Code, zaloguj się w Claude Code”:** brak `~/.claude/.credentials.json` (albo pliku z `claude.credentials_file`). Zaloguj się w Claude Code (`claude`, potem `/login`).
-- **Błędy `ccusage: …`** (w `doctor` przy `claude: ccusage`, w logu `claude_stats_failed`): `ccusage: nie można uruchomić (FileNotFoundError)` to zła ścieżka w `claude.ccusage_command`; `ccusage: kod wyjścia N` pokazuje stderr w `journalctl --user -u deskstation` (wpis `ccusage_failed`). Limity działają dalej, a `stats` zostają z ostatniego udanego odczytu.
-- **Hooki nie działają:** `uv run deskstation doctor`, pozycja `claude: hooki` mówi, czego brakuje (wpisów, aktualnego skryptu po zmianie `api.listen`, `curl`). Zwykle wystarcza ponowne `uv run deskstation claude-hooks install`.
+- **Błędy `ccusage: …`** (w `doctor` przy `claude: ccusage`, w logu `claude_stats_failed`): `ccusage: nie można uruchomić (FileNotFoundError)` to zła ścieżka w `claude.ccusage_command`; `ccusage: kod wyjścia N` pokazuje stderr w `journalctl --user -u zerknij` (wpis `ccusage_failed`). Limity działają dalej, a `stats` zostają z ostatniego udanego odczytu.
+- **Hooki nie działają:** `uv run zerknij doctor`, pozycja `claude: hooki` mówi, czego brakuje (wpisów, aktualnego skryptu po zmianie `api.listen`, `curl`). Zwykle wystarcza ponowne `uv run zerknij claude-hooks install`.
 - **Wyłączony daemon nie przeszkadza Claude Code:** skrypt hooka czeka na daemona najwyżej 1 s, zawsze kończy się kodem 0 i nic nie wypisuje.
