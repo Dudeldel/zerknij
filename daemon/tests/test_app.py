@@ -1,4 +1,4 @@
-"""Cały daemon: API + session na prywatnej szynie, blokada, zatrzymanie, przywrócenie stanu."""
+"""The whole daemon: API + session on a private bus, lock, stop, state restore."""
 
 import asyncio
 import json
@@ -64,14 +64,14 @@ from zerknij.sources.session import SessionSource
 TOKEN = "d" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WEATHER = WeatherConfig(latitude=52.23, longitude=21.01)
-NO_BUS = "unix:path=/nonexistent/zerknij-test-bus"  # źródło session i tak nie ruszy
-# Atrapa ccusage: domyślne `claude.ccusage_command` to ścieżki nvm z katalogu domowego, a prawdziwy
-# ccusage w testach nie startuje.
+NO_BUS = "unix:path=/nonexistent/zerknij-test-bus"  # the session source never touches it anyway
+# Fake ccusage: the default `claude.ccusage_command` is nvm paths under the home directory,
+# and the real ccusage does not start in tests.
 FAKE_CCUSAGE = "#!/bin/sh\necho '{\"daily\": []}'\n"
 
 
 def fake_claude() -> ClaudeConfig:
-    script = Path.home() / "ccusage-atrapa"  # HOME z autouse `isolated_home`, w tmp_path
+    script = Path.home() / "ccusage-fake"  # HOME from the autouse `isolated_home`, in tmp_path
     if not script.exists():
         script.write_text(FAKE_CCUSAGE)
         script.chmod(0o700)
@@ -79,7 +79,7 @@ def fake_claude() -> ClaudeConfig:
 
 
 class RecordingFactory:
-    """Fabryka klientów HTTP, która pamięta, co wydała (prawdziwe klienty, nic nie łączy)."""
+    """Factory of HTTP clients that remembers what it issued (real clients, nothing connects)."""
 
     def __init__(self) -> None:
         self.clients: list[httpx.AsyncClient] = []
@@ -102,7 +102,7 @@ def make_daemon(
     clock: Clock | None = None,
     **sections: Any,
 ) -> Daemon:
-    # `sections`: dowolne inne pola Config przekazane nazwą, np. browser=BrowserConfig(...).
+    # `sections`: any other Config fields passed by name, e.g. browser=BrowserConfig(...).
     sections.setdefault("claude", fake_claude())
     config = Config(api=ApiConfig(listen=listen), weather=weather, **sections)
     clock = clock or SystemClock()
@@ -253,7 +253,7 @@ async def test_claude_hooks_reach_ws_client_through_the_privacy_gate(
             await receive_until(ws, snapshot_with_session("locked"))
             await post_hook(http, base, "UserPromptSubmit", project)
             await post_hook(http, base, "Stop", project)
-            # Temat idzie przed zdarzeniem (`handle_hook` publikuje, potem emituje).
+            # The topic goes before the event (`handle_hook` publishes, then emits).
             topics: list[dict[str, Any]] = []
 
             def topic_then_finished(message: dict[str, Any]) -> bool:
@@ -317,8 +317,8 @@ async def test_restart_restores_last_good_state(private_bus: str, tmp_path: Path
 async def test_first_client_gets_restored_weather(
     private_bus: str, tmp_path: Path, respx_mock: respx.MockRouter
 ) -> None:
-    """Sekcja `weather` włącza źródło na własnym kliencie HTTP; po restarcie pierwszy klient
-    dostaje ostatni dobry stan jako `stale`, zanim źródło odczyta nowy (spec §11)."""
+    """The `weather` section enables the source on its own HTTP client; after a restart the first
+    client gets the last good state as `stale` before the source reads a new one (spec §11)."""
     await export_desktop(private_bus)
     route = respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
     first = make_daemon(private_bus, tmp_path / "state.db", weather=WEATHER)
@@ -332,8 +332,8 @@ async def test_first_client_gets_restored_weather(
     assert fresh is not None
 
     async def no_answer(_request: httpx.Request) -> httpx.Response:
-        await asyncio.Event().wait()  # Open-Meteo nie odpowiada; anuluje to stop()
-        raise AssertionError("nieosiągalne")
+        await asyncio.Event().wait()  # Open-Meteo does not answer; `stop()` cancels it
+        raise AssertionError("unreachable")
 
     route.mock(side_effect=no_answer)
     second = make_daemon(private_bus, tmp_path / "state.db", weather=WEATHER)
@@ -381,7 +381,7 @@ async def test_busy_port_is_readable_startup_error_without_leaks(tmp_path: Path)
         with pytest.raises(StartupError, match=f"Nie można uruchomić API na {listen}: "):
             await daemon.start()
     assert daemon.server._runner.server is None
-    assert len(factory.clients) == 4  # pogoda, limity Claude, okładka i dodatkowy
+    assert len(factory.clients) == 4  # weather, Claude limits, cover art and an extra one
     assert all(client.is_closed for client in factory.clients)
     with pytest.raises(sqlite3.ProgrammingError):
         daemon.db.load_topics()
@@ -447,7 +447,7 @@ async def test_new_http_client_gives_separate_clients_closed_by_stop(
     first = daemon.new_http_client()
     second = daemon.new_http_client()
     assert first is not second
-    assert factory.clients[-2:] == [first, second]  # wcześniej Claude i okładka
+    assert factory.clients[-2:] == [first, second]  # Claude and cover art earlier
     await daemon.start()
     assert not first.is_closed and not second.is_closed
     await daemon.stop()
@@ -461,7 +461,7 @@ async def test_weather_gets_its_own_client_closed_by_stop(
     respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
     factory = RecordingFactory()
     daemon = make_daemon(private_bus, tmp_path / "state.db", weather=WEATHER, http_factory=factory)
-    assert len(factory.clients) == 3  # pogoda, limity Claude i okładka
+    assert len(factory.clients) == 3  # weather, Claude limits and cover art
     await daemon.start()
     try:
         await wait_until(lambda: status(daemon, "weather") == TopicStatus.OK, timeout=3)
@@ -476,7 +476,7 @@ async def test_without_weather_section_factory_makes_clients_for_claude_limits_a
     await export_desktop(private_bus)
     factory = RecordingFactory()
     daemon = make_daemon(private_bus, tmp_path / "state.db", http_factory=factory)
-    assert len(factory.clients) == 2  # limity Claude i okładka
+    assert len(factory.clients) == 2  # Claude limits and cover art
     await daemon.start()
     await daemon.stop()
     assert len(factory.clients) == 2
@@ -494,8 +494,8 @@ async def test_failing_client_close_does_not_stop_the_others_or_sqlite(
     real_aclose = broken.aclose
 
     async def failing_aclose() -> None:
-        await real_aclose()  # prawdziwy klient się zamyka, ale wywołanie kończy się błędem
-        raise RuntimeError("zamykanie nie wyszło")
+        await real_aclose()  # the real client closes, but the call ends with an error
+        raise RuntimeError("close failed")
 
     broken.aclose = failing_aclose  # type: ignore[method-assign]
     with structlog.testing.capture_logs() as logs:
@@ -535,7 +535,7 @@ async def test_run_daemon_stops_gracefully_on_signal(
     db_path = tmp_path / "state.db"
     task = asyncio.create_task(run_daemon(config, token=TOKEN, secrets=Secrets(), db_path=db_path))
     try:
-        # `active` dopiero po starcie źródeł, a obsługa sygnałów jest ustawiana przed startem.
+        # `active` only after the sources start, and signal handling is set up before the start.
         await wait_until(lambda: bool(daemons) and daemons[0].hub.active(), timeout=3)
         url = f"http://127.0.0.1:{daemons[0].server.bound_port}/api/v1/ws"
         async with aiohttp.ClientSession(headers=AUTH) as http, http.ws_connect(url) as ws:
@@ -557,7 +557,7 @@ async def test_run_daemon_stops_gracefully_on_signal(
 
 # --- M3: Google (calendar, chat, tasks) --------------------------------------------------------
 
-GOOGLE_EMAIL = "a@example.com"  # adres z syntetycznego tokenu (`tests.helpers.google`)
+GOOGLE_EMAIL = "a@example.com"  # address from the synthetic token (`tests.helpers.google`)
 PRIVATE_EMAIL = "b@example.com"
 GOOGLE_TOPICS = ("calendar", "chat", "tasks")
 ALL_GOOGLE_SCOPES = sorted({*SCOPES_IDENTITY, SCOPE_CALENDAR, *SCOPES_CHAT, SCOPE_TASKS})
@@ -584,7 +584,7 @@ def google_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 
 class RecordedAccounts:
-    """Zamiennik `app.GoogleAccount`, który pamięta utworzone konta."""
+    """Replacement for `app.GoogleAccount` that remembers the accounts it created."""
 
     def __init__(self) -> None:
         self.created: list[GoogleAccount] = []
@@ -667,7 +667,7 @@ async def test_each_google_topic_gets_its_own_http_client_closed_by_stop(
         http_factory=factory,
         **google_sections(tasks_account="private"),
     )
-    assert len(factory.clients) == 5  # calendar, chat, tasks, limity Claude i okładka
+    assert len(factory.clients) == 5  # calendar, chat, tasks, Claude limits and cover art
     assert len(set(map(id, factory.clients))) == 5
     await daemon.start()
     await daemon.stop()
@@ -732,7 +732,7 @@ async def test_stop_closes_calendar_reminders(
     real_close = calendar.close
 
     def recording_close() -> None:
-        # Źródła są już zatrzymane, gdy timery przypomnień są anulowane.
+        # The sources are already stopped when the reminder timers are cancelled.
         closed.append(all(task.done() for task in daemon.supervisor._tasks))
         real_close()
 

@@ -1,4 +1,4 @@
-"""Kopie wspólnego modułu JS w rozszerzeniach są identyczne z kanoniczną (bajt w bajt)."""
+"""Copies of the shared JS module in the extensions match the canonical one byte for byte."""
 
 from pathlib import Path
 
@@ -23,7 +23,7 @@ def test_canonical_copy_exists() -> None:
 @pytest.mark.parametrize("copy", find_copies(EXTENSIONS), ids=lambda path: path.parents[1].name)
 def test_copy_is_identical_to_canonical(copy: Path) -> None:
     assert is_identical(copy, CANONICAL), (
-        f"{copy} różni się od {CANONICAL}: zmiany tylko w kopii kanonicznej, potem kopiowanie"
+        f"{copy} differs from {CANONICAL}: edit only the canonical copy, then copy it over"
     )
 
 

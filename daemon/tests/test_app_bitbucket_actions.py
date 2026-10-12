@@ -1,4 +1,4 @@
-"""Akcje Bitbucketa w złożeniu daemona (spec §9)."""
+"""Bitbucket actions in the assembled daemon (spec §9)."""
 
 from pathlib import Path
 

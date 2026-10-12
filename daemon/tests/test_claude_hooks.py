@@ -1,4 +1,4 @@
-"""`zerknij claude-hooks install|uninstall` (spec §7.12) wyłącznie na plikach w `tmp_path`."""
+"""`zerknij claude-hooks install|uninstall` (spec §7.12) only on files in `tmp_path`."""
 
 import asyncio
 import json
@@ -38,7 +38,7 @@ URL = "http://127.0.0.1:8765/hooks/claude"
 TOKEN = "t" * 43
 MARKER = "ZNACZNIK-SEKRET-1234"
 
-# Dokument syntetyczny z Review Focus 2: cudze klucze i cudze hooki w tych samych zdarzeniach.
+# Synthetic document from Review Focus 2: foreign keys and foreign hooks in the same events.
 ORIGINAL: dict[str, Any] = {
     "model": "opus",
     "env": {"API_KEY": "SEKRET-ENV"},
@@ -109,7 +109,7 @@ def our_entries(document: dict[str, Any], event: str, command: str) -> list[dict
     ]
 
 
-# --- treść skryptu i wpisu ---
+# --- script and entry contents ---
 
 
 def test_hook_url_path_matches_daemon_endpoint() -> None:
@@ -169,7 +169,7 @@ def test_installed_events_finds_only_exact_command_objects() -> None:
     assert installed_events({}, command) == frozenset()
 
 
-# --- Review Focus 2: prawdziwy w kształcie dokument ---
+# --- Review Focus 2: a document realistic in shape ----
 
 
 def test_install_and_uninstall_keep_foreign_content(layout: Layout) -> None:
@@ -358,7 +358,7 @@ def test_install_writes_through_symlink(layout: Layout, tmp_path: Path) -> None:
     assert target.read_bytes() == original
 
 
-# --- złe dokumenty ---
+# --- bad documents ---
 
 BAD_DOCUMENTS = [
     pytest.param(
@@ -446,14 +446,14 @@ def test_load_settings(layout: Layout) -> None:
 
 
 def test_unreadable_settings_file_is_reported(layout: Layout) -> None:
-    layout.settings.mkdir(parents=True)  # katalog zamiast pliku
+    layout.settings.mkdir(parents=True)  # a directory instead of a file
     with pytest.raises(HooksError) as caught:
         layout.install()
     assert str(caught.value).startswith(f"{layout.settings}: nie można odczytać pliku (")
     assert not layout.script.exists()
 
 
-# --- wyścig z Claude Code ---
+# --- race with Claude Code ---
 
 
 def test_change_during_write_aborts_without_replacing(
@@ -466,7 +466,7 @@ def test_change_during_write_aborts_without_replacing(
         temp = real_write_temp(directory, name, data, mode)
         if name == "settings.json":
             with layout.settings.open("a", encoding="utf-8") as handle:
-                handle.write("\n")  # Claude Code zapisuje swoją zmianę
+                handle.write("\n")  # Claude Code writes its change
         return temp
 
     monkeypatch.setattr(claude_hooks, "_write_temp", racing_write_temp)
@@ -496,7 +496,7 @@ def test_file_created_during_write_aborts(layout: Layout, monkeypatch: pytest.Mo
     assert sorted(p.name for p in layout.settings.parent.iterdir()) == ["settings.json"]
 
 
-# --- skrypt ---
+# --- script ---
 
 
 def test_install_writes_script_with_mode_0700(layout: Layout) -> None:
@@ -542,7 +542,7 @@ def test_script_with_quoted_token_path_passes_sh_syntax_check(tmp_path: Path) ->
     subprocess.run(["sh", "-n", str(script)], check=True)
 
 
-# --- Review Focus 3: skrypt w działaniu ---
+# --- Review Focus 3: the script in action ---
 
 
 @dataclass
@@ -559,7 +559,7 @@ class Run:
 
 
 def script_env() -> dict[str, str]:
-    """Środowisko bez proxy: test sprawdza skrypt, a nie konfigurację sieci maszyny."""
+    """Environment without a proxy: the test checks the script, not the machine's network setup."""
     return {
         name: value
         for name, value in os.environ.items()
@@ -605,7 +605,7 @@ def closed_port() -> int:
 
 @pytest.fixture
 def silent_port() -> Iterator[int]:
-    """Port TCP, który przyjmuje połączenie (kolejka `listen`) i nigdy nie odpowiada."""
+    """A TCP port that accepts a connection (`listen` queue) and never answers."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         sock.listen(8)
@@ -671,7 +671,7 @@ class Listener:
 
 @pytest.fixture
 async def proxy_listener() -> AsyncIterator[Listener]:
-    """Atrapa proxy: zapisuje każde połączenie (z tym, co klient zdążył wysłać)."""
+    """Fake proxy: records every connection (with what the client managed to send)."""
     listener = Listener(port=0)
 
     async def accept(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -739,7 +739,7 @@ async def test_script_ignores_curlrc(
 
 
 def test_curlrc_probe_is_effective_without_q(tmp_path: Path) -> None:
-    """Kontrola testu wyżej: bez `-q` ten sam `~/.curlrc` tworzy plik."""
+    """Control for the test above: without `-q` the same `~/.curlrc` creates a file."""
     home = tmp_path / "home"
     leaked = tmp_path / "leaked.txt"
     (home / ".curlrc").write_text(f'--trace "{leaked}"\n', encoding="utf-8")

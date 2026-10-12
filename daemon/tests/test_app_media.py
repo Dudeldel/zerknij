@@ -1,4 +1,4 @@
-"""Temat `media` i akcje `media.*` w daemonie (M7, zadanie 2)."""
+"""The `media` topic and `media.*` actions in the daemon (M7, task 2)."""
 
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""`doctor`: kontrola Jiry (spec §4.4, §7.4)."""
+"""`doctor`: the Jira check (spec §4.4, §7.4)."""
 
 from pathlib import Path
 

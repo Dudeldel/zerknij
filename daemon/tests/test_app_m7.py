@@ -1,8 +1,8 @@
-"""Złożenie M7: media, mic, makro Startup ze wszystkimi rodzajami kroków, standup i blokada.
+"""M7 assembly: media, mic, the Startup macro with every kind of step, standup and lock.
 
-Same atrapy (strażnik testów w conftest): prywatna szyna z odtwarzaczem, atrapa `pactl`, atrapa
-`pgrep`, zapis wywołań `Launcher.launch` zamiast `systemd-run`, drzewo `/proc` w `tmp_path`,
-rozszerzenie Chrome przez WS, Jira i Bitbucket przez `respx`, repo git w `tmp_path`.
+Fakes only (the test guard in conftest): a private bus with a player, fake `pactl` and `pgrep`,
+a record of `Launcher.launch` calls instead of `systemd-run`, a `/proc` tree in `tmp_path`,
+the Chrome extension over WS, Jira and Bitbucket through `respx`, a git repo in `tmp_path`.
 """
 
 import asyncio
@@ -63,7 +63,7 @@ ALL_TOPICS = [
     "macros",
     "health",
 ]
-# Atrapa `pgrep -x`: działa proces, którego nazwa jest wierszem pliku `running` (ostatni argument).
+# Fake `pgrep -x`: a process runs if its name is a line of the `running` file (last argument).
 PGREP_SCRIPT = '#!/bin/sh\nfor last; do :; done\ngrep -qxF -- "$last" {running}\n'
 URLS = ["https://mail.google.com/mail/u/?authuser=ja@example.invalid", "https://chat.google.com/"]
 TERMINAL_INDEX = 3
@@ -100,10 +100,10 @@ def startup_macro(tabs_dir: Path) -> MacroConfig:
 
 
 class Desktop:
-    """Atrapy `pgrep`, `/proc` i `Launcher.launch`: uruchomione programy „działają” dalej.
+    """Fakes for `pgrep`, `/proc` and `Launcher.launch`: launched programs keep "running".
 
-    `spotify` po uruchomieniu trafia do listy `pgrep`, a karty `gnome-terminal` do drzewa `/proc`
-    jako powłoki serwera terminala ze znacznikiem, tak jak w prawdziwej sesji.
+    After launch, `spotify` goes into the `pgrep` list, and `gnome-terminal` tabs into the `/proc`
+    tree as terminal-server shells with a marker, as in a real session.
     """
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -138,7 +138,7 @@ class Desktop:
 
 
 async def answer_tab_groups(ws: aiohttp.ClientWebSocketResponse, seen: list[Any]) -> None:
-    """Atrapa rozszerzenia Chrome: każde `tab_group` kończy się wynikiem `{created: 3}`."""
+    """Fake Chrome extension: every `tab_group` ends with the result `{created: 3}`."""
     while True:
         cmd = await next_json(ws, timeout=30)
         seen.append(cmd)
@@ -156,7 +156,7 @@ def mock_atlassian(respx_mock: respx.MockRouter) -> None:
     respx_mock.post(f"{SITE}/rest/api/3/search/jql").mock(
         return_value=httpx.Response(200, json=search_page([issue("DEMO-1", summary="Opis")]))
     )
-    # Bitbucket daje akcję `branch.open_pr` (bez makra, decyzja 2026-10-06); temat może być w błędzie.
+    # Bitbucket provides `branch.open_pr` (no macro, decision 2026-10-06); topic may be in error.
     respx_mock.route(url__startswith=BITBUCKET_API).mock(return_value=httpx.Response(503))
 
 
@@ -185,7 +185,7 @@ async def m7(
         standup=StandupConfig(repos=[work], author_email="ja@example.invalid"),
         macros=[startup_macro(tabs_dir)],
         secrets=Secrets(jira=CREDENTIALS, bitbucket=bitbucket_fixtures.CREDENTIALS),
-        # Commity repo testowego mają stałe daty: standup liczy `since` z zegara daemona.
+        # The test repo's commits have fixed dates: standup computes `since` from the daemon clock.
         clock=PinnedClock(NOW),
     )
     monkeypatch.setattr(daemon.launcher, "launch", fake.launch)
@@ -234,8 +234,8 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
                 assert hello["topics"] == ALL_TOPICS
                 await receive_until(ws, snapshot_with_session("active"))
 
-                # Startup od zera: Discord działa, reszta się uruchamia. Karty atrapy są w `/proc`
-                # od razu, więc krok `terminal` nie czeka `TERMINAL_CONFIRM_S` (5 s, decyzja 8).
+                # Startup from scratch: Discord runs, the rest launches. The fake's tabs are in
+                # `/proc` already, so `terminal` does not wait `TERMINAL_CONFIRM_S` (5 s, dec. 8).
                 loop = asyncio.get_running_loop()
                 began = loop.time()
                 status, body = await run_macro(http, url, "startup")
@@ -262,7 +262,7 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
                     (terminal_argv(tabs), None, False),
                 ]
 
-                # Powtórzenie niczego nie dubluje: launch i terminal pominięte.
+                # Repeating duplicates nothing: launch and terminal are skipped.
                 status, body = await run_macro(http, url, "startup")
                 assert status == 200, body
                 assert body["result"]["ok"] is True
@@ -285,13 +285,13 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
                 ]
                 assert macros[0]["last_run"]["ok"] is True
 
-                # Standup: tekst z Jiry i z git log repo w tmp_path.
+                # Standup: text from Jira and from the git log of the repo in tmp_path.
                 status, body = await run_macro(http, url, "standup")
                 assert status == 200, body
                 text = body["result"]["text"]
                 assert "DEMO-1" in text and "DEMO-7-x" in text
 
-                # Blokada: media, mic i macros bez danych, makro odrzucone.
+                # Lock: media, mic and macros without data, macro rejected.
                 desktop_bus.session.set_locked(True)
                 locked = await receive_until(ws, snapshot_with_session("locked"))
                 for topic in ("media", "mic", "macros"):

@@ -1,4 +1,4 @@
-"""`doctor`: pozycje pulpitu M7 (media, mic, makra, standup) i ich pomocnicy (spec §4.4, §13)."""
+"""`doctor`: M7 desktop items (media, mic, macros, standup) and their helpers (spec §4.4, §13)."""
 
 import os
 import shlex
@@ -43,7 +43,7 @@ from zerknij.secrets import Secrets
 
 PLAYER = MediaConfig(player="testplayer")
 NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
-# Atrapa `pgrep`: kod z pliku `code` obok skryptu (domyślnie 1).
+# Fake `pgrep`: exit code from the `code` file next to the script (default 1).
 PGREP_SCRIPT = '#!/bin/sh\nexit "$(cat {code})"\n'
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "A",
@@ -66,7 +66,7 @@ def install_pgrep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int) ->
     monkeypatch.setattr(procs, "PGREP", str(script))
 
 
-# Atrapa `systemctl --user show-environment`: środowisko usługi z podanym `PATH`.
+# Fake `systemctl --user show-environment`: the service environment with the given `PATH`.
 SYSTEMCTL_SCRIPT = "#!/bin/sh\nprintf 'LANG=C.UTF-8\\nPATH=%s\\nHOME=/x\\n' {path}\n"
 
 
@@ -79,7 +79,7 @@ def install_systemctl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str
 
 @pytest.fixture(autouse=True)
 def service_path(desktop_guard: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Środowisko usługi ma `PATH` testu (ze strażnikiem); prawdziwy `systemctl` nie startuje."""
+    """Service environment has the test's `PATH` (with the guard); real `systemctl` is not run."""
     install_systemctl(tmp_path, monkeypatch, os.environ["PATH"])
 
 
@@ -97,8 +97,8 @@ def proc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_process_names_reads_comm_of_user_processes(proc: Path) -> None:
     add_process(proc, 10, comm="keepass2")
     add_process(proc, 11, comm="gnome-terminal-")
-    (proc / "self").mkdir()  # nie-liczbowe wpisy są pomijane
-    (proc / "12").mkdir()  # proces bez `comm` (zniknął) jest pomijany
+    (proc / "self").mkdir()  # non-numeric entries are skipped
+    (proc / "12").mkdir()  # a process without `comm` (vanished) is skipped
     assert procs.process_names() == {"keepass2", "gnome-terminal-"}
     assert procs.process_names(proc=proc, uid=os.getuid() + 1) == set()
 
@@ -115,7 +115,7 @@ def git_run(repo: Path, *args: str) -> str:
 
 
 def make_repo(tmp_path: Path, branches: list[str]) -> Path:
-    """Repo z jednym commitem i gałęziami zdalnymi `refs/remotes/<nazwa>` (bez fetch)."""
+    """A repo with one commit and remote branches `refs/remotes/<name>` (no fetch)."""
     repo = tmp_path / "app"
     repo.mkdir()
     git_run(repo, "init", "-b", "DEMO-1-x")
@@ -234,7 +234,7 @@ async def test_mic_failure_has_no_stderr(tmp_path: Path, monkeypatch: pytest.Mon
     assert await check_mic() == Check("mic", False, "pactl: kod wyjścia 1")
 
 
-# --- makro ---
+# --- macro ---
 
 
 async def test_macro_with_missing_program(proc: Path) -> None:
@@ -283,7 +283,7 @@ async def test_macro_short_skip_name_does_not_match_substrings(
 async def test_macro_keepass_as_cli_with_clipboard_process(
     proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`skip_if_running: cli` z argv `keepass2` (decyzja 5): KeePass nie działa, `gsd-clipboard` tak."""
+    """`skip_if_running: cli` with argv `keepass2` (decision 5): KeePass off, `gsd-clipboard` on."""
     install_pgrep(tmp_path, monkeypatch, 1)
     add_process(proc, 4242, comm="gsd-clipboard")
     report_step = {"launch": {"argv": ["keepass2"], "skip_if_running": "cli"}}
@@ -342,7 +342,7 @@ async def test_macro_terminal_with_missing_cwd(proc: Path, tmp_path: Path) -> No
 
 
 async def test_macro_terminal_ok(proc: Path, tmp_path: Path) -> None:
-    # Strażnik testów podstawia `gnome-terminal` w PATH, więc powłoka logowania go znajduje.
+    # The test guard puts `gnome-terminal` in PATH, so the login shell finds it.
     step = {"terminal": {"tabs": [{"cwd": str(tmp_path), "command": "claude"}]}}
     assert await check_macro(macro(step)) == Check("makro startup", True, "1 kroków")
 
@@ -379,7 +379,7 @@ async def test_standup_patterns_and_branches_without_ticket(tmp_path: Path) -> N
     assert check.name == "standup"
     assert not check.ok
     assert "wzorce bez gałęzi: origin/HEAD, origin/main, origin/release*" in check.detail
-    assert "hotfix" not in check.detail  # uwagi nie idą do wyniku z problemami
+    assert "hotfix" not in check.detail  # notes do not go into the result with problems
 
 
 async def test_standup_note_lists_branches_without_ticket(tmp_path: Path) -> None:
@@ -449,7 +449,7 @@ async def test_standup_jira_error_is_a_problem(
     assert "SEKRET" not in check.detail
 
 
-# --- statystyki komputera ---
+# --- computer stats ---------
 
 
 async def test_system_stats_on_guard_tree() -> None:
@@ -531,7 +531,7 @@ async def test_desktop_checks_without_macros_and_standup(
     assert names == ["media (spotify)", "mic", "statystyki komputera", "ulubione makra"]
 
 
-# --- ulubione makra ---
+# --- favorite macros ---
 
 
 def wait_macros(*ids: str) -> list[MacroConfig]:
@@ -611,11 +611,11 @@ def test_favorites_without_any_macros() -> None:
     assert check_favorites(Config()) == Check("ulubione makra", True, "brak (tylko „Wszystkie”)")
 
 
-# --- PATH usługi i limit sprawdzenia programu ---
+# --- service PATH and the program check limit ---
 
 
 def terminal_only_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Program `ds-z-terminala` tylko w `PATH` terminala (jak `claude` z nvm)."""
+    """Program `ds-z-terminala` only in the terminal's `PATH` (like `claude` from nvm)."""
     bin_dir = tmp_path / "terminal-bin"
     bin_dir.mkdir()
     program = bin_dir / "ds-z-terminala"

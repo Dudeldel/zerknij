@@ -1,4 +1,4 @@
-"""Temat `bitbucket` w złożeniu daemona (spec §4, §7.5)."""
+"""The `bitbucket` topic in the assembled daemon (spec §4, §7.5)."""
 
 from pathlib import Path
 
@@ -23,7 +23,7 @@ async def test_bitbucket_section_creates_client_and_topic(tmp_path: Path) -> Non
         http_factory=factory,
     )
     try:
-        assert len(factory.clients) == 3  # Bitbucket, limity Claude i okładka, bez pogody i Jiry
+        assert len(factory.clients) == 3  # Bitbucket, Claude limits, cover art; no weather, Jira
         assert isinstance(daemon.bitbucket_client, BitbucketClient)
         assert "bitbucket" in daemon.supervisor.topics()
         state = daemon.store.get("bitbucket")
@@ -43,7 +43,7 @@ async def test_without_bitbucket_section_topic_is_disabled(tmp_path: Path) -> No
         assert state.status == TopicStatus.DISABLED
         assert state.error is not None
         assert state.error.message == "Brak sekcji bitbucket w config.yaml"
-        assert len(factory.clients) == 2  # limity Claude i okładka
+        assert len(factory.clients) == 2  # Claude limits and cover art
     finally:
         await daemon.stop()
 
@@ -55,7 +55,7 @@ def test_bitbucket_section_without_secrets_is_startup_error(tmp_path: Path) -> N
 
 @pytest.mark.parametrize("section", ["jira", "bitbucket"])
 def test_missing_secrets_leak_neither_clients_nor_database(tmp_path: Path, section: str) -> None:
-    """Spójność sekretów jest sprawdzana przed otwarciem bazy i utworzeniem klientów."""
+    """Secret consistency is checked before opening the database and creating clients."""
     factory = RecordingFactory()
     db_path = tmp_path / "state.db"
     sections = {"jira": jira_config(), "bitbucket": bitbucket_config()}

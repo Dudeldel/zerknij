@@ -1,4 +1,4 @@
-"""Temat `messengers` i akcja `messengers.open` w daemonie (M4, §7.10, §9)."""
+"""The `messengers` topic and the `messengers.open` action in the daemon (M4, §7.10, §9)."""
 
 from pathlib import Path
 
@@ -11,7 +11,7 @@ def test_topic_before_health_and_action_registered(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
         names = daemon.store.names()
-        # Za messengers discord i mail (M5), a kolejne etapy dopisują tematy przed health.
+        # After messengers come discord and mail (M5), and later stages add topics before health.
         assert names[names.index("messengers") + 1 : names.index("messengers") + 3] == [
             "discord",
             "mail",

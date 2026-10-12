@@ -1,4 +1,4 @@
-"""Kontrakt między modułami Claude: `claude-hooks install`, endpoint hooków i automat sesji."""
+"""Contract between Claude modules: `claude-hooks install`, the hooks endpoint, session machine."""
 
 from zerknij import claude_hooks
 from zerknij.api import hooks

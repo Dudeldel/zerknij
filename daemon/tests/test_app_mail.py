@@ -1,4 +1,4 @@
-"""Cały daemon z rozszerzeniem Thunderbirda przy blokadzie (M5, zadanie 3, Review Focus 2)."""
+"""The whole daemon with the Thunderbird extension while locked (M5, task 3, Review Focus 2)."""
 
 import json
 from pathlib import Path
@@ -130,7 +130,7 @@ async def test_mail_redacted_and_actions_when_locked(
             assert locked["health"]["data"]["extensions"]["thunderbird"]["connected"] is True
             assert SECRET not in locked_text
 
-            # Przy blokadzie: nowy mail account1, licznik 4 → topic {count:7} i new_item {count:1}.
+            # While locked: new mail account1, counter 4 → topic {count:7} and new_item {count:1}.
             await send_state(ext_ws, second_state())
             seen_topic = False
             seen_event = False
@@ -150,14 +150,14 @@ async def test_mail_redacted_and_actions_when_locked(
                     seen_event = True
             assert SECRET not in "".join(texts)
 
-            # mail.open przy blokadzie → 423 locked, nic nie otwarte.
+            # mail.open while locked → 423 locked, nothing opened.
             new_id = "account1/a1-new@example.invalid"
             code, body = await post_action(http, port, "mail.open", {"id": new_id})
             assert code == 423
             assert body["error"]["code"] == "locked"
             assert opener.urls == []
 
-            # Po odblokowaniu ta sama akcja → 200 {} z linkiem Gmaila tej wiadomości.
+            # After unlock the same action → 200 {} with the Gmail link of that message.
             desktop.session.set_locked(False)
             await receive_text_until(ws, "active")
             await wait_until(lambda: status(daemon, "mail") == TopicStatus.OK)
@@ -167,7 +167,7 @@ async def test_mail_redacted_and_actions_when_locked(
             assert opener.urls == [link]
             assert opener.matches == [link]
 
-            # Zamknięcie gniazda rozszerzenia → temat stale, rozszerzenie niepołączone.
+            # Closing the extension socket → topic stale, extension not connected.
             await ext_ws.close()
             await wait_until(
                 lambda: (

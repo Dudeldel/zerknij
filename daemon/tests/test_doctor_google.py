@@ -1,4 +1,4 @@
-"""Kontrole Google w `zerknij doctor` (spec §4.4) na `respx` i plikach w `tmp_path`."""
+"""Google checks in `zerknij doctor` (spec §4.4) on `respx` and files in `tmp_path`."""
 
 import shutil
 from collections.abc import Callable
@@ -90,7 +90,7 @@ def install_account(account: str, email: str = EMAIL) -> None:
 
 
 def fake_accounts(config: Config) -> Callable[[GoogleAccountName], GoogleAccount]:
-    """Konta z atrapą odświeżania (bez serwera tokenów)."""
+    """Accounts with a fake refresh (no token server)."""
 
     def factory(name: GoogleAccountName) -> GoogleAccount:
         assert config.google is not None
@@ -199,7 +199,7 @@ async def test_client_file_with_wrong_mode(config_dir: Path) -> None:
 
 
 async def test_account_failure_uses_source_failure_message(config_dir: Path) -> None:
-    """Domyślna fabryka kont: brak pliku tokenu kończy się przed odświeżaniem (bez sieci)."""
+    """Default account factory: a missing token file ends before the refresh (no network)."""
     install_client("work")
     factory = RecordingFactory()
     [check] = await google_checks(make_config(), http_factory=factory)
@@ -327,5 +327,5 @@ async def test_run_checks_includes_google_after_atlassian(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-google-session")
     monkeypatch.setattr(shutil, "which", lambda name: None)
     names = [check.name for check in await doctor.run_checks()]
-    # M2 (Jira, dev_repo, Bitbucket) po pogodzie, potem M3.
+    # M2 (Jira, dev_repo, Bitbucket) after weather, then M3.
     assert names[names.index("Bitbucket") + 1] == "google"

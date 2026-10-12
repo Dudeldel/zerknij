@@ -344,7 +344,7 @@ def test_unknown_key_in_google_section(tmp_path: Path) -> None:
 
 def test_claude_defaults(tmp_path: Path) -> None:
     claude = load_config(write(tmp_path, "")).claude
-    # `CLAUDE_CONFIG_DIR` ustawia autouse `isolated_home` w conftest.py.
+    # `CLAUDE_CONFIG_DIR` is set by the autouse `isolated_home` in conftest.py.
     assert claude.credentials_file == tmp_path / "claude" / ".credentials.json"
     assert claude.usage_interval_s == 120
     nvm_bin = Path.home() / ".nvm" / "versions" / "node" / "v20.20.2" / "bin"

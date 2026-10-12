@@ -1,4 +1,4 @@
-"""Cały daemon z rozszerzeniem Chrome: open_or_focus przez hub, fallback, błędy (M4, §9)."""
+"""Whole daemon with the Chrome extension: open_or_focus via the hub, fallback, errors (M4, §9)."""
 
 import asyncio
 from pathlib import Path
@@ -170,7 +170,7 @@ async def test_jira_open_timeout_is_504(
             ws, _ = await connect_extension(http, base_url(daemon), "chrome", token=TOKEN)
             await wait_until(lambda: daemon.browser_hub.connected)
             task = asyncio.create_task(post_action(http, daemon, "jira.open", {"key": "DEMO-101"}))
-            _cmd = await next_json(ws)  # brak odpowiedzi
+            _cmd = await next_json(ws)  # no reply
             status_code, body = await task
             assert status_code == 504
             assert body["error"]["code"] == "timeout"

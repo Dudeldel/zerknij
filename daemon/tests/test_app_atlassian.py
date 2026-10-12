@@ -1,4 +1,4 @@
-"""Cały daemon z Jirą i Bitbucketem: prywatność przy blokadzie (spec §6, §7.4, §7.5, §9)."""
+"""The whole daemon with Jira and Bitbucket: privacy while locked (spec §6, §7.4, §7.5, §9)."""
 
 import json
 from pathlib import Path
@@ -39,14 +39,14 @@ from zerknij.secrets import Secrets
 BITBUCKET_API = "https://api.bitbucket.org/2.0"
 LEAK_MARKER = "SEKRET"
 JIRA_KEYS = ["DEMO-101", "DEMO-102", "DEMO-103"]
-# Bitbucket: dwa PR-y w `alpha`, jeden w `beta`.
+# Bitbucket: two PRs in `alpha`, one in `beta`.
 ALPHA_PR_NUMBERS = [1, 2]
 BETA_PR_NUMBERS = [3]
 PR_COUNT = len(ALPHA_PR_NUMBERS) + len(BETA_PR_NUMBERS)
 
 
 def mock_services(respx_mock: respx.MockRouter) -> None:
-    """Jira i Bitbucket z treścią, której wyciek byłby od razu widoczny (`SEKRET`)."""
+    """Jira and Bitbucket with content whose leak would be immediately visible (`SEKRET`)."""
     respx_mock.get(f"{SITE}/rest/api/3/status").mock(
         return_value=httpx.Response(200, json=status_list(ALL_STATUSES))
     )
@@ -67,7 +67,7 @@ def topic_ok(daemon: app.Daemon, name: str) -> bool:
 
 
 async def receive_text_until(ws: aiohttp.ClientWebSocketResponse, session_state: str) -> str:
-    """Surowy tekst pierwszego snapshotu z danym stanem sesji."""
+    """Raw text of the first snapshot with the given session state."""
     while True:
         text = await ws.receive_str(timeout=3)
         message = json.loads(text)
@@ -92,7 +92,7 @@ async def test_daemon_with_jira_and_bitbucket_hides_content_when_locked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     opener = RecordingOpener()
-    # Akcje dostają opener przy rejestracji, więc podmiana musi poprzedzić utworzenie Daemon.
+    # Actions get the opener at registration, so the swap must precede creating the Daemon.
     monkeypatch.setattr(app, "ChromeOpener", lambda *_args, **_kwargs: opener)
     mock_services(respx_mock)
     desktop = await export_desktop(private_bus)
@@ -106,7 +106,7 @@ async def test_daemon_with_jira_and_bitbucket_hides_content_when_locked(
         secrets=Secrets(jira=JIRA_CREDENTIALS, bitbucket=BITBUCKET_CREDENTIALS),
         http_factory=factory,
     )
-    assert len(factory.clients) == 4  # Jira, Bitbucket, limity Claude i okładka, bez pogody
+    assert len(factory.clients) == 4  # Jira, Bitbucket, Claude limits and cover art, no weather
     assert not any(client.is_closed for client in factory.clients)
     expected_actions = {
         "jira.open",
@@ -129,7 +129,7 @@ async def test_daemon_with_jira_and_bitbucket_hides_content_when_locked(
             active = json.loads(active_text)
             assert set(active["topics"]["health"]["data"]["sources"]) >= {"jira", "bitbucket"}
             assert len(active["topics"]["jira"]["data"]["issues"]) == len(JIRA_KEYS)
-            assert LEAK_MARKER in active_text  # kontrola testu: w `active` treść jest widoczna
+            assert LEAK_MARKER in active_text  # test control: the content is visible in `active`
 
             desktop.session.set_locked(True)
             locked_text = await receive_text_until(ws, "locked")

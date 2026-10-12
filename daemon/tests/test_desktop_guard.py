@@ -1,4 +1,4 @@
-"""Strażnik z `conftest.py`: testy bez własnych atrap nie dotykają programów i szyny pulpitu."""
+"""Guard from `conftest.py`: tests without their own fakes do not touch desktop programs or bus."""
 
 import os
 import shutil

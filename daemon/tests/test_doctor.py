@@ -1,4 +1,4 @@
-"""`zerknij doctor` (spec §4.4) bez prawdziwych szyn, systemctl i sieci."""
+"""`zerknij doctor` (spec §4.4) without real buses, systemctl and network."""
 
 import json
 import os
@@ -53,7 +53,7 @@ NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-doctor-session-bus"
 
 @pytest.fixture
 def silent_socket() -> Iterator[tuple[socket.socket, str]]:
-    """Gniazdo unix, które przyjmuje połączenie (kolejka `listen`) i nigdy nie odpowiada."""
+    """A unix socket that accepts a connection (`listen` queue) and never answers."""
     with tempfile.TemporaryDirectory(prefix="ds-doctor-") as tmpdir:
         path = os.path.join(tmpdir, "bus")
         with socket.socket(socket.AF_UNIX) as sock:
@@ -64,7 +64,7 @@ def silent_socket() -> Iterator[tuple[socket.socket, str]]:
 
 @pytest.fixture
 def silent_port() -> Iterator[int]:
-    """Port TCP, który przyjmuje połączenie (kolejka `listen`) i nigdy nie odpowiada."""
+    """A TCP port that accepts a connection (`listen` queue) and never answers."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         sock.listen(8)
@@ -74,7 +74,7 @@ def silent_port() -> Iterator[int]:
 def test_check_token_without_file_does_not_create_it(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    config_dir = tmp_path / "config"  # w tmp_path leży już katalog domowy z conftest.py
+    config_dir = tmp_path / "config"  # tmp_path already holds the home directory from conftest.py
     config_dir.mkdir()
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     check, token = check_token()
@@ -186,7 +186,7 @@ async def test_check_daemon_reports_lock_detection_of_daemon(
 async def test_check_daemon_fails_when_fallback_detection_is_down(
     private_bus: str, tmp_path: Path
 ) -> None:
-    """Terminal może mieć szynę sesji, a usługa nie: liczy się wykrywanie w samym daemonie."""
+    """A terminal may have a session bus and the service not: the daemon's own detection counts."""
     await export_desktop(private_bus, with_gnome=False)
     daemon = make_daemon(private_bus, tmp_path / "state.db")
     await daemon.start()
@@ -257,7 +257,7 @@ async def test_check_daemon_rejects_foreign_service(
 
 
 async def test_run_checks_is_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """`doctor` niczego nie tworzy, także tokenu (to robi tylko `run`)."""
+    """`doctor` creates nothing, not even the token (only `run` does that)."""
     config_dir, state_dir = tmp_path / "config", tmp_path / "state"
     config_dir.mkdir()
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
@@ -306,15 +306,15 @@ def clean_masker() -> Iterator[None]:
 
 @pytest.fixture
 def fixed_clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
-    """Zegar `doctor` na 2026-09-29 10:20 (Europe/Warsaw), przed `VALID_UNTIL` poświadczeń."""
+    """`doctor` clock at 2026-09-29 10:20 (Europe/Warsaw), before the credentials' `VALID_UNTIL`."""
     clock = FakeClock()
     monkeypatch.setattr(doctor, "SystemClock", lambda: clock)
     return clock
 
 
 def fake_ccusage(directory: Path, body: str) -> list[str]:
-    """Atrapa ccusage w tmp_path: prawdziwy ccusage w testach nie startuje."""
-    script = directory / "ccusage-atrapa"
+    """Fake ccusage in tmp_path: the real ccusage does not start in tests."""
+    script = directory / "ccusage-fake"
     script.write_text(f"#!/bin/sh\n{body}\n")
     script.chmod(0o700)
     return [str(script)]
@@ -366,7 +366,7 @@ async def test_check_claude_usage_expired_token_makes_no_request(
     write_credentials(credentials, expires_at=EXPIRED_AT)
     check = await check_claude_usage(claude_config(credentials))
     assert check == Check("claude: limity", False, EXPIRED_MESSAGE)
-    assert len(respx_mock.calls) == 0  # niezamockowane zapytanie i tak byłoby błędem testu
+    assert len(respx_mock.calls) == 0  # an unmocked request would be a test error anyway
 
 
 @pytest.mark.usefixtures("clean_masker", "fixed_clock")
@@ -405,7 +405,7 @@ async def test_check_ccusage_exit_code(tmp_path: Path) -> None:
 
 
 def install_hooks() -> None:
-    """Jak `zerknij claude-hooks install` z domyślnym API, na plikach z `isolated_home`."""
+    """Like `zerknij claude-hooks install` with the default API, on files from `isolated_home`."""
     claude_hooks.install(
         paths.claude_settings_file(),
         paths.claude_hook_script().absolute(),
@@ -492,7 +492,7 @@ def test_check_claude_hooks_without_curl(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def tree(*roots: Path) -> list[tuple[str, bytes | None, int]]:
-    """Ścieżki, treść i tryb wszystkiego pod `roots` (do porównania przed i po)."""
+    """Paths, contents and mode of everything under `roots` (to compare before and after)."""
     found = []
     for root in roots:
         for path in sorted(root.rglob("*")):

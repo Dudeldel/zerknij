@@ -1,4 +1,4 @@
-"""`zerknij run` z `secrets.yaml`: kod 2 przy błędzie, sekrety do daemona i do maskowania."""
+"""`zerknij run` with `secrets.yaml`: exit code 2 on error, secrets to the daemon and masking."""
 
 from pathlib import Path
 from typing import Any
@@ -26,7 +26,7 @@ def config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 @pytest.fixture
 def fake_run(monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict[str, Any]], SecretMasker]:
-    """Atrapa run_daemon i lokalny masker (bez globalnych skutków ubocznych)."""
+    """Fake run_daemon and a local masker (no global side effects)."""
     calls: list[dict[str, Any]] = []
 
     async def run_daemon(config: object, **kwargs: Any) -> None:

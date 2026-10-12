@@ -1,4 +1,4 @@
-"""`doctor`: kontrola `dev_repo` (spec §4.4, §9)."""
+"""`doctor`: the `dev_repo` check (spec §4.4, §9)."""
 
 import subprocess
 from pathlib import Path

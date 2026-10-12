@@ -1,4 +1,4 @@
-"""Daemon z tematem `system` (D2): kolejność tematów, temat ulotny, odczyt drzewa strażnika."""
+"""Daemon with the `system` topic (D2): topic order, volatile topic, reading the guard's tree."""
 
 from pathlib import Path
 
@@ -18,9 +18,9 @@ async def test_daemon_registers_and_publishes_system(tmp_path: Path) -> None:
         await wait_until(lambda: status(daemon, "system") == TopicStatus.OK, timeout=3)
         state = daemon.store.get("system")
         assert state is not None and state.data is not None
-        assert state.data["memory"]["pct"] == 50  # `minimal_tree`: 500 z 1000 kB
-        assert state.data["cpu"]["pct"] is None  # pierwsza próbka
+        assert state.data["memory"]["pct"] == 50  # `minimal_tree`: 500 of 1000 kB
+        assert state.data["cpu"]["pct"] is None  # first sample
         assert state.data["temperature"] is None
-        assert "system" not in daemon.db.load_topics()  # temat ulotny nie trafia do SQLite
+        assert "system" not in daemon.db.load_topics()  # a volatile topic does not reach SQLite
     finally:
         await daemon.stop()

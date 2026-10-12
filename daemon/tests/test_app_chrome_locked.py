@@ -1,7 +1,7 @@
-"""Cały daemon z atrapą rozszerzenia Chrome przy blokadzie: messengers, meet.join, akcje (M4).
+"""The whole daemon with a fake Chrome extension, locked: messengers, meet.join, actions (M4).
 
-Prywatność (§6, §12): po blokadzie snapshot i zdarzenia nie niosą tytułów kart, adresów kart
-ani kodu spotkania; akcje dostają `locked` bez komendy do rozszerzenia.
+Privacy (§6, §12): after the lock, the snapshot and events carry no tab titles, tab URLs
+or meeting code; actions get `locked` with no command to the extension.
 """
 
 import asyncio
@@ -22,7 +22,7 @@ from tests.test_app import (
     GOOGLE_EMAIL,
     SHUTDOWN_TIMEOUT_S,
     TOKEN,
-    google_config_dir,  # noqa: F401  (fixture: katalog configu bez tokenów Google)
+    google_config_dir,  # noqa: F401  (fixture: config dir without Google tokens)
     google_sections,
     make_daemon,
     receive_until,
@@ -80,7 +80,7 @@ def tabs_frame(messenger_title: str) -> dict[str, Any]:
 
 
 def chrome_connected(daemon: app.Daemon) -> bool | None:
-    """`health.data.extensions.chrome.connected` w store (temat `health` jest okresowy)."""
+    """`health.data.extensions.chrome.connected` in the store (the `health` topic is periodic)."""
     state = daemon.store.get("health")
     data = state.data if state is not None else None
     if not isinstance(data, dict):
@@ -102,7 +102,7 @@ async def answer(ws: aiohttp.ClientWebSocketResponse, cmd: dict[str, Any], resul
 
 
 async def receive_event(ws: aiohttp.ClientWebSocketResponse, kind: str, texts: list[str]) -> Any:
-    """Następne zdarzenie `kind` z WS klienta; surowy tekst każdej ramki trafia do `texts`."""
+    """Next event of `kind` from the client WS; the raw text of each frame goes to `texts`."""
     while True:
         text = await ws.receive_str(timeout=3)
         texts.append(text)
@@ -119,7 +119,7 @@ async def test_chrome_extension_with_lock_unlock_and_stop(
 ) -> None:
     monkeypatch.setattr(messengers, "SETTLE_S", 0.05)
     opener = RecordingOpener()
-    # Akcje dostają opener przy rejestracji, więc podmiana musi poprzedzić utworzenie Daemon.
+    # Actions get the opener at registration, so the swap must precede creating the Daemon.
     monkeypatch.setattr(app, "ChromeOpener", lambda *_args, **_kwargs: opener)
     desktop = await export_desktop(private_bus)
     assert desktop.session is not None
@@ -149,7 +149,7 @@ async def test_chrome_extension_with_lock_unlock_and_stop(
             }
             assert topics["health"]["data"]["extensions"]["chrome"]["connected"] is True
 
-            # messengers.open przez rozszerzenie
+            # messengers.open through the extension
             task = asyncio.create_task(
                 post_action(http, port, "messengers.open", {"app": "whatsapp"})
             )
@@ -162,7 +162,7 @@ async def test_chrome_extension_with_lock_unlock_and_stop(
             status_code, body = await task
             assert (status_code, body["result"]) == (200, {})
 
-            # meet.join z auto-dołączeniem i wynik porażki z rozszerzenia
+            # meet.join with auto-join and a failure result from the extension
             task = asyncio.create_task(post_action(http, port, "meet.join", {"event_id": "e1"}))
             cmd = await next_json(ext)
             assert (cmd["name"], cmd["params"]) == ("meet_join", {"url": MEET_JOIN_URL})
@@ -176,13 +176,13 @@ async def test_chrome_extension_with_lock_unlock_and_stop(
             event = await receive_event(api, "meet.autojoin_failed", [])
             assert event["data"] == {"event_id": "e1", "reason": "no_join_button"}
 
-            # drugie meet.join sprzed blokady: jego wynik przyjdzie już przy blokadzie
+            # second meet.join from before the lock: its result only arrives once locked
             task = asyncio.create_task(post_action(http, port, "meet.join", {"event_id": "e1"}))
             cmd = await next_json(ext)
             await answer(ext, cmd, {"autojoin": True})
             assert (await task)[0] == 200
 
-            # blokada
+            # lock
             desktop.session.set_locked(True)
             texts: list[str] = []
             while True:
@@ -198,7 +198,7 @@ async def test_chrome_extension_with_lock_unlock_and_stop(
             )
             assert status_code == 423 and body["error"]["code"] == "locked"
 
-            await asyncio.sleep(0.1)  # po rozgrzewce (SETTLE_S = 0,05 s)
+            await asyncio.sleep(0.1)  # after warm-up (SETTLE_S = 0.05 s)
             await ext.send_json(tabs_frame(f"(4) {SECRET}"))
             new_item = await receive_event(api, "new_item", texts)
             assert new_item["data"] == {"topic": "messengers", "count": 1}
@@ -211,9 +211,9 @@ async def test_chrome_extension_with_lock_unlock_and_stop(
             for forbidden in (SECRET, "facebook.com/messages/", "abc-defg-hij"):
                 assert forbidden not in raw
             with pytest.raises(TimeoutError):
-                await ext.receive(timeout=0.2)  # akcja przy blokadzie: żadnej komendy
+                await ext.receive(timeout=0.2)  # action while locked: no command
 
-            # odblokowanie i rozłączenie rozszerzenia
+            # unlock and extension disconnect
             desktop.session.set_locked(False)
             await receive_until(api, snapshot_with_session("active"))
             await wait_until(daemon.hub.active, 3)
@@ -233,7 +233,7 @@ async def test_chrome_extension_with_lock_unlock_and_stop(
             assert (status_code, body["result"]) == (200, {"autojoin": False})
             assert opener.urls == [WA_URL, MEET_JOIN_URL]
 
-            # zatrzymanie przy połączonej atrapie
+            # stop with the fake connected
             ext, _ = await connect_extension(http, base, "chrome", token=TOKEN)
             await wait_until(lambda: daemon.browser_hub.connected, 3)
             loop = asyncio.get_running_loop()

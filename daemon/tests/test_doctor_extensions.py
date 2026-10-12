@@ -1,4 +1,4 @@
-"""`doctor`: pozycje `rozszerzenie …` z `health.extensions` daemona."""
+"""`doctor`: the `rozszerzenie …` items from the daemon's `health.extensions`."""
 
 import shutil
 from pathlib import Path
@@ -14,7 +14,7 @@ from zerknij import doctor, paths
 from zerknij.config import ApiConfig
 from zerknij.doctor import Check, check_extensions, run_checks
 
-SINCE = "2026-10-02T10:15:00+00:00"  # w Europe/Warsaw (CEST): 12:15
+SINCE = "2026-10-02T10:15:00+00:00"  # in Europe/Warsaw (CEST): 12:15
 
 
 def health_body(extensions: dict[str, Any], *, status: str = "ok") -> dict[str, Any]:
@@ -126,7 +126,7 @@ async def test_run_checks_lists_extensions_right_after_daemon_api(
     api = await serve_json(aiohttp_server, body)
     config_dir = tmp_path / "config"
     config_dir.mkdir()
-    ccusage = tmp_path / "ccusage-atrapa"
+    ccusage = tmp_path / "ccusage-fake"
     ccusage.write_text(FAKE_CCUSAGE)
     ccusage.chmod(0o700)
     config = {"api": {"listen": api.listen}, "claude": {"ccusage_command": [str(ccusage)]}}
@@ -138,7 +138,7 @@ async def test_run_checks_lists_extensions_right_after_daemon_api(
     monkeypatch.setattr(shutil, "which", lambda name: None)
 
     async def no_usage(_config: Any) -> Check:
-        return Check("claude: limity", True, "atrapa")
+        return Check("claude: limity", True, "fake")
 
     monkeypatch.setattr(doctor, "check_claude_usage", no_usage)
     paths.api_token_file().write_text(TOKEN, encoding="utf-8")

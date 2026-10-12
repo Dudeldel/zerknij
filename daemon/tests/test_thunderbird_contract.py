@@ -1,4 +1,4 @@
-"""Kontrakt rozszerzenie Thunderbirda–daemon: wzorcowy `mail_state` z testów JS i wspólne limity."""
+"""Thunderbird extension–daemon contract: reference `mail_state` from JS tests, shared limits."""
 
 import json
 import re
@@ -15,7 +15,7 @@ EXTENSIONS = Path(__file__).parents[1] / "extensions"
 FIXTURE = EXTENSIONS / "tests" / "thunderbird" / "fixtures" / "mail_state.json"
 MAIL_STATE_JS = EXTENSIONS / "thunderbird" / "lib" / "mail_state.js"
 
-# Stała JS (nazwa) -> stała Pythona w `zerknij.hubs.mail`.
+# JS constant (name) -> Python constant in `zerknij.hubs.mail`.
 NUMERIC_CONSTANTS = {
     "MAX_ACCOUNTS": "MAX_STATE_ACCOUNTS",
     "MAX_MESSAGES": "MAX_STATE_MESSAGES",

@@ -1,4 +1,4 @@
-"""Temat `discord` i akcja `discord.open` w daemonie (zadanie D2 Discorda)."""
+"""The `discord` topic and the `discord.open` action in the daemon (Discord task D2)."""
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path

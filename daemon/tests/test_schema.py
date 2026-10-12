@@ -20,7 +20,7 @@ def test_schema_file_is_current() -> None:
 
 
 def test_every_message_requires_v_and_type() -> None:
-    # Spec §5.2: `v` i `type` są w każdej wiadomości, mimo wartości domyślnych w modelach.
+    # Spec §5.2: `v` and `type` are in every message, despite default values in the models.
     schema = build_schema()
     for side in ("server_messages", "client_messages"):
         for name, definition in schema[side]["$defs"].items():

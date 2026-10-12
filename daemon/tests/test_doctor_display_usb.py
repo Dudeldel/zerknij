@@ -1,4 +1,4 @@
-"""`doctor`: linie „ekran USB” z `health.display_usb` i „ekran USB: ModemManager”."""
+"""`doctor`: the "ekran USB" lines from `health.display_usb` and "ekran USB: ModemManager"."""
 
 import shutil
 from pathlib import Path
@@ -14,7 +14,7 @@ from zerknij import doctor, paths
 from zerknij.config import ApiConfig
 from zerknij.doctor import Check, check_display_usb, check_modemmanager, run_checks
 
-SINCE = "2026-10-02T10:15:00+00:00"  # w Europe/Warsaw (CEST): 12:15
+SINCE = "2026-10-02T10:15:00+00:00"  # in Europe/Warsaw (CEST): 12:15
 RULE = (
     'ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", '
     'ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess"'
@@ -107,7 +107,7 @@ async def test_check_display_usb_line_per_state(
             ),
         ),
         (
-            # `port` to port podłączonej płytki, nie ten bez dostępu: numeru nie pokazujemy
+            # `port` is the connected board's port, not the inaccessible one: no number is shown
             {
                 "state": "connected",
                 "port": "/dev/ttyACM1",
@@ -155,7 +155,7 @@ async def test_check_display_usb_filters_firmware_escape_sequences(
     firmware = "\x1b]0;evil\x07v1\x00\n" + "x" * 40
     body = state_body({"state": "connected", "port": "/dev/ttyACM2", "firmware": firmware})
     [check] = await check_display_usb(await serve_json(aiohttp_server, body), TOKEN)
-    expected = "]0;evilv1" + "x" * 23  # bez znaków sterujących, najwyżej 32 znaki
+    expected = "]0;evilv1" + "x" * 23  # without control characters, at most 32 characters
     assert check == Check("ekran USB", True, f"podłączony: /dev/ttyACM2, firmware {expected}")
 
 
@@ -217,7 +217,7 @@ async def test_check_display_usb_never_echoes_foreign_text(
 
 
 def rule_dirs(tmp_path: Path, **files: str) -> list[Path]:
-    """Dwa katalogi reguł; `files` to nazwa pliku w pierwszym katalogu -> treść."""
+    """Two rule directories; `files` is a file name in the first directory -> content."""
     first, second = tmp_path / "rules-a", tmp_path / "rules-b"
     first.mkdir()
     second.mkdir()
@@ -271,7 +271,7 @@ def test_modemmanager_ignores_files_without_rules_suffix(tmp_path: Path) -> None
 
 def test_modemmanager_unreadable_rule_file_is_skipped(tmp_path: Path) -> None:
     dirs = rule_dirs(tmp_path)
-    (dirs[0] / "70-dir.rules").mkdir()  # katalog zamiast pliku: błąd odczytu
+    (dirs[0] / "70-dir.rules").mkdir()  # a directory instead of a file: read error
     (dirs[0] / "71-ok.rules").write_text(RULE + "\n", encoding="utf-8")
     assert check_modemmanager(dirs, is_active=lambda: True).ok
 
@@ -279,7 +279,7 @@ def test_modemmanager_unreadable_rule_file_is_skipped(tmp_path: Path) -> None:
 def test_modemmanager_default_command_and_dirs_are_replaceable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Strażnik z conftest: bez podmiany domyślne stałe nie sięgają do prawdziwego systemu."""
+    """Guard from conftest: without a replacement, default constants don't reach the real system."""
     monkeypatch.setattr(doctor, "UDEV_RULE_DIRS", tuple(rule_dirs(tmp_path)))
     monkeypatch.setattr(doctor, "MODEMMANAGER_COMMAND", ("/nonexistent/systemctl",))
     assert check_modemmanager() == Check("ekran USB: ModemManager", True, "nieaktywny")
@@ -312,7 +312,7 @@ async def run_with_daemon(
     api = await serve_json(aiohttp_server, state_body(display_usb, status=status))
     config_dir = tmp_path / "config"
     config_dir.mkdir()
-    ccusage = tmp_path / "ccusage-atrapa"
+    ccusage = tmp_path / "ccusage-fake"
     ccusage.write_text(FAKE_CCUSAGE)
     ccusage.chmod(0o700)
     config = {
@@ -328,10 +328,10 @@ async def run_with_daemon(
     monkeypatch.setattr(shutil, "which", lambda name: None)
 
     async def no_usage(_config: Any) -> Check:
-        return Check("claude: limity", True, "atrapa")
+        return Check("claude: limity", True, "fake")
 
     def no_service() -> Check:
-        return Check("usługa systemd", True, "atrapa")
+        return Check("usługa systemd", True, "fake")
 
     monkeypatch.setattr(doctor, "check_claude_usage", no_usage)
     monkeypatch.setattr(doctor, "check_service", no_service)
@@ -386,7 +386,7 @@ async def test_run_checks_has_no_display_usb_line_when_health_is_stale(
 async def test_run_checks_lists_modemmanager_without_token(
     aiohttp_server: AiohttpServer, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Linia ModemManagera zależy tylko od configu: ważna przed pierwszym startem usługi."""
+    """The ModemManager line depends only on the config: valid before the first service start."""
     checks = await run_with_daemon(
         aiohttp_server,
         monkeypatch,

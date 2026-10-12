@@ -36,7 +36,7 @@ class _Leaky:
 
 @pytest.fixture
 def configure(capsys: pytest.CaptureFixture[str]) -> Iterator[Callable[[str], None]]:
-    """Wywołuje configure_logging z bieżącym stdout (capsys) i sprząta po teście."""
+    """Calls configure_logging with the current stdout (capsys) and cleans up after the test."""
     root = logging.getLogger()
     root_level = root.level
     pinned_levels = {name: logging.getLogger(name).level for name in PINNED_LOGGERS}
@@ -432,7 +432,7 @@ def test_stdlib_format_error_does_not_leak_raw_args(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     configure("INFO")
-    # Handlery pytesta same rzucają błąd formatowania; zostaje tylko nasz.
+    # pytest's handlers raise the formatting error themselves; only ours remains.
     root = logging.getLogger()
     ours = [h for h in root.handlers if h.get_name() == HANDLER_NAME]
     monkeypatch.setattr(root, "handlers", ours)
@@ -467,7 +467,7 @@ def test_processor_error_does_not_leak_event_dict(
     assert "RuntimeError" in line["error"]
 
 
-# --- filtr błędów parsera HTTP aiohttp ---------------------------------------------------------
+# --- aiohttp HTTP parser error filter ----------------------------------------------------------
 
 
 def _record(exc: BaseException, name: str = "aiohttp.server") -> logging.LogRecord:

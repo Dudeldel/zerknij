@@ -1,4 +1,4 @@
-"""Sekcja `ui` configu (ekran, zadanie 6)."""
+"""The `ui` section of the config (display, task 6)."""
 
 from pathlib import Path
 

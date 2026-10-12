@@ -1,4 +1,4 @@
-"""Rejestracja akcji meet.join w daemonie: wymaga tematu calendar i konta work (§9)."""
+"""Registering meet.join in the daemon: needs the calendar topic and a work account (§9)."""
 
 from pathlib import Path
 

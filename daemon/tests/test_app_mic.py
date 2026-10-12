@@ -1,4 +1,4 @@
-"""Daemon z tematem `mic` i akcjami `mic.*` (M7): rejestracja, stan, blokada."""
+"""Daemon with the `mic` topic and `mic.*` actions (M7): registration, state, lock."""
 
 from pathlib import Path
 
@@ -24,7 +24,7 @@ async def test_daemon_publishes_mic_and_runs_actions(
         state = daemon.store.get("mic")
         assert state is not None
         assert state.data == {"muted": False, "source": "alsa_input.test"}
-        # Akcja publikuje od razu, bez czekania na zdarzenie pactl.
+        # The action publishes right away, without waiting for a pactl event.
         result = await daemon.registry.invoke("mic.toggle_mute", {}, active=True)
         assert result == {"muted": True}
         state = daemon.store.get("mic")

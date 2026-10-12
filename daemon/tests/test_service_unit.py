@@ -21,7 +21,7 @@ def test_render_unit_ties_service_to_graphical_session() -> None:
     assert "PartOf=graphical-session.target\n" in unit
     assert "WantedBy=graphical-session.target\n" in unit
     assert "Restart=on-failure\n" in unit
-    assert "RestartPreventExitStatus=2\n" in unit  # błąd configu bez ponawiania
+    assert "RestartPreventExitStatus=2\n" in unit  # config error without retries
 
 
 def test_unit_path_honours_xdg_config_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -30,7 +30,7 @@ def test_unit_path_honours_xdg_config_home(monkeypatch: pytest.MonkeyPatch, tmp_
 
 
 def test_daemon_executable_comes_from_running_venv(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ścieżka z `sys.prefix`, więc nie zależy od katalogu, z którego wywołano polecenie."""
+    """Path from `sys.prefix`, so it does not depend on the directory the command is run from."""
     monkeypatch.setattr(sys, "prefix", "/opt/ds/.venv")
     assert daemon_executable() == Path("/opt/ds/.venv/bin/zerknij")
 
@@ -48,7 +48,7 @@ def executable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 def fake_systemctl(
     monkeypatch: pytest.MonkeyPatch, *, failing: str | None = None
 ) -> list[list[str]]:
-    """Atrapa `subprocess.run`: zapisuje polecenia, `failing` kończy się kodem 1."""
+    """Fake `subprocess.run`: records commands, `failing` ends with code 1."""
     calls: list[list[str]] = []
 
     def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -63,7 +63,7 @@ def test_install_service_writes_unit_then_reloads_enables_and_restarts(
     monkeypatch: pytest.MonkeyPatch, executable: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     calls = fake_systemctl(monkeypatch)
-    for _ in range(2):  # drugi raz to samo: polecenie jest idempotentne
+    for _ in range(2):  # second time the same: the command is idempotent
         assert install_service() == 0
     assert unit_path().read_text(encoding="utf-8") == render_unit(executable)
     assert calls == 2 * [
@@ -98,7 +98,7 @@ def test_install_service_without_executable_writes_nothing(
 def test_install_service_reports_unwritable_unit(
     monkeypatch: pytest.MonkeyPatch, executable: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    unit_path().mkdir(parents=True)  # katalog w miejscu pliku unitu
+    unit_path().mkdir(parents=True)  # a directory in place of the unit file
     calls = fake_systemctl(monkeypatch)
     assert install_service() == 1
     assert f"Nie można zapisać {unit_path()}" in capsys.readouterr().err

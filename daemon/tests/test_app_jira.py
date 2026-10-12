@@ -1,4 +1,4 @@
-"""Temat `jira` w złożeniu daemona (spec §4, §7.4)."""
+"""The `jira` topic in the assembled daemon (spec §4, §7.4)."""
 
 from pathlib import Path
 
@@ -22,7 +22,7 @@ async def test_jira_section_creates_client_and_topic(tmp_path: Path) -> None:
         http_factory=factory,
     )
     try:
-        assert len(factory.clients) == 3  # Jira, limity Claude i okładka, bez pogody
+        assert len(factory.clients) == 3  # Jira, Claude limits and cover art, no weather
         assert isinstance(daemon.jira_client, JiraClient)
         assert "jira" in daemon.supervisor.topics()
         state = daemon.store.get("jira")
@@ -42,7 +42,7 @@ async def test_without_jira_section_topic_is_disabled(tmp_path: Path) -> None:
         assert state.status == TopicStatus.DISABLED
         assert state.error is not None
         assert state.error.message == "Brak sekcji jira w config.yaml"
-        assert len(factory.clients) == 2  # limity Claude i okładka
+        assert len(factory.clients) == 2  # Claude limits and cover art
     finally:
         await daemon.stop()
 

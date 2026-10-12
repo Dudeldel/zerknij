@@ -43,7 +43,7 @@ def test_schema_command_prints_json(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_doctor_configures_masked_logging_at_warning(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Bez tego structlog wypisuje między wynikami doctor logi INFO i to bez maskowania sekretów.
+    # Without this structlog prints INFO logs between doctor results, unmasked secrets included.
     from zerknij import cli, doctor
 
     calls: list[str] = []
@@ -87,7 +87,7 @@ def test_run_reports_startup_error_and_exits_1(
         raise StartupError(message)
 
     monkeypatch.setattr("zerknij.app.run_daemon", failing_run_daemon)
-    # Bez globalnych skutków ubocznych: ani konfiguracji logowania, ani wpisu w globalnym masker.
+    # No global side effects: neither logging configuration nor an entry in the global masker.
     monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
     monkeypatch.setattr("zerknij.cli.masker", SecretMasker())
     assert main(["run"]) == 1
@@ -97,7 +97,7 @@ def test_run_reports_startup_error_and_exits_1(
 def use_daemon(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, port: int, token: str = TOKEN
 ) -> None:
-    """Config i token klienta CLI dla daemona na `port`."""
+    """Config and CLI client token for the daemon on `port`."""
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     (config_dir / "config.yaml").write_text(f"api:\n  listen: 127.0.0.1:{port}\n", encoding="utf-8")
@@ -109,13 +109,13 @@ def use_daemon(
 
 @pytest.fixture
 def quiet_logs() -> Iterator[None]:
-    """Logi daemona (domyślny structlog pisze na stdout) nie mieszają się z wyjściem CLI."""
+    """Daemon logs (default structlog writes to stdout) do not mix with CLI output."""
     with structlog.testing.capture_logs():
         yield
 
 
 async def run_cli(*argv: str) -> int:
-    """`main` woła asyncio.run, więc działa w wątku obok pętli testu, w której działa daemon."""
+    """`main` calls asyncio.run, so it runs in a thread beside the test loop running the daemon."""
     return await asyncio.to_thread(main, list(argv))
 
 
@@ -123,7 +123,7 @@ async def run_cli(*argv: str) -> int:
 async def test_state_and_action_against_locked_daemon(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    daemon = make_daemon(NO_BUS, tmp_path / "state.db")  # bez szyn: `unknown`, czyli blokada
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db")  # no buses: `unknown`, i.e. locked
     await daemon.start()
     try:
         use_daemon(monkeypatch, tmp_path, daemon.server.bound_port)
@@ -138,7 +138,7 @@ async def test_state_and_action_against_locked_daemon(
             "claude_sessions, claude_usage, messengers, discord, mail, media, mic, system, macros, "
             "health\n"
         )
-        # HTTP 423: wynik i tak na stdout, bo lista kontrolna M1 sprawdza go w pliku.
+        # HTTP 423: the result still goes to stdout, because the M1 checklist checks it in a file.
         assert await run_cli("action", "source.refresh", '{"topic": "weather"}') == 1
         assert json.loads(capsys.readouterr().out)["error"]["code"] == "locked"
     finally:
@@ -174,7 +174,7 @@ async def test_state_does_not_hang_on_silent_daemon(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(cli, "STATE_TIMEOUT_S", 0.2)
-    with socket.socket() as silent:  # przyjmuje połączenie (kolejka `listen`), nie odpowiada
+    with socket.socket() as silent:  # accepts the connection (`listen` queue), does not answer
         silent.bind(("127.0.0.1", 0))
         silent.listen(8)
         use_daemon(monkeypatch, tmp_path, silent.getsockname()[1])
@@ -239,7 +239,7 @@ def test_auth_google_argument_errors(argv: list[str]) -> None:
 
 
 def use_claude_dirs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[Path, Path]:
-    """Config daemona w `tmp_path`; `CLAUDE_CONFIG_DIR` ustawia już strażnik z conftest.py."""
+    """Daemon config in `tmp_path`; `CLAUDE_CONFIG_DIR` is already set by conftest.py's guard."""
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "config"))
     settings, script = paths.claude_settings_file(), paths.claude_hook_script()
     assert settings == tmp_path / "claude" / "settings.json"
@@ -306,13 +306,13 @@ def test_claude_hooks_with_bad_settings_exit_1(
     assert not script.exists()
 
 
-# --- ui (ekran, zadanie 6) ---
+# --- ui (display, task 6) ----
 
 
 def ui_setup(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, with_index: bool = True
 ) -> list[list[str]]:
-    """Config z `ui.dir`, token 0600 i atrapa `Launcher.launch`; zwraca zapisane argv."""
+    """Config with `ui.dir`, a 0600 token and a fake `Launcher.launch`; returns the saved argv."""
     use_daemon(monkeypatch, tmp_path, 8765)
     web_dir = tmp_path / "web"
     web_dir.mkdir()

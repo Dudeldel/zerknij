@@ -1,4 +1,4 @@
-"""`doctor --discover-repos`: metody klienta, `check_repo_discovery`, `run_checks` i flaga CLI."""
+"""`doctor --discover-repos`: client methods, `check_repo_discovery`, `run_checks`, CLI flag."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -266,7 +266,7 @@ async def test_discovery_uses_current_time_by_default(respx_mock: respx.MockRout
     assert "updated_on > 20" in route.calls.last.request.url.params["q"]
 
 
-# run_checks i CLI
+# run_checks and CLI
 
 
 def setup_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -327,7 +327,7 @@ async def test_run_checks_with_flag_and_broken_config_skips_discovery(
 ) -> None:
     config_dir = tmp_path / "config"
     config_dir.mkdir()
-    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))  # bez config.yaml
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))  # without config.yaml
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")

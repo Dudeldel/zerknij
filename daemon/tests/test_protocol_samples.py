@@ -1,4 +1,4 @@
-"""Próbki wiadomości protokołu w `protocol/samples/` (źródło prawdy dla testów klientów ekranu)."""
+"""Protocol message samples in `protocol/samples/` (source of truth for display client tests)."""
 
 import json
 import re
@@ -29,7 +29,7 @@ SAMPLES = Path(__file__).resolve().parents[1] / "protocol" / "samples"
 FILES = sorted(SAMPLES.glob("*.json"))
 PREVIEW_CHARS = 140
 
-# `clock` próbek: wtorek 2026-10-06 09:41 (+02:00).
+# The samples' `clock`: Tuesday 2026-10-06 09:41 (+02:00).
 EPOCH = 1791272460
 
 REQUIRED_EVENT_KINDS = set(EVENT_FIELDS_WHEN_LOCKED) | {
@@ -50,7 +50,7 @@ def parse(name: str) -> ServerMessage:
 
 
 def strings(value: Any) -> list[tuple[str, str]]:
-    """Wszystkie teksty (z nazwą klucza) z zagnieżdżonego JSON-a."""
+    """All texts (with the key name) from nested JSON."""
     found: list[tuple[str, str]] = []
     if isinstance(value, dict):
         for key, item in value.items():
@@ -65,7 +65,7 @@ def strings(value: Any) -> list[tuple[str, str]]:
 
 
 def topic_data(model: type[BaseModel], data: dict[str, Any]) -> None:
-    """Dane tematu zgodne z modelem i bez pól spoza modelu (round-trip bez strat)."""
+    """Topic data matching the model and with no fields outside the model (lossless round-trip)."""
     parsed = model.model_validate(data)
     assert parsed.model_dump(mode="json") == data
 
@@ -79,10 +79,10 @@ def test_every_file_is_a_valid_server_message(path: Path) -> None:
     raw = path.read_text(encoding="utf-8")
     assert raw.endswith("\n")
     data = json.loads(raw)
-    # Wcięcie 2 i polskie znaki bez `\u`: plik wygląda jak wyjście `json.dumps(indent=2)`.
+    # Indent 2 and Polish characters without `\u`: the file looks like `json.dumps(indent=2)`.
     assert raw == json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     message = server_message_adapter.validate_python(data)
-    # Daemon wysyła zawsze wszystkie pola (także `null`): próbka też.
+    # The daemon always sends all fields (also `null`): so does the sample.
     assert server_message_adapter.dump_python(message, mode="json") == data
 
 
@@ -123,7 +123,7 @@ def test_topic_ok_sample(name: str) -> None:
     assert message["state"]["status"] == "ok"
     assert message["state"]["error"] is None
     topic_data(TOPIC_MODELS[name], message["state"]["data"])
-    # Ten sam stan co w snapshocie: ekran ma te same dane z obu dróg.
+    # The same state as in the snapshot: the display has the same data from both paths.
     assert message["state"] == load("snapshot_active.json")["topics"][name]
 
 
@@ -133,7 +133,7 @@ def test_topic_stale_sample_has_data_and_error() -> None:
     assert (message["name"], state["status"]) == ("mail", "stale")
     assert state["error"]["kind"] and state["error"]["message"] and state["error"]["since"]
     topic_data(TOPIC_MODELS["mail"], state["data"])
-    # `updated_at` to ostatni udany odczyt, wcześniejszy niż początek błędu.
+    # `updated_at` is the last successful read, earlier than the start of the error.
     assert state["updated_at"] < state["error"]["since"]
 
 
@@ -188,7 +188,7 @@ def test_snapshot_locked_counts_and_nulls() -> None:
         assert topics[name] == load("snapshot_active.json")["topics"][name]
 
 
-# Pola `data` każdego zdarzenia zgodnie z jego emiterami (reminders, claude_sessions, macros
+# The `data` fields of each event according to its emitters (reminders, claude_sessions, macros
 # engine, hubs/browser, new_items, session).
 EVENT_KEYS = {
     "event_new_item.json": ("new_item", {"topic", "id", "title"}),
@@ -256,7 +256,7 @@ def test_locked_event_matches_privacy_gate(full: str, locked: str | None) -> Non
     event = Event(kind=raw["kind"], at=datetime.fromisoformat(raw["at"]), data=raw["data"])
     projected = PrivacyGate(show_counts=True).project_event(event, active=False)
     if locked is None:
-        # Bez próbki zablokowanej: tylko sprawdzenie, że bramka zdejmuje treść.
+        # No locked sample: only checking that the gate strips the content.
         assert "title" not in projected.data and "session_id" not in projected.data
         return
     expected = load(locked)
@@ -316,12 +316,12 @@ def test_edge_cases_in_data() -> None:
     joined = "".join(text for _, text in all_text)
     assert all(letter in joined for letter in "ąćęłńóśźż")
     assert any(len(text) == PREVIEW_CHARS for _, text in all_text)
-    # Wielobajtowy tekst o dokładnie 140 znakach: w bajtach dłuższy, kończy się nie-ASCII.
+    # Multibyte text of exactly 140 characters: longer in bytes, ends with non-ASCII.
     assert any(
         len(text) == PREVIEW_CHARS and len(text.encode()) > PREVIEW_CHARS and not text[-1].isascii()
         for _, text in all_text
     )
-    # Podglądy tekstu nie przekraczają 140 znaków (spec §5.4).
+    # Text previews do not exceed 140 characters (spec §5.4).
     active = load("snapshot_active.json")["topics"]
     previews = (
         [space["last"]["text"] for space in active["chat"]["data"]["spaces"] if space["last"]]
@@ -336,11 +336,11 @@ def test_edge_cases_in_data() -> None:
         ]
     )
     assert previews
-    # Podgląd jest już obcięty tak, jak robi to daemon: `preview` nic w nim nie zmienia.
+    # The preview is already truncated the way the daemon does it: `preview` changes nothing in it.
     assert all(preview(text) == text and len(text) <= PREVIEW_CHARS for text in previews)
     truncated = [text for text in previews if text.endswith("…")]
     assert truncated
-    # Obcięcie tuż po polskiej literze: `…` stoi bezpośrednio za nią.
+    # Truncation right after a Polish letter: `…` stands directly after it.
     assert any(text[-2] in "ąćęłńóśźż" for text in truncated)
     assert len(active["mail"]["data"]["messages"]) == 20
     for name, state in active.items():
@@ -380,8 +380,8 @@ def test_standup_text_comes_from_real_formatter() -> None:
 
 
 def test_no_timestamp_is_after_the_sample_clock() -> None:
-    # Czasy z przyszłości (poza `resets_at` limitów, planem `calendar` i prognozą `weather`)
-    # zdradzałyby, że próbka nie pasuje do zegara 09:41.
+    # Times from the future (except limits' `resets_at`, the `calendar` plan, `weather` forecast)
+    # would show that the sample does not match the 09:41 clock.
     now = datetime.fromtimestamp(EPOCH).astimezone()
 
     def timestamps(value: Any, key: str = "") -> list[tuple[str, str]]:
@@ -421,7 +421,7 @@ def test_counters_are_distinguishable_and_consistent() -> None:
     locked = load("snapshot_locked.json")["topics"]
     assert locked["jira"]["data"] == {"count": sum(jira["counts"].values())}
     assert locked["mail"]["data"] == {"count": mail["unread_total"]}
-    # Ekran bierze `discord.unread` (licznik z LauncherEntry), nie sumę wierszy.
+    # The display takes `discord.unread` (counter from LauncherEntry), not the sum of rows.
     discord = topics["discord"]["data"]
     assert discord["unread"] > sum(c["unread"] for c in discord["conversations"])
     assert locked["discord"]["data"] == {"count": 5}

@@ -1,4 +1,4 @@
-"""Sekcje `media`, `standup` i `macros` w configu (spec §10, §13, M7)."""
+"""The `media`, `standup` and `macros` sections in the config (spec §10, §13, M7)."""
 
 from pathlib import Path
 from typing import Any
@@ -76,7 +76,7 @@ def load_step(tmp_path: Path, step: str) -> Any:
     return load_config(write(tmp_path, macro_yaml(step))).macros[0].steps[0]
 
 
-# --- przykład z §10.2 ---
+# --- example from §10.2 ---
 
 
 def test_example_steps_have_kinds_and_timeouts(tmp_path: Path) -> None:
@@ -152,7 +152,7 @@ def test_tilde_in_cwd_and_repos_expands_under_home(tmp_path: Path) -> None:
     assert config.standup.repos == [home / "repo"]
 
 
-# --- kształt kroku ---
+# --- step shape ------
 
 STEP_SHAPE = (
     "krok musi być mapą z jednym kluczem: launch, browser.tab_group, browser.tabs, terminal, "
@@ -191,7 +191,7 @@ def test_step_with_null_body_is_an_error(tmp_path: Path) -> None:
     assert "macros.0.steps.0" in step_error(tmp_path, "wait:")
 
 
-# --- tabela walidacji: id, label, kroki ---
+# --- validation table: id, label, steps ---
 
 
 @pytest.mark.parametrize("macro_id", ["Startup", "1a", "a b", "a..b", "-a", "a" * 65, '"a\\n"'])
@@ -613,7 +613,7 @@ def test_standup_extra_key_is_an_error(tmp_path: Path) -> None:
     assert "nope" in config_error(tmp_path, standup(nope="1"))
 
 
-# --- wartości domyślne ---
+# --- default values ------
 
 
 def test_config_without_m7_sections() -> None:
@@ -704,7 +704,7 @@ def test_example_config_has_m7_sections() -> None:
     assert config.macro_board == MacroBoardConfig(favorites=["startup", "lock", "standup"])
 
 
-# --- macro board: ikony, kolory, ulubione ---
+# --- macro board: icons, colors, favorites ---
 
 
 def board_yaml(favorites: str, *, macros: tuple[str, ...] = ("startup",)) -> str:

@@ -1,4 +1,4 @@
-"""`secrets.yaml` (spec §4.3, §13): tryb 0600, wymagane sekcje, komunikaty bez sekretów."""
+"""`secrets.yaml` (spec §4.3, §13): mode 0600, required sections, messages without secrets."""
 
 import base64
 import json
@@ -135,7 +135,7 @@ def test_non_utf8_file(tmp_path: Path) -> None:
     assert SECRET not in message
 
 
-# Review Focus 1: PyYAML wkleja do str(exc) linię pliku, pydantic dokleja input_value.
+# Review Focus 1: PyYAML pastes the file line into str(exc), pydantic appends input_value.
 
 
 def test_yaml_error_has_line_number_and_no_secret(tmp_path: Path) -> None:
@@ -147,7 +147,7 @@ def test_yaml_error_has_line_number_and_no_secret(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("value", ["2026-13-45", "2026-02-30 25:61:00"])
 def test_invalid_date_value_is_yaml_error_without_value(tmp_path: Path, value: str) -> None:
-    """PyYAML rzuca zwykły ValueError dla wartości wyglądającej jak zła data."""
+    """PyYAML raises a plain ValueError for a value that looks like a bad date."""
     path = write(tmp_path, f"jira:\n  email: {EMAIL}\n  api_token: {value}\n")
     with pytest.raises(SecretsError) as info:
         load_secrets(path, Config(jira=JIRA))
@@ -181,7 +181,7 @@ def test_validation_error_has_location_and_no_secret(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        f"jira: {{api_token:{SECRET}}}\n",  # brak spacji po dwukropku: token w nazwie klucza
+        f"jira: {{api_token:{SECRET}}}\n",  # no space after the colon: token in the key name
         f"{SECRET}: x\n",
         f"jira: {SECRET}\n",
         f"jira:\n  email: {EMAIL}\n  api_token: {SECRET} z_spacją\n",

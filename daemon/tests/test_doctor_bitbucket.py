@@ -1,4 +1,4 @@
-"""`doctor`: kontrola Bitbucketa (spec §4.4, §7.5)."""
+"""`doctor`: the Bitbucket check (spec §4.4, §7.5)."""
 
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""Sekcja `discord` configu (etap „Discord na ekranie”)."""
+"""The `discord` section of the config (the "Discord on the display" stage)."""
 
 from pathlib import Path
 

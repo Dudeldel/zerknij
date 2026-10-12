@@ -1,4 +1,4 @@
-"""Rozszerzenie Thunderbirda: manifest i układ archiwum XPI (spec §8.2, plan M5 zadanie 4)."""
+"""Thunderbird extension: manifest and XPI archive layout (spec §8.2, M5 plan task 4)."""
 
 import json
 import re
@@ -47,7 +47,7 @@ IMPORT_RE = re.compile(r"""\bfrom\s+["'](\.{1,2}/[^"']+)["']|\bimport\s+["'](\.{
 
 
 def build_xpi(target: Path) -> list[str]:
-    """Pakuje jak `docs/setup.md`: `python3 -m zipfile -c … *` z wnętrza katalogu rozszerzenia."""
+    """Packs like `docs/setup.md`: `python3 -m zipfile -c … *` from inside the extension dir."""
     entries = sorted(p.name for p in EXTENSION.iterdir() if not p.name.startswith("."))
     subprocess.run(
         [sys.executable, "-m", "zipfile", "-c", str(target), *entries],

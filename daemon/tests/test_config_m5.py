@@ -1,4 +1,4 @@
-"""Sekcja `mail` w configu (spec §13, M5)."""
+"""The `mail` section in the config (spec §13, M5)."""
 
 from pathlib import Path
 
@@ -37,7 +37,7 @@ def test_valid_mail_section(tmp_path: Path) -> None:
     assert first.webmail == "gmail"
     assert second.webmail == WebmailUrlConfig(url="https://poczta.example.org/")
     assert isinstance(second.webmail, WebmailUrlConfig)
-    assert second.webmail.url == "https://poczta.example.org/"  # końcowy / zostaje
+    assert second.webmail.url == "https://poczta.example.org/"  # trailing / stays
 
 
 def test_no_mail_section(tmp_path: Path) -> None:
@@ -89,7 +89,7 @@ def test_unknown_key_in_account(tmp_path: Path) -> None:
     text = (
         "mail:\n  accounts:\n    - {email: a@example.invalid, label: X, webmail: gmail, inne: 1}\n"
     )
-    assert config_error(tmp_path, text)  # nieznany klucz to błąd
+    assert config_error(tmp_path, text)  # an unknown key is an error
 
 
 def test_account_for(tmp_path: Path) -> None:

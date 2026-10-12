@@ -1,4 +1,4 @@
-"""Strażnik z `conftest.py`: testy bez własnych ustawień nie widzą prawdziwego katalogu domowego."""
+"""Guard from `conftest.py`: tests without their own settings do not see the real home directory."""
 
 import os
 import pwd

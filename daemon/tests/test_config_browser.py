@@ -1,4 +1,4 @@
-"""Sekcja `browser`: wzorce `watch`, `unread_regex` i `meet` (M4, spec §13)."""
+"""The `browser` section: `watch` patterns, `unread_regex` and `meet` (M4, spec §13)."""
 
 from pathlib import Path
 

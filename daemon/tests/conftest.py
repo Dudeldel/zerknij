@@ -16,7 +16,7 @@ from zerknij.usblink import scan as usb_scan
 
 __all__ = ["players", "private_bus"]
 
-# Zmienne, które przestawiają ścieżki daemona na inne niż pod `HOME`.
+# Variables that point the daemon's paths somewhere other than under `HOME`.
 _PATH_OVERRIDES = (
     "XDG_CONFIG_HOME",
     "XDG_STATE_HOME",
@@ -24,7 +24,7 @@ _PATH_OVERRIDES = (
     "ZERKNIJ_STATE_DIR",
 )
 
-# Programy pulpitu, których test nie może uruchomić naprawdę (M7): zamiast nich strażnik.
+# Desktop programs a test must not really launch (M7): a guard stands in for them.
 _GUARDED_PROGRAMS = ("systemd-run", "gnome-terminal", "pactl", "pgrep")
 _GUARD_SCRIPT = '#!/bin/sh\necho "zerknij-test-guard: $0" >&2\nexit 97\n'
 _NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-test-session-bus"
@@ -32,12 +32,12 @@ _NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-test-session-bus"
 
 @pytest.fixture(autouse=True)
 def isolated_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Żaden test nie dotyka prawdziwego katalogu domowego.
+    """No test touches the real home directory.
 
-    Pod `~/.config/zerknij/` leżą sekrety, a `~/.claude/settings.json` to plik, w którym
-    użytkownik pracuje na co dzień. Dlatego `HOME` i `CLAUDE_CONFIG_DIR` wskazują na `tmp_path`,
-    a zmienne XDG i `ZERKNIJ_*` są usunięte. Test, który ustawia je sam (`monkeypatch.setenv`),
-    działa po tym fixture'ze i dalej może to robić.
+    Secrets live under `~/.config/zerknij/`, and `~/.claude/settings.json` is the file the
+    user works in every day. So `HOME` and `CLAUDE_CONFIG_DIR` point to `tmp_path`,
+    and the XDG and `ZERKNIJ_*` variables are removed. A test that sets them itself
+    (`monkeypatch.setenv`) runs after this fixture and can still do so.
     """
     home = tmp_path / "home"
     home.mkdir()
@@ -49,12 +49,12 @@ def isolated_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 @pytest.fixture(autouse=True)
 def desktop_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Żaden test nie dotyka prawdziwych programów pulpitu ani szyny sesji użytkownika.
+    """No test touches the real desktop programs or the user's session bus.
 
-    Na początek `PATH` trafia katalog z atrapami `systemd-run`, `gnome-terminal`, `pactl` i
-    `pgrep` (kod 97 i komunikat na stderr), a `DBUS_SESSION_BUS_ADDRESS` wskazuje nieistniejące
-    gniazdo. Test, który potrzebuje któregoś z tych programów, podaje własną atrapę przez stałą
-    modułu albo parametr, nigdy prawdziwy program.
+    First, `PATH` gets a directory with fakes of `systemd-run`, `gnome-terminal`, `pactl` and
+    `pgrep` (exit code 97 and a message on stderr), and `DBUS_SESSION_BUS_ADDRESS` points to a
+    nonexistent socket. A test that needs one of these programs supplies its own fake through a
+    module constant or a parameter, never the real program.
     """
     guard_dir = tmp_path / "guard-bin"
     guard_dir.mkdir()
@@ -66,8 +66,8 @@ def desktop_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", _NO_SESSION_BUS)
 
 
-# Prawdziwe porty szeregowe, których test nie może otworzyć (zadanie D3): nazwy i numery główne
-# urządzeń (166: cdc_acm, `ttyACM*`; 188: usb-serial, `ttyUSB*`).
+# Real serial ports a test must not open (task D3): device names and major numbers
+# (166: cdc_acm, `ttyACM*`; 188: usb-serial, `ttyUSB*`).
 _REAL_SERIAL_PATTERNS = ("/dev/ttyACM*", "/dev/ttyUSB*")
 _REAL_SERIAL_MAJORS = (166, 188)
 
@@ -85,15 +85,15 @@ def _is_real_serial_port(path: Path) -> bool:
 
 @pytest.fixture(autouse=True)
 def serial_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[list[str]]:
-    """Żaden test nie dotyka prawdziwego portu szeregowego ani prawdziwego `/sys/class/tty`.
+    """No test touches a real serial port or the real `/sys/class/tty`.
 
-    `scan.SYSFS_ROOT` i `scan.DEV_ROOT` wskazują puste katalogi w `tmp_path`, więc
-    `find_candidates()` bez argumentów nic nie znajduje. `SerialPort.open` ścieżki pod
-    `/dev/ttyACM*` albo `/dev/ttyUSB*` (także przez dowiązanie) albo urządzenia znakowego
-    cdc_acm lub usb-serial kończy test błędem: od razu przez `pytest.fail` (którego nie łapie
-    `except Exception`), a gdyby otwarcie było w zadaniu w tle, przy końcu testu. Pseudo-terminale
-    z `/dev/pts` przechodzą. Wartość fixture'a to lista zablokowanych ścieżek; test strażnika ją
-    czyści.
+    `scan.SYSFS_ROOT` and `scan.DEV_ROOT` point to empty directories in `tmp_path`, so
+    `find_candidates()` without arguments finds nothing. `SerialPort.open` on a path under
+    `/dev/ttyACM*` or `/dev/ttyUSB*` (also through a symlink) or on a cdc_acm or usb-serial
+    character device fails the test: right away through `pytest.fail` (which `except Exception`
+    does not catch), or, if the open happened in a background task, at the end of the test.
+    Pseudo-terminals from `/dev/pts` pass. The fixture's value is the list of blocked paths;
+    the guard test clears it.
     """
     sysfs_root = tmp_path / "guard-sysfs"
     dev_root = tmp_path / "guard-dev"
@@ -108,20 +108,20 @@ def serial_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[li
     async def guarded_open(cls: type[usb_port.SerialPort], path: Path) -> usb_port.SerialPort:
         if _is_real_serial_port(path):
             violations.append(str(path))
-            pytest.fail(f"zerknij-test-guard: test otwiera prawdziwy port {path}")
+            pytest.fail(f"zerknij-test-guard: test opens a real port {path}")
         return await original_open(cls, path)
 
     monkeypatch.setattr(usb_port.SerialPort, "open", classmethod(guarded_open))
     yield violations
     if violations:
-        pytest.fail(f"zerknij-test-guard: test otwierał prawdziwe porty: {violations}")
+        pytest.fail(f"zerknij-test-guard: test opened real ports: {violations}")
 
 
 @pytest.fixture(autouse=True)
 def modemmanager_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """`doctor` w testach nie pyta prawdziwego `systemctl` o ModemManagera ani nie czyta reguł udev.
+    """`doctor` in tests does not ask the real `systemctl` about ModemManager or read udev rules.
 
-    Test, który tego potrzebuje, podaje własne katalogi i polecenie (parametry albo stałe modułu).
+    A test that needs this supplies its own directories and command (parameters or constants).
     """
     rules = tmp_path / "guard-udev-rules"
     rules.mkdir()
@@ -131,10 +131,10 @@ def modemmanager_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 @pytest.fixture(autouse=True)
 def sysstats_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Żaden test nie czyta prawdziwego `/proc` ani `/sys` (statystyki komputera).
+    """No test reads the real `/proc` or `/sys` (computer stats).
 
-    `sysstats.PROC`, `SYSFS` i `DISK_PATH` wskazują minimalne drzewo w `tmp_path`. Test, który
-    potrzebuje innego, buduje je przez `tests/helpers/fake_sysstats.py` i podmienia stałe.
+    `sysstats.PROC`, `SYSFS` and `DISK_PATH` point to a minimal tree in `tmp_path`. A test that
+    needs a different one builds it via `tests/helpers/fake_sysstats.py` and swaps the constants.
     """
     proc, sysfs, disk = minimal_tree(tmp_path / "guard-sysstats")
     monkeypatch.setattr(sysstats, "PROC", proc)

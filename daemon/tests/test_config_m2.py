@@ -1,4 +1,4 @@
-"""Sekcje configu M2 (spec §13): jira, bitbucket, dev_repo, branch."""
+"""M2 config sections (spec §13): jira, bitbucket, dev_repo, branch."""
 
 from pathlib import Path
 

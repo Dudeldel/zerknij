@@ -1,4 +1,4 @@
-"""Makra w złożeniu daemona (spec §10, §5.4, §5.5, §6, §11)."""
+"""Macros in the assembled daemon (spec §10, §5.4, §5.5, §6, §11)."""
 
 import asyncio
 from pathlib import Path
@@ -29,8 +29,8 @@ DEMO = MacroConfig.model_validate(
         ],
     }
 )
-# Blokada w trakcie pierwszego kroku (3 s zapasu na dostarczenie blokady): drugi krok kończy się
-# `locked` (decyzja 2).
+# Lock during the first step (3 s of slack for delivering the lock): the second step ends
+# `locked` (decision 2).
 LOCKABLE = MacroConfig.model_validate(
     {
         "id": "lockable",
@@ -107,7 +107,7 @@ async def test_macro_run_over_http_ws_and_lock(private_bus: str, tmp_path: Path)
             assert demo["last_run"]["error"] is None
             assert lockable["last_run"] is None
 
-            # Makro zaczęte przy `active`, blokada w trakcie: staje przed następnym krokiem.
+            # Macro started while `active`, lock midway: it stops before the next step.
             await ws.send_json(
                 {
                     "v": 1,
@@ -276,7 +276,7 @@ async def test_macro_look_and_default_favorites_in_topic(tmp_path: Path) -> None
         info = {item["id"]: item for item in macros_info(daemon)}
         assert (info["styled"]["icon"], info["styled"]["color"]) == ("code", "cyan")
         assert (info["demo"]["icon"], info["demo"]["color"]) == (None, None)
-        # Bez `macro_board`: pierwsze trzy makra.
+        # Without `macro_board`: the first three macros.
         assert state.data["favorites"] == ["styled", "demo", "lockable"]
     finally:
         await daemon.stop()

@@ -105,7 +105,7 @@ def test_hooks_pointing_at_old_script_are_replaced(xdg: Path) -> None:
 
 def test_hooks_untouched_when_old_entries_absent(xdg: Path) -> None:
     def no_url() -> str:
-        raise AssertionError("URL potrzebny tylko przy migracji hooków")
+        raise AssertionError("URL is needed only when migrating hooks")
 
     assert legacy.migrate_hooks(no_url, now=NOW) == []
     assert not paths.claude_settings_file().exists()

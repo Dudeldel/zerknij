@@ -1,4 +1,4 @@
-"""Huby rozszerzeń w daemonie: trasa, `health.extensions`, zatrzymanie (fundament, zadanie 2)."""
+"""Extension hubs in the daemon: route, `health.extensions`, stop (foundation, task 2)."""
 
 import asyncio
 from pathlib import Path
@@ -40,7 +40,7 @@ async def extension_health(
 async def wait_extension(
     http: aiohttp.ClientSession, daemon: Daemon, *, connected: bool
 ) -> dict[str, Any]:
-    """Wpis `health.extensions.test` z podanym `connected` (w ciągu 2 s)."""
+    """`health.extensions.test` entry with the given `connected` (within 2 s)."""
     deadline = asyncio.get_running_loop().time() + 2.0
     while True:
         entry = await extension_health(http, daemon)
@@ -59,7 +59,7 @@ async def test_extension_route_and_health_follow_connection(
     await daemon.start()
     try:
         assert daemon.extensions["test"] is test_hub
-        # Każdy daemon ma teraz też hub `chrome` (M4), niepołączony na starcie.
+        # Every daemon now also has a `chrome` hub (M4), not connected at startup.
         assert daemon.extensions["chrome"].connected is False
         base = base_url(daemon)
         async with aiohttp.ClientSession(headers=AUTH) as http:
@@ -97,7 +97,7 @@ async def test_health_keeps_extensions_while_locked(private_bus: str, tmp_path: 
             await receive_until(api_ws, snapshot_with_session("locked"))
             entry = await wait_extension(http, daemon, connected=True)
             assert entry["version"] == "0.1.0"
-            # Rozszerzenie dalej jest obsługiwane przy blokadzie (spec §6).
+            # The extension is still served while locked (spec §6).
             await ext_ws.send_json({"v": 1, "type": "ping"})
             await ext_ws.close()
             await wait_extension(http, daemon, connected=False)
@@ -148,7 +148,7 @@ async def test_stop_fits_budget_when_extension_ignores_close(
     try:
         base = base_url(daemon)
         async with aiohttp.ClientSession(headers=AUTH) as http:
-            # Atrapa nie czyta gniazda, więc nie odpowie na ramkę zamknięcia.
+            # The fake does not read the socket, so it will not answer the close frame.
             _ext_ws, _config = await connect_extension(http, base, "test", token=TOKEN)
             await wait_extension(http, daemon, connected=True)
             loop = asyncio.get_running_loop()
@@ -173,7 +173,7 @@ async def test_connection_during_stop_gets_going_away_without_config(
     real_stop = daemon.server.stop
 
     async def slow_stop() -> None:
-        # Serwer jeszcze przyjmuje połączenia, kiedy `stop()` już trwa.
+        # The server still accepts connections while `stop()` is already running.
         await release.wait()
         await real_stop()
 

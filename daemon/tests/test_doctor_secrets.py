@@ -1,4 +1,4 @@
-"""`doctor`: pozycja `sekrety` (spec §4.3) bez fragmentów pliku w komunikacie."""
+"""`doctor`: the `sekrety` item (spec §4.3) without file fragments in the message."""
 
 import shutil
 from pathlib import Path
@@ -105,7 +105,7 @@ async def test_run_checks_lists_secrets_after_token(
 
 
 async def test_check_weather_uses_integration_http_client(respx_mock: respx.MockRouter) -> None:
-    """Pogoda w `doctor` idzie przez `make_http_client` (User-Agent daemona, limity czasu)."""
+    """Weather in `doctor` goes through `make_http_client` (daemon User-Agent, timeouts)."""
     route = respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
     check = await check_weather(Config(weather=WeatherConfig(latitude=52.23, longitude=21.01)))
     assert check.ok

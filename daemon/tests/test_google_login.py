@@ -1,4 +1,4 @@
-"""`zerknij auth google` z atrapą przepływu OAuth (bez przeglądarki i sieci)."""
+"""`zerknij auth google` with a fake OAuth flow (no browser and no network)."""
 
 import base64
 import datetime

@@ -1,4 +1,4 @@
-"""`open_ui` (ekran, zadanie 6): token w pliku startowym 0600, nigdy w argv Chrome."""
+"""`open_ui` (display, task 6): token in a 0600 start file, never in Chrome's argv."""
 
 import json
 import os
@@ -144,7 +144,7 @@ async def test_start_file_write_error_raises_and_leaves_no_temp_file(
     state: Path, tmp_path: Path
 ) -> None:
     config = make_config(tmp_path)
-    (state / UI_START_FILE).mkdir(parents=True)  # katalog w miejscu pliku: `os.replace` zawodzi
+    (state / UI_START_FILE).mkdir(parents=True)  # a directory, not the file: `os.replace` fails
     launcher = FakeLauncher()
     with pytest.raises(UiLaunchError, match="Nie można zapisać"):
         await open_ui(config, TOKEN, launcher=launcher)
