@@ -423,3 +423,80 @@ def test_install_service_retires_old_unit_and_migrates_before_installing(
     assert not old_unit.exists()
     assert (tmp_path / "config" / "zerknij").is_dir()
     assert (tmp_path / "config" / "systemd" / "user" / "zerknij.service").exists()
+
+
+def _failing_load_config(monkeypatch: pytest.MonkeyPatch, seen: list[bool]) -> None:
+    from zerknij.config import ConfigError
+
+    def load(path: Path) -> Any:
+        seen.append((Path(path).parent).is_dir())
+        raise ConfigError("stop")
+
+    monkeypatch.setattr(cli, "load_config", load)
+
+
+def test_run_migrates_old_dirs_before_loading_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    (tmp_path / "config" / "deskstation").mkdir(parents=True)
+    seen: list[bool] = []
+    _failing_load_config(monkeypatch, seen)
+
+    assert main(["run"]) == 2
+
+    assert seen == [True]
+    assert (tmp_path / "config" / "zerknij").is_dir()
+    assert not (tmp_path / "config" / "deskstation").exists()
+
+
+def test_run_skips_migration_while_old_unit_exists(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    (tmp_path / "config" / "deskstation").mkdir(parents=True)
+    old_unit = tmp_path / "config" / "systemd" / "user" / "deskstation.service"
+    old_unit.parent.mkdir(parents=True)
+    old_unit.write_text("[Unit]\n", encoding="utf-8")
+    _failing_load_config(monkeypatch, [])
+
+    assert main(["run"]) == 2
+
+    assert (tmp_path / "config" / "deskstation").is_dir()
+    assert not (tmp_path / "config" / "zerknij").exists()
+    assert (
+        f"Znaleziono {old_unit}: przejście ze starej nazwy przez `zerknij install-service`"
+        in capsys.readouterr().err
+    )
+
+
+@pytest.mark.parametrize("failure", ["returncode", "oserror"])
+def test_install_service_stops_when_old_unit_cannot_be_retired(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    failure: str,
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if failure == "oserror":
+            raise FileNotFoundError(2, "No such file or directory")
+        return subprocess.CompletedProcess(command, 1)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    old_unit = tmp_path / "config" / "systemd" / "user" / "deskstation.service"
+    old_unit.parent.mkdir(parents=True)
+    old_unit.write_text("[Unit]\n", encoding="utf-8")
+    (tmp_path / "config" / "deskstation").mkdir()
+
+    assert main(["install-service"]) == 1
+
+    assert old_unit.exists()
+    assert (tmp_path / "config" / "deskstation").is_dir()
+    assert not (tmp_path / "config" / "zerknij").exists()
+    assert not (tmp_path / "config" / "systemd" / "user" / "zerknij.service").exists()
+    assert "deskstation.service" in capsys.readouterr().err

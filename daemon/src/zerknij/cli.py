@@ -52,9 +52,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _run() -> int:
+    from zerknij import legacy
     from zerknij.app import StartupError, run_daemon
 
-    _migrate_legacy()
+    old_unit = legacy.legacy_unit_path()
+    if old_unit.exists():
+        # Stary daemon może jeszcze działać na starych katalogach: nie ruszamy ich spod niego.
+        print(
+            f"Znaleziono {old_unit}: przejście ze starej nazwy przez `zerknij install-service`",
+            file=sys.stderr,
+        )
+    else:
+        _migrate_legacy()
     try:
         config = load_config(paths.config_file())
         secrets = load_secrets(paths.secrets_file(), config)
@@ -227,11 +236,16 @@ def main(argv: list[str] | None = None) -> int:
         print(schema_json(), end="")
         return 0
     if args.command == "install-service":
-        from zerknij.legacy import retire_legacy_unit
+        from zerknij.legacy import LegacyError, retire_legacy_unit
         from zerknij.service_unit import install_service
 
-        for line in retire_legacy_unit():
-            print(line)
+        try:
+            retired = retire_legacy_unit()
+        except LegacyError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        for line in retired:
+            print(line, file=sys.stderr)
         _migrate_legacy()
         return install_service()
     if args.command == "auth":
