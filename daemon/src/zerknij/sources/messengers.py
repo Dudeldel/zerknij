@@ -1,8 +1,8 @@
-"""Temat `messengers` (spec §7.10): liczniki z tytułów kart Messengera i WhatsAppa.
+"""`messengers` topic (spec §7.10): counters from Messenger and WhatsApp tab titles.
 
-Karty przychodzą z `BrowserHub` (tylko pasujące do `browser.watch`). Tytuł karty służy
-wyłącznie do odczytu liczby: nie trafia do tematu, zdarzeń, logów ani komunikatów błędów
-(spec §12). `new_item` ma stałą etykietę komunikatora (decyzja 3).
+Tabs come from `BrowserHub` (only those matching `browser.watch`). A tab title is used solely
+to read the number: it does not reach the topic, events, logs or error messages (spec §12).
+`new_item` has a constant messenger label (decision 3).
 """
 
 import asyncio
@@ -39,7 +39,7 @@ class MessengersData(BaseModel):
 
 
 def unread_from_title(title: str, pattern: re.Pattern[str]) -> int | None:
-    """Liczba z grupy 1 wzorca (1–5 cyfr ASCII); `None`, gdy jej nie ma."""
+    """Number from group 1 of the pattern (1-5 ASCII digits); `None` when there is none."""
     match = pattern.search(title)
     if match is None or match.re.groups < 1:
         return None
@@ -52,7 +52,8 @@ def unread_from_title(title: str, pattern: re.Pattern[str]) -> int | None:
 def build_messengers(
     tabs: Sequence[ExtTab], watch: BrowserWatch, pattern: re.Pattern[str]
 ) -> MessengersData:
-    """Maksimum liczby z tytułów pasujących kart na komunikator; `open`, gdy jest karta."""
+    """Maximum of the numbers from titles of matching tabs per messenger; `open` when a tab
+    exists."""
     watch_dump = watch.model_dump()
     unread: dict[MessengerApp, int] = dict.fromkeys(APPS, 0)
     opened: dict[MessengerApp, bool] = dict.fromkeys(APPS, False)
@@ -74,7 +75,7 @@ def build_messengers(
 
 
 def initial_reference(data: Mapping[str, Any] | None, app: MessengerApp) -> int | None:
-    """Ostatni opublikowany licznik otwartej karty (po restarcie z SQLite); inaczej `None`."""
+    """Last published counter of an open tab (after a restart from SQLite); otherwise `None`."""
     if not isinstance(data, Mapping):
         return None
     state = data.get(app)
@@ -87,12 +88,12 @@ def initial_reference(data: Mapping[str, Any] | None, app: MessengerApp) -> int 
 
 
 class UnreadTracker:
-    """Reguła `new_item` dla jednego komunikatora (decyzja 3, wstrzymanie z decyzji 23).
+    """`new_item` rule for one messenger (decision 3, pause from decision 23).
 
-    Wzrost ponad punkt odniesienia to zdarzenie od razu; spadek obniża punkt odniesienia
-    dopiero, gdy trwa łącznie `settle_s` przy otwartej karcie (ładowanie i miganie tytułu go
-    nie ruszają). Brak karty i rozłączenie wstrzymują odliczanie spadku i nie zmieniają punktu
-    odniesienia. Pierwsza obserwacja w ogóle tylko go ustawia, z rozgrzewką `settle_s`.
+    A rise above the baseline is an event immediately; a drop lowers the baseline only after it
+    has lasted `settle_s` in total with the tab open (loading and title flicker do not affect
+    it). A missing tab and a disconnect pause the drop countdown and do not change the
+    baseline. The very first observation only sets it, with a `settle_s` warm-up.
     """
 
     def __init__(self, initial: int | None, *, settle_s: float = SETTLE_S) -> None:
@@ -100,8 +101,8 @@ class UnreadTracker:
         self._settle_s = settle_s
         self._warmup_until: float | None = None
         self._dropping = False
-        self._drop_elapsed = 0.0  # czas spadku przy otwartej karcie przed ostatnim wstrzymaniem
-        self._drop_resumed: float | None = None  # `None`: spadek wstrzymany albo go nie ma
+        self._drop_elapsed = 0.0  # drop time with the tab open before the last pause
+        self._drop_resumed: float | None = None  # `None`: the drop is paused or there is none
         self._last: int | None = None
         self._last_seen: float | None = None
 
@@ -110,7 +111,7 @@ class UnreadTracker:
         return self._reference
 
     def pause(self, now: float | None = None) -> None:
-        """Wstrzymuje odliczanie spadku; bez `now` liczy do ostatniej obserwacji."""
+        """Pauses the drop countdown; without `now` it counts up to the last observation."""
         until = now if now is not None else self._last_seen
         if self._drop_resumed is not None and until is not None:
             self._drop_elapsed += max(0.0, until - self._drop_resumed)
@@ -133,14 +134,15 @@ class UnreadTracker:
             return False
         if self._warmup_until is not None:
             if now < self._warmup_until:
-                # Maksimum z rozgrzewki (decyzja 24): migający tytuł nie zaniży punktu odniesienia.
+                # Maximum from the warm-up (decision 24): a flickering title does not lower the
+                # baseline.
                 self._reference = max(self._reference, unread)
                 self._last = unread
                 return False
             self._warmup_until = None
         if self._dropping:
             if self._drop_resumed is None:
-                self._drop_resumed = now  # wznowienie po zamknięciu karty albo rozłączeniu
+                self._drop_resumed = now  # resumption after the tab closes or a disconnect
             elapsed = self._drop_elapsed + (now - self._drop_resumed)
             if self._last is not None and elapsed >= self._settle_s:
                 self._reference = self._last
@@ -161,8 +163,9 @@ class UnreadTracker:
 
 
 class DisplayUnread:
-    """Publikowany `unread` jednego komunikatora (decyzja 22): wzrost od razu, spadek po
-    `settle_s` bez liczby równej albo wyższej od wyświetlanej. Zamknięta karta daje 0 od razu.
+    """Published `unread` of one messenger (decision 22): a rise immediately, a drop after
+    `settle_s` without a number equal to or higher than the displayed one. A closed tab gives 0
+    immediately.
     """
 
     def __init__(self, initial: int | None, *, settle_s: float = DISPLAY_SETTLE_S) -> None:
@@ -172,7 +175,7 @@ class DisplayUnread:
 
     @property
     def deadline(self) -> float | None:
-        """Chwila (zegar monotoniczny), w której trwający spadek zostanie wyświetlony."""
+        """The moment (monotonic clock) at which an ongoing drop will be displayed."""
         return None if self._low_since is None else self._low_since + self._settle_s
 
     def pause(self) -> None:
@@ -233,7 +236,7 @@ class MessengersSource(EventSource):
                     async with asyncio.timeout(timeout):
                         await subscription.wait()
                 except TimeoutError:
-                    woken = False  # termin spadku: tylko wyświetlana liczba, bez `observe`
+                    woken = False  # drop deadline: only the displayed number, without `observe`
                 now = ctx.clock.monotonic()
                 if not self._hub.connected:
                     for app in APPS:
@@ -244,8 +247,9 @@ class MessengersSource(EventSource):
                     continue
                 tabs = self._hub.tabs
                 if tabs is None:
-                    # Połączenie bez ramki `tabs` (hub zeruje karty przy połączeniu i rozłączeniu):
-                    # rozłączenie mogło zlać się z tym powiadomieniem, więc też pauza.
+                    # A connection without a `tabs` frame (the hub zeroes tabs on connect and
+                    # disconnect): the disconnect may have merged with this notification, so a pause
+                    # too.
                     for app in APPS:
                         trackers[app].pause(now)
                         displays[app].pause()

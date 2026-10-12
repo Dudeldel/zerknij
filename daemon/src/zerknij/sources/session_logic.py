@@ -1,4 +1,4 @@
-"""Automat stanu sesji (spec §7.1), bez zależności od DBus."""
+"""Session state machine (spec §7.1), with no DBus dependency."""
 
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -24,11 +24,11 @@ class SessionData(BaseModel):
 
 @dataclass(frozen=True)
 class SessionInputs:
-    logind_locked: bool | None = None  # None: źródło niedostępne
-    gnome_active: bool | None = None  # None: źródło niedostępne
+    logind_locked: bool | None = None  # None: source unavailable
+    gnome_active: bool | None = None  # None: source unavailable
     sleeping: bool = False
-    shutting_down: bool = False  # PrepareForShutdown(b), odwracalne
-    logged_out: bool = False  # SIGTERM albo SessionRemoved naszej sesji, bez powrotu
+    shutting_down: bool = False  # PrepareForShutdown(b), reversible
+    logged_out: bool = False  # SIGTERM or SessionRemoved of our session, no return
 
 
 def compute_state(inputs: SessionInputs) -> SessionStateName:
@@ -57,7 +57,9 @@ class SessionTracker:
         self.since = clock.now()
 
     def update(self, **changes: bool | None) -> Transition | None:
-        """Zmienia wejścia (pola SessionInputs) i zwraca przejście, jeśli zmienił się stan."""
+        """Changes the inputs (SessionInputs fields) and returns the transition if the state
+        changed.
+        """
         self.inputs = replace(self.inputs, **changes)  # type: ignore[arg-type]
         new_state = compute_state(self.inputs)
         if new_state == self.state:

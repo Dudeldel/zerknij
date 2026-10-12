@@ -1,4 +1,4 @@
-"""Temat `tasks` (spec §7.9) i odhaczanie zadań z natychmiastową zmianą tematu (spec §9)."""
+"""`tasks` topic (spec §7.9) and checking off tasks with an immediate topic change (spec §9)."""
 
 import re
 from collections.abc import Callable, Mapping
@@ -20,7 +20,7 @@ from zerknij.sources.preview import preview
 
 log = structlog.get_logger(__name__)
 
-# Identyfikatory list i zadań, które trafiają do tematu, a potem do ścieżek PATCH (spec §9).
+# List and task identifiers that reach the topic and then PATCH paths (spec §9).
 ID_PATTERN = re.compile(r"[A-Za-z0-9_=-]{1,200}")
 NO_TITLE = "(bez tytułu)"
 INVALID_ID = "id: oczekiwano <lista>/<zadanie>"
@@ -44,7 +44,7 @@ def _valid_id(value: object) -> TypeGuard[str]:
 
 
 def split_task_id(task_id: str) -> tuple[str, str]:
-    """`<lista>/<zadanie>` na obie części albo `invalid_params`."""
+    """`<list>/<task>` into both parts, or `invalid_params`."""
     parts = task_id.split("/")
     if len(parts) != 2 or not all(_valid_id(part) for part in parts):
         raise ActionError("invalid_params", INVALID_ID)
@@ -52,7 +52,8 @@ def split_task_id(task_id: str) -> tuple[str, str]:
 
 
 def _due(value: object) -> date | None:
-    """Tasks przechowuje sam dzień jako północ UTC (RFC 3339), więc bierzemy datę bez strefy."""
+    """Tasks stores just the day as midnight UTC (RFC 3339), so we take the date without a
+    timezone."""
     if value is None:
         return None
     if not isinstance(value, str):
@@ -67,7 +68,7 @@ def _text(value: object) -> str:
 def _parse_task(
     raw: Mapping[str, Any], task_id: str, list_id: str, list_title: str
 ) -> TaskItem | None:
-    """`None` dla zadania odhaczonego albo usuniętego; wyjątek przy złym kształcie."""
+    """`None` for a task that is checked off or deleted; an exception on a bad shape."""
     if raw.get("deleted") is True or raw.get("status") == "completed":
         return None
     return TaskItem(
@@ -104,16 +105,17 @@ class TasksSource(PollingSource):
         self._publish = publish
         self._max_items = max_items
         self._initial = initial
-        # Pełna lista (bez przycięcia i ukryć) z ostatniego odczytu, przed nim z `initial()`.
+        # The full list (without trimming and hiding) from the last read, before it from
+        # `initial()`.
         self._full: list[TaskItem] | None = None
         self._known_lists: frozenset[str] = frozenset()
         self._polls_started = 0
-        # Zadania ukryte lokalnie: None, gdy PATCH w toku, a po sukcesie numer ostatniego
-        # odczytu rozpoczętego przed końcem PATCH. Licznik, a nie czas, bo odczyt rozpoczęty
-        # w tej samej chwili zegara co koniec PATCH nie może zdjąć ukrycia.
+        # Locally hidden tasks: None when a PATCH is in progress, and after success the number of
+        # the last read started before the PATCH ended. A counter, not a time, because a read
+        # started at the same clock instant as the PATCH end must not lift the hiding.
         self._hidden: dict[str, int | None] = {}
 
-    # --- odczyt -----------------------------------------------------------------------------
+    # --- read -------------------------------------------------------------------------------
 
     async def poll(self) -> TasksData:
         self._polls_started += 1
@@ -123,7 +125,7 @@ class TasksSource(PollingSource):
         for list_index, (list_id, list_title) in enumerate(selected):
             raw_tasks = await self._client.tasks(list_id)
             entries.extend(self._parse_tasks(raw_tasks, list_id, list_title, list_index))
-        # Od tego miejsca bez `await`: stan źródła i zwracany temat zmieniają się razem.
+        # From here on no `await`: source state and the returned topic change together.
         self._full = [item for item, _, _ in sorted(entries, key=_sort_key)]
         self._known_lists = frozenset(list_id for list_id, _ in selected)
         self._hidden = {
@@ -137,7 +139,7 @@ class TasksSource(PollingSource):
         return self._config.interval_s
 
     def _select(self, raw_lists: list[dict[str, Any]]) -> list[tuple[str, str]]:
-        """Listy z `tasks.lists` w kolejności API, jako (id, tytuł do tematu)."""
+        """Lists from `tasks.lists` in API order, as (id, title for the topic)."""
         lists: list[tuple[object, str]] = []
         for index, raw in enumerate(raw_lists):
             if not isinstance(raw, Mapping):
@@ -149,7 +151,7 @@ class TasksSource(PollingSource):
             wanted = set(self._config.lists)
             missing = wanted - {title for _, title in lists}
             if missing:
-                # Bez nazw list: komunikat trafia do `health`, widocznego przy blokadzie.
+                # No list names: the message goes to `health`, which is visible while locked.
                 raise SourceFailure(
                     ErrorKind.CONFIG,
                     f"{SERVICE}: nieznane listy w tasks.lists ({len(missing)}), "
@@ -178,7 +180,8 @@ class TasksSource(PollingSource):
                     continue
                 item = _parse_task(raw, task_id, list_id, list_title)
             except (KeyError, TypeError, ValueError) as exc:
-                # Tylko identyfikatory i klasa wyjątku: komunikat mógłby nieść treść odpowiedzi.
+                # Only identifiers and the exception class: the message could carry response
+                # content.
                 log.warning(
                     "tasks_item_skipped", list_id=list_id, index=index, error=type(exc).__name__
                 )
@@ -188,7 +191,7 @@ class TasksSource(PollingSource):
                 entries.append((item, list_index, position if isinstance(position, str) else ""))
         return entries
 
-    # --- stan tematu ------------------------------------------------------------------------
+    # --- topic state ------------------------------------------------------------------------
 
     def _baseline(self) -> list[TaskItem]:
         if self._full is None:
@@ -210,7 +213,7 @@ class TasksSource(PollingSource):
         tasks = [item for item in self._baseline() if item.id not in self._hidden]
         return TasksData(tasks=tasks[: self._max_items])
 
-    # --- akcje ------------------------------------------------------------------------------
+    # --- actions ----------------------------------------------------------------------------
 
     async def _patch(self, action: str, task_id: str, body: Mapping[str, Any]) -> None:
         list_id, raw_task_id = split_task_id(task_id)
@@ -236,7 +239,7 @@ class TasksSource(PollingSource):
         try:
             await self._patch("tasks.complete", task_id, {"status": "completed"})
         except BaseException:
-            # Także CancelledError (limit akcji, zamknięcie): zadanie wraca do tematu.
+            # Also CancelledError (action limit, shutdown): the task returns to the topic.
             self._hidden.pop(task_id, None)
             self._publish(self._visible())
             raise

@@ -1,8 +1,8 @@
-"""Temat `mic` (spec §7.14): wyciszenie domyślnego mikrofonu z `pactl`.
+"""`mic` topic (spec §7.14): mute state of the default microphone from `pactl`.
 
-Źródło trzyma `pactl subscribe` i po zdarzeniach `source` i `server` czyta stan przez `pactl`.
-Brak zdarzeń przez `CHECK_INTERVAL_S` wymusza odczyt kontrolny. Komunikaty błędów pochodzą z
-`PactlError` (same stałe), więc mogą trafić do `health` przy blokadzie.
+The source holds `pactl subscribe` and, after `source` and `server` events, reads the state
+through `pactl`. No events for `CHECK_INTERVAL_S` forces a check read. Error messages come
+from `PactlError` (constants only), so they may reach `health` while locked.
 """
 
 import asyncio
@@ -39,7 +39,8 @@ class MicSource(EventSource):
     def __init__(self, *, check_interval_s: float = CHECK_INTERVAL_S) -> None:
         self._check_interval_s = check_interval_s
         self._ctx: SourceContext | None = None
-        # Odczyty i publikacje idą po kolei: późniejszy odczyt nie może zostać zastąpiony starszym.
+        # Reads and publications go one after another: a later read must not be replaced by an older
+        # one.
         self._lock = asyncio.Lock()
         self._last: MicData | None = None
         self._failed = False
@@ -61,7 +62,7 @@ class MicSource(EventSource):
             try:
                 data = await self._read()
             except PactlError as exc:
-                # Następne zdarzenie albo kontrola próbuje ponownie.
+                # The next event or check tries again.
                 ctx.fail(ErrorKind.UNAVAILABLE, exc.message)
                 self._failed = True
                 return
@@ -72,9 +73,9 @@ class MicSource(EventSource):
         self._last = None
         self._failed = False
         try:
-            # Najpierw subskrypcja, potem pierwszy odczyt: zmiana po starcie subskrypcji nie
-            # przepadnie. Lukę zostawia tylko start procesu `subscribe` (jeszcze bez połączenia
-            # z serwerem), a tę domyka kontrola okresowa.
+            # Subscription first, then the first read: a change after the subscription starts is not
+            # lost. The only gap is the start of the `subscribe` process (not yet connected to the
+            # server), and the periodic check closes it.
             async with PactlSubscription() as subscription:
                 loop = asyncio.get_running_loop()
                 await self._refresh(ctx)
@@ -84,7 +85,7 @@ class MicSource(EventSource):
                         async with asyncio.timeout_at(deadline):
                             line = await subscription.readline()
                     except TimeoutError:
-                        line = ""  # brak zdarzeń: odczyt kontrolny
+                        line = ""  # no events: check read
                         relevant = True
                     else:
                         if line is None:
@@ -95,18 +96,21 @@ class MicSource(EventSource):
                             )
                         relevant = is_relevant_event(line)
                         if relevant:
-                            # Seria zdarzeń to jeden odczyt: reszta bufora jest już zbędna.
+                            # A burst of events is one read: the rest of the buffer is already
+                            # redundant.
                             await subscription.drain_ready()
                     if relevant:
                         await self._refresh(ctx)
                         deadline = loop.time() + self._check_interval_s
-        except PactlError as exc:  # tylko brak programu przy starcie subskrypcji
+        except PactlError as exc:  # only a missing program at subscription start
             raise SourceFailure(ErrorKind.UNAVAILABLE, exc.message) from exc
         finally:
             self._ctx = None
 
     async def set_mute(self, value: bool | Literal["toggle"]) -> bool:
-        """Ustawia wyciszenie, czyta stan i (gdy `run` działa) publikuje od razu; zwraca `muted`."""
+        """Sets the mute state, reads the state and (when `run` is running) publishes at once;
+        returns `muted`.
+        """
         async with self._lock:
             await set_source_mute(value)
             data = await self._read()

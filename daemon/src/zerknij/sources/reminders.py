@@ -1,8 +1,9 @@
-"""Przypomnienia `meeting.soon` (spec §5.5, §7.8) z timerami pętli zdarzeń.
+"""`meeting.soon` reminders (spec §5.5, §7.8) with event loop timers.
 
-`plan_reminders` jest czystą funkcją: z listy spotkań, progów i zbioru już wysłanych par liczy,
-co wysłać od razu i co zaplanować. `ReminderScheduler` trzyma zbiór wysłanych par (tylko w
-pamięci) i timery, a po każdym odczycie kalendarza planuje wszystko od nowa.
+`plan_reminders` is a pure function: from the list of meetings, thresholds and the set of
+already sent pairs it computes what to send right away and what to schedule. `ReminderScheduler`
+holds the set of sent pairs (in memory only) and the timers, and after every calendar read
+plans everything anew.
 """
 
 import asyncio
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 
 log = structlog.get_logger(__name__)
 
-# (id wydarzenia, `start` w ISO, próg w minutach): przeniesione spotkanie to nowe klucze.
+# (event id, ISO `start`, threshold in minutes): a rescheduled meeting gets new keys.
 ReminderKey = tuple[str, str, int]
 
 
@@ -40,11 +41,11 @@ def loop_call_later(delay: float, callback: Callable[[], None]) -> TimerHandle:
 
 @dataclass
 class ReminderPlan:
-    # Do wysłania teraz: najwyżej jedno przypomnienie na spotkanie.
+    # To send now: at most one reminder per meeting.
     fire_now: "list[tuple[ReminderKey, CalendarEvent]]" = field(default_factory=list)
-    # (opóźnienie w sekundach, klucz, spotkanie) dla progów, które jeszcze nie minęły.
+    # (delay in seconds, key, meeting) for thresholds that have not passed yet.
     later: "list[tuple[float, ReminderKey, CalendarEvent]]" = field(default_factory=list)
-    # Wszystkie minione progi, które trzeba oznaczyć jako wysłane (także te bez zdarzenia).
+    # All passed thresholds that must be marked as sent (also those without an event).
     mark: set[ReminderKey] = field(default_factory=set)
 
 
@@ -54,12 +55,12 @@ def plan_reminders(
     fired: AbstractSet[ReminderKey],
     now: datetime,
 ) -> ReminderPlan:
-    """Plan przypomnień (decyzja 7).
+    """Reminder plan (decision 7).
 
-    Dla spotkania, które jeszcze się nie zaczęło, z minionych i niewysłanych progów wysyłamy
-    jedno przypomnienie, dla najbliższego początku. Progi przyszłe dostają opóźnienie.
-    Odstępy liczymy na znacznikach czasu, bo różnica dwóch czasów z tą samą strefą ignoruje
-    zmianę czasu.
+    For a meeting that has not started yet, from the passed and unsent thresholds we send one
+    reminder, for the nearest start. Future thresholds get a delay.
+    We compute intervals on timestamps, because the difference of two times with the same
+    timezone ignores daylight saving changes.
     """
     plan = ReminderPlan()
     now_ts = now.timestamp()
@@ -80,7 +81,8 @@ def plan_reminders(
                 plan.later.append((delay, key, event))
         if past:
             plan.mark.update(past)
-            plan.fire_now.append((past[-1], event))  # progi malejąco: ostatni jest najbliższy
+            # thresholds descending: the last one is the nearest
+            plan.fire_now.append((past[-1], event))
     return plan
 
 
@@ -101,11 +103,11 @@ class ReminderScheduler:
         self._closed = False
 
     def update(self, meetings: "Sequence[CalendarEvent]") -> None:
-        """Anuluje dotychczasowe timery i planuje od nowa na podstawie ostatniego odczytu."""
+        """Cancels the existing timers and plans anew from the last read."""
         if self._closed:
             return
         self._cancel_timers()
-        # Pamięć wysłanych par tylko dla spotkań z ostatniego odczytu.
+        # Memory of sent pairs only for meetings from the last read.
         present = {(event.id, event.start.isoformat()) for event in meetings}
         self._fired = {key for key in self._fired if key[:2] in present}
         plan = plan_reminders(meetings, self._remind_minutes, self._fired, self._clock.now())
@@ -128,8 +130,8 @@ class ReminderScheduler:
         if self._closed or key in self._fired:
             return
         self._fired.add(key)
-        # Timer pętli nie liczy czasu uśpienia, więc po wybudzeniu może odpalić po początku
-        # spotkania. Wtedy nic nie wysyłamy; odświeżenie po wybudzeniu przelicza plan.
+        # The loop timer does not count sleep time, so after wake-up it may fire after the meeting
+        # start. Then we send nothing; the refresh after wake-up recomputes the plan.
         self._emit(key, event)
 
     def _emit(self, key: ReminderKey, event: "CalendarEvent") -> None:

@@ -1,14 +1,14 @@
-"""Temat `discord` (spec daemona §7.17): powiadomienia aplikacji Discord z szyny sesji.
+"""`discord` topic (daemon spec §7.17): Discord app notifications from the session bus.
 
-Źródło ma dwa połączenia z szyną sesji:
-- **monitor** (`BecomeMonitor` z `MONITOR_RULES`) podsłuchuje `Notify`, `CloseNotification`,
-  odpowiedzi serwera powiadomień, `LauncherEntry.Update` i `NameOwnerChanged`. Monitor niczego
-  nie wysyła: szyna rozłącza monitor, który coś wyśle;
-- **zapytania** (`ListNames`, `GetConnectionUnixProcessID`) do rozpoznania połączeń Discorda po
+The source has two connections to the session bus:
+- **monitor** (`BecomeMonitor` with `MONITOR_RULES`) listens to `Notify`, `CloseNotification`,
+  notification server replies, `LauncherEntry.Update` and `NameOwnerChanged`. The monitor sends
+  nothing: the bus disconnects a monitor that sends anything;
+- **queries** (`ListNames`, `GetConnectionUnixProcessID`) to recognize Discord connections by
   `/proc/<pid>/comm`.
 
-Logika (rozbiór `summary`, automat) jest w `discord_logic`. Nazwy rozmów, nadawcy i teksty są
-prywatne: logi niosą tylko liczby, wartości logiczne i nazwy klas wyjątków.
+The logic (parsing `summary`, the state machine) is in `discord_logic`. Conversation names,
+senders and texts are private: logs carry only numbers, booleans and exception class names.
 """
 
 import asyncio
@@ -51,7 +51,9 @@ MonitorHandler = Callable[[Message], bool | None]
 
 
 def read_comm(pid: int, *, proc: Path = PROC) -> str | None:
-    """Nazwa procesu z `<proc>/<pid>/comm` bez końcowego `\\n`; `None`, gdy nie da się odczytać."""
+    """Process name from `<proc>/<pid>/comm` without the trailing `\\n`; `None` if it cannot be
+    read.
+    """
     try:
         raw = (proc / str(pid) / "comm").read_bytes()
     except OSError:
@@ -68,11 +70,11 @@ def is_discord_pid(pid: int | None) -> bool:
 
 
 def monitor_handler(bus: MessageBus, sink: Callable[[Message], None]) -> MonitorHandler:
-    """Handler połączenia monitora (ustalenie 3).
+    """Monitor connection handler (finding 3).
 
-    Przepuszcza (`None`) tylko odpowiedzi i błędy adresowane do samego monitora (odpowiedź na
-    `BecomeMonitor`). Każdą inną wiadomość oddaje do `sink` i zwraca `True`: inaczej dbus-fast
-    odpowiedziałby na podsłuchane wywołanie, a szyna rozłącza monitor, który coś wysyła.
+    Lets through (`None`) only replies and errors addressed to the monitor itself (the reply to
+    `BecomeMonitor`). Hands every other message to `sink` and returns `True`: otherwise dbus-fast
+    would reply to an overheard call, and the bus disconnects a monitor that sends anything.
     """
 
     def handle(msg: Message) -> bool | None:
@@ -96,7 +98,7 @@ def monitor_failure(exc: DBusCallError) -> SourceFailure:
 
 class DiscordSource(EventSource):
     topic = TOPIC
-    # Lista żyje tylko w pamięci: po restarcie daemona pusta do następnej wiadomości.
+    # The list lives only in memory: after a daemon restart it is empty until the next message.
     volatile = True
 
     def __init__(
@@ -113,7 +115,7 @@ class DiscordSource(EventSource):
         self._queries: MessageBus | None = None
 
     async def run(self, ctx: SourceContext) -> None:
-        # Restart (błąd, ponowne połączenie) zaczyna od pustego stanu (ustalenie 8).
+        # A restart (error, reconnect) starts from an empty state (finding 8).
         state = DiscordState(max_items=self._max_items)
         queue: asyncio.Queue[Message] = asyncio.Queue()
         buses: list[MessageBus] = []
@@ -126,7 +128,7 @@ class DiscordSource(EventSource):
                     raise SourceFailure(ErrorKind.UNAVAILABLE, NO_BUS) from None
             monitor, queries = buses
             self._monitor, self._queries = monitor, queries
-            # Handler przed `BecomeMonitor`: od pierwszej podsłuchanej wiadomości nic nie ginie.
+            # Handler before `BecomeMonitor`: from the first overheard message nothing is lost.
             monitor.add_message_handler(monitor_handler(monitor, queue.put_nowait))
             tasks.append(asyncio.create_task(self._serve(ctx, monitor, queries, queue, state)))
             tasks += [asyncio.create_task(self._watch_disconnect(bus)) for bus in buses]
@@ -147,7 +149,8 @@ class DiscordSource(EventSource):
         raise SourceFailure(ErrorKind.UNAVAILABLE, DISCONNECTED)
 
     async def _is_discord(self, queries: MessageBus, name: str) -> bool:
-        """Czy połączenie `name` należy do procesu Discorda; zniknięte połączenie nim nie jest."""
+        """Whether connection `name` belongs to a Discord process; a vanished connection does
+        not."""
         try:
             pid = await connection_pid(queries, name, timeout_s=self._timeout_s)
         except DBusCallError as exc:
@@ -164,7 +167,7 @@ class DiscordSource(EventSource):
         queue: asyncio.Queue[Message],
         state: DiscordState,
     ) -> None:
-        """Kolejność startu z ustalenia 2, potem wiadomości monitora po kolei."""
+        """Startup order from finding 2, then monitor messages one by one."""
         try:
             await become_monitor(monitor, MONITOR_RULES, timeout_s=self._timeout_s)
         except DBusCallError as exc:
@@ -193,18 +196,18 @@ class DiscordSource(EventSource):
             except SourceFailure:
                 raise
             except Exception as exc:
-                # Tylko nazwa klasy: komunikat wyjątku może nieść treść wiadomości.
+                # Only the class name: the exception message may carry message content.
                 log.warning("discord_message_failed", error=type(exc).__name__)
 
     async def _handle(
         self, ctx: SourceContext, queries: MessageBus, state: DiscordState, msg: Message
     ) -> bool:
-        """Obsługa jednej wiadomości monitora; `False`, gdy na pewno nic się nie zmieniło."""
+        """Handling of one monitor message; `False` when certainly nothing changed."""
         item = decode(msg)
         if item is None:
             return False
         if isinstance(item, NameAppeared):
-            # Rozpoznanie przed kolejną wiadomością: pierwsze `Notify` nowego Discorda nie ginie.
+            # Recognition before the next message: the first `Notify` of a new Discord is not lost.
             if item.name in state.connections or not await self._is_discord(queries, item.name):
                 return False
             state.add_connection(item.name)

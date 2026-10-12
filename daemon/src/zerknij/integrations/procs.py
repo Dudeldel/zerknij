@@ -1,20 +1,22 @@
-"""Procesy użytkownika: katalog `/proc` i `pgrep -x` (M7, `skip_if_running`)."""
+"""User processes: the `/proc` directory and `pgrep -x` (M7, `skip_if_running`)."""
 
 import asyncio
 import os
 import subprocess
 from pathlib import Path
 
-# Czytane w chwili wywołania (`procs.PROC`), więc testy podstawiają drzewo przez `monkeypatch`.
+# Read at call time (`procs.PROC`), so tests substitute the tree through `monkeypatch`.
 PROC = Path("/proc")
-# Czytane w chwili wywołania; testy podają własną atrapę. Strażnik testów podstawia w PATH
-# program z kodem 97, więc żaden test nie woła prawdziwego `pgrep`.
+# Read at call time; tests supply their own stub. The test guard puts a program with exit code
+# 97 on PATH, so no test calls the real `pgrep`.
 PGREP = "pgrep"
 PGREP_TIMEOUT_S = 5.0
 
 
 class ProcessCheckError(Exception):
-    """Nie udało się ustalić, czy proces działa; `message` tylko ze stałych i kodu wyjścia."""
+    """Could not determine whether the process is running; `message` only from constants and the
+    exit code.
+    """
 
     def __init__(self, message: str) -> None:
         super().__init__(message)
@@ -22,11 +24,12 @@ class ProcessCheckError(Exception):
 
 
 async def is_running(name: str) -> bool:
-    """Czy działa proces o dokładnie takiej nazwie (jądro obcina nazwę do 15 znaków).
+    """Whether a process with exactly this name is running (the kernel truncates the name to 15
+    characters).
 
-    `-u` zawęża wynik do procesów użytkownika daemona (spec podaje samo `pgrep -x`). Strumienie
-    idą na /dev/null (stderr `pgrep` nie trafia do komunikatów), a proces przekraczający limit
-    albo przerwany anulowaniem jest zabijany i zbierany.
+    `-u` narrows the result to processes of the daemon's user (the spec gives plain `pgrep -x`).
+    The streams go to /dev/null (`pgrep` stderr does not reach messages), and a process exceeding
+    the limit or interrupted by cancellation is killed and reaped.
     """
     try:
         process = await asyncio.create_subprocess_exec(
@@ -60,10 +63,10 @@ async def is_running(name: str) -> bool:
 
 
 def process_names(*, proc: Path | None = None, uid: int | None = None) -> set[str]:
-    """Nazwy (`comm`) procesów użytkownika `uid` z `proc` (domyślnie `PROC`), bez `\\n`.
+    """Names (`comm`) of processes of user `uid` from `proc` (default `PROC`), without `\\n`.
 
-    Dla `doctor` (podpowiedź nazwy `skip_if_running`). Proces, który zniknął w trakcie albo
-    jest niedostępny, jest pomijany.
+    For `doctor` (a hint for the `skip_if_running` name). A process that vanished in the meantime
+    or is inaccessible is skipped.
     """
     root = PROC if proc is None else proc
     owner = os.getuid() if uid is None else uid

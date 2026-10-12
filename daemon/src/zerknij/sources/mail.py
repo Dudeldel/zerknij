@@ -1,8 +1,9 @@
-"""Temat `mail` (spec §5.4, §7.6): stan poczty z `MailHub`, linki webmaila i `new_item`.
+"""`mail` topic (spec §5.4, §7.6): mail state from `MailHub`, webmail links and `new_item`.
 
-Źródło zdarzeniowe czeka na zmiany huba Thunderbirda, buduje temat z kont dopasowanych po
-adresie do `mail.accounts` i ogłasza nowe wiadomości przez `SeenStore`. Treść poczty (temat,
-nadawca, adres, Message-ID) nie trafia do logów (spec §12); robi to już hub i `announce_new_items`.
+The event source waits for Thunderbird hub changes, builds the topic from accounts matched by
+address to `mail.accounts` and announces new messages through `SeenStore`. Mail content
+(subject, sender, address, Message-ID) does not reach the logs (spec §12); the hub and
+`announce_new_items` already ensure that.
 """
 
 from collections.abc import Callable, Sequence
@@ -36,7 +37,7 @@ class MailAccount(BaseModel):
 
 
 class MailMessage(BaseModel):
-    # `from` to słowo kluczowe Pythona: w modelu `sender`, w JSON `from` (temat i schemat).
+    # `from` is a Python keyword: `sender` in the model, `from` in JSON (topic and schema).
     model_config = ConfigDict(
         serialize_by_alias=True, validate_by_name=True, validate_by_alias=True
     )
@@ -58,14 +59,14 @@ class MailData(BaseModel):
 @dataclass(frozen=True)
 class MailView:
     data: MailData
-    messages: list[MailMessage]  # wszystkie, przed przycięciem do api.max_items
+    messages: list[MailMessage]  # all of them, before trimming to api.max_items
 
 
 def message_topic_id(account_id: str, message_id: str) -> str:
-    """ID w temacie z Message-ID (przeżywa restart Thunderbirda) z prefiksem konta.
+    """Topic ID from the Message-ID (survives a Thunderbird restart) with the account prefix.
 
-    `account_id` z `/` jest wykluczony przez `ACCOUNT_ID_PATTERN`, więc pierwszy `/` kończy
-    identyfikator konta.
+    An `account_id` containing `/` is excluded by `ACCOUNT_ID_PATTERN`, so the first `/` ends the
+    account identifier.
     """
     return f"{account_id}/{message_id}"
 
@@ -75,23 +76,26 @@ def gmail_inbox_url(email: str) -> str:
 
 
 def gmail_message_url(email: str, message_id: str) -> str:
-    # `/` -> %2F (we fragmencie Gmaila rozdziela segmenty), `+` -> %2B (w wyszukiwaniu to spacja).
+    # `/` -> %2F (in a Gmail fragment it separates segments), `+` -> %2B (in a search it is a
+    # space).
     return gmail_inbox_url(email) + "#search/rfc822msgid%3A" + quote(message_id, safe="")
 
 
 def message_url(account: MailAccountConfig, message_id: str) -> str:
     if account.webmail == "gmail":
-        # md5:… to zastępnik braku nagłówka Message-ID; Gmail go nie zna (decyzja 6).
+        # md5:... is a stand-in for a missing Message-ID header; Gmail does not know it (decision
+        # 6).
         if message_id.startswith("md5:"):
             return gmail_inbox_url(account.email)
         return gmail_message_url(account.email, message_id)
-    return account.webmail.url  # stały adres skrzynki (Outlook, Poczta); §17
+    return account.webmail.url  # fixed mailbox URL (Outlook, Poczta); §17
 
 
 def sender_name(author: str) -> str:
-    """Nazwa wyświetlana nadawcy, a bez niej adres (decyzja 4); na końcu `preview()`.
+    """Sender display name, or the address when there is none (decision 4); at the end of
+    `preview()`.
 
-    `email.utils.parseaddr` się nie nadaje: dla `Kowalski, Jan <jan@x>` zwraca `('', '')`.
+    `email.utils.parseaddr` is unsuitable: for `Kowalski, Jan <jan@x>` it returns `('', '')`.
     """
     text = author.strip()
     if text.endswith(">") and "<" in text:
@@ -107,14 +111,14 @@ def sender_name(author: str) -> str:
 
 
 def build_mail_view(state: MailState, config: MailConfig, *, max_items: int) -> MailView:
-    """Temat z kont dopasowanych po adresie do configu, w kolejności configu (decyzja 3)."""
-    matched: dict[str, MailAccountConfig] = {}  # id konta Thunderbirda -> konto configu
+    """Topic from accounts matched by address to the config, in config order (decision 3)."""
+    matched: dict[str, MailAccountConfig] = {}  # Thunderbird account id -> config account
     accounts: list[MailAccount] = []
     for cfg in config.accounts:
         key = cfg.email.casefold()
         state_account = next((a for a in state.accounts if a.email.casefold() == key), None)
         if state_account is None:
-            continue  # konto configu bez odpowiednika w Thunderbirdzie pomijane
+            continue  # a config account with no counterpart in Thunderbird is skipped
         matched[state_account.id] = cfg
         accounts.append(
             MailAccount(
@@ -130,7 +134,8 @@ def build_mail_view(state: MailState, config: MailConfig, *, max_items: int) -> 
     for state_message in state.messages:
         account_cfg = matched.get(state_message.account_id)
         if account_cfg is None:
-            continue  # wiadomości kont spoza configu (albo kolejnych o tym samym adresie)
+            # messages of accounts outside the config (or of further ones with the same address)
+            continue
         messages.append(
             MailMessage(
                 id=message_topic_id(state_message.account_id, state_message.message_id),
@@ -141,7 +146,7 @@ def build_mail_view(state: MailState, config: MailConfig, *, max_items: int) -> 
                 url=message_url(account_cfg, state_message.message_id),
             )
         )
-    # Sort: data malejąco, przy remisie id rosnąco (dwa przebiegi stabilne, bez timestamp()).
+    # Sort: date descending, ties by id ascending (two stable passes, no timestamp()).
     messages.sort(key=lambda m: m.id)
     messages.sort(key=lambda m: m.received_at, reverse=True)
     seen_ids: set[str] = set()
@@ -159,10 +164,10 @@ def build_mail_view(state: MailState, config: MailConfig, *, max_items: int) -> 
 def new_mail_filter(
     previous: MailState | None, current: Sequence[MailMessage]
 ) -> Callable[[str], bool]:
-    """Filtr nowych wiadomości (decyzja 7): przy pełnej liście 50 odrzuca starsze niż najstarsza.
+    """New-message filter (decision 7): with a full list of 50 it drops those older than the oldest.
 
-    Starsza nieprzeczytana, która weszła do listy 50 po przeczytaniu nowszych, jest wtedy
-    zapamiętana bez zdarzenia.
+    An older unread message that entered the list of 50 after newer ones were read is then
+    remembered without an event.
     """
     if previous is None or len(previous.messages) < MAX_STATE_MESSAGES:
         return lambda _id: True
@@ -188,12 +193,12 @@ class MailSource(EventSource):
         self._seen = seen
         self._events = events
         self._max_items = max_items
-        # Ostatni przetworzony stan: żyje przez rozłączenia; nowy obiekt źródła zaczyna od None.
+        # Last processed state: survives disconnects; a new source object starts from None.
         self._previous: MailState | None = None
 
     async def run(self, ctx: SourceContext) -> None:
         subscription = self._hub.subscribe()
-        processed: MailState | None = None  # „ten sam obiekt" tylko w tym wywołaniu run()
+        processed: MailState | None = None  # "the same object" only within this run() call
         try:
             while True:
                 await subscription.wait()
@@ -206,7 +211,7 @@ class MailSource(EventSource):
                 processed = state
                 view = build_mail_view(state, self._config, max_items=self._max_items)
                 ctx.publish(view.data)
-                # Zaraz po publish, bez await: zdarzenia nie wyprzedzą danych tematu.
+                # Right after publish, no await: events do not overtake the topic data.
                 if view.messages:
                     announce_new_items(
                         self._seen,

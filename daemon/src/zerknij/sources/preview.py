@@ -1,12 +1,12 @@
-"""Podglądy tekstu w danych tematów (spec §5.4: obcięte do 140 znaków)."""
+"""Text previews in topic data (spec §5.4: truncated to 140 characters)."""
 
 PREVIEW_CHARS = 140
 
 
 def preview(text: str, limit: int = PREVIEW_CHARS) -> str:
-    """Tekst w jednej linii: ciągi białych znaków jako jedna spacja, najwyżej `limit` znaków.
+    """Single-line text: runs of whitespace as one space, at most `limit` characters.
 
-    Dłuższy tekst kończy się `…` w miejscu ostatniego znaku.
+    Longer text ends with `…` in place of the last character.
     """
     flat = " ".join(text.split())
     if len(flat) <= limit:

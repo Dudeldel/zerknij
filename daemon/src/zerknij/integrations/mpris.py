@@ -1,7 +1,7 @@
-"""MPRIS (spec §7.13): odczyt stanu odtwarzacza i jego polecenia przez DBus.
+"""MPRIS (spec §7.13): reading the player state and its commands through DBus.
 
-Tytuły, wykonawcy i albumy utworów są treścią (§6): moduł nie loguje ich i nie składa z nich
-komunikatów błędów.
+Track titles, artists and albums are content (§6): the module does not log them and does not
+build error messages from them.
 """
 
 from dataclasses import dataclass
@@ -38,7 +38,7 @@ class Track:
 
 
 def parse_status(value: object) -> MediaStatus:
-    """`Playing` i `Paused`; cokolwiek innego (także nie-napis) to `stopped`."""
+    """`Playing` and `Paused`; anything else (also a non-string) is `stopped`."""
     if isinstance(value, str):
         return _STATUSES.get(value, "stopped")
     return "stopped"
@@ -77,7 +77,7 @@ def _art_url(value: object) -> str | None:
 
 
 def parse_metadata(value: object) -> Track:
-    """`Metadata` z MPRIS (`a{sv}`); wartości `Variant` są rozpakowywane."""
+    """`Metadata` from MPRIS (`a{sv}`); `Variant` values are unpacked."""
     if not isinstance(value, dict):
         return Track(title=None, artist=None, album=None, art_url=None)
     fields = {key: _unpack(item) for key, item in value.items()}
@@ -90,7 +90,7 @@ def parse_metadata(value: object) -> Track:
 
 
 def properties_changed_rule(bus_name: str) -> str:
-    """Reguła dla `PropertiesChanged` interfejsu odtwarzacza jednej nazwy."""
+    """Rule for `PropertiesChanged` of one name's player interface."""
     return (
         f"type='signal',sender='{bus_name}',path='{MPRIS_PATH}',interface='{PROPERTIES_IFACE}',"
         f"member='PropertiesChanged',arg0='{PLAYER_IFACE}'"
@@ -98,9 +98,9 @@ def properties_changed_rule(bus_name: str) -> str:
 
 
 def is_player_change(msg: Message, owner: str | None) -> bool:
-    """Czy to `PropertiesChanged` odtwarzacza od bieżącego właściciela nazwy.
+    """Whether this is a player `PropertiesChanged` from the current owner of the name.
 
-    Reguły dopasowania nie filtrują sygnałów wysłanych wprost do nas, więc nadawcę sprawdzamy sami.
+    Match rules do not filter signals sent directly to us, so we check the sender ourselves.
     """
     return (
         owner is not None
@@ -117,7 +117,7 @@ def is_player_change(msg: Message, owner: str | None) -> bool:
 async def read_player(
     bus: MessageBus, destination: str, *, timeout_s: float = CALL_TIMEOUT_S
 ) -> tuple[MediaStatus, Track]:
-    """Stan i utwór odtwarzacza; błąd DBus to `DBusCallError`."""
+    """Player state and track; a DBus error is `DBusCallError`."""
     status = await get_property(
         bus, destination, MPRIS_PATH, PLAYER_IFACE, "PlaybackStatus", timeout_s=timeout_s
     )
@@ -130,7 +130,7 @@ async def read_player(
 async def call_player(
     bus: MessageBus, destination: str, member: str, *, timeout_s: float = CALL_TIMEOUT_S
 ) -> None:
-    """Wywołuje metodę interfejsu odtwarzacza (`PlayPause`, `Next`, `Previous`)."""
+    """Calls a player interface method (`PlayPause`, `Next`, `Previous`)."""
     await call(
         bus,
         destination=destination,

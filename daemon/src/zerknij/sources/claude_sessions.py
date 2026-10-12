@@ -1,8 +1,8 @@
-"""Temat `claude_sessions` (spec §7.12): sesje Claude Code z hooków.
+"""`claude_sessions` topic (spec §7.12): Claude Code sessions from hooks.
 
-Źródło nie odpytuje niczego: hooki wołają `handle_hook` (z wątku pętli zdarzeń), a `run` tylko
-wczytuje zapisane sesje i sprząta przeterminowane. Stan trzyma się też w SQLite, żeby restart
-daemona nie gubił sesji.
+The source polls nothing: hooks call `handle_hook` (from the event loop thread), and `run` only
+loads the saved sessions and cleans up expired ones. State is also kept in SQLite so that a
+daemon restart does not lose sessions.
 """
 
 import os
@@ -34,15 +34,16 @@ PRUNE_PERIOD_S = 60.0
 
 
 def project_name(cwd: str) -> str:
-    """Nazwa projektu: katalog z `.git` (katalogiem albo plikiem) najbliżej `cwd`.
+    """Project name: the directory with `.git` (a directory or a file) closest to `cwd`.
 
-    Bez trafienia, przy nieistniejącej albo względnej ścieżce i braku praw: ostatni człon `cwd`.
-    Nie rzuca wyjątków i nie uruchamia podprocesów.
+    With no match, with a nonexistent or relative path and no permissions: the last component of
+    `cwd`. Does not raise exceptions and does not start subprocesses.
     """
     path = PurePosixPath(cwd)
     if path.is_absolute():
         for directory in (path, *path.parents):
-            # `os.path.lexists` zwraca False także przy braku praw i znakach NUL w ścieżce.
+            # `os.path.lexists` returns False also on missing permissions and NUL characters in the
+            # path.
             if os.path.lexists(directory / ".git"):
                 return directory.name or "/"
     return path.name or cwd
@@ -87,7 +88,7 @@ class ClaudeSessionsSource(EventSource):
             )
 
     def handle_hook(self, hook: ClaudeHook) -> None:
-        """Stosuje hook: stan w pamięci, SQLite, temat i zdarzenie, zanim wróci."""
+        """Applies a hook: in-memory state, SQLite, topic and event, before returning."""
         current = self._sessions.get(hook.session_id)
         outcome = apply_hook(current, hook, now=self._clock.now(), project_of=project_name)
         changed = False
@@ -119,7 +120,9 @@ class ClaudeSessionsSource(EventSource):
                 self._publish()
 
     def _prune(self) -> bool:
-        """Usuwa sesje bez zdarzeń od `STALE_AFTER`; zwraca, czy coś usunięto."""
+        """Removes sessions with no events since `STALE_AFTER`; returns whether anything was
+        removed.
+        """
         now = self._clock.now()
         stale = [s.id for s in self._sessions.values() if now - s.last_event_at >= STALE_AFTER]
         for session_id in stale:
@@ -128,7 +131,7 @@ class ClaudeSessionsSource(EventSource):
         return bool(stale)
 
     def _persist(self, write: Callable[[], None]) -> None:
-        # Baza to pamięć podręczna: jej błąd nie może zatrzymać stanu, tematu ani zdarzeń.
+        # The DB is a cache: its error must not stop the state, the topic or the events.
         try:
             write()
         except sqlite3.Error as exc:

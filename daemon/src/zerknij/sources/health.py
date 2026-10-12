@@ -1,4 +1,4 @@
-"""Temat `health` (spec §7.15): stan źródeł, rozszerzeń, ekranu USB i wykrywania blokady."""
+"""`health` topic (spec §7.15): state of sources, extensions, the USB display and lock detection."""
 
 import asyncio
 from collections.abc import Callable
@@ -33,7 +33,7 @@ class ExtensionHealth(BaseModel):
 
 
 class DisplayUsbHealth(BaseModel):
-    """Płytka ekranu przez USB (plan ekranu ESP, D4): bez treści, tylko stan łącza."""
+    """Display board over USB (ESP display plan, D4): no content, only the link state."""
 
     state: Literal["disabled", "searching", "connected"]
     port: str | None = None
@@ -66,9 +66,9 @@ def build_health(
         if name == "health":
             continue
         has_data = state.status in (TopicStatus.OK, TopicStatus.STALE)
-        # `error` przechodzi wprost (spec §5.4), także dla tematów, które bramka ukrywa przy
-        # blokadzie: `health` jest wtedy widoczny, więc komunikat musi spełniać kontrakt
-        # `SourceFailure` (bez treści i sekretów).
+        # `error` passes through unchanged (spec §5.4), also for topics that the gate hides while
+        # locked: `health` is then visible, so the message must satisfy the `SourceFailure` contract
+        # (no content and no secrets).
         sources[name] = SourceHealth(
             status=state.status,
             last_ok_at=state.updated_at if has_data else None,
@@ -104,7 +104,7 @@ class HealthSource(EventSource):
         self._display_usb = display_usb
         self._debounce_s = debounce_s
         self._period_s = period_s
-        # Temat ulotny -> (status, error) z ostatniej przebudowy albo ostatniej widzianej zmiany.
+        # Volatile topic -> (status, error) from the last rebuild or the last seen change.
         self._volatile_seen: dict[str, tuple[TopicStatus, TopicError | None]] = {}
 
     def _remember_volatile(self) -> None:
@@ -138,14 +138,14 @@ class HealthSource(EventSource):
         subscription: Subscription,
         observed: tuple[dict[str, str], dict[str, ExtensionHealth], DisplayUsbHealth],
     ) -> None:
-        """Wraca po zmianie innego tematu, po zmianie wykrywania blokady, stanu rozszerzeń albo
-        ekranu USB albo po `period_s`.
+        """Returns after a change of another topic, a change of lock detection, extension state or
+        USB display state, or after `period_s`.
 
-        Zmiany tematów z `debounce_s` od pierwszej trafiają do jednej przebudowy. Wykrywanie
-        blokady (odczyt z `SessionSource`), stan rozszerzeń (hubów) i ekranu USB (łącza) to nie
-        tematy, więc sprawdzamy je co `debounce_s`. Zmiana tematu ulotnego (np. `system` co 2 s)
-        liczy się tylko wtedy, gdy zmienia parę (`status`, `error`): inaczej `health` szedłby do
-        klientów co odczyt, także przy blokadzie.
+        Topic changes within `debounce_s` of the first one go into a single rebuild. Lock detection
+        (a read from `SessionSource`), extension state (hubs) and USB display state (the link) are
+        not topics, so we check them every `debounce_s`. A change of a volatile topic (e.g.
+        `system` every 2 s) counts only when it changes the (`status`, `error`) pair: otherwise
+        `health` would go to clients on every read, also while locked.
         """
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self._period_s
@@ -162,7 +162,9 @@ class HealthSource(EventSource):
             return
 
     async def _relevant_change(self, subscription: Subscription) -> None:
-        """Wraca po zmianie tematu zwykłego albo pary (`status`, `error`) tematu ulotnego."""
+        """Returns after a change of a regular topic or of the (`status`, `error`) pair of a
+        volatile topic.
+        """
         while True:
             batch = await subscription.next_batch()
             relevant = False
@@ -181,7 +183,7 @@ class HealthSource(EventSource):
 
 
 async def _drain(subscription: Subscription, seconds: float) -> None:
-    """Odbiera zmiany przez `seconds`: wszystkie trafią do jednej przebudowy, bez dodatkowej."""
+    """Absorbs changes for `seconds`: all go into one rebuild, with no additional one."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + seconds
     while (remaining := deadline - loop.time()) > 0:

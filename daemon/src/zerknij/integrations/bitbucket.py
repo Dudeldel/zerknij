@@ -1,8 +1,9 @@
-"""Klient Bitbucketa (spec §7.5): uuid użytkownika i PR-y, w których jestem recenzentem.
+"""Bitbucket client (spec §7.5): the user uuid and PRs where I am a reviewer.
 
-Komunikaty błędów trafiają do tematu `health` (widocznego także przy blokadzie), więc powstają
-tylko ze stałych: nazwy usługi, kodu HTTP, nazwy klasy wyjątku i sluga repo z configu. Treść
-odpowiedzi idzie wyłącznie do logu (`request_json`), a i tam bez treści PR-ów.
+Error messages go to the `health` topic (visible also while locked), so they are built only
+from constants: the service name, the HTTP code, the exception class name and the repo slug
+from the config. Response content goes only to the log (`request_json`), and even there
+without PR content.
 """
 
 from datetime import UTC, datetime
@@ -21,19 +22,20 @@ API = "https://api.bitbucket.org/2.0"
 WEB = "https://bitbucket.org"
 SERVICE = "Bitbucket"
 AUTH_HINT = "sprawdź bitbucket w secrets.yaml (token API z zakresami Bitbucketa)"
-# `+` przed nazwą pola dokłada je do domyślnej odpowiedzi; bez niego `participants` nie wraca.
+# `+` before a field name adds it to the default response; without it `participants` does not
+# come back.
 REVIEW_FIELDS = "+values.participants,+values.reviewers"
 PAGE_SIZE = 50
-# Zabezpieczenie przed pętlą stron: 20 stron po 50 to 1000 PR-ów w jednym repo.
+# Guard against a page loop: 20 pages of 50 is 1000 PRs in one repo.
 MAX_PAGES = 20
 PARSE_ERROR_EVENT = "bitbucket_parse_error"
-# `doctor --discover-repos`: pagelen=100 i najwyżej 50 stron to do 5000 repo w workspace.
+# `doctor --discover-repos`: pagelen=100 and at most 50 pages is up to 5000 repos in a workspace.
 REPO_PAGE_SIZE = 100
 MAX_REPO_PAGES = 50
 
 
 def bbql_string(value: str) -> str:
-    """Napis w BBQL: w cudzysłowach, `\\` i `"` poprzedzone `\\`."""
+    """A BBQL string: in quotes, `\\` and `"` preceded by `\\`."""
     escaped = value.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped}"'
 
@@ -43,7 +45,7 @@ def pr_url(workspace: str, repo: str, number: int) -> str:
 
 
 def new_pr_url(workspace: str, repo: str, branch: str) -> str:
-    """Strona tworzenia PR-a z gałęzi `branch` (nazwa gałęzi zakodowana w zapytaniu)."""
+    """PR creation page from branch `branch` (the branch name is encoded in the query)."""
     return f"{WEB}/{workspace}/{repo}/pull-requests/new?" + urlencode({"source": branch})
 
 
@@ -53,7 +55,7 @@ class BitbucketClient:
         self._auth = credentials.basic_auth()
 
     async def user_uuid(self) -> str:
-        """Uuid zalogowanego użytkownika (z klamrami, jak zwraca API)."""
+        """Uuid of the logged-in user (with braces, as the API returns it)."""
         body = await request_json(
             self._http,
             "GET",
@@ -71,10 +73,11 @@ class BitbucketClient:
         return uuid
 
     async def review_prs(self, workspace: str, repo: str, uuid: str) -> list[dict[str, Any]]:
-        """Otwarte PR-y repo, w których `uuid` jest recenzentem; strona po stronie (`next`)."""
+        """Open PRs of a repo where `uuid` is a reviewer; page by page (`next`)."""
         service = f"{SERVICE} {workspace}/{repo}"
         url: str | None = f"{API}/repositories/{workspace}/{repo}/pullrequests"
-        # Parametry tylko w pierwszym zapytaniu: adres `next` ma już własne i jest użyty bez zmian.
+        # Parameters only in the first request: the `next` URL already has its own and is used
+        # unchanged.
         params: list[tuple[str, str | int]] | None = [
             ("q", f'reviewers.uuid={bbql_string(uuid)} AND state="OPEN"'),
             ("fields", REVIEW_FIELDS),
@@ -107,7 +110,7 @@ class BitbucketClient:
         return values
 
     async def open_prs_for_branch(self, workspace: str, repo: str, branch: str) -> list[int]:
-        """Numery otwartych PR-ów z gałęzi `branch` (pierwsza strona, w kolejności API)."""
+        """Numbers of open PRs from branch `branch` (first page, in API order)."""
         service = f"{SERVICE} {workspace}/{repo}"
         body = await request_json(
             self._http,
@@ -130,7 +133,7 @@ class BitbucketClient:
         return numbers
 
     async def workspace_repos(self, workspace: str) -> list[str]:
-        """Slugi wszystkich repo workspace'u; strona po stronie (`next`), najwyżej 50 stron."""
+        """Slugs of all repos in the workspace; page by page (`next`), at most 50 pages."""
         url: str | None = f"{API}/repositories/{workspace}"
         params: list[tuple[str, str | int]] | None = [
             ("pagelen", REPO_PAGE_SIZE),
@@ -164,10 +167,10 @@ class BitbucketClient:
         return slugs
 
     async def reviewed_since(self, workspace: str, repo: str, uuid: str, since: datetime) -> bool:
-        """Czy `uuid` jest recenzentem jakiegoś PR-a repo zmienionego po `since` (każdy stan)."""
+        """Whether `uuid` is a reviewer of any repo PR changed after `since` (any state)."""
         service = f"{SERVICE} {workspace}/{repo}"
         moment = since.astimezone(UTC) if since.tzinfo is not None else since
-        # Data bez cudzysłowów: z nimi BBQL jej nie przyjmuje (spec §7.5).
+        # A date without quotes: with them BBQL does not accept it (spec §7.5).
         query = (
             f"reviewers.uuid={bbql_string(uuid)} AND updated_on > {moment:%Y-%m-%dT%H:%M:%S}+00:00"
         )

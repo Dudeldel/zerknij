@@ -1,4 +1,4 @@
-"""Klient Google Tasks (spec §7.9, §9): listy zadań, zadania i zmiana stanu zadania."""
+"""Google Tasks client (spec §7.9, §9): task lists, tasks and changing a task's state."""
 
 from collections.abc import Mapping
 from typing import Any
@@ -14,7 +14,7 @@ from zerknij.integrations.google_http import google_json, google_request
 
 API = "https://tasks.googleapis.com/tasks/v1"
 SERVICE = "Google Tasks"
-# Bez `maxResults` API zwraca 20 list i 20 zadań na stronę; 100 to maksimum dla obu.
+# Without `maxResults` the API returns 20 lists and 20 tasks per page; 100 is the maximum for both.
 MAX_RESULTS = 100
 
 
@@ -35,7 +35,7 @@ class TasksClient:
         self._account = account
 
     async def _all_pages(self, url: str, params: Mapping[str, str | int]) -> list[dict[str, Any]]:
-        """`items` ze wszystkich stron; elementy w kolejności API, bez sprawdzania ich kształtu."""
+        """`items` from all pages; elements in API order, without checking their shape."""
         items: list[dict[str, Any]] = []
         page_token: str | None = None
         while True:
@@ -77,7 +77,7 @@ class TasksClient:
     async def patch_task(
         self, list_id: str, task_id: str, body: Mapping[str, Any]
     ) -> httpx.Response:
-        """Odpowiedź niesprawdzona: 404 i inne kody klasyfikuje wywołujący."""
+        """Unchecked response: 404 and other codes are classified by the caller."""
         url = f"{API}/lists/{_segment(list_id)}/tasks/{_segment(task_id)}"
         return await google_request(
             self._http,

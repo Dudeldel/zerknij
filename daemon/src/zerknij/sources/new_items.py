@@ -1,4 +1,4 @@
-"""Ogłaszanie nowych elementów tematu jako zdarzeń `new_item` (spec §5.5)."""
+"""Announcing new topic items as `new_item` events (spec §5.5)."""
 
 import sqlite3
 from collections.abc import Callable, Sequence
@@ -19,24 +19,25 @@ def announce_new_items(
     *,
     announce: Callable[[str], bool] | None = None,
 ) -> None:
-    """Emituje `new_item` dla elementów `(id, tytuł)`, których `seen` jeszcze nie widział.
+    """Emits `new_item` for `(id, title)` items that `seen` has not seen yet.
 
-    Źródło woła to na samym końcu `poll()`, tuż przed zwrotem danych tematu, bez żadnego
-    `await` po drodze: Supervisor publikuje temat w tym samym kroku pętli, więc zdarzenie
-    nie wyprzedza danych. `items` to wszystkie elementy tematu w jego kolejności, nie tylko
-    te przycięte do `api.max_items`; inaczej element spoza przyciętej listy zostałby
-    ogłoszony dopiero, gdy się na niej pojawi. Pierwsze wywołanie dla tematu tylko go zasiewa.
-    Błąd SQLite nie psuje odświeżenia (dane tematu i tak trafią do magazynu), ale wtedy nie
-    ogłasza nic: bez pewności, co jest nowe, lepiej pominąć niż ogłosić wszystko.
+    The source calls this at the very end of `poll()`, right before returning the topic data,
+    with no `await` in between: the Supervisor publishes the topic in the same loop step, so the
+    event does not overtake the data. `items` is all the topic's items in its order, not only
+    those trimmed to `api.max_items`; otherwise an item outside the trimmed list would be
+    announced only when it appears on it. The first call for a topic only seeds it.
+    A SQLite error does not break the refresh (the topic data reaches the store anyway), but then
+    nothing is announced: without certainty about what is new, it is better to skip than to
+    announce everything.
 
-    `announce`: filtr nowych ID. ID, dla których daje `False`, `SeenStore` zapamiętuje przez
-    `diff` (więc nie wrócą jako nowe), ale nie dostają zdarzenia; próg zbiorczy liczony po
-    filtrze. `None` to zachowanie bez zmian (wywołania M2 i M3 zostają nietknięte).
+    `announce`: a filter of new IDs. IDs for which it returns `False` are remembered by `SeenStore`
+    through `diff` (so they will not come back as new) but get no event; the batch threshold is
+    counted after the filter. `None` keeps behavior unchanged (M2 and M3 calls stay untouched).
     """
     try:
         new_ids = seen.diff(topic, [item_id for item_id, _ in items])
     except sqlite3.Error as exc:
-        # Bez ID i tytułów: to treść, która nie może trafić do logów.
+        # No IDs or titles: that is content, which must not reach the logs.
         log.warning("seen_store_failed", topic=topic, error=type(exc).__name__)
         return
     if announce is not None:

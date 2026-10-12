@@ -1,14 +1,15 @@
-"""Statystyki komputera z `/proc` i `/sys` (temat `system`): czyste funkcje odczytu i liczenia.
+"""Computer statistics from `/proc` and `/sys` (the `system` topic): pure read/compute functions.
 
-Bez zależności (bez `psutil`). Korzenie drzew są stałymi modułu czytanymi w chwili wywołania,
-więc testy podstawiają fałszywe drzewa przez `monkeypatch`. Komunikaty błędów tylko ze stałych:
-nazwy procesów i zawartość plików nigdy nie trafiają do wyjątków ani logów.
+No dependencies (no `psutil`). The tree roots are module constants read at call time, so tests
+substitute fake trees through `monkeypatch`. Error messages only from constants: process names
+and file contents never reach exceptions or logs.
 
-Czujnik temperatury to wyłącznie pakiet CPU z układów `coretemp`, `k10temp` i `zenpower` (albo
-strefa `x86_pkg_temp`). Z pozostałych układów hwmon (m.in. `dell_smm`, którego odczyt idzie przez
-SMM i potrafi na chwilę zatrzymać system) czytany jest tylko plik `name`.
+The temperature sensor is exclusively the CPU package from the `coretemp`, `k10temp` and
+`zenpower` chips (or the `x86_pkg_temp` zone). From the other hwmon chips (among them
+`dell_smm`, whose read goes through SMM and can briefly halt the system) only the `name` file
+is read.
 
-Zaokrąglenia „połówki w górę” liczone na liczbach całkowitych tam, gdzie się da.
+"Round half up" roundings are done on integers wherever possible.
 """
 
 import math
@@ -19,7 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-# Czytane w chwili wywołania (`sysstats.PROC`), więc testy podstawiają drzewa przez `monkeypatch`.
+# Read at call time (`sysstats.PROC`), so tests substitute trees through `monkeypatch`.
 PROC = Path("/proc")
 SYSFS = Path("/sys")
 DISK_PATH = Path("/")
@@ -31,7 +32,7 @@ PROCESS_NAME_CHARS = 32
 TEMP_MIN_C = -50
 TEMP_MAX_C = 150
 
-# Układy z temperaturą pakietu CPU, w kolejności wyboru, z etykietami w kolejności preferencji.
+# Chips with a CPU package temperature, in selection order, with labels in order of preference.
 _SENSOR_CHIPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("coretemp", ("Package id 0",)),
     ("k10temp", ("Tdie", "Tctl")),
@@ -40,11 +41,12 @@ _SENSOR_CHIPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 _THERMAL_ZONE_TYPE = "x86_pkg_temp"
 _TRAILING_NUMBER = re.compile(r"(\d+)$")
 
-ProcKey = tuple[int, int]  # (pid, starttime): ponownie użyty pid ma inny starttime
+ProcKey = tuple[int, int]  # (pid, starttime): a reused pid has a different starttime
 
 
 class SysStatsError(Exception):
-    """Brak odczytu `/proc/stat` albo `/proc/meminfo`; komunikat to jedna ze stałych modułu."""
+    """Failure to read `/proc/stat` or `/proc/meminfo`; the message is one of the module
+    constants."""
 
 
 @dataclass(frozen=True)
@@ -84,7 +86,7 @@ class ProcSample:
 
 
 def _percent_half_up(part: int, whole: int) -> int:
-    """`part / whole · 100` z połówkami w górę, dla `part >= 0` i `whole > 0`."""
+    """`part / whole · 100` rounded half up, for `part >= 0` and `whole > 0`."""
     return (200 * part + whole) // (2 * whole)
 
 
@@ -101,9 +103,9 @@ def _numeric_order(path: Path) -> tuple[int, str]:
 
 
 def read_cpu_times(proc: Path) -> CpuTimes:
-    """Pierwsza linia `cpu ` z `<proc>/stat`: zajęte to user+nice+system+irq+softirq+steal.
+    """First `cpu ` line of `<proc>/stat`: busy is user+nice+system+irq+softirq+steal.
 
-    `guest` i `guest_nice` są już wliczone w `user` i `nice`, więc ich się nie dodaje.
+    `guest` and `guest_nice` are already included in `user` and `nice`, so they are not added.
     """
     try:
         text = _read_text(proc / "stat")
@@ -126,7 +128,7 @@ def read_cpu_times(proc: Path) -> CpuTimes:
 
 
 def cpu_percent(prev: CpuTimes, cur: CpuTimes) -> int | None:
-    """Udział czasu zajętego między próbkami (0–100); `None`, gdy `total` nie wzrósł."""
+    """Share of busy time between samples (0-100); `None` when `total` did not grow."""
     total = cur.total - prev.total
     if total <= 0:
         return None
@@ -134,11 +136,11 @@ def cpu_percent(prev: CpuTimes, cur: CpuTimes) -> int | None:
     return _percent_half_up(busy, total)
 
 
-# --- pamięć ---
+# --- memory ---
 
 
 def read_memory(proc: Path) -> MemoryInfo:
-    """RAM jak „used” w `free` z procps 4 (`MemTotal − MemAvailable`) i swap."""
+    """RAM like "used" in `free` from procps 4 (`MemTotal − MemAvailable`) and swap."""
     try:
         text = _read_text(proc / "meminfo")
     except OSError:
@@ -168,11 +170,11 @@ def read_memory(proc: Path) -> MemoryInfo:
     )
 
 
-# --- temperatura ---
+# --- temperature ---
 
 
 def _hwmon_chips(sysfs: Path) -> list[tuple[Path, str]]:
-    """(katalog, nazwa układu) dla `hwmon*` z plikiem `name`; z innych plików nic nie czyta."""
+    """(directory, chip name) for `hwmon*` with a `name` file; reads nothing from other files."""
     chips = []
     try:
         directories = sorted((sysfs / "class" / "hwmon").glob("hwmon*"), key=_numeric_order)
@@ -199,7 +201,7 @@ def _label_input(directory: Path, label: str) -> Path | None:
 
 
 def find_cpu_sensor(sysfs: Path) -> TempSensor | None:
-    """Temperatura pakietu CPU: coretemp, k10temp, zenpower, potem strefa `x86_pkg_temp`."""
+    """CPU package temperature: coretemp, k10temp, zenpower, then the `x86_pkg_temp` zone."""
     chips = _hwmon_chips(sysfs)
     for chip_name, labels in _SENSOR_CHIPS:
         for label in labels:
@@ -224,7 +226,7 @@ def find_cpu_sensor(sysfs: Path) -> TempSensor | None:
 
 
 def read_celsius(sensor: TempSensor) -> int | None:
-    """Milistopnie na °C z połówkami w stronę +∞; `None` przy błędzie albo wyniku poza zakresem."""
+    """Millidegrees to °C rounded half toward +∞; `None` on error or a result out of range."""
     try:
         millideg = int(_read_text(sensor.input_path).strip())
     except (OSError, ValueError):
@@ -235,11 +237,12 @@ def read_celsius(sensor: TempSensor) -> int | None:
     return celsius
 
 
-# --- sieć ---
+# --- network ---
 
 
 def physical_interfaces(sysfs: Path) -> list[str]:
-    """Interfejsy z wpisem `device` w `class/net/<if>/` (bez `lo`, mostków, `veth`, VPN)."""
+    """Interfaces with a `device` entry in `class/net/<if>/` (without `lo`, bridges, `veth`,
+    VPN)."""
     try:
         entries = list((sysfs / "class" / "net").iterdir())
     except OSError:
@@ -248,7 +251,7 @@ def physical_interfaces(sysfs: Path) -> list[str]:
 
 
 def read_net_counters(sysfs: Path, ifaces: Sequence[str]) -> dict[str, tuple[int, int]]:
-    """(rx, tx) w bajtach na interfejs; interfejs z błędem odczytu jest pomijany."""
+    """(rx, tx) in bytes per interface; an interface with a read error is skipped."""
     counters = {}
     for name in ifaces:
         statistics = sysfs / "class" / "net" / name / "statistics"
@@ -266,7 +269,9 @@ def net_rates(
     cur: Mapping[str, tuple[int, int]],
     elapsed_s: float,
 ) -> tuple[int, int] | None:
-    """(pobieranie, wysyłanie) w B/s z interfejsów obecnych w obu próbkach; `None` bez czasu."""
+    """(download, upload) in B/s from interfaces present in both samples; `None` without elapsed
+    time.
+    """
     if not elapsed_s > 0:
         return None
     rx = tx = 0
@@ -278,11 +283,11 @@ def net_rates(
     return math.floor(rx / elapsed_s + 0.5), math.floor(tx / elapsed_s + 0.5)
 
 
-# --- dysk ---
+# --- disk ---
 
 
 def disk_usage_of(path: str, st: os.statvfs_result) -> DiskUsage:
-    """Zajętość jak w `df`: procent to zajęte wobec zajętego plus dostępnego (sufit)."""
+    """Usage like in `df`: the percentage is used over used plus available (ceiling)."""
     used = (st.f_blocks - st.f_bfree) * st.f_frsize
     total = st.f_blocks * st.f_frsize
     denominator = used + st.f_bavail * st.f_frsize
@@ -298,7 +303,7 @@ def disk_usage(path: Path) -> DiskUsage | None:
     return disk_usage_of(str(path), st)
 
 
-# --- procesy ---
+# --- processes ---
 
 
 def _safe_name(raw: bytes) -> str:
@@ -326,9 +331,9 @@ def _read_process(directory: Path, page_size: int) -> tuple[ProcKey, ProcSample]
 
 
 def read_processes(proc: Path, page_size: int) -> dict[ProcKey, ProcSample]:
-    """Próbka wszystkich procesów; proces, który zniknął albo ma dziwne pliki, jest pomijany.
+    """Sample of all processes; a process that vanished or has odd files is skipped.
 
-    Błąd samego listowania `<proc>` (`OSError`) nie jest tu łapany.
+    An error in listing `<proc>` itself (`OSError`) is not caught here.
     """
     result: dict[ProcKey, ProcSample] = {}
     for directory in proc.iterdir():
@@ -346,7 +351,7 @@ def top_cpu(
     total_ticks: int,
     n: int,
 ) -> list[tuple[str, int]]:
-    """Najwyżej `n` grup (po nazwie) według udziału w CPU całej maszyny (0–100)."""
+    """At most `n` groups (by name) by share of the whole machine's CPU (0-100)."""
     if total_ticks <= 0 or not prev or n <= 0:
         return []
     newest = max(key[1] for key in prev)
@@ -356,7 +361,7 @@ def top_cpu(
         if before is not None:
             delta = max(0, sample.ticks - before.ticks)
         elif key[1] > newest:
-            delta = sample.ticks  # proces uruchomiony po poprzedniej próbce
+            delta = sample.ticks  # process started after the previous sample
         else:
             delta = 0
         sums[sample.name] += delta
@@ -365,7 +370,7 @@ def top_cpu(
 
 
 def top_memory(cur: Mapping[ProcKey, ProcSample], n: int) -> list[tuple[str, int]]:
-    """Najwyżej `n` grup (po nazwie) według pamięci prywatnej w bajtach."""
+    """At most `n` groups (by name) by private memory in bytes."""
     sums: dict[str, int] = defaultdict(int)
     for sample in cur.values():
         sums[sample.name] += sample.memory_bytes

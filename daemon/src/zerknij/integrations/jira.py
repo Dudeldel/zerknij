@@ -1,8 +1,8 @@
-"""Klient Jiry (spec §7.4): wyszukiwanie ticketów i lista nazw statusów.
+"""Jira client (spec §7.4): ticket search and the list of status names.
 
-Komunikaty błędów trafiają do tematu `health` (widocznego także przy blokadzie), więc powstają
-tylko ze stałych: nazwy usługi, kodu HTTP i nazwy klasy wyjątku. Treść odpowiedzi idzie
-wyłącznie do logu (`request_json`), a i tam bez treści ticketów.
+Error messages go to the `health` topic (visible also while locked), so they are built only
+from constants: the service name, the HTTP code and the exception class name. Response content
+goes only to the log (`request_json`), and even there without ticket content.
 """
 
 from collections.abc import Sequence
@@ -23,12 +23,12 @@ AUTH_HINT = (
 SEARCH_FIELDS = ["summary", "status", "issuetype", "priority", "project", "updated"]
 PAGE_SIZE = 50
 PARSE_ERROR_EVENT = "jira_parse_error"
-# Zabezpieczenie przed pętlą tokenów: 20 stron po 50 to 1000 ticketów przypisanych do jednej osoby.
+# Guard against a token loop: 20 pages of 50 is 1000 tickets assigned to one person.
 MAX_PAGES = 20
 
 
 def quote_jql(value: str) -> str:
-    """Wartość jako napis w cudzysłowie JQL (cudzysłów i ukośnik z ucieczką)."""
+    """Value as a quoted JQL string (quote and backslash escaped)."""
     escaped = value.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped}"'
 
@@ -62,7 +62,7 @@ class JiraClient:
         )
 
     async def search(self, jql: str) -> list[dict[str, Any]]:
-        """Tickety z `jql` strona po stronie (`nextPageToken`), najwyżej MAX_PAGES stron."""
+        """Tickets from `jql` page by page (`nextPageToken`), at most MAX_PAGES pages."""
         issues: list[dict[str, Any]] = []
         token: str | None = None
         for _ in range(MAX_PAGES):
@@ -87,7 +87,7 @@ class JiraClient:
         return issues
 
     async def status_names(self) -> list[str]:
-        """Nazwy statusów z `GET /status`, bez powtórzeń, w kolejności pierwszego wystąpienia."""
+        """Status names from `GET /status`, without repeats, in order of first occurrence."""
         raw = await self._request("GET", "/rest/api/3/status")
         if not isinstance(raw, list):
             raise shape_failure(TypeError("status"), service=SERVICE, event=PARSE_ERROR_EVENT)
@@ -99,7 +99,7 @@ class JiraClient:
         return list(dict.fromkeys(names))
 
     async def transitions(self, key: str) -> list[dict[str, Any]]:
-        """Dostępne przejścia ticketu (surowe wpisy `transitions`); 404 to `ResourceNotFound`."""
+        """Available ticket transitions (raw `transitions` entries); 404 is `ResourceNotFound`."""
         raw = await self._request("GET", f"/rest/api/3/issue/{key}/transitions")
         try:
             entries = raw["transitions"]
@@ -110,7 +110,7 @@ class JiraClient:
         return entries
 
     async def transition(self, key: str, transition_id: str) -> None:
-        """Wykonuje przejście; Jira odpowiada 204 bez treści."""
+        """Performs a transition; Jira replies 204 with no content."""
         await self._request(
             "POST",
             f"/rest/api/3/issue/{key}/transitions",

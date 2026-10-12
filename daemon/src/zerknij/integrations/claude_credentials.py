@@ -1,13 +1,13 @@
-"""Poświadczenia Claude Code do limitów planu (spec §7.11).
+"""Claude Code credentials for plan limits (spec §7.11).
 
-Daemon przy każdym odczycie limitów czyta na nowo plik `~/.claude/.credentials.json`, bo Claude
-Code sam odświeża i rotuje token. Plik jest otwierany wyłącznie do odczytu; daemon nigdy go nie
-zapisuje i nigdy nie odświeża tokenu. Z dokumentu bierze tylko `claudeAiOauth.accessToken`
-i `claudeAiOauth.expiresAt`.
+On every limits read the daemon re-reads the `~/.claude/.credentials.json` file, because
+Claude Code itself refreshes and rotates the token. The file is opened read-only; the daemon
+never writes it and never refreshes the token. From the document it takes only
+`claudeAiOauth.accessToken` and `claudeAiOauth.expiresAt`.
 
-Komunikaty `SourceFailure` trafiają do tematu `health`, widocznego także przy blokadzie, więc są
-stałe. Błędy JSON i walidacji potrafią cytować wejście (token), dlatego parsowanie jest ręczne,
-bez pydantic, a do logu trafia tylko nazwa klasy wyjątku.
+`SourceFailure` messages go to the `health` topic, visible also while locked, so they are
+constant. JSON and validation errors can quote the input (the token), which is why parsing is
+manual, without pydantic, and only the exception class name goes to the log.
 """
 
 import json
@@ -31,8 +31,9 @@ UNREADABLE_MESSAGE = "Nieczytelny plik poświadczeń Claude Code"
 EXPIRED_MESSAGE = "Token Claude Code wygasł, uruchom Claude Code"
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-# Token idzie do nagłówka HTTP. Znaki sterujące albo spoza ASCII dałyby błąd transportu, który
-# cytuje nagłówek w postaci, której `masker` nie rozpozna, albo niesklasyfikowany wyjątek.
+# The token goes into an HTTP header. Control or non-ASCII characters would cause a transport
+# error that quotes the header in a form `masker` does not recognize, or an unclassified
+# exception.
 _TOKEN_RE = re.compile(r"[\x21-\x7e]+")
 
 
@@ -43,11 +44,13 @@ class ClaudeCredentials:
 
 
 class _Unreadable(Exception):
-    """Zły kształt dokumentu; treść celowo pusta, żeby nic z wejścia nie trafiło dalej."""
+    """Bad document shape; the text is intentionally empty so that nothing from the input goes
+    further.
+    """
 
 
 def _reject_constant(name: str) -> Any:
-    """`NaN` i `Infinity` nie są JSON-em, a `json.loads` domyślnie je przyjmuje."""
+    """`NaN` and `Infinity` are not JSON, yet `json.loads` accepts them by default."""
     raise _Unreadable
 
 
@@ -80,7 +83,8 @@ def _parse(raw: bytes) -> ClaudeCredentials:
 
 
 def read_credentials(path: Path) -> ClaudeCredentials:
-    """Aktualny token z pliku poświadczeń; każdy udany odczyt dodaje token do maskowania logów."""
+    """Current token from the credentials file; every successful read adds the token to log
+    masking."""
     try:
         with path.open("rb") as handle:
             raw = handle.read()
@@ -101,13 +105,16 @@ def read_credentials(path: Path) -> ClaudeCredentials:
             "claude_credentials_unreadable",
             error=type(cause).__name__ if cause is not None else None,
         )
-        # `from None`: wyjątek JSON (z fragmentem wejścia) nie wisi w łańcuchu błędu.
+        # `from None`: the JSON exception (with an input fragment) does not linger in the error
+        # chain.
         raise SourceFailure(ErrorKind.AUTH, UNREADABLE_MESSAGE) from None
     masker.add(credentials.access_token)
     return credentials
 
 
 def ensure_not_expired(credentials: ClaudeCredentials, now: datetime) -> None:
-    """Wygasły token kończy odczyt bez zapytania HTTP; brak `expiresAt` oznacza ważny token."""
+    """An expired token ends the read without an HTTP request; a missing `expiresAt` means a valid
+    token.
+    """
     if credentials.expires_at is not None and credentials.expires_at < now:
         raise SourceFailure(ErrorKind.AUTH, EXPIRED_MESSAGE)

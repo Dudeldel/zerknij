@@ -1,9 +1,9 @@
-"""Temat `media` (spec §7.13): odtwarzacz MPRIS z configu, domyślnie Spotify.
+"""`media` topic (spec §7.13): the MPRIS player from the config, Spotify by default.
 
-Źródło ma własne połączenie z szyną sesji. Śledzi właściciela nazwy
-`org.mpris.MediaPlayer2.<player>` (`NameOwnerChanged`) i jego `PropertiesChanged`, a po każdej
-zmianie czyta stan odtwarzacza.
-Tytuły, wykonawcy i albumy są treścią (§6): nie trafiają do logów ani do komunikatów błędów.
+The source has its own session bus connection. It tracks the owner of the name
+`org.mpris.MediaPlayer2.<player>` (`NameOwnerChanged`) and its `PropertiesChanged`, and after
+every change reads the player state.
+Titles, artists and albums are content (§6): they do not reach the logs or error messages.
 """
 
 import asyncio
@@ -41,7 +41,7 @@ from zerknij.integrations.mpris import (
 log = structlog.get_logger(__name__)
 
 SERVICE_UNKNOWN = "org.freedesktop.DBus.Error.ServiceUnknown"
-# Po błędzie odczytu (np. limit czasu) odtwarzacz może nie wysłać już żadnego sygnału.
+# After a read error (e.g. a timeout) the player may not send any more signals.
 RETRY_AFTER_ERROR_S = 5.0
 DISCONNECTED = "DBus: rozłączono szynę sesji"
 
@@ -108,7 +108,7 @@ class MediaSource(EventSource):
         self._bus = bus
         tasks: list[asyncio.Task[None]] = []
         try:
-            # Handler przed `AddMatch` i `GetNameOwner`, żeby nie zgubić sygnału.
+            # Handler before `AddMatch` and `GetNameOwner`, so as not to lose a signal.
             bus.add_message_handler(self._on_message)
             await self._subscribe(bus)
             tasks.append(asyncio.create_task(self._watch_disconnect(bus)))
@@ -126,7 +126,7 @@ class MediaSource(EventSource):
             bus.disconnect()
 
     async def command(self, member: str) -> None:
-        """Polecenie dla bieżącego właściciela nazwy odtwarzacza (akcje `media.*`)."""
+        """Command for the current owner of the player name (`media.*` actions)."""
         bus = self._bus
         if bus is None or self._owner is None or not bus.connected:
             raise ActionError("unavailable", f"Odtwarzacz {self._player} nie działa")
@@ -145,7 +145,7 @@ class MediaSource(EventSource):
             raise self._failure(exc) from exc
         if self._owner_changes == before:
             self._owner = owner
-        self._wake.set()  # pierwszy odczyt (albo publikacja braku odtwarzacza)
+        self._wake.set()  # first read (or publishing the absence of a player)
 
     def _on_message(self, msg: Message) -> None:
         is_change, owner = owner_change(msg, self._bus_name)
@@ -167,7 +167,7 @@ class MediaSource(EventSource):
         raise SourceFailure(ErrorKind.UNAVAILABLE, DISCONNECTED)
 
     async def _loop(self, ctx: SourceContext, bus: MessageBus) -> None:
-        """Odczyty po kolei; sygnały z czasu odczytu dają jeden kolejny odczyt."""
+        """Reads one after another; signals arriving during a read give one further read."""
         while True:
             timeout = RETRY_AFTER_ERROR_S if self._failed else None
             with contextlib.suppress(TimeoutError):

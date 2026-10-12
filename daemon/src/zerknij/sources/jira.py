@@ -1,4 +1,4 @@
-"""Temat `jira` (spec §5.4, §7.4): tickety przypisane do mnie w wybranych statusach."""
+"""`jira` topic (spec §5.4, §7.4): tickets assigned to me in selected statuses."""
 
 import difflib
 from collections.abc import Iterable, Sequence
@@ -55,10 +55,10 @@ def _squash(value: str) -> str:
 
 
 def find_unknown_statuses(wanted: Sequence[str], known: Iterable[str]) -> list[UnknownStatus]:
-    """Nazwy z `wanted`, których nie ma w `known` (dokładnie, wielkość liter i spacje się liczą).
+    """Names from `wanted` that are not in `known` (exact; case and spaces count).
 
-    Podpowiedzi: najpierw nazwy równe po usunięciu białych znaków i zmianie na małe litery
-    (`ToDev` -> `To Dev`), potem najbliższe wg `difflib`; bez powtórzeń, najwyżej trzy.
+    Suggestions: first names equal after removing whitespace and lowercasing
+    (`ToDev` -> `To Dev`), then the closest by `difflib`; no repeats, at most three.
     """
     known_names = list(dict.fromkeys(known))
     known_set = set(known_names)
@@ -80,7 +80,9 @@ def find_unknown_statuses(wanted: Sequence[str], known: Iterable[str]) -> list[U
 
 
 def format_unknown_statuses(unknown: Sequence[UnknownStatus]) -> str:
-    """Komunikat błędu `config`: nazwy z configu i nazwy statusów z Jiry (workflow, nie tickety)."""
+    """`config` error message: names from the config and status names from Jira (workflow, not
+    tickets).
+    """
     parts = []
     for item in unknown:
         if item.suggestions:
@@ -124,7 +126,7 @@ def parse_issues(raw: list[dict[str, Any]], site: str) -> list[JiraIssue]:
 
 
 def build_jira_data(issues: list[JiraIssue], statuses: Sequence[str], max_items: int) -> JiraData:
-    """`issues` przycięte do `max_items`; `counts` ze wszystkich ticketów, klucz na każdy status."""
+    """`issues` trimmed to `max_items`; `counts` from all tickets, a key for every status."""
     counts = dict.fromkeys(statuses, 0)
     for item in issues:
         counts[item.status] = counts.get(item.status, 0) + 1
@@ -152,7 +154,7 @@ class JiraSource(PollingSource):
 
     async def poll(self) -> JiraData:
         if not self._statuses_valid:
-            # Zła nazwa statusu po cichu daje pustą listę, więc sprawdzamy ją przed wyszukiwaniem.
+            # A wrong status name silently gives an empty list, so we check it before searching.
             known = await self._client.status_names()
             unknown = find_unknown_statuses(self._config.statuses, known)
             if unknown:
@@ -161,7 +163,8 @@ class JiraSource(PollingSource):
         raw = await self._client.search(build_jql(self._config.statuses))
         issues = parse_issues(raw, self._config.site)
         data = build_jira_data(issues, self._config.statuses, self._max_items)
-        # Na końcu, bez `await` przed zwrotem: Supervisor publikuje temat w tym samym kroku pętli.
+        # At the very end, no `await` before the return: the Supervisor publishes the topic in the
+        # same loop step.
         announce_new_items(
             self._seen, self._events, self.topic, [(i.key, i.summary) for i in issues]
         )

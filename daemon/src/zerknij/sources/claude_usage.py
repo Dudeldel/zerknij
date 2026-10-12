@@ -1,23 +1,24 @@
-"""Temat `claude_usage` (spec §7.11): limity planu Claude i statystyki z `ccusage`.
+"""`claude_usage` topic (spec §7.11): Claude plan limits and statistics from `ccusage`.
 
-Mapowanie odpowiedzi `GET /api/oauth/usage`, potwierdzone nagraniem (2026-10-02, plan Team):
+Mapping of the `GET /api/oauth/usage` response, confirmed by a recording (2026-10-02, Team plan):
 
-| Pole tematu                                   | Pole odpowiedzi                                |
+| Topic field                                   | Response field                                 |
 |-----------------------------------------------|------------------------------------------------|
 | `session_5h.used_pct`, `session_5h.resets_at` | `five_hour.utilization`, `five_hour.resets_at` |
 | `weekly.used_pct`, `weekly.resets_at`         | `seven_day.utilization`, `seven_day.resets_at` |
 
-- `utilization` to procent 0–100 (`11.0` = „11% used” na claude.ai), bez przeliczania skali;
-- `resets_at` to ISO 8601 z mikrosekundami i przesunięciem (`+00:00`), przeliczany do
+- `utilization` is a percentage 0-100 (`11.0` = "11% used" on claude.ai), with no scale
+  conversion;
+- `resets_at` is ISO 8601 with microseconds and an offset (`+00:00`), converted to
   Europe/Warsaw;
-- `weekly` to „All models” na claude.ai/settings/usage.
+- `weekly` is "All models" on claude.ai/settings/usage.
 
-Pozostałe pola odpowiedzi (`seven_day_opus`, `seven_day_sonnet`, `extra_usage`, `limits[]`, `spend`
-i inne) nie są mapowane ani sprawdzane (decyzja 2026-10-02). Lista `limits[]` niesie te same
-procenty, ale źródłem prawdy są `five_hour` i `seven_day`.
+The other response fields (`seven_day_opus`, `seven_day_sonnet`, `extra_usage`, `limits[]`,
+`spend` and others) are neither mapped nor validated (decision 2026-10-02). The `limits[]` list
+carries the same percentages, but the source of truth is `five_hour` and `seven_day`.
 
-Komunikat nierozpoznanego kształtu jest stały, a log `claude_usage_parse_error` ma tylko ścieżkę
-klucza z mapowania i nazwę typu, nigdy wartości z odpowiedzi.
+The message for an unrecognized shape is constant, and the `claude_usage_parse_error` log has
+only the key path from the mapping and the type name, never values from the response.
 """
 
 import asyncio
@@ -41,7 +42,7 @@ log = structlog.get_logger(__name__)
 
 UNRECOGNIZED_MESSAGE = "Anthropic: nierozpoznany kształt odpowiedzi limitów"
 
-# Pole tematu -> klucz najwyższego poziomu odpowiedzi.
+# Topic field -> top-level key of the response.
 _WINDOWS = {"session_5h": "five_hour", "weekly": "seven_day"}
 
 
@@ -110,7 +111,9 @@ def _parse(raw: Any) -> ClaudeUsageData:
 
 
 def parse_usage(raw: Any) -> ClaudeUsageData:
-    """Limity z odpowiedzi; brakujący klucz albo `null` daje `null`, zły typ to `SourceFailure`."""
+    """Limits from the response; a missing key or `null` gives `null`, a bad type is
+    `SourceFailure`.
+    """
     try:
         return _parse(raw)
     except _Unrecognized as exc:
@@ -119,10 +122,11 @@ def parse_usage(raw: Any) -> ClaudeUsageData:
 
 
 class ClaudeUsageSource(PollingSource):
-    """Limity co `usage_interval_s`, a w tym samym odczycie, współbieżnie, statystyki ccusage.
+    """Limits every `usage_interval_s`, and in the same read, concurrently, ccusage statistics.
 
-    Statystyki są należne przy pierwszej próbie i potem co `stats_interval_s` od poprzedniej
-    próby (udanej albo nie). Ich błąd nie psuje tematu: zostają ostatnie udane albo `null`.
+    Statistics are due on the first attempt and then every `stats_interval_s` after the previous
+    attempt (successful or not). Their error does not break the topic: the last successful ones
+    stay, or `null`.
     """
 
     topic = "claude_usage"
@@ -143,8 +147,8 @@ class ClaudeUsageSource(PollingSource):
         self._stats_attempted_at: float | None = None
 
     async def poll(self) -> ClaudeUsageData:
-        # gather bez TaskGroup: błąd limitów nie może anulować ccusage, a anulowanie `poll`
-        # (stop, limit 30 s) anuluje oba.
+        # gather without TaskGroup: a limits error must not cancel ccusage, and cancelling `poll`
+        # (stop, 30 s limit) cancels both.
         limits, _ = await asyncio.gather(
             self._limits(), self._refresh_stats(), return_exceptions=True
         )

@@ -1,7 +1,7 @@
-"""Czysta logika Discorda (bez szyny): rozbiór powiadomień, dekodowanie i automat tematu.
+"""Pure Discord logic (no bus): notification parsing, decoding and the topic state machine.
 
-Źródło (`DiscordSource`) podsłuchuje szynę sesji i podaje tu wiadomości; moduł niczego nie
-loguje, bo nazwy rozmów, nadawcy i teksty są prywatne (spec Discorda, prywatność).
+The source (`DiscordSource`) listens on the session bus and passes messages here; the module
+logs nothing, because conversation names, senders and texts are private (Discord spec, privacy).
 """
 
 import hashlib
@@ -42,7 +42,7 @@ _INTEGER_SIGNATURES = frozenset("ynqiuxt")
 
 Kind = Literal["dm", "group", "channel"]
 
-# Discord otacza nazwy izolatorami kierunku (FSI U+2068 ... PDI U+2069).
+# Discord wraps names in direction isolates (FSI U+2068 ... PDI U+2069).
 _ISOLATED = re.compile("^\u2068(.*?)\u2069 \\(\u2068(.*)\u2069\\)$", re.DOTALL)
 _SINGLE_ISOLATE = re.compile("^\u2068([^\u2068\u2069]*)\u2069$")
 _ISOLATORS = str.maketrans("", "", "\u2066\u2067\u2068\u2069")
@@ -52,7 +52,7 @@ _FALLBACK_NAME = "Discord"
 @dataclass(frozen=True)
 class Summary:
     sender: str
-    conversation: str  # pełna nazwa po oczyszczeniu, nieobcięta
+    conversation: str  # full name after cleaning, untruncated
     kind: Kind
 
 
@@ -65,7 +65,7 @@ def _group_kind(conversation: str) -> Kind:
 
 
 def _opening_paren(text: str) -> int | None:
-    """Indeks `(` w parze z ostatnim `)` tekstu, `None` bez pary."""
+    """Index of the `(` paired with the last `)` of the text, `None` without a pair."""
     depth = 0
     for index in range(len(text) - 1, -1, -1):
         if text[index] == ")":
@@ -86,13 +86,15 @@ def _build(sender: str, conversation: str) -> Summary:
 
 
 def parse_summary(summary: str) -> Summary:
-    """Nadawca, rozmowa i rodzaj z `summary` powiadomienia (formaty z „Ustaleń z sondy”)."""
+    """Sender, conversation and kind from a notification `summary` (formats from the "Ustaleń z
+    sondy" section).
+    """
     isolated = _ISOLATED.match(summary)
     if isolated is not None:
         return _build(_flat(isolated.group(1)), _flat(isolated.group(2)))
     single = _SINGLE_ISOLATE.match(summary)
     if single is not None:
-        # DM: jeden izolat, nawias na końcu nazwy nadawcy nie jest nazwą rozmowy.
+        # DM: one isolate, a parenthesis at the end of the sender name is not a conversation name.
         return _build(_flat(single.group(1)), "")
     text = _flat(summary)
     if not text:
@@ -128,7 +130,7 @@ class DiscordData(BaseModel):
     conversations: list[DiscordConversation]
 
 
-# --- wejścia automatu i dekodowanie wiadomości szyny ---
+# --- automaton inputs and decoding of bus messages ---
 
 
 @dataclass(frozen=True)
@@ -235,7 +237,7 @@ def _decode_signal(msg: Message, sender: str) -> BusInput | None:
 
 
 def decode(msg: Message) -> BusInput | None:
-    """Wiadomość monitora jako wejście automatu; wszystko inne (też złe typy) to `None`."""
+    """A monitor message as automaton input; everything else (also bad types) is `None`."""
     if msg.message_type is MessageType.METHOD_RETURN:
         if msg.signature == "u" and msg.destination and len(msg.body) == 1 and _is_int(msg.body[0]):
             return NotifyReply(msg.destination, msg.reply_serial, msg.body[0])
@@ -249,7 +251,7 @@ def decode(msg: Message) -> BusInput | None:
     return None
 
 
-# --- automat ---
+# --- automaton ---
 
 
 @dataclass(frozen=True)
@@ -259,12 +261,12 @@ class NewItem:
 
 
 class DiscordState:
-    """Rozmowy Discorda z powiadomień szyny; bez wejścia/wyjścia, czas podaje wywołujący."""
+    """Discord conversations from bus notifications; no I/O, time is supplied by the caller."""
 
     def __init__(self, *, max_items: int) -> None:
         self._max_items = max_items
         self._connections: set[str] = set()
-        # Najdawniej zaktualizowana rozmowa pierwsza, najnowsza ostatnia.
+        # Least recently updated conversation first, most recent last.
         self._rows: OrderedDict[str, DiscordConversation] = OrderedDict()
         self._pending: OrderedDict[tuple[str, int], str] = OrderedDict()
         self._ids: OrderedDict[int, str] = OrderedDict()

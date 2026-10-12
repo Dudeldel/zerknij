@@ -1,4 +1,4 @@
-"""systemd-logind: wyszukanie sesji graficznej i odczyt LockedHint (spec §7.1)."""
+"""systemd-logind: finding the graphical session and reading LockedHint (spec §7.1)."""
 
 from dbus_fast.aio import MessageBus
 
@@ -17,8 +17,8 @@ USER_IFACE = "org.freedesktop.login1.User"
 SESSION_IFACE = "org.freedesktop.login1.Session"
 GRAPHICAL_TYPES = frozenset({"wayland", "x11"})
 MANAGER_RULE = f"type='signal',sender='{LOGIND}',path='{MANAGER_PATH}',interface='{MANAGER_IFACE}'"
-# Jedna reguła na wszystkie sesje (ścieżkę naszej sprawdza odbiorca), więc ponowne
-# wyszukanie sesji nie dokłada reguł.
+# One rule for all sessions (the receiver checks the path of ours), so looking the session up
+# again does not add rules.
 SESSION_PROPERTIES_RULE = (
     f"type='signal',sender='{LOGIND}',interface='{PROPERTIES_IFACE}',member='PropertiesChanged',"
     f"path_namespace='{SESSION_PATH_PREFIX}',arg0='{SESSION_IFACE}'"
@@ -28,10 +28,10 @@ SESSION_PROPERTIES_RULE = (
 async def resolve_graphical_session(
     bus: MessageBus, uid: int, *, timeout_s: float | None = CALL_TIMEOUT_S
 ) -> str | None:
-    """Ścieżka obiektu sesji graficznej użytkownika albo None.
+    """Object path of the user's graphical session, or None.
 
-    Proces spoza sesji (usługa systemd --user) nie może użyć `session/auto`, więc bierzemy
-    `User.Display`, a gdy jest puste, pierwszą aktywną sesję graficzną z `ListSessions`.
+    A process outside the session (a systemd --user service) cannot use `session/auto`, so we take
+    `User.Display`, and when it is empty, the first active graphical session from `ListSessions`.
     """
     user_path = (
         await call(
@@ -88,7 +88,7 @@ async def locked_hint(
 async def manager_flag(
     bus: MessageBus, name: str, *, timeout_s: float | None = CALL_TIMEOUT_S
 ) -> bool:
-    """`PreparingForSleep` albo `PreparingForShutdown`: odpowiedniki sygnałów `PrepareFor*`."""
+    """`PreparingForSleep` or `PreparingForShutdown`: counterparts of the `PrepareFor*` signals."""
     return bool(
         await get_property(bus, LOGIND, MANAGER_PATH, MANAGER_IFACE, name, timeout_s=timeout_s)
     )
@@ -97,7 +97,9 @@ async def manager_flag(
 async def lock_session(
     bus: MessageBus, session_path: str, *, timeout_s: float | None = CALL_TIMEOUT_S
 ) -> None:
-    """`Session.Lock`: logind prosi pulpit o blokadę ekranu tej sesji (własna sesja bez polkit)."""
+    """`Session.Lock`: logind asks the desktop to lock this session's screen (own session, no
+    polkit).
+    """
     await call(
         bus,
         destination=LOGIND,

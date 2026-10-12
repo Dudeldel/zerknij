@@ -1,7 +1,7 @@
-"""Zapytania do API Google z tokenem konta i klasyfikacją błędów Google (spec §11).
+"""Requests to Google APIs with the account token and Google error classification (spec §11).
 
-Przyczyny błędu z treści odpowiedzi są tylko porównywane ze stałymi zbiorami. Do komunikatu
-trafiają wyłącznie usługa, kod HTTP, nazwa konta i stały opis.
+Error reasons from the response body are only compared against constant sets. Only the
+service, the HTTP code, the account name and a constant description go into the message.
 """
 
 import asyncio
@@ -26,7 +26,7 @@ from zerknij.integrations.http_errors import (
 log = structlog.get_logger(__name__)
 
 ERROR_INFO_TYPE = "type.googleapis.com/google.rpc.ErrorInfo"
-# Calendar i Tasks zgłaszają limity zapytań jako 403, a nie 429.
+# Calendar and Tasks report rate limits as 403, not 429.
 RATE_LIMIT_REASONS = frozenset(
     {"rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "RATE_LIMIT_EXCEEDED"}
 )
@@ -40,7 +40,9 @@ def _list_of_maps(value: object) -> list[Mapping[str, Any]]:
 
 
 def error_reasons(response: httpx.Response) -> frozenset[str]:
-    """`error.errors[].reason` i `reason` z `ErrorInfo` w `error.details[]`; inna treść: pusto."""
+    """`error.errors[].reason` and `reason` from `ErrorInfo` in `error.details[]`; other content:
+    empty.
+    """
     try:
         body = response.json()
     except ValueError:
@@ -123,7 +125,7 @@ async def google_request(
     params: Mapping[str, str | int] | None = None,
     json: Mapping[str, Any] | None = None,
 ) -> httpx.Response:
-    """Odpowiedź jeszcze niesprawdzona; po 401 jedno ponowienie z odświeżonym tokenem."""
+    """Response not yet checked; after a 401 one retry with a refreshed token."""
     response = await _attempt(http, account, method, url, service, scopes, params, json)
     if response.status_code != 401:
         return response
@@ -141,7 +143,7 @@ async def google_json(
     scopes: Collection[str],
     params: Mapping[str, str | int] | None = None,
 ) -> Any:
-    """GET, sprawdzenie odpowiedzi i treść JSON."""
+    """GET, response check and JSON content."""
     response = await google_request(
         http, account, "GET", url, service=service, scopes=scopes, params=params
     )

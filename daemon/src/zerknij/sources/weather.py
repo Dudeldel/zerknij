@@ -1,4 +1,4 @@
-"""Temat `weather` (spec §7.3)."""
+"""`weather` topic (spec §7.3)."""
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -76,7 +76,7 @@ class WeatherData(BaseModel):
 
 
 def _local_iso(value: str, offset: timezone) -> str:
-    """Czas z odpowiedzi jako ISO 8601 ze strefą (spec §5.4)."""
+    """Time from the response as ISO 8601 with a timezone (spec §5.4)."""
     return datetime.fromisoformat(value).replace(tzinfo=offset).astimezone(TZ).isoformat()
 
 
@@ -86,10 +86,10 @@ def parse_forecast(raw: dict[str, Any], now: datetime) -> WeatherData:
         daily = raw["daily"]
         hourly = raw["hourly"]
         code = int(current["weather_code"])
-        # Open-Meteo zapisuje wszystkie czasy z jednym przesunięciem `utc_offset_seconds`, także po
-        # zmianie czasu w oknie prognozy (sprawdzone na API dla 2025-10 i 2026-03). Z niego
-        # odtwarzamy prawdziwą chwilę, a `astimezone(TZ)` daje przesunięcie właściwe dla każdej
-        # godziny.
+        # Open-Meteo writes all times with a single offset `utc_offset_seconds`, also after a clock
+        # change within the forecast window (verified against the API for 2025-10 and 2026-03). From
+        # it we reconstruct the real moment, and `astimezone(TZ)` gives the offset proper for each
+        # hour.
         offset = timezone(timedelta(seconds=int(raw["utc_offset_seconds"])))
         now_ts = now.timestamp()
         hours: list[WeatherHour] = []
@@ -101,8 +101,8 @@ def parse_forecast(raw: dict[str, Any], now: datetime) -> WeatherData:
             strict=True,
         )
         for time, temp, hour_code, precip in rows:
-            # Po chwilach, nie po wskazaniach zegara: w powtórzonej godzinie jesienią te drugie
-            # są niejednoznaczne (datetime z tym samym tzinfo porównuje je bez `fold`).
+            # By moments, not by clock readings: in the repeated hour in autumn the latter are
+            # ambiguous (datetimes with the same tzinfo are compared without `fold`).
             when = datetime.fromisoformat(time).replace(tzinfo=offset)
             if when.timestamp() > now_ts and len(hours) < HOURS_AHEAD:
                 hours.append(
@@ -131,7 +131,7 @@ def parse_forecast(raw: dict[str, Any], now: datetime) -> WeatherData:
             hours=hours,
         )
     except (KeyError, IndexError, TypeError, ValueError) as exc:
-        # Szczegóły tylko do logu: komunikat trafia do `health`, widocznego przy blokadzie.
+        # Details only to the log: the message goes to `health`, which is visible while locked.
         log.warning("weather_parse_error", exc_info=exc)
         raise SourceFailure(
             ErrorKind.INTERNAL,

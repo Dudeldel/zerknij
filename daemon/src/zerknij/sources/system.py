@@ -1,12 +1,13 @@
-"""Temat `system` (spec §7.16): obciążenie CPU, RAM, temperatura CPU, sieć, dysk i top procesy.
+"""`system` topic (spec §7.16): CPU load, RAM, CPU temperature, network, disk and top processes.
 
-Odczyt co `INTERVAL_S` z `/proc` i `/sys` (`integrations.sysstats`) idzie w wątku. Różnice (CPU,
-sieć, procesy) liczone są względem poprzedniej udanej próbki, a historie ostatnich
-`HISTORY_POINTS` punktów żyją tylko w pamięci: temat jest ulotny (bez SQLite, bez `restore`).
+A read every `INTERVAL_S` from `/proc` and `/sys` (`integrations.sysstats`) runs in a thread.
+Differences (CPU, network, processes) are computed against the previous successful sample, and
+the histories of the last `HISTORY_POINTS` points live only in memory: the topic is volatile
+(no SQLite, no `restore`).
 
-Błędem tematu jest tylko brak odczytu `/proc/stat` albo `/proc/meminfo` (komunikat ze stałych
-`sysstats`). Pozostałe części przy błędzie dają `None` albo pustą listę. Nazwy procesów nigdy nie
-trafiają do logów; jedyny log to zmiana wyniku wyszukiwania czujnika.
+The only topic error is a failure to read `/proc/stat` or `/proc/meminfo` (message from
+`sysstats` constants). The other parts yield `None` or an empty list on error. Process names
+never reach the logs; the only log is a change in the sensor search result.
 """
 
 import asyncio
@@ -100,7 +101,8 @@ class SystemData(BaseModel):
 
 @dataclass(frozen=True)
 class _Sample:
-    """Jeden odczyt z wątku. `searched` mówi, czy w tym odczycie szukano czujnika."""
+    """One read from the thread. `searched` says whether the sensor was searched for in this
+    read."""
 
     at: float
     cpu: CpuTimes
@@ -126,9 +128,9 @@ class SystemSource(PollingSource):
         monotonic: Callable[[], float] = time.monotonic,
         page_size: int | None = None,
     ) -> None:
-        """Ścieżki `None` to stałe `sysstats` czytane przy każdym odczycie.
+        """`None` paths are the `sysstats` constants read on every read.
 
-        Testy podmieniają te stałe. `page_size=None` to `os.sysconf("SC_PAGE_SIZE")`.
+        Tests replace these constants. `page_size=None` is `os.sysconf("SC_PAGE_SIZE")`.
         """
         self._proc = proc
         self._sysfs = sysfs
@@ -136,7 +138,7 @@ class SystemSource(PollingSource):
         self._monotonic = monotonic
         self._page_size = os.sysconf("SC_PAGE_SIZE") if page_size is None else page_size
         self._prev: _Sample | None = None
-        # Czujnik do odczytu w następnej próbce; `None` oznacza: szukaj od nowa.
+        # Sensor to read in the next sample; `None` means: search anew.
         self._sensor: TempSensor | None = None
         self._logged_sensor: str | None = None
         self._cpu_history: deque[int | None] = deque(maxlen=HISTORY_POINTS)
@@ -156,7 +158,9 @@ class SystemSource(PollingSource):
         return self._apply(sample)
 
     def _read(self, known: TempSensor | None) -> _Sample:
-        """Cała próbka w wątku; nie zmienia stanu źródła (to robi `_apply` w pętli zdarzeń)."""
+        """The whole sample in a thread; does not change source state (`_apply` does that in the
+        event loop).
+        """
         proc = sysstats.PROC if self._proc is None else self._proc
         sysfs = sysstats.SYSFS if self._sysfs is None else self._sysfs
         disk_path = sysstats.DISK_PATH if self._disk_path is None else self._disk_path
@@ -183,7 +187,7 @@ class SystemSource(PollingSource):
             if description != self._logged_sensor:
                 log.info("system_sensor", sensor=description)
                 self._logged_sensor = description
-        # Po odczycie z wynikiem `None` czujnik jest szukany od nowa w następnej próbce.
+        # After a read with a `None` result the sensor is searched for anew in the next sample.
         self._sensor = cur.sensor if cur.celsius is not None else None
 
         cpu_pct = None if prev is None else sysstats.cpu_percent(prev.cpu, cur.cpu)
@@ -245,7 +249,8 @@ class SystemSource(PollingSource):
 
 
 def _quietly[T, D](read: Callable[[], T], default: D) -> T | D:
-    """Odczyt części próbki: błąd systemu plików daje wartość domyślną, bez wyjątku i bez logu."""
+    """Reading part of a sample: a filesystem error yields the default value, no exception, no
+    log."""
     try:
         return read()
     except OSError:

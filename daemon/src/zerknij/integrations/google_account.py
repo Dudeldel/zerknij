@@ -1,9 +1,9 @@
-"""Konto Google w daemonie: plik tokenu, odświeżanie i maskowanie sekretów (spec §4.3, §11).
+"""Google account in the daemon: token file, refresh and secret masking (spec §4.3, §11).
 
-Daemon tylko czyta plik tokenu (zapisuje go `zerknij auth google`). Plik jest wczytywany
-ponownie, gdy się zmieni, więc nowy token działa bez restartu. Odświeżony access token żyje
-tylko w pamięci. Problemy z plikiem i odświeżeniem to `SourceFailure` ze stałym komunikatem,
-który wskazuje, jak to naprawić; treść odpowiedzi serwera tokenów trafia najwyżej do logu.
+The daemon only reads the token file (written by `zerknij auth google`). The file is reloaded
+when it changes, so a new token works without a restart. A refreshed access token lives only
+in memory. File and refresh problems are a `SourceFailure` with a constant message that says
+how to fix it; the token server's response content goes at most to the log.
 """
 
 import asyncio
@@ -28,7 +28,7 @@ from zerknij.logging_setup import masker
 
 log = structlog.get_logger(__name__)
 
-# (połączenie, odczyt) na każde zapytanie do serwera tokenów, jak spec §11 dla HTTP.
+# (connect, read) for each request to the token server, like spec §11 for HTTP.
 REFRESH_HTTP_TIMEOUT = (5, 10)
 
 Refresh = Callable[[Credentials], None]
@@ -36,9 +36,9 @@ FileKey = tuple[int, int, int]
 
 
 class _TimeoutRequest(Request):
-    """`Request` z google-auth, który każdemu zapytaniu narzuca `REFRESH_HTTP_TIMEOUT`.
+    """google-auth's `Request` that imposes `REFRESH_HTTP_TIMEOUT` on every request.
 
-    `Credentials.refresh` nie przekazuje limitu czasu, a domyślny z google-auth to 120 s.
+    `Credentials.refresh` does not pass a timeout, and the google-auth default is 120 s.
     """
 
     def __call__(
@@ -56,7 +56,8 @@ class _TimeoutRequest(Request):
 
 
 def default_refresh(session: requests.Session | None = None) -> Refresh:
-    """Odświeżenie przez google-auth z jedną sesją `requests` (nowa, gdy nie podano)."""
+    """Refresh through google-auth with a single `requests` session (a new one when none is
+    given)."""
     request = _TimeoutRequest(session)
 
     def refresh(credentials: Credentials) -> None:
@@ -74,7 +75,7 @@ def _is_invalid_grant(exc: RefreshError) -> bool:
 
 
 class GoogleAccount:
-    """Jedno konto Google (`work` albo `private`), wspólne dla wszystkich jego tematów."""
+    """One Google account (`work` or `private`), shared by all of its topics."""
 
     def __init__(
         self,
@@ -93,7 +94,7 @@ class GoogleAccount:
         self._file_key: FileKey | None = None
         self._info: dict[str, Any] | None = None
         self._credentials: Credentials | None = None
-        # Token odrzucony przez API (`invalidate`): następne `access_token` go odświeży.
+        # Token rejected by the API (`invalidate`): the next `access_token` will refresh it.
         self._rejected_token: str | None = None
         self._refresh_task: asyncio.Task[None] | None = None
         self._refresh_for: Credentials | None = None
@@ -112,12 +113,12 @@ class GoogleAccount:
         return frozenset(self._info["scopes"])
 
     def invalidate(self) -> None:
-        """Wymusza odświeżenie przy następnym `access_token` (np. po HTTP 401)."""
+        """Forces a refresh on the next `access_token` (e.g. after HTTP 401)."""
         if self._credentials is not None:
             self._rejected_token = self._credentials.token
 
     async def access_token(self, scopes: Collection[str]) -> str:
-        """Ważny access token z zakresami `scopes`; odświeża go, gdy trzeba."""
+        """A valid access token with scopes `scopes`; refreshes it when needed."""
         credentials = self._checked_credentials(scopes)
         try:
             async with asyncio.timeout(self._refresh_timeout_s):
@@ -133,8 +134,8 @@ class GoogleAccount:
                     except Exception:
                         if own:
                             raise
-                    # Odświeżenie poprzedniego pliku tokenu nie dotyczy `credentials`:
-                    # po nim kolejne okrążenie sprawdza i w razie potrzeby odświeża nasze.
+                    # Refreshing the previous token file does not concern `credentials`:
+                    # after it, the next round checks and, if needed, refreshes ours.
                     if own:
                         break
         except TimeoutError:
@@ -159,7 +160,7 @@ class GoogleAccount:
         self._rejected_token = None
 
     def _checked_credentials(self, scopes: Collection[str]) -> Credentials:
-        """Kontrole pliku przy każdym wywołaniu; wczytanie, gdy plik się zmienił."""
+        """File checks on every call; loading when the file changed."""
         try:
             status = os.stat(self._token_path)
         except FileNotFoundError:
@@ -204,7 +205,7 @@ class GoogleAccount:
             credentials = Credentials.from_authorized_user_info(  # type: ignore[no-untyped-call]
                 info, scopes=info["scopes"]
             )
-        except ValueError:  # np. zły format `expiry`
+        except ValueError:  # e.g. a bad `expiry` format
             raise self._auth_failure("nieczytelny plik tokenu") from None
         secrets = [info["refresh_token"], info["client_secret"]]
         token = info.get("token")
@@ -225,8 +226,8 @@ class GoogleAccount:
 
     def _start_refresh(self, credentials: Credentials) -> asyncio.Task[None]:
         task = asyncio.create_task(self._run_refresh(credentials))
-        # Wynik odbiera każdy czekający; gdy wszyscy przekroczyli limit, nikt. Bez tego
-        # asyncio zgłasza „Task exception was never retrieved”.
+        # Everyone waiting receives the result; when everyone timed out, nobody does. Without this,
+        # asyncio reports "Task exception was never retrieved".
         task.add_done_callback(lambda done: done.cancelled() or done.exception())
         self._refresh_task = task
         self._refresh_for = credentials
@@ -269,5 +270,5 @@ class GoogleAccount:
 
 
 def _describe(exc: Exception) -> str:
-    """Opis do logu; sekrety maskuje procesor logów."""
+    """Description for the log; secrets are masked by the log processor."""
     return f"{type(exc).__name__}: {exc}"

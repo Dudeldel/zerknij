@@ -1,9 +1,10 @@
-"""`pactl` z limitem czasu: wyciszenie domyślnego mikrofonu i zdarzenia serwera (spec §7.14).
+"""`pactl` with a timeout: default microphone mute and server events (spec §7.14).
 
-Bez powłoki, stdin na /dev/null, każde wywołanie z `LC_ALL=C` (w polskim locale `pactl` mógłby
-tłumaczyć wyjście, a parser czyta angielskie `Mute: yes` i `Event 'change' on source #3`).
-Komunikaty `PactlError` trafiają do `health` (widocznego przy blokadzie) i do odpowiedzi akcji,
-więc składają się tylko ze stałych i kodu wyjścia; stderr (do 500 znaków) idzie wyłącznie do logu.
+No shell, stdin on /dev/null, every call with `LC_ALL=C` (in a Polish locale `pactl` could
+translate its output, and the parser reads the English `Mute: yes` and
+`Event 'change' on source #3`).
+`PactlError` messages go to `health` (visible while locked) and to action responses, so they
+consist only of constants and the exit code; stderr (up to 500 characters) goes only to the log.
 """
 
 import asyncio
@@ -18,14 +19,14 @@ import structlog
 
 log = structlog.get_logger(__name__)
 
-PACTL = "pactl"  # stała modułu, żeby testy mogły podstawić atrapę
+PACTL = "pactl"  # a module constant, so tests can substitute a stub
 PACTL_TIMEOUT_S = 5.0
 PACTL_ENV: dict[str, str] = {"LC_ALL": "C"}
 DEFAULT_SOURCE = "@DEFAULT_SOURCE@"
 STDERR_LOG_CHARS = 500
-# Po `terminate` tyle czekamy na wyjście `pactl subscribe`, potem `kill`.
+# After `terminate` we wait this long for `pactl subscribe` to exit, then `kill`.
 _TERMINATE_GRACE_S = 1.0
-# Po EOF tyle czekamy na kod wyjścia procesu.
+# After EOF we wait this long for the process exit code.
 _EXIT_CODE_WAIT_S = 1.0
 
 _EVENT_RE = re.compile(r"^Event '[a-z]+' on (source|server) #")
@@ -33,7 +34,7 @@ _MUTE_VALUES = {"Mute: yes": True, "Mute: no": False}
 
 
 class PactlError(Exception):
-    """Nie udało się wywołać `pactl`; komunikat zbudowany ze stałych."""
+    """Failed to call `pactl`; the message is built from constants."""
 
     def __init__(self, message: str, *, missing: bool = False) -> None:
         super().__init__(message)
@@ -66,10 +67,10 @@ async def _pactl(*args: str) -> str:
         async with asyncio.timeout(PACTL_TIMEOUT_S):
             stdout, stderr = await process.communicate()
     except TimeoutError as exc:
-        # `communicate` przerwane przez timeout zostawia proces żywy: zabić i zebrać.
+        # `communicate` interrupted by a timeout leaves the process alive: kill and reap.
         await _kill(process)
         raise PactlError(f"pactl: brak odpowiedzi w {PACTL_TIMEOUT_S:g} s") from exc
-    except BaseException:  # anulowanie akcji (limit akcji, zatrzymanie daemona)
+    except BaseException:  # action cancellation (action limit, daemon stop)
         await _kill(process)
         raise
     if process.returncode != 0:
@@ -114,12 +115,13 @@ def _decode(raw: bytes) -> str:
 
 
 def is_relevant_event(line: str) -> bool:
-    """Czy zdarzenie `pactl subscribe` może zmienić wyciszenie albo domyślne źródło."""
+    """Whether a `pactl subscribe` event may change the mute state or the default source."""
     return _EVENT_RE.match(line) is not None
 
 
 class PactlSubscription:
-    """`pactl subscribe` jako proces długotrwały; wyjście z kontekstu zabija i zbiera proces."""
+    """`pactl subscribe` as a long-running process; leaving the context kills and reaps the
+    process."""
 
     def __init__(self) -> None:
         self._process: asyncio.subprocess.Process | None = None
@@ -156,7 +158,7 @@ class PactlSubscription:
         except TimeoutError:
             pass
         finally:
-            # Także przy drugim anulowaniu w trakcie czekania: proces nie zostaje żywy.
+            # Also on a second cancellation while waiting: the process does not stay alive.
             if process.returncode is None:
                 await _kill(process)
 
@@ -170,10 +172,11 @@ class PactlSubscription:
         return None if self._process is None else self._process.returncode
 
     async def readline(self) -> str | None:
-        """Następna linia bez `\\n`; `None` po EOF (kod wyjścia znany, jeśli proces już wyszedł).
+        """Next line without `\\n`; `None` after EOF (exit code known if the process already
+        exited).
 
-        Linia dłuższa niż limit bufora strumienia jest odrzucana: zwrot to pusty napis, a źródło
-        nie przewraca się na jednym zdarzeniu (pozostała część linii to też nie zdarzenie).
+        A line longer than the stream buffer limit is discarded: the return is an empty string, and
+        the source does not fall over on one event (the rest of the line is not an event either).
         """
         process = self._process
         assert process is not None
@@ -190,21 +193,23 @@ class PactlSubscription:
         return _decode(raw)
 
     async def drain_ready(self) -> list[str]:
-        """Linie już leżące w buforze, bez czekania na nowe (EOF zgłosi następny `readline`)."""
+        """Lines already in the buffer, without waiting for new ones (EOF will be reported by the
+        next `readline`).
+        """
         process = self._process
         assert process is not None
         assert process.stdout is not None
         lines: list[str] = []
         while True:
             try:
-                # Przy pełnej linii w buforze `readline` nie zawiesza się; inaczej przerywa go
-                # `timeout(0)`, a dane zostają w buforze.
+                # With a full line in the buffer `readline` does not hang; otherwise `timeout(0)`
+                # interrupts it, and the data stays in the buffer.
                 async with asyncio.timeout(0):
                     raw = await process.stdout.readline()
             except TimeoutError:
                 break
             except ValueError:
-                continue  # linia ponad limit: odrzucona
+                continue  # line over the limit: discarded
             if not raw:
                 break
             lines.append(_decode(raw))

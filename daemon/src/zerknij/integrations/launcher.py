@@ -1,9 +1,9 @@
-"""Uruchamianie programów poza cgroupem daemona przez `systemd-run` (spec §9, §10.1, D12).
+"""Launching programs outside the daemon's cgroup through `systemd-run` (spec §9, §10.1, D12).
 
-Uruchomiona aplikacja ma przeżyć restart daemona, więc: własna sesja, standardowe strumienie
-na /dev/null i żadnego zabijania przy zatrzymaniu. Dlatego bez `asyncio.create_subprocess_exec`
-(transport zabija działający proces przy zamknięciu) i bez wątku czekającego na `wait()`
-(wstrzymałby zamknięcie daemona do końca aplikacji).
+A launched application must survive a daemon restart, hence: its own session, standard streams
+on /dev/null and no killing on shutdown. That is why there is no `asyncio.create_subprocess_exec`
+(its transport kills the running process on close) and no thread waiting on `wait()` (it would
+hold up the daemon's shutdown until the application ends).
 """
 
 import asyncio
@@ -16,31 +16,32 @@ import signal
 import subprocess
 from collections.abc import Mapping, Sequence
 
-# Spec §10.1: `launch` kończy się zaraz po uruchomieniu procesu. Tyle czekamy na wczesny błąd
-# systemd-run (np. brak sesji użytkownika); proces, który działa dalej, to sukces.
+# Spec §10.1: `launch` returns right after the process starts. That is how long we wait for an
+# early systemd-run error (e.g. no user session); a process that keeps running is a success.
 LAUNCH_CHECK_S = 0.5
 UNIT_NAME_MAX = 32
-# Powłoka logowania bez parsowania argv (M7, decyzja 3): `$@` przekazuje argumenty bez zmian, a
-# `PATH` jest taki jak w terminalu (usługa systemd nie ma np. `/snap/bin`). Ostatnie "bash" to `$0`.
+# A login shell without argv parsing (M7, decision 3): `$@` passes the arguments unchanged, and
+# `PATH` is the same as in a terminal (a systemd service lacks e.g. `/snap/bin`). The last "bash"
+# is `$0`.
 LOGIN_SHELL_PREFIX: tuple[str, ...] = ("bash", "-lc", 'exec "$@"', "bash")
-# Kod powłoki, gdy `exec` nie znajduje programu w `PATH`.
+# Shell exit code when `exec` does not find the program in `PATH`.
 _EXIT_COMMAND_NOT_FOUND = 127
 _UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9_-]")
-# Numer wywołania pidfd_open jest wspólny dla wszystkich architektur Linuksa (od 5.3).
+# The pidfd_open syscall number is shared by all Linux architectures (since 5.3).
 _SYS_PIDFD_OPEN = 434
 
 
 def _syscall_pidfd_open(pid: int) -> int:
-    """`pidfd_open` przez libc, gdy Python nie ma `os.pidfd_open`.
+    """`pidfd_open` through libc, when Python lacks `os.pidfd_open`.
 
-    Python z uv (python-build-standalone) bywa zbudowany bez niego, choć jądro je ma.
+    uv's Python (python-build-standalone) is sometimes built without it, though the kernel has it.
     """
     libc = ctypes.CDLL(None, use_errno=True)
     fd = int(libc.syscall(_SYS_PIDFD_OPEN, ctypes.c_int(pid), ctypes.c_uint(0)))
     if fd < 0:
         code = ctypes.get_errno() or errno.EINVAL
         raise OSError(code, os.strerror(code))
-    os.set_inheritable(fd, False)  # jak `os.pidfd_open`: bez dziedziczenia przez potomków
+    os.set_inheritable(fd, False)  # like `os.pidfd_open`: not inherited by descendants
     return fd
 
 
@@ -48,37 +49,40 @@ _pidfd_open = getattr(os, "pidfd_open", _syscall_pidfd_open)
 
 
 class LaunchError(Exception):
-    """Nie udało się uruchomić programu; komunikat czytelny dla człowieka.
+    """Failed to launch the program; a human-readable message.
 
-    Zbudowany tylko ze stałych, nazwy programu i kodu wyjścia (trafia do odpowiedzi akcji).
+    Built only from constants, the program name and the exit code (it goes into the action
+    response).
     """
 
 
 def _program_name(argv0: str) -> str:
-    """Nazwa pliku z `argv[0]` w postaci bezpiecznej dla nazwy jednostki systemd."""
+    """File name from `argv[0]` in a form safe for a systemd unit name."""
     return _UNSAFE_NAME_CHARS.sub("_", os.path.basename(argv0))[:UNIT_NAME_MAX]
 
 
 def _early_exit_message(name: str, code: int) -> str:
-    """Opis wczesnego zakończenia; `--scope` robi `exec`, więc kod jest zwykle kodem programu.
+    """Description of an early exit; `--scope` does `exec`, so the code is usually the program's
+    code.
 
-    Ujemny kod z `Popen` to numer sygnału. Tylko stałe, nazwa programu i kod lub sygnał.
+    A negative code from `Popen` is a signal number. Only constants, the program name and the code
+    or signal.
     """
     if code >= 0:
         return f"Program {name} zakończył się kodem {code} zaraz po uruchomieniu"
     try:
         signal_name = signal.Signals(-code).name
-    except ValueError:  # np. sygnały czasu rzeczywistego nie mają nazwy w enum
+    except ValueError:  # e.g. real-time signals have no name in the enum
         signal_name = str(-code)
     return f"Program {name} został przerwany sygnałem {signal_name} zaraz po uruchomieniu"
 
 
 class _Child:
-    """Uruchomiony proces: kod wyjścia i zebranie zombie na pętli zdarzeń, bez wątku.
+    """A launched process: exit code and zombie reaping on the event loop, without a thread.
 
-    `pidfd` staje się czytelny, gdy proces się kończy; wtedy `poll()` robi `waitpid(WNOHANG)`.
-    Czytnik trzyma tylko pętla. Jej zamknięcie porzuca ten obiekt, a proces idzie dalej:
-    `Popen.__del__` go nie zabija, po wyjściu daemona przejmie go systemd.
+    The `pidfd` becomes readable when the process ends; then `poll()` does `waitpid(WNOHANG)`.
+    Only the loop holds the reader. Closing it drops this object, and the process goes on:
+    `Popen.__del__` does not kill it, and after the daemon exits systemd takes it over.
     """
 
     def __init__(self, process: subprocess.Popen[bytes], loop: asyncio.AbstractEventLoop) -> None:
@@ -98,7 +102,7 @@ class _Child:
             return
         self._loop.remove_reader(self._pidfd)
         os.close(self._pidfd)
-        if not self.exited.done():  # nikt już nie czeka, gdy `launch` przerwano
+        if not self.exited.done():  # nobody is waiting anymore when `launch` was interrupted
             self.exited.set_result(code)
 
 
@@ -113,21 +117,21 @@ class Launcher:
         env: Mapping[str, str] | None = None,
         login_shell: bool = False,
     ) -> None:
-        """Uruchamia program w osobnym scope i wraca po rozstrzygnięciu, czy wystartował.
+        """Launches a program in a separate scope and returns once it is known whether it started.
 
-        Zakończenie w ciągu `LAUNCH_CHECK_S` kodem innym niż 0 (albo sygnałem) to `LaunchError`;
-        zakończenie kodem 0 albo dalsze działanie to sukces.
+        Exiting within `LAUNCH_CHECK_S` with a code other than 0 (or by a signal) is `LaunchError`;
+        exiting with code 0 or continuing to run is a success.
 
-        `env` jest dopisywane do środowiska daemona (`None`: dziedziczenie bez zmian); `--scope`
-        uruchamia program jako proces `systemd-run`, więc środowisko przechodzi do aplikacji.
-        `login_shell` uruchamia `argv` przez `bash -lc 'exec "$@"'`: `PATH` jak w terminalu,
-        a kod 127 w oknie startu znaczy, że programu nie ma w `PATH` tej powłoki.
+        `env` is added to the daemon's environment (`None`: inherit unchanged); `--scope` runs the
+        program as a `systemd-run` process, so the environment passes to the application.
+        `login_shell` runs `argv` through `bash -lc 'exec "$@"'`: `PATH` as in a terminal, and
+        code 127 within the startup window means the program is not in that shell's `PATH`.
         """
         if not argv:
             raise ValueError("argv nie może być pusty")
         name = _program_name(argv[0])
         unit = f"zerknij-app-{name}-{secrets.token_hex(4)}"
-        # `--` chroni przed argv zaczynającym się od `-`. Bez powłoki.
+        # `--` protects against an argv starting with `-`. No shell.
         command = [
             self._systemd_run,
             "--user",
@@ -140,14 +144,14 @@ class Launcher:
         ]
         child_env = None if env is None else {**os.environ, **env}
         try:
-            # Krótkie blokowanie (vfork + exec); alternatywy odrzuca docstring modułu.
+            # A brief block (vfork + exec); alternatives are rejected by the module docstring.
             process = subprocess.Popen(  # noqa: ASYNC220
                 command,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 env=child_env,
-                start_new_session=True,  # SIGINT z terminala daemona go nie dotyka
+                start_new_session=True,  # SIGINT from the daemon's terminal does not affect it
             )
         except OSError as exc:
             raise LaunchError(f"Nie udało się wywołać systemd-run dla {name}") from exc

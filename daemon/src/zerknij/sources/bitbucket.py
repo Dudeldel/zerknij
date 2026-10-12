@@ -1,4 +1,4 @@
-"""Temat `bitbucket` (spec §5.4, §7.5): otwarte PR-y, w których jestem recenzentem."""
+"""`bitbucket` topic (spec §5.4, §7.5): open PRs where I am a reviewer."""
 
 from datetime import datetime
 from typing import Any, Literal
@@ -45,9 +45,9 @@ class BitbucketData(BaseModel):
 
 
 def my_state(participants: list[dict[str, Any]], uuid: str) -> MyState:
-    """Moja decyzja z `participants` (spec §7.5): `approved` przed `changes_requested`."""
-    # Wpis bez `user` (np. usunięte konto) nie jest moją decyzją. Wpis, który nie jest obiektem,
-    # kończy się AttributeError, czyli `internal` w `parse_reviews`.
+    """My decision from `participants` (spec §7.5): `approved` before `changes_requested`."""
+    # An entry without `user` (e.g. a deleted account) is not my decision. An entry that is not an
+    # object ends in AttributeError, i.e. `internal` in `parse_reviews`.
     mine = [entry for entry in participants if (entry.get("user") or {}).get("uuid") == uuid]
     if any(entry.get("approved") is True for entry in mine):
         return "approved"
@@ -88,7 +88,8 @@ def _items(value: object) -> list[Any]:
 
 
 def _optional(raw: dict[str, Any], key: str, default: object) -> Any:
-    """Wartość pola; brak klucza i `null` znaczą to samo (`default`). Typ sprawdza wywołujący."""
+    """Field value; a missing key and `null` mean the same (`default`). The caller checks the
+    type."""
     value = raw.get(key)
     return default if value is None else value
 
@@ -105,7 +106,8 @@ def _parse_review(raw: dict[str, Any], *, workspace: str, repo: str, uuid: str) 
         author=None if author is None else _text(author["display_name"]),
         source_branch=_text(raw["source"]["branch"]["name"]),
         destination_branch=_text(raw["destination"]["branch"]["name"]),
-        # Z configu, nie z `links` odpowiedzi: adres z odpowiedzi serwera nie trafi do przeglądarki.
+        # From the config, not from the response `links`: a URL from the server response never
+        # reaches the browser.
         url=pr_url(workspace, repo, number),
         created_at=_time(raw["created_on"]),
         updated_at=_time(raw["updated_on"]),
@@ -150,13 +152,14 @@ class BitbucketSource(PollingSource):
             self._uuid = await self._client.user_uuid()
         workspace = self._config.workspace
         reviews: list[BitbucketReview] = []
-        # Błąd któregokolwiek repo przerywa odczyt: temat zostaje `stale`, nigdy częściowa lista.
+        # An error in any repo aborts the read: the topic stays `stale`, never a partial list.
         for repo in self._config.repos:
             raw = await self._client.review_prs(workspace, repo, self._uuid)
             reviews += parse_reviews(raw, workspace=workspace, repo=repo, uuid=self._uuid)
         reviews.sort(key=lambda review: review.updated_at, reverse=True)
         data = BitbucketData(reviews=reviews[: self._max_items])
-        # Na końcu, bez `await` przed zwrotem: Supervisor publikuje temat w tym samym kroku pętli.
+        # At the very end, no `await` before the return: the Supervisor publishes the topic in the
+        # same loop step.
         announce_new_items(self._seen, self._events, self.topic, [(r.id, r.title) for r in reviews])
         return data
 

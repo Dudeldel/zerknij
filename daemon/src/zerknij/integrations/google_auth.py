@@ -1,9 +1,9 @@
-"""Zakresy OAuth Google i plik tokenu konta (spec §4.3, §7.7–§7.9).
+"""Google OAuth scopes and the account token file (spec §4.3, §7.7-§7.9).
 
-Plik tokenu (`paths.google_token_file`) to jedna mapa JSON: klucze z
-`google.oauth2.credentials.Credentials.to_json()`, przy czym `scopes` to przyznane zakresy,
-oraz `email` i `sub` z tokenu ID. Niesie refresh token i `client_secret`, więc tryb 0600, a
-treść pliku nigdy nie trafia do wyjątków.
+The token file (`paths.google_token_file`) is a single JSON map: keys from
+`google.oauth2.credentials.Credentials.to_json()`, where `scopes` are the granted scopes,
+plus `email` and `sub` from the ID token. It carries the refresh token and `client_secret`, so
+mode 0600, and the file content never reaches exceptions.
 """
 
 import json
@@ -25,8 +25,8 @@ SCOPES_CHAT = (
     "https://www.googleapis.com/auth/chat.users.spacesettings",
 )
 SCOPE_TASKS = "https://www.googleapis.com/auth/tasks"
-# Pełny adres `userinfo.email` zamiast skrótu `email`: Google zwraca długą postać, a różnica
-# daje w oauthlib błąd „Scope has changed”.
+# The full `userinfo.email` URL instead of the short `email`: Google returns the long form, and
+# the difference causes a "Scope has changed" error in oauthlib.
 SCOPES_IDENTITY = ("openid", "https://www.googleapis.com/auth/userinfo.email")
 
 TOPIC_SCOPES: dict[str, tuple[str, ...]] = {
@@ -47,7 +47,7 @@ _PROBLEM_MESSAGES: dict[TokenProblem, str] = {
 
 
 class GoogleTokenError(Exception):
-    """Problem z plikiem tokenu; komunikat jest stały, bez treści pliku."""
+    """A problem with the token file; the message is constant, without the file content."""
 
     def __init__(self, problem: TokenProblem, *, mode: int | None = None) -> None:
         message = _PROBLEM_MESSAGES[problem]
@@ -59,7 +59,7 @@ class GoogleTokenError(Exception):
 
 
 def topics_using(config: Config, account: GoogleAccountName) -> list[str]:
-    """Włączone tematy Google na tym koncie, w kolejności `calendar`, `chat`, `tasks`."""
+    """Enabled Google topics on this account, in the order `calendar`, `chat`, `tasks`."""
     sections = {"calendar": config.calendar, "chat": config.chat, "tasks": config.tasks}
     return [
         name
@@ -69,7 +69,7 @@ def topics_using(config: Config, account: GoogleAccountName) -> list[str]:
 
 
 def required_scopes(config: Config, account: GoogleAccountName) -> tuple[str, ...]:
-    """Zakresy tożsamości, potem zakresy tematów z `topics_using`, bez powtórzeń."""
+    """Identity scopes, then the scopes of the topics from `topics_using`, without repeats."""
     scopes = list(SCOPES_IDENTITY)
     for topic in topics_using(config, account):
         scopes.extend(scope for scope in TOPIC_SCOPES[topic] if scope not in scopes)
@@ -86,9 +86,9 @@ def _valid_token_info(info: object) -> TypeGuard[dict[str, Any]]:
 
 
 def read_token_file(path: Path) -> dict[str, Any]:
-    """Czyta plik tokenu, wymagając trybu bez bitów grupy i innych.
+    """Reads the token file, requiring a mode without group and other bits.
 
-    `O_NONBLOCK`: FIFO pod ścieżką tokenu nie blokuje otwarcia, tylko kończy się „invalid”.
+    `O_NONBLOCK`: a FIFO under the token path does not block the open, it just ends as "invalid".
     """
     try:
         fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK)
@@ -117,9 +117,9 @@ def read_token_file(path: Path) -> dict[str, Any]:
 
 
 def write_token_file(path: Path, info: Mapping[str, Any]) -> None:
-    """Zapis atomowy: plik tymczasowy 0600 w tym samym katalogu, potem `os.replace`.
+    """Atomic write: a 0600 temporary file in the same directory, then `os.replace`.
 
-    Przy błędzie zostaje poprzedni plik, a plik tymczasowy jest usuwany.
+    On error the previous file stays, and the temporary file is removed.
     """
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     data = json.dumps(dict(info), indent=2, sort_keys=True).encode("utf-8")

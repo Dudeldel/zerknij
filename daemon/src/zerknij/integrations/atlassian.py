@@ -1,8 +1,8 @@
-"""Wspólne zapytania do Jiry i Bitbucketa (spec §7.4, §7.5, §11).
+"""Shared Jira and Bitbucket requests (spec §7.4, §7.5, §11).
 
-Jedno miejsce na Basic auth, limity czasu i klasyfikację błędów. Komunikaty błędów trafiają do
-tematu `health` (widocznego także przy blokadzie), więc powstają tylko ze stałych: nazwy usługi,
-kodu HTTP i nazwy klasy wyjątku. Treść odpowiedzi idzie wyłącznie do logu.
+One place for Basic auth, timeouts and error classification. Error messages go to the `health`
+topic (visible also while locked), so they are built only from constants: the service name,
+the HTTP code and the exception class name. Response content goes only to the log.
 """
 
 import asyncio
@@ -22,7 +22,9 @@ log = structlog.get_logger(__name__)
 
 
 class ResourceNotFound(SourceFailure):
-    """404: zasób z configu nie istnieje (np. repo w `bitbucket.repos`), więc błąd `config`."""
+    """404: a config resource does not exist (e.g. a repo in `bitbucket.repos`), so a `config`
+    error.
+    """
 
     def __init__(self, service: str) -> None:
         super().__init__(ErrorKind.CONFIG, f"{service}: HTTP 404")
@@ -39,12 +41,13 @@ async def request_json(
     params: Mapping[str, str | int] | Sequence[tuple[str, str | int]] | None = None,
     json: Any = None,
 ) -> Any:
-    """Zapytanie z Basic auth; zwraca treść JSON (dla 204 `None`) albo rzuca `SourceFailure`.
+    """A request with Basic auth; returns the JSON content (`None` for 204) or raises
+    `SourceFailure`.
 
-    Bez podążania za przekierowaniami: `Authorization` nie może trafić pod obcy adres.
-    `auth_hint` (jak naprawić uwierzytelnianie) dochodzi do komunikatu błędu `auth`.
+    No following of redirects: `Authorization` must not reach a foreign address.
+    `auth_hint` (how to fix authentication) is added to the `auth` error message.
     """
-    # Lista par zachowuje kolejność i powtórzone klucze; httpx koduje `+` jako `%2B`.
+    # A list of pairs preserves order and repeated keys; httpx encodes `+` as `%2B`.
     pairs: list[tuple[str, str | int | float | bool | None]] | None = None
     if params is not None:
         pairs = list(params.items() if isinstance(params, Mapping) else params)
@@ -77,10 +80,11 @@ async def request_json(
 
 
 def next_page_url(value: object, *, prefix: str, service: str) -> str | None:
-    """Adres następnej strony z odpowiedzi; tylko pod `prefix`, inaczej `internal`.
+    """URL of the next page from the response; only under `prefix`, otherwise `internal`.
 
-    Pole `next` pochodzi z odpowiedzi serwera. Obcy adres dostałby nagłówek `Authorization`.
-    W logu tylko typ i host: wartość może nieść treść albo token w zapytaniu.
+    The `next` field comes from the server response. A foreign URL would receive the
+    `Authorization` header. Only the type and host go to the log: the value may carry content or a
+    token in the query.
     """
     if value is None or value == "":
         return None
@@ -97,11 +101,11 @@ def next_page_url(value: object, *, prefix: str, service: str) -> str | None:
 
 
 def shape_failure(exc: Exception, *, service: str, event: str) -> SourceFailure:
-    """`internal` dla odpowiedzi o nieoczekiwanym kształcie; w komunikacie tylko klasa wyjątku.
+    """`internal` for a response of unexpected shape; the message has only the exception class.
 
-    Do logu (`event`) trafia klasa wyjątku i (dla KeyError) nazwa brakującego pola: treść wyjątku
-    mogłaby nieść fragment ticketu albo PR-a, a komunikat idzie do `health` (widocznego przy
-    blokadzie).
+    The log (`event`) gets the exception class and (for KeyError) the missing field name: the
+    exception text could carry a fragment of a ticket or PR, and the message goes to `health`
+    (visible while locked).
     """
     field = exc.args[0] if isinstance(exc, KeyError) and exc.args else None
     log.warning(event, error=type(exc).__name__, field=field)

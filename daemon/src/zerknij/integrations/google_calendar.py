@@ -1,4 +1,4 @@
-"""Klient Google Calendar (spec §7.8): lista wydarzeń głównego kalendarza."""
+"""Google Calendar client (spec §7.8): the list of events of the primary calendar."""
 
 from datetime import UTC, datetime
 from typing import Any
@@ -13,7 +13,7 @@ from zerknij.integrations.google_http import google_json
 
 EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 SERVICE = "Google Calendar"
-# Kolejnych stron nie pobieramy: 50 pierwszych według początku obejmuje najbliższe spotkania.
+# We do not fetch further pages: the first 50 by start time cover the nearest meetings.
 MAX_RESULTS = 50
 
 

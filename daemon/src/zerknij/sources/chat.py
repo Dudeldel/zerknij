@@ -1,10 +1,10 @@
-"""Temat `chat` (spec §7.7): nieprzeczytane wiadomości Google Chat ze `spaceReadState`.
+"""`chat` topic (spec §7.7): unread Google Chat messages from `spaceReadState`.
 
-Odczyt sprawdza tylko przestrzenie, w których mogło się coś zmienić (nowe, ze zmienionym
-`lastActiveTime` albo z nieprzeczytanymi), a resztę bierze z pamięci poprzedniego udanego
-odczytu. Pamięć żyje tylko w procesie: pierwszy odczyt po starcie sprawdza przestrzenie aktywne
-w ostatnich `chat.lookback_days` dniach. Przestrzenie wyciszone w Chat (`muteSetting`) liczą się
-jak bez nieprzeczytanych.
+A read checks only the spaces where something may have changed (new ones, with a changed
+`lastActiveTime`, or with unread messages) and takes the rest from the memory of the previous
+successful read. The memory lives only in the process: the first read after startup checks the
+spaces active in the last `chat.lookback_days` days. Spaces muted in Chat (`muteSetting`) count
+as having no unread messages.
 """
 
 import asyncio
@@ -32,7 +32,7 @@ log = structlog.get_logger(__name__)
 MAX_CONCURRENT = 8
 MEMBERS_TTL_S = 86400
 UNKNOWN = "Nieznany"
-# `muteSetting` przestrzeni wyciszonej w Chat (spaceNotificationSetting).
+# `muteSetting` of a space muted in Chat (spaceNotificationSetting).
 MUTED = "MUTED"
 
 Kind = Literal["dm", "group", "space"]
@@ -64,11 +64,12 @@ class ChatData(BaseModel):
     spaces: list[ChatSpace]
 
 
-# --- czas ------------------------------------------------------------------------------------
+# --- time ------------------------------------------------------------------------------------
 
 
 def _parts(value: str) -> tuple[datetime, int]:
-    """Pełne sekundy (UTC) i nanosekundy znacznika RFC 3339; zły format to `ValueError`."""
+    """Whole seconds (UTC) and nanoseconds of an RFC 3339 timestamp; a bad format is
+    `ValueError`."""
     match = _RFC3339.fullmatch(value)
     if match is None:
         raise ValueError("zły format czasu")
@@ -79,7 +80,7 @@ def _parts(value: str) -> tuple[datetime, int]:
 
 
 def _nanos(value: str) -> int:
-    """Chwila w nanosekundach: porównanie bez gubienia cyfr po mikrosekundach."""
+    """A moment in nanoseconds: comparison without losing digits below microseconds."""
     seconds, nanos = _parts(value)
     return int(seconds.timestamp()) * 1_000_000_000 + nanos
 
@@ -89,7 +90,7 @@ def _moment(value: str) -> datetime:
     return (seconds + timedelta(microseconds=nanos // 1000)).astimezone(TZ)
 
 
-# --- odpowiedzi API --------------------------------------------------------------------------
+# --- API responses ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -183,7 +184,7 @@ def _parse_members(raw_members: list[Any]) -> list[_Member]:
             raise shape_failure(raw)
         member = raw.get("member")
         if not isinstance(member, Mapping):
-            continue  # np. członkostwo grupy Google (`groupMember`)
+            continue  # e.g. Google group membership (`groupMember`)
         members.append(
             _Member(
                 name=_text(member.get("name")),
@@ -193,12 +194,12 @@ def _parse_members(raw_members: list[Any]) -> list[_Member]:
     return members
 
 
-# --- pamięć między odczytami -----------------------------------------------------------------
+# --- memory between reads --------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class _Known:
-    """Przestrzeń po ostatnim sprawdzeniu: `space` tylko przy nieprzeczytanych."""
+    """A space after its last check: `space` only when there are unread messages."""
 
     last_active: str | None
     space: ChatSpace | None
@@ -258,9 +259,9 @@ class ChatSource(PollingSource):
                 for space in to_check:
                     group.create_task(check(space))
         except BaseExceptionGroup as failures:
-            # Pierwszy błąd (np. SourceFailure z jednej przestrzeni) przerywa cały odczyt.
+            # The first error (e.g. a SourceFailure from one space) aborts the whole read.
             raise failures.exceptions[0] from None
-        # Od tego miejsca bez `await`: pamięć, temat i zdarzenia zmieniają się razem.
+        # From here on no `await`: memory, topic and events change together.
         fresh: dict[str, _Known] = {}
         for space in listed:
             known = memory.get(space.id) if memory is not None else None
@@ -300,10 +301,10 @@ class ChatSource(PollingSource):
         announce_new_items(self._seen, self._events, self.topic, items)
         return data
 
-    # --- jedna przestrzeń ---------------------------------------------------------------------
+    # --- one space ----------------------------------------------------------------------------
 
     async def _check(self, space: _Listed, me: str, default_read: str) -> _Known | None:
-        """Stan przestrzeni po sprawdzeniu; `None`, gdy API odmówiło (403/404)."""
+        """State of a space after checking; `None` when the API refused (403/404)."""
         state = await self._client.read_state(space.id)
         if state is None:
             return None
@@ -318,8 +319,8 @@ class ChatSource(PollingSource):
             raise shape_failure(last_read) from None
         if space.last_active is not None and _nanos(space.last_active) <= read_ns:
             return _Known(space.last_active, None, ())
-        # Wyciszona przestrzeń jest jak bez nieprzeczytanych, także przy wzmiance. Brak ustawień
-        # (403/404), brak pola i nieznana wartość znaczą: niewyciszona.
+        # A muted space counts as having no unread messages, also on a mention. Missing settings
+        # (403/404), a missing field and an unknown value all mean: not muted.
         setting = await self._client.notification_setting(space.id)
         if setting is not None and setting.get("muteSetting") == MUTED:
             return _Known(space.last_active, None, ())
@@ -347,7 +348,7 @@ class ChatSource(PollingSource):
         return template.replace("{id}", quote(space.id, safe=""))
 
     async def _members(self, space_id: str) -> list[_Member] | None:
-        """Członkowie z pamięci podręcznej na `MEMBERS_TTL_S`, także gdy API odmówiło."""
+        """Members from the cache for `MEMBERS_TTL_S`, also when the API refused."""
         now = self._clock.monotonic()
         cached = self._members_cache.get(space_id)
         if cached is not None and now - cached[0] < MEMBERS_TTL_S:

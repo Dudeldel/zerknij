@@ -1,4 +1,4 @@
-"""Automat sesji Claude Code (spec §7.12), bez zależności od bazy i systemu plików."""
+"""Claude Code session state machine (spec §7.12), with no dependency on the DB or filesystem."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,8 +13,8 @@ HOOK_EVENTS = frozenset(
 STALE_AFTER = timedelta(hours=12)
 FINISHED = "claude.finished"
 NEEDS_INPUT = "claude.needs_input"
-# Typy powiadomień (`notification_type`), przy których Claude czeka na człowieka. Pozostałe
-# (`idle_prompt` po ok. 60 s, `auth_success` i nowe) nie zmieniają stanu.
+# Notification types (`notification_type`) at which Claude waits for a human. The others
+# (`idle_prompt` after ~60 s, `auth_success` and new ones) do not change the state.
 NEEDS_INPUT_TYPES = frozenset({"permission_prompt", "elicitation_dialog"})
 
 
@@ -27,7 +27,7 @@ class ClaudeSessionState(StrEnum):
 
 @dataclass(frozen=True)
 class ClaudeHook:
-    """Jedyne pola ciała hooka, które daemon w ogóle przyjmuje (spec §12)."""
+    """The only hook body fields the daemon accepts at all (spec §12)."""
 
     event: str
     session_id: str
@@ -48,8 +48,8 @@ class ClaudeSession:
 
 @dataclass(frozen=True)
 class HookOutcome:
-    session: ClaudeSession | None  # None: sesja usunięta albo nie istnieje
-    event: str | None  # FINISHED, NEEDS_INPUT albo None
+    session: ClaudeSession | None  # None: session removed or nonexistent
+    event: str | None  # FINISHED, NEEDS_INPUT or None
 
 
 class ClaudeSessionItem(BaseModel):
@@ -67,11 +67,11 @@ class ClaudeSessionsData(BaseModel):
 def _target(
     current: ClaudeSession | None, hook: ClaudeHook
 ) -> tuple[ClaudeSessionState, str | None] | None:
-    """Stan docelowy i zdarzenie dla hooka; None: hook niczego nie tworzy (nieznana sesja)."""
+    """Target state and event for a hook; None: the hook creates nothing (unknown session)."""
     State = ClaudeSessionState
     match hook.event:
         case "SessionStart":
-            # Kompakcja w trakcie odpowiedzi nie może zgubić późniejszego `claude.finished`.
+            # Compaction during a response must not lose a later `claude.finished`.
             if current is not None and hook.source == "compact":
                 return current.state, None
             return State.IDLE, None
@@ -98,7 +98,9 @@ def apply_hook(
     now: datetime,
     project_of: Callable[[str], str],
 ) -> HookOutcome:
-    """Stosuje hook do sesji (None: nieznana) i zwraca nową sesję oraz zdarzenie do emisji."""
+    """Applies a hook to a session (None: unknown) and returns the new session and the event to
+    emit.
+    """
     if hook.event not in HOOK_EVENTS:
         return HookOutcome(current, None)
     if hook.event == "SessionEnd":

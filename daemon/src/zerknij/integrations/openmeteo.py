@@ -1,4 +1,4 @@
-"""Klient Open-Meteo (spec §7.3), bez klucza API."""
+"""Open-Meteo client (spec §7.3), without an API key."""
 
 import asyncio
 from typing import Any

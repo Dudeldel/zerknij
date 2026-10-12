@@ -1,12 +1,12 @@
-"""Karty `gnome-terminal` oznaczone zmienną `ZERKNIJ_TAB` (spec §10.1, decyzja 1).
+"""`gnome-terminal` tabs marked with the `ZERKNIJ_TAB` variable (spec §10.1, decision 1).
 
-Każda karta kroku `terminal` dostaje w środowisku powłoki znacznik `<makro>/<krok>/<karta>`.
-Znacznik przeżywa `exec bash` i dziedziczą go programy z karty, więc przy powtórzeniu makra
-daemon szuka go w `/proc/<pid>/environ` powłok kart (dzieci `gnome-terminal-server`)
-i otwiera tylko brakujące karty.
+Each tab of a `terminal` step gets a `<macro>/<step>/<tab>` marker in the shell environment.
+The marker survives `exec bash` and is inherited by programs in the tab, so when a macro is
+repeated the daemon looks for it in `/proc/<pid>/environ` of the tab shells (children of
+`gnome-terminal-server`) and opens only the missing tabs.
 
-Zawartość `environ` to cudze zmienne środowiskowe (także sekrety): poza znalezionymi
-znacznikami nic z niej nie wychodzi z `running_markers`, ani do wyniku, ani do logu.
+The contents of `environ` are other people's environment variables (also secrets): apart from
+the markers found, nothing from it leaves `running_markers`, neither to the result nor to the log.
 """
 
 import os
@@ -19,7 +19,7 @@ from zerknij.integrations import procs
 
 GNOME_TERMINAL = "gnome-terminal"
 MARKER_ENV = "ZERKNIJ_TAB"
-# `comm` procesu `gnome-terminal-server`: jądro obcina nazwę do 15 znaków.
+# `comm` of the `gnome-terminal-server` process: the kernel truncates the name to 15 characters.
 TERMINAL_SERVER_COMM = b"gnome-terminal-"
 
 _MARKER_ENTRY = f"{MARKER_ENV}=".encode()
@@ -31,11 +31,11 @@ def tab_marker(macro_id: str, step_index: int, tab_index: int) -> str:
 
 
 def tab_argv(tab: TerminalTab, marker: str) -> list[str]:
-    """Polecenie karty: znacznik w środowisku, potem powłoka.
+    """Tab command: a marker in the environment, then the shell.
 
-    `bash -ic` czyta `.bashrc` (nvm), a `exec bash` zostawia powłokę po zamknięciu programu.
-    Nowa linia zamiast `; ` (decyzja 7): `exec bash` działa też po poleceniu zakończonym `&`
-    albo `;` i po komentarzu `#`. Config nie dopuszcza nowej linii w samym `command`.
+    `bash -ic` reads `.bashrc` (nvm), and `exec bash` leaves a shell after the program closes.
+    A newline instead of `; ` (decision 7): `exec bash` also works after a command ending in `&`
+    or `;` and after a `#` comment. The config does not allow a newline in `command` itself.
     """
     prefix = ["env", f"{MARKER_ENV}={marker}", "bash"]
     if tab.command is None:
@@ -44,10 +44,10 @@ def tab_argv(tab: TerminalTab, marker: str) -> list[str]:
 
 
 def terminal_argv(tabs: Sequence[tuple[TerminalTab, str]]) -> list[str]:
-    """Jedno nowe okno z kartami w podanej kolejności (postać potwierdzona w K2, GT 3.44).
+    """One new window with tabs in the given order (form confirmed in K2, GT 3.44).
 
-    `--command` działa per karta; GNOME Terminal rozkłada napis przez `g_shell_parse_argv`,
-    a ten rozumie cytowanie `shlex.join` (pojedyncze cudzysłowy i `'"'"'`).
+    `--command` works per tab; GNOME Terminal splits the string through `g_shell_parse_argv`,
+    which understands `shlex.join` quoting (single quotes and `'"'"'`).
     """
     if not tabs:
         raise ValueError("terminal_argv: brak kart")
@@ -77,9 +77,9 @@ def _read_at(dir_fd: int, name: str) -> bytes:
 
 
 def _parent_pid(stat: bytes) -> str | None:
-    """Pole `ppid` z `/proc/<pid>/stat`: `pid (comm) stan ppid …`.
+    """The `ppid` field from `/proc/<pid>/stat`: `pid (comm) state ppid ...`.
 
-    `comm` może zawierać spacje i `)`, więc pola liczone są od ostatniego `)`.
+    `comm` may contain spaces and `)`, so fields are counted from the last `)`.
     """
     fields = stat[stat.rfind(b")") + 1 :].split()
     if len(fields) < 2 or not fields[1].isdigit():
@@ -103,13 +103,14 @@ def _comm(root: Path, pid: str) -> bytes | None:
 def _tab_shell_environ(
     directory: str, root: Path, uid: int, parents: dict[str, bytes | None]
 ) -> bytes | None:
-    """`environ` powłoki karty należącej do `uid`; `None` dla każdego innego procesu.
+    """`environ` of a tab shell owned by `uid`; `None` for any other process.
 
-    Powłoka karty to bezpośrednie dziecko `gnome-terminal-server` (decyzja 6), więc programy,
-    które przeżyły zamkniętą kartę, nie liczą się jako karta. Katalog procesu otwierany jest
-    raz, a `fstat`, `stat` i `environ` idą przez ten sam deskryptor: gdy proces zniknie i jego
-    pid dostanie inny proces, odczyt kończy się błędem zamiast zwrócić środowisko nowego
-    (być może cudzego) procesu. `parents` to pamięć `comm` rodziców na jedno przeszukanie.
+    A tab shell is a direct child of `gnome-terminal-server` (decision 6), so programs that
+    survived a closed tab do not count as a tab. The process directory is opened once, and
+    `fstat`, `stat` and `environ` go through the same descriptor: when the process vanishes and
+    its pid is taken by another process, the read ends with an error instead of returning the
+    environment of the new (possibly foreign) process. `parents` is a memory of parents' `comm`
+    for one scan.
     """
     dir_fd = os.open(root / directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
@@ -128,11 +129,11 @@ def _tab_shell_environ(
 
 
 def running_markers(prefix: str, *, proc: Path | None = None, uid: int | None = None) -> set[str]:
-    """Znaczniki `ZERKNIJ_TAB` zaczynające się od `prefix` w powłokach kart użytkownika.
+    """`ZERKNIJ_TAB` markers starting with `prefix` in the user's tab shells.
 
-    Liczą się tylko procesy `uid`, których rodzic ma `comm` `gnome-terminal-` (decyzja 6).
-    Błąd odczytu pojedynczego procesu (zniknął, brak uprawnień, zombie) go pomija. Błąd
-    listowania samego katalogu procesów idzie dalej: bez niego nie wiadomo, czego brakuje.
+    Only processes of `uid` whose parent has `comm` `gnome-terminal-` count (decision 6).
+    A read error of a single process (vanished, no permission, zombie) skips it. An error
+    listing the process directory itself goes further: without it we cannot tell what is missing.
     """
     root = procs.PROC if proc is None else proc
     owner = os.getuid() if uid is None else uid
@@ -143,7 +144,7 @@ def running_markers(prefix: str, *, proc: Path | None = None, uid: int | None = 
     for name in names:
         try:
             environ = _tab_shell_environ(name, root, owner, parents)
-        except OSError:  # FileNotFoundError, PermissionError, ProcessLookupError i reszta
+        except OSError:  # FileNotFoundError, PermissionError, ProcessLookupError and the rest
             continue
         if environ is None:
             continue

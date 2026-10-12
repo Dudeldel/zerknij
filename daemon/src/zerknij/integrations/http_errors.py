@@ -1,8 +1,8 @@
-"""Klasyfikacja odpowiedzi i wyjątków HTTP na SourceFailure (spec §11).
+"""Classification of HTTP responses and exceptions into SourceFailure (spec §11).
 
-Komunikat błędu trafia do tematu `health`, widocznego także przy blokadzie, więc zawiera tylko
-usługę i kod HTTP, nazwę klasy wyjątku albo stały opis. Treść odpowiedzi i wyjątku idzie
-wyłącznie do logu.
+The error message goes to the `health` topic, visible also while locked, so it contains only
+the service and HTTP code, the exception class name or a constant description. Response and
+exception content goes only to the log.
 """
 
 from typing import Any
@@ -15,7 +15,7 @@ from zerknij.core.topics import ErrorKind
 
 log = structlog.get_logger(__name__)
 
-# 4xx, po których RFC 9110/8470 pozwala powtórzyć to samo zapytanie: przejściowe, nie `config`.
+# 4xx after which RFC 9110/8470 allows repeating the same request: transient, not `config`.
 RETRYABLE_4XX = frozenset({408, 421, 425})
 
 
@@ -48,7 +48,7 @@ def check_response(response: httpx.Response, service: str) -> None:
 
 
 def transport_failure(exc: httpx.RequestError | TimeoutError, service: str) -> SourceFailure:
-    """`TimeoutError` pochodzi z łącznego limitu `asyncio.timeout` wokół zapytania."""
+    """`TimeoutError` comes from the total `asyncio.timeout` limit around the request."""
     log.warning("http_transport_error", service=service, error=f"{type(exc).__name__}: {exc}")
     if isinstance(exc, httpx.TimeoutException | TimeoutError):
         return SourceFailure(ErrorKind.NETWORK, f"{service}: przekroczono czas odpowiedzi")
@@ -56,7 +56,9 @@ def transport_failure(exc: httpx.RequestError | TimeoutError, service: str) -> S
 
 
 def json_body(response: httpx.Response, service: str) -> Any:
-    """Treść JSON; strona błędu pośrednika z kodem 200 to błąd sieci, a nie wyjątek."""
+    """JSON content; an intermediary's error page with code 200 is a network error, not an
+    exception.
+    """
     try:
         return response.json()
     except ValueError as exc:  # JSONDecodeError i UnicodeDecodeError

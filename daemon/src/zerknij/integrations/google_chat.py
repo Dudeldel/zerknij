@@ -1,9 +1,9 @@
-"""Klient Google Chat (spec §7.7): przestrzenie, stan odczytu, wiadomości i członkowie.
+"""Google Chat client (spec §7.7): spaces, read state, messages and members.
 
-Metody na jedną przestrzeń zwracają `None` przy HTTP 403 albo 404 (przestrzeń opuszczona,
-usunięta albo bez dostępu), żeby jedna przestrzeń nie zatrzymywała całego tematu. Wyjątek to
-403 z przyczyną limitu albo wyłączonego API: dotyczy wszystkich przestrzeni, więc idzie przez
-zwykłą klasyfikację błędów.
+Per-space methods return `None` on HTTP 403 or 404 (a space that was left, deleted or without
+access), so that one space does not stop the whole topic. The exception is a 403 caused by a
+quota limit or a disabled API: it affects all spaces, so it goes through the regular error
+classification.
 """
 
 from collections.abc import Mapping
@@ -41,7 +41,7 @@ _GLOBAL_403_REASONS = RATE_LIMIT_REASONS | API_DISABLED_REASONS
 
 
 def shape_failure(value: object) -> SourceFailure:
-    """Nieoczekiwany kształt odpowiedzi; w komunikacie tylko nazwa klasy wartości."""
+    """Unexpected response shape; the message has only the class name of the value."""
     return SourceFailure(
         ErrorKind.INTERNAL,
         f"{SERVICE}: nieoczekiwany kształt odpowiedzi ({type(value).__name__})",
@@ -74,7 +74,7 @@ class ChatClient:
         self._account = account
 
     async def self_user(self) -> str:
-        """Nasz użytkownik w Chat (`users/{sub}`), jak `sender.name` własnych wiadomości."""
+        """Our user in Chat (`users/{sub}`), like `sender.name` of own messages."""
         await self._account.access_token(SCOPES_CHAT)
         return f"users/{self._account.sub}"
 
@@ -128,17 +128,17 @@ class ChatClient:
         return await self._space_get(space_id, url)
 
     async def notification_setting(self, space_id: str) -> dict[str, Any] | None:
-        """Ustawienia powiadomień przestrzeni (`muteSetting`); `None` przy 403/404."""
+        """Space notification settings (`muteSetting`); `None` on 403/404."""
         url = f"{API}/users/me/spaces/{_segment(space_id)}/spaceNotificationSetting"
         return await self._space_get(space_id, url)
 
     async def unread_messages(
         self, space_id: str, last_read_time: str
     ) -> list[dict[str, Any]] | None:
-        """Jedna strona wiadomości po `last_read_time`, od najnowszej.
+        """One page of messages after `last_read_time`, newest first.
 
-        `last_read_time` trafia do filtra dosłownie (np. z nanosekundami): po zaokrągleniu
-        ostatnia przeczytana wiadomość liczyłaby się jako nieprzeczytana.
+        `last_read_time` goes into the filter literally (e.g. with nanoseconds): after rounding, the
+        last read message would count as unread.
         """
         params: dict[str, str | int] = {
             "filter": f'createTime > "{last_read_time}"',

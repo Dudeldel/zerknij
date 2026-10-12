@@ -1,12 +1,12 @@
-"""Statystyki zużycia Claude'a z `ccusage` (spec §7.11).
+"""Claude usage statistics from `ccusage` (spec §7.11).
 
-Daemon uruchamia `ccusage claude daily --json` jako podproces i liczy z wyniku sumy za dziś
-i za miesiąc. Podpolecenie `claude`, bo od ccusage 20 samo `daily` sumuje wszystkie agenty
-(np. Codex) i ma `period` zamiast `date`; `claude daily` liczy tylko Claude Code, w kształcie
-z `date` (sprawdzone na 20.0.1).
-Komunikaty `SourceFailure` trafiają do tematu `health`, widocznego także przy blokadzie, więc
-składają się tylko ze stałych (nazwa usługi, kod wyjścia, nazwa klasy wyjątku). Wyjście i stderr
-procesu idą wyłącznie do logu (stderr) albo nigdzie (stdout).
+The daemon runs `ccusage claude daily --json` as a subprocess and computes today's and the
+month's totals from the result. The `claude` subcommand, because since ccusage 20 plain
+`daily` sums all agents (e.g. Codex) and has `period` instead of `date`; `claude daily` counts
+only Claude Code, in the shape with `date` (verified on 20.0.1).
+`SourceFailure` messages go to the `health` topic, visible also while locked, so they consist
+only of constants (service name, exit code, exception class name). The process's output and
+stderr go only to the log (stderr) or nowhere (stdout).
 """
 
 import asyncio
@@ -30,14 +30,14 @@ from zerknij.core.topics import ErrorKind
 log = structlog.get_logger(__name__)
 
 SERVICE = "ccusage"
-# Mieści się w POLL_TIMEOUT_S (30 s), bo ccusage działa współbieżnie z zapytaniem HTTP.
+# Fits within POLL_TIMEOUT_S (30 s), because ccusage runs concurrently with the HTTP request.
 CCUSAGE_TIMEOUT_S = 20.0
 MAX_OUTPUT_BYTES = 4 * 1024 * 1024
 STDERR_LOG_CHARS = 500
-# Dalszy stderr jest czytany i odrzucany, żeby pełny potok nie zablokował procesu.
+# Further stderr is read and discarded so that a full pipe does not block the process.
 _STDERR_KEEP_BYTES = 4096
 _READ_CHUNK = 64 * 1024
-# Ile po zabiciu grupy czekamy na zamknięcie potoków i zebranie procesu.
+# How long after killing the group we wait for the pipes to close and the process to be reaped.
 _DRAIN_TIMEOUT_S = 2.0
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
@@ -76,10 +76,10 @@ def _parse_entry(entry: Any) -> tuple[date, int, float]:
 
 
 def summarize(report: Any, today: date) -> ClaudeStats:
-    """Sumy za dziś i od początku miesiąca `today` do `today` włącznie.
+    """Totals for today and from the start of the month of `today` through `today` inclusive.
 
-    Wszystkie wpisy muszą mieć poprawny kształt, także te spoza miesiąca; pozostałe pola raportu
-    (`inputTokens`, `modelBreakdowns`, `totals` i inne) są ignorowane.
+    All entries must have a valid shape, also those outside the month; the other report fields
+    (`inputTokens`, `modelBreakdowns`, `totals` and others) are ignored.
     """
     if not isinstance(report, dict) or not isinstance(report.get("daily"), list):
         raise _bad_shape()
@@ -129,7 +129,8 @@ async def _drain(stream: asyncio.StreamReader) -> None:
 
 
 def _kill_group(process: asyncio.subprocess.Process) -> None:
-    """SIGKILL dla całej grupy: `ccusage` bywa skryptem Node'a, który odpala dalsze procesy."""
+    """SIGKILL for the whole group: `ccusage` is often a Node script that spawns further
+    processes."""
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(process.pid, signal.SIGKILL)
     if process.returncode is None:
@@ -143,7 +144,8 @@ class CcusageClient:
         self._timeout_s = timeout_s
 
     def argv(self, today: date) -> list[str]:
-        # Pierwszy dzień miesiąca w formacie z dokumentacji ccusage; strefa jak w „dziś” daemona.
+        # First day of the month in the format from the ccusage documentation; the timezone is the
+        # same as in the daemon's "today".
         since = today.replace(day=1).strftime("%Y%m%d")
         return [
             *self._command,
@@ -188,7 +190,8 @@ class CcusageClient:
         try:
             try:
                 async with asyncio.timeout(self._timeout_s):
-                    # Razem, bo za duże wyjście trzeba wychwycić, zanim proces się skończy.
+                    # Together, because too large an output must be caught before the process
+                    # finishes.
                     _, stdout, stderr = await asyncio.gather(wait_task, stdout_task, stderr_task)
                 finished = True
             except TimeoutError:
@@ -222,12 +225,14 @@ class CcusageClient:
         *,
         finished: bool,
     ) -> None:
-        """Sprząta po przebiegu: zabija grupę, gdy się nie skończył, zbiera proces, zamyka potoki.
+        """Cleans up after a run: kills the group if it did not finish, reaps the process, closes
+        the pipes.
 
-        Grupę zabijamy niezależnie od `returncode`: bezpośredni potomek mógł się już zakończyć, a
-        jego potomek (opakowanie w stylu npx) dalej trzyma stdout i bez zabicia zostałby sierotą.
-        Dopóki ktoś z grupy żyje, jądro nie oddaje jej PGID, więc sygnał nie trafi w obcy proces.
-        Działa też przy anulowaniu: powtórne anulowanie nie przerywa sprzątania.
+        We kill the group regardless of `returncode`: the direct child may have already exited,
+        while its child (an npx-style wrapper) still holds stdout and would be orphaned without
+        the kill. As long as anyone in the group is alive, the kernel does not release its PGID,
+        so the signal cannot hit a foreign process. It also works on cancellation: a repeated
+        cancellation does not interrupt the cleanup.
         """
         cleanup = asyncio.ensure_future(
             CcusageClient._cleanup(process, wait_task, stdout_task, stderr_task, finished)
@@ -253,8 +258,9 @@ class CcusageClient:
             _kill_group(process)
         await asyncio.gather(*tasks, return_exceptions=True)
         assert process.stdout is not None and process.stderr is not None
-        # Czytanie do EOF zamyka transporty potoków (inaczej `__del__` zgłasza ResourceWarning);
-        # po zabiciu grupy EOF przychodzi od razu. Limit na wypadek potomka poza grupą (setsid).
+        # Reading to EOF closes the pipe transports (otherwise `__del__` raises ResourceWarning);
+        # after killing the group EOF comes right away. The limit is for a descendant outside the
+        # group (setsid).
         try:
             async with asyncio.timeout(_DRAIN_TIMEOUT_S):
                 await asyncio.gather(process.wait(), _drain(process.stdout), _drain(process.stderr))

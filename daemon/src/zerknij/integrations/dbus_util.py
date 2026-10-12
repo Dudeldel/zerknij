@@ -1,4 +1,4 @@
-"""Niskopoziomowe wywołania DBus bez introspekcji (dbus-fast)."""
+"""Low-level DBus calls without introspection (dbus-fast)."""
 
 import asyncio
 import contextlib
@@ -23,14 +23,16 @@ class DBusCallError(Exception):
 
 
 async def connect(address: str | None, bus_type: BusType) -> MessageBus:
-    """Łączy z szyną o podanym adresie albo z domyślną szyną `bus_type`."""
+    """Connects to the bus at the given address or to the default `bus_type` bus."""
     if address is not None:
         return await MessageBus(bus_address=address).connect()
     return await MessageBus(bus_type=bus_type).connect()
 
 
 async def wait_disconnected(bus: MessageBus) -> None:
-    """Czeka na rozłączenie szyny, także zerwanie (wtedy dbus-fast rzuca np. EOFError)."""
+    """Waits for the bus to disconnect, including a broken connection (dbus-fast then raises e.g.
+    EOFError).
+    """
     with contextlib.suppress(Exception):
         await bus.wait_for_disconnect()  # type: ignore[no-untyped-call]
 
@@ -46,13 +48,13 @@ async def call(
     body: list[Any] | None = None,
     timeout_s: float | None = CALL_TIMEOUT_S,
 ) -> list[Any]:
-    """Wywołanie metody; każdy błąd, brak odpowiedzi w `timeout_s` i zerwana szyna to DBusCallError.
+    """A method call; any error, no reply within `timeout_s` and a broken bus are DBusCallError.
 
-    `timeout_s=None` wyłącza limit (wołający pilnuje czasu sam).
+    `timeout_s=None` disables the limit (the caller watches the time itself).
     """
     target = f"{destination} {interface}.{member}"
     if not bus.connected:
-        # Wysłanie przez zamknięte gniazdo zostawia w dbus-fast niepobrany wyjątek.
+        # Sending through a closed socket leaves an unretrieved exception in dbus-fast.
         raise DBusCallError("Disconnected", target)
     message = Message(
         destination=destination,
@@ -119,7 +121,7 @@ async def add_match(
 async def name_owner(
     bus: MessageBus, name: str, *, timeout_s: float | None = CALL_TIMEOUT_S
 ) -> str | None:
-    """Unikalna nazwa połączenia, które ma teraz `name`, albo None, gdy nikt jej nie ma."""
+    """Unique name of the connection that now holds `name`, or None when nobody has it."""
     try:
         body = await call(
             bus,
@@ -141,11 +143,11 @@ async def name_owner(
 async def become_monitor(
     bus: MessageBus, rules: Sequence[str], *, timeout_s: float | None = CALL_TIMEOUT_S
 ) -> None:
-    """Przełącza połączenie w tryb monitora (`BecomeMonitor`) z regułami dopasowania `rules`.
+    """Switches the connection to monitor mode (`BecomeMonitor`) with the match rules `rules`.
 
-    Po sukcesie połączenie tylko odbiera: każda wysłana przez nie wiadomość (także odpowiedź na
-    podsłuchane wywołanie) kończy się rozłączeniem przez szynę. Handler wiadomości musi więc
-    zwracać `True` dla podsłuchanych wiadomości (dbus-fast nie odpowiada wtedy sam).
+    After success the connection only receives: every message it sends (also a reply to an
+    overheard call) ends in a disconnect by the bus. The message handler must therefore return
+    `True` for overheard messages (dbus-fast then does not reply on its own).
     """
     await call(
         bus,
@@ -160,7 +162,7 @@ async def become_monitor(
 
 
 async def list_names(bus: MessageBus, *, timeout_s: float | None = CALL_TIMEOUT_S) -> list[str]:
-    """Wszystkie nazwy na szynie (unikalne `:1.N` i dobrze znane)."""
+    """All names on the bus (unique `:1.N` and well-known)."""
     body = await call(
         bus,
         destination=DBUS_NAME,
@@ -177,7 +179,7 @@ async def list_names(bus: MessageBus, *, timeout_s: float | None = CALL_TIMEOUT_
 async def connection_pid(
     bus: MessageBus, name: str, *, timeout_s: float | None = CALL_TIMEOUT_S
 ) -> int | None:
-    """Pid procesu połączenia `name` albo None, gdy nazwy nie ma (już) na szynie."""
+    """Pid of the process of connection `name`, or None when the name is (no longer) on the bus."""
     try:
         body = await call(
             bus,
@@ -201,7 +203,7 @@ async def connection_pid(
 
 
 def name_owner_rule(name: str) -> str:
-    """Reguła dla `NameOwnerChanged` jednej nazwy; nadawcą jest zawsze sama szyna."""
+    """Rule for `NameOwnerChanged` of one name; the sender is always the bus itself."""
     return (
         f"type='signal',sender='{DBUS_NAME}',path='{DBUS_PATH}',interface='{DBUS_NAME}',"
         f"member='NameOwnerChanged',arg0='{name}'"
@@ -209,10 +211,10 @@ def name_owner_rule(name: str) -> str:
 
 
 def owner_change(msg: Message, name: str) -> tuple[bool, str | None]:
-    """(czy to zmiana właściciela `name`, nowy właściciel albo None).
+    """(whether this is an owner change of `name`, the new owner or None).
 
-    Pole `sender` ustawia szyna, więc `NameOwnerChanged` od kogokolwiek poza nią jest
-    podróbką i zostaje pominięty.
+    The `sender` field is set by the bus, so a `NameOwnerChanged` from anyone other than it is a
+    forgery and is skipped.
     """
     if (
         msg.message_type != MessageType.SIGNAL

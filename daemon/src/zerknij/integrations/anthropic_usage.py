@@ -1,8 +1,9 @@
-"""Klient limitów planu Claude (spec §7.11): endpoint, z którego korzysta `/usage` w Claude Code.
+"""Claude plan limits client (spec §7.11): the endpoint used by `/usage` in Claude Code.
 
-Klient dostaje sam token (odczyt pliku poświadczeń należy do `claude_credentials`) i zwraca surowy
-JSON; mapowanie na temat `claude_usage` robi źródło. Komunikaty błędów składają się tylko z nazwy
-usługi, kodu HTTP albo nazwy klasy wyjątku (`http_errors`).
+The client receives just the token (reading the credentials file belongs to
+`claude_credentials`) and returns raw JSON; mapping to the `claude_usage` topic is done by the
+source. Error messages consist only of the service name, the HTTP code or the exception class
+name (`http_errors`).
 """
 
 import asyncio

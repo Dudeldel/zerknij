@@ -1,13 +1,13 @@
-"""Temat `session` (spec §7.1): blokada, uśpienie, wylogowanie.
+"""`session` topic (spec §7.1): lock, sleep, logout.
 
-Źródła: `LockedHint` z logind (główne, szyna systemowa), `org.gnome.ScreenSaver.ActiveChanged`
-(zapasowe, szyna sesji) i odpytywanie obu co 2 s jako siatka bezpieczeństwa.
+Sources: `LockedHint` from logind (primary, system bus), `org.gnome.ScreenSaver.ActiveChanged`
+(fallback, session bus) and polling both every 2 s as a safety net.
 
-Fail-closed (spec §6), czyli żadna awaria ani wyścig nie daje `active`:
-- każde źródło ma własną pętlę, więc zawieszenie jednego nie wstrzymuje drugiego;
-- odczyt, w trakcie którego przyszedł sygnał tego samego wejścia, jest odrzucany;
-- utrata źródła (błąd, limit czasu, zerwana szyna, restart) nie zdejmuje zgłoszonej blokady;
-- sygnały są przyjmowane tylko od bieżącego właściciela nazwy usługi i z właściwej ścieżki.
+Fail-closed (spec §6), i.e. no failure or race yields `active`:
+- each source has its own loop, so a hang in one does not stall the other;
+- a read during which a signal for the same input arrived is discarded;
+- losing a source (error, timeout, broken bus, restart) does not clear a reported lock;
+- signals are accepted only from the current owner of the service name and from the proper path.
 """
 
 import asyncio
@@ -45,7 +45,7 @@ RESOLVE_RETRY_S = 5.0
 LOCKISH = frozenset({SessionStateName.LOCKED, SessionStateName.SUSPENDING})
 OK = "ok"
 UNAVAILABLE = "unavailable"
-# Źródło wykrywania (klucz `detection_status`) i zasilane przez nie wejście automatu.
+# Detection source (key `detection_status`) and the automaton input it feeds.
 LOCK_INPUT = {"logind": "logind_locked", "gnome": "gnome_active"}
 MANAGER_FLAGS = {"sleeping": "PreparingForSleep", "shutting_down": "PreparingForShutdown"}
 
@@ -54,7 +54,9 @@ LOCK_PREFIX = "Blokada ekranu"
 
 
 class SessionLockError(Exception):
-    """Nieudana blokada ekranu; komunikat tylko ze stałych (nazwa błędu DBus, bez jego treści)."""
+    """A failed screen lock; the message is built only from constants (DBus error name, not its
+    text).
+    """
 
     def __init__(self, message: str) -> None:
         super().__init__(message)
@@ -62,10 +64,10 @@ class SessionLockError(Exception):
 
 
 def after_loss(value: bool | None) -> bool | None:
-    """Wejście blokady po utracie źródła (błąd, limit czasu, zerwana szyna, restart).
+    """Lock input after losing a source (error, timeout, broken bus, restart).
 
-    Zgłoszona blokada zostaje: zdjąć ją może tylko jawne `false` od tego samego źródła.
-    Brak blokady staje się niewiadomą (`None`, źródło pomijane), co nigdy nie daje `active`.
+    A reported lock stays: only an explicit `false` from the same source can clear it.
+    A missing lock becomes unknown (`None`, source skipped), which never yields `active`.
     """
     return True if value else None
 
@@ -93,10 +95,10 @@ class SessionSource(EventSource):
         self._tracker = SessionTracker(clock)
         self._ctx: SourceContext | None = None
         self._session_path: str | None = None
-        # Zaufany nadawca sygnałów usługi: unikalna nazwa połączenia, które ma jej nazwę.
+        # Trusted sender of service signals: the unique connection name that owns its name.
         self._owners: dict[str, str | None] = {}
-        # Liczniki sygnałów per wejście automatu i per nazwa usługi: odczyt, w trakcie którego
-        # przyszedł sygnał, jest odrzucany (inaczej stary odczyt mógłby „odblokować” sesję).
+        # Signal counters per automaton input and per service name: a read during which a signal
+        # arrived is discarded (otherwise a stale read could "unlock" the session).
         self._signals: Counter[str] = Counter()
         self._detection = {"logind": UNAVAILABLE, "gnome": UNAVAILABLE}
         self._errors: dict[str, str | None] = {}
@@ -108,9 +110,9 @@ class SessionSource(EventSource):
         self._apply(logged_out=True)
 
     async def lock(self) -> None:
-        """Blokuje sesję graficzną przez logind (`Session.Lock`) na osobnym połączeniu.
+        """Locks the graphical session through logind (`Session.Lock`) on a separate connection.
 
-        Stan `locked` przychodzi potem zwykłą drogą (`LockedHint`, `ActiveChanged`).
+        The `locked` state then arrives the usual way (`LockedHint`, `ActiveChanged`).
         """
         try:
             bus = await connect(self._system_address, BusType.SYSTEM)
@@ -139,7 +141,7 @@ class SessionSource(EventSource):
             gnome_active=after_loss(inputs.gnome_active),
         )
         if not changed:
-            ctx.publish(self._tracker.data())  # po awarii temat jest `stale`
+            ctx.publish(self._tracker.data())  # after a failure the topic is `stale`
         system: MessageBus | None = None
         session: MessageBus | None = None
         tasks: list[asyncio.Task[None]] = []
@@ -148,8 +150,8 @@ class SessionSource(EventSource):
             session = await self._try_connect(self._session_address, BusType.SESSION, "gnome")
             if system is None and session is None:
                 raise SourceFailure(ErrorKind.UNAVAILABLE, "Brak połączenia z szyną DBus")
-            # Osobne pętle: zawieszenie jednej usługi nie wstrzymuje drugiej ani wykrycia
-            # zerwanej szyny.
+            # Separate loops: a hang in one service does not stall the other or the detection of a
+            # broken bus.
             if system is not None:
                 tasks.append(asyncio.create_task(self._watch_logind(system)))
                 tasks.append(asyncio.create_task(self._watch_disconnect(system, "logind")))
@@ -178,7 +180,7 @@ class SessionSource(EventSource):
             return None
 
     async def _watch_disconnect(self, bus: MessageBus, source: str) -> None:
-        """Zerwana szyna: od razu utrata źródła i restart, bez czekania na odpytanie."""
+        """Broken bus: immediate loss of the source and restart, without waiting for polling."""
         await wait_disconnected(bus)
         self._lose(source, "Disconnected")
         raise SourceFailure(ErrorKind.UNAVAILABLE, "Utracono połączenie z DBus")
@@ -190,7 +192,7 @@ class SessionSource(EventSource):
         handler: Callable[[Message], None],
         rules: tuple[str, ...],
     ) -> None:
-        """Nasłuch sygnałów usługi i jej bieżący właściciel (zaufany nadawca)."""
+        """Listening for service signals and its current owner (the trusted sender)."""
         bus.add_message_handler(handler)
         try:
             for rule in (name_owner_rule(service), *rules):
@@ -220,7 +222,7 @@ class SessionSource(EventSource):
                     await asyncio.sleep(self._resolve_retry_s)
                     continue
             if not await self._poll("logind", logind.locked_hint(bus, path, timeout_s=None)):
-                path = None  # po błędzie odczytu sesja jest wyszukiwana ponownie
+                path = None  # after a read error the session is looked up again
             await asyncio.sleep(self._poll_s)
 
     async def _watch_gnome(self, bus: MessageBus) -> None:
@@ -249,9 +251,9 @@ class SessionSource(EventSource):
         return path
 
     async def _read_manager_flags(self, bus: MessageBus) -> None:
-        """Uśpienie i zamykanie z właściwości Managera, na wypadek sygnału pominiętego w restarcie.
+        """Sleep and shutdown from Manager properties, in case of a signal missed during a restart.
 
-        Błąd odczytu zostawia dotychczasową wartość.
+        A read error leaves the existing value.
         """
         for key, prop in MANAGER_FLAGS.items():
             before = self._signals[key]
@@ -264,12 +266,12 @@ class SessionSource(EventSource):
                 self._apply(**{key: value})
 
     async def _poll(self, source: str, read: Coroutine[Any, Any, bool]) -> bool:
-        """Odczyt wejścia blokady źródła; zwraca, czy się udał.
+        """Reads the source's lock input; returns whether it succeeded.
 
-        Odczyt, w trakcie którego przyszedł sygnał tego wejścia, jest odrzucany (sygnał jest
-        nowszy). Błąd i brak odpowiedzi w limicie czasu to utrata źródła. Po przekroczeniu
-        limitu czekamy na spóźnioną odpowiedź i ją odrzucamy: w locie jest najwyżej jedno
-        wywołanie, więc zawieszona usługa nie gromadzi oczekujących odpowiedzi.
+        A read during which a signal for this input arrived is discarded (the signal is newer). An
+        error and no reply within the timeout are a source loss. After the timeout we wait for the
+        late reply and discard it: at most one call is in flight, so a hung service does not
+        accumulate pending replies.
         """
         key = LOCK_INPUT[source]
         before = self._signals[key]
@@ -280,7 +282,7 @@ class SessionSource(EventSource):
                 self._lose(source, f"Timeout: brak odpowiedzi w {self._timeout_s} s")
                 await asyncio.wait({task})
                 if not task.cancelled():
-                    task.exception()  # odpowiedź nieaktualna; pobrany wyjątek nie trafi do logu
+                    task.exception()  # stale reply; the retrieved exception does not reach the log
                 return False
             value = task.result()
         except DBusCallError as exc:
@@ -294,10 +296,10 @@ class SessionSource(EventSource):
         return True
 
     def _trusted(self, msg: Message, service: str) -> bool:
-        """Czy to sygnał od bieżącego właściciela `service`; przy okazji śledzi właściciela.
+        """Whether this is a signal from the current owner of `service`; also tracks the owner.
 
-        Reguły dopasowania nie filtrują sygnałów wysłanych wprost do nas (unicast), a polityka
-        szyny systemowej pozwala na nie każdemu, więc nadawcę sprawdzamy sami.
+        Match rules do not filter signals sent directly to us (unicast), and the system bus policy
+        allows them from anyone, so we check the sender ourselves.
         """
         if msg.message_type != MessageType.SIGNAL:
             return False
@@ -343,13 +345,13 @@ class SessionSource(EventSource):
         self._apply(**{key: value})
 
     def _lose(self, source: str, error: str) -> None:
-        """Źródło przestało odpowiadać: wykrywanie niedostępne, zgłoszona blokada zostaje."""
+        """The source stopped responding: detection unavailable, the reported lock stays."""
         self._report(source, error)
         key = LOCK_INPUT[source]
         self._apply(**{key: after_loss(getattr(self._tracker.inputs, key))})
 
     def _report(self, source: str, error: str | None) -> None:
-        """Stan wykrywania dla `health`; zmiana trafia do logu raz, a nie przy każdym odpytaniu."""
+        """Detection state for `health`; a change is logged once, not on every poll."""
         self._detection[source] = OK if error is None else UNAVAILABLE
         if source in self._errors and self._errors[source] == error:
             return
@@ -360,10 +362,12 @@ class SessionSource(EventSource):
             log.warning("session_detection_failed", source=source, error=error)
 
     def _apply(self, **changes: bool | None) -> bool:
-        """Zmienia wejścia automatu; zwraca, czy zmienił się stan (wtedy publikuje i emituje)."""
+        """Changes the automaton inputs; returns whether the state changed (then it publishes and
+        emits).
+        """
         if self._ctx is None:
-            # Przed pierwszym `run()` (zatrzymanie tuż po starcie) tylko zapamiętuje zmianę.
-            # `run()` zaczyna od publikacji stanu automatu, więc wylogowanie nie ginie.
+            # Before the first `run()` (a stop right after startup) it only remembers the change.
+            # `run()` starts by publishing the automaton state, so a logout is not lost.
             self._tracker.update(**changes)
             return False
         was_sleeping = self._tracker.inputs.sleeping

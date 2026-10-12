@@ -1,4 +1,4 @@
-"""Temat `calendar` (spec §7.8): spotkania z linkiem Meet w ciągu najbliższej doby."""
+"""`calendar` topic (spec §7.8): meetings with a Meet link within the next 24 hours."""
 
 from collections.abc import Mapping
 from datetime import datetime, timedelta
@@ -70,7 +70,7 @@ def _meet_url(item: Mapping[str, Any]) -> str | None:
 
 
 def _moment(value: object) -> datetime:
-    """Czas ze strefą jako chwila w `Europe/Warsaw`; brak strefy to błąd."""
+    """A timezone-aware time as a moment in `Europe/Warsaw`; a missing timezone is an error."""
     if not isinstance(value, str):
         raise TypeError("dateTime nie jest tekstem")
     moment = datetime.fromisoformat(value)
@@ -109,13 +109,13 @@ def _organizer(item: Mapping[str, Any]) -> str | None:
 
 
 def _parse_item(item: Mapping[str, Any], now: datetime) -> CalendarEvent | None:
-    """`None`, gdy wydarzenie odpada z filtra; wyjątek, gdy ma zły kształt."""
+    """`None` when the event is dropped by the filter; an exception when it has a bad shape."""
     if item.get("status") == "cancelled":
         return None
     start_raw = item.get("start")
     end_raw = item.get("end")
     if not isinstance(start_raw, Mapping) or "dateTime" not in start_raw:
-        return None  # całodniowe
+        return None  # all-day
     meet_url = _meet_url(item)
     if meet_url is None:
         return None
@@ -147,7 +147,7 @@ def _parse_item(item: Mapping[str, Any], now: datetime) -> CalendarEvent | None:
 
 
 def parse_events(raw: dict[str, Any], now: datetime) -> list[CalendarEvent]:
-    """Spotkania z linkiem Meet po filtrze, w kolejności z odpowiedzi, bez przycinania."""
+    """Meetings with a Meet link after filtering, in response order, without trimming."""
     items = raw.get("items", []) if isinstance(raw, Mapping) else None
     if not isinstance(items, list):
         shape = type(items).__name__ if isinstance(raw, Mapping) else type(raw).__name__
@@ -161,7 +161,7 @@ def parse_events(raw: dict[str, Any], now: datetime) -> list[CalendarEvent]:
                 raise TypeError("wydarzenie nie jest obiektem")
             event = _parse_item(item, now)
         except (KeyError, TypeError, ValueError) as exc:
-            # Tylko indeks i klasa wyjątku: komunikat mógłby zawierać treść odpowiedzi.
+            # Only the index and the exception class: the message could contain response content.
             log.warning("calendar_item_skipped", index=index, error=type(exc).__name__)
             continue
         if event is not None:
@@ -195,7 +195,7 @@ class CalendarSource(PollingSource):
         self._reminders.update(meetings)
         events = sorted(meetings, key=lambda event: event.start.timestamp())[: self._max_items]
         now_ts = now.timestamp()
-        # Trwające spotkanie też jest „następne” (decyzja użytkownika 2026-10-06).
+        # An ongoing meeting also counts as "next" (user decision 2026-10-06).
         next_id = next((e.id for e in events if e.end.timestamp() > now_ts), None)
         self._last = CalendarData(events=events, next_id=next_id)
         return self._last
@@ -205,7 +205,7 @@ class CalendarSource(PollingSource):
             return INTERVAL_IDLE_S
         now_ts = self._clock.now().timestamp()
         for event in self._last.events:
-            # Trwa albo zaczyna się w ciągu 30 min (liczone przy wywołaniu, nie przy odczycie).
+            # Ongoing or starting within 30 min (computed at call time, not at read time).
             if event.end.timestamp() > now_ts and event.start.timestamp() - now_ts <= SOON_S:
                 return INTERVAL_SOON_S
         return INTERVAL_IDLE_S

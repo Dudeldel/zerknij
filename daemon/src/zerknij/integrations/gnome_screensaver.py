@@ -1,4 +1,4 @@
-"""GNOME ScreenSaver na szynie sesji (spec §7.1, źródło zapasowe)."""
+"""GNOME ScreenSaver on the session bus (spec §7.1, fallback source)."""
 
 from dbus_fast.aio import MessageBus
 
