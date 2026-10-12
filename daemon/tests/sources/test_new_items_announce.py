@@ -1,4 +1,4 @@
-"""Parametr `announce` w `announce_new_items` (M5, zadanie 2)."""
+"""The `announce` parameter in `announce_new_items` (M5, task 2)."""
 
 from tests.sources.test_new_items import delivered, fixture
 from zerknij.sources.new_items import announce_new_items
@@ -6,7 +6,7 @@ from zerknij.sources.new_items import announce_new_items
 
 async def test_announce_filters_events_but_remembers_ids() -> None:
     seen, events, subscription = fixture()
-    announce_new_items(seen, events, "mail", [("a", "A")])  # zasiew
+    announce_new_items(seen, events, "mail", [("a", "A")])  # seeding
     announce_new_items(
         seen,
         events,
@@ -18,21 +18,21 @@ async def test_announce_filters_events_but_remembers_ids() -> None:
         {"topic": "mail", "id": "b", "title": "B"},
         {"topic": "mail", "id": "d", "title": "D"},
     ]
-    # `c` zapamiętane mimo braku zdarzenia: następne wywołanie nie ogłasza go ponownie.
+    # `c` remembered despite no event: the next call does not announce it again.
     announce_new_items(seen, events, "mail", [("b", "B"), ("c", "C"), ("d", "D")])
     assert await delivered(events, subscription) == []
 
 
 async def test_filtered_set_stays_below_bulk_threshold() -> None:
     seen, events, subscription = fixture()
-    announce_new_items(seen, events, "mail", [("seed", "S")])  # zasiew
+    announce_new_items(seen, events, "mail", [("seed", "S")])  # seeding
     items = [(f"n{i}", f"T{i}") for i in range(6)]
     announce_new_items(
         seen, events, "mail", [("seed", "S"), *items], announce=lambda item_id: item_id != "n0"
     )
     received = await delivered(events, subscription)
     assert len(received) == 5
-    assert all("id" in event for event in received)  # pojedyncze, nie zbiorcze
+    assert all("id" in event for event in received)  # individual, not aggregated
 
 
 async def test_without_announce_matches_baseline() -> None:

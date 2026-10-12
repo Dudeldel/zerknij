@@ -32,7 +32,7 @@ async def test_poll_straddling_minute_polls_again_at_once() -> None:
     clock = FakeClock(datetime(2026, 9, 29, 10, 20, 59, 999500, tzinfo=TZ))
     source = ClockSource(clock)
     assert (await source.poll()).time == "10:20"
-    clock.advance(0.001)  # publikacja skończyła się po pełnej minucie
+    clock.advance(0.001)  # publishing ended after a full minute
     assert source.interval() == pytest.approx(0.05)
 
 

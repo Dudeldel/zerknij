@@ -205,7 +205,7 @@ def test_read_fifo_is_invalid_without_blocking(tmp_path: Path) -> None:
     thread.start()
     thread.join(timeout=5)
     if thread.is_alive():
-        # Odblokowuje wątek, żeby nie wisiał do końca sesji testów.
+        # Unblocks the thread so it does not hang until the end of the test session.
         os.close(os.open(path, os.O_WRONLY | os.O_NONBLOCK))
         pytest.fail("read_token_file zablokował się na FIFO")
     assert len(outcome) == 1

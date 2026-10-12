@@ -13,7 +13,7 @@ END = "test.end"
 
 
 class BrokenSeen(SeenStore):
-    """Magazyn, którego `diff` pada jak uszkodzona albo zablokowana baza."""
+    """A store whose `diff` fails like a corrupted or locked database."""
 
     def __init__(self) -> None:
         super().__init__(Database(None))
@@ -28,7 +28,7 @@ def fixture() -> tuple[SeenStore, EventBus, EventSubscription]:
 
 
 async def delivered(events: EventBus, subscription: EventSubscription) -> list[dict[str, Any]]:
-    """Dane zdarzeń `new_item` wyemitowane do tej pory (znacznik końca zamiast czekania)."""
+    """Data of the `new_item` events emitted so far (an end marker instead of waiting)."""
     events.emit(END, {})
     received: list[dict[str, Any]] = []
     while (event := await subscription.next()).kind != END:
@@ -92,7 +92,7 @@ async def test_duplicate_ids_are_announced_once() -> None:
 async def test_topics_are_independent() -> None:
     seen, events, subscription = fixture()
     announce_new_items(seen, events, "mail", [])
-    announce_new_items(seen, events, "chat", [("1", "Cześć")])  # pierwsze wywołanie czatu
+    announce_new_items(seen, events, "chat", [("1", "Cześć")])  # the first chat call
     announce_new_items(seen, events, "mail", [("1", "Faktura")])
     assert await delivered(events, subscription) == [
         {"topic": "mail", "id": "1", "title": "Faktura"}

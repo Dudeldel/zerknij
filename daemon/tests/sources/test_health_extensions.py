@@ -1,4 +1,4 @@
-"""`health.extensions`: dostawca stanu rozszerzeń w `build_health` i `HealthSource`."""
+"""`health.extensions`: the extensions state provider in `build_health` and `HealthSource`."""
 
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -76,7 +76,7 @@ async def test_health_source_publishes_when_extension_state_changes(
         return state.data["extensions"]["test"]["connected"]
 
     await wait_until(lambda: published() is False)
-    connected = True  # żaden inny temat się nie zmienia
+    connected = True  # no other topic changes
     await wait_until(lambda: published() is True)
 
 

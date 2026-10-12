@@ -7,7 +7,7 @@ from zerknij.integrations.launcher import LaunchError
 
 async def test_open_records_urls_in_order() -> None:
     recorder = RecordingOpener()
-    opener: UrlOpener = recorder  # mypy: atrapa spełnia protokół
+    opener: UrlOpener = recorder  # mypy: the fake satisfies the protocol
     await opener.open("https://a/")
     await opener.open("https://b/")
     assert recorder.urls == ["https://a/", "https://b/"]

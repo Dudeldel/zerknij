@@ -1,4 +1,4 @@
-"""Źródło `media` na prywatnej szynie z atrapą odtwarzacza MPRIS (M7, zadanie 2)."""
+"""`media` source on a private bus with a fake MPRIS player (M7, task 2)."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -136,8 +136,8 @@ async def test_signal_from_another_connection_is_ignored(
     assert bus is not None and bus.unique_name is not None
     spoof = await MessageBus(bus_address=private_bus).connect()
     try:
-        # Wysłany wprost do połączenia źródła: omija regułę AddMatch, więc zatrzymuje go dopiero
-        # sprawdzenie nadawcy w `is_player_change`.
+        # Sent directly to the source's connection: bypasses the AddMatch rule, so only the sender
+        # check in `is_player_change` stops it.
         await spoof.send(
             Message(
                 message_type=MessageType.SIGNAL,
@@ -157,8 +157,8 @@ async def test_signal_from_another_connection_is_ignored(
     finally:
         spoof.disconnect()
     assert running.has(PLAYING)
-    assert handle.player.reads == reads  # podróbka nie wywołała odczytu
-    handle.player.set(status="Paused")  # sygnał właściciela dalej działa
+    assert handle.player.reads == reads  # the forgery triggered no read
+    handle.player.set(status="Paused")  # the owner's signal still works
     await wait_until(lambda: running.has({**PLAYING, "status": "paused"}), timeout=1.0)
 
 
@@ -167,17 +167,17 @@ async def test_signals_during_a_read_give_a_single_next_read(
 ) -> None:
     handle = await players(status="Playing", metadata=track_metadata())
     await wait_until(lambda: running.has(PLAYING), timeout=1.0)
-    handle.player.read_delay = 0.15  # odczyt (dwa `Get`) trwa ok. 0,3 s
+    handle.player.read_delay = 0.15  # a read (two `Get`s) takes about 0.3 s
     reads = handle.player.reads
-    handle.player.set(status="Paused")  # zaczyna odczyt
+    handle.player.set(status="Paused")  # starts a read
     await wait_until(lambda: handle.player.reads > reads, timeout=1.0)
-    for n in range(10):  # 10 sygnałów w trakcie jednego odczytu
+    for n in range(10):  # 10 signals during a single read
         handle.player.set(metadata=track_metadata(title=f"T{n}"))
     await wait_until(
         lambda: running.has({**PLAYING, "status": "paused", "title": "T9"}), timeout=3.0
     )
     await asyncio.sleep(0.5)
-    assert handle.player.reads - reads == 4  # odczyt w toku i dokładnie jeden kolejny
+    assert handle.player.reads - reads == 4  # a read in progress and exactly one more
 
 
 async def test_no_republish_when_data_is_unchanged(running: Running, players: ExportPlayer) -> None:
@@ -185,7 +185,7 @@ async def test_no_republish_when_data_is_unchanged(running: Running, players: Ex
     await wait_until(lambda: running.has(PLAYING), timeout=1.0)
     first = running.state()
     assert first is not None
-    handle.player.set(status="Playing")  # ten sam stan
+    handle.player.set(status="Playing")  # the same state
     await asyncio.sleep(0.2)
     assert running.state() == first
 
@@ -278,7 +278,7 @@ async def test_cancel_closes_the_connection(private_bus: str) -> None:
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        for _ in range(100):  # szyna zauważa zamknięcie gniazda po chwili
+        for _ in range(100):  # the bus notices the socket closing after a moment
             if not await name_has_owner(observer, unique_name):
                 break
             await asyncio.sleep(0.01)
@@ -302,5 +302,5 @@ async def test_read_error_is_retried_without_a_new_signal(
     await wait_until(
         lambda: (s := running.state()) is not None and s.status == TopicStatus.STALE, 2.0
     )
-    handle.player.fail_reads_with = None  # bez sygnału: ratuje ponowna próba
+    handle.player.fail_reads_with = None  # without a signal: the retry saves it
     await wait_until(lambda: running.has({**PLAYING, "status": "paused"}), timeout=2.0)

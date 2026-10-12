@@ -1,6 +1,6 @@
-"""Źródło `discord` na prywatnej szynie: monitor, atrapa Discorda w osobnym procesie (zadanie D2).
+"""`discord` source on a private bus: monitor, fake Discord in a separate process (task D2).
 
-Nazwy i teksty w testach są fikcyjne.
+Names and texts in the tests are fictitious.
 """
 
 import asyncio
@@ -125,14 +125,14 @@ async def running(address: str) -> AsyncIterator[Rig]:
 
 @pytest.fixture
 async def bus() -> AsyncIterator[PrivateBus]:
-    """Prywatna szyna z atrapą serwera powiadomień."""
+    """A private bus with a fake notification server."""
     async with start_private_bus() as private:
         await export_notifications(private.address)
         yield private
 
 
 class RecordingContext(SourceContext):
-    """Kontekst źródła, który zapisuje każdą publikację (bez koalescencji magazynu)."""
+    """Source context that records every publication (without store coalescing)."""
 
     def __init__(self, supervisor: Supervisor) -> None:
         super().__init__(supervisor, "discord")
@@ -150,7 +150,7 @@ def make_supervisor() -> Supervisor:
     return supervisor
 
 
-# --- read_comm i is_discord_pid ---
+# --- read_comm and is_discord_pid ---
 
 
 def test_read_comm(tmp_path: Path) -> None:
@@ -181,7 +181,7 @@ def test_topic_and_volatile() -> None:
     assert source.volatile is True
 
 
-# --- monitor na prywatnej szynie ---
+# --- monitor on a private bus ------
 
 
 async def test_discord_started_before_monitor(bus: PrivateBus) -> None:
@@ -215,7 +215,7 @@ async def test_messages_and_reading(bus: PrivateBus) -> None:
         assert second == first
         await wait_until(lambda: [row["unread"] for row in rig.rows()] == [2], 2.0)
         assert rig.unread() == 2
-        # Bez `SeenStore`: każde powiadomienie to nowe zdarzenie.
+        # Without `SeenStore`: every notification is a new event.
         assert rig.new_items() == [{"topic": "discord", "id": DM_ID, "title": DM}] * 2
         assert rig.rows()[0]["last"]["text"] == "Jest już?"
 
@@ -224,12 +224,12 @@ async def test_messages_and_reading(bus: PrivateBus) -> None:
 
         await app.close(first)
         await wait_until(lambda: rig.rows() == [], 2.0)
-        assert rig.unread() == 2  # ostatni `count` z LauncherEntry
+        assert rig.unread() == 2  # the last `count` from LauncherEntry
 
         await app.launcher(0, visible=False)
         await wait_until(lambda: rig.has(RUNNING_EMPTY), 2.0)
 
-        # Monitor nic nie wysłał, więc szyna go nie rozłączyła, a temat ani razu nie był `stale`.
+        # The monitor sent nothing, so the bus did not disconnect it; the topic was never `stale`.
         assert rig.source._monitor is monitor and monitor.connected
         assert all(state.status == TopicStatus.OK for state in rig.states)
         assert len(rig.new_items()) == 2
@@ -260,7 +260,7 @@ async def test_copy_from_intermediary_is_ignored(bus: PrivateBus) -> None:
             assert reply is not None and reply.body
         finally:
             intermediary.disconnect()
-        # Bariera: wiadomości monitora idą po kolei, więc po tej zmianie kopia jest już obsłużona.
+        # Barrier: monitor messages arrive in order, so after this change the copy has been handled.
         await app.launcher(7)
         await wait_until(lambda: rig.unread() == 7, 2.0)
         assert rig.rows() == before["conversations"]
@@ -318,7 +318,7 @@ async def test_missing_bus_is_source_failure() -> None:
 
 
 async def test_killed_bus_makes_topic_stale(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Bez szybkiego ponowienia: `stale` z rozłączenia nie zostaje nadpisane brakiem szyny.
+    # No quick retry: the `stale` from the disconnect is not overwritten by a missing bus.
     monkeypatch.setattr(supervisor_module, "EVENT_RESTART_MIN_S", 30.0)
     async with start_private_bus() as private, running(private.address) as rig:
         await wait_until(lambda: rig.has(NOT_RUNNING), 2.0)
@@ -392,9 +392,9 @@ async def test_private_content_never_reaches_logs(
                 await wait_until(lambda: len(rig.rows()) == 1, 2.0)
                 assert rig.rows()[0]["name"] == SECRET_CONVERSATION
                 await app.notify(SECRET_SUMMARY, f"{SECRET_TEXT} awaria")
-                await app.launcher(5)  # bariera: wiadomość z wyjątkiem jest już obsłużona
+                await app.launcher(5)  # barrier: the message with the exception has been handled
                 await wait_until(lambda: rig.unread() == 5, 2.0)
-                assert rig.rows()[0]["unread"] == 1  # źródło działa dalej, wiadomość pominięta
+                assert rig.rows()[0]["unread"] == 1  # the source keeps running, message skipped
                 await app.stop()
                 await wait_until(lambda: rig.has(NOT_RUNNING), 2.0)
                 state = rig.state()
@@ -437,7 +437,7 @@ async def test_publishing_failure_is_contained_and_never_logs_content(
                 await wait_until(lambda: rig.has(RUNNING_EMPTY), 2.0)
                 await app.notify(SECRET_SUMMARY, f"{SECRET_TEXT} awaria")
                 await app.launcher(5)
-                await wait_until(lambda: rig.unread() == 5, 2.0)  # źródło działa dalej
+                await wait_until(lambda: rig.unread() == 5, 2.0)  # the source keeps running
                 state = rig.state()
                 assert state is not None and state.error is None
     assert failures == ["raised"]

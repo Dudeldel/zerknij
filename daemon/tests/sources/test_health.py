@@ -108,7 +108,7 @@ async def test_health_republishes_every_period(supervisor: Supervisor) -> None:
 
     await wait_until(lambda: weather_last_ok() == clock.now())
     clock.advance(60)
-    store.publish("weather", Value(n=1))  # te same dane: subskrybenci nie dostają powiadomienia
+    store.publish("weather", Value(n=1))  # same data: subscribers get no notification
     await wait_until(lambda: weather_last_ok() == clock.now())
 
 
@@ -131,10 +131,10 @@ async def test_health_rebuilds_once_per_debounce_window(
     supervisor.start()
     await wait_until(lambda: builds == 1)
     await asyncio.sleep(0.3)
-    assert builds == 1  # własna publikacja nie wywołuje przebudowy
+    assert builds == 1  # its own publication does not trigger a rebuild
     store.publish("weather", Value(n=1))
     await asyncio.sleep(0.01)
-    store.publish("weather", Value(n=2))  # w trakcie zbierania zmian po pierwszej
+    store.publish("weather", Value(n=2))  # while collecting changes after the first one
     await wait_until(lambda: builds == 2)
     await asyncio.sleep(0.5)
     assert builds == 2
@@ -154,12 +154,12 @@ async def test_health_follows_detection_changes(supervisor: Supervisor) -> None:
         return None if data is None else data["session_detection"]["gnome"]
 
     await wait_until(lambda: gnome() == "unavailable")
-    detection["gnome"] = "ok"  # bez zmiany tematu `session`
+    detection["gnome"] = "ok"  # without a change of the `session` topic
     await wait_until(lambda: gnome() == "ok")
 
 
 def count_builds(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """Licznik przebudów `health` (lista z jednym elementem, żeby test widział zmiany)."""
+    """Counter of `health` rebuilds (a one-element list so the test sees changes)."""
     builds = [0]
     real_build = health_module.build_health
 
@@ -186,7 +186,7 @@ async def test_volatile_topic_data_change_does_not_rebuild_health(
     supervisor.add(HealthSource(store, lambda: DETECTION, daemon, debounce_s=0.01, period_s=3600))
     supervisor.start()
     await wait_until(lambda: builds[0] == 1)
-    store.publish("system", Value(n=1))  # error → ok: inna para (status, error)
+    store.publish("system", Value(n=1))  # error → ok: a different (status, error) pair
     await wait_until(lambda: (source_health(store, "system") or {}).get("status") == "ok")
     assert builds[0] == 2
     store.publish("system", Value(n=2))
@@ -241,6 +241,6 @@ async def test_regular_topic_change_rebuilds_with_current_volatile_last_ok_at(
     clock.advance(60)
     store.publish("system", Value(n=2))
     await asyncio.sleep(0.1)
-    assert system_last_ok() == first  # sama zmiana danych tematu ulotnego: bez przebudowy
+    assert system_last_ok() == first  # a data-only change of a volatile topic: no rebuild
     store.publish("weather", Value(n=1))
     await wait_until(lambda: system_last_ok() == clock.now())

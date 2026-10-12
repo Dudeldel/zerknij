@@ -1,4 +1,4 @@
-"""Czysta logika Discorda: rozbiór `summary`, dekodowanie szyny i automat (fikcyjne dane)."""
+"""Pure Discord logic: `summary` parsing, bus decoding and the state machine (fictitious data)."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -38,7 +38,7 @@ def iso(text: str) -> str:
     return f"{FSI}{text}{PDI}"
 
 
-# --- stałe ---
+# --- constants ---
 
 
 def test_constants() -> None:
@@ -88,7 +88,7 @@ def test_parse_summary(text: str, sender: str, conversation: str, kind: str) -> 
 
 
 def test_parse_summary_extra_cases() -> None:
-    # Wiodące izolatory bez drugiego członu i izolatory w środku bez pary.
+    # Leading isolates without a second part and isolates in the middle without a pair.
     assert parse_summary(f"{FSI}Ola{PDI} ()") == Summary("Ola", "Ola", "dm")
     assert parse_summary("(A)") == Summary("(A)", "(A)", "dm")
     assert parse_summary("⁦Jan⁧ (⁨#x⁩)") == Summary("Jan", "#x", "channel")
@@ -96,7 +96,7 @@ def test_parse_summary_extra_cases() -> None:
 
 
 def test_parse_summary_dm_with_trailing_parenthesis_in_name() -> None:
-    # Sonda: DM to jeden izolat; nawias w nazwie nadawcy nie jest nazwą rozmowy.
+    # Probe: a DM is a single isolate; a parenthesis in the sender name is not a conversation name.
     assert parse_summary(iso("Kuba (he/him)")) == Summary("Kuba (he/him)", "Kuba (he/him)", "dm")
     assert parse_summary(iso("Ola (he/him)")) == Summary("Ola (he/him)", "Ola (he/him)", "dm")
     assert parse_summary(iso("Ola (a)\n (b)")) == Summary("Ola (a) (b)", "Ola (a) (b)", "dm")
@@ -314,7 +314,7 @@ def test_decode_survives_wrong_body_types() -> None:
     assert decode(bad_owner) is None
 
 
-# --- automat ---
+# --- state machine ---
 
 
 class Clock:
@@ -434,7 +434,7 @@ def test_close_before_new_message_in_same_conversation() -> None:
     say(state, clock, "", dm("X"), serial=2)
     (row,) = state.data().conversations
     assert (row.name, row.unread) == ("X", 1)
-    # Użyty identyfikator nie usuwa już nic.
+    # A used identifier no longer removes anything.
     state.apply(CloseCall(":1.50", 7), clock())
     assert len(state.data().conversations) == 1
 
@@ -452,7 +452,7 @@ def test_pending_replies_are_capped() -> None:
     state, clock = make_state(100)
     for serial in range(1, dl.MAX_PENDING + 2):
         say(state, clock, "", dm(f"R{serial}"), serial=serial)
-    state.apply(NotifyReply(":1.50", 1, 501), clock())  # najstarsze oczekiwanie wypadło
+    state.apply(NotifyReply(":1.50", 1, 501), clock())  # the oldest pending entry dropped out
     state.apply(CloseCall(":1.50", 501), clock())
     assert "R1" in [row.name for row in state.data().conversations]
     state.apply(NotifyReply(":1.50", dl.MAX_PENDING + 1, 502), clock())
@@ -465,7 +465,7 @@ def test_tracked_ids_are_capped() -> None:
     total = dl.MAX_TRACKED_IDS + 1
     for index in range(total):
         say(state, clock, "", dm(f"C{index}"), serial=index + 1, replaces=1000 + index)
-    state.apply(CloseCall(":1.50", 1000), clock())  # najstarszy identyfikator wypadł
+    state.apply(CloseCall(":1.50", 1000), clock())  # the oldest identifier dropped out
     assert "C0" in [row.name for row in state.data().conversations]
     state.apply(CloseCall(":1.50", 1000 + total - 1), clock())
     assert f"C{total - 1}" not in [row.name for row in state.data().conversations]
@@ -476,7 +476,7 @@ def test_refreshing_an_id_protects_it_from_eviction() -> None:
     say(state, clock, "", dm("Old"), serial=1, replaces=1000)
     for index in range(dl.MAX_TRACKED_IDS - 1):
         say(state, clock, "", dm(f"C{index}"), serial=index + 2, replaces=2000 + index)
-    say(state, clock, "", dm("Old"), serial=900, replaces=1000)  # odświeżenie wpisu
+    say(state, clock, "", dm("Old"), serial=900, replaces=1000)  # entry refresh
     say(state, clock, "", dm("Last"), serial=901, replaces=3000)
     state.apply(CloseCall(":1.50", 1000), clock())
     assert "Old" not in [row.name for row in state.data().conversations]
@@ -493,7 +493,7 @@ def test_two_connections() -> None:
     assert len(data.conversations) == 2
     state.apply(NotifyReply(":1.50", 6, 11), clock())
     state.apply(CloseCall(":1.51", 11), clock())
-    assert len(state.data().conversations) == 2  # oczekiwanie :1.50 zniknęło
+    assert len(state.data().conversations) == 2  # the :1.50 pending entry disappeared
     state.apply(NotifyReply(":1.51", 5, 12), clock())
     state.apply(NameVanished(":1.51"), clock())
     assert state.data() == dl.DiscordData(running=False, unread=0, conversations=[])
@@ -517,7 +517,7 @@ def test_reappearing_discord_starts_from_scratch() -> None:
     state.add_connection(":1.60")
     assert state.data() == dl.DiscordData(running=True, unread=0, conversations=[])
     say(state, clock, "", dm("X"), sender=":1.60")
-    assert state.data().unread == 1  # znowu suma wierszy
+    assert state.data().unread == 1  # the sum of rows again
 
 
 def test_unread_without_launcher_update_is_row_sum() -> None:
@@ -527,7 +527,7 @@ def test_unread_without_launcher_update_is_row_sum() -> None:
     say(state, clock, "", dm("Y"), serial=3)
     assert state.data().unread == 3
     state.apply(LauncherUpdate(":1.50", APP_URI, 50), clock())
-    assert state.data().unread == 50  # count większy niż suma wierszy
+    assert state.data().unread == 50  # count greater than the sum of rows
     assert all(row.unread >= 0 for row in state.data().conversations)
 
 

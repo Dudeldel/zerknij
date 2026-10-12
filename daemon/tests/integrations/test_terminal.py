@@ -1,4 +1,4 @@
-"""Znaczniki kart, argv `gnome-terminal` i przeszukanie `/proc` (spec §10.1, decyzja 1)."""
+"""Tab markers, `gnome-terminal` argv and the `/proc` scan (spec §10.1, decision 1)."""
 
 import json
 import os
@@ -128,7 +128,7 @@ def test_command_survives_join_and_split(command: str) -> None:
     reason="brak systemowego Pythona z GLib (gi)",
 )
 def test_command_matches_g_shell_parse_argv() -> None:
-    """`gnome-terminal` rozkłada `--command` przez `g_shell_parse_argv`: ten sam wynik."""
+    """`gnome-terminal` splits `--command` with `g_shell_parse_argv`: the same result."""
     tabs = [
         (TerminalTab(cwd=REPO, command=command), f"startup/4/{i}")
         for i, command in enumerate(TRICKY_COMMANDS)
@@ -151,13 +151,13 @@ def test_command_matches_g_shell_parse_argv() -> None:
     assert json.loads(done.stdout) == [tab_argv(tab, marker) for tab, marker in tabs]
 
 
-# Decyzja 7: `exec bash` w osobnej linii działa po `&`, `;` i komentarzu.
+# Decision 7: `exec bash` on a separate line works after `&`, `;` and a comment.
 SHELL_ENDINGS = ["npm run dev &", "echo x;", "claude # notatka"]
 
 
 @pytest.mark.parametrize("command", SHELL_ENDINGS)
 def test_tab_script_syntax_is_valid(command: str) -> None:
-    """`bash -n` tylko sprawdza składnię, niczego nie uruchamia."""
+    """`bash -n` only checks syntax, runs nothing."""
     script = tab_argv(TerminalTab(cwd=REPO, command=command), "m/0/0")[-1]
     done = subprocess.run(
         ["bash", "-n", "-c", script], capture_output=True, text=True, check=False, timeout=10
@@ -167,7 +167,7 @@ def test_tab_script_syntax_is_valid(command: str) -> None:
 
 @pytest.mark.parametrize("command", ["sleep 0 &", "echo x;", "true # notatka"])
 def test_tab_script_reaches_exec_bash(command: str, tmp_path: Path) -> None:
-    """Skrypt karty pod prawdziwym `bash -c`; `bash` z `PATH` to atrapa, która się zgłasza."""
+    """Tab script under the real `bash -c`; `bash` from `PATH` is a fake that reports itself."""
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
     fake_bash = fake_bin / "bash"
@@ -202,7 +202,7 @@ def proc_tree(tmp_path: Path) -> Path:
     add_tab(proc, 103, "startup/4/2")
     (proc / "103" / "environ").chmod(0o000)
     (proc / "self").mkdir()
-    add_process(proc, 104)  # bez `environ`
+    add_process(proc, 104)  # without `environ`
     return proc
 
 
@@ -232,17 +232,17 @@ def test_running_markers_prefix_is_exact_step(tmp_path: Path) -> None:
 
 
 def test_only_tab_shells_count(tmp_path: Path) -> None:
-    """Decyzja 6: liczy się tylko bezpośrednie dziecko `gnome-terminal-server`."""
+    """Decision 6: only a direct child of `gnome-terminal-server` counts."""
     proc = tmp_path / "proc"
     add_terminal_server(proc)
     add_tab(proc, 100, "startup/0/0")
     marker = b"ZERKNIJ_TAB=startup/0/1\0"
-    # Program uruchomiony w karcie: dziedziczy znacznik, ale rodzicem jest powłoka.
+    # A program started in a tab: inherits the marker, but its parent is the shell.
     add_process(proc, 101, marker, ppid=100, comm="claude")
-    # Program, który przeżył zamkniętą kartę i trafił do `systemd --user`.
+    # A program that outlived a closed tab and ended up under `systemd --user`.
     add_process(proc, 60, b"", ppid=1, comm="systemd")
     add_process(proc, 102, marker, ppid=60, comm="node")
-    # Rodzic o innej nazwie (np. inny emulator terminala) i rodzic, którego już nie ma.
+    # A parent with another name (e.g. a different terminal emulator) and a parent that is gone.
     add_process(proc, 61, b"", ppid=1, comm="gnome-terminal")
     add_process(proc, 103, marker, ppid=61)
     add_process(proc, 104, marker, ppid=999)
@@ -257,8 +257,8 @@ def test_parent_pid_survives_paren_in_comm(tmp_path: Path, comm: str) -> None:
     proc = tmp_path / "proc"
     add_terminal_server(proc)
     add_process(proc, 100, b"ZERKNIJ_TAB=startup/0/0\0", comm=comm)
-    # `comm` udaje pola `stat` z rodzicem 50; prawdziwy rodzic (7) to nie serwer. Czytanie
-    # od pierwszego `)` dałoby fałszywe trafienie.
+    # `comm` imitates `stat` fields with parent 50; the real parent (7) is not the server. Reading
+    # from the first `)` would give a false match.
     add_process(proc, 101, b"ZERKNIJ_TAB=startup/0/1\0", comm="x) S 50 (y", ppid=7)
     assert running_markers("startup/0/", proc=proc) == {"startup/0/0"}
 
@@ -280,7 +280,7 @@ def test_running_markers_ignores_bad_utf8_and_unrelated_entries(tmp_path: Path) 
     add_process(proc, 200, b"ZERKNIJ_TAB=startup/0/\xff0\0XZERKNIJ_TAB=startup/0/7\0")
     add_process(proc, 201, b"ZERKNIJ_TAB_X=startup/0/8\0ZERKNIJ_TAB=\0")
     add_process(proc, "abc", b"ZERKNIJ_TAB=startup/0/9\0")
-    (proc / "202").write_bytes(b"ZERKNIJ_TAB=startup/0/6\0")  # plik zamiast katalogu
+    (proc / "202").write_bytes(b"ZERKNIJ_TAB=startup/0/6\0")  # a file instead of a directory
     assert running_markers("startup/0/", proc=proc) == {"startup/0/0"}
 
 
@@ -296,10 +296,11 @@ def fd_path(fd: int) -> str:
 def test_environ_read_through_opened_process_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Pid zajęty przez inny proces po `fstat`: `stat` i `environ` dalej ze starego katalogu.
+    """A pid taken by another process after `fstat`: `stat` and `environ` still from the old dir.
 
-    W prawdziwym `/proc` stary katalog zwraca wtedy błąd; tu zostaje czytelny, więc test widzi,
-    skąd poszedł odczyt. Otwieranie `environ` po ścieżce zamiast przez `dir_fd` go łamie.
+    In the real `/proc` the old directory returns an error then; here it stays readable, so the
+    test sees where the read came from. Opening `environ` by path instead of through `dir_fd`
+    breaks it.
     """
     proc = tmp_path / "proc"
     add_terminal_server(proc)
@@ -325,7 +326,7 @@ def test_environ_read_through_opened_process_dir(
 def test_running_markers_skips_process_failing_mid_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[OSError], failing: str
 ) -> None:
-    """Proces znika albo odmawia odczytu w trakcie (np. `ESRCH` przy `exec`): tylko on odpada."""
+    """A process vanishes or refuses to be read midway (e.g. `ESRCH` on `exec`): only it drops."""
     proc = tmp_path / "proc"
     add_terminal_server(proc)
     add_tab(proc, 300, "startup/0/0")
@@ -358,11 +359,11 @@ def test_unreadable_parent_comm_means_no_tab(
     assert running_markers("startup/0/", proc=proc) == set()
 
 
-# --- prawdziwe /proc ---
+# --- real /proc --------
 
 
 def wait_for_marker(prefix: str, marker: str, *, present: bool, limit_s: float = 1.0) -> bool:
-    """Czeka do `limit_s`, aż obecność znacznika w prawdziwym `/proc` będzie równa `present`."""
+    """Waits up to `limit_s` until the marker's presence in the real `/proc` equals `present`."""
     deadline = time.monotonic() + limit_s
     while True:
         found = marker in running_markers(prefix)
@@ -372,7 +373,7 @@ def wait_for_marker(prefix: str, marker: str, *, present: bool, limit_s: float =
 
 
 def wait_for_environ(pid: int, entry: str, limit_s: float = 1.0) -> bool:
-    """Czeka do `limit_s`, aż `entry` pojawi się w `/proc/<pid>/environ` własnego procesu."""
+    """Waits up to `limit_s` until `entry` appears in `/proc/<pid>/environ` of our own process."""
     expected = entry.encode()
     deadline = time.monotonic() + limit_s
     while True:
@@ -386,10 +387,10 @@ def wait_for_environ(pid: int, entry: str, limit_s: float = 1.0) -> bool:
 
 
 def test_running_markers_real_proc() -> None:
-    """Prawdziwe `/proc` bez `gnome-terminal`: rodzic sam ustawia sobie `comm` serwera.
+    """The real `/proc` without `gnome-terminal`: the parent sets its own `comm` to the server's.
 
-    Karta 0 to dziecko „serwera” po `exec` (`env` → `sleep`); karta 1 to dziecko pytesta,
-    więc się nie liczy. Po zabiciu grupy procesów nie ma żadnej.
+    Tab 0 is a child of the "server" after `exec` (`env` → `sleep`); tab 1 is a child of pytest,
+    so it does not count. After the process group is killed there is none.
     """
     env_program = shutil.which("env")
     assert env_program is not None
@@ -416,8 +417,8 @@ def test_running_markers_real_proc() -> None:
             stderr=subprocess.DEVNULL,
         )
         assert wait_for_marker(prefix, tab, present=True) is True
-        # Znacznik musi już być w środowisku `sleep` (po `exec` z `env`), inaczej sprawdzenie
-        # poniżej przeszłoby także wtedy, gdy rodzic nie byłby brany pod uwagę.
+        # The marker must already be in the `sleep` environment (after `exec` from `env`), otherwise
+        # the check below would pass even if the parent were not taken into account.
         assert wait_for_environ(other.pid, f"{MARKER_ENV}={orphan}") is True
         assert orphan not in running_markers(prefix)
     finally:

@@ -132,7 +132,7 @@ def test_project_name_unreadable_directory_does_not_raise(tmp_path: Path) -> Non
         locked.chmod(0o700)
 
 
-# --- hooki, publikacja i zdarzenia ------------------------------------------------------------
+# --- hooks, publishing and events -------------------------------------------------------------
 
 
 async def test_hook_publishes_the_topic_at_once() -> None:
@@ -201,7 +201,7 @@ async def test_topic_has_no_last_event_at() -> None:
     assert "last_event_at" not in rig.sessions()[0]
 
 
-# --- trwałość ---------------------------------------------------------------------------------
+# --- persistence ------------------------------------------------------------------------------
 
 
 async def test_sessions_survive_a_restart(tmp_path: Path, started: list[Rig]) -> None:
@@ -234,7 +234,7 @@ async def test_session_end_deletes_the_row(tmp_path: Path) -> None:
     db.close()
 
 
-# --- sprzątanie -------------------------------------------------------------------------------
+# --- cleanup ----------------------------------------------------------------------------------
 
 
 async def test_stale_session_is_pruned_on_the_next_pass(started: list[Rig]) -> None:
@@ -244,7 +244,7 @@ async def test_stale_session_is_pruned_on_the_next_pass(started: list[Rig]) -> N
     await run(rig, started)
     rig.source.handle_hook(hook("UserPromptSubmit"))
     clock.advance(12 * 3600 - 1)
-    await asyncio.sleep(0.05)  # kilka przebiegów sprzątania
+    await asyncio.sleep(0.05)  # several cleanup passes
     assert [item["id"] for item in rig.sessions()] == ["s1"]
     clock.advance(1)
     await wait_until(lambda: rig.sessions() == [])
@@ -274,7 +274,7 @@ async def test_hook_prunes_other_stale_sessions() -> None:
     assert [item["id"] for item in rig.sessions()] == ["new"]
 
 
-# --- awarie SQLite ----------------------------------------------------------------------------
+# --- SQLite failures --------------------------------------------------------------------------
 
 
 async def test_persist_failure_does_not_stop_state_or_event(

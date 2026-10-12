@@ -1,4 +1,4 @@
-"""Temat `bitbucket`: `my_state`, parser, źródło, prywatność, `new_item` (spec §5.4, §7.5)."""
+"""Topic `bitbucket`: `my_state`, parser, source, privacy, `new_item` (spec §5.4, §7.5)."""
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -201,7 +201,7 @@ def test_non_dict_entry_is_internal() -> None:
     assert "SEKRET" not in info.value.message
 
 
-# --- prywatność przy blokadzie ---------------------------------------------------------------
+# --- privacy when locked ---------------------------------------------------------------------
 
 
 def topic_state(data: BitbucketData) -> TopicState:
@@ -250,7 +250,7 @@ def test_active_state_passes_through() -> None:
     assert PrivacyGate(show_counts=True).project_topic("bitbucket", state, active=True) is state
 
 
-# --- źródło ------------------------------------------------------------------------------
+# --- source ------------------------------------------------------------------------------
 
 
 @dataclass

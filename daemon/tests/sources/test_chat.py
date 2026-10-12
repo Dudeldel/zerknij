@@ -70,7 +70,7 @@ class Env:
     events: EventSubscription
 
     async def delivered(self) -> list[dict[str, Any]]:
-        """Dane zdarzeń `new_item` wyemitowane do tej pory."""
+        """Data of the `new_item` events emitted so far."""
         self.bus.emit(END, {})
         received: list[dict[str, Any]] = []
         while (event := await self.events.next()).kind != END:
@@ -121,16 +121,17 @@ def by_id(data: ChatData) -> dict[str, ChatSpace]:
     return {item.id: item for item in data.spaces}
 
 
-# --- nagranie --------------------------------------------------------------------------------
+# --- recording -------------------------------------------------------------------------------
 
 RECORDED_NOW = datetime(2082, 10, 6, 20, 0, tzinfo=UTC).astimezone(TZ)
 
 
 def recorded_api(*, with_unread: bool) -> tuple[FakeChatApi, dict[str, int]]:
-    """Atrapa z nagrania; `with_unread` cofa `lastReadTime`, więc `recent` są nieprzeczytane.
+    """Fake from the recording; `with_unread` rewinds `lastReadTime`, so `recent` are unread.
 
-    Nagranie nie ma nieprzeczytanych (decyzja 3 z 2026-10-02), więc przypadki z nimi powstają
-    z kształtu wiadomości z `space-*-recent.json`. Zwraca też liczbę cudzych wiadomości na id.
+    The recording has no unread messages (decision 3 of 2026-10-02), so cases with them are built
+    from the message shape in `space-*-recent.json`. Also returns the count of others' messages
+    per id.
     """
     api = FakeChatApi()
     api.spaces = load_fixture("spaces.json")["spaces"]
@@ -204,7 +205,7 @@ async def test_recording_with_unread_builds_valid_topic(make: Make) -> None:
     assert group.name == ", ".join(others)
     assert spaces["SPACE0002"].name == "Przestrzeń 1"
     assert spaces["SPACE0002"].url == "https://chat.google.com/app/chat/SPACE0002"
-    # Wszyscy nadawcy w nagraniu mają `displayName`: członkowie tylko dla DM i grupy bez nazwy.
+    # All senders in the recording have a `displayName`: members only for DMs and unnamed groups.
     assert {request.url.path.split("/")[3] for request in api.calls("members")} == {
         "SPACE0001",
         "SPACE0006",
@@ -215,7 +216,7 @@ async def test_recording_own_messages_are_not_last(make: Make) -> None:
     api, _ = recorded_api(with_unread=True)
     env = make(api, now=RECORDED_NOW)
     data = await env.source.poll()
-    # W SPACE0006 najnowsza cudza wiadomość to MSG0053, a w nagraniu pod nią są nasze.
+    # In SPACE0006 the newest message from others is MSG0053; ours are below it in the recording.
     newest_other = next(m for m in api.messages["SPACE0006"] if m["sender"]["name"] != ME)
     group = by_id(data)["SPACE0006"]
     assert group.last is not None
@@ -223,7 +224,7 @@ async def test_recording_own_messages_are_not_last(make: Make) -> None:
     assert group.last.at == datetime.fromisoformat(newest_other["createTime"]).astimezone(TZ)
 
 
-# --- pierwszy odczyt -------------------------------------------------------------------------
+# --- first read ------------------------------------------------------------------------------
 
 
 def first_poll_api() -> FakeChatApi:
@@ -334,7 +335,7 @@ async def test_url_quotes_space_id(make: Make) -> None:
     assert item.url == "https://chat.google.com/app/chat/a%3Fb%7Bid%7D"
 
 
-# --- kolejne odczyty -------------------------------------------------------------------------
+# --- subsequent reads ------------------------------------------------------------------------
 
 
 def three_space_api() -> FakeChatApi:
@@ -441,7 +442,7 @@ async def test_missing_last_read_time_uses_lookback(make: Make, last_read: str |
     env = make(api)
     await env.source.poll()
     (request,) = api.calls("messages", "A")
-    # NOW to 10:20:06 w Warszawie (UTC+2), minus 7 dni.
+    # NOW is 10:20:06 in Warsaw (UTC+2), minus 7 days.
     assert request.url.params["filter"] == 'createTime > "2026-09-22T08:20:06Z"'
 
 
@@ -458,7 +459,7 @@ async def test_unread_is_capped_by_one_page_of_25(make: Make) -> None:
     assert data.unread_total == 25
 
 
-# --- nazwy -----------------------------------------------------------------------------------
+# --- names -----------------------------------------------------------------------------------
 
 
 async def test_sender_without_name_takes_member_name_cached_for_24h(make: Make) -> None:
@@ -598,14 +599,14 @@ async def test_space_without_name_is_unknown(make: Make) -> None:
     assert api.calls("members") == []
 
 
-# --- temat -----------------------------------------------------------------------------------
+# --- topic -----------------------------------------------------------------------------------
 
 
 async def test_topic_sorted_by_last_message_trimmed_with_total_from_all(make: Make) -> None:
     api = FakeChatApi()
     for i in range(25):
         space_id = f"S{i:02d}"
-        at = ago(minutes=100 - (i // 2))  # pary z tym samym czasem: remis po id
+        at = ago(minutes=100 - (i // 2))  # pairs with the same time: tie broken by id
         api.add_space(
             space(space_id, at, name="N" * 300),
             last_read=iso(ago(days=1)),
@@ -651,7 +652,7 @@ async def test_twenty_spaces_with_full_previews_fit_in_16_kb(make: Make) -> None
     assert len(data.model_dump_json().encode()) <= 16 * 1024
 
 
-# --- wyciszone przestrzenie --------------------------------------------------------------------
+# --- muted spaces ------------------------------------------------------------------------------
 
 
 def test_muted_constant() -> None:
@@ -669,7 +670,7 @@ async def test_muted_space_is_like_without_unread(make: Make) -> None:
     assert api.calls("members", "B") == []
     assert len(api.calls("notification", "B")) == 1
     assert len(api.calls("readstate", "B")) == 1
-    # Drugi odczyt z nową wiadomością w wyciszonej B nie ogłasza jej.
+    # The second read with a new message in the muted B does not announce it.
     api.set_active("B", ago(minutes=1))
     api.messages["B"].append(message("B", "NEW", ago(minutes=1)))
     await env.source.poll()
@@ -690,7 +691,7 @@ async def test_not_muted_space_is_reported_as_before(make: Make, setting: dict[s
     api = three_space_api()
     api.notification_settings["B"] = setting
     env = make(api)
-    await env.source.poll()  # wypełnia pamięć (zasiew `new_item`)
+    await env.source.poll()  # fills the memory (`new_item` seeding)
     api.set_active("B", ago(minutes=1))
     api.messages["B"].append(message("B", "NEW", ago(minutes=1)))
     data = await env.source.poll()
@@ -803,7 +804,7 @@ async def test_token_with_four_old_scopes_is_auth_error_with_fix(tmp_path: Path)
     )
 
 
-# --- błędy -----------------------------------------------------------------------------------
+# --- errors ----------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(("kind", "status"), [("readstate", 404), ("messages", 403)])
@@ -923,7 +924,7 @@ async def test_unparseable_create_time_is_internal_without_content(make: Make) -
     api.add_space(space("A", ago(minutes=1), name="A"), last_read=iso(ago(days=1)))
     env = make(api)
     bad = {**message("A", "M", ago(minutes=1)), "createTime": SECRET}
-    # Atrapa filtruje po `createTime`, więc tę wiadomość podajemy z pominięciem filtra.
+    # The fake filters by `createTime`, so we supply this message bypassing the filter.
     api.raw_messages["A"] = [bad]
     with pytest.raises(SourceFailure) as info:
         await env.source.poll()
@@ -936,7 +937,7 @@ async def test_interval_is_config_interval(make: Make) -> None:
     assert env.source.interval() == 90
 
 
-# --- równoległość ----------------------------------------------------------------------------
+# --- concurrency -----------------------------------------------------------------------------
 
 
 async def test_at_most_eight_space_requests_in_flight(make: Make) -> None:
@@ -1007,7 +1008,7 @@ async def test_new_item_seen_store_error_still_returns_data(make: Make) -> None:
     assert await env.delivered() == []
 
 
-# --- prywatność ------------------------------------------------------------------------------
+# --- privacy ---------------------------------------------------------------------------------
 
 
 async def test_locked_projection_hides_content(make: Make) -> None:

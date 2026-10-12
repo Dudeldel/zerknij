@@ -1,4 +1,4 @@
-"""Launcher: atrapa systemd-run w tmp_path (prawdziwy systemd-run ani przeglądarka nie startują)."""
+"""Launcher: a fake systemd-run in tmp_path (neither the real systemd-run nor a browser starts)."""
 
 import asyncio
 import contextlib
@@ -22,14 +22,14 @@ from tests.helpers.wait import wait_until
 from zerknij.integrations import launcher
 from zerknij.integrations.launcher import Launcher, LaunchError
 
-# Okno rozpoznania błędu w testach, które czekają na zakończenie atrapy: dzięki niemu wynik nie
-# zależy od tego, czy atrapa (start interpretera) zdąży w domyślnych 0,5 s.
+# Error-detection window in tests that wait for the fake to finish: the result then does not
+# depend on whether the fake (interpreter startup) finishes within the default 0.5 s.
 LONG_WINDOW_S = 5.0
 SLEEP_30 = b"sleep\x0030\x00"
 
-# Jak prawdziwy `systemd-run --scope`: zapisuje swoje argv i PID, po czym robi `exec` programu po
-# `--`, więc PID atrapy jest PID-em aplikacji, a jej środowisko trafia do aplikacji. Tryb "sucha"
-# nic nie uruchamia (nie ruszamy prawdziwych programów, np. /usr/bin/google-chrome).
+# Like the real `systemd-run --scope`: records its argv and PID, then `exec`s the program after
+# `--`, so the fake's PID is the application's PID and its environment reaches the application.
+# The "sucha" mode starts nothing (we do not touch real programs, e.g. /usr/bin/google-chrome).
 FAKE_SCRIPT = """#!{python}
 import json, os, sys
 argv = sys.argv[1:]
@@ -62,8 +62,8 @@ class FakeSystemdRun:
         self.path.chmod(0o755)
         self.processes: list[subprocess.Popen[bytes]] = []
         self.adopted: list[int] = []
-        # Launcher woła `subprocess.Popen` ze swojego modułu. Nakładka zapamiętuje każdy proces
-        # od razu po utworzeniu, więc sprzątanie nie czeka na zapis atrapy (jej tempo bywa różne).
+        # Launcher calls `subprocess.Popen` from its own module. The overlay records every process
+        # right after creation, so cleanup does not wait for the fake to write (its speed varies).
         monkeypatch.setattr(
             launcher, "subprocess", SimpleNamespace(Popen=self._popen, DEVNULL=subprocess.DEVNULL)
         )
@@ -74,11 +74,11 @@ class FakeSystemdRun:
         return process
 
     def pids(self) -> list[int]:
-        """PID-y procesów uruchomionych przez Launchera (ten sam PID przed i po `exec`)."""
+        """PIDs of processes started by the Launcher (the same PID before and after `exec`)."""
         return [process.pid for process in self.processes]
 
     def calls(self) -> list[dict[str, Any]]:
-        """Wywołania zapisane przez atrapę; kompletne, gdy `launch` doczekał jej końca."""
+        """Calls recorded by the fake; complete once `launch` has waited for it to finish."""
         if not self.record.exists():
             return []
         return [json.loads(line) for line in self.record.read_text().splitlines()]
@@ -90,11 +90,11 @@ class FakeSystemdRun:
         return next(arg for arg in self.calls()[index]["argv"] if arg.startswith("--unit="))
 
     def adopt(self, pid: int) -> None:
-        """Proces uruchomiony poza tym interpreterem (nie mamy jego `Popen`): zabijemy po teście."""
+        """A process started outside this interpreter (no `Popen` for it): killed after the test."""
         self.adopted.append(pid)
 
     async def kill_all(self) -> None:
-        """Sprzątanie po teście: zabija i zbiera każdy proces uruchomiony przez Launchera."""
+        """Post-test cleanup: kills and reaps every process started by the Launcher."""
         for process in self.processes:
             process.kill()
         for process in self.processes:
@@ -102,13 +102,13 @@ class FakeSystemdRun:
         for pid in self.adopted:
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
-        with contextlib.suppress(AssertionError):  # sierotę zbiera init, nie my
+        with contextlib.suppress(AssertionError):  # an orphan is reaped by init, not by us
             await wait_until(lambda: all(proc_state(pid) is None for pid in self.adopted), 3)
-        await asyncio.sleep(0.05)  # pętla zdąży zamknąć pidfd zebranych procesów
+        await asyncio.sleep(0.05)  # the loop gets to close the pidfds of reaped processes
 
 
 def proc_state(pid: int) -> str | None:
-    """Stan procesu z /proc/<pid>/stat (`Z` to zombie); None, gdy procesu nie ma."""
+    """Process state from /proc/<pid>/stat (`Z` is a zombie); None when there is no process."""
     try:
         stat = Path(f"/proc/{pid}/stat").read_text()
     except (FileNotFoundError, ProcessLookupError):
@@ -130,7 +130,7 @@ def long_window(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 async def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FakeSystemdRun]:
-    """Atrapa wykonująca program (`exec`); wszystkie jej procesy giną po teście."""
+    """A fake that executes the program (`exec`); all its processes die after the test."""
     fake = FakeSystemdRun(tmp_path / "exec", execute=True, monkeypatch=monkeypatch)
     try:
         yield fake
@@ -142,7 +142,7 @@ async def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
 async def dry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, long_window: None
 ) -> AsyncIterator[FakeSystemdRun]:
-    """Atrapa tylko zapisująca wywołanie, bez uruchamiania programu; `launch` czeka na jej koniec."""
+    """A fake that only records the call, without running the program; `launch` waits for it."""
     dry = FakeSystemdRun(tmp_path / "dry", execute=False, monkeypatch=monkeypatch)
     try:
         yield dry
@@ -194,7 +194,7 @@ async def test_running_process_survives_in_its_own_session(fake: FakeSystemdRun)
     elapsed = time.monotonic() - started
     assert elapsed < 1.5
     (pid,) = fake.pids()
-    await wait_until(lambda: cmdline(pid) == SLEEP_30, timeout=5)  # atrapa zdążyła zrobić exec
+    await wait_until(lambda: cmdline(pid) == SLEEP_30, timeout=5)  # the fake got to do exec
     assert proc_state(pid) not in (None, "Z")
     assert os.getsid(pid) == pid
     for descriptor in (0, 1, 2):
@@ -223,7 +223,7 @@ async def test_non_zero_exit_is_launch_error_with_program_and_code(
         (signal.SIGKILL, "SIGKILL"),
         (signal.SIGTERM, "SIGTERM"),
         (35, "35"),
-    ],  # 35: sygnał czasu rzeczywistego bez nazwy w enum
+    ],  # 35: a real-time signal with no name in the enum
 )
 async def test_exit_by_signal_names_the_signal(
     fake: FakeSystemdRun, long_window: None, number: int, name: str
@@ -251,9 +251,9 @@ async def test_process_exiting_after_the_window_is_reaped(fake: FakeSystemdRun) 
     descriptors = len(os.listdir("/proc/self/fd"))
     await Launcher(str(fake.path)).launch(["sleep", "1"])
     (pid,) = fake.pids()
-    assert proc_state(pid) not in (None, "Z")  # po oknie 0,5 s jeszcze działa
+    assert proc_state(pid) not in (None, "Z")  # still running after the 0.5 s window
     await wait_until(lambda: proc_state(pid) is None, timeout=4)
-    assert len(os.listdir("/proc/self/fd")) == descriptors  # pidfd zamknięty
+    assert len(os.listdir("/proc/self/fd")) == descriptors  # pidfd closed
 
 
 async def test_cancelled_launch_leaves_the_process_running_and_reaped(
@@ -286,11 +286,11 @@ async def test_unwatchable_process_is_launch_error_without_leaking_pidfd(
     with pytest.raises(LaunchError, match="śledzić"):
         await Launcher(str(dry.path)).launch(["google-chrome"])
     assert len(os.listdir("/proc/self/fd")) == descriptors
-    assert len(dry.processes) == 1  # proces ruszył; zabije go i zbierze sprzątanie fixtury
+    assert len(dry.processes) == 1  # the process started; the fixture cleanup will kill and reap it
 
 
 def test_syscall_pidfd_becomes_readable_when_the_process_exits() -> None:
-    # Zapasowa ścieżka dla Pythona bez `os.pidfd_open`; testowana wprost na każdej maszynie.
+    # Fallback path for Python without `os.pidfd_open`; tested directly on every machine.
     process = subprocess.Popen(["sleep", "0.1"])
     fd = launcher._syscall_pidfd_open(process.pid)
     try:
@@ -308,7 +308,7 @@ def test_syscall_pidfd_open_error_is_oserror() -> None:
     assert info.value.errno == errno.EINVAL
 
 
-# Osobny interpreter: `Popen` jest tu opakowany tylko po to, by wypisać PID od razu po starcie.
+# Separate interpreter: `Popen` is wrapped here only to print the PID right after startup.
 SURVIVAL_SCRIPT = """
 import asyncio, subprocess, sys, types
 from zerknij.integrations import launcher
@@ -334,18 +334,18 @@ async def test_process_survives_closing_the_event_loop(fake: FakeSystemdRun) -> 
     )
     pids = result.stdout.split()
     for pid_text in pids:
-        fake.adopt(int(pid_text))  # przed asercjami, żeby sprzątanie zadziałało też po porażce
+        fake.adopt(int(pid_text))  # before the assertions so cleanup also works after a failure
     assert result.returncode == 0, result.stderr
     (pid,) = map(int, pids)
-    await wait_until(lambda: cmdline(pid) == SLEEP_30, timeout=5)  # atrapa zdążyła zrobić exec
+    await wait_until(lambda: cmdline(pid) == SLEEP_30, timeout=5)  # the fake got to do exec
     await wait_until(lambda: pid in fake.recorded_pids(), timeout=3)
-    await asyncio.sleep(0.3)  # dość czasu, żeby ewentualne zabicie przy zamknięciu zdążyło dojść
+    await asyncio.sleep(0.3)  # enough time for a possible kill on close to arrive
     assert proc_state(pid) not in (None, "Z")
     assert cmdline(pid) == SLEEP_30
 
 
-# Powłoka logowania (zadanie 5, decyzja 3). Na Ubuntu `/etc/profile` nadpisuje PATH, więc katalog
-# programu testowego dopisuje `~/.bash_profile` w tymczasowym HOME (strażnik z conftest).
+# Login shell (task 5, decision 3). On Ubuntu `/etc/profile` overwrites PATH, so the directory
+# of the test program is appended by `~/.bash_profile` in the temporary HOME (conftest guard).
 PROG_SCRIPT = """#!{python}
 import json, os, sys
 with open({out!r}, "w") as out:
@@ -355,7 +355,7 @@ with open({out!r}, "w") as out:
 
 @pytest.fixture
 def prog(tmp_path: Path) -> Path:
-    """Program `prog` widoczny tylko w PATH powłoki logowania; zwraca plik z jego zapisem."""
+    """Program `prog` visible only in the login shell's PATH; returns the file with its record."""
     bin_dir = tmp_path / "login-bin"
     bin_dir.mkdir()
     out = tmp_path / "prog-out.json"
@@ -368,7 +368,7 @@ def prog(tmp_path: Path) -> Path:
 
 
 def prog_output(out: Path) -> dict[str, Any] | None:
-    """Zapis programu `prog`; `None`, dopóki go nie ma albo jest niedopisany."""
+    """Record of program `prog`; `None` until it exists or is fully written."""
     try:
         return json.loads(out.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
     except (FileNotFoundError, ValueError):
@@ -398,7 +398,7 @@ async def test_login_shell_argv_is_exact_and_not_parsed(
     assert call["argv"][:3] == ["--user", "--scope", "--collect"]
     await wait_until(lambda: prog_output(prog) is not None, timeout=5)
     assert (prog_output(prog) or {})["argv"] == ["--audio-api=pulseaudio", *tricky]
-    assert not pwn.exists()  # powłoka nie parsuje argumentów
+    assert not pwn.exists()  # the shell does not parse the arguments
 
 
 async def test_login_shell_env_reaches_the_program_and_keeps_the_parent_path(

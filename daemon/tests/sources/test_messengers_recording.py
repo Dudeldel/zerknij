@@ -1,27 +1,28 @@
-"""Reguła `new_item` (decyzja 3) na zanonimizowanym nagraniu kart z K2 (Review Focus 3).
+"""The `new_item` rule (decision 3) on an anonymised recording of tabs from K2 (Review Focus 3).
 
-Nagranie `tabs-1.jsonl` (2026-10-05, decyzje 17–19): tylko Messenger na
-`www.facebook.com/messages/e2ee/t/…`, jedna rozmowa; karta `web.whatsapp.com` stale otwarta
-z tytułem bez liczby. Tytuł karty z nową wiadomością w tle miga co 2 s między
-„(1) Messenger | Facebook” a nazwą nadawcy (bez liczby), co reguła traktuje jak krótki spadek.
+The recording `tabs-1.jsonl` (2026-10-05, decisions 17–19): only Messenger on
+`www.facebook.com/messages/e2ee/t/…`, one conversation; the `web.whatsapp.com` tab permanently
+open with a title without a number. The title of a tab with a new background message flashes
+every 2 s between "(1) Messenger | Facebook" and the sender name (no number), which the rule
+treats as a short drop.
 
-Notatkę użytkownik wpisywał po wykonaniu kroku, więc odcinek notatki to ramki od poprzedniej
-notatki do niej. Ramki po ostatniej notatce należą do odcinka `PO_KONCU`.
+The user typed each note after performing the step, so a note's segment is the frames from the
+previous note up to it. Frames after the last note belong to the `PO_KONCU` segment.
 
-Przebieg (punkt odniesienia Messengera po rozgrzewce: 0):
-- `wiadomość w tle`: pierwsze „(1)” przy 271,346 s → jedyne zdarzenie;
-- `druga wiadomość ta sama osoba`, `tło 6 min`, `wiadomość inna rozmowa`: ta sama rozmowa,
-  liczba zostaje 1 (miganie), bez zdarzeń (decyzja 18);
-- `przeczytane`: tytuł bez liczby od 327,5 s;
-- `wiadomość po przeczytaniu`: „(1)” przy 340,096 s, 12,6 s po przeczytaniu, więc w oknie
-  `SETTLE_S` po spadku → bez zdarzenia (znane ograniczenie decyzji 3);
-- `zamknięcie i otwarcie`, `wiadomość przy zamkniętej karcie`: karta po otwarciu bez liczby,
-  bez zdarzeń (wiadomość nie pokazała się w tytule; plan zakładał jedno zdarzenie przy
-  ponownym otwarciu, decyzja 18);
-- po `koniec messenger`: „(1)” przy 410,036 s → zdarzenie (decyzja 23): spadek od ponownego
-  otwarcia przy 350,4 s trwał 22,9 s do zamknięcia przy 373,3 s, a po otwarciu przy 387,8 s
-  odliczanie biegło dalej (razem 45,1 s ≥ `SETTLE_S`), więc punkt odniesienia spadł do 0.
-  Przy zerowaniu spadku (pierwotna decyzja 3) byłoby to 22 s i brak zdarzenia.
+Course (Messenger's reference point after warm-up: 0):
+- `wiadomość w tle`: the first "(1)" at 271.346 s → the only event;
+- `druga wiadomość ta sama osoba`, `tło 6 min`, `wiadomość inna rozmowa`: the same conversation,
+  the count stays 1 (flashing), no events (decision 18);
+- `przeczytane`: title without a number from 327.5 s;
+- `wiadomość po przeczytaniu`: "(1)" at 340.096 s, 12.6 s after reading, so within the
+  `SETTLE_S` window after the drop → no event (a known limitation of decision 3);
+- `zamknięcie i otwarcie`, `wiadomość przy zamkniętej karcie`: the tab after opening has no number,
+  no events (the message did not show in the title; the plan assumed one event on
+  reopening, decision 18);
+- after `koniec messenger`: "(1)" at 410.036 s → event (decision 23): the drop from the reopening
+  at 350.4 s lasted 22.9 s until the closing at 373.3 s, and after the opening at 387.8 s
+  the countdown kept running (45.1 s in total ≥ `SETTLE_S`), so the reference point dropped to 0.
+  With the drop reset (original decision 3) it would be 22 s and no event.
 """
 
 import json
@@ -52,12 +53,12 @@ AFTER_END = "PO_KONCU"
 
 @dataclass
 class Replay:
-    """Wynik odtworzenia: zdarzenia `(app, t_ms, odcinek)` i publikowany `unread` (decyzja 22)
-    w chwili notatki kończącej odcinek."""
+    """Replay result: events `(app, t_ms, segment)` and the published `unread` (decision 22)
+    at the moment of the note ending the segment."""
 
     events: list[tuple[str, int, str]] = field(default_factory=list)
     shown_at_note: dict[str, dict[str, int]] = field(default_factory=dict)
-    # (app, t_ms) -> (liczba w tytule tej ramki, liczba w tytule poprzedniej ramki)
+    # (app, t_ms) -> (number in this frame's title, number in the previous frame's title)
     numbers: dict[tuple[str, int], tuple[int, int]] = field(default_factory=dict)
 
 
@@ -66,7 +67,7 @@ def load(path: Path) -> list[dict[str, Any]]:
 
 
 def segments(entries: list[dict[str, Any]]) -> list[str]:
-    """Odcinek każdego wpisu: najbliższa następna notatka (albo `PO_KONCU`)."""
+    """Segment of each entry: the nearest following note (or `PO_KONCU`)."""
     out = [AFTER_END] * len(entries)
     current = AFTER_END
     for index in range(len(entries) - 1, -1, -1):
@@ -87,8 +88,8 @@ def title_number(tabs: list[ExtTab], app: str, watch: BrowserWatch) -> int:
 
 
 def replay(path: Path) -> Replay:
-    """Odtwarza nagranie jak `MessengersSource`: pauza przy `connected` (połączenie bez ramki
-    `tabs`) i `disconnected`, termin spadku `DisplayUnread` jak licznik czasu źródła."""
+    """Replays the recording like `MessengersSource`: pause on `connected` (a connection without a
+    `tabs` frame) and `disconnected`, `DisplayUnread` drop deadline like the source's timer."""
     entries = load(path)
     names = segments(entries)
     watch = BrowserWatch()
@@ -131,21 +132,21 @@ def replay(path: Path) -> Replay:
 
 RECORDINGS = sorted(FIXTURES.glob("tabs-*.jsonl"))
 
-# Oczekiwane zdarzenia na plik (wypisane po kroku 0 zadania 6).
+# Expected events per file (written out after step 0 of task 6).
 EXPECTED_EVENTS: dict[str, list[tuple[str, int, str]]] = {
     "tabs-1.jsonl": [
         ("messenger", 271_346, "wiadomość w tle"),
         ("messenger", 410_036, AFTER_END),
     ],
 }
-# Wzrost liczby w tytule bez zdarzenia: okno `SETTLE_S` po spadku (ograniczenie decyzji 3).
-# 410,036 s daje zdarzenie od decyzji 23 (zamknięcia karty wstrzymują odliczanie spadku).
+# Number increase in the title with no event: `SETTLE_S` window after a drop (decision 3 limit).
+# 410.036 s gives an event since decision 23 (tab closings pause the drop countdown).
 EXPECTED_QUIET_RISES: dict[str, list[tuple[str, int]]] = {
     "tabs-1.jsonl": [("messenger", 340_096)],
 }
-# Publikowany `unread` Messengera w chwili notatki (decyzja 22). Miganie tytułu trzyma 1;
-# `przeczytane` (notatka 8,8 s po przeczytaniu przy 327,5 s): spadek do 0 po 5 s bez nowej
-# ramki; `PO_KONCU`: „(1)” przy 410 s.
+# Messenger's published `unread` at the time of the note (decision 22). Title flashing holds 1;
+# `przeczytane` (note 8.8 s after reading at 327.5 s): a drop to 0 after 5 s without a new
+# frame; `PO_KONCU`: "(1)" at 410 s.
 EXPECTED_SHOWN: dict[str, int] = {
     "start messenger": 0,
     "załadowane": 0,
@@ -203,7 +204,7 @@ def test_events_only_on_frames_with_a_rising_number(path: Path) -> None:
 
 
 def test_published_count_at_segment_end() -> None:
-    """Decyzja 22: miganie trzyma 1, przeczytanie daje 0 po 5 s, zamknięta karta od razu 0."""
+    """Decision 22: flashing holds 1, reading gives 0 after 5 s, a closed tab gives 0 at once."""
     shown = replay(FIXTURES / "tabs-1.jsonl").shown_at_note
     assert {note: values["messenger"] for note, values in shown.items()} == EXPECTED_SHOWN
     assert all(values["whatsapp"] == 0 for values in shown.values())

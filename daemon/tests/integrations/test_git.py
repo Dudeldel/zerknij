@@ -1,4 +1,4 @@
-"""`git` z limitem czasu: repo zakładane w tmp_path, atrapa programu dla limitu czasu."""
+"""`git` with a timeout: repos created in tmp_path, a fake program for the timeout."""
 
 import os
 import subprocess
@@ -76,6 +76,6 @@ async def test_timeout_kills_process(monkeypatch: pytest.MonkeyPatch, tmp_path: 
         await current_branch(tmp_path)
     assert "brak odpowiedzi" in str(info.value)
     pid = int(pid_file.read_text())
-    # Proces zabity i zebrany: kill(pid, 0) nie może go już znaleźć (nie zombie).
+    # Process killed and reaped: kill(pid, 0) must no longer find it (not a zombie).
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)

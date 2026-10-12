@@ -1,4 +1,4 @@
-"""MailSource pod Supervisor (M5, zadanie 2): cykl życia, `new_item`, prywatność logów."""
+"""MailSource under Supervisor (M5, task 2): lifecycle, `new_item`, log privacy."""
 
 import io
 import json
@@ -102,7 +102,7 @@ async def send(
     )
 
 
-# --- cykl życia ---------------------------------------------------------------------------------
+# --- lifecycle ----------------------------------------------------------------------------------
 
 
 async def test_unavailable_without_connection(make_env: EnvFactory) -> None:
@@ -154,7 +154,7 @@ async def test_connection_lifecycle(make_env: EnvFactory) -> None:
 
     ws = await env.connect()
     await wait_until(lambda: env.hub.health().connected is True)
-    assert env.mail().error.message == NOT_CONNECTED  # przed mail_state temat bez zmian
+    assert env.mail().error.message == NOT_CONNECTED  # the topic is unchanged before mail_state
 
     await send(ws, [tb_message("account1", "m@example.invalid")], COUNTS1)
     await wait_until(lambda: env.mail().status == TopicStatus.OK)
@@ -206,7 +206,7 @@ async def test_seed_then_one_new(make_env: EnvFactory) -> None:
         ws, [tb_message("account1", "1.test@example.invalid", subject="Temat testowy 1")], COUNTS1
     )
     await wait_until(lambda: env.mail().status == TopicStatus.OK)
-    assert await delivered(env.events, subscription) == []  # pierwszy stan tylko zasiewa
+    assert await delivered(env.events, subscription) == []  # the first state only seeds
 
     await send(
         ws,
@@ -261,7 +261,7 @@ async def test_empty_state_does_not_seed(make_env: EnvFactory) -> None:
     three = [tb_message("account1", f"m{i}@example.invalid", tb_id=i + 1) for i in range(3)]
     await send(ws, three, {"account1": 3, "account2": 0, "account3": 0, "account4": 0})
     await wait_until(lambda: env.mail().data is not None and len(env.mail().data["messages"]) == 3)
-    assert await delivered(env.events, subscription) == []  # zasiew dopiero teraz
+    assert await delivered(env.events, subscription) == []  # seeding only now
 
     await send(
         ws,
@@ -293,7 +293,7 @@ async def test_no_events_on_thunderbird_restart(make_env: EnvFactory) -> None:
     await ws.close()
     await wait_until(lambda: env.mail().status == TopicStatus.STALE)
     ws2 = await env.connect()
-    # ten sam Message-ID, inny tb_id, inny licznik (żeby wykryć przetworzenie stanu)
+    # same Message-ID, different tb_id, different counter (to detect that the state was processed)
     await send(ws2, [tb_message("account1", "m@example.invalid", tb_id=777)], COUNTS2)
     await wait_until(lambda: env.mail().data is not None and env.mail().data["unread_total"] == 2)
     assert await delivered(env.events, subscription) == []
@@ -337,7 +337,7 @@ async def test_window_of_fifty(make_env: EnvFactory) -> None:
     ws = await env.connect()
     counts = {"account1": 50, "account2": 0, "account3": 0, "account4": 0}
 
-    # m1..m50: m1 najnowsza (09:59), m50 najstarsza (09:10); m51..m53 starsze (09:09..09:07).
+    # m1..m50: m1 newest (09:59), m50 oldest (09:10); m51..m53 older (09:09..09:07).
     minutes = {i: f"2026-10-02T09:{60 - i:02d}:00.000Z" for i in range(1, 51)}
     minutes.update(
         {
@@ -349,14 +349,14 @@ async def test_window_of_fifty(make_env: EnvFactory) -> None:
 
     await send(ws, _window(list(range(1, 51)), minutes), counts)
     await wait_until(lambda: env.mail().status == TopicStatus.OK)
-    assert await delivered(env.events, subscription) == []  # zasiew
+    assert await delivered(env.events, subscription) == []  # seeding
 
-    # B: m4..m53 (m1-m3 przeczytane, m51-m53 starsze niż m50) → brak zdarzeń.
+    # B: m4..m53 (m1-m3 read, m51-m53 older than m50) → no events.
     await send(ws, _window(list(range(4, 54)), minutes), counts)
     await wait_until(lambda: env.mail().data is not None and len(env.mail().data["messages"]) == 20)
     assert await delivered(env.events, subscription) == []
 
-    # C: n0 nowsza od wszystkich + m4..m52 → jedno zdarzenie dla n0.
+    # C: n0 newer than all + m4..m52 → one event for n0.
     minutes[0] = "2026-10-02T10:30:00.000Z"
     c_messages = [
         tb_message("account1", "n0@example.invalid", tb_id=999, date=minutes[0], subject="N0")
@@ -386,16 +386,16 @@ async def test_previous_under_fifty_announces_older(make_env: EnvFactory) -> Non
         ws,
         _window(list(range(1, 50)), minutes),
         {"account1": 49, "account2": 0, "account3": 0, "account4": 0},
-    )  # 49 wiadomości
+    )  # 49 messages
     await wait_until(lambda: env.mail().status == TopicStatus.OK)
     assert await delivered(env.events, subscription) == []
 
-    minutes[50] = "2026-10-02T09:05:00.000Z"  # starsza niż wszystkie
+    minutes[50] = "2026-10-02T09:05:00.000Z"  # older than all
     await send(
         ws,
         _window(list(range(1, 51)), minutes),
         {"account1": 50, "account2": 0, "account3": 0, "account4": 0},
-    )  # +1 starsza
+    )  # +1 older
     await wait_until(lambda: env.mail().data is not None and env.mail().data["unread_total"] == 50)
     assert await delivered(env.events, subscription) == [
         {"topic": "mail", "id": "account1/m50@example.invalid", "title": "T50"}
@@ -403,7 +403,7 @@ async def test_previous_under_fifty_announces_older(make_env: EnvFactory) -> Non
     await ws.close()
 
 
-# --- Review Focus 1 i 3 (logi) ------------------------------------------------------------------
+# --- Review Focus 1 and 3 (logs) ----------------------------------------------------------------
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-"""Źródło `session` na prywatnej szynie z atrapami logind i GNOME (spec §15, Załącznik A)."""
+"""`session` source on a private bus with fake logind and GNOME (spec §15, Appendix A)."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -125,25 +125,25 @@ async def run_session(private_bus: str) -> AsyncIterator[StartSession]:
 
 @pytest.fixture
 async def other_bus() -> AsyncIterator[PrivateBus]:
-    """Druga szyna, którą test może zatrzymać (np. szyna sesji z GNOME)."""
+    """A second bus that the test can stop (e.g. the session bus with GNOME)."""
     async with start_private_bus() as bus:
         yield bus
 
 
 @pytest.fixture
 def fast_restart(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Restart źródła po awarii bez sekundowego backoffu Supervisora."""
+    """Source restart after a failure without the Supervisor's one-second backoff."""
     monkeypatch.setattr(supervisor_module, "EVENT_RESTART_MIN_S", 0.05)
 
 
 async def hold_next_read(gate: ReplyGate) -> None:
-    """Wstrzymuje następny odczyt i czeka, aż źródło go wyśle (odczyt „w locie”)."""
+    """Holds the next read and waits until the source sends it (an "in flight" read)."""
     gate.hold()
     await asyncio.wait_for(gate.arrived.wait(), 2.0)
 
 
 async def other_connections(bus: MessageBus, *known: str) -> list[str]:
-    """Unikalne nazwy pozostałych połączeń z szyną, czyli połączeń źródła `session`."""
+    """Unique names of the remaining bus connections, i.e. those of the `session` source."""
     reply = await bus.call(
         Message(
             destination="org.freedesktop.DBus",
@@ -180,18 +180,19 @@ async def lock_both(desktop: FakeDesktop, running: Running) -> None:
 
 
 async def wait_logind_ready(running: Running) -> None:
-    """Czeka, aż źródło logind jest gotowe na sygnały, których stan nie wynika z odczytu.
+    """Waits until the logind source is ready for signals whose state does not follow from a read.
 
-    Pierwszy udany odczyt `LockedHint` (`logind: ok`) następuje po zainstalowaniu reguł
-    dopasowania i po rozpoznaniu sesji. Sam stan `active` może pochodzić z samego GNOME;
-    `SessionRemoved` wysłany wcześniej przepadłby (jest tylko sygnałem, bez odczytu zastępczego).
+    The first successful `LockedHint` read (`logind: ok`) happens after the match rules are
+    installed and after the session is identified. The `active` state alone may come from GNOME
+    alone; a `SessionRemoved` sent earlier would be lost (it is only a signal, with no fallback
+    read).
     """
     await wait_until(lambda: running.source.detection_status()["logind"] == "ok")
 
 
 async def test_private_bus_starts_no_real_services(private_bus: str) -> None:
-    """Szyna testowa nie zna usług systemu: wywołanie nazwy bez właściciela (np. GetActive bez
-    atrapy GNOME) nie może uruchomić prawdziwego `gjs …/org.gnome.ScreenSaver`."""
+    """The test bus does not know system services: calling a name with no owner (e.g. GetActive
+    without the GNOME fake) must not launch the real `gjs …/org.gnome.ScreenSaver`."""
     bus = await MessageBus(bus_address=private_bus).connect()
     try:
         body = await call(
@@ -210,7 +211,7 @@ async def test_private_bus_starts_no_real_services(private_bus: str) -> None:
 async def test_signals_follow_appendix_a(private_bus: str, run_session: StartSession) -> None:
     desktop = await export_desktop(private_bus)
     assert desktop.session is not None and desktop.screensaver is not None
-    running = await run_session(30.0)  # długi interwał: działa ścieżka sygnałów
+    running = await run_session(30.0)  # long interval: the signal path works
     await wait_until(lambda: running.state() == "active")
     desktop.session.set_locked(True)
     await wait_until(lambda: running.state() == "locked", timeout=1.0)
@@ -221,7 +222,7 @@ async def test_signals_follow_appendix_a(private_bus: str, run_session: StartSes
     desktop.session.set_locked(False)
     await wait_until(lambda: running.state() == "active", timeout=1.0)
     assert await running.emitted_states() == ["active", "locked", "active"]
-    await wait_until(lambda: running.probe.calls == 2)  # odblokowanie odświeża źródła
+    await wait_until(lambda: running.probe.calls == 2)  # unlocking refreshes the sources
 
 
 async def test_poll_catches_missed_signal(private_bus: str, run_session: StartSession) -> None:
@@ -276,14 +277,14 @@ async def test_falls_back_to_list_sessions(private_bus: str, run_session: StartS
 async def test_resolve_retry_does_not_wait_for_poll(
     private_bus: str, run_session: StartSession
 ) -> None:
-    assert RESOLVE_RETRY_S == 5.0  # spec §7.1: ponowna próba co 5 s
+    assert RESOLVE_RETRY_S == 5.0  # spec §7.1: retry every 5 s
     desktop = await export_desktop(private_bus, with_gnome=False, display=("", "/"))
     assert desktop.manager is not None and desktop.user is not None
     manager, user = desktop.manager, desktop.user
     running = await run_session(30.0, resolve_retry_s=0.05)
     await wait_until(lambda: manager.get_user_calls >= 3, timeout=1.0)
     assert running.state() == "unknown"
-    user.set_display(("2", SESSION_PATH))  # sesja graficzna pojawia się później
+    user.set_display(("2", SESSION_PATH))  # the graphical session appears later
     await wait_until(lambda: running.state() == "active", timeout=1.0)
 
 
@@ -306,7 +307,7 @@ async def test_shutdown_and_cancelled_shutdown(private_bus: str, run_session: St
     await wait_until(lambda: running.state() == "active")
     desktop.manager.PrepareForShutdown(True)
     await wait_until(lambda: running.state() == "logging_out", timeout=1.0)
-    desktop.manager.PrepareForShutdown(False)  # zamknięcie anulowane (np. inhibitor)
+    desktop.manager.PrepareForShutdown(False)  # shutdown cancelled (e.g. an inhibitor)
     await wait_until(lambda: running.state() == "active", timeout=1.0)
     assert await running.emitted_states() == ["active", "logging_out", "active"]
 
@@ -333,7 +334,7 @@ async def test_logout_is_terminal_after_cancelled_shutdown(
     await wait_logind_ready(running)
     desktop.manager.SessionRemoved("2", SESSION_PATH)
     await wait_until(lambda: running.state() == "logging_out", timeout=1.0)
-    desktop.manager.PrepareForShutdown(False)  # anulowane zamknięcie nie cofa wylogowania
+    desktop.manager.PrepareForShutdown(False)  # a cancelled shutdown does not undo the logout
     await asyncio.sleep(0.3)
     assert running.state() == "logging_out"
 
@@ -349,10 +350,10 @@ async def test_mark_logging_out(private_bus: str, run_session: StartSession) -> 
 async def test_mark_logging_out_before_first_run(
     private_bus: str, run_session: StartSession
 ) -> None:
-    """Zatrzymanie tuż po starcie: zadanie `session` jeszcze nie ruszyło, a wylogowanie zostaje."""
+    """Stopping right after start: the `session` task has not run yet, and the logout is kept."""
     await export_desktop(private_bus)
     running = await run_session(0.05)
-    running.source.mark_logging_out()  # przed pierwszym krokiem zadania źródła
+    running.source.mark_logging_out()  # before the source task's first step
     ok = {"logind": "ok", "gnome": "ok"}
     await wait_until(lambda: running.source.detection_status() == ok)
     assert running.state() == "logging_out"
@@ -365,11 +366,11 @@ async def test_stale_logind_read_cannot_unlock(private_bus: str, run_session: St
     running = await run_session(0.05, call_timeout_s=5.0)
     await wait_until(lambda: running.state() == "active")
     gate = desktop.locked_hint_gate
-    await hold_next_read(gate)  # odczyt w locie niesie LockedHint=false
-    desktop.session.set_locked(True)  # Super+L w trakcie odczytu
+    await hold_next_read(gate)  # the in-flight read carries LockedHint=false
+    desktop.session.set_locked(True)  # Super+L during the read
     await wait_until(lambda: running.state() == "locked", timeout=1.0)
-    gate.release()  # spóźnione „false” dociera do źródła
-    await hold_next_read(gate)  # następny odczyt wyszedł, więc poprzedni został obsłużony
+    gate.release()  # the late "false" reaches the source
+    await hold_next_read(gate)  # the next read went out, so the previous one has been handled
     assert running.state() == "locked"
     assert await running.emitted_states() == ["active", "locked"]
 
@@ -392,7 +393,7 @@ async def test_stale_gnome_read_cannot_unlock(private_bus: str, run_session: Sta
 async def test_slow_gnome_read_cannot_undo_logind_lock(
     private_bus: str, run_session: StartSession
 ) -> None:
-    """Scenariusz z przeglądu: LockedHint przychodzi, gdy GetActive jeszcze nie wrócił."""
+    """Review scenario: LockedHint arrives while GetActive has not returned yet."""
     desktop = await export_desktop(private_bus)
     assert desktop.session is not None
     running = await run_session(0.05, call_timeout_s=5.0)
@@ -401,7 +402,7 @@ async def test_slow_gnome_read_cannot_undo_logind_lock(
     await hold_next_read(gate)
     desktop.session.set_locked(True)
     await wait_until(lambda: running.state() == "locked", timeout=1.0)
-    gate.release()  # GNOME odpowiada „false” (sygnał GNOME przyszedłby ~0,8 s później)
+    gate.release()  # GNOME replies "false" (the GNOME signal would arrive ~0.8 s later)
     await hold_next_read(gate)
     assert running.state() == "locked"
     assert await running.emitted_states() == ["active", "locked"]
@@ -413,12 +414,12 @@ async def test_hung_gnome_does_not_stop_logind(private_bus: str, run_session: St
     running = await run_session(0.05, call_timeout_s=0.1)
     await wait_until(lambda: running.state() == "active")
     gate = desktop.get_active_gate
-    await hold_next_read(gate)  # GetActive już nie wróci
-    desktop.session.set_locked(True, emit=False)  # widoczne tylko w odpytywaniu logind
+    await hold_next_read(gate)  # GetActive will not return
+    desktop.session.set_locked(True, emit=False)  # visible only in logind polling
     await wait_until(lambda: running.state() == "locked", timeout=1.0)
     await wait_until(lambda: running.source.detection_status()["gnome"] == "unavailable")
-    await asyncio.sleep(0.3)  # kilka okresów odpytywania
-    assert gate.calls == 1  # zawieszona usługa nie dostaje kolejnych wywołań
+    await asyncio.sleep(0.3)  # several polling periods
+    assert gate.calls == 1  # the hung service gets no further calls
     assert running.source.detection_status()["logind"] == "ok"
 
 
@@ -426,7 +427,7 @@ async def test_hung_gnome_does_not_stop_logind(private_bus: str, run_session: St
 async def test_timeout_keeps_reported_lock(
     private_bus: str, run_session: StartSession, source: str
 ) -> None:
-    """Blokadę zgłasza jedno źródło, drugie mówi „false”; zawieszenie zgłaszającego nie odblokowuje."""
+    """One source reports the lock, the other says "false"; hanging the reporter does not unlock."""
     desktop = await export_desktop(private_bus)
     assert desktop.session is not None and desktop.screensaver is not None
     running = await run_session(0.05, call_timeout_s=0.1)
@@ -452,10 +453,10 @@ async def test_bus_disconnect_fails_closed_promptly(
     running = await run_session(30.0, system=other_bus.address, session=other_bus.address)
     await wait_until(running.active)
     other_bus.kill()
-    await wait_until(lambda: not running.active(), timeout=0.5)  # bez czekania na odpytanie
+    await wait_until(lambda: not running.active(), timeout=0.5)  # without waiting for polling
     unavailable = {"logind": "unavailable", "gnome": "unavailable"}
     await wait_until(lambda: running.source.detection_status() == unavailable, timeout=1.0)
-    await asyncio.sleep(0.2)  # kolejne restarty bez szyny
+    await asyncio.sleep(0.2)  # further restarts without a bus
     assert not running.active()
     assert running.source.detection_status() == unavailable
 
@@ -468,7 +469,7 @@ async def test_restart_emits_session_changed(
     running = await run_session(30.0, system=private_bus, session=other_bus.address)
     await wait_until(lambda: running.source.detection_status() == {"logind": "ok", "gnome": "ok"})
     assert await running.emitted_states() == ["active"]
-    other_bus.kill()  # znika szyna sesji: restart źródła, potem logind sam
+    other_bus.kill()  # the session bus disappears: source restart, then logind alone
     await wait_until(lambda: not running.active(), timeout=1.0)
     await wait_until(running.active, timeout=1.0)
     assert await running.emitted_states() == ["unknown", "active"]
@@ -483,14 +484,14 @@ async def test_restart_keeps_lock_of_lost_source(
     assert gnome.screensaver is not None
     running = await run_session(30.0, system=private_bus, session=other_bus.address)
     await wait_until(lambda: running.state() == "active")
-    gnome.screensaver.set_active(True)  # blokadę zgłasza tylko GNOME
+    gnome.screensaver.set_active(True)  # only GNOME reports the lock
     await wait_until(lambda: running.state() == "locked", timeout=1.0)
     other_bus.kill()
     await wait_until(lambda: running.status() == TopicStatus.STALE, timeout=1.0)
-    await wait_until(lambda: running.status() == TopicStatus.OK, timeout=1.0)  # po restarcie
+    await wait_until(lambda: running.status() == TopicStatus.OK, timeout=1.0)  # after the restart
     await wait_until(lambda: running.source.detection_status()["logind"] == "ok", timeout=1.0)
     await asyncio.sleep(0.1)
-    assert running.state() == "locked"  # logind mówi „false”, ale GNOME nie odwołał blokady
+    assert running.state() == "locked"  # logind says "false", but GNOME has not revoked the lock
     assert await running.emitted_states() == ["active", "locked"]
 
 
@@ -504,10 +505,10 @@ async def test_restart_rereads_sleep_flag(
     await wait_until(lambda: running.state() == "active" and running.probe.calls == 1)
     logind.manager.PrepareForSleep(True)
     await wait_until(lambda: running.state() == "suspending", timeout=1.0)
-    logind.manager.set_preparing_for_sleep(False)  # wybudzenie, którego sygnał przepadł
-    other_bus.kill()  # restart źródła
+    logind.manager.set_preparing_for_sleep(False)  # a wake-up whose signal was lost
+    other_bus.kill()  # source restart
     await wait_until(lambda: running.state() == "active", timeout=1.0)
-    await wait_until(lambda: running.probe.calls == 2)  # wybudzenie odświeża źródła
+    await wait_until(lambda: running.probe.calls == 2)  # the wake-up refreshes the sources
 
 
 async def test_services_appearing_later_are_trusted(
@@ -517,9 +518,9 @@ async def test_services_appearing_later_are_trusted(
     await wait_until(lambda: running.source.detection_status()["gnome"] == "unavailable")
     desktop = await export_desktop(private_bus, with_logind=False)
     assert desktop.screensaver is not None
-    # NameOwnerChanged trafia do kolejki źródła przed odpowiedzią na RequestName, więc
-    # przed każdym późniejszym sygnałem atrapy.
-    desktop.screensaver.set_active(True)  # widoczne tylko w sygnale (odpytanie za 30 s)
+    # NameOwnerChanged reaches the source's queue before the RequestName reply, so
+    # before any later fake signal.
+    desktop.screensaver.set_active(True)  # visible only in the signal (polling in 30 s)
     await wait_until(lambda: running.state() == "locked", timeout=1.0)
 
 
@@ -527,13 +528,13 @@ async def test_forged_unicast_signals_are_ignored(
     private_bus: str, run_session: StartSession
 ) -> None:
     desktop = await export_desktop(private_bus)
-    running = await run_session(30.0)  # długi interwał: odpytanie nie naprawi podróbki
+    running = await run_session(30.0)  # long interval: polling will not fix the forgery
     await lock_both(desktop, running)
     assert await running.emitted_states() == ["active", "locked"]
     attacker = await MessageBus(bus_address=private_bus).connect()
     try:
         targets = await other_connections(attacker, desktop.bus.unique_name or "")
-        assert len(targets) == 2  # szyna systemowa i szyna sesji źródła
+        assert len(targets) == 2  # the system bus and the source's session bus
         forged = [
             signal(
                 "/org/freedesktop/DBus",
@@ -563,14 +564,14 @@ async def test_forged_unicast_signals_are_ignored(
             ping = Message(
                 destination=target, path="/", interface="org.freedesktop.DBus.Peer", member="Ping"
             )
-            reply = await attacker.call(ping)  # odpowiedź po obsłużeniu wcześniejszych wiadomości
+            reply = await attacker.call(ping)  # the reply after earlier messages have been handled
             assert reply is not None and reply.message_type == MessageType.METHOD_RETURN
     finally:
         attacker.disconnect()
     assert running.state() == "locked"
     assert await running.emitted_states() == []
     assert desktop.session is not None and desktop.screensaver is not None
-    desktop.session.set_locked(False)  # prawdziwy właściciel nadal jest słuchany
+    desktop.session.set_locked(False)  # the real owner is still listened to
     desktop.screensaver.set_active(False)
     await wait_until(lambda: running.state() == "active", timeout=1.0)
 
@@ -593,7 +594,7 @@ async def test_signals_for_other_objects_are_ignored(
         ),
     ):
         await desktop.bus.send(message)
-    # Sygnały od jednego nadawcy przychodzą po kolei: ten pokazuje, że poprzednie obsłużono.
+    # Signals from one sender arrive in order: this one shows the previous ones were handled.
     desktop.manager.PrepareForSleep(True)
     await wait_until(lambda: running.state() == "suspending", timeout=1.0)
     desktop.manager.PrepareForSleep(False)

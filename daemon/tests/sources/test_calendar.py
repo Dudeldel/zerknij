@@ -169,7 +169,7 @@ def test_own_event_without_attendees_is_accepted() -> None:
 
 def test_foreign_offset_is_converted_to_warsaw() -> None:
     raw = item("a", 0, 0)
-    raw["start"] = {"dateTime": "2026-09-29T06:00:00-04:00"}  # 12:00 Warszawa
+    raw["start"] = {"dateTime": "2026-09-29T06:00:00-04:00"}  # 12:00 Warsaw
     raw["end"] = {"dateTime": "2026-09-29T07:00:00-04:00"}
     [event] = parse(raw)
     assert event.start == datetime(2026, 9, 29, 12, 0, tzinfo=TZ)
@@ -282,7 +282,7 @@ async def test_sort_is_stable_for_equal_starts() -> None:
 
 
 async def test_next_id_prefers_ongoing() -> None:
-    # Decyzja użytkownika 2026-10-06: trwające spotkanie jest w „Następne spotkanie”.
+    # User decision 2026-10-06: an ongoing meeting counts as the "next meeting".
     source, *_ = make_source(response(item("run", -10, 20), item("next", 30, 60)))
     data = await source.poll()
     assert data.next_id == "run"  # type: ignore[attr-defined]
@@ -327,7 +327,7 @@ async def test_next_id_is_taken_from_trimmed_list() -> None:
 async def test_interval(start_min: int | None, end_min: int | None, expected: int) -> None:
     items = [] if start_min is None or end_min is None else [item("a", start_min, end_min)]
     source, *_ = make_source(response(*items))
-    assert source.interval() == 300  # przed pierwszym odczytem
+    assert source.interval() == 300  # before the first read
     await source.poll()
     assert source.interval() == expected
 
@@ -338,7 +338,7 @@ async def test_interval_is_recomputed_at_call_time() -> None:
     assert source.interval() == 300
     clock.advance(11 * 60)
     assert source.interval() == 60
-    clock.advance(50 * 60)  # po zakończeniu
+    clock.advance(50 * 60)  # after it ends
     assert source.interval() == 300
 
 

@@ -1,4 +1,4 @@
-"""Fabryka klienta HTTP: nagłówek User-Agent i limity czasu z spec §11."""
+"""HTTP client factory: User-Agent header and timeouts from spec §11."""
 
 import httpx
 

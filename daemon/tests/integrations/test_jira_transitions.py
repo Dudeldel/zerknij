@@ -1,4 +1,4 @@
-"""Klient Jiry: przejścia ticketu (spec §9)."""
+"""Jira client: ticket transitions (spec §9)."""
 
 import json
 from collections.abc import AsyncIterator

@@ -1,4 +1,4 @@
-"""`UrlOpener.open(url, match=…)`: `ChromeOpener` ignoruje `match`, atrapa go zapisuje."""
+"""`UrlOpener.open(url, match=…)`: `ChromeOpener` ignores `match`, the fake records it."""
 
 from collections.abc import Sequence
 

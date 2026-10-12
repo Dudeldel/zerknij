@@ -47,9 +47,9 @@ def test_tracker_follows_appendix_a_sequence() -> None:
     clock.advance(5)
     assert tracker.update(logind_locked=True) == Transition(S.ACTIVE, S.LOCKED)
     locked_since = tracker.since
-    # 10:20:07.216 ActiveChanged(true): bez zmiany stanu
+    # 10:20:07.216 ActiveChanged(true): no state change
     assert tracker.update(gnome_active=True) is None
-    # 10:20:20.040 ActiveChanged(false): logind nadal zablokowany
+    # 10:20:20.040 ActiveChanged(false): logind still locked
     assert tracker.update(gnome_active=False) is None
     assert tracker.state == S.LOCKED
     assert tracker.since == locked_since
@@ -65,7 +65,7 @@ def test_tracker_rejects_unknown_input() -> None:
 def spec_state(
     logind: bool | None, gnome: bool | None, sleeping: bool, shutting_down: bool, logged_out: bool
 ) -> SessionStateName:
-    """Reguły §7.1 zapisane niezależnie od compute_state."""
+    """The §7.1 rules written independently of compute_state."""
     if shutting_down or logged_out:
         return S.LOGGING_OUT
     if sleeping:
@@ -120,7 +120,7 @@ def test_logout_is_final() -> None:
     assert tracker.update(logged_out=True) == Transition(S.ACTIVE, S.LOGGING_OUT)
     assert tracker.update(shutting_down=True) is None
     assert tracker.update(shutting_down=False) is None
-    assert tracker.update(logind_locked=None, gnome_active=None) is None  # restart źródła
+    assert tracker.update(logind_locked=None, gnome_active=None) is None  # source restart
     assert tracker.data().state == S.LOGGING_OUT
 
 

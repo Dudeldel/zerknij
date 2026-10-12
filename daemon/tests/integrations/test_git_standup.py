@@ -1,4 +1,4 @@
-"""`fetch` i `pushes_log` na prawdziwym `git` w tmp_path (bare remote i klon, bez sieci)."""
+"""`fetch` and `pushes_log` on the real `git` in tmp_path (bare remote and clone, no network)."""
 
 import asyncio
 import os
@@ -47,7 +47,7 @@ def commit(repo: Path, message: str, when: str, *, author: str = ME) -> None:
 
 @pytest.fixture
 def repos(tmp_path: Path) -> tuple[Path, Path]:
-    """`(origin.git, work)`: wszystko wypchnięte, potem `fetch` w `work` jeszcze nic nie zmienia."""
+    """`(origin.git, work)`: everything pushed, then `fetch` in `work` still changes nothing."""
     origin = tmp_path / "origin.git"
     work = tmp_path / "work"
     subprocess.run(
@@ -61,7 +61,7 @@ def repos(tmp_path: Path) -> tuple[Path, Path]:
     commit(work, "DEMO-1: stary", BEFORE)
     commit(work, "DEMO-1: pierwszy", AFTER_1)
     commit(work, "DEMO-1: drugi", AFTER_2)
-    # Adres zawierający mój jako fragment: `--author=<…>` z nawiasami go nie łapie.
+    # An address containing mine as a fragment: `--author=<…>` with angle brackets misses it.
     commit(work, "DEMO-1: cudzy", AFTER_2, author=f"x{ME}")
     run_git(work, "checkout", "master")
     commit(work, "Na master", AFTER_1)
@@ -132,13 +132,13 @@ async def test_fetch_with_missing_origin_is_git_error(repos: tuple[Path, Path]) 
     with pytest.raises(GitError) as info:
         await fetch(work)
     assert str(info.value).startswith("git: kod wyjścia ")
-    # Lokalne refy nadal czytelne.
+    # Local refs still readable.
     raw = await pushes_log(work, author_email=ME, since=SINCE, exclude=DEFAULT_EXCLUDE_BRANCHES)
     assert "DEMO-1: drugi" in raw
 
 
 def sleeping_child_git(tmp_path: Path) -> tuple[Path, Path]:
-    """Atrapa `git`: potomek `sleep` w tle, jego pid w pliku; sama czeka na potomka."""
+    """Fake `git`: a background `sleep` child, its pid in a file; it waits for the child itself."""
     pid_file = tmp_path / "child-pid"
     fake = tmp_path / "fake-git"
     fake.write_text(f"#!/bin/sh\nsleep 30 &\necho $! > {pid_file}\nwait\n")
@@ -165,7 +165,7 @@ async def test_fetch_timeout_kills_the_whole_process_group(
     started = time.monotonic()
     with pytest.raises(GitError) as info:
         await fetch(tmp_path)
-    # Bez zabicia grupy `wait()` czekałoby na koniec potomka (30 s), który trzyma rury.
+    # Without killing the group `wait()` would wait for the child (30 s) that holds the pipes.
     assert time.monotonic() - started < 5
     assert "brak odpowiedzi" in str(info.value)
     await assert_gone(int(pid_file.read_text()))

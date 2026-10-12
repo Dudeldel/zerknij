@@ -109,7 +109,7 @@ def test_plan_threshold_exactly_now_counts_as_past() -> None:
 
 
 def test_plan_delay_is_real_time_across_dst_change() -> None:
-    # Zmiana czasu 2026-10-25 03:00 -> 02:00: między 01:30 CEST a 02:10 CET mija 1 h 40 min.
+    # Clock change 2026-10-25 03:00 -> 02:00: between 01:30 CEST and 02:10 CET 1 h 40 min pass.
     now = datetime(2026, 10, 25, 1, 30, tzinfo=TZ)
     clock = FakeClock(now)
     start = datetime(2026, 10, 25, 2, 10, tzinfo=TZ, fold=1)
@@ -187,7 +187,7 @@ async def test_timer_emits_meeting_soon_with_real_starts_in() -> None:
 async def test_timer_firing_after_start_emits_nothing() -> None:
     scheduler, clock, later, sub = make_scheduler()
     scheduler.update([meeting(clock, 600)])
-    clock.advance(601)  # uśpienie: zegar ścienny poszedł dalej niż zegar pętli
+    clock.advance(601)  # suspend: the wall clock moved further than the loop clock
     for timer in later.active:
         timer.fire()
     assert await drain(sub) == []
@@ -249,5 +249,5 @@ async def test_fired_set_is_pruned_to_last_read() -> None:
     event = meeting(clock, 180)
     scheduler.update([event])
     scheduler.update([])
-    scheduler.update([event])  # zniknęło z odczytu i wróciło: pamięć wysłanych przycięta
+    scheduler.update([event])  # disappeared from the read and came back: the sent memory is pruned
     assert len(await drain(sub)) == 2

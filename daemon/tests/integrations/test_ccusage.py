@@ -1,4 +1,4 @@
-"""ccusage (spec §7.11): atrapa w tmp_path, prawdziwy ccusage nigdy nie startuje."""
+"""ccusage (spec §7.11): a fake in tmp_path, the real ccusage never starts."""
 
 import asyncio
 import contextlib
@@ -33,7 +33,7 @@ FIXTURE = Path(__file__).parent.parent / "fixtures" / "ccusage_daily.json"
 MARKER = "TAJNY-ZNACZNIK-7f3a"
 BAD_SHAPE = "ccusage: nieoczekiwany kształt wyjścia"
 
-# Atrapa: zapisuje argv i PID (oraz PID wnuka w trybie "grandchild"), potem wykonuje tryb.
+# Fake: records argv and PID (and the grandchild PID in "grandchild" mode), then runs the mode.
 FAKE_SCRIPT = """#!{python}
 import json, os, subprocess, sys, time
 mode = {mode!r}
@@ -64,7 +64,7 @@ elif mode == "big":
     sys.stdout.flush()
     time.sleep(30)
 elif mode == "orphan":
-    # Rodzic kończy się poprawnie, a wnuk (w tej samej grupie) dalej trzyma stdout.
+    # The parent exits normally while the grandchild (same group) still holds stdout.
     sys.stdout.write('{{"daily": []}}')
     sys.stdout.flush()
 elif mode in ("sleep", "grandchild"):
@@ -115,14 +115,14 @@ class Fake:
 def fake(tmp_path: Path) -> Iterator[Fake]:
     instance = Fake(tmp_path / "fake")
     yield instance
-    # Żadna atrapa nie przeżywa testu, nawet gdy test (albo kod) jej nie zabił.
+    # No fake outlives the test, even when the test (or the code) did not kill it.
     for pid in instance.pids():
         with contextlib.suppress(ProcessLookupError):
             os.kill(pid, signal.SIGKILL)
 
 
 def _alive(pid: int) -> bool:
-    """Proces istnieje i nie jest zombie (`Z`); brak `/proc/<pid>` znaczy zebrany."""
+    """The process exists and is not a zombie (`Z`); a missing `/proc/<pid>` means reaped."""
     try:
         stat = Path(f"/proc/{pid}/stat").read_text()
     except (FileNotFoundError, ProcessLookupError):
@@ -131,7 +131,7 @@ def _alive(pid: int) -> bool:
 
 
 def _gone(pid: int) -> bool:
-    """Zebrany: nie ma ani procesu, ani zombie."""
+    """Reaped: neither a process nor a zombie remains."""
     return not Path(f"/proc/{pid}").exists()
 
 
@@ -182,7 +182,7 @@ def test_summarize_fixture() -> None:
 
 
 def test_summarize_skips_dates_outside_month_up_to_today() -> None:
-    # 30.09 jest przed miesiącem, 02.10 po `today`.
+    # 30.09 is before the month, 02.10 is after `today`.
     stats = summarize(_report(), date(2026, 10, 1))
     assert stats.today == UsageTotals(tokens=2000000, cost_usd=12.3456)
     assert stats.month == UsageTotals(tokens=2000000, cost_usd=12.3456)
@@ -254,7 +254,7 @@ def _entry(**overrides: Any) -> dict[str, Any]:
         {"daily": [_entry(totalCost=float("nan"))]},
         {"daily": [_entry(totalCost=float("inf"))]},
         {"daily": [{"date": "2026-10-02", "totalTokens": 1}]},
-        # Zły kształt wpisu spoza miesiąca też jest błędem: raport jest albo poprawny, albo nie.
+        # A malformed entry outside the month is an error too: the report is either valid or not.
         {"daily": [_entry(), _entry(date="2026-08-01", totalTokens=True)]},
     ],
 )
@@ -270,7 +270,7 @@ def test_summarize_ignores_extra_fields() -> None:
     assert summarize(report, date(2026, 10, 2)).today.tokens == 10
 
 
-# --- proces -------------------------------------------------------------------------------
+# --- process ------------------------------------------------------------------------------
 
 
 async def test_stats_runs_fake_and_parses_fixture(fake: Fake) -> None:
@@ -364,7 +364,7 @@ async def test_timeout_kills_grandchildren_too(fake: Fake) -> None:
     client = CcusageClient(fake.write("grandchild"), timeout_s=0.5)
     started = time.monotonic()
     failure = await _failure(client)
-    # Wnuk trzyma potok stdout: bez zabicia grupy `wait` czekałby, aż sam skończy (30 s).
+    # The grandchild holds the stdout pipe: without a group kill `wait` would block for 30 s.
     assert time.monotonic() - started < 3
     assert failure.message == "ccusage: przekroczono 0.5 s"
     pids = fake.pids()
@@ -375,10 +375,10 @@ async def test_timeout_kills_grandchildren_too(fake: Fake) -> None:
 @pytest.mark.filterwarnings("error::ResourceWarning")
 @pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
 async def test_timeout_kills_descendant_that_outlives_exited_child(fake: Fake) -> None:
-    """Rodzic zakończył się z kodem 0, a wnuk trzyma stdout: brak EOF, więc limit czasu.
+    """The parent exited with code 0 while the grandchild holds stdout: no EOF, so a timeout.
 
-    Wnuk nie może zostać sierotą, a transport podprocesu musi być zamknięty (inaczej
-    `BaseSubprocessTransport.__del__` zgłasza „Event loop is closed”).
+    The grandchild must not be orphaned and the subprocess transport must be closed (otherwise
+    `BaseSubprocessTransport.__del__` reports "Event loop is closed").
     """
     client = CcusageClient(fake.write("orphan"), timeout_s=0.5)
     started = time.monotonic()
@@ -400,7 +400,7 @@ async def test_cancel_kills_and_reaps(fake: Fake) -> None:
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    # Zebrany już po powrocie z anulowania: nie czekamy na kolejny obrót pętli.
+    # Already reaped on return from the cancellation: no waiting for another loop iteration.
     assert _gone(pid)
 
 

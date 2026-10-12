@@ -1,4 +1,4 @@
-"""Parsowanie MPRIS i odczyt odtwarzacza (M7, zadanie 2)."""
+"""MPRIS parsing and player reading (M7, task 2)."""
 
 import pytest
 from dbus_fast import Message, MessageType, Variant
@@ -172,7 +172,7 @@ async def test_read_player_without_owner_is_service_unknown(private_bus: str) ->
 
 
 class EmptyReplyBus:
-    """Szyna, której `Properties.Get` odpowiada pustym ciałem (zepsuty odtwarzacz)."""
+    """A bus whose `Properties.Get` replies with an empty body (a broken player)."""
 
     connected = True
 

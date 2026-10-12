@@ -19,7 +19,7 @@ NOW = datetime(2026, 9, 29, 10, 45, tzinfo=TZ)
 
 
 def forecast() -> dict[str, Any]:
-    """Skrócona prawdziwa odpowiedź Open-Meteo (Warszawa, 2026-09-29)."""
+    """A shortened real Open-Meteo response (Warsaw, 2026-09-29)."""
     return {
         "latitude": 52.23009,
         "longitude": 21.017075,
@@ -108,7 +108,7 @@ def hourly(times: list[str]) -> dict[str, list[Any]]:
 @pytest.mark.parametrize(
     ("offset_s", "labels", "now", "expected"),
     [
-        # Jesień: 03:00 CEST -> 02:00 CET; Open-Meteo trzyma +02:00 dla całej odpowiedzi.
+        # Autumn: 03:00 CEST -> 02:00 CET; Open-Meteo keeps +02:00 for the whole response.
         (
             7200,
             ["2026-10-25T01:00", "2026-10-25T02:00", "2026-10-25T03:00", "2026-10-25T04:00"],
@@ -120,21 +120,21 @@ def hourly(times: list[str]) -> dict[str, list[Any]]:
                 "2026-10-25T03:00:00+01:00",
             ],
         ),
-        # Wiosna: 02:00 CET -> 03:00 CEST; etykieta 02:00 przy +01:00 to już 03:00 CEST.
+        # Spring: 02:00 CET -> 03:00 CEST; the 02:00 label at +01:00 is already 03:00 CEST.
         (
             3600,
             ["2026-03-29T01:00", "2026-03-29T02:00", "2026-03-29T03:00"],
             datetime(2026, 3, 29, 0, 30, tzinfo=TZ),
             ["2026-03-29T01:00:00+01:00", "2026-03-29T03:00:00+02:00", "2026-03-29T04:00:00+02:00"],
         ),
-        # Pierwsza 02:30 (CEST): druga 02:00 (CET) jest jeszcze przed nami.
+        # The first 02:30 (CEST): the second 02:00 (CET) is still ahead of us.
         (
             7200,
             ["2026-10-25T02:00", "2026-10-25T03:00", "2026-10-25T04:00"],
             datetime(2026, 10, 25, 2, 30, tzinfo=TZ),
             ["2026-10-25T02:00:00+01:00", "2026-10-25T03:00:00+01:00"],
         ),
-        # Druga 02:30 (CET): etykieta 03:00 przy +02:00 to 02:00 CET, już minęła.
+        # The second 02:30 (CET): the 03:00 label at +02:00 is 02:00 CET, already passed.
         (
             7200,
             ["2026-10-25T02:00", "2026-10-25T03:00", "2026-10-25T04:00"],

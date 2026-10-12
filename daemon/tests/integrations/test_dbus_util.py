@@ -1,4 +1,4 @@
-"""Zapytania do szyny i tryb monitora w `dbus_util` (zadanie D2 Discorda), prywatna szyna."""
+"""Bus queries and monitor mode in `dbus_util` (Discord task D2), private bus."""
 
 import os
 
@@ -30,7 +30,7 @@ async def test_list_names_and_connection_pid(private_bus: str) -> None:
         assert await connection_pid(bus, name) == os.getpid()
         other.disconnect()
         await wait_until(lambda: not other.connected, 1.0)
-        for _ in range(100):  # szyna zauważa zamknięcie gniazda po chwili
+        for _ in range(100):  # the bus notices the socket closing after a moment
             if name not in await list_names(bus):
                 break
         assert name not in await list_names(bus)

@@ -1,4 +1,4 @@
-"""ChromeOpener: walidacja URL-a i przekazanie komendy do Launchera (bez procesów)."""
+"""ChromeOpener: URL validation and passing the command to the Launcher (no processes)."""
 
 from collections.abc import Sequence
 
@@ -67,4 +67,4 @@ async def test_other_urls_are_rejected_without_launching(url: str) -> None:
         await ChromeOpener(launcher, ["chrome"]).open(url)
     assert launcher.calls == []
     assert not url or url not in str(info.value)
-    assert "http" in str(info.value)  # komunikat mówi, co jest dozwolone
+    assert "http" in str(info.value)  # the message says what is allowed

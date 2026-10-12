@@ -1,4 +1,4 @@
-"""Temat `claude_usage` (spec §7.11): `respx`, atrapa ccusage, pliki w tmp_path."""
+"""Topic `claude_usage` (spec §7.11): `respx`, fake ccusage, files in tmp_path."""
 
 import asyncio
 import copy
@@ -162,8 +162,8 @@ def test_unknown_and_unmapped_keys_are_ignored() -> None:
     raw = fixture()
     raw["nowy_klucz"] = {"x": [1, 2, 3]}
     raw["five_hour"]["nowe_pole"] = "x"
-    # Decyzja 2026-10-02: `extra_usage`, `limits` i okna per model nie są mapowane, więc ich zły
-    # typ nie jest błędem.
+    # Decision 2026-10-02: `extra_usage`, `limits` and per-model windows are not mapped, so a bad
+    # type in them is not an error.
     raw["extra_usage"] = {"is_enabled": "tak", "used_credits": "dużo", "currency": 5}
     raw["seven_day_opus"] = "napis"
     raw["limits"] = "nie lista"
@@ -271,7 +271,7 @@ def test_parse_error_log_has_only_key_path_and_type_name() -> None:
 
 
 class FakeCcusage(CcusageClient):
-    """Atrapa `CcusageClient`: kolejne wyniki skryptu (ostatni się powtarza), licznik wywołań."""
+    """Fake `CcusageClient`: successive scripted results (the last one repeats), call counter."""
 
     def __init__(self, script: list[ClaudeStats | BaseException] | None = None) -> None:
         super().__init__(["/nonexistent/ccusage-atrapa"])
@@ -469,7 +469,7 @@ async def test_limits_failure_still_keeps_stats_for_next_poll(
 async def test_limits_and_stats_run_concurrently(
     tmp_path: Path, http: httpx.AsyncClient, respx_mock: respx.MockRouter
 ) -> None:
-    """Każda strona czeka na drugą: sekwencyjny `poll` (w dowolnej kolejności) by się zakleszczył."""
+    """Each side waits for the other: a sequential `poll` (in any order) would deadlock."""
     stats_started = asyncio.Event()
     http_started = asyncio.Event()
 
@@ -531,7 +531,7 @@ class Running:
     supervisor: Supervisor
 
     def refresh(self) -> None:
-        self.rig.clock.advance(6)  # refresh() działa najwyżej raz na 5 s
+        self.rig.clock.advance(6)  # refresh() runs at most once per 5 s
         assert self.supervisor.refresh(TOPIC)
 
 
@@ -598,6 +598,6 @@ def test_parse_does_not_mutate_input() -> None:
 
 
 def test_valid_until_is_after_fake_clock_start() -> None:
-    # Pilnuje założeń testów: token z `build` jest ważny, a EXPIRED_AT już minął.
+    # Guards the test assumptions: the token from `build` is valid and EXPIRED_AT has passed.
     start = FakeClock().now()
     assert EXPIRED_AT < start < VALID_UNTIL - timedelta(days=1)

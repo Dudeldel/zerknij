@@ -1,4 +1,4 @@
-"""Klient Jiry: JQL, wyszukiwanie ze stronicowaniem, lista statusów (spec §7.4)."""
+"""Jira client: JQL, paginated search, status list (spec §7.4)."""
 
 import base64
 import json
@@ -119,7 +119,7 @@ async def test_search_unexpected_shape_is_internal_without_response_text(
 
 
 async def test_gateway_api_base_is_used_instead_of_site(respx_mock: respx.MockRouter) -> None:
-    # Route'y tylko dla bramki: zapytanie na SITE rzuciłoby błędem niezamockowanego zapytania.
+    # Routes only for the gate: a request to SITE would raise an unmocked-request error.
     found = respx_mock.post(GATEWAY + SEARCH).mock(
         return_value=httpx.Response(200, json=search_page([issue("DEMO-101")]))
     )

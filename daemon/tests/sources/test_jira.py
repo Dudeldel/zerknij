@@ -1,4 +1,4 @@
-"""Temat `jira`: walidacja nazw statusów, parser, liczniki, prywatność, `new_item` (spec §7.4)."""
+"""Topic `jira`: status-name validation, parser, counters, privacy, `new_item` (spec §7.4)."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -47,7 +47,7 @@ SEARCH = SITE + "/rest/api/3/search/jql"
 STATUS = SITE + "/rest/api/3/status"
 
 
-# --- walidacja nazw statusów -------------------------------------------------------------
+# --- status name validation --------------------------------------------------------------
 
 
 def test_known_names_are_not_reported() -> None:
@@ -159,7 +159,7 @@ def test_non_dict_entry_is_internal() -> None:
     assert "SEKRET" not in info.value.message
 
 
-# --- dane tematu -------------------------------------------------------------------------
+# --- topic data --------------------------------------------------------------------------
 
 
 def twenty_five() -> list[dict[str, Any]]:
@@ -184,7 +184,7 @@ def test_build_jira_data_adds_unexpected_status_names_after_configured_ones() ->
     }
 
 
-# --- prywatność przy blokadzie (Review Focus 4) --------------------------------------------
+# --- privacy when locked (Review Focus 4) --------------------------------------------------
 
 
 def topic_state(data: JiraData) -> TopicState:
@@ -216,7 +216,7 @@ def test_redacted_state_carries_no_content() -> None:
     secret = "SEKRET"
     raw = issue(secret, summary=secret, status=secret, project=secret)
     data = build_jira_data(parse_issues([raw], f"https://{secret}.example.invalid"), STATUSES, 20)
-    assert data.counts[secret] == 1  # nazwa statusu jest kluczem `counts`
+    assert data.counts[secret] == 1  # the status name is the `counts` key
     state = topic_state(data)
     assert secret in state.model_dump_json()
     for show_counts in (True, False):
@@ -226,7 +226,7 @@ def test_redacted_state_carries_no_content() -> None:
         assert projected.data in ({"count": 1}, None)
 
 
-# --- źródło ------------------------------------------------------------------------------
+# --- source ------------------------------------------------------------------------------
 
 
 @dataclass
@@ -288,7 +288,7 @@ async def test_unknown_status_stops_before_any_search(
         await rig.source.poll()
     assert info.value.kind == ErrorKind.CONFIG
     assert '"ToDev" (najbliższe: "To Dev")' in info.value.message
-    assert "SEKRET" not in info.value.message  # `description` z odpowiedzi /status
+    assert "SEKRET" not in info.value.message  # `description` from the /status response
     assert search.called is False
     assert status.call_count == 1
 

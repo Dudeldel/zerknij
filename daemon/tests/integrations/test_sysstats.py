@@ -1,4 +1,4 @@
-"""`integrations.sysstats`: odczyty z `/proc` i `/sys` na fałszywych drzewach (D1)."""
+"""`integrations.sysstats`: reads from `/proc` and `/sys` on fake trees (D1)."""
 
 import builtins
 import io
@@ -104,7 +104,7 @@ def test_cpu_percent_is_clamped() -> None:
     assert cpu_percent(CpuTimes(500, 1000), CpuTimes(400, 1100)) == 0
 
 
-# --- pamięć ---
+# --- memory ---
 
 
 def test_read_memory(proc: Path) -> None:
@@ -155,7 +155,7 @@ def test_read_memory_without_file(proc: Path) -> None:
     assert str(info.value) == MEMORY_UNREADABLE
 
 
-# --- czujnik ---
+# --- sensor ----
 
 
 def test_coretemp_package_sensor(sysfs: Path) -> None:
@@ -282,7 +282,7 @@ def test_read_celsius_failures(tmp_path: Path) -> None:
         assert read_celsius(TempSensor(bad, "x")) == expected
 
 
-# --- sieć ---
+# --- network ---
 
 
 def test_physical_interfaces(sysfs: Path) -> None:
@@ -337,7 +337,7 @@ def test_net_rates_without_common_interfaces_is_zero() -> None:
     assert net_rates({"a": (1, 1)}, {"b": (5, 5)}, 1.0) == (0, 0)
 
 
-# --- dysk ---
+# --- disk ---
 
 
 def statvfs(frsize: int, blocks: int, bfree: int, bavail: int) -> os.statvfs_result:
@@ -365,7 +365,7 @@ def test_disk_usage_of_real_directory(tmp_path: Path) -> None:
     assert usage is not None and 0 <= usage.pct <= 100 and usage.path == str(tmp_path)
 
 
-# --- procesy ---
+# --- processes ---
 
 
 def test_read_processes_sample(proc: Path) -> None:
@@ -492,7 +492,7 @@ def test_top_memory_sums_and_orders() -> None:
     assert top_memory(cur, 10) == [("a", 300), ("b", 300), ("c", 300)]
 
 
-# --- drzewo strażnika ---
+# --- guard tree ---------
 
 
 def test_guard_tree_is_readable(tmp_path: Path) -> None:

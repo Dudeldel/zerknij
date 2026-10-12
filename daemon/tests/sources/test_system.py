@@ -1,4 +1,4 @@
-"""Temat `system` (D2): `SystemSource` na fałszywych drzewach `/proc` i `/sys`."""
+"""Topic `system` (D2): `SystemSource` on fake `/proc` and `/sys` trees."""
 
 import json
 import shutil
@@ -72,7 +72,7 @@ class Tree:
         )
 
     def process(self, pid: int, comm: str, *, utime: int, starttime: int, rss: int = 0) -> None:
-        """Proces z `rss` stronami pamięci prywatnej; istniejący katalog jest zastępowany."""
+        """A process with `rss` pages of private memory; an existing directory is replaced."""
         shutil.rmtree(self.proc / str(pid), ignore_errors=True)
         add_stat_process(
             self.proc,
@@ -158,11 +158,11 @@ async def test_second_poll_uses_differences(tree: Tree) -> None:
     before = read_processes(tree.proc, PAGE)
     await source.poll()
     write_cpu(tree.proc, user=150, idle=1050)
-    add_net(tree.sysfs, "wlan0", rx=7000, tx=7000)  # tylko w drugiej próbce: pomijany
+    add_net(tree.sysfs, "wlan0", rx=7000, tx=7000)  # only in the second sample: skipped
     shutil.rmtree(tree.sysfs / "class" / "net" / "eth0")
     add_net(tree.sysfs, "eth0", rx=5000, tx=1500)
     tree.process(100, "chrome", utime=90, starttime=10, rss=300)
-    tree.process(400, "krótki", utime=12, starttime=99, rss=1)  # start po poprzedniej próbce
+    tree.process(400, "krótki", utime=12, starttime=99, rss=1)  # started after the previous sample
     tree.clock.now += 2.0
     after = read_processes(tree.proc, PAGE)
     data = dump(await source.poll())
@@ -202,7 +202,7 @@ async def test_history_keeps_last_60_points(tree: Tree) -> None:
         data["network"]["up_history"],
     ):
         assert len(history) == HISTORY_POINTS
-    assert data["cpu"]["history"][0] == 25  # odczyt 2, nie `None` z pierwszego
+    assert data["cpu"]["history"][0] == 25  # read 2, not the `None` from the first
     assert data["network"]["down_history"][0] == 0
 
 
@@ -231,7 +231,7 @@ async def test_sensor_read_failure_and_recovery(tree: Tree) -> None:
     package_input = tree.sysfs / "class" / "hwmon" / "hwmon1" / "temp2_input"
     package_input.unlink()
     second = dump(await source.poll())
-    # Czujnik znany z poprzedniego odczytu, odczyt nieudany.
+    # A sensor known from the previous read, the read failed.
     assert second["temperature"] == {"celsius": None, "history": [55, None]}
     package_input.write_text("61000\n", encoding="utf-8")
     third = dump(await source.poll())
@@ -252,10 +252,10 @@ async def test_counter_reset_gives_zero_rate(tree: Tree) -> None:
 async def test_zero_elapsed_time_gives_no_rate(tree: Tree) -> None:
     source = tree.source()
     await source.poll()
-    data = dump(await source.poll())  # zegar stoi
+    data = dump(await source.poll())  # the clock stands still
     assert data["network"]["down_bytes_per_s"] is None
     assert data["network"]["down_history"] == [None, None]
-    assert data["cpu"]["pct"] is None  # `/proc/stat` bez zmiany
+    assert data["cpu"]["pct"] is None  # `/proc/stat` unchanged
 
 
 async def test_missing_disk_path_gives_null_disk(tree: Tree) -> None:
@@ -280,7 +280,7 @@ async def test_proc_stat_failure_keeps_history(tree: Tree) -> None:
     tree.clock.now += 4.0
     after = dump(await source.poll())
     assert len(after["cpu"]["history"]) == len(before["cpu"]["history"]) + 1
-    # Różnica względem ostatniej udanej próbki (przed błędem).
+    # The difference against the last successful sample (before the error).
     assert after["cpu"]["history"] == [None, 25, 50]
     assert after["memory"]["history"] == [47, 47, 47]
 
@@ -331,7 +331,7 @@ async def test_process_names_never_reach_logs(tree: Tree) -> None:
         tree.clock.now += 2.0
         await source.poll()
     assert data["processes"]["top_cpu"][0]["name"] == SECRET_PROCESS
-    assert logs  # zmiana czujnika jest logowana
+    assert logs  # a sensor change is logged
     assert SECRET_PROCESS not in repr(logs)
 
 

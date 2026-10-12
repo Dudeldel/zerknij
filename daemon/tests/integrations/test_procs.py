@@ -1,4 +1,4 @@
-"""`procs.is_running`: atrapa `pgrep` w tmp_path (prawdziwy `pgrep` nie jest wołany)."""
+"""`procs.is_running`: a fake `pgrep` in tmp_path (the real `pgrep` is never called)."""
 
 import asyncio
 import os
@@ -78,7 +78,7 @@ async def test_timeout_kills_and_reaps_the_process(
     assert time.monotonic() - started < 2
     assert caught.value.message == "pgrep: brak odpowiedzi w 0.3 s"
     pid = int((tmp_path / "pid").read_text(encoding="utf-8"))
-    # Zebrany (nie zombie): katalog procesu zniknął.
+    # Reaped (not a zombie): the process directory is gone.
     await wait_until(lambda: not Path(f"/proc/{pid}").exists(), timeout=2)
 
 

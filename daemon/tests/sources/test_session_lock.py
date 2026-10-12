@@ -1,4 +1,4 @@
-"""Blokada ekranu przez logind: `SessionSource.lock` i akcja `session.lock`."""
+"""Screen lock through logind: `SessionSource.lock` and the `session.lock` action."""
 
 import pytest
 

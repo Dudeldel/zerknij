@@ -1,4 +1,4 @@
-"""Temat `mail` (M5, zadanie 2): linki webmaila, `sender_name`, `build_mail_view`, filtr, schemat."""
+"""Topic `mail` (M5, task 2): webmail links, `sender_name`, `build_mail_view`, filter, schema."""
 
 from datetime import datetime
 
@@ -38,7 +38,7 @@ def _state(**kwargs: object) -> MailState:
     return MailState.model_validate(mail_state(**kwargs))  # type: ignore[arg-type]
 
 
-# --- Review Focus 4: linki ----------------------------------------------------------------------
+# --- Review Focus 4: links ----------------------------------------------------------------------
 
 
 def test_gmail_inbox_url() -> None:
@@ -142,11 +142,11 @@ def test_build_mail_view_variants() -> None:
     config = MailConfig(
         accounts=[MailAccountConfig(email=WORK_EMAIL, label="Praca", webmail="gmail")]
     )
-    # Konto configu nieobecne w stanie → brak w accounts.
+    # A config account missing from the state → absent from accounts.
     empty = _state(accounts=[tb_account("account1", OTHER_EMAIL)], unread_counts={"account1": 0})
     assert build_mail_view(empty, config, max_items=20).data.accounts == []
 
-    # Drugie konto Thunderbirda o adresie pracy → jego wiadomości pominięte.
+    # A second Thunderbird account with the work address → its messages skipped.
     state = _state(
         accounts=[tb_account("account1", WORK_EMAIL), tb_account("account9", WORK_EMAIL)],
         unread_counts={"account1": 1, "account9": 1},
@@ -164,7 +164,7 @@ def test_build_mail_view_dedup_and_tie_order() -> None:
     config = MailConfig(
         accounts=[MailAccountConfig(email=WORK_EMAIL, label="Praca", webmail="gmail")]
     )
-    # Ta sama wiadomość dwa razy → jedna pozycja; dwie o tej samej dacie → kolejność po id.
+    # The same message twice → one entry; two with the same date → ordered by id.
     state = _state(
         accounts=[tb_account("account1", WORK_EMAIL)],
         unread_counts={"account1": 2},
@@ -266,7 +266,7 @@ def test_new_mail_filter_without_full_previous() -> None:
     )
     predicate = new_mail_filter(None, build_mail_view(short, config, max_items=50).messages)
     assert predicate("anything") is True
-    predicate = new_mail_filter(short, [])  # mniej niż 50 w poprzednim
+    predicate = new_mail_filter(short, [])  # fewer than 50 in the previous one
     assert predicate("anything") is True
 
 
@@ -290,12 +290,12 @@ def test_new_mail_filter_with_full_previous() -> None:
     )
     current = build_mail_view(previous, config, max_items=50).messages
     predicate = new_mail_filter(previous, current)
-    # Najstarsza data to m000 (09:00); równa i wcześniejsza → False, późniejsza → True.
+    # The oldest date is m000 (09:00); equal or earlier → False, later → True.
     assert predicate("account1/m000@example.invalid") is False
     assert predicate("account1/m049@example.invalid") is True
 
 
-# --- schemat ------------------------------------------------------------------------------------
+# --- schema -------------------------------------------------------------------------------------
 
 
 def test_schema_has_mail_with_from_field() -> None:

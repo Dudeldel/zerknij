@@ -294,7 +294,7 @@ async def test_loaded_access_token_is_masked(token_path: Path) -> None:
 
 
 class RecordingSession(requests.Session):
-    """Sesja `requests` bez sieci: zapisuje zapytania i odpowiada nowym tokenem."""
+    """A `requests` session without network: records requests and replies with a new token."""
 
     def __init__(self) -> None:
         super().__init__()

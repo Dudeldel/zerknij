@@ -1,4 +1,4 @@
-"""Źródło `mic` (M7, spec §7.14): subskrypcja `pactl`, kontrola okresowa, `set_mute`."""
+"""`mic` source (M7, spec §7.14): `pactl` subscription, periodic check, `set_mute`."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -112,7 +112,7 @@ async def test_unrelated_event_does_not_trigger_read(env: Env) -> None:
     await wait_until(lambda: state(store).status == TopicStatus.OK, timeout=1)
     before = fake.count("get-source-mute")
     fake.emit("Event 'new' on source-output #7")
-    await asyncio.sleep(0.15)  # krócej niż kontrola okresowa (0,2 s)
+    await asyncio.sleep(0.15)  # shorter than the periodic check (0.2 s)
     assert fake.count("get-source-mute") == before
 
 
@@ -129,10 +129,10 @@ async def test_publishes_only_on_change(env: Env, clock: FakeClock) -> None:
     store, _source, fake = env
     await wait_until(lambda: state(store).status == TopicStatus.OK, timeout=1)
     published = state(store).updated_at
-    clock.advance(60)  # publikacja przestawiłaby `updated_at` na nowy czas
+    clock.advance(60)  # a publication would move `updated_at` to the new time
     reads = fake.count("get-source-mute")
     await wait_until(lambda: fake.count("get-source-mute") >= reads + 2, timeout=2)
-    assert state(store).updated_at == published  # odczyty bez zmiany nie publikują
+    assert state(store).updated_at == published  # reads without a change do not publish
     fake.set_state(muted=True)
     await wait_until(lambda: is_muted(store, True), timeout=1)
     assert state(store).updated_at != published
@@ -143,9 +143,9 @@ async def test_burst_of_events_is_one_read(env: Env) -> None:
     await wait_until(lambda: state(store).status == TopicStatus.OK, timeout=1)
     before = fake.count("get-source-mute")
     fake.set_state(muted=True)
-    fake.emit("\n".join(["Event 'change' on source #3"] * 8))  # jedna porcja w potoku
+    fake.emit("\n".join(["Event 'change' on source #3"] * 8))  # one chunk in the pipe
     await wait_until(lambda: is_muted(store, True), timeout=1)
-    await asyncio.sleep(0.1)  # krócej niż kontrola okresowa (0,2 s)
+    await asyncio.sleep(0.1)  # shorter than the periodic check (0.2 s)
     assert fake.count("get-source-mute") == before + 1
 
 
@@ -181,7 +181,7 @@ async def test_failure_republishes_even_when_data_unchanged(env: Env) -> None:
     await wait_until(lambda: state(store).status == TopicStatus.OK, timeout=1)
     fake.set_state(mode="fail")
     await wait_until(lambda: state(store).status == TopicStatus.STALE, timeout=1)
-    fake.set_state(mode="ok")  # te same dane co przed awarią
+    fake.set_state(mode="ok")  # the same data as before the failure
     await wait_until(lambda: is_muted(store, False), timeout=1)
 
 
@@ -273,7 +273,7 @@ async def test_set_mute_publishes_immediately(env: Env) -> None:
     store, source, _fake = env
     await wait_until(lambda: state(store).status == TopicStatus.OK, timeout=1)
     assert await source.set_mute("toggle") is True
-    assert is_muted(store, True)  # bez czekania na zdarzenie ani kontrolę
+    assert is_muted(store, True)  # without waiting for an event or a check
     assert await source.set_mute(False) is False
     assert is_muted(store, False)
     assert await source.set_mute(True) is True

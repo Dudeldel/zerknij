@@ -121,7 +121,7 @@ def test_403_api_disabled(body: dict[str, Any]) -> None:
     "response",
     [
         httpx.Response(403, json=google_error(403, reasons=("insufficientPermissions",))),
-        # Przyczyna limitu w ErrorInfo innego typu się nie liczy.
+        # A quota reason in an ErrorInfo of another type does not count.
         httpx.Response(
             403,
             json={"error": {"details": [{"@type": "inny", "reason": "RATE_LIMIT_EXCEEDED"}]}},

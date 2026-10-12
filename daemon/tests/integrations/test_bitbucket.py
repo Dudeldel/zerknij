@@ -1,4 +1,4 @@
-"""Klient Bitbucketa: uuid użytkownika, PR-y do review ze stronicowaniem (spec §7.5)."""
+"""Bitbucket client: user uuid, PRs awaiting review with pagination (spec §7.5)."""
 
 import base64
 
@@ -96,7 +96,7 @@ async def test_user_uuid_auth_error_has_hint(respx_mock: respx.MockRouter) -> No
 
 
 async def test_query_params_are_encoded_by_httpx(respx_mock: respx.MockRouter) -> None:
-    """Review Focus 3: `+` w `fields` musi wyjść jako `%2B`, inaczej brak `participants`."""
+    """Review Focus 3: `+` in `fields` must go out as `%2B`, otherwise `participants` is missing."""
     route = respx_mock.get(PULLS).mock(return_value=httpx.Response(200, json=pr_page([])))
     assert await review_prs() == []
     request = route.calls.last.request
@@ -128,7 +128,7 @@ async def test_follows_next_exactly(respx_mock: respx.MockRouter) -> None:
 
 
 async def test_foreign_next_is_internal_and_never_requested(respx_mock: respx.MockRouter) -> None:
-    """Review Focus 2: Basic auth nie poleci pod obcy host."""
+    """Review Focus 2: Basic auth must not be sent to a foreign host."""
     evil = respx_mock.get("https://evil.example/steal").mock(return_value=httpx.Response(200))
     respx_mock.get(PULLS).mock(
         return_value=httpx.Response(

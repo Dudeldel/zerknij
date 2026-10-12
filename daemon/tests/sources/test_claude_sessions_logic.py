@@ -57,7 +57,7 @@ def test_constants() -> None:
     assert NEEDS_INPUT == "claude.needs_input"
 
 
-# (stan przed (None: brak sesji), zdarzenie, dodatkowe pola hooka, stan po (None: brak), zdarzenie)
+# (state before (None: no session), event, extra hook fields, state after (None: none), event)
 TRANSITIONS: list[tuple[ClaudeSessionState | None, str, dict[str, Any], Any, str | None]] = [
     (None, "SessionStart", {}, S.IDLE, None),
     (S.WORKING, "SessionStart", {"source": "startup"}, S.IDLE, None),
@@ -140,7 +140,7 @@ def test_transition_table(
     assert session.id == "s1"
     assert session.state == after
     assert session.last_event_at == NOW
-    # `since` zmienia się tylko przy utworzeniu albo zmianie stanu.
+    # `since` changes only on creation or a state change.
     assert session.since == (NOW if current is None or current.state != after else PRIOR_SINCE)
     if emitted is not None:
         assert session.project == "proj:/w/repo"
@@ -169,7 +169,7 @@ def test_event_data_source_is_session_and_project() -> None:
 
 
 def test_compaction_in_the_middle_of_an_answer_keeps_the_finished_event() -> None:
-    """Review Focus 4: UserPromptSubmit, SessionStart(compact), Stop daje jedno claude.finished."""
+    """Review Focus 4: UserPromptSubmit, SessionStart(compact), Stop give one claude.finished."""
     current: ClaudeSession | None = None
     events: list[str | None] = []
     for item in (

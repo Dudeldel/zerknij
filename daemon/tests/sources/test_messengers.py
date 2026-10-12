@@ -1,4 +1,4 @@
-"""Temat `messengers` (spec §7.10): licznik z tytułów kart, reguła `new_item` i źródło (M4)."""
+"""Topic `messengers` (spec §7.10): counter from tab titles, `new_item` rule and source (M4)."""
 
 import asyncio
 import re
@@ -58,7 +58,7 @@ def tab(url: str, title: str, tab_id: int = 1) -> ExtTab:
         ("(99+) WhatsApp", None),
         ("(123456) X", None),
         ("Imię 💖 Nazwisko(a)", None),
-        ("(٣) X", None),  # cyfry spoza ASCII
+        ("(٣) X", None),  # non-ASCII digits
     ],
 )
 def test_unread_from_title_default(title: str, expected: int | None) -> None:
@@ -179,7 +179,7 @@ def test_closed_tab_before_any_observation_keeps_reference_none() -> None:
     tracker = UnreadTracker(None, settle_s=30)
     assert tracker.observe(0, open=False, now=0) is False
     assert tracker.reference is None
-    assert events_of(tracker, [(2, 100), (3, 110)]) == []  # rozgrzewka od pierwszej karty
+    assert events_of(tracker, [(2, 100), (3, 110)]) == []  # warm-up from the first tab
     assert events_of(tracker, [(4, 200)]) == [200]
 
 
@@ -191,7 +191,7 @@ def test_long_drop_lowers_reference() -> None:
 
 
 def test_close_suspends_drop_countdown() -> None:
-    """Decyzja 23: czas przy zamkniętej karcie się nie liczy, ale odliczanie biegnie dalej."""
+    """Decision 23: time while the tab is closed does not count, but the countdown keeps running."""
     tracker = UnreadTracker(3, settle_s=30)
     assert events_of(tracker, [(0, 0)]) == []
     assert tracker.observe(0, open=False, now=20) is False
@@ -226,7 +226,7 @@ def test_pause_without_now_counts_until_last_observation() -> None:
     assert tracker.reference == 0
 
 
-# --- DisplayUnread (decyzja 22) ---------------------------------------------------------------
+# --- DisplayUnread (decision 22) --------------------------------------------------------------
 
 
 def shown(display: DisplayUnread, unread: int, now: float, *, open: bool = True) -> int:
@@ -253,7 +253,7 @@ def test_display_blinking_stays_up() -> None:
         assert shown(display, 1, t) == 1
         assert shown(display, 0, t + 2) == 1
         t += 4
-    assert shown(display, 0, t) == 1  # ostatni spadek od t - 2
+    assert shown(display, 0, t) == 1  # the last drop since t - 2
     assert shown(display, 0, t + 3) == 0
 
 
@@ -285,7 +285,7 @@ def test_display_pause_drops_pending_drop() -> None:
     assert shown(display, 0, 1) == 2
     display.pause()
     assert display.deadline is None
-    assert shown(display, 0, 7) == 2  # spadek liczony od nowa
+    assert shown(display, 0, 7) == 2  # the drop counted anew
     assert shown(display, 0, 12) == 0
 
 
@@ -307,7 +307,7 @@ def test_initial_reference() -> None:
     assert initial_reference({}, "whatsapp") is None
 
 
-# --- MessengersSource pod Supervisorem --------------------------------------------------------
+# --- MessengersSource under the Supervisor ----------------------------------------------------
 
 
 @dataclass
@@ -449,7 +449,7 @@ async def test_publish_new_item_and_privacy(rigs: list[Rig]) -> None:
     ws, _ = await connect_extension(rig.http, rig.base_url, "chrome", token=TOKEN)
     await wait_until(lambda: rig.hub.connected)
     await asyncio.sleep(0.05)
-    assert rig.state().status == TopicStatus.ERROR  # połączenie bez ramki `tabs`: nic nowego
+    assert rig.state().status == TopicStatus.ERROR  # connection without a `tabs` frame: nothing new
     with capture_logs() as logs:
         await send_tabs(ws, (FB, "(3) Messenger"))
         await wait_until(lambda: has_data(rig, 3))
@@ -457,7 +457,7 @@ async def test_publish_new_item_and_privacy(rigs: list[Rig]) -> None:
             "messenger": {"unread": 3, "open": True},
             "whatsapp": {"unread": 0, "open": False},
         }
-        assert rig.new_items() == []  # rozgrzewka
+        assert rig.new_items() == []  # warm-up
         rig.clock.advance(31)
         await send_tabs(ws, (FB, "(4) Messenger"))
         await wait_until(lambda: has_data(rig, 4))
@@ -486,7 +486,7 @@ async def test_disconnect_is_stale_and_reconnect_same_count_is_quiet(rigs: list[
     assert rig.state().error.message == NOT_CONNECTED
     assert rig.state().data["whatsapp"] == {"unread": 1, "open": True}
     ws, _ = await connect_extension(rig.http, rig.base_url, "chrome", token=TOKEN)
-    await send_tabs(ws, (FB, "Messenger"), (WA, "WhatsApp"))  # ładowanie po połączeniu
+    await send_tabs(ws, (FB, "Messenger"), (WA, "WhatsApp"))  # loading after connecting
     await wait_until(lambda: has_data(rig, 0))
     await send_tabs(ws, (FB, "(3) Messenger"), (WA, "(1) WhatsApp"))
     await wait_until(lambda: has_data(rig, 3))
@@ -548,26 +548,26 @@ async def test_settle_default_read_at_run(rigs: list[Rig], monkeypatch: pytest.M
     ws, _ = await connect_extension(http, rig.base_url, "chrome", token=TOKEN)
     await send_tabs(ws, (FB, "(1) Messenger"))
     await wait_until(lambda: has_data(rig, 1))
-    await send_tabs(ws, (FB, "(2) Messenger"))  # bez rozgrzewki przy SETTLE_S = 0
+    await send_tabs(ws, (FB, "(2) Messenger"))  # no warm-up with SETTLE_S = 0
     await wait_until(lambda: has_data(rig, 2))
     assert len(rig.new_items()) == 1
     await ws.close()
 
 
 async def test_fresh_connection_without_frame_pauses_trackers(rigs: list[Rig]) -> None:
-    """Rozłączenie zlane z ponownym połączeniem w jednym powiadomieniu też przerywa spadek."""
+    """A disconnect merged with a reconnect in a single notification also interrupts the drop."""
     rig = await build(rigs)
     ws, _ = await connect_extension(rig.http, rig.base_url, "chrome", token=TOKEN)
     await send_tabs(ws, (FB, "(3) Messenger"))
     await wait_until(lambda: has_data(rig, 3))
     rig.clock.advance(31)
-    await send_tabs(ws, (FB, "Messenger"))  # początek spadku
+    await send_tabs(ws, (FB, "Messenger"))  # start of the drop
     await wait_until(lambda: has_data(rig, 0))
-    rig.hub.on_connected()  # stan huba jak tuż po nowym połączeniu: brak ramki
+    rig.hub.on_connected()  # hub state as right after a new connection: no frame
     rig.hub.notify()
     await asyncio.sleep(0.05)
     rig.clock.advance(40)
-    await send_tabs(ws, (FB, "Messenger"))  # bez pauzy spadek trwałby już 40 s
+    await send_tabs(ws, (FB, "Messenger"))  # without the pause the drop would be 40 s old
     await wait_until(lambda: has_data(rig, 0) and rig.hub.tabs is not None)
     await send_tabs(ws, (FB, "(3) Messenger"))
     await wait_until(lambda: has_data(rig, 3))
@@ -578,7 +578,7 @@ async def test_fresh_connection_without_frame_pauses_trackers(rigs: list[Rig]) -
 async def test_blinking_title_keeps_topic_count(
     rigs: list[Rig], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Decyzja 22: tytuł migający między liczbą a nazwą nadawcy nie zmienia tematu."""
+    """Decision 22: a title flashing between a number and a sender name keeps the topic."""
     drops: list[float | None] = []
 
     class RecordingDisplay(DisplayUnread):
@@ -610,9 +610,9 @@ async def test_blinking_title_keeps_topic_count(
         await send_tabs(ws, (FB, "(1) Messenger | Facebook"))
         await asyncio.sleep(0.02)
     assert has_data(rig, 1)
-    assert TOPIC not in changes._pending  # temat ani razu nie zmienił się na 0
-    assert TOPIC not in saved  # bez zapisu do SQLite przy każdej ramce
-    # Ramki „Nadawca” dotarły do źródła i każda zaczęła odliczanie spadku (Messenger).
+    assert TOPIC not in changes._pending  # the topic never changed to 0
+    assert TOPIC not in saved  # no SQLite write on every frame
+    # The "Nadawca" frames reached the source and each started the drop countdown (Messenger).
     assert len([deadline for deadline in drops if deadline is not None]) >= 5
     changes.close()
     await ws.close()
@@ -627,7 +627,7 @@ async def test_drop_published_by_timer_without_new_frame(rigs: list[Rig]) -> Non
     await wait_until(lambda: rig.hub.tabs is not None and rig.hub.tabs[0].title == "Messenger")
     await asyncio.sleep(0.02)
     assert has_data(rig, 2)
-    rig.clock.advance(1)  # zegar źródła po terminie; licznik czasu sam opublikuje spadek
+    rig.clock.advance(1)  # source clock past the deadline; the timer publishes the drop itself
     await wait_until(lambda: has_data(rig, 0))
     assert rig.new_items() == []
     await ws.close()
@@ -645,7 +645,7 @@ async def test_closed_tab_is_zero_immediately(rigs: list[Rig]) -> None:
 
 @pytest.mark.parametrize("first", [0, 1])
 def test_warmup_with_blinking_title_keeps_max(first: int) -> None:
-    """Decyzja 24: start w trakcie migania 1↔0 nie zaniża punktu odniesienia."""
+    """Decision 24: starting during 1↔0 flashing does not lower the reference point."""
     tracker = UnreadTracker(None, settle_s=30)
     steps = [((first + n) % 2, 2.0 * n) for n in range(60)]
     assert events_of(tracker, steps) == []

@@ -1,4 +1,4 @@
-"""`pactl` (M7, spec §7.14): wywołania, błędy ze stałych komunikatów, subskrypcja."""
+"""`pactl` (M7, spec §7.14): calls, errors from fixed messages, subscription."""
 
 import asyncio
 import time
@@ -89,7 +89,7 @@ async def test_nonzero_exit_keeps_stderr_out_of_message(fake: FakePactl) -> None
     assert excinfo.value.missing is False
     assert SECRET not in str(excinfo.value)
     failed = [entry for entry in logs if entry["event"] == "pactl_failed"]
-    assert failed and SECRET in failed[0]["stderr"]  # stderr tylko w logu
+    assert failed and SECRET in failed[0]["stderr"]  # stderr only in the log
 
 
 async def test_unexpected_mute_output(fake: FakePactl) -> None:
@@ -196,7 +196,7 @@ async def test_drain_ready_returns_only_buffered_lines(fake: FakePactl) -> None:
         await asyncio.sleep(0.1)
         rest = await subscription.drain_ready()
         assert rest == [f"Event 'change' on source #{n}" for n in range(1, 5)]
-        assert await subscription.drain_ready() == []  # nic więcej, bez czekania
+        assert await subscription.drain_ready() == []  # nothing more, without waiting
         fake.emit("Event 'change' on source #9")
         assert await asyncio.wait_for(subscription.readline(), 2) == "Event 'change' on source #9"
 

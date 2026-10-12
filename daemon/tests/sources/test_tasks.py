@@ -17,7 +17,7 @@ def ids(data: TasksData) -> list[str]:
     return [item.id for item in data.tasks]
 
 
-# --- odczyt ---------------------------------------------------------------------------------
+# --- read -----------------------------------------------------------------------------------
 
 
 async def test_poll_sorts_by_due_then_list_order_then_position() -> None:
@@ -221,7 +221,7 @@ async def test_complete_cancelled_restores() -> None:
     client = simple_client()
     source, published = make_source(client)
     await source.poll()
-    client.patch_gate = asyncio.Event()  # PATCH nigdy się nie kończy
+    client.patch_gate = asyncio.Event()  # PATCH never finishes
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(source.complete("L1/a"), 0.05)
     assert published.last_ids == ["L1/a", "L1/b", "L2/c"]
@@ -235,17 +235,17 @@ async def test_poll_started_before_patch_does_not_restore_task() -> None:
     client.tasks_gate = asyncio.Event()
     client.tasks_entered.clear()
     racing = asyncio.create_task(source.poll())
-    await client.tasks_entered.wait()  # odczyt w toku, odpowiedź L1 jeszcze z zadaniem a
+    await client.tasks_entered.wait()  # read in progress, the L1 response still has task a
     await source.complete("L1/a")
-    client.tasks_by_list["L1"] = [task("b", "002")]  # Google już bez odhaczonego zadania
+    client.tasks_by_list["L1"] = [task("b", "002")]  # Google already without the ticked-off task
     client.tasks_gate.set()
     data = await racing
     assert ids(data) == ["L1/b", "L2/c"]
-    # Następny odczyt rozpoczęty po PATCH: ukrycie wyczyszczone.
+    # The next read started after PATCH: the hiding is cleared.
     client.tasks_gate = None
     data = await source.poll()
     assert ids(data) == ["L1/b", "L2/c"]
-    client.tasks_by_list["L1"] = [task("a", "001"), task("b", "002")]  # np. odznaczone w Google
+    client.tasks_by_list["L1"] = [task("a", "001"), task("b", "002")]  # e.g. unticked in Google
     assert ids(await source.poll()) == ["L1/a", "L1/b", "L2/c"]
 
 
@@ -436,7 +436,7 @@ async def test_uncomplete_failure_keeps_hidden_task_hidden() -> None:
     assert published.last_ids == ["L1/b", "L2/c"]
 
 
-# --- prywatność -----------------------------------------------------------------------------
+# --- privacy --------------------------------------------------------------------------------
 
 
 async def test_privacy_projection_hides_titles_and_notes() -> None:

@@ -1,4 +1,4 @@
-"""Wspólne zapytania Atlassian: Basic auth, klasyfikacja błędów, adres następnej strony."""
+"""Shared Atlassian requests: Basic auth, error classification, next-page URL."""
 
 import asyncio
 import base64

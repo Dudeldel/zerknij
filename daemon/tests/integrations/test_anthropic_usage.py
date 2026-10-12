@@ -1,4 +1,4 @@
-"""Klient limitów Anthropic (spec §7.11): `respx`, prawdziwe API nigdy nie jest wołane."""
+"""Anthropic limits client (spec §7.11): `respx`, the real API is never called."""
 
 import asyncio
 import io
@@ -29,7 +29,7 @@ BODY = {"five_hour": {"utilization": 12.0, "resets_at": "2026-10-01T15:00:00+00:
 
 @pytest.fixture(autouse=True)
 def clean_masker() -> Iterator[None]:
-    """Klient nie polega na maskowaniu: token nie może trafić do logu nawet bez `masker`."""
+    """The client does not rely on masking: the token must not reach logs even without `masker`."""
     masker.clear()
     yield
     masker.clear()
@@ -162,15 +162,15 @@ async def test_error_body_not_in_message(respx_mock: respx.MockRouter, status: i
     assert failure.message.startswith("Anthropic: HTTP ")
 
 
-# --- token nigdy w logach (produkcyjna konfiguracja logów na DEBUG) -------------------------
+# --- token never in logs (production log configuration at DEBUG) ----------------------------
 
 
 @pytest.fixture
 def real_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[io.StringIO]:
-    """Produkcyjna konfiguracja logów na DEBUG; zwraca bufor z liniami JSON handlera daemona.
+    """Production log configuration at DEBUG; returns the buffer with the handler's JSON lines.
 
-    Handler dostaje własny bufor, bo pytest podmienia `sys.stdout` między fazami testu. Loggery
-    modułów są na czas testu świeże i bez pamięci podręcznej, żeby nie zachowały tej konfiguracji.
+    The handler gets its own buffer because pytest swaps `sys.stdout` between test phases. The
+    module loggers are fresh and uncached for the test, so they do not keep this configuration.
     """
     root = logging.getLogger()
     root_level = root.level

@@ -1,4 +1,4 @@
-"""Poświadczenia Claude Code (spec §7.11): tylko pliki w tmp_path, prawdziwy plik nigdy."""
+"""Claude Code credentials (spec §7.11): only files in tmp_path, never the real file."""
 
 import json
 import os
@@ -193,7 +193,7 @@ def test_non_finite_expires_at(tmp_path: Path, constant: str) -> None:
     assert fail(write(tmp_path, content)).message == UNREADABLE
 
 
-# --- Review Focus 5: token nigdy w komunikacie ani logu -----------------------------------------
+# --- Review Focus 5: token never in a message or log --------------------------------------------
 
 
 def leaky_documents() -> list[str]:
