@@ -1,9 +1,9 @@
 /*
- * Strukturalny fuzz parsera: próbki protokołu z podmienionymi i usuniętymi
- * węzłami cJSON, wypisane z powrotem do ramki dokładnie n bajtów bez NUL.
- * Każda ramka trafia raz do modelu aktywnego, raz do zablokowanego.
- * Stałe ziarno, więc przebieg jest powtarzalny. Szuka błędów ASan/UBSan
- * i naruszeń niezmiennika "poza active brak treści" (Review Focus 1 i 2).
+ * Structural parser fuzz: protocol samples with replaced and removed
+ * cJSON nodes, printed back into a frame of exactly n bytes without NUL.
+ * Each frame goes once to an active model, once to a locked one.
+ * Fixed seed, so the run is repeatable. Looks for ASan/UBSan errors
+ * and violations of the invariant "no content outside active" (Review Focus 1 and 2).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +32,7 @@ static uint32_t rnd(void)
     return s_seed >> 8;
 }
 
-/* Węzły dokumentu z rodzicami (korzeń pomijany). */
+/* Document nodes with parents (the root is skipped). */
 typedef struct {
     cJSON *node;
     cJSON *parent;
@@ -93,7 +93,7 @@ static cJSON *random_value(void)
     }
 }
 
-/* 1–4 mutacje: usunięcie pola obiektu albo podmiana węzła na losową wartość. */
+/* 1-4 mutations: removing an object field or replacing a node with a random value. */
 static void mutate(cJSON *doc)
 {
     int muts = 1 + (int)(rnd() % 4);
@@ -119,7 +119,7 @@ static bool nul_terminated(const char *s, size_t cap)
 
 static void check_invariants(const char *what)
 {
-    /* Teksty zawsze zakończone NUL. */
+    /* Texts always NUL-terminated. */
     TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.session.state, sizeof(s_m.session.state)), what);
     TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.clock.time, sizeof(s_m.clock.time)), what);
     for (int i = 0; i < DS_MAX_ITEMS; i++) {
@@ -148,7 +148,7 @@ static void check_invariants(const char *what)
     if (ds_model_active(&s_m)) {
         return;
     }
-    /* Poza active: tematy z treścią tylko redacted albo puste, bez danych i komunikatów. */
+    /* Outside active: topics with content are only redacted or empty, without data and messages. */
     for (int t = 0; t < DS_T__COUNT; t++) {
         if ((DS_CONTENT_MASK & DS_TOPIC_BIT(t)) == 0 || t == DS_T_HEALTH) {
             continue;
@@ -174,7 +174,7 @@ static void check_invariants(const char *what)
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.discord, &s_m.discord, sizeof(s_m.discord), what);
 }
 
-/* Ramka do modelu startowego base; wynik akcji poza active bez result_json. */
+/* Frame to the base starting model; action result outside active without result_json. */
 static void apply_frame(const ds_model_t *base, const char *frame, size_t len, const char *what)
 {
     uint32_t changed;
@@ -231,7 +231,7 @@ static void test_structural_fuzz(void)
 
         for (int r = 0; r < ROUNDS_PER_FILE; r++) {
             char what[128];
-            snprintf(what, sizeof(what), "%s, runda %d", k_files[f], r);
+            snprintf(what, sizeof(what), "%s, round %d", k_files[f], r);
             cJSON *doc = cJSON_Duplicate(orig, 1);
             TEST_ASSERT_NOT_NULL(doc);
             mutate(doc);
@@ -239,7 +239,7 @@ static void test_structural_fuzz(void)
             cJSON_Delete(doc);
             TEST_ASSERT_NOT_NULL(printed);
 
-            /* Ramka bez NUL, dokładnie n bajtów (jak z WebSocketu). */
+            /* Frame without NUL, exactly n bytes (like from a WebSocket). */
             size_t n = strlen(printed);
             char *frame = malloc(n == 0 ? 1 : n);
             TEST_ASSERT_NOT_NULL(frame);

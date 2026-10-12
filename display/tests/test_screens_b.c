@@ -1,4 +1,4 @@
-/* Ekrany Claude, Muzyka i Makra (zadanie 11): zrzuty scr_{claude,music,macros}* i dotyk. */
+/* Claude, Music and Macros screens (task 11): scr_{claude,music,macros}* snapshots and touch. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -27,12 +27,12 @@
 #include "ui/scr_music.h"
 #include "unity.h"
 
-#define EPOCH_0941 1791272460 /* 2026-10-06 09:41 w Warszawie */
+#define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
 
-/* Model ma ok. 270 KB: tylko statycznie. */
+/* The model is about 270 KB: static only. */
 static ds_model_t s_model;
 
-/* --- Atrapy zależności ----------------------------------------------------- */
+/* --- Dependency fakes ------------------------------------------------------ */
 
 #define MAX_CALLS 16
 
@@ -84,7 +84,7 @@ static bool fake_fetch_art(ds_ui_http_cb_t cb, void *user)
 
 static const ds_ui_deps_t s_deps = {fake_action, fake_cancel, fake_fetch_art};
 
-/* --- Pomocnicze -------------------------------------------------------------- */
+/* --- Helpers ----------------------------------------------------------------- */
 
 static void at_ms(uint32_t ms)
 {
@@ -92,7 +92,7 @@ static void at_ms(uint32_t ms)
     ds_test_render();
 }
 
-/* Czas testu do przodu o 50 ms (po show: od 1000 ms). */
+/* Test time forward by 50 ms (after show: from 1000 ms). */
 static uint32_t s_step_ms;
 
 static void step(void)
@@ -126,7 +126,7 @@ static void apply_sample(const char *name)
     free(json);
 }
 
-/* Wynik akcji z próbki (result_json do zwolnienia przez free). */
+/* Action result from a sample (result_json to be freed by free). */
 static ds_action_result_t load_result(const char *name)
 {
     char *json = ds_samples_load(name);
@@ -185,7 +185,7 @@ static bool read_fixture(const char *name, uint8_t **out, size_t *len)
     return ok;
 }
 
-/* Odpowiedź atrapy fetch_art na ostatnie żądanie. */
+/* The fake fetch_art's response to the last request. */
 static void deliver_art(int status, const uint8_t *data, size_t len, const char *type)
 {
     TEST_ASSERT_NOT_NULL(s_fake.fetch_cb);
@@ -225,7 +225,7 @@ static lv_point_t center_of(lv_obj_t *obj)
     return p;
 }
 
-/* Wskaźnik dotykowy sterowany z testu. */
+/* Touch pointer driven from the test. */
 static lv_indev_t *s_indev;
 static lv_point_t s_touch_point;
 static lv_indev_state_t s_touch_state;
@@ -257,7 +257,7 @@ static bool tree_visible(lv_obj_t *obj)
     return true;
 }
 
-/* Liczba widocznych etykiet pod root, których tekst zawiera needle (exact: równy). */
+/* Number of visible labels under root whose text contains needle (exact: equal). */
 static int count_labels(lv_obj_t *root, const char *needle, bool exact)
 {
     int n = 0;
@@ -274,7 +274,7 @@ static int count_labels(lv_obj_t *root, const char *needle, bool exact)
     return n;
 }
 
-/* Jak count_labels, ale także etykiety ukryte (treść w pamięci obiektów). */
+/* Like count_labels, but hidden labels too (content in object memory). */
 static int count_all_labels(lv_obj_t *root, const char *needle)
 {
     int n = 0;
@@ -291,7 +291,7 @@ static int count_all_labels(lv_obj_t *root, const char *needle)
     return n;
 }
 
-/* Zmienia adres okładki w topic_media_ok.json (znak c w „cover/42.jpg”) i stosuje temat. */
+/* Changes the cover art address in topic_media_ok.json (character c in "cover/42.jpg") and applies the topic. */
 static void apply_media_url(char c)
 {
     char *json = ds_samples_load("topic_media_ok.json");
@@ -331,13 +331,13 @@ void setUp(void)
 
 void tearDown(void)
 {
-    /* Pamięć podręczna masek zaokrągleń: pełne odświeżenie przed lv_deinit. */
+    /* Rounding mask cache: a full refresh before lv_deinit. */
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(NULL);
     lv_deinit();
 }
 
-/* --- Zrzuty ------------------------------------------------------------------ */
+/* --- Snapshots --------------------------------------------------------------- */
 
 static void test_snapshot_claude(void)
 {
@@ -394,7 +394,7 @@ static void test_snapshot_macros_standup_modal(void)
     at_ms(1100);
     TEST_ASSERT_TRUE(ds_modal_is_open());
     TEST_ASSERT_EQUAL(1, count_labels(lv_screen_active(), "Standup (od", false));
-    /* Tytuł okna to nazwa makra z tematu (też na kaflu ulubionego pod oknem). */
+    /* The window title is the macro's name from the topic (also on the favorite's tile under the window). */
     TEST_ASSERT_EQUAL(2, count_labels(lv_screen_active(), "Podsumowanie wczoraj", true));
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_macros_standup_modal"));
 }
@@ -429,11 +429,11 @@ static void test_claude_arc_colors_follow_thresholds(void)
     set_5h(true, 100.0);
     assert_arc_color(DS_C_DANGER);
     TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "100%", true));
-    /* Granice: 70% już akcent, 90% już czerwony. */
+    /* Boundaries: 70% is already accent, 90% already red. */
     set_5h(true, 69.4);
     assert_arc_color(DS_C_OK);
     TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "69%", true));
-    /* Kolor z wartości zaokrąglonej jak w napisie: 69,6% to „70%” i akcent. */
+    /* Color from the rounded value as in the text: 69.6% is "70%" and accent. */
     set_5h(true, 69.6);
     assert_arc_color(DS_C_ACCENT);
     TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "70%", true));
@@ -451,11 +451,11 @@ static void test_claude_arc_colors_follow_thresholds(void)
 static void test_claude_null_fields_show_dash(void)
 {
     start_active();
-    /* used_pct null: „—”, nie 0%. */
+    /* used_pct null: "—", not 0%. */
     set_5h(false, 0.0);
     TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_CLAUDE), "0%", true));
     TEST_ASSERT_EQUAL(0, lv_arc_get_value(ds_scr_claude_arc(DS_SCR_CLAUDE_5H)));
-    /* Brak całego tygodnia: kreski w obu łukach. */
+    /* The whole week missing: dashes in both arcs. */
     memset(&s_model.claude_usage.weekly, 0, sizeof(s_model.claude_usage.weekly));
     ds_ui_model_changed(&s_model, DS_TOPIC_BIT(DS_T_CLAUDE_USAGE));
     TEST_ASSERT_EQUAL(2, count_labels(tile(DS_SCR_CLAUDE), "—", true));
@@ -471,7 +471,7 @@ static void test_claude_texts_from_samples(void)
     TEST_ASSERT_EQUAL(1, count_labels(t, "43%", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "reset dziś 13:20", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "reset pt 10:00", true));
-    /* Koszt z daemona (stats) nie jest pokazywany. */
+    /* The cost from the daemon (stats) is not shown. */
     TEST_ASSERT_TRUE(s_model.claude_usage.stats.present);
     TEST_ASSERT_EQUAL(0, count_labels(t, "Koszt", true));
     TEST_ASSERT_EQUAL(0, count_labels(t, "USD", false));
@@ -489,13 +489,13 @@ static void test_claude_unavailable_and_cleared(void)
                "\"ccusage: błąd uruchomienia\"},\"data\":null}}");
     TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "ccusage: błąd uruchomienia", true));
     TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_CLAUDE), "Limit 5 h", true));
-    /* Blokada: bez treści sesji. */
+    /* Lock: no session content. */
     apply_sample("snapshot_locked.json");
     TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_CLAUDE), "zażółć", true));
     TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_CLAUDE), "ccusage", false));
 }
 
-/* --- Muzyka --------------------------------------------------------------------- */
+/* --- Music ---------------------------------------------------------------------- */
 
 static void test_music_art_fetched_once_per_url(void)
 {
@@ -506,7 +506,7 @@ static void test_music_art_fetched_once_per_url(void)
     deliver_fixture_art();
     apply_sample("topic_media_ok.json");
     TEST_ASSERT_EQUAL(1, s_fake.fetches);
-    /* Nowy adres: nowe pobranie, a stara okładka zostaje do wyniku. */
+    /* New address: a new fetch, and the old cover art stays until the result. */
     char *json = ds_samples_load("topic_media_ok.json");
     char *p = strstr(json, "cover/42.jpg");
     TEST_ASSERT_NOT_NULL(p);
@@ -517,7 +517,7 @@ static void test_music_art_fetched_once_per_url(void)
     TEST_ASSERT_TRUE(ds_scr_music_has_art());
     deliver_fixture_art();
     TEST_ASSERT_TRUE(ds_scr_music_has_art());
-    /* Bez okładki (Spotify nie gra): kafel zastępczy bez pobierania. */
+    /* No cover art (Spotify not playing): placeholder tile without fetching. */
     apply_sample("topic_media_unavailable.json");
     TEST_ASSERT_EQUAL(2, s_fake.fetches);
     TEST_ASSERT_FALSE(ds_scr_music_has_art());
@@ -547,7 +547,7 @@ static void test_music_stale_art_result_ignored(void)
     apply_json(json);
     free(json);
     TEST_ASSERT_EQUAL(2, s_fake.fetches);
-    /* Wynik pierwszego żądania po zmianie adresu: pominięty. */
+    /* Result of the first request after the address change: skipped. */
     uint8_t *jpg = NULL;
     size_t len = 0;
     TEST_ASSERT_TRUE(read_fixture("art_baseline.jpg", &jpg, &len));
@@ -565,7 +565,7 @@ static void test_music_bad_art_gives_placeholder(void)
     size_t len = 0;
     TEST_ASSERT_TRUE(read_fixture("art_baseline.jpg", &jpg, &len));
 
-    /* 404, błąd sieci, ucięty JPEG, śmieci z nagłówkiem JPEG, pusty: zastępczy kafel. */
+    /* 404, network error, truncated JPEG, garbage with a JPEG header, empty: placeholder tile. */
     deliver_art(404, NULL, 0, "");
     TEST_ASSERT_FALSE(ds_scr_music_has_art());
     at_ms(100);
@@ -582,7 +582,7 @@ static void test_music_bad_art_gives_placeholder(void)
         {200, 0, false},
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
-        /* Każdy przypadek przy nowym adresie (nowe żądanie). */
+        /* Each case with a new address (a new request). */
         char *json = ds_samples_load("topic_media_ok.json");
         char *p = strstr(json, "cover/42.jpg");
         p[6] = (char)('a' + i);
@@ -597,7 +597,7 @@ static void test_music_bad_art_gives_placeholder(void)
         }
         deliver_art(cases[i].status, cases[i].len > 0 ? data : NULL, cases[i].len, "image/jpeg");
         free(data);
-        TEST_ASSERT_FALSE_MESSAGE(ds_scr_music_has_art(), "przypadek okładki");
+        TEST_ASSERT_FALSE_MESSAGE(ds_scr_music_has_art(), "cover art case");
         at_ms(200 + (uint32_t)i * 50);
     }
     free(jpg);
@@ -606,7 +606,7 @@ static void test_music_bad_art_gives_placeholder(void)
 static void test_music_png_art(void)
 {
     start_active();
-    /* PNG 16×8 w pamięci: dwa kolory. */
+    /* A 16×8 PNG in memory: two colors. */
     uint8_t rgba[16 * 8 * 4];
     for (size_t i = 0; i < 16 * 8; i++) {
         rgba[i * 4 + 0] = (uint8_t)(i % 16 < 8 ? 0x1d : 0xe0);
@@ -633,7 +633,7 @@ static void test_music_art_dropped_on_lock_and_refetched(void)
     TEST_ASSERT_EQUAL(2, s_fake.fetches);
     deliver_fixture_art();
     TEST_ASSERT_TRUE(ds_scr_music_has_art());
-    /* Rozłączenie: model wyczyszczony, okładka zwolniona. */
+    /* Disconnect: model cleared, cover art freed. */
     ds_model_clear_content(&s_model);
     ds_ui_connection(false);
     TEST_ASSERT_FALSE(ds_scr_music_has_art());
@@ -651,7 +651,7 @@ static void test_music_buttons_send_actions(void)
         TEST_ASSERT_EQUAL(i + 1, s_fake.n);
         TEST_ASSERT_EQUAL_STRING(names[i], s_fake.calls[i].name);
         TEST_ASSERT_FALSE(s_fake.calls[i].has_params);
-        /* W trakcie nieaktywny: drugie dotknięcie nic nie wysyła. */
+        /* In progress inactive: a second tap sends nothing. */
         TEST_ASSERT_TRUE(lv_obj_has_state(b, LV_STATE_DISABLED));
         tap(b);
         TEST_ASSERT_EQUAL(i + 1, s_fake.n);
@@ -685,24 +685,24 @@ static void test_music_mic_switch(void)
     lv_obj_t *sw = ds_scr_music_mic_switch();
     TEST_ASSERT_TRUE(lv_obj_has_state(sw, LV_STATE_CHECKED));
 
-    /* Wyłączenie: mic.set_mute {"muted": true}, w trakcie nieaktywny. */
+    /* Turning off: mic.set_mute {"muted": true}, inactive while in progress. */
     tap(sw);
     TEST_ASSERT_EQUAL(1, s_fake.n);
     TEST_ASSERT_EQUAL_STRING("mic.set_mute", s_fake.calls[0].name);
     TEST_ASSERT_EQUAL_STRING("{\"muted\":true}", s_fake.calls[0].params);
     TEST_ASSERT_FALSE(lv_obj_has_state(sw, LV_STATE_CHECKED));
     TEST_ASSERT_TRUE(lv_obj_has_state(sw, LV_STATE_DISABLED));
-    /* Temat mic w trakcie nie przestawia przełącznika. */
+    /* The mic topic in progress does not move the switch. */
     apply_sample("topic_mic_ok.json");
     TEST_ASSERT_FALSE(lv_obj_has_state(sw, LV_STATE_CHECKED));
 
-    /* Błąd: poprzednia pozycja. */
+    /* Error: the previous position. */
     ds_action_result_t err = result_error("failed", "pactl: błąd");
     deliver(0, &err);
     TEST_ASSERT_TRUE(lv_obj_has_state(sw, LV_STATE_CHECKED));
     TEST_ASSERT_FALSE(lv_obj_has_state(sw, LV_STATE_DISABLED));
 
-    /* Sukces: pozycja z wyniku. */
+    /* Success: the position from the result. */
     tap(sw);
     TEST_ASSERT_EQUAL(2, s_fake.n);
     TEST_ASSERT_EQUAL_STRING("{\"muted\":true}", s_fake.calls[1].params);
@@ -711,7 +711,7 @@ static void test_music_mic_switch(void)
     TEST_ASSERT_FALSE(lv_obj_has_state(sw, LV_STATE_CHECKED));
     TEST_ASSERT_FALSE(lv_obj_has_state(sw, LV_STATE_DISABLED));
 
-    /* Włączenie z powrotem: {"muted": false}. */
+    /* Turning back on: {"muted": false}. */
     tap(sw);
     TEST_ASSERT_EQUAL_STRING("{\"muted\":false}", s_fake.calls[2].params);
 }
@@ -725,19 +725,19 @@ static void test_music_pending_canceled_when_screen_deleted(void)
     TEST_ASSERT_EQUAL(2, s_fake.n);
     ds_ui_register_screen(DS_SCR_MUSIC, ds_scr_music_ops());
     TEST_ASSERT_EQUAL(2, s_fake.cancels);
-    /* Spóźniony wynik nie rusza nowego ekranu. */
+    /* A late result does not touch the new screen. */
     ds_action_result_t ok = result_ok("{\"muted\":true}");
     deliver(1, &ok);
     TEST_ASSERT_TRUE(lv_obj_has_state(ds_scr_music_mic_switch(), LV_STATE_CHECKED));
 }
 
-/* --- Makra ------------------------------------------------------------------------ */
+/* --- Macros ----------------------------------------------------------------------- */
 
 static void test_macros_texts_and_running(void)
 {
     start_active();
     lv_obj_t *t = tile(DS_SCR_MACROS);
-    /* Ulubione z próbki: startup, lock, standup; potem kafel „Wszystkie”. */
+    /* Favorites from the sample: startup, lock, standup; then the "Wszystkie" tile. */
     TEST_ASSERT_EQUAL(1, count_labels(t, "Startup", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "ok 07:59", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "błąd: failed", true));
@@ -745,14 +745,14 @@ static void test_macros_texts_and_running(void)
     TEST_ASSERT_EQUAL(0, count_labels(t, "w trakcie…", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "Wszystkie", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "7 makr", true));
-    /* „Skupienie” nie jest ulubione: bez kafla na ekranie. */
+    /* "Skupienie" is not a favorite: no tile on the screen. */
     TEST_ASSERT_EQUAL(0, count_labels(t, "Skupienie", true));
     TEST_ASSERT_NULL(ds_scr_macros_button("focus"));
     TEST_ASSERT_FALSE(lv_obj_has_state(ds_scr_macros_button("startup"), LV_STATE_DISABLED));
     TEST_ASSERT_NULL(ds_scr_macros_button("nieznane"));
 }
 
-/* Znak ikony kafla (ikona źródła to pierwsze dziecko przycisku). */
+/* Tile icon glyph (the source icon is the button's first child). */
 static const char *button_glyph(lv_obj_t *b)
 {
     TEST_ASSERT_NOT_NULL(b);
@@ -766,7 +766,7 @@ static uint32_t button_color(lv_obj_t *b)
     return lv_color_to_u32(c) & 0xffffffu;
 }
 
-/* Próbka topic_macros_ok.json jako drzewo cJSON (do zmian w teście). */
+/* The topic_macros_ok.json sample as a cJSON tree (for changes in the test). */
 static cJSON *macros_doc(void)
 {
     char *json = ds_samples_load("topic_macros_ok.json");
@@ -798,7 +798,7 @@ static cJSON *doc_macro(cJSON *root, const char *id)
     return NULL;
 }
 
-/* Stosuje drzewo jako temat i je zwalnia. */
+/* Applies the tree as a topic and frees it. */
 static void apply_doc(cJSON *root)
 {
     char *json = cJSON_PrintUnformatted(root);
@@ -814,7 +814,7 @@ static void set_running(cJSON *root, const char *id, bool running)
                                            cJSON_CreateBool(running));
 }
 
-/* Próbka z polem favorites zamienionym na favorites_json (NULL: bez pola, starszy daemon). */
+/* The sample with the favorites field replaced by favorites_json (NULL: no field, older daemon). */
 static void apply_favorites(const char *favorites_json)
 {
     cJSON *root = macros_doc();
@@ -842,7 +842,7 @@ static void assert_favorites(const char *const *ids, int n)
             TEST_ASSERT_NULL_MESSAGE(ds_scr_macros_button(all[i]), all[i]);
         }
     }
-    /* Kolejność jak na liście: kolejne kafle dalej w siatce (wiersz, potem kolumna). */
+    /* Order as in the list: successive tiles further in the grid (row, then column). */
     for (int k = 1; k < n; k++) {
         lv_obj_update_layout(ds_scr_macros_button(ids[k]));
         lv_area_t a;
@@ -854,7 +854,7 @@ static void assert_favorites(const char *const *ids, int n)
     TEST_ASSERT_NOT_NULL(ds_scr_macros_all_button());
     TEST_ASSERT_EQUAL(1, count_labels(ds_scr_macros_all_button(), "Wszystkie", true));
     TEST_ASSERT_EQUAL(1, count_labels(ds_scr_macros_all_button(), "7 makr", true));
-    /* Siatka: ulubione i „Wszystkie”. */
+    /* Grid: favorites and "Wszystkie". */
     lv_obj_t *grid = lv_obj_get_parent(ds_scr_macros_all_button());
     TEST_ASSERT_EQUAL(n + 1, (int)lv_obj_get_child_count(grid));
 }
@@ -871,23 +871,23 @@ static void test_macros_favorites_from_sample(void)
 static void test_macros_favorites_edge_cases(void)
 {
     start_active();
-    /* Starszy daemon bez pola: pierwsze trzy makra. */
+    /* Older daemon without the field: the first three macros. */
     apply_favorites(NULL);
     static const char *const first3[] = {"startup", "lock", "standup"};
     assert_favorites(first3, 3);
-    /* Jawna pusta lista: sam kafel „Wszystkie”. */
+    /* Explicit empty list: just the "Wszystkie" tile. */
     apply_favorites("[]");
     assert_favorites(NULL, 0);
-    /* Nieznane id pominięte. */
+    /* Unknown id skipped. */
     apply_favorites("[\"x\",\"jira\"]");
     static const char *const jira[] = {"jira"};
     assert_favorites(jira, 1);
-    /* Za długie id (w modelu puste) i powtórzenie pominięte. */
+    /* An id too long (empty in the model) and a repeat skipped. */
     apply_favorites("[\"bardzo-dlugie-id-ulubionego-makra-ktore-nie-miesci-sie-w-polu-modelu-"
                     "ekranu-xxxxxxxxxxxx\",\"jira\",\"jira\"]");
     assert_favorites(jira, 1);
     TEST_ASSERT_NULL(ds_scr_macros_button(""));
-    /* Kolejność z listy, nie z tematu. */
+    /* Order from the list, not from the topic. */
     apply_favorites("[\"standup\",\"startup\"]");
     static const char *const order[] = {"standup", "startup"};
     assert_favorites(order, 2);
@@ -911,12 +911,12 @@ static void test_macros_icons_from_topic(void)
     TEST_ASSERT_TRUE(ds_macro_color_hex("orange", &orange));
     TEST_ASSERT_EQUAL_HEX32(orange, button_color(ds_scr_macros_button("startup")));
     TEST_ASSERT_EQUAL_STRING(DS_ICON_LOCK, button_glyph(ds_scr_macros_button("lock")));
-    /* color: null daje kolor makr. */
+    /* color: null gives the macro color. */
     TEST_ASSERT_EQUAL_HEX32(DS_C_MACROS, button_color(ds_scr_macros_button("lock")));
     TEST_ASSERT_EQUAL_STRING(ds_macro_icon_glyph("record_voice_over"),
                              button_glyph(ds_scr_macros_button("standup")));
 
-    /* Starszy daemon (bez icon, color, favorites) i nieznane nazwy: błyskawica w kolorze makr. */
+    /* Older daemon (without icon, color, favorites) and unknown names: lightning bolt in the macro color. */
     cJSON *root = macros_doc();
     cJSON_DeleteItemFromObjectCaseSensitive(doc_data(root), "favorites");
     cJSON_DeleteItemFromObjectCaseSensitive(doc_macro(root, "startup"), "icon");
@@ -943,7 +943,7 @@ static void test_macros_busy_until_result(void)
     TEST_ASSERT_TRUE(lv_obj_has_state(b, LV_STATE_DISABLED));
     tap(b);
     TEST_ASSERT_EQUAL(1, s_fake.n);
-    /* Aktualizacja tematu w trakcie nie zdejmuje stanu „w trakcie”. */
+    /* A topic update in progress does not clear the "in progress" state. */
     apply_sample("topic_macros_ok.json");
     b = ds_scr_macros_button("startup");
     TEST_ASSERT_TRUE(lv_obj_has_state(b, LV_STATE_DISABLED));
@@ -1004,7 +1004,7 @@ static void test_macros_cleared_on_lock(void)
     TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_MACROS), "Startup", true));
 }
 
-/* --- Czas lokalny (ds_fmt) ----------------------------------------------------------- */
+/* --- Local time (ds_fmt) ------------------------------------------------------------- */
 
 static void test_fmt_plural(void)
 {
@@ -1040,10 +1040,10 @@ static void test_fmt_offset_from_clock_iso(void)
     TEST_ASSERT_EQUAL_INT32(7200, offset_of("2026-10-06T09:41:00+02:00"));
     TEST_ASSERT_EQUAL_INT32(0, offset_of("2026-10-06T07:41:00Z"));
     TEST_ASSERT_EQUAL_INT32(-12600, offset_of("2026-10-06T04:11:00-03:30"));
-    /* +13 i +14 bez zawijania na -11 i -10. */
+    /* +13 and +14 without wrapping to -11 and -10. */
     TEST_ASSERT_EQUAL_INT32(13 * 3600, offset_of("2026-10-06T20:41:00+13:00"));
     TEST_ASSERT_EQUAL_INT32(14 * 3600, offset_of("2026-10-06T21:41:00+14:00"));
-    /* Pusty albo błędny clock.iso: UTC. */
+    /* Empty or invalid clock.iso: UTC. */
     TEST_ASSERT_EQUAL_INT32(0, offset_of(""));
     TEST_ASSERT_EQUAL_INT32(0, offset_of("wtorek"));
     TEST_ASSERT_EQUAL_INT32(0, offset_of("2026-10-06T09:41:00+2:00"));
@@ -1051,7 +1051,7 @@ static void test_fmt_offset_from_clock_iso(void)
     TEST_ASSERT_EQUAL_INT32(0, ds_fmt_offset_s(NULL));
 
     char out[40];
-    /* 2026-10-06 09:41 UTC+2 (EPOCH_0941): reset 13:20 dziś, w strefie +14 już jutro 01:20. */
+    /* 2026-10-06 09:41 UTC+2 (EPOCH_0941): reset 13:20 today, in the +14 zone already tomorrow 01:20. */
     int64_t reset = EPOCH_0941 + (13 * 60 + 20 - (9 * 60 + 41)) * 60;
     ds_fmt_day_hhmm(reset, 7200, out, sizeof(out));
     TEST_ASSERT_EQUAL_STRING("dziś 13:20", out);
@@ -1069,7 +1069,7 @@ static void test_fmt_offset_from_clock_iso(void)
 static void test_claude_times_follow_clock_offset(void)
 {
     start_active();
-    /* Daemon w strefie UTC: godziny resetu i sesji o 2 h wcześniej. */
+    /* Daemon in the UTC zone: reset and session hours 2 h earlier. */
     char *json = ds_samples_load("topic_clock_ok.json");
     char *p = strstr(json, "\"iso\": \"2026-10-06T09:41:00+02:00\"");
     TEST_ASSERT_NOT_NULL(p);
@@ -1082,9 +1082,9 @@ static void test_claude_times_follow_clock_offset(void)
     TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "od 07:02", false));
 }
 
-/* --- Okładka: dekodowanie (ds_art) ------------------------------------------------------ */
+/* --- Cover art: decoding (ds_art) ------------------------------------------------------- */
 
-/* Piksel (x, y) okładki RGB888 w kolejności bajtów LVGL (B, G, R). */
+/* Pixel (x, y) of an RGB888 cover in LVGL byte order (B, G, R). */
 static void assert_art_pixel(const lv_image_dsc_t *art, uint32_t x, uint32_t y, uint8_t r,
                              uint8_t g, uint8_t b, int tol)
 {
@@ -1105,7 +1105,7 @@ static void test_art_jpg_pixels_in_lvgl_order(void)
     TEST_ASSERT_EQUAL(LV_COLOR_FORMAT_RGB888, art->header.cf);
     TEST_ASSERT_EQUAL(DS_SCR_MUSIC_ART_SIZE, art->header.w);
     TEST_ASSERT_EQUAL(DS_SCR_MUSIC_ART_SIZE, art->header.h);
-    /* Żółte koło (250, 214, 120), ciemny środek (40, 34, 30), róg gradientu (38, 52, 120). */
+    /* Yellow circle (250, 214, 120), dark center (40, 34, 30), gradient corner (38, 52, 120). */
     assert_art_pixel(art, 80, 120, 250, 214, 120, 12);
     assert_art_pixel(art, 120, 120, 40, 34, 30, 12);
     assert_art_pixel(art, 2, 236, 135, 81, 92, 16);
@@ -1151,10 +1151,10 @@ static void test_art_damaged_jpg(void)
     uint8_t *jpg = NULL;
     size_t len = 0;
     TEST_ASSERT_TRUE(read_fixture("art_baseline.jpg", &jpg, &len));
-    /* Ucięcia: połowa i bez ostatnich 100 bajtów (nagłówki całe, błąd w jd_decomp). */
+    /* Truncations: half and without the last 100 bytes (headers whole, error in jd_decomp). */
     TEST_ASSERT_NULL(ds_art_decode(jpg, len / 2, 240));
     TEST_ASSERT_NULL(ds_art_decode(jpg, len - 100, 240));
-    /* Znacznik w środku danych obrazu (0xFF 0xD9, koniec obrazu): błąd w jd_decomp. */
+    /* A marker in the middle of the image data (0xFF 0xD9, end of image): error in jd_decomp. */
     uint8_t *bad = malloc(len);
     memcpy(bad, jpg, len);
     for (size_t k = len / 2; k + 1 < len / 2 + 64; k += 2) {
@@ -1166,7 +1166,7 @@ static void test_art_damaged_jpg(void)
     free(jpg);
 }
 
-/* --- Okładka na ekranie ------------------------------------------------------------------- */
+/* --- Cover art on the screen -------------------------------------------------------------- */
 
 static void test_music_bad_art_after_good_shows_placeholder(void)
 {
@@ -1184,7 +1184,7 @@ static void test_music_bad_art_after_good_shows_placeholder(void)
     TEST_ASSERT_FALSE(ds_scr_music_has_art());
     TEST_ASSERT_TRUE(lv_obj_is_hidden(ds_scr_music_art_image()));
     TEST_ASSERT_NULL(lv_image_get_src(ds_scr_music_art_image()));
-    /* Dobra po złej znowu widoczna. */
+    /* A good one after a bad one visible again. */
     apply_media_url('8');
     deliver_fixture_art();
     TEST_ASSERT_FALSE(lv_obj_is_hidden(ds_scr_music_art_image()));
@@ -1224,7 +1224,7 @@ static void test_music_no_content_after_lock(void)
     TEST_ASSERT_EQUAL(0, count_all_labels(tile(DS_SCR_MACROS), "Startup"));
 }
 
-/* --- Makra: stan w miejscu ------------------------------------------------------------------ */
+/* --- Macros: in-place state ----------------------------------------------------------------- */
 
 static void test_macros_state_updated_in_place(void)
 {
@@ -1232,7 +1232,7 @@ static void test_macros_state_updated_in_place(void)
     lv_obj_t *b = ds_scr_macros_button("startup");
     TEST_ASSERT_FALSE(lv_obj_has_state(b, LV_STATE_DISABLED));
     char *json = ds_samples_load("topic_macros_ok.json");
-    /* Startup działa: ten sam obiekt przycisku, stan „w trakcie”. */
+    /* Startup is running: the same button object, "in progress" state. */
     char *p = strstr(json, "\"running\": false");
     TEST_ASSERT_NOT_NULL(p);
     memcpy(p, "\"running\": true ", 16);
@@ -1247,7 +1247,7 @@ static void test_macros_state_updated_in_place(void)
     TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_MACROS), "ok 07:59", true));
 }
 
-/* --- Makra: popup „Wszystkie” ------------------------------------------------------------ */
+/* --- Macros: "Wszystkie" popup ----------------------------------------------------------- */
 
 static const char *const k_sample_ids[] = {"startup", "lock", "standup", "focus",
                                            "jira",    "docs", "branch.open_ticket"};
@@ -1265,7 +1265,7 @@ static bool has_spinner(lv_obj_t *obj)
     return false;
 }
 
-/* Etykieta nazwy kafla popupu (ostatnie dziecko kafla). */
+/* Popup tile name label (the tile's last child). */
 static lv_obj_t *board_name(const char *id)
 {
     lv_obj_t *t = ds_scr_macros_board_tile(id);
@@ -1292,13 +1292,13 @@ static void test_macros_board_opens_and_runs(void)
         TEST_ASSERT_NOT_NULL_MESSAGE(ds_scr_macros_board_tile(k_sample_ids[i]), k_sample_ids[i]);
     }
     TEST_ASSERT_NULL(ds_scr_macros_board_tile("nieznane"));
-    /* Kafel o szerokości 118 i wysokości 120. */
+    /* A tile 118 wide and 120 high. */
     lv_area_t a;
     lv_obj_get_coords(ds_scr_macros_board_tile("startup"), &a);
     TEST_ASSERT_EQUAL_INT32(118, lv_area_get_width(&a));
     TEST_ASSERT_EQUAL_INT32(120, lv_area_get_height(&a));
     TEST_ASSERT_EQUAL_STRING("Skupienie", lv_label_get_text(board_name("focus")));
-    /* focus działa: kółko ładowania zamiast ikony, kafel nieaktywny. */
+    /* focus works: a loading spinner instead of the icon, the tile inactive. */
     TEST_ASSERT_TRUE(lv_obj_has_state(ds_scr_macros_board_tile("focus"), LV_STATE_DISABLED));
     TEST_ASSERT_TRUE(has_spinner(ds_scr_macros_board_tile("focus")));
     TEST_ASSERT_FALSE(lv_obj_has_state(ds_scr_macros_board_tile("jira"), LV_STATE_DISABLED));
@@ -1312,7 +1312,7 @@ static void test_macros_board_opens_and_runs(void)
     TEST_ASSERT_NULL(ds_scr_macros_board_tile("jira"));
     step();
 
-    /* Ponowne otwarcie: jira czeka na wynik, więc kafel nieaktywny i bez drugiej akcji. */
+    /* Reopening: jira waits for the result, so the tile is inactive and without a second action. */
     open_board();
     TEST_ASSERT_TRUE(lv_obj_has_state(ds_scr_macros_board_tile("jira"), LV_STATE_DISABLED));
     tap(ds_scr_macros_board_tile("jira"));
@@ -1353,7 +1353,7 @@ static void test_macros_board_follows_topic_changes(void)
     open_board();
     TEST_ASSERT_NOT_NULL(ds_scr_macros_board_tile("docs"));
 
-    /* Temat bez docs, z inną nazwą i ikoną jira. */
+    /* A topic without docs, with a different name and a jira icon. */
     cJSON *root = macros_doc();
     cJSON_DeleteItemFromArray(cJSON_GetObjectItemCaseSensitive(doc_data(root), "macros"), 5);
     cJSON_ReplaceItemInObjectCaseSensitive(doc_macro(root, "jira"), "label",
@@ -1364,16 +1364,16 @@ static void test_macros_board_follows_topic_changes(void)
     TEST_ASSERT_TRUE(ds_modal_is_open());
     TEST_ASSERT_NULL(ds_scr_macros_board_tile("docs"));
     TEST_ASSERT_EQUAL_STRING("Tablica", lv_label_get_text(board_name("jira")));
-    /* Kafel popupu: gniazdo ikony, w nim ikona źródła z glifem. */
+    /* Popup tile: icon slot, in it the source icon with a glyph. */
     lv_obj_t *slot = lv_obj_get_child(ds_scr_macros_board_tile("jira"), 0);
     TEST_ASSERT_EQUAL_STRING(ds_macro_icon_glyph("dashboard"),
                              lv_label_get_text(lv_obj_get_child(lv_obj_get_child(slot, 0), 0)));
-    /* Ponownie pobrany kafel działa i wysyła swoje id. */
+    /* A re-fetched tile works and sends its id. */
     step();
     tap(ds_scr_macros_board_tile("branch.open_ticket"));
     TEST_ASSERT_EQUAL(1, s_fake.n);
     TEST_ASSERT_EQUAL_STRING("{\"id\":\"branch.open_ticket\"}", s_fake.calls[0].params);
-    /* „Wszystkie” liczy aktualne makra. */
+    /* "Wszystkie" counts the current macros. */
     TEST_ASSERT_EQUAL(1, count_labels(ds_scr_macros_all_button(), "6 makr", true));
 }
 
@@ -1399,7 +1399,7 @@ static void test_macros_board_closed_on_lock_and_disconnect(void)
     step();
     TEST_ASSERT_FALSE(ds_modal_is_open());
     TEST_ASSERT_EQUAL(0, s_fake.n);
-    /* Po powrocie popup otwiera się od nowa. */
+    /* After returning the popup opens anew. */
     open_board();
     TEST_ASSERT_NOT_NULL(ds_scr_macros_board_tile("jira"));
 }
@@ -1412,19 +1412,19 @@ static void test_macros_board_result_after_close(void)
     tap(ds_scr_macros_board_tile("standup"));
     TEST_ASSERT_FALSE(ds_modal_is_open());
     TEST_ASSERT_EQUAL_STRING("{\"id\":\"standup\"}", s_fake.calls[0].params);
-    /* Ulubiony standup pokazuje „w trakcie…”. */
+    /* The favorite standup shows "w trakcie…". */
     TEST_ASSERT_TRUE(lv_obj_has_state(ds_scr_macros_button("standup"), LV_STATE_DISABLED));
     TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_MACROS), "w trakcie…", true));
     ds_action_result_t res = load_result("action_result_standup.json");
     deliver(0, &res);
     step();
     TEST_ASSERT_TRUE(ds_modal_is_open());
-    /* Tytuł okna to nazwa makra (ta sama nazwa jest też na kaflu ulubionego). */
+    /* The window title is the macro's name (the same name is also on the favorite's tile). */
     TEST_ASSERT_EQUAL(2, count_labels(lv_screen_active(), "Podsumowanie wczoraj", true));
     TEST_ASSERT_FALSE(lv_obj_has_state(ds_scr_macros_button("standup"), LV_STATE_DISABLED));
     ds_modal_close();
 
-    /* Błąd akcji makra z popupu: dymek. */
+    /* Macro action error from the popup: a toast. */
     open_board();
     tap(ds_scr_macros_board_tile("docs"));
     ds_action_result_t err = result_error("busy", "Makro docs już działa");
@@ -1448,7 +1448,7 @@ static void test_macros_text_window_title_falls_back_to_id(void)
     deliver(0, &res);
     step();
     TEST_ASSERT_TRUE(ds_modal_is_open());
-    /* Kafel i tytuł okna pokazują id. */
+    /* Tile and window title show the id. */
     TEST_ASSERT_EQUAL(2, count_labels(lv_screen_active(), "standup", true));
 }
 
@@ -1461,18 +1461,18 @@ static void test_macros_board_closed_when_screen_deleted(void)
     TEST_ASSERT_FALSE(ds_modal_is_open());
     TEST_ASSERT_NULL(ds_scr_macros_board_tile("jira"));
     step();
-    /* Nowy ekran: popup działa od nowa. */
+    /* New screen: the popup works anew. */
     open_board();
     tap(ds_scr_macros_board_tile("jira"));
     TEST_ASSERT_EQUAL(1, s_fake.n);
-    /* Zamknięcie popupu nie anuluje akcji; usunięcie ekranu tak. */
+    /* Closing the popup does not cancel the action; removing the screen does. */
     TEST_ASSERT_EQUAL(0, s_fake.cancels);
     ds_ui_register_screen(DS_SCR_MACROS, ds_scr_macros_ops());
     TEST_ASSERT_EQUAL(1, s_fake.cancels);
 }
 
-/* Temat macros z makrami m0..m<n-1> (ikony i kolory po kolei z macro_icons.json, bez ulubionych
- * w temacie): running dla indeksu run, nazwa 64 znaki dla long_at (-1: żadne), przyrostek nazw. */
+/* A macros topic with macros m0..m<n-1> (icons and colors in order from macro_icons.json, no favorites
+ * in the topic): running for index run, a 64-character name for long_at (-1: none), a name suffix. */
 static void apply_board_macros(int n, int run, int long_at, const char *suffix)
 {
     char path[1024];
@@ -1535,7 +1535,7 @@ static void test_macros_board_limits(void)
         TEST_ASSERT_NOT_NULL_MESSAGE(ds_scr_macros_board_tile(id), id);
     }
     TEST_ASSERT_NULL(ds_scr_macros_board_tile("m24"));
-    /* Nazwa 64 znaki: dwie linie ds_font_16 i wielokropek. */
+    /* A 64-character name: two ds_font_16 lines and an ellipsis. */
     snprintf(id, sizeof(id), "m%d", LONG_NAME_AT);
     lv_obj_t *name = board_name(id);
     lv_obj_update_layout(name);
@@ -1544,13 +1544,13 @@ static void test_macros_board_limits(void)
     TEST_ASSERT_LESS_OR_EQUAL_INT32(2 * line + lv_obj_get_style_text_line_space(name, 0),
                                     lv_obj_get_height(name));
     TEST_ASSERT_NOT_NULL(strstr(lv_label_get_text(name), "..."));
-    /* Etykieta w obrębie kafla. */
+    /* Label within the tile. */
     lv_area_t t;
     lv_area_t l;
     lv_obj_get_coords(ds_scr_macros_board_tile(id), &t);
     lv_obj_get_coords(name, &l);
     TEST_ASSERT_TRUE(l.x1 >= t.x1 && l.x2 <= t.x2 && l.y1 >= t.y1 && l.y2 <= t.y2);
-    /* Ostatni kafel poniżej ekranu: popup przewija się w pionie. */
+    /* The last tile below the screen: the popup scrolls vertically. */
     lv_obj_t *content = lv_obj_get_parent(lv_obj_get_parent(ds_scr_macros_board_tile("m0")));
     TEST_ASSERT_GREATER_THAN_INT32(0, lv_obj_get_scroll_bottom(content));
 }
@@ -1564,13 +1564,13 @@ static void test_macros_board_scroll_kept_on_rebuild(void)
     lv_obj_t *content = lv_obj_get_parent(lv_obj_get_parent(ds_scr_macros_board_tile("m0")));
     lv_obj_scroll_to_y(content, 60, LV_ANIM_OFF);
     TEST_ASSERT_EQUAL(60, lv_obj_get_scroll_y(content));
-    /* Tylko running: ten sam kafel i to samo przewinięcie. */
+    /* Only running: the same tile and the same scroll. */
     lv_obj_t *t = ds_scr_macros_board_tile("m3");
     apply_board_macros(24, 3, -1, "");
     TEST_ASSERT_EQUAL_PTR(t, ds_scr_macros_board_tile("m3"));
     TEST_ASSERT_TRUE(lv_obj_has_state(t, LV_STATE_DISABLED));
     TEST_ASSERT_EQUAL(60, lv_obj_get_scroll_y(content));
-    /* Zmiana nazw: przebudowa z zachowaniem przewinięcia. */
+    /* Name change: rebuild preserving the scroll. */
     apply_board_macros(24, 3, -1, "x");
     content = lv_obj_get_parent(lv_obj_get_parent(ds_scr_macros_board_tile("m0")));
     TEST_ASSERT_EQUAL(60, lv_obj_get_scroll_y(content));

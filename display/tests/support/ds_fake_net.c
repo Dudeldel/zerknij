@@ -1,4 +1,4 @@
-/* Atrapa sieci (ds_net.h) dla testów host. */
+/* Network fake (ds_net.h) for host tests. */
 #define _POSIX_C_SOURCE 200809L
 
 #include "ds_fake_net.h"
@@ -24,13 +24,13 @@ static struct {
     int sent_count;
     fake_http_t http[DS_FAKE_NET_MAX_HTTP];
     int http_count;
-    bool no_token; /* odwrotność ds_net_needs_token: zero po reset daje true */
+    bool no_token; /* inverse of ds_net_needs_token: zero after reset gives true */
     int poll_count;
 } s_fake;
 
 void ds_fake_net_reset(void)
 {
-    /* Żądania bez odpowiedzi kończą się błędem sieci: właściciel cb zwalnia swój stan. */
+    /* Requests without a response end with a network error: the cb owner releases its state. */
     while (s_fake.http_count > 0) {
         ds_fake_net_http_respond(0, NULL, 0, "");
     }

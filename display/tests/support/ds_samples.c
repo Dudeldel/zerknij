@@ -1,4 +1,4 @@
-/* Wczytywanie próbek protokołu z DS_PROTOCOL_DIR/samples. */
+/* Loading protocol samples from DS_PROTOCOL_DIR/samples. */
 #include "ds_samples.h"
 
 #include <stdio.h>

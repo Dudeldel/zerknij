@@ -1,6 +1,6 @@
 /*
- * Wygląd makr (E1): nazwy ikon i kolorów z protocol/macro_icons.json daemona,
- * zapas przy nazwie nieznanej albo braku (zgodność wersji daemona i ekranu).
+ * Macro look (E1): icon and color names from the daemon's protocol/macro_icons.json,
+ * fallback for an unknown or missing name (daemon and display version compatibility).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -175,7 +175,7 @@ static void test_look_fallbacks_and_known(void)
     TEST_ASSERT_EQUAL_STRING(DS_ICON_LOCK, glyph);
     TEST_ASSERT_EQUAL_HEX32(0x2f6fde, color);
 
-    /* Ikona i kolor są niezależne: znana ikona z nieznanym kolorem i odwrotnie. */
+    /* Icon and color are independent: a known icon with an unknown color and vice versa. */
     ds_macro_t mixed;
     memset(&mixed, 0, sizeof(mixed));
     strcpy(mixed.icon, "lock");

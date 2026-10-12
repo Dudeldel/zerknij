@@ -1,5 +1,5 @@
 /*
- * ds_action_build i kolejka oczekujących akcji (Review Focus 3).
+ * ds_action_build and the pending action queue (Review Focus 3).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -85,12 +85,12 @@ static void test_build_buffer_too_small(void)
 static void test_build_rejects_bad_input(void)
 {
     char buf[256];
-    /* params musi być obiektem JSON. */
+    /* params must be a JSON object. */
     TEST_ASSERT_EQUAL_INT(-1, ds_action_build(buf, sizeof(buf), "a1", "x", "[1]"));
     TEST_ASSERT_EQUAL_INT(-1, ds_action_build(buf, sizeof(buf), "a1", "x", "{\"a\":"));
     TEST_ASSERT_EQUAL_INT(-1, ds_action_build(buf, sizeof(buf), "a1", "x", "{} {}"));
     TEST_ASSERT_EQUAL_INT(-1, ds_action_build(buf, sizeof(buf), "a1", "x", ""));
-    /* id i name bez znaków wymagających ucieczki. */
+    /* id and name without characters that need escaping. */
     TEST_ASSERT_EQUAL_INT(-1, ds_action_build(buf, sizeof(buf), "a\"1", "x", NULL));
     TEST_ASSERT_EQUAL_INT(-1, ds_action_build(buf, sizeof(buf), "a1", "x\\y", NULL));
     TEST_ASSERT_EQUAL_INT(-1, ds_action_build(buf, sizeof(buf), "", "x", NULL));
@@ -99,7 +99,7 @@ static void test_build_rejects_bad_input(void)
     TEST_ASSERT_EQUAL_INT(-1, ds_action_build(NULL, 10, "a1", "x", NULL));
 }
 
-/* --- kolejka oczekujących -------------------------------------------------- */
+/* --- pending queue --------------------------------------------------------- */
 
 static void test_resolve_calls_cb_once(void)
 {
@@ -110,7 +110,7 @@ static void test_resolve_calls_cb_once(void)
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
     TEST_ASSERT_TRUE(s_rec[0].ok);
     TEST_ASSERT_EQUAL_size_t(0, ds_pending_count(&s_q));
-    /* Drugi wynik z tym samym id: ignorowany. */
+    /* Second result with the same id: ignored. */
     TEST_ASSERT_FALSE(ds_pending_resolve(&s_q, &res));
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
 }
@@ -162,7 +162,7 @@ static void test_expire_after_deadline(void)
     TEST_ASSERT_EQUAL_size_t(0, ds_pending_expire(&s_q, 600000));
     TEST_ASSERT_EQUAL_size_t(1, ds_pending_expire(&s_q, 600001));
     TEST_ASSERT_EQUAL_INT(1, s_rec[1].calls);
-    /* Po limicie wynik od daemona już nie trafia do cb. */
+    /* After the limit, the daemon's result no longer reaches cb. */
     ds_action_result_t res = ok_result("a1");
     TEST_ASSERT_FALSE(ds_pending_resolve(&s_q, &res));
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
@@ -171,7 +171,7 @@ static void test_expire_after_deadline(void)
 static void test_expire_handles_wraparound(void)
 {
     uint32_t start = UINT32_MAX - 1000u;
-    uint32_t deadline = start + 35000u; /* zawinięte */
+    uint32_t deadline = start + 35000u; /* wrapped */
     TEST_ASSERT_TRUE(ds_pending_add(&s_q, "a1", "x", deadline, record, &s_rec[0]));
     TEST_ASSERT_EQUAL_size_t(0, ds_pending_expire(&s_q, start + 10u));
     TEST_ASSERT_EQUAL_size_t(0, ds_pending_expire(&s_q, deadline));
@@ -203,7 +203,7 @@ static void test_capacity(void)
     TEST_ASSERT_TRUE(ds_pending_add(&s_q, "a99", "x", 1000, record, &s_rec[DS_PENDING_MAX]));
 }
 
-/* cb może dodać nową akcję w trakcie fail_all i expire (np. ponowienie). */
+/* cb may add a new action during fail_all and expire (e.g. a retry). */
 static int s_reentrant_adds;
 
 static void readd(void *user, const ds_action_result_t *res)
@@ -226,7 +226,7 @@ static void test_callbacks_may_reenter(void)
     s_reentrant_adds = 0;
     TEST_ASSERT_TRUE(ds_pending_add(&s_q, "a1", "x", 1000, readd, &s_q));
     ds_pending_fail_all(&s_q, "unavailable", "Brak połączenia z daemonem");
-    /* Akcja dodana w trakcie fail_all zostaje (nie dostaje cudzego błędu). */
+    /* An action added during fail_all stays (does not receive someone else's error). */
     TEST_ASSERT_EQUAL_size_t(1, ds_pending_count(&s_q));
 }
 

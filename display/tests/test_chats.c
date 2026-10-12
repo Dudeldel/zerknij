@@ -1,7 +1,7 @@
 /*
- * Łączenie list chat i discord (ds_chats_build) i licznik Chat na pasku
- * (ds_chats_count): reguły stanu kafla „Czaty” (ustalenia 10 i 11 planu).
- * Parser tematu discord jest w test_proto.c.
+ * Merging the chat and discord lists (ds_chats_build) and the Chat counter on the
+ * bar (ds_chats_count): state rules of the "Czaty" tile (decisions 10 and 11 of the plan).
+ * The discord topic parser is in test_proto.c.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +13,7 @@
 #include "ui/ds_chats_view.h"
 #include "unity.h"
 
-/* Model i wynik mają setki KB: tylko statycznie. */
+/* Model and result are hundreds of KB: static only. */
 static ds_model_t s_m;
 static ds_chats_t s_out;
 
@@ -44,7 +44,7 @@ static void load_active(void)
     TEST_ASSERT_TRUE(ds_model_active(&s_m));
 }
 
-/* Temat discord z JSON w teście (model aktywny); data_json to wartość "data". */
+/* A discord topic from JSON in the test (active model); data_json is the value of "data". */
 static void apply_discord(const char *data_json)
 {
     char buf[2048];
@@ -67,14 +67,14 @@ static int64_t iso(const char *s)
 static void expect_row(uint8_t i, ds_chats_source_t source, uint8_t index, int64_t at)
 {
     char what[32];
-    snprintf(what, sizeof(what), "wiersz %u", (unsigned)i);
+    snprintf(what, sizeof(what), "row %u", (unsigned)i);
     TEST_ASSERT_TRUE_MESSAGE(i < s_out.n_rows, what);
     TEST_ASSERT_EQUAL_INT_MESSAGE(source, s_out.rows[i].source, what);
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(index, s_out.rows[i].index, what);
     TEST_ASSERT_EQUAL_INT64_MESSAGE(at, s_out.rows[i].at, what);
 }
 
-/* --- ds_chats_build na próbkach ------------------------------------------- */
+/* --- ds_chats_build on samples -------------------------------------------- */
 
 static void expect_sample_rows(void)
 {
@@ -84,7 +84,7 @@ static void expect_sample_rows(void)
     expect_row(3, DS_CHATS_CHAT, 1, iso("2026-10-06T09:12:00+02:00"));
     expect_row(4, DS_CHATS_DISCORD, 2, iso("2026-10-06T08:55:40+02:00"));
     expect_row(5, DS_CHATS_CHAT, 2, iso("2026-10-06T08:50:00+02:00"));
-    /* Indeksy wskazują właściwe wpisy tematów. */
+    /* Indices point to the right topic entries. */
     TEST_ASSERT_EQUAL_STRING("Marta Wi\xc5\x9bniewska", s_m.discord.conversations[s_out.rows[0].index].name);
     TEST_ASSERT_EQUAL_STRING("Pawe\xc5\x82, Ola, Kuba", s_m.discord.conversations[s_out.rows[2].index].name);
     TEST_ASSERT_EQUAL_STRING("Ekipa z serwera", s_m.discord.conversations[s_out.rows[4].index].name);
@@ -112,14 +112,14 @@ static void test_build_samples_all(void)
     TEST_ASSERT_EQUAL_INT32(11, s_out.unread);
     TEST_ASSERT_EQUAL_UINT8(7, s_out.n_rows);
     expect_sample_rows();
-    /* Kawa i śniadania: bez last, na końcu. */
+    /* Coffee and breakfasts: without last, at the end. */
     expect_row(6, DS_CHATS_CHAT, 3, 0);
 }
 
 static void test_build_tie_chat_first_then_topic_order(void)
 {
     load_active();
-    /* Rozmowa Discorda o tym samym at co pierwsza przestrzeń Chatu (09:36). */
+    /* A Discord conversation with the same at as the first Chat space (09:36). */
     apply_discord("{\"running\":true,\"unread\":2,\"conversations\":["
                   "{\"id\":\"a\",\"name\":\"A\",\"kind\":\"dm\",\"unread\":1,"
                   "\"last\":{\"sender\":\"A\",\"text\":\"x\",\"at\":\"2026-10-06T09:36:00+02:00\"}},"
@@ -129,10 +129,10 @@ static void test_build_tie_chat_first_then_topic_order(void)
                   "\"last\":{\"sender\":\"C\",\"text\":\"z\",\"at\":\"2026-10-06T09:50:00+02:00\"}}]}");
     ds_chats_build(&s_m, true, &s_out);
     TEST_ASSERT_EQUAL_UINT8(6, s_out.n_rows);
-    /* Dwie rozmowy Discorda o tym samym at: kolejność z tematu. */
+    /* Two Discord conversations with the same at: order from the topic. */
     expect_row(0, DS_CHATS_DISCORD, 1, iso("2026-10-06T09:50:00+02:00"));
     expect_row(1, DS_CHATS_DISCORD, 2, iso("2026-10-06T09:50:00+02:00"));
-    /* Chat i Discord o tym samym at: Chat pierwszy. */
+    /* Chat and Discord with the same at: Chat first. */
     expect_row(2, DS_CHATS_CHAT, 0, iso("2026-10-06T09:36:00+02:00"));
     expect_row(3, DS_CHATS_DISCORD, 0, iso("2026-10-06T09:36:00+02:00"));
     expect_row(4, DS_CHATS_CHAT, 1, iso("2026-10-06T09:12:00+02:00"));
@@ -150,7 +150,7 @@ static void test_build_discord_not_running(void)
         TEST_ASSERT_EQUAL_INT(DS_VIEW_DATA, s_out.view);
         TEST_ASSERT_EQUAL_INT32(s_m.chat.unread_total, s_out.unread);
         TEST_ASSERT_EQUAL_INT32(6, s_out.unread);
-        /* Same przestrzenie Chatu: 4 wszystkie, 3 z nieprzeczytanymi. */
+        /* Chat spaces only: 4 total, 3 with unread. */
         TEST_ASSERT_EQUAL_UINT8(unread_only ? 3 : 4, s_out.n_rows);
         for (uint8_t i = 0; i < s_out.n_rows; i++) {
             TEST_ASSERT_EQUAL_INT(DS_CHATS_CHAT, s_out.rows[i].source);
@@ -183,9 +183,9 @@ static void test_build_unread_only_skips_zero_and_negative(void)
     expect_row(2, DS_CHATS_CHAT, 2, iso("2026-10-06T08:50:00+02:00"));
 }
 
-/* --- Tabela stanów ----------------------------------------------------------- */
+/* --- State table ------------------------------------------------------------- */
 
-/* S_OK_CLOSED i S_STALE_CLOSED: dane z running: false (tylko discord). */
+/* S_OK_CLOSED and S_STALE_CLOSED: data from running: false (discord only). */
 typedef enum {
     S_OK,
     S_STALE,
@@ -201,7 +201,7 @@ static const char *const k_state_names[] = {"ok",       "stale", "error",       
                                             "brak",     "redacted", "ok bez running",
                                             "stale bez running"};
 
-/* Stan tematu jak po wiadomości z daemona: przy błędzie i wyłączeniu bez danych. */
+/* Topic state as after a message from the daemon: on error and when disabled, without data. */
 static void set_state(ds_topic_t t, state_t st)
 {
     switch (st) {
@@ -264,7 +264,7 @@ static const struct {
     {S_NONE, S_DISABLED, DS_VIEW_EMPTY, DS_T_CHAT, R_NONE},
     {S_NONE, S_NONE, DS_VIEW_EMPTY, DS_T_CHAT, R_NONE},
     {S_REDACTED, S_REDACTED, DS_VIEW_EMPTY, DS_T_CHAT, R_NONE},
-    /* Discord bez running nie liczy się jako źródło z danymi (decyzja 2026-10-07). */
+    /* Discord without running does not count as a source with data (decision 2026-10-07). */
     {S_ERROR, S_OK_CLOSED, DS_VIEW_UNAVAILABLE, DS_T_CHAT, R_NONE},
     {S_ERROR, S_STALE_CLOSED, DS_VIEW_UNAVAILABLE, DS_T_CHAT, R_NONE},
     {S_DISABLED, S_OK_CLOSED, DS_VIEW_UNAVAILABLE, DS_T_CHAT, R_NONE},
@@ -315,7 +315,7 @@ static void test_count_samples(void)
     TEST_ASSERT_EQUAL_INT32(11, ds_chats_count(&s_m));
     apply_sample("snapshot_locked.json");
     TEST_ASSERT_FALSE(ds_model_active(&s_m));
-    TEST_ASSERT_EQUAL_INT32(11, ds_chats_count(&s_m)); /* 6 + 5 zredagowane */
+    TEST_ASSERT_EQUAL_INT32(11, ds_chats_count(&s_m)); /* 6 + 5 redacted */
 }
 
 static void test_count_chat_disabled(void)
@@ -332,7 +332,7 @@ static void test_count_discord_not_running(void)
     TEST_ASSERT_EQUAL_INT32(6, ds_chats_count(&s_m));
     s_m.meta[DS_T_DISCORD].status = DS_ST_STALE;
     TEST_ASSERT_EQUAL_INT32(6, ds_chats_count(&s_m));
-    /* Sam Discord bez running nie ma danych: -1, przygaszona ikona (decyzja 2026-10-07). */
+    /* Discord alone without running has no data: -1, dimmed icon (decision 2026-10-07). */
     for (int st = 0; st < 2; st++) {
         s_m.meta[DS_T_DISCORD].status = st == 0 ? DS_ST_OK : DS_ST_STALE;
         set_state(DS_T_CHAT, S_ERROR);

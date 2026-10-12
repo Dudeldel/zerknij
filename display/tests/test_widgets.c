@@ -1,4 +1,4 @@
-/* Zasoby, motyw i wspólne widgety: ikony pogody, odznaki, przyciski akcji i zrzut wzorcowy. */
+/* Resources, theme and shared widgets: weather icons, badges, action buttons and the reference snapshot. */
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -15,7 +15,7 @@
 void setUp(void)
 {
     ds_platform_host_set_ms(0);
-    ds_platform_host_set_epoch(1791272460); /* 2026-10-06 09:41 w Warszawie */
+    ds_platform_host_set_epoch(1791272460); /* 2026-10-06 09:41 in Warsaw */
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
     ds_theme_init(disp);
@@ -26,7 +26,7 @@ void tearDown(void)
     lv_deinit();
 }
 
-/* --- Ikony pogody --------------------------------------------------------- */
+/* --- Weather icons -------------------------------------------------------- */
 
 static void test_weather_icon_groups_and_sizes(void)
 {
@@ -54,7 +54,7 @@ static void test_weather_icon_unknown_code_is_not_available(void)
     TEST_ASSERT_EQUAL_PTR(&ds_wi_not_available_64, ds_weather_icon(1000, true, false));
     TEST_ASSERT_EQUAL_PTR(&ds_wi_not_available_64, ds_weather_icon(-1, true, false));
     TEST_ASSERT_EQUAL_PTR(&ds_wi_not_available_128, ds_weather_icon(4, false, true));
-    /* Kody spoza grup, ale między nimi: 50, 58, 68, 79, 83, 87. */
+    /* Codes outside the groups, but between them: 50, 58, 68, 79, 83, 87. */
     TEST_ASSERT_EQUAL_PTR(&ds_wi_not_available_64, ds_weather_icon(50, true, false));
     TEST_ASSERT_EQUAL_PTR(&ds_wi_not_available_64, ds_weather_icon(83, true, false));
 }
@@ -72,7 +72,7 @@ static void test_weather_icon_large_is_128px(void)
 
 static void test_weather_icon_decodes_from_png(void)
 {
-    /* PNG z pamięci przez LodePNG: wymiary z nagłówka PNG. */
+    /* PNG from memory via LodePNG: dimensions from the PNG header. */
     lv_image_header_t header;
     TEST_ASSERT_EQUAL(LV_RESULT_OK,
                       lv_image_decoder_get_info(ds_weather_icon(95, true, true), &header));
@@ -80,7 +80,7 @@ static void test_weather_icon_decodes_from_png(void)
     TEST_ASSERT_EQUAL_UINT32(128, header.h);
 }
 
-/* --- Czcionki ------------------------------------------------------------- */
+/* --- Fonts ---------------------------------------------------------------- */
 
 static bool has_glyph(const lv_font_t *font, uint32_t letter, const lv_font_t **resolved)
 {
@@ -94,7 +94,7 @@ static bool has_glyph(const lv_font_t *font, uint32_t letter, const lv_font_t **
 
 static void test_fonts_cover_extra_characters(void)
 {
-    /* ’ — • € é ß ñ w tekście; minus, półpauza i stopień w zegarze. */
+    /* ’ — • € é ß ñ in the text; minus, en dash and degree in the clock. */
     const uint32_t text[] = {0x2019, 0x2014, 0x2022, 0x20AC, 0xE9, 0xDF, 0xF1, 0x201C};
     const lv_font_t *fonts[] = {&ds_font_16, &ds_font_20, &ds_font_28};
     for (size_t f = 0; f < sizeof(fonts) / sizeof(fonts[0]); f++) {
@@ -118,7 +118,7 @@ static void test_text_fonts_fall_back_to_icons(void)
     TEST_ASSERT_FALSE(has_glyph(&ds_font_16, mail, NULL));
 }
 
-/* --- Odznaki -------------------------------------------------------------- */
+/* --- Badges --------------------------------------------------------------- */
 
 static void test_badge_zero_hides(void)
 {
@@ -141,7 +141,7 @@ static void test_badge_over_99(void)
     TEST_ASSERT_FALSE(lv_obj_is_hidden(badge));
 }
 
-/* --- Przycisk akcji ------------------------------------------------------- */
+/* --- Action button -------------------------------------------------------- */
 
 static void test_action_button_busy_toggles_disabled(void)
 {
@@ -155,7 +155,7 @@ static void test_action_button_busy_toggles_disabled(void)
     ds_action_button_set_busy(btn, false);
     TEST_ASSERT_FALSE(lv_obj_has_state(btn, LV_STATE_DISABLED));
 
-    /* Powtórzenia nie psują stanu. */
+    /* Repetitions do not break the state. */
     ds_action_button_set_busy(btn, false);
     ds_action_button_set_busy(btn, true);
     ds_action_button_set_busy(btn, true);
@@ -163,7 +163,7 @@ static void test_action_button_busy_toggles_disabled(void)
     ds_test_render();
 }
 
-/* --- Zrzut wzorcowy ------------------------------------------------------- */
+/* --- Reference snapshot --------------------------------------------------- */
 
 static lv_obj_t *add_label(lv_obj_t *parent, const lv_font_t *font, const char *text)
 {
@@ -190,7 +190,7 @@ static void build_showcase(lv_obj_t *scr)
     lv_obj_set_style_pad_column(scr, 12, 0);
     lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_ROW_WRAP);
 
-    /* Lewa kolumna: źródła z odznakami, przyciski, karta niedostępna. */
+    /* Left column: sources with badges, buttons, unavailable card. */
     lv_obj_t *left = add_column(scr, 372);
 
     lv_obj_t *sources = ds_card_create(left);
@@ -228,7 +228,7 @@ static void build_showcase(lv_obj_t *scr)
 
     ds_unavailable_card_create(left, "Jira", "Brak połączenia z Jirą (HTTP 503)");
 
-    /* Prawa kolumna: tekst we wszystkich rozmiarach i zegar. */
+    /* Right column: text in all sizes and the clock. */
     lv_obj_t *right = add_column(scr, 372);
     lv_obj_t *texts = ds_card_create(right);
     lv_obj_set_width(texts, LV_PCT(100));
@@ -241,7 +241,7 @@ static void build_showcase(lv_obj_t *scr)
     lv_obj_t *clock = add_label(texts, &ds_font_72, "09:41 -3°");
     lv_obj_set_style_text_color(clock, lv_color_hex(DS_C_TEXT), 0);
 
-    /* Ikony pogody 128 px na karcie na całą szerokość. */
+    /* 128 px weather icons on a full-width card. */
     lv_obj_t *weather = ds_card_create(scr);
     lv_obj_set_size(weather, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_style_pad_all(weather, 0, 0);

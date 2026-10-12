@@ -1,4 +1,4 @@
-/* Dekodowanie ciągów szesnastkowych z próbek. */
+/* Decoding hex strings from samples. */
 #include "ds_hex.h"
 
 #include <stdlib.h>

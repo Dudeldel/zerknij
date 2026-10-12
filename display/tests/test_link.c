@@ -1,9 +1,9 @@
 /*
- * Łącze USB po stronie ekranu (zadanie E2): powitanie, puls, tekst, okładka,
- * koniec i błędy według „Kontraktu łącza USB (wersja 1)”. Port z atrapy
- * ds_fake_port (bufory w pamięci), czas z ds_platform_host_set_ms; ramki
- * po stronie testu przez ds_link_frame. Na końcu ds_net_usb.c (ds_net_* przez
- * łącze), wkompilowany w ten test zamiast atrapy sieci.
+ * USB link on the display side (task E2): hello, pulse, text, cover art,
+ * end and errors per the "USB link contract (version 1)". Port from the fake
+ * ds_fake_port (in-memory buffers), time from ds_platform_host_set_ms; frames
+ * on the test side via ds_link_frame. At the end ds_net_usb.c (ds_net_* over the
+ * link), compiled into this test instead of the network fake.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +20,7 @@
 #define FIRMWARE "ds-esp 0.1"
 #define SEED 100u
 
-/* --- zdarzenia połączenia ------------------------------------------------------ */
+/* --- connection events --------------------------------------------------------- */
 
 static int s_open_calls;
 static int s_close_calls;
@@ -29,7 +29,7 @@ static int s_msg_calls;
 static uint8_t *s_msg;
 static size_t s_msg_len;
 
-/* Zachowanie on_message: 1 woła ds_link_close, 2 ds_link_connect. */
+/* on_message behavior: 1 calls ds_link_close, 2 ds_link_connect. */
 static int s_msg_action;
 
 static const ds_net_handlers_t k_h;
@@ -56,7 +56,7 @@ static void on_message(void *user, const char *text, size_t len)
     }
 }
 
-/* Kolejność wywołań: 'c' on_close, 'a' okładka. */
+/* Call order: 'c' on_close, 'a' cover art. */
 static char s_order[16];
 static size_t s_order_len;
 
@@ -78,7 +78,7 @@ static void on_close(void *user, int code)
 
 static const ds_net_handlers_t k_h = {on_open, on_message, on_close, NULL};
 
-/* --- okładki ------------------------------------------------------------------ */
+/* --- cover art ---------------------------------------------------------------- */
 
 typedef struct {
     int calls;
@@ -107,7 +107,7 @@ static void on_art(void *user, int status, const uint8_t *data, size_t len,
     snprintf(r->type, sizeof(r->type), "%s", content_type);
 }
 
-/* --- pomocnicze --------------------------------------------------------------- */
+/* --- helpers ------------------------------------------------------------------ */
 
 void setUp(void)
 {
@@ -129,7 +129,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    /* Oczekujące okładki dostają status 0 przed końcem testu (rekordy są statyczne). */
+    /* Pending cover art gets status 0 before the end of the test (records are static). */
     ds_link_close();
     ds_link_poll();
     ds_fake_port_reset();
@@ -143,7 +143,7 @@ static void poll_at(uint32_t ms)
     ds_link_poll();
 }
 
-/* Numer próby z hello_device (sprawdza też układ). */
+/* Attempt number from hello_device (also checks the layout). */
 static uint32_t hello_attempt(const ds_fake_frame_t *f)
 {
     TEST_ASSERT_NOT_NULL(f);
@@ -166,7 +166,7 @@ static uint32_t last_hello_attempt(void)
             return hello_attempt(f);
         }
     }
-    TEST_FAIL_MESSAGE("brak hello_device");
+    TEST_FAIL_MESSAGE("no hello_device");
     return 0;
 }
 
@@ -181,7 +181,7 @@ static int count_type(uint8_t type)
     return c;
 }
 
-/* Ostatnia ramka danego typu albo NULL. */
+/* Last frame of the given type or NULL. */
 static const ds_fake_frame_t *last_of(uint8_t type)
 {
     for (int i = ds_fake_port_frame_count() - 1; i >= 0; i--) {
@@ -231,14 +231,14 @@ static void feed_art_reply(uint32_t seq, uint16_t status, const char *type, cons
     free(p);
 }
 
-/* Zepsuty odcinek: blok COBS sięga poza koniec (błąd cobs). */
+/* Broken segment: a COBS block reaches beyond the end (cobs error). */
 static void feed_garbage(void)
 {
     static const uint8_t bad[] = {0x05, 0x01, 0x00};
     ds_fake_port_feed(bad, sizeof(bad));
 }
 
-/* Łączy i otwiera w chwili ms; po powrocie tx wyczyszczone. */
+/* Connects and opens at time ms; after return tx is cleared. */
 static void open_link_at(uint32_t ms)
 {
     ds_platform_host_set_ms(ms);
@@ -250,7 +250,7 @@ static void open_link_at(uint32_t ms)
     ds_fake_port_tx_clear();
 }
 
-/* Numer prośby z art_request. */
+/* Request number from art_request. */
 static uint32_t art_seq(const ds_fake_frame_t *f)
 {
     TEST_ASSERT_NOT_NULL(f);
@@ -260,7 +260,7 @@ static uint32_t art_seq(const ds_fake_frame_t *f)
     return seq;
 }
 
-/* --- powitanie ---------------------------------------------------------------- */
+/* --- hello -------------------------------------------------------------------- */
 
 static void test_connect_sends_zero_and_hello(void)
 {
@@ -294,14 +294,14 @@ static void test_hello_repeats_every_second(void)
     TEST_ASSERT_EQUAL_INT(2, ds_fake_port_frame_count());
     poll_at(2000);
     TEST_ASSERT_EQUAL_INT(3, ds_fake_port_frame_count());
-    /* Każde powitanie to 0x00 i ta sama ramka (ten sam numer próby). */
+    /* Every hello is 0x00 and the same frame (the same attempt number). */
     size_t len = 0;
     tx = ds_fake_port_tx(&len);
     TEST_ASSERT_EQUAL_size_t(3u * one, len);
     for (int i = 0; i < 3; i++) {
         TEST_ASSERT_EQUAL_MEMORY(first, tx + (size_t)i * one, one);
     }
-    /* Bez limitu czasu: po minucie nadal łączy. */
+    /* No time limit: after a minute it is still connecting. */
     poll_at(60000);
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
     TEST_ASSERT_EQUAL_INT(4, ds_fake_port_frame_count());
@@ -316,12 +316,12 @@ static void test_reply_ok_opens(void)
     TEST_ASSERT_EQUAL_INT(1, s_open_calls);
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
     TEST_ASSERT_TRUE(ds_link_send_text("{}", 2));
-    /* Po otwarciu bez powitań. */
+    /* No hellos after open. */
     ds_fake_port_tx_clear();
     poll_at(1000);
     poll_at(2000);
     TEST_ASSERT_EQUAL_INT(0, count_type(DS_LINK_HELLO_DEVICE));
-    /* Zdublowana odpowiedź nic nie zmienia. */
+    /* A duplicated reply changes nothing. */
     feed_reply(DS_LINK_HELLO_OK, SEED + 1u);
     poll_at(2100);
     TEST_ASSERT_EQUAL_INT(1, s_open_calls);
@@ -348,7 +348,7 @@ static void test_reply_busy_closes_4002(void)
     TEST_ASSERT_EQUAL_INT(0, s_open_calls);
     TEST_ASSERT_EQUAL_INT(1, s_close_calls);
     TEST_ASSERT_EQUAL_INT(DS_LINK_CLOSE_BUSY, s_close_code);
-    /* Po zamknięciu bez powitań. */
+    /* No hellos after close. */
     poll_at(1000);
     poll_at(5000);
     TEST_ASSERT_EQUAL_INT(1, count_type(DS_LINK_HELLO_DEVICE));
@@ -381,7 +381,7 @@ static void test_next_connect_uses_new_attempt(void)
     TEST_ASSERT_TRUE(ds_link_connect(&k_h));
     uint32_t a2 = last_hello_attempt();
     TEST_ASSERT_NOT_EQUAL(a1, a2);
-    /* Odpowiedź na starą próbę jest pomijana. */
+    /* A reply to an old attempt is skipped. */
     feed_reply(DS_LINK_HELLO_OK, a1);
     ds_link_poll();
     TEST_ASSERT_EQUAL_INT(0, s_open_calls);
@@ -390,7 +390,7 @@ static void test_next_connect_uses_new_attempt(void)
     TEST_ASSERT_EQUAL_INT(1, s_open_calls);
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
 
-    /* Także po zamknięciu otwartego połączenia. */
+    /* Also after closing an open connection. */
     ds_link_close();
     TEST_ASSERT_TRUE(ds_link_connect(&k_h));
     TEST_ASSERT_NOT_EQUAL(a2, last_hello_attempt());
@@ -408,7 +408,7 @@ static void test_hello_skipped_when_port_full(void)
     size_t len = 0;
     (void)ds_fake_port_tx(&len);
     TEST_ASSERT_EQUAL_size_t(0, len);
-    /* Port znowu przyjmuje: jedno powitanie, nie nagromadzone. */
+    /* The port accepts again: one hello, not accumulated ones. */
     ds_fake_port_set_write_cap(SIZE_MAX);
     poll_at(30500);
     TEST_ASSERT_EQUAL_INT(1, ds_fake_port_frame_count());
@@ -442,7 +442,7 @@ static void test_connect_with_bad_firmware(void)
     TEST_ASSERT_EQUAL_size_t(0, len);
 }
 
-/* --- puls ---------------------------------------------------------------------- */
+/* --- pulse --------------------------------------------------------------------- */
 
 static void test_ping_gets_pong_in_same_poll(void)
 {
@@ -482,7 +482,7 @@ static void test_idle_timeout_1006(void)
 static void test_bytes_of_big_frame_renew_idle(void)
 {
     open_link_at(0);
-    /* Część dużej ramki (bez 0x00) w 4000 ms odnawia czas. */
+    /* Part of a large frame (without 0x00) at 4000 ms renews the time. */
     size_t text_len = 100000u;
     uint8_t *text = malloc(text_len);
     TEST_ASSERT_NOT_NULL(text);
@@ -496,7 +496,7 @@ static void test_bytes_of_big_frame_renew_idle(void)
     poll_at(4000);
     poll_at(8999);
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
-    /* Reszta ramki w 8999 ms: tekst w całości. */
+    /* The rest of the frame at 8999 ms: the text in full. */
     ds_fake_port_feed(enc + n / 2u, n - n / 2u);
     poll_at(8999);
     TEST_ASSERT_EQUAL_INT(1, s_msg_calls);
@@ -518,7 +518,7 @@ static void test_connecting_has_no_idle_limit(void)
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
 }
 
-/* --- tekst --------------------------------------------------------------------- */
+/* --- text ---------------------------------------------------------------------- */
 
 static void test_text_reaches_on_message_whole(void)
 {
@@ -544,7 +544,7 @@ static void test_text_before_open_ignored(void)
 
 static void test_send_text_frame(void)
 {
-    TEST_ASSERT_FALSE(ds_link_send_text("{}", 2)); /* bez połączenia */
+    TEST_ASSERT_FALSE(ds_link_send_text("{}", 2)); /* without a connection */
     open_link_at(0);
     static const char msg[] = "{\"type\":\"action\"}";
     TEST_ASSERT_TRUE(ds_link_send_text(msg, sizeof(msg) - 1u));
@@ -555,11 +555,11 @@ static void test_send_text_frame(void)
     TEST_ASSERT_EQUAL_MEMORY(msg, f->payload, f->len);
 }
 
-/* --- okładka ------------------------------------------------------------------- */
+/* --- cover art ----------------------------------------------------------------- */
 
 static void test_art_request_with_rising_numbers(void)
 {
-    TEST_ASSERT_FALSE(ds_link_art_get(on_art, &s_art[0])); /* bez połączenia */
+    TEST_ASSERT_FALSE(ds_link_art_get(on_art, &s_art[0])); /* without a connection */
     open_link_at(0);
     TEST_ASSERT_TRUE(ds_link_art_get(on_art, &s_art[0]));
     TEST_ASSERT_TRUE(ds_link_art_get(on_art, &s_art[1]));
@@ -585,7 +585,7 @@ static void test_art_reply_200_gives_data(void)
     TEST_ASSERT_EQUAL_size_t(4, s_art[0].len);
     TEST_ASSERT_EQUAL_MEMORY(jpeg, s_art[0].data, 4);
     TEST_ASSERT_EQUAL_STRING("image/jpeg", s_art[0].type);
-    /* Drugi raz ta sama odpowiedź: prośba już zamknięta. */
+    /* The same reply a second time: the request is already closed. */
     feed_art_reply(seq, 200, "image/jpeg", jpeg, sizeof(jpeg));
     ds_link_poll();
     TEST_ASSERT_EQUAL_INT(1, s_art[0].calls);
@@ -631,7 +631,7 @@ static void test_fifth_pending_art_refused(void)
     TEST_ASSERT_FALSE(ds_link_art_get(on_art, &s_art[DS_LINK_ART_PENDING_MAX]));
     ds_link_poll();
     TEST_ASSERT_EQUAL_INT((int)DS_LINK_ART_PENDING_MAX, count_type(DS_LINK_ART_REQUEST));
-    /* Odpowiedź zwalnia miejsce. */
+    /* A reply frees a slot. */
     feed_art_reply(art_seq(ds_fake_port_frame(0)), 404, "", NULL, 0);
     ds_link_poll();
     TEST_ASSERT_TRUE(ds_link_art_get(on_art, &s_art[DS_LINK_ART_PENDING_MAX]));
@@ -668,7 +668,7 @@ static void test_end_gives_art_status_0_next_poll(void)
     ds_link_poll();
     TEST_ASSERT_EQUAL_INT(1, s_close_calls);
     TEST_ASSERT_EQUAL_INT(0, s_art[0].calls);
-    /* Spóźniona odpowiedź z zamkniętego połączenia nic nie zmienia. */
+    /* A late reply from a closed connection changes nothing. */
     static const uint8_t jpeg[4] = {0xff, 0xd8, 0xff, 0xe0};
     feed_art_reply(seq, 200, "image/jpeg", jpeg, sizeof(jpeg));
     ds_link_poll();
@@ -676,8 +676,8 @@ static void test_end_gives_art_status_0_next_poll(void)
     TEST_ASSERT_EQUAL_INT(0, s_art[0].status);
 }
 
-/* Zepsuta ramka mogła być odpowiedzią na najstarszą prośbę (daemon odpowiada po
- * kolei, na ESP brak pamięci dekodera to too_long): ta prośba dostaje 0. */
+/* A broken frame could have been the reply to the oldest request (the daemon replies in
+ * order, on ESP lack of decoder memory is too_long): that request gets 0. */
 static void test_bad_frame_fails_oldest_art(void)
 {
     open_link_at(0);
@@ -703,7 +703,7 @@ static void test_bad_frame_fails_oldest_art(void)
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
 }
 
-/* Odcinek dłuższy niż limit ESP (too_long): ta sama ścieżka co brak pamięci. */
+/* A segment longer than the ESP limit (too_long): the same path as lack of memory. */
 static void test_too_long_segment_fails_oldest_art(void)
 {
     open_link_at(0);
@@ -716,7 +716,7 @@ static void test_too_long_segment_fails_oldest_art(void)
     junk[n - 1u] = 0x00;
     ds_fake_port_feed(junk, n);
     free(junk);
-    /* Odczyt po 256 KiB, w kolejnych chwilach (bajty odnawiają czas). */
+    /* Reading after 256 KiB, at successive moments (bytes renew the time). */
     for (uint32_t t = 0; ds_fake_port_rx_left() > 0u; t += 100u) {
         poll_at(t);
     }
@@ -732,7 +732,7 @@ static void test_art_reply_bad_layout_ignored_not_counted(void)
     TEST_ASSERT_TRUE(ds_link_art_get(on_art, &s_art[0]));
     ds_link_poll();
     uint32_t seq = art_seq(last_of(DS_LINK_ART_REQUEST));
-    /* 404 z danymi: zły układ, pomijany i nieliczony. */
+    /* 404 with data: bad layout, skipped and not counted. */
     static const uint8_t jpeg[4] = {0xff, 0xd8, 0xff, 0xe0};
     for (int i = 0; i < 6; i++) {
         feed_art_reply(seq, 404, "", jpeg, sizeof(jpeg));
@@ -743,7 +743,7 @@ static void test_art_reply_bad_layout_ignored_not_counted(void)
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
 }
 
-/* --- koniec i błędy ------------------------------------------------------------ */
+/* --- end and errors ------------------------------------------------------------ */
 
 static void test_end_gives_on_close_with_code(void)
 {
@@ -753,7 +753,7 @@ static void test_end_gives_on_close_with_code(void)
     ds_link_poll();
     TEST_ASSERT_EQUAL_INT(1, s_close_calls);
     TEST_ASSERT_EQUAL_INT(4001, s_close_code);
-    /* Ping po end należy do zamkniętego połączenia. */
+    /* A ping after end belongs to the closed connection. */
     TEST_ASSERT_EQUAL_INT(0, count_type(DS_LINK_PONG));
     TEST_ASSERT_FALSE(ds_link_send_text("{}", 2));
 }
@@ -794,7 +794,7 @@ static void test_bad_frames_outside_window_do_not_close(void)
     feed_garbage();
     poll_at(10000);
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
-    /* W oknie 10 s są teraz cztery (jedna z 0 ms wypadła): piąta zamyka. */
+    /* In the 10 s window there are now four (the one from 0 ms dropped out): the fifth closes. */
     feed_garbage();
     feed_garbage();
     feed_garbage();
@@ -857,8 +857,8 @@ static void test_queue_overflow_closes_1011(void)
     }
     free(text);
     TEST_ASSERT_TRUE(refused);
-    TEST_ASSERT_EQUAL_INT(8, accepted); /* 8 × ok. 8 KB mieści się w 64 KiB */
-    /* on_close tylko z ds_link_poll. */
+    TEST_ASSERT_EQUAL_INT(8, accepted); /* 8 × about 8 KB fits in 64 KiB */
+    /* on_close only from ds_link_poll. */
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
     ds_link_poll();
     TEST_ASSERT_EQUAL_INT(1, s_close_calls);
@@ -870,7 +870,7 @@ static void test_pong_overflow_closes_1011(void)
 {
     open_link_at(0);
     ds_fake_port_set_write_cap(0);
-    /* Pongi bez odbioru: kolejka 64 KiB pęka po kilku tysiącach. */
+    /* Pongs without being received: the 64 KiB queue bursts after a few thousand. */
     for (int i = 0; i < 8000; i++) {
         feed_u32(DS_LINK_PING, (uint32_t)i);
     }
@@ -925,7 +925,7 @@ static void test_close_inside_message_skips_rest(void)
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
 }
 
-/* Tekst większy niż bufor odczytu (kilka kawałków w jednym poll). */
+/* Text larger than the read buffer (several chunks in one poll). */
 static void feed_big_text(size_t len)
 {
     uint8_t *text = malloc(len);
@@ -940,8 +940,8 @@ static void test_connect_inside_message_starts_fresh(void)
     open_link_at(0);
     s_msg_action = 2;
     ds_fake_port_feed_frame(DS_LINK_TEXT, (const uint8_t *)"{\"a\":1}", 7);
-    /* Odpowiedź na nową próbę w bajtach odczytanych przed powitaniem (ten sam
-     * kawałek i kolejne kawałki tego poll) należy do starego połączenia. */
+    /* A reply to a new attempt in bytes read before the hello (the same
+     * chunk and the following chunks of this poll) belongs to the old connection. */
     feed_reply(DS_LINK_HELLO_OK, SEED + 2u);
     ds_fake_port_feed_frame(DS_LINK_TEXT, (const uint8_t *)"{\"b\":2}", 7);
     feed_big_text(10000);
@@ -958,8 +958,8 @@ static void test_connect_inside_message_starts_fresh(void)
     TEST_ASSERT_EQUAL_INT(2, s_open_calls);
 }
 
-/* Zamknięcie z wnętrza on_message przy ramce większej niż 64 KiB (dekoder zwalnia
- * wtedy bufor przy resecie): reset odłożony do powrotu z dekodera, bez błędów pamięci. */
+/* Close from inside on_message on a frame larger than 64 KiB (the decoder frees
+ * the buffer on reset then): reset deferred until return from the decoder, no memory errors. */
 static void test_close_inside_big_message(void)
 {
     open_link_at(0);
@@ -970,7 +970,7 @@ static void test_close_inside_big_message(void)
     TEST_ASSERT_EQUAL_INT(1, s_msg_calls);
     TEST_ASSERT_EQUAL_size_t(100000, s_msg_len);
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
-    /* Nowe połączenie działa od czystego dekodera. */
+    /* The new connection works from a clean decoder. */
     s_msg_action = 0;
     TEST_ASSERT_TRUE(ds_link_connect(&k_h));
     feed_reply(DS_LINK_HELLO_OK, last_hello_attempt());
@@ -981,7 +981,7 @@ static void test_close_inside_big_message(void)
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
 }
 
-/* --- ds_net przez łącze (ds_net_usb.c) ------------------------------------------ */
+/* --- ds_net over the link (ds_net_usb.c) ---------------------------------------- */
 
 static void test_net_usb_wraps_link(void)
 {
@@ -1003,9 +1003,9 @@ static void test_net_usb_wraps_link(void)
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
 }
 
-/* --- przegląd E2: limit czasu okładki, kolejność, zawinięcie czasu ---------------- */
+/* --- E2 review: cover art timeout, order, time wraparound ------------------------- */
 
-/* Pingi co 4 s utrzymują połączenie do chwili to (włącznie). */
+/* Pings every 4 s keep the connection until time to (inclusive). */
 static void keep_alive_until(uint32_t from, uint32_t to)
 {
     for (uint32_t t = from; (int32_t)(to - t) > 0; t += 4000u) {
@@ -1031,15 +1031,15 @@ static void test_art_timeout_60s(void)
     TEST_ASSERT_TRUE(s_art[0].data_null);
     TEST_ASSERT_EQUAL_STRING("", s_art[0].type);
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
-    /* Spóźniona odpowiedź pomijana. */
+    /* A late reply is skipped. */
     static const uint8_t jpeg[4] = {0xff, 0xd8, 0xff, 0xe0};
     feed_art_reply(seq, 200, "image/jpeg", jpeg, sizeof(jpeg));
     poll_at(DS_LINK_ART_TIMEOUT_MS + 10u);
     TEST_ASSERT_EQUAL_INT(1, s_art[0].calls);
 }
 
-/* Cztery prośby bez odpowiedzi (np. zgubione w drodze do daemona) nie blokują
- * okładek do końca sesji: po limicie miejsca są wolne. */
+/* Four requests without a reply (e.g. lost on the way to the daemon) do not block
+ * cover art until the end of the session: after the limit the slots are free. */
 static void test_art_slots_reusable_after_timeout(void)
 {
     open_link_at(0);
@@ -1064,7 +1064,7 @@ static void test_art_slots_reusable_after_timeout(void)
     TEST_ASSERT_EQUAL_INT(200, s_art[DS_LINK_ART_PENDING_MAX].status);
 }
 
-/* Limit liczony od chwili wpisania prośby, osobno dla każdej. */
+/* The limit is counted from the moment the request is entered, separately for each one. */
 static void test_art_timeout_per_request(void)
 {
     open_link_at(0);
@@ -1085,7 +1085,7 @@ static void test_art_timeout_per_request(void)
     TEST_ASSERT_EQUAL_INT(0, s_art[1].status);
 }
 
-/* ds_app dostaje on_close przed okładką ze statusem 0 (jest już rozłączony). */
+/* ds_app gets on_close before the cover art with status 0 (it is already disconnected). */
 static void test_close_before_art_status_0(void)
 {
     open_link_at(0);
@@ -1111,7 +1111,7 @@ static void test_close_by_end_before_art_status_0(void)
     TEST_ASSERT_EQUAL_STRING("ca", s_order);
 }
 
-/* ds_platform_ms zawija się po ok. 49 dniach. */
+/* ds_platform_ms wraps around after about 49 days. */
 static void test_idle_timeout_across_wrap(void)
 {
     uint32_t t0 = UINT32_MAX - 1000u;
@@ -1152,7 +1152,7 @@ static void test_art_timeout_across_wrap(void)
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
 }
 
-/* Powitanie zapisane częściowo, a mija 1 s: następne pominięte, bez uciętych ramek. */
+/* A hello written partially, and 1 s passes: the next is skipped, no truncated frames. */
 static void test_hello_while_previous_partly_written(void)
 {
     ds_fake_port_set_write_budget(10);
@@ -1171,9 +1171,9 @@ static void test_hello_while_previous_partly_written(void)
     TEST_ASSERT_EQUAL_INT(0, ds_fake_port_tx_errors());
 }
 
-/* --- zgubione bajty odbioru (port.overflowed) ---------------------------------- */
+/* --- dropped receive bytes (port.overflowed) ----------------------------------- */
 
-/* Otwarte łącze: on_close(1011) w tym poll, okładki 0 po nim, reszta bajtów pominięta. */
+/* Open link: on_close(1011) in this poll, cover art 0 after it, the rest of the bytes skipped. */
 static void test_rx_overflow_open_closes_1011(void)
 {
     open_link_at(0);
@@ -1194,7 +1194,7 @@ static void test_rx_overflow_open_closes_1011(void)
     TEST_ASSERT_EQUAL_INT(1, s_close_calls);
 }
 
-/* Luka w trakcie odczytu: ramki sprzed luki dochodzą, bajty spoza luki nie. */
+/* A gap during reading: frames from before the gap arrive, bytes from beyond the gap do not. */
 static void test_rx_overflow_mid_read_drops_bytes_after_gap(void)
 {
     open_link_at(0);
@@ -1209,14 +1209,14 @@ static void test_rx_overflow_mid_read_drops_bytes_after_gap(void)
     TEST_ASSERT_EQUAL_size_t(0, ds_fake_port_rx_left());
 }
 
-/* Pół ramki przed luką nie skleja się z bajtami nowego połączenia. */
+/* Half a frame before the gap does not stick to the bytes of the new connection. */
 static void test_rx_overflow_drops_decoder_state(void)
 {
     open_link_at(0);
     uint8_t enc[64];
     size_t n = ds_link_encode(DS_LINK_TEXT, (const uint8_t *)"[1]", 3, enc, sizeof(enc));
     TEST_ASSERT_TRUE(n > 4u);
-    ds_fake_port_feed(enc, n / 2u); /* bez końcowego 0x00 */
+    ds_fake_port_feed(enc, n / 2u); /* without the trailing 0x00 */
     ds_link_poll();
     TEST_ASSERT_EQUAL_INT(0, s_msg_calls);
     ds_fake_port_set_overflow(true);
@@ -1235,7 +1235,7 @@ static void test_rx_overflow_drops_decoder_state(void)
     TEST_ASSERT_EQUAL_INT(1, s_close_calls);
 }
 
-/* Łączenie: on_close(1011) bez on_open, następne łączenie z nowym numerem otwiera. */
+/* Connecting: on_close(1011) without on_open, the next connect with a new number opens. */
 static void test_rx_overflow_connecting_restarts(void)
 {
     TEST_ASSERT_TRUE(ds_link_connect(&k_h));
@@ -1252,7 +1252,7 @@ static void test_rx_overflow_connecting_restarts(void)
     TEST_ASSERT_TRUE(ds_link_connect(&k_h));
     uint32_t second = last_hello_attempt();
     TEST_ASSERT_TRUE(second != first);
-    feed_reply(DS_LINK_HELLO_OK, first); /* spóźniona odpowiedź na starą próbę */
+    feed_reply(DS_LINK_HELLO_OK, first); /* late reply to an old attempt */
     ds_link_poll();
     TEST_ASSERT_EQUAL_INT(0, s_open_calls);
     feed_reply(DS_LINK_HELLO_OK, second);
@@ -1261,7 +1261,7 @@ static void test_rx_overflow_connecting_restarts(void)
     TEST_ASSERT_EQUAL_INT(1, s_close_calls);
 }
 
-/* Bez połączenia znacznik jest zerowany bez on_close; ds_link_connect też go zeruje. */
+/* Without a connection the flag is cleared without on_close; ds_link_connect clears it too. */
 static void test_rx_overflow_idle_ignored(void)
 {
     ds_fake_port_set_overflow(true);
@@ -1275,7 +1275,7 @@ static void test_rx_overflow_idle_ignored(void)
     TEST_ASSERT_EQUAL_INT(0, s_close_calls);
 }
 
-/* Port bez overflowed (NULL): zachowanie jak dotąd. */
+/* Port without overflowed (NULL): behavior as before. */
 static void test_rx_overflow_null_port(void)
 {
     ds_link_init(ds_fake_port_no_overflow(), FIRMWARE, SEED);

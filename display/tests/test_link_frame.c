@@ -1,6 +1,6 @@
 /*
- * Ramki łącza USB (zadanie E1): próbki z repo daemona (samples/usb/frames.json),
- * dekoder strumienia po kawałkach, pamięć dekodera, limit ESP i fuzz ze stałym ziarnem.
+ * USB link frames (task E1): samples from the daemon repo (samples/usb/frames.json),
+ * chunked stream decoder, decoder memory, ESP limit and fuzz with a fixed seed.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +19,7 @@ static cJSON *s_doc;
 void setUp(void) {}
 void tearDown(void) {}
 
-/* --- Zapis wyników dekodera ---------------------------------------------- */
+/* --- Writing decoder results --------------------------------------------- */
 
 typedef struct {
     bool is_error;
@@ -102,7 +102,7 @@ static bool events_equal(const events_t *a, const events_t *b)
     return true;
 }
 
-/* Strumień do nowego dekodera kawałkami po chunk B (0: całość naraz). */
+/* Stream into a new decoder in chunks of chunk B (0: all at once). */
 static void decode_stream(size_t max_payload, const uint8_t *s, size_t n, size_t chunk,
                           events_t *ev)
 {
@@ -121,11 +121,11 @@ static void decode_stream(size_t max_payload, const uint8_t *s, size_t n, size_t
     ds_link_decoder_free(&d);
 }
 
-/* --- Próbki ------------------------------------------------------------------ */
+/* --- Samples ----------------------------------------------------------------- */
 
 static cJSON *section(const char *name)
 {
-    TEST_ASSERT_NOT_NULL_MESSAGE(s_doc, "brak samples/usb/frames.json (DS_PROTOCOL_DIR)");
+    TEST_ASSERT_NOT_NULL_MESSAGE(s_doc, "missing samples/usb/frames.json (DS_PROTOCOL_DIR)");
     cJSON *arr = cJSON_GetObjectItemCaseSensitive(s_doc, name);
     TEST_ASSERT_TRUE(cJSON_IsArray(arr));
     TEST_ASSERT_TRUE(cJSON_GetArraySize(arr) > 0);
@@ -194,12 +194,12 @@ static void test_encode_samples(void)
         TEST_ASSERT_NOT_NULL(out);
         TEST_ASSERT_EQUAL_size_t_MESSAGE(flen, ds_link_encode(type, payload, plen, out, max), name);
         TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(frame, out, flen, name);
-        /* Dokładnie tyle miejsca wystarcza, o bajt mniej nie. */
+        /* Exactly this much space suffices, one byte less does not. */
         TEST_ASSERT_EQUAL_size_t_MESSAGE(flen, ds_link_encode(type, payload, plen, out, flen), name);
         TEST_ASSERT_EQUAL_size_t_MESSAGE(0u, ds_link_encode(type, payload, plen, out, flen - 1u),
                                          name);
 
-        /* Ta sama ramka przez dekoder daje typ i dane. */
+        /* The same frame through the decoder gives type and data. */
         events_t ev = {0};
         decode_stream(plen, frame, flen, 0, &ev);
         TEST_ASSERT_EQUAL_size_t_MESSAGE(1u, ev.n, name);
@@ -245,13 +245,13 @@ static void test_decode_samples(void)
             }
         }
 
-        /* Całość, po jednym bajcie i po trzy bajty: ten sam wynik. */
+        /* All at once, one byte at a time and three bytes at a time: the same result. */
         static const size_t chunks[] = {0u, 1u, 3u};
         for (size_t i = 0; i < sizeof(chunks) / sizeof(chunks[0]); i++) {
             events_t got = {0};
             decode_stream(max_payload, stream, slen, chunks[i], &got);
             char msg[160];
-            snprintf(msg, sizeof(msg), "%s, kawałki %zu B", name, chunks[i]);
+            snprintf(msg, sizeof(msg), "%s, chunks of %zu B", name, chunks[i]);
             TEST_ASSERT_TRUE_MESSAGE(events_equal(&want, &got), msg);
             events_clear(&got);
         }
@@ -279,7 +279,7 @@ static void test_payload_samples(void)
         uint8_t *p = hex_field(c, "payload_hex", &n);
 
         if (strcmp(type, "hello_device") == 0) {
-            /* hello_device po stronie C tylko kodowany. */
+            /* hello_device on the C side is only encoded. */
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(DS_LINK_VERSION, u32_field(f, "link_version"), name);
             uint8_t out[64];
             size_t k = ds_link_put_hello_device(out, sizeof(out), u32_field(f, "attempt"),
@@ -346,8 +346,8 @@ static void test_invalid_payload_samples(void)
         uint8_t *p = hex_field(c, "payload_hex", &n);
 
         if (strcmp(type, "hello_device") == 0) {
-            /* C tylko koduje hello_device (dekoduje daemon), więc złe układy z próbek nie mają
-             * tu odpowiednika. Wymagania wersji firmware sprawdza
+            /* C only encodes hello_device (the daemon decodes), so the bad layouts from samples have no
+             * counterpart here. Firmware version requirements are checked by
              * test_put_hello_device_rejects_bad_firmware. */
             s_n_invalid_skipped++;
             free(p);
@@ -378,7 +378,7 @@ static void test_invalid_payload_samples(void)
     }
 }
 
-/* --- Układ danych poza próbkami ------------------------------------------- */
+/* --- Layout of data outside samples --------------------------------------- */
 
 static void test_put_hello_device_rejects_bad_firmware(void)
 {
@@ -405,7 +405,7 @@ static void test_art_reply_type_limit(void)
 {
     uint8_t p[7 + 16 + 3] = {7, 0, 0, 0, 200, 0};
     ds_link_art_reply_t r;
-    /* 15 znaków przechodzi, 16 to zły układ. */
+    /* 15 characters pass, 16 is a bad layout. */
     p[6] = 15;
     memset(p + 7, 'a', 15);
     TEST_ASSERT_TRUE(ds_link_get_art_reply(p, 7 + 15, &r));
@@ -415,7 +415,7 @@ static void test_art_reply_type_limit(void)
     memset(p + 7, 'a', 16);
     TEST_ASSERT_FALSE(ds_link_get_art_reply(p, 7 + 16, &r));
     TEST_ASSERT_FALSE(ds_link_get_art_reply(p, 7 + 16 + 3, &r));
-    /* Status inny niż 200 bez typu i danych przechodzi. */
+    /* A status other than 200 without type and data passes. */
     static const uint8_t s502[] = {1, 0, 0, 0, 0xF6, 0x01, 0};
     TEST_ASSERT_TRUE(ds_link_get_art_reply(s502, sizeof(s502), &r));
     TEST_ASSERT_EQUAL_UINT16(502, r.status);
@@ -452,9 +452,9 @@ static void test_getters_reject_null(void)
     TEST_ASSERT_FALSE(ds_link_get_art_reply(NULL, 7, NULL));
 }
 
-/* --- Dekoder: pamięć i limity ------------------------------------------- */
+/* --- Decoder: memory and limits ----------------------------------------- */
 
-/* Ramka typu text z danymi len B (wzór z zerami) w nowym buforze. */
+/* A text frame with len B of data (zero pattern) in a new buffer. */
 static uint8_t *make_frame(size_t len, uint8_t seed, size_t *out_len)
 {
     uint8_t *payload = malloc(len + 1u);
@@ -481,7 +481,7 @@ static void test_too_long_bytes_not_stored(void)
     ds_link_sink_t sink = sink_for(&ev);
     uint8_t junk[4096];
     memset(junk, 0x07, sizeof(junk));
-    for (int i = 0; i < 256; i++) { /* 1 MiB bez 0x00 */
+    for (int i = 0; i < 256; i++) { /* 1 MiB without 0x00 */
         ds_link_decoder_feed(&d, junk, sizeof(junk), &sink);
         TEST_ASSERT_EQUAL_size_t(0u, d.len);
         TEST_ASSERT_EQUAL_size_t(cap0, d.cap);
@@ -489,7 +489,7 @@ static void test_too_long_bytes_not_stored(void)
     TEST_ASSERT_EQUAL_size_t(1u, ev.n);
     TEST_ASSERT_TRUE(ev.items[0].is_error);
     TEST_ASSERT_EQUAL_INT(DS_LINK_ERR_TOO_LONG, ev.items[0].err);
-    /* Po 0x00 dekoder znowu przyjmuje ramki. */
+    /* After 0x00 the decoder accepts frames again. */
     size_t flen;
     uint8_t *frame = make_frame(8, 1, &flen);
     uint8_t zero = 0;
@@ -538,7 +538,7 @@ static void test_big_frame_frees_buffer(void)
     TEST_ASSERT_NULL(d.buf);
     TEST_ASSERT_EQUAL_size_t(0u, d.cap);
     free(frame);
-    /* Małe ramki nie zwalniają bufora, a po zwolnieniu dekoder dalej działa. */
+    /* Small frames do not free the buffer, and after freeing the decoder keeps working. */
     frame = make_frame(100, 4, &flen);
     ds_link_decoder_feed(&d, frame, flen, &sink);
     TEST_ASSERT_EQUAL_size_t(2u, ev.n);
@@ -581,11 +581,11 @@ static void test_reset_drops_partial_segment(void)
     ds_link_sink_t sink = sink_for(&ev);
     size_t flen;
     uint8_t *frame = make_frame(8, 2, &flen);
-    /* Początek ramki, reset, cała ramka: tylko ona. */
+    /* Start of a frame, reset, a whole frame: only the latter. */
     ds_link_decoder_feed(&d, frame, 5, &sink);
     ds_link_decoder_reset(&d);
     ds_link_decoder_feed(&d, frame, flen, &sink);
-    /* Za długi odcinek, reset: odrzucanie się kończy bez 0x00. */
+    /* Too long a segment, reset: discarding ends without 0x00. */
     uint8_t junk[20];
     memset(junk, 1, sizeof(junk));
     ds_link_decoder_feed(&d, junk, sizeof(junk), &sink);
@@ -650,13 +650,13 @@ static void bytes_add(bytes_t *b, const uint8_t *p, size_t n)
     b->n += n;
 }
 
-/* Losowa ramka: dane z zerami albo bez, długości przy granicach bloków COBS. */
+/* Random frame: data with or without zeros, lengths near COBS block boundaries. */
 static size_t random_frame(uint8_t *out, size_t cap, uint8_t *type, uint8_t *payload,
                            size_t *plen)
 {
     static const size_t lens[] = {0, 1, 3, 4, 8, 9, 248, 249, 250, 253, 254, 255, 300, 507, 508, 600};
     size_t len = rnd() % 3u == 0u ? lens[rnd() % (sizeof(lens) / sizeof(lens[0]))] : rnd() % 64u;
-    uint32_t zeros = rnd() % 4u; /* 0: bez zer, 3: dużo zer */
+    uint32_t zeros = rnd() % 4u; /* 0: no zeros, 3: many zeros */
     for (size_t i = 0; i < len; i++) {
         uint8_t b = (uint8_t)rnd();
         if (zeros == 0u) {
@@ -703,17 +703,17 @@ static void test_fuzz_streams(void)
             size_t plen;
             size_t fl = random_frame(frame, sizeof(frame), &type, payload, &plen);
             switch (rnd() % 6u) {
-            case 0: /* cała ramka */
+            case 0: /* whole frame */
                 bytes_add(&s, frame, fl);
                 break;
-            case 1: /* ramka ucięta */
+            case 1: /* truncated frame */
                 bytes_add(&s, frame, rnd() % fl);
                 break;
-            case 2: /* ramka z podmienionym bajtem */
+            case 2: /* frame with a replaced byte */
                 frame[rnd() % fl] = (uint8_t)rnd();
                 bytes_add(&s, frame, fl);
                 break;
-            case 3: { /* losowe bajty z zerami */
+            case 3: { /* random bytes with zeros */
                 size_t k = rnd() % 64u;
                 for (size_t j = 0; j < k; j++) {
                     uint8_t b = (uint8_t)(rnd() % 3u == 0u ? 0u : rnd());
@@ -721,7 +721,7 @@ static void test_fuzz_streams(void)
                 }
                 break;
             }
-            case 4: { /* długi odcinek bez zer */
+            case 4: { /* long segment without zeros */
                 size_t k = rnd() % 1500u;
                 for (size_t j = 0; j < k; j++) {
                     uint8_t b = (uint8_t)(1u + rnd() % 255u);
@@ -729,7 +729,7 @@ static void test_fuzz_streams(void)
                 }
                 break;
             }
-            default: { /* zera */
+            default: { /* zeros */
                 uint8_t z[3] = {0};
                 bytes_add(&s, z, 1u + rnd() % 3u);
                 break;
@@ -737,7 +737,7 @@ static void test_fuzz_streams(void)
             }
         }
 
-        /* Całość i losowe kawałki dają to samo; co dziesiąty strumień także po bajcie. */
+        /* The whole and random chunks give the same; every tenth stream also byte by byte. */
         events_t whole = {0};
         decode_stream(max_payload, s.p, s.n, 0, &whole);
 
@@ -747,7 +747,7 @@ static void test_fuzz_streams(void)
         ds_link_sink_t sink = sink_for(&parts);
         feed_random_chunks(&d, s.p, s.n, &sink);
         char msg[64];
-        snprintf(msg, sizeof(msg), "strumień %d", round);
+        snprintf(msg, sizeof(msg), "stream %d", round);
         TEST_ASSERT_TRUE_MESSAGE(events_equal(&whole, &parts), msg);
         if (round % 10 == 0) {
             events_t bytes = {0};
@@ -761,7 +761,7 @@ static void test_fuzz_streams(void)
             }
         }
 
-        /* 0x00 i poprawna ramka w limicie: ta ramka na końcu. */
+        /* 0x00 and a valid frame within the limit: that frame at the end. */
         uint8_t type;
         size_t plen;
         size_t fl;
@@ -814,8 +814,8 @@ int main(void)
     RUN_TEST(test_fuzz_streams);
     int rc = UNITY_END();
 
-    printf("Próbki: encode %d, decode %d, payloads %d, invalid_payloads %d (pominięte "
-           "hello_device: %d), fuzz %d strumieni\n",
+    printf("Samples: encode %d, decode %d, payloads %d, invalid_payloads %d (skipped "
+           "hello_device: %d), fuzz %d streams\n",
            s_n_encode, s_n_decode, s_n_payloads, s_n_invalid, s_n_invalid_skipped, FUZZ_STREAMS);
     cJSON_Delete(s_doc);
     return rc;

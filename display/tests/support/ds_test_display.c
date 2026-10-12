@@ -1,9 +1,9 @@
 /*
- * Wyświetlacz testowy w pamięci i zrzuty ekranów.
+ * In-memory test display and screenshots.
  *
- * Zrzut (lv_snapshot_take, ARGB8888) zamieniany na RGBA i porównywany piksel
- * w piksel ze wzorcem PNG. Pliki czytane i zapisywane przez stdio, a PNG
- * kodowany w pamięci przez lodepng z LVGL (bez lv_fs).
+ * The snapshot (lv_snapshot_take, ARGB8888) is converted to RGBA and compared pixel
+ * by pixel with the PNG reference. Files are read and written via stdio, and the PNG
+ * is encoded in memory by lodepng from LVGL (without lv_fs).
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -21,7 +21,7 @@
 
 #define DS_TEST_BUF_SIZE ((size_t)DS_TEST_HOR_RES * DS_TEST_VER_RES * 4)
 
-/* Bufor wyświetlacza; zawartość nieistotna, bo testy porównują zrzuty obiektów. */
+/* Display buffer; contents are irrelevant, since tests compare object snapshots. */
 static _Alignas(64) uint8_t s_disp_buf[DS_TEST_BUF_SIZE];
 
 static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
@@ -109,7 +109,7 @@ static bool ensure_dir(const char *path)
     return mkdir(path, 0755) == 0 || errno == EEXIST;
 }
 
-/* Zrzut obiektu jako RGBA bez wypełnienia wierszy (malloc, zwalnia wołający). */
+/* Object snapshot as RGBA without row padding (malloc, freed by the caller). */
 static unsigned char *snapshot_rgba(lv_obj_t *obj, unsigned *w, unsigned *h)
 {
     lv_draw_buf_t *snap = lv_snapshot_take(obj, LV_COLOR_FORMAT_ARGB8888);
@@ -124,7 +124,7 @@ static unsigned char *snapshot_rgba(lv_obj_t *obj, unsigned *w, unsigned *h)
             const uint8_t *row = snap->data + (size_t)y * snap->header.stride;
             unsigned char *dst = rgba + (size_t)y * (*w) * 4;
             for (unsigned x = 0; x < *w; x++) {
-                /* ARGB8888 w pamięci: B, G, R, A. */
+                /* ARGB8888 in memory: B, G, R, A. */
                 dst[x * 4 + 0] = row[x * 4 + 2];
                 dst[x * 4 + 1] = row[x * 4 + 1];
                 dst[x * 4 + 2] = row[x * 4 + 0];
@@ -147,13 +147,13 @@ bool ds_test_snapshot_check(lv_obj_t *obj, const char *name)
     unsigned h = 0;
     unsigned char *actual = snapshot_rgba(obj, &w, &h);
     if (actual == NULL) {
-        printf("zrzut %s: lv_snapshot_take nie powiódł się\n", name);
+        printf("snapshot %s: lv_snapshot_take failed\n", name);
         return false;
     }
 
     if (update_mode()) {
         bool ok = write_png(expected_path, actual, w, h);
-        printf("zrzut %s: %s wzorzec %s\n", name, ok ? "zapisany" : "NIE zapisany",
+        printf("snapshot %s: %s reference %s\n", name, ok ? "written" : "NOT written",
                expected_path);
         free(actual);
         return ok;
@@ -163,7 +163,7 @@ bool ds_test_snapshot_check(lv_obj_t *obj, const char *name)
     unsigned char *png = NULL;
     size_t png_size = 0;
     if (read_file(expected_path, &png, &png_size)) {
-        /* lodepng w LVGL dekoduje do lv_draw_buf_t (RGBA, własny stride), nie do tablicy. */
+        /* lodepng in LVGL decodes to lv_draw_buf_t (RGBA, own stride), not to an array. */
         unsigned char *decoded = NULL;
         unsigned ew = 0;
         unsigned eh = 0;
@@ -178,14 +178,14 @@ bool ds_test_snapshot_check(lv_obj_t *obj, const char *name)
         lv_draw_buf_destroy((lv_draw_buf_t *)decoded);
         free(png);
     } else {
-        printf("zrzut %s: brak wzorca %s (DS_UPDATE_SNAPSHOTS=1 go utworzy)\n", name,
+        printf("snapshot %s: missing reference %s (DS_UPDATE_SNAPSHOTS=1 will create it)\n", name,
                expected_path);
     }
 
     if (!same) {
         bool saved = ensure_dir(DS_SNAPSHOT_ACTUAL_DIR) && write_png(actual_path, actual, w, h);
-        printf("zrzut %s: różni się od wzorca, wynik %s %s\n", name,
-               saved ? "zapisany w" : "NIE zapisany w", actual_path);
+        printf("snapshot %s: differs from the reference, result %s %s\n", name,
+               saved ? "written to" : "NOT written to", actual_path);
     }
     free(actual);
     return same;

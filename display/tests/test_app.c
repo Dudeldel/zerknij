@@ -1,7 +1,7 @@
 /*
- * ds_app: połączenie, ponawianie, czyszczenie modelu, akcje z limitami
- * i okładka (Review Focus 2 i 3). Sieć z atrapy ds_fake_net, czas
- * z ds_platform_host_set_ms, token z atrapy platformy ("test").
+ * ds_app: connection, retrying, model clearing, actions with limits
+ * and cover art (Review Focus 2 and 3). Network from the ds_fake_net fake, time
+ * from ds_platform_host_set_ms, token from the platform fake ("test").
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -22,7 +22,7 @@
 /* --- listener ---------------------------------------------------------------- */
 
 static int s_model_calls;
-static uint32_t s_model_masks; /* suma bitów ze wszystkich wywołań */
+static uint32_t s_model_masks; /* OR of bits from all calls */
 static uint32_t s_model_last;
 static int s_event_calls;
 static ds_event_t s_event;
@@ -50,7 +50,7 @@ static void on_connection(bool connected)
 
 static const ds_app_listener_t s_listener = {on_model, on_event, on_connection};
 
-/* --- wyniki akcji ---------------------------------------------------------- */
+/* --- action results -------------------------------------------------------- */
 
 typedef struct {
     int calls;
@@ -75,7 +75,7 @@ static void record(void *user, const ds_action_result_t *res)
     r->result_json = res->result_json != NULL ? strdup(res->result_json) : NULL;
 }
 
-/* --- okładka ----------------------------------------------------------------- */
+/* --- cover art --------------------------------------------------------------- */
 
 static int s_art_calls;
 static int s_art_status;
@@ -93,11 +93,11 @@ static void on_art(void *user, int status, const uint8_t *data, size_t len,
     snprintf(s_art_type, sizeof(s_art_type), "%s", content_type);
 }
 
-/* --- pomocnicze -------------------------------------------------------------- */
+/* --- helpers ----------------------------------------------------------------- */
 
 void setUp(void)
 {
-    /* Restart zamyka akcje z poprzedniego testu, zanim liczniki się wyzerują. */
+    /* Restart closes the previous test's actions before counters are zeroed. */
     ds_platform_host_set_ms(0);
     ds_app_init();
     ds_fake_net_reset();
@@ -141,7 +141,7 @@ static void send_sample(const char *name)
     free(json);
 }
 
-/* Próbka action_result z podmienionym id. */
+/* action_result sample with a replaced id. */
 static void send_result_sample(const char *name, const char *id)
 {
     char *json = ds_samples_load(name);
@@ -186,7 +186,7 @@ static const char *action_id(uint32_t n)
     return s_id_buf;
 }
 
-/* --- połączenie ------------------------------------------------------------- */
+/* --- connection ------------------------------------------------------------- */
 
 static void test_connects_on_start_with_token(void)
 {
@@ -226,20 +226,20 @@ static void test_close_4001_clears_and_fails_pending(void)
     TEST_ASSERT_FALSE(ds_app_model()->connected);
     TEST_ASSERT_EQUAL_INT(2, s_conn_calls);
     TEST_ASSERT_FALSE(s_conn_last);
-    /* Treść usunięta z pamięci modelu; UI dostaje maskę wyczyszczonych tematów. */
+    /* Content removed from the model memory; the UI gets a mask of cleared topics. */
     TEST_ASSERT_FALSE(model_contains("DEMO-412"));
     TEST_ASSERT_FALSE(model_contains("Faktura do akceptacji"));
     TEST_ASSERT_FALSE(model_contains("Pod wiatr"));
     TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_app_model()->meta[DS_T_JIRA].status);
     TEST_ASSERT_EQUAL_INT(1, s_model_calls);
     TEST_ASSERT_EQUAL_HEX32(DS_CONTENT_MASK | DS_TOPIC_BIT(DS_T_SESSION), s_model_last);
-    /* Oczekująca akcja dostaje unavailable. */
+    /* A pending action gets unavailable. */
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
     TEST_ASSERT_FALSE(s_rec[0].ok);
     TEST_ASSERT_EQUAL_STRING("unavailable", s_rec[0].code);
     TEST_ASSERT_EQUAL_STRING("Brak połączenia z daemonem", s_rec[0].message);
 
-    /* Fail-closed: sesja nieznana aż do snapshotu nowego połączenia. */
+    /* Fail-closed: session unknown until the snapshot of the new connection. */
     TEST_ASSERT_FALSE(ds_model_active(ds_app_model()));
     TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_app_model()->meta[DS_T_SESSION].status);
     at(1000);
@@ -262,16 +262,16 @@ static void test_retry_schedule(void)
     const uint32_t retries[] = {1000, 3000, 8000, 18000, 28000, 38000};
     for (size_t i = 0; i < sizeof(retries) / sizeof(retries[0]); i++) {
         at(retries[i] - 1);
-        TEST_ASSERT_EQUAL_INT_MESSAGE((int)i + 1, ds_fake_net_connect_count(), "za wcześnie");
+        TEST_ASSERT_EQUAL_INT_MESSAGE((int)i + 1, ds_fake_net_connect_count(), "too early");
         at(retries[i]);
-        TEST_ASSERT_EQUAL_INT_MESSAGE((int)i + 2, ds_fake_net_connect_count(), "brak ponowienia");
+        TEST_ASSERT_EQUAL_INT_MESSAGE((int)i + 2, ds_fake_net_connect_count(), "no retry");
         TEST_ASSERT_EQUAL_STRING(WS_URL, ds_fake_net_last_url());
-        ds_fake_net_closed(1006); /* nieudane otwarcie */
+        ds_fake_net_closed(1006); /* failed open */
     }
-    /* Nieudane otwarcia nie zmieniają stanu połączenia dla UI. */
+    /* Failed opens do not change the connection state for the UI. */
     TEST_ASSERT_EQUAL_INT(2, s_conn_calls);
 
-    /* Udane otwarcie zeruje licznik: następne zamknięcie znowu daje 1 s. */
+    /* A successful open resets the counter: the next close gives 1 s again. */
     at(48000);
     TEST_ASSERT_EQUAL_INT(8, ds_fake_net_connect_count());
     ds_fake_net_open();
@@ -301,10 +301,10 @@ static void test_connect_failing_synchronously_is_retried(void)
     TEST_ASSERT_TRUE(ds_app_connected());
 }
 
-/* Daemon niedostępny od startu: jedno on_connection(false) w ciągu 20 s. */
+/* Daemon unavailable from the start: one on_connection(false) within 20 s. */
 static void test_unavailable_from_start_reports_once(void)
 {
-    /* Połączenia odrzucane od razu (synchronicznie). */
+    /* Connections rejected immediately (synchronously). */
     ds_fake_net_reset();
     ds_fake_net_set_connect_fails(true);
     s_conn_calls = 0;
@@ -316,7 +316,7 @@ static void test_unavailable_from_start_reports_once(void)
     TEST_ASSERT_FALSE(s_conn_last);
     TEST_ASSERT_EQUAL_INT(5, ds_fake_net_connect_count()); /* 0, 1, 3, 8, 18 s */
 
-    /* Połączenia zamykane przez przeglądarkę (asynchronicznie). */
+    /* Connections closed by the browser (asynchronously). */
     ds_fake_net_reset();
     s_conn_calls = 0;
     ds_platform_host_set_ms(0);
@@ -330,7 +330,7 @@ static void test_unavailable_from_start_reports_once(void)
     TEST_ASSERT_EQUAL_INT(5, ds_fake_net_connect_count());
 }
 
-/* Pusty token: bez łączenia i ponowień, jedno on_connection(false). */
+/* Empty token: no connecting and no retries, one on_connection(false). */
 static void test_empty_token_never_connects(void)
 {
     ds_fake_net_reset();
@@ -350,7 +350,7 @@ static void test_empty_token_never_connects(void)
     TEST_ASSERT_FALSE(ds_app_fetch_art(on_art, NULL));
 }
 
-/* --- spóźnione i podwójne zdarzenia sieci ------------------------------------- */
+/* --- late and duplicate network events ---------------------------------------- */
 
 static void raw_sample(const char *name)
 {
@@ -365,10 +365,10 @@ static void test_double_close_ignored(void)
     open_active();
     TEST_ASSERT_NOT_EQUAL(0, ds_app_action("mail.open", "{\"id\":\"x\"}", record, &s_rec[0]));
     ds_fake_net_closed(1006);
-    ds_fake_net_raw_close(1006); /* on_close w WAIT */
+    ds_fake_net_raw_close(1006); /* on_close in WAIT */
     TEST_ASSERT_EQUAL_INT(2, s_conn_calls);
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
-    /* Harmonogram bez zmian: ponowienie po 1 s, nie po 2 s. */
+    /* Schedule unchanged: retry after 1 s, not after 2 s. */
     at(999);
     TEST_ASSERT_EQUAL_INT(1, ds_fake_net_connect_count());
     at(1000);
@@ -391,7 +391,7 @@ static void test_message_outside_open_ignored(void)
     TEST_ASSERT_FALSE(model_contains("DEMO-412"));
     TEST_ASSERT_FALSE(ds_model_active(ds_app_model()));
     TEST_ASSERT_EQUAL_INT(0, s_model_calls);
-    /* WAIT: po zamknięciu. */
+    /* WAIT: after close. */
     ds_fake_net_open();
     ds_fake_net_closed(1006);
     s_model_calls = 0;
@@ -424,7 +424,7 @@ static void test_no_retry_while_connecting_or_open(void)
     TEST_ASSERT_EQUAL_INT(1, ds_fake_net_connect_count());
 }
 
-/* --- wiadomości -------------------------------------------------------------- */
+/* --- messages ---------------------------------------------------------------- */
 
 static void test_event_goes_to_listener(void)
 {
@@ -467,7 +467,7 @@ static void test_no_listener_is_safe(void)
     TEST_ASSERT_EQUAL_INT(0, s_model_calls + s_event_calls + s_conn_calls);
 }
 
-/* --- akcje --------------------------------------------------------------------- */
+/* --- actions ------------------------------------------------------------------- */
 
 static void test_action_sends_frame_and_gets_result(void)
 {
@@ -487,7 +487,7 @@ static void test_action_sends_frame_and_gets_result(void)
     TEST_ASSERT_NOT_NULL(strstr(s_rec[0].result_json, "\"key\":\"DEMO-412\""));
     TEST_ASSERT_NOT_NULL(strstr(s_rec[0].result_json, "\"transitions\""));
 
-    /* Drugi wynik z tym samym id: ignorowany. */
+    /* Second result with the same id: ignored. */
     send_result_sample("action_result_ok.json", "a1");
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
 }
@@ -523,7 +523,7 @@ static void test_action_timeout(void)
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
     TEST_ASSERT_EQUAL_STRING("timeout", s_rec[0].code);
     TEST_ASSERT_EQUAL_STRING("Brak odpowiedzi daemona", s_rec[0].message);
-    /* Spóźniony wynik nie trafia do cb. */
+    /* Late result does not reach cb. */
     send_result_sample("action_result_ok.json", "a1");
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
 }
@@ -551,7 +551,7 @@ static void test_cancel_before_result(void)
     at(40000);
     ds_fake_net_closed(1006);
     TEST_ASSERT_EQUAL_INT(0, s_rec[0].calls);
-    ds_app_cancel(id); /* drugi raz bez skutku */
+    ds_app_cancel(id); /* second time has no effect */
     ds_app_cancel(0);
 }
 
@@ -568,7 +568,7 @@ static void test_unknown_result_ignored(void)
 
 static void test_action_without_connection(void)
 {
-    /* Łączenie trwa, więc połączenia jeszcze nie ma. */
+    /* Connecting is in progress, so there is no connection yet. */
     TEST_ASSERT_EQUAL_UINT32(0, ds_app_action("media.next", NULL, record, &s_rec[0]));
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
     TEST_ASSERT_EQUAL_STRING("unavailable", s_rec[0].code);
@@ -580,7 +580,7 @@ static void test_action_without_connection(void)
     TEST_ASSERT_EQUAL_UINT32(0, ds_app_action("media.next", NULL, record, &s_rec[1]));
     TEST_ASSERT_EQUAL_INT(1, s_rec[1].calls);
     TEST_ASSERT_EQUAL_STRING("unavailable", s_rec[1].code);
-    /* NULL jako cb jest dozwolone. */
+    /* NULL as cb is allowed. */
     TEST_ASSERT_EQUAL_UINT32(0, ds_app_action("media.next", NULL, NULL, NULL));
 }
 
@@ -607,7 +607,7 @@ static void test_action_bad_params(void)
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
     TEST_ASSERT_EQUAL_STRING("invalid_params", s_rec[0].code);
     TEST_ASSERT_EQUAL_INT(0, ds_fake_net_sent_count());
-    /* Nieudana akcja nie zajmuje miejsca w kolejce. */
+    /* A failed action does not take a slot in the queue. */
     for (int i = 0; i < DS_PENDING_MAX; i++) {
         TEST_ASSERT_NOT_EQUAL(0, ds_app_action("media.next", NULL, NULL, NULL));
     }
@@ -624,11 +624,11 @@ static void test_action_sent_when_locked(void)
     send_result_sample("action_result_error.json", action_id(id));
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
     TEST_ASSERT_EQUAL_STRING("locked", s_rec[0].code);
-    /* Poza active komunikat błędu nie przechodzi przez parser. */
+    /* Outside active the error message does not go through the parser. */
     TEST_ASSERT_EQUAL_STRING("", s_rec[0].message);
 }
 
-/* Wynik akcji może od razu wysłać następną akcję. */
+/* An action's result may immediately send the next action. */
 static uint32_t s_chained;
 
 static void chain(void *user, const ds_action_result_t *res)
@@ -647,21 +647,21 @@ static void test_callback_may_start_next_action(void)
     TEST_ASSERT_EQUAL_UINT32(id + 1, s_chained);
     TEST_ASSERT_EQUAL_INT(2, ds_fake_net_sent_count());
 
-    /* Po rozłączeniu cb dostaje unavailable, a ponowna próba od razu też. */
+    /* After disconnect cb gets unavailable, and an immediate retry too. */
     s_rec[0].calls = 0;
     s_rec[1].calls = 0;
     id = ds_app_action("media.previous", NULL, chain, &s_rec[0]);
     ds_fake_net_closed(1006);
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
     TEST_ASSERT_EQUAL_UINT32(0, s_chained);
-    TEST_ASSERT_EQUAL_INT(2, s_rec[1].calls); /* pierwsza akcja z łańcucha i ponowna */
+    TEST_ASSERT_EQUAL_INT(2, s_rec[1].calls); /* first action of the chain and the retry */
 }
 
-/* --- okładka ----------------------------------------------------------------- */
+/* --- cover art --------------------------------------------------------------- */
 
 static void test_fetch_art(void)
 {
-    TEST_ASSERT_FALSE(ds_app_fetch_art(on_art, NULL)); /* bez połączenia */
+    TEST_ASSERT_FALSE(ds_app_fetch_art(on_art, NULL)); /* without a connection */
     open_active();
     TEST_ASSERT_TRUE(ds_app_fetch_art(on_art, NULL));
     TEST_ASSERT_EQUAL_INT(1, ds_fake_net_http_count());
@@ -715,7 +715,7 @@ static void test_fetch_art_dropped_after_disconnect(void)
     open_active();
     TEST_ASSERT_TRUE(ds_app_fetch_art(on_art, NULL));
     ds_fake_net_closed(4001);
-    /* Ponowne połączenie przed odpowiedzią: odpowiedź i tak należy do starego. */
+    /* Reconnecting before the response: the response still belongs to the old one. */
     at(1000);
     ds_fake_net_open();
     send_sample("snapshot_active.json");
@@ -733,7 +733,7 @@ static void test_fetch_art_dropped_after_lock(void)
     ds_fake_net_http_respond(200, jpeg, sizeof(jpeg), "image/jpeg");
     TEST_ASSERT_EQUAL_INT(0, s_art_calls);
 
-    /* Blokada i odblokowanie przed odpowiedzią: odpowiedź też odrzucona. */
+    /* Lock and unlock before the response: the response is rejected too. */
     TEST_ASSERT_FALSE(ds_app_fetch_art(on_art, NULL));
     send_sample("snapshot_active.json");
     TEST_ASSERT_TRUE(ds_app_fetch_art(on_art, NULL));
@@ -755,16 +755,16 @@ static void test_init_again_resets_state(void)
     TEST_ASSERT_FALSE(ds_app_connected());
     TEST_ASSERT_FALSE(model_contains("DEMO-412"));
     TEST_ASSERT_EQUAL_INT(2, ds_fake_net_connect_count());
-    /* Oczekująca akcja dostała unavailable, licznik id od nowa. */
+    /* Pending action got unavailable, id counter from scratch. */
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
     TEST_ASSERT_EQUAL_STRING("unavailable", s_rec[0].code);
     ds_fake_net_open();
     TEST_ASSERT_EQUAL_UINT32(1, ds_app_action("media.next", NULL, NULL, NULL));
 }
 
-/* --- USB: połączenie bez tokenu (zadanie E2) ---------------------------------- */
+/* --- USB: connection without a token (task E2) -------------------------------- */
 
-/* Start jak na ESP: atrapa sieci bez tokenu, pusty token platformy. */
+/* Start like on ESP: network fake without a token, empty platform token. */
 static void start_usb(void)
 {
     ds_platform_host_set_token("");
@@ -782,7 +782,7 @@ static void test_usb_empty_token_still_connects(void)
     TEST_ASSERT_EQUAL_INT(0, s_conn_calls);
     ds_fake_net_open();
     TEST_ASSERT_TRUE(ds_app_connected());
-    /* Ponowienie po zamknięciu też bez tokenu. */
+    /* Retry after close also without a token. */
     ds_fake_net_closed(4002);
     at(1000);
     TEST_ASSERT_EQUAL_INT(2, ds_fake_net_connect_count());
@@ -813,7 +813,7 @@ static void test_tick_polls_net(void)
     TEST_ASSERT_EQUAL_INT(2, ds_fake_net_poll_count());
 }
 
-/* Każdy kod zamknięcia łącza (end, 1006, 1002, 1011) czyści treść i sesję. */
+/* Every link close code (end, 1006, 1002, 1011) clears content and session. */
 static void test_usb_close_clears_content_and_session(void)
 {
     static const int codes[] = {1006, 1002, 1011, 4001};
@@ -830,7 +830,7 @@ static void test_usb_close_clears_content_and_session(void)
     }
 }
 
-/* Nieudane łączenie (busy 4002, version 4003): bez treści, ponowienie według planu. */
+/* Failed connecting (busy 4002, version 4003): no content, retry per schedule. */
 static void test_usb_busy_and_version_retry(void)
 {
     start_usb();

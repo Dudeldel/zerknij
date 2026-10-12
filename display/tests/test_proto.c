@@ -1,6 +1,6 @@
 /*
- * ds_proto_apply na próbkach z repo daemona (DS_PROTOCOL_DIR/samples)
- * i na złych wejściach (Review Focus 1 i 2).
+ * ds_proto_apply on samples from the daemon repo (DS_PROTOCOL_DIR/samples)
+ * and on bad inputs (Review Focus 1 and 2).
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -84,7 +84,7 @@ static int64_t iso(const char *s)
     return out;
 }
 
-/* Treść wszystkich tematów poza clock, session i weather wyzerowana. */
+/* Content of all topics except clock, session and weather zeroed. */
 static void assert_content_cleared(void)
 {
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.jira, &s_m.jira, sizeof(s_m.jira));
@@ -102,7 +102,7 @@ static void assert_content_cleared(void)
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.macros, &s_m.macros, sizeof(s_m.macros));
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.system, &s_m.system, sizeof(s_m.system));
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.discord, &s_m.discord, sizeof(s_m.discord));
-    /* Żaden tekst z próbki aktywnej nie został w pamięci modelu. */
+    /* No text from the active sample remained in the model memory. */
     TEST_ASSERT_FALSE(model_contains("Wi\xc5\x9bniewska"));
     TEST_ASSERT_FALSE(model_contains("Ekipa z serwera"));
     TEST_ASSERT_FALSE(model_contains("\xc5\xbb\xc3\xb3\xc5\x82kiewska")); /* Żółkiewska */
@@ -135,7 +135,7 @@ static void test_snapshot_active_all_topics_ok(void)
     TEST_ASSERT_EQUAL_INT64(1791272460, s_m.clock.epoch);
 }
 
-/* Makra z próbek daemona (snapshot_active.json i topic_macros_ok.json są zgodne). */
+/* Macros from daemon samples (snapshot_active.json and topic_macros_ok.json are consistent). */
 static void check_macros_sample(void)
 {
     const ds_macros_t *ms = &s_m.macros;
@@ -190,7 +190,7 @@ static void test_snapshot_active_values(void)
     TEST_ASSERT_TRUE(s_m.weather.today.max_c == 15.9);
     TEST_ASSERT_EQUAL_INT32(70, s_m.weather.today.precip_prob_pct);
     TEST_ASSERT_TRUE(s_m.weather.today.has_precip_prob_pct);
-    /* Godzina 5 ma precip_prob_pct: null, godzina 8 ma 0. */
+    /* Hour 5 has precip_prob_pct: null, hour 8 has 0. */
     TEST_ASSERT_FALSE(s_m.weather.hours[5].has_precip_prob_pct);
     TEST_ASSERT_EQUAL_INT32(0, s_m.weather.hours[5].precip_prob_pct);
     TEST_ASSERT_TRUE(s_m.weather.hours[8].has_precip_prob_pct);
@@ -318,7 +318,7 @@ static void test_snapshot_active_values(void)
     TEST_ASSERT_FALSE(s_m.health.sources[DS_T_HEALTH].present);
 }
 
-/* Liczniki jak w bramce daemona: z danych przy active i z redacted przy blokadzie. */
+/* Counters as in the daemon gate: from data when active and from redacted on lock. */
 static const struct {
     ds_topic_t t;
     int32_t n;
@@ -353,7 +353,7 @@ static void check_locked_model(void)
     TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_MEDIA].status);
     TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_MEDIA].redacted_count);
     TEST_ASSERT_EQUAL_INT32(9, s_m.meta[DS_T_JIRA].redacted_count);
-    /* Zegar, pogoda i health zostają. */
+    /* Clock, weather and health stay. */
     TEST_ASSERT_EQUAL_STRING("09:41", s_m.clock.time);
     TEST_ASSERT_EQUAL_STRING("Pochmurno", s_m.weather.description);
     TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_HEALTH].status);
@@ -373,7 +373,7 @@ static void test_snapshot_locked_after_active(void)
     TEST_ASSERT_EQUAL_HEX32(DS_ALL_MASK, s_changed);
     check_locked_model();
 
-    /* Odblokowanie: snapshot z treścią wraca w całości. */
+    /* Unlock: the snapshot with content returns in full. */
     load_active();
     TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_MAIL].status);
     TEST_ASSERT_EQUAL_UINT8(20, s_m.mail.n_messages);
@@ -457,7 +457,7 @@ static void test_topic_ok_samples(void)
     TEST_ASSERT_EQUAL_STRING("", s_m.media.art_url);
 }
 
-/* --- zdarzenia ---------------------------------------------------------- */
+/* --- events ------------------------------------------------------------- */
 
 static void test_events(void)
 {
@@ -553,7 +553,7 @@ static void test_events_locked_lose_content(void)
     TEST_ASSERT_TRUE(s_ev.ok);
 }
 
-/* --- blokada ------------------------------------------------------------ */
+/* --- lock --------------------------------------------------------------- */
 
 static const char *k_session_locked_topic =
     "{\"v\":1,\"type\":\"topic\",\"name\":\"session\",\"state\":{\"status\":\"ok\","
@@ -606,14 +606,14 @@ static void test_session_stale_or_unknown_clears_content(void)
 
 static void test_content_while_locked_is_not_stored(void)
 {
-    /* Fail-closed: treść tematu przy blokadzie (błąd daemona) nie trafia do modelu. */
+    /* Fail-closed: topic content on lock (daemon error) does not reach the model. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_mail_ok.json"));
     TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_MAIL].status);
     TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_MAIL].redacted_count);
     assert_content_cleared();
 
-    /* Ten sam snapshot aktywny bez sesji, przy blokadzie: treść też nie trafia. */
+    /* The same active snapshot without a session, on lock: content does not reach it either. */
     char *json = ds_samples_load("snapshot_active.json");
     TEST_ASSERT_NOT_NULL(json);
     char *session = strstr(json, "\"session\"");
@@ -662,11 +662,11 @@ static void test_action_results(void)
     TEST_ASSERT_TRUE(s_res.ok);
     TEST_ASSERT_NOT_NULL(strstr(s_res.result_json, "\"text\":\"Standup"));
 
-    /* Wynik bez id nie da się dopasować: ignorowany. */
+    /* A result without an id cannot be matched: ignored. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_IGNORED,
                           apply("{\"v\":1,\"type\":\"action_result\",\"ok\":true,\"result\":{}}"));
     TEST_ASSERT_NULL(s_res.result_json);
-    /* ok inny niż true to błąd; result przy błędzie nie jest zwracany. */
+    /* ok other than true is an error; result on error is not returned. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT,
                           apply("{\"v\":1,\"type\":\"action_result\",\"id\":\"a1\",\"ok\":1,"
                                 "\"result\":{\"x\":1},\"error\":5}"));
@@ -674,7 +674,7 @@ static void test_action_results(void)
     TEST_ASSERT_NULL(s_res.result_json);
     TEST_ASSERT_EQUAL_STRING("", s_res.error_code);
 
-    /* Wyjścia NULL są dozwolone. */
+    /* NULL outputs are allowed. */
     ds_model_t *m = &s_m;
     char *json = ds_samples_load("action_result_ok.json");
     TEST_ASSERT_EQUAL_INT(DS_MSG_ACTION_RESULT, ds_proto_apply(m, json, strlen(json), NULL, NULL, NULL));
@@ -683,7 +683,7 @@ static void test_action_results(void)
     free(json);
 }
 
-/* --- odporność (Review Focus 1) ------------------------------------------ */
+/* --- robustness (Review Focus 1) ----------------------------------------- */
 
 static void expect_ignored_len(const char *json, size_t len)
 {
@@ -729,14 +729,14 @@ static void test_bad_envelopes_ignored(void)
     expect_ignored("{\"v\":1,\"type\":\"snapshot\"}");
     expect_ignored("{\"v\":1,\"type\":\"event\",\"data\":{}}");
     expect_ignored("{\"v\":1,\"type\":\"event\",\"kind\":null}");
-    /* Długość krótsza niż napis: ucięta ramka. */
+    /* Length shorter than the string: a truncated frame. */
     expect_ignored_len("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"error\"}}", 40);
     TEST_ASSERT_TRUE(ds_model_active(&s_m));
 }
 
 static void test_frame_without_nul_terminator(void)
 {
-    /* Bufor bez NUL na końcu (jak ramka WS): parser nie czyta za len (ASan). */
+    /* Buffer without a NUL at the end (like a WS frame): the parser does not read past len (ASan). */
     const char *src = "{\"v\":1,\"type\":\"topic\",\"name\":\"mic\",\"state\":{\"status\":\"ok\","
                       "\"data\":{\"muted\":true,\"source\":\"abc\"}}}";
     size_t len = strlen(src);
@@ -787,7 +787,7 @@ static void test_wrong_field_types_give_zero(void)
     TEST_ASSERT_EQUAL_INT64(0, s_m.mail.messages[1].received_at);
     TEST_ASSERT_EQUAL_INT32(4, ds_model_count(&s_m, DS_T_MAIL));
 
-    /* Złe liczby: tekst, ułamek, poza zakresem, ujemny licznik. */
+    /* Bad numbers: text, fraction, out of range, negative counter. */
     TEST_ASSERT_EQUAL_INT(
         DS_MSG_TOPIC,
         apply("{\"v\":1,\"type\":\"topic\",\"name\":\"weather\",\"state\":{\"status\":\"ok\",\"data\":{"
@@ -828,7 +828,7 @@ static void test_wrong_field_types_give_zero(void)
                                 "\"status\":\"ok\",\"data\":{\"reviews\":{}}}}"));
     TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_BITBUCKET));
 
-    /* data: null przy ok: temat bez danych, licznik nieznany. */
+    /* data: null with ok: topic without data, counter unknown. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
                           apply("{\"v\":1,\"type\":\"topic\",\"name\":\"chat\",\"state\":{\"status\":"
                                 "\"ok\",\"data\":null}}"));
@@ -854,7 +854,7 @@ static void test_redacted_counts(void)
                           apply("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":"
                                 "\"redacted\",\"data\":{\"count\":0}}}"));
     TEST_ASSERT_EQUAL_INT32(0, ds_model_count(&s_m, DS_T_MAIL));
-    /* redacted z treścią obok licznika: treść nie trafia do modelu. */
+    /* redacted with content next to the counter: content does not reach the model. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
                           apply("{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":"
                                 "\"redacted\",\"data\":{\"count\":2,\"unread_total\":2,\"messages\":"
@@ -863,7 +863,7 @@ static void test_redacted_counts(void)
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.mail, &s_m.mail, sizeof(s_m.mail));
 }
 
-/* Ramka z polem "pad" o zadanej długości tekstu: {"v":1,"type":"topic",...,"pad":"aaa…"}. */
+/* Frame with a "pad" field of a given text length: {"v":1,"type":"topic",...,"pad":"aaa…"}. */
 static char *frame_with_pad(const char *prefix, size_t pad, const char *suffix, size_t *len)
 {
     size_t lp = strlen(prefix), ls = strlen(suffix);
@@ -884,17 +884,17 @@ static void test_large_frames(void)
     const char *suffix = "\"}}}";
     size_t len;
 
-    /* Ramka 300 KB: ignorowana bez parsowania. */
+    /* A 300 KB frame: ignored without parsing. */
     char *json = frame_with_pad(prefix, 300 * 1024, suffix, &len);
     expect_ignored_len(json, len);
     free(json);
 
-    /* Napis 1 MB w polu: ramka za duża, ignorowana. */
+    /* A 1 MB string in a field: frame too large, ignored. */
     json = frame_with_pad(prefix, 1024 * 1024, suffix, &len);
     expect_ignored_len(json, len);
     free(json);
 
-    /* Ramka dokładnie 256 KB: wczytana, napis przycięty do bufora. */
+    /* A frame of exactly 256 KB: loaded, string trimmed to the buffer. */
     json = frame_with_pad(prefix, DS_PROTO_MAX_FRAME - strlen(prefix) - strlen(suffix), suffix, &len);
     TEST_ASSERT_EQUAL_size_t(DS_PROTO_MAX_FRAME, len);
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_len(json, len));
@@ -903,7 +903,7 @@ static void test_large_frames(void)
     TEST_ASSERT_EQUAL_size_t(DS_STR_TEXT - 1, strlen(s_m.mic.source));
     TEST_ASSERT_EQUAL_STRING(ELLIPSIS, s_m.mic.source + DS_STR_TEXT - 4);
 
-    /* Jedna ramka ponad limit: ignorowana. */
+    /* One frame over the limit: ignored. */
     json = frame_with_pad(prefix, DS_PROTO_MAX_FRAME + 1 - strlen(prefix) - strlen(suffix), suffix, &len);
     expect_ignored_len(json, len);
     free(json);
@@ -928,10 +928,10 @@ static void test_long_list_trimmed(void)
     free(json);
     TEST_ASSERT_EQUAL_UINT8(DS_MAX_ITEMS, s_m.bitbucket.n_reviews);
     TEST_ASSERT_EQUAL_STRING("r#1", s_m.bitbucket.reviews[DS_MAX_ITEMS - 1].id);
-    /* Licznik jak w daemonie: długość listy z protokołu, nie przyciętej. */
+    /* Counter as in the daemon: length of the list from the protocol, not the trimmed one. */
     TEST_ASSERT_EQUAL_INT32(10000, ds_model_count(&s_m, DS_T_BITBUCKET));
 
-    /* Listy z innymi limitami. */
+    /* Lists with other limits. */
     char buf[4096];
     size_t pos = (size_t)snprintf(buf, sizeof(buf),
                                   "{\"v\":1,\"type\":\"topic\",\"name\":\"macros\",\"state\":{"
@@ -962,7 +962,7 @@ static void test_deep_nesting(void)
     memcpy(json + lp + 2 * depth, suffix, ls + 1);
     expect_ignored(json);
 
-    /* Zagnieżdżenie w granicy parsera, w polu nieznanym: temat się wczytuje. */
+    /* Nesting at the parser's limit, in an unknown field: the topic loads. */
     depth = 500;
     memcpy(json, prefix, lp);
     memset(json + lp, '[', depth);
@@ -993,7 +993,7 @@ static void test_invalid_utf8_and_long_ids(void)
              "\"art_url\":\"%s\"}}}",
              long_url);
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply(big));
-    /* Adres okładki dłuższy niż bufor nie jest przycinany, tylko pomijany. */
+    /* A cover art address longer than the buffer is not trimmed, only skipped. */
     TEST_ASSERT_EQUAL_STRING("", s_m.media.art_url);
     long_url[DS_STR_ART_URL - 1] = '\0';
     snprintf(big, sizeof(long_url) + 256,
@@ -1004,7 +1004,7 @@ static void test_invalid_utf8_and_long_ids(void)
     TEST_ASSERT_EQUAL_size_t(DS_STR_ART_URL - 1, strlen(s_m.media.art_url));
     free(big);
 
-    /* Escape \u0000 i surogaty w JSON nie psują bufora. */
+    /* \u0000 escape and surrogates in JSON do not break the buffer. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
                           apply("{\"v\":1,\"type\":\"topic\",\"name\":\"mic\",\"state\":{\"status\":"
                                 "\"ok\",\"data\":{\"source\":\"ab\\u0000cd\\ud83d\\ude00\"}}}"));
@@ -1012,7 +1012,7 @@ static void test_invalid_utf8_and_long_ids(void)
 }
 
 
-/* --- poprawki z przeglądu ------------------------------------------------ */
+/* --- review fixes -------------------------------------------------------- */
 
 static const char *k_mail_state =
     "{\"status\":\"ok\",\"error\":null,\"data\":{\"unread_total\":2,\"messages\":"
@@ -1059,13 +1059,13 @@ static void test_inactive_topics_always_redacted(void)
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_mail_stale.json"));
     TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_MAIL].status);
     TEST_ASSERT_EQUAL_STRING("", s_m.meta[DS_T_MAIL].error);
-    /* redacted z komunikatem błędu: licznik zostaje, komunikat nie. */
+    /* redacted with an error message: the counter stays, the message does not. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
                           apply("{\"v\":1,\"type\":\"topic\",\"name\":\"jira\",\"state\":{\"status\":"
                                 "\"redacted\",\"error\":{\"message\":\"x\"},\"data\":{\"count\":4}}}"));
     TEST_ASSERT_EQUAL_INT32(4, ds_model_count(&s_m, DS_T_JIRA));
     TEST_ASSERT_EQUAL_STRING("", s_m.meta[DS_T_JIRA].error);
-    /* Tematy widoczne zachowują status i komunikat. */
+    /* Visible topics keep status and message. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
                           apply("{\"v\":1,\"type\":\"topic\",\"name\":\"weather\",\"state\":{\"status\":"
                                 "\"error\",\"error\":{\"message\":\"Open-Meteo: HTTP 500\"}}}"));
@@ -1113,7 +1113,7 @@ static void test_null_and_zero_distinguishable(void)
     TEST_ASSERT_FALSE(s_m.weather.hours[2].has_precip_prob_pct);
 }
 
-/* Napis z n znaków c (bufor statyczny, n < 2000). */
+/* String of n characters c (static buffer, n < 2000). */
 static const char *repeat(char c, size_t n)
 {
     static char buf[2000];
@@ -1127,7 +1127,7 @@ static void test_long_ids_empty_not_truncated(void)
     load_active();
     char json[8192];
 
-    /* Id wiadomości: limit mail.open w daemonie 1063 znaki całe, 1064 puste. */
+    /* Message id: the daemon's mail.open limit is 1063 characters kept whole, 1064 empty. */
     snprintf(json, sizeof(json),
              "{\"v\":1,\"type\":\"topic\",\"name\":\"mail\",\"state\":{\"status\":\"ok\",\"data\":{"
              "\"messages\":[{\"id\":\"%s\",\"account_id\":\"\xff\",\"subject\":\"S\"},",
@@ -1143,7 +1143,7 @@ static void test_long_ids_empty_not_truncated(void)
     TEST_ASSERT_EQUAL_size_t(1063, strlen(s_m.mail.messages[1].id));
     TEST_ASSERT_EQUAL_STRING("", s_m.mail.messages[1].account_id);
 
-    /* Id zadania: limit tasks.* 401 całe, 402 puste. */
+    /* Task id: the tasks.* limit is 401 whole, 402 empty. */
     snprintf(json, sizeof(json),
              "{\"v\":1,\"type\":\"topic\",\"name\":\"tasks\",\"state\":{\"status\":\"ok\",\"data\":{"
              "\"tasks\":[{\"id\":\"%s\",\"title\":\"T\"},",
@@ -1155,7 +1155,7 @@ static void test_long_ids_empty_not_truncated(void)
     TEST_ASSERT_EQUAL_STRING("T", s_m.tasks.tasks[0].title);
     TEST_ASSERT_EQUAL_size_t(401, strlen(s_m.tasks.tasks[1].id));
 
-    /* Id wydarzenia (meet.join): limit 1024 całe, 1025 puste; tak samo next_id. */
+    /* Event id (meet.join): limit 1024 whole, 1025 empty; the same for next_id. */
     snprintf(json, sizeof(json),
              "{\"v\":1,\"type\":\"topic\",\"name\":\"calendar\",\"state\":{\"status\":\"ok\","
              "\"data\":{\"events\":[{\"id\":\"%s\"}],",
@@ -1180,7 +1180,7 @@ static void test_long_ids_empty_not_truncated(void)
     TEST_ASSERT_EQUAL_STRING("", s_ev.event_id);
     TEST_ASSERT_EQUAL_STRING("M", s_ev.title);
 
-    /* new_item z id wiadomości mail: 1063 całe, 1064 puste. */
+    /* new_item with a mail message id: 1063 whole, 1064 empty. */
     snprintf(json, sizeof(json),
              "{\"v\":1,\"type\":\"event\",\"kind\":\"new_item\",\"data\":{\"topic\":\"mail\","
              "\"id\":\"%s\",\"title\":\"T\"}}",
@@ -1244,7 +1244,7 @@ static void test_lone_surrogate_ignored(void)
                    "\"data\":{\"source\":\"a\\ud800\\u0041\"}}}");
 }
 
-/* Niezmiennik prywatności: poza active żaden temat z treścią nie ma danych. */
+/* Privacy invariant: outside active no topic with content has data. */
 static void assert_no_content_when_inactive(void)
 {
     if (ds_model_active(&s_m)) {
@@ -1263,7 +1263,7 @@ static void assert_no_content_when_inactive(void)
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.calendar, &s_m.calendar, sizeof(s_m.calendar));
 }
 
-/* Temat macros z tekstem JSON; wynik w s_m.macros. */
+/* A macros topic with JSON text; result in s_m.macros. */
 static void apply_macros(const char *data_json)
 {
     static char big[8192];
@@ -1285,7 +1285,7 @@ static void test_macros_favorites_edge_cases(void)
 {
     load_active();
 
-    /* Starszy daemon: bez icon, color i favorites. */
+    /* Older daemon: without icon, color and favorites. */
     apply_macros("{\"macros\":[{\"id\":\"a\",\"label\":\"A\"}]}");
     TEST_ASSERT_EQUAL_UINT8(1, s_m.macros.n_macros);
     TEST_ASSERT_EQUAL_STRING("", s_m.macros.macros[0].icon);
@@ -1293,19 +1293,19 @@ static void test_macros_favorites_edge_cases(void)
     TEST_ASSERT_FALSE(s_m.macros.favorites_present);
     TEST_ASSERT_EQUAL_UINT8(0, s_m.macros.n_favorites);
 
-    /* Jawna pusta lista. */
+    /* Explicit empty list. */
     apply_macros("{\"macros\":[{\"id\":\"a\"}],\"favorites\":[]}");
     TEST_ASSERT_TRUE(s_m.macros.favorites_present);
     TEST_ASSERT_EQUAL_UINT8(0, s_m.macros.n_favorites);
 
-    /* Nie tablica: jak brak pola. */
+    /* Not an array: like a missing field. */
     apply_macros("{\"macros\":[{\"id\":\"a\"}],\"favorites\":\"a\"}");
     TEST_ASSERT_FALSE(s_m.macros.favorites_present);
     TEST_ASSERT_EQUAL_UINT8(0, s_m.macros.n_favorites);
     apply_macros("{\"macros\":[{\"id\":\"a\"}],\"favorites\":null}");
     TEST_ASSERT_FALSE(s_m.macros.favorites_present);
 
-    /* Pięć elementów i liczba w środku: trzy pierwsze teksty. */
+    /* Five elements and a number in the middle: the first three texts. */
     apply_macros("{\"macros\":[{\"id\":\"a\"}],"
                  "\"favorites\":[\"a\",\"b\",7,\"c\",\"d\",\"e\"]}");
     TEST_ASSERT_TRUE(s_m.macros.favorites_present);
@@ -1314,7 +1314,7 @@ static void test_macros_favorites_edge_cases(void)
     TEST_ASSERT_EQUAL_STRING("b", s_m.macros.favorites[1]);
     TEST_ASSERT_EQUAL_STRING("c", s_m.macros.favorites[2]);
 
-    /* Id za długie na bufor nie przechodzi w przyciętej postaci (jak id makra). */
+    /* An id too long for the buffer does not pass in trimmed form (like a macro id). */
     char json[512];
     snprintf(json, sizeof(json),
              "{\"macros\":[],\"favorites\":[\"%s\",\"ok\"]}", repeat('f', DS_STR_MACRO_ID));
@@ -1336,7 +1336,7 @@ static void test_macros_icon_and_color_types_and_truncation(void)
         TEST_ASSERT_EQUAL_STRING("", s_m.macros.macros[i].color);
     }
 
-    /* Za długa nazwa jest przycinana do pola i zawsze kończy się NUL. */
+    /* A name that is too long is trimmed to the field and always ends with NUL. */
     char icon[200], color[200], json[600];
     memset(icon, 'i', sizeof(icon) - 1);
     icon[sizeof(icon) - 1] = '\0';
@@ -1363,9 +1363,9 @@ static void test_macros_thirty_trimmed_to_max(void)
     TEST_ASSERT_EQUAL_UINT8(1, s_m.macros.n_favorites);
 }
 
-/* --- temat system ------------------------------------------------------------ */
+/* --- system topic ------------------------------------------------------------ */
 
-/* Próbka D2 (snapshot_active.json i topic_system_ok.json są zgodne). */
+/* D2 sample (snapshot_active.json and topic_system_ok.json are consistent). */
 static void check_system_sample(void)
 {
     const ds_system_t *x = &s_m.system;
@@ -1431,7 +1431,7 @@ static void test_system_sample_in_snapshot_and_topic(void)
     check_system_sample();
 }
 
-/* Temat system z JSON w teście (model aktywny); data_json to wartość "data". */
+/* A system topic from JSON in the test (active model); data_json is the value of "data". */
 static void apply_system(const char *data_json)
 {
     static char big[16384];
@@ -1520,7 +1520,7 @@ static void test_system_value_rules(void)
     TEST_ASSERT_EQUAL_INT32(DS_SYSTEM_NONE, x->net_down_history.v[3]);
     TEST_ASSERT_EQUAL_INT32(INT32_MAX, x->net_down_history.v[4]);
     TEST_ASSERT_EQUAL_INT32(12, x->net_down_history.v[5]);
-    TEST_ASSERT_EQUAL_UINT8(0, x->net_up_history.n); /* nie tablica */
+    TEST_ASSERT_EQUAL_UINT8(0, x->net_up_history.n); /* not an array */
 
     TEST_ASSERT_TRUE(x->disk_present);
     TEST_ASSERT_EQUAL_STRING("/", x->disk_path);
@@ -1544,7 +1544,7 @@ static void test_system_history_keeps_last_sixty(void)
     apply_system(data);
     TEST_ASSERT_EQUAL_UINT8(DS_SYSTEM_POINTS, s_m.system.cpu_history.n);
     TEST_ASSERT_EQUAL_INT32(15, s_m.system.cpu_history.v[0]);
-    /* Wartości 15..74 mieszczą się w zakresie 0–100, więc przycięcie ich nie zmienia. */
+    /* Values 15..74 fit in the 0-100 range, so trimming does not change them. */
     TEST_ASSERT_EQUAL_INT32(74, s_m.system.cpu_history.v[59]);
 }
 
@@ -1614,7 +1614,7 @@ static void test_system_missing_objects_leave_no_residue(void)
     TEST_ASSERT_EQUAL_UINT8(0, x->n_top_mem);
     TEST_ASSERT_EQUAL_STRING("", x->top_cpu[0].name);
 
-    /* Stan stale i dane nie-obiekt: bez śmieci. */
+    /* Stale state and non-object data: no garbage. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_system_ok.json"));
     apply("{\"v\":1,\"type\":\"topic\",\"name\":\"system\",\"state\":{\"status\":\"stale\","
           "\"data\":null}}");
@@ -1635,7 +1635,7 @@ static void test_system_hidden_while_locked(void)
 
 /* --- discord ------------------------------------------------------------------ */
 
-/* Próbka D2 (snapshot_active.json i topic_discord_ok.json są zgodne). */
+/* D2 sample (snapshot_active.json and topic_discord_ok.json are consistent). */
 static void check_discord_sample(void)
 {
     const ds_discord_t *d = &s_m.discord;
@@ -1674,7 +1674,7 @@ static void test_discord_sample_in_snapshot_and_topic(void)
     check_discord_sample();
 }
 
-/* Temat discord z JSON w teście (model aktywny); data_json to wartość "data". */
+/* A discord topic from JSON in the test (active model); data_json is the value of "data". */
 static void apply_discord(const char *data_json)
 {
     static char big[16384];
@@ -1732,24 +1732,24 @@ static void test_discord_odd_elements(void)
                   "\"last\":{\"sender\":\"Ola\",\"text\":\"hej\",\"at\":\"2026-10-06T09:00:00+02:00\"}},"
                   "{\"id\":\"c\",\"name\":\"C\",\"kind\":\"dm\",\"unread\":\"9\",\"last\":null}]}");
     const ds_discord_t *d = &s_m.discord;
-    /* Liczba i inne nieobiekty na liście pomijane. */
+    /* A number and other non-objects in the list are skipped. */
     TEST_ASSERT_EQUAL_UINT8(3, d->n_conversations);
-    /* Rozmowa bez last. */
+    /* Conversation without last. */
     TEST_ASSERT_EQUAL_STRING("a", d->conversations[0].id);
     TEST_ASSERT_FALSE(d->conversations[0].last.present);
     TEST_ASSERT_EQUAL_STRING("", d->conversations[0].last.sender);
     TEST_ASSERT_EQUAL_INT64(0, d->conversations[0].last.at);
-    /* kind kopiowany jako tekst. */
+    /* kind copied as text. */
     TEST_ASSERT_EQUAL_STRING("b", d->conversations[1].id);
     TEST_ASSERT_EQUAL_STRING("channel", d->conversations[1].kind);
     TEST_ASSERT_TRUE(d->conversations[1].last.present);
     TEST_ASSERT_EQUAL_STRING("hej", d->conversations[1].last.text);
     TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:00:00+02:00"), d->conversations[1].last.at);
-    /* last: null i unread złego typu. */
+    /* last: null and unread of the wrong type. */
     TEST_ASSERT_FALSE(d->conversations[2].last.present);
     TEST_ASSERT_EQUAL_INT32(0, d->conversations[2].unread);
 
-    /* unread złego typu: licznik -1, pole 0. */
+    /* unread of the wrong type: counter -1, field 0. */
     apply_discord("{\"running\":true,\"unread\":-2}");
     TEST_ASSERT_EQUAL_INT32(-2, s_m.discord.unread);
     TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_DISCORD));
@@ -1785,7 +1785,7 @@ static void test_discord_hidden_while_locked(void)
 
 static void test_mutated_samples(void)
 {
-    /* Deterministyczne mutacje próbek (zamiana, wstawienie, ucięcie bajtów): bez błędów ASan/UBSan. */
+    /* Deterministic sample mutations (replacement, insertion, truncating bytes): no ASan/UBSan errors. */
     static const char *k_files[] = {
         "snapshot_active.json", "snapshot_locked.json", "topic_mail_ok.json",
         "topic_health_ok.json", "topic_weather_ok.json", "topic_macros_ok.json",
@@ -1814,10 +1814,10 @@ static void test_mutated_samples(void)
                     buf[pos] = b;
                     break;
                 case 1:
-                    n = pos + 1; /* ucięcie */
+                    n = pos + 1; /* truncation */
                     break;
                 default:
-                    memmove(buf + pos, buf + pos + 1, n - pos - 1); /* usunięcie bajtu */
+                    memmove(buf + pos, buf + pos + 1, n - pos - 1); /* byte removal */
                     n--;
                     break;
                 }
@@ -1825,7 +1825,7 @@ static void test_mutated_samples(void)
                     n = 1;
                 }
             }
-            /* Raz z modelem aktywnym, raz zablokowanym. */
+    /* Once with an active model, once locked. */
             if (round % 2 == 0) {
                 load_active();
             } else {

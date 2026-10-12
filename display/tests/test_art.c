@@ -1,10 +1,10 @@
 /*
- * Okładka (zadanie E3): wynik skalowania JPEG identyczny bajt w bajt z wersją
- * z pełnym buforem obrazu (sumy CRC-32 policzone na kodzie przed zmianą),
- * szczyt własnych alokacji ds_art i limit pikseli PNG.
+ * Cover art (task E3): JPEG scaling result byte-for-byte identical to the version
+ * with a full image buffer (CRC-32 sums computed on the code before the change),
+ * peak of ds_art's own allocations and the PNG pixel limit.
  *
- * Ten test kompiluje własną kopię ds_art.c z DS_ART_MAX_PNG_PIXELS = 64×64
- * (CMakeLists.txt), reszta ds_core bez zmian.
+ * This test compiles its own copy of ds_art.c with DS_ART_MAX_PNG_PIXELS = 64×64
+ * (CMakeLists.txt), the rest of ds_core unchanged.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -49,7 +49,7 @@ static bool read_fixture(const char *name, uint8_t **out, size_t *len)
     return ok;
 }
 
-/* CRC-32 (IEEE 802.3, jak zlib), bitowo: wolne, ale wystarczy na testy. */
+/* CRC-32 (IEEE 802.3, like zlib), bitwise: slow, but enough for tests. */
 static uint32_t crc32(const uint8_t *p, size_t n)
 {
     uint32_t c = 0xffffffffu;
@@ -63,10 +63,10 @@ static uint32_t crc32(const uint8_t *p, size_t n)
 }
 
 /*
- * Sumy CRC-32 pikseli wyniku (RGB888 w kolejności LVGL), policzone na kodzie
- * sprzed zadania E3 (pełny obraz BGR z TJpgDec, potem średnia z obszaru).
- * Pliki z tools/gen_art_fixture.py. Rozmiary celu: zmniejszanie w obu osiach
- * (240, 97, 1), powiększanie (1024) i mieszane (400×120, 100×330 do 240).
+ * CRC-32 sums of the result pixels (RGB888 in LVGL order), computed on the code
+ * from before task E3 (full BGR image from TJpgDec, then area average).
+ * Files from tools/gen_art_fixture.py. Target sizes: shrinking on both axes
+ * (240, 97, 1), enlarging (1024) and mixed (400×120, 100×330 to 240).
  */
 typedef struct {
     const char *file;
@@ -122,7 +122,7 @@ static void test_jpg_pixels_identical_to_full_buffer_version(void)
     }
 }
 
-/* Szczyt własnych alokacji ds_art przy dekodowaniu pliku do 240×240. */
+/* Peak of ds_art's own allocations when decoding a file up to 240×240. */
 static size_t peak_for(const char *file)
 {
     uint8_t *jpg = NULL;
@@ -134,7 +134,7 @@ static size_t peak_for(const char *file)
     free(jpg);
     TEST_ASSERT_NOT_NULL_MESSAGE(art, file);
     ds_art_free(art);
-    /* Wynik (ok. 169 KB) jest w szczycie. */
+    /* The result (about 169 KB) is at the peak. */
     TEST_ASSERT_GREATER_OR_EQUAL(240u * 240u * 3u, peak);
     return peak;
 }
@@ -142,25 +142,25 @@ static size_t peak_for(const char *file)
 static void test_peak_jpg_640(void)
 {
     size_t peak = peak_for("art_baseline.jpg");
-    printf("szczyt 640x640: %zu B\n", peak);
+    printf("peak 640x640: %zu B\n", peak);
     TEST_ASSERT_LESS_OR_EQUAL(262144u, peak);
 }
 
 static void test_peak_jpg_1024(void)
 {
     size_t peak = peak_for("art_1024x1024.jpg");
-    printf("szczyt 1024x1024: %zu B\n", peak);
+    printf("peak 1024x1024: %zu B\n", peak);
     TEST_ASSERT_LESS_OR_EQUAL(262144u, peak);
 }
 
 static void test_peak_jpg_200(void)
 {
     size_t peak = peak_for("art_200x200.jpg");
-    printf("szczyt 200x200: %zu B\n", peak);
+    printf("peak 200x200: %zu B\n", peak);
     TEST_ASSERT_LESS_OR_EQUAL(393216u, peak);
 }
 
-/* Szczyt po zwolnieniu wszystkiego i ponownym liczeniu bez dekodowania: zero. */
+/* Peak after freeing everything and recounting without decoding: zero. */
 static void test_peak_reset_after_free(void)
 {
     peak_for("art_baseline.jpg");
@@ -168,7 +168,7 @@ static void test_peak_reset_after_free(void)
     TEST_ASSERT_EQUAL(0, ds_art_peak_bytes());
 }
 
-/* Uszkodzony środek JPEG: NULL, bez wycieku (LeakSanitizer) i bez trwałych alokacji. */
+/* Corrupted middle of a JPEG: NULL, no leak (LeakSanitizer) and no persistent allocations. */
 static void test_truncated_jpg(void)
 {
     uint8_t *jpg = NULL;
@@ -194,7 +194,7 @@ static unsigned char *encode_png(unsigned w, unsigned h, size_t *len)
     return png;
 }
 
-/* Limit w tym teście: 64×64 (CMakeLists.txt). */
+/* Limit in this test: 64×64 (CMakeLists.txt). */
 static void test_png_over_limit_without_image_allocation(void)
 {
     TEST_ASSERT_EQUAL_UINT32(64u * 64u, DS_ART_MAX_PNG_PIXELS);

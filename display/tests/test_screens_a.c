@@ -1,4 +1,4 @@
-/* Ekrany Start, Komunikacja i Praca (zadanie 10): zrzuty scr_* i dotyk. */
+/* Start, Communication and Work screens (task 10): scr_* snapshots and touch. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -25,12 +25,12 @@
 #include "ui/scr_work.h"
 #include "unity.h"
 
-#define EPOCH_0941 1791272460 /* 2026-10-06 09:41 w Warszawie */
+#define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
 
-/* Model ma ok. 270 KB: tylko statycznie. */
+/* The model is about 270 KB: static only. */
 static ds_model_t s_model;
 
-/* --- Atrapy zależności ----------------------------------------------------- */
+/* --- Dependency fakes ------------------------------------------------------ */
 
 static struct {
     int calls;
@@ -42,7 +42,7 @@ static struct {
     uint32_t last_id;
     int cancels;
     uint32_t cancelled_id;
-    bool sync_error; /* cb od razu z błędem, zwraca 0 (jak ds_app bez połączenia) */
+    bool sync_error; /* cb immediately with an error, returns 0 (like ds_app without a connection) */
 } s_fake;
 
 static uint32_t fake_action(const char *name, const char *params_json, ds_ui_action_cb_t cb,
@@ -81,10 +81,10 @@ static bool fake_fetch_art(ds_ui_http_cb_t cb, void *user)
 
 static const ds_ui_deps_t s_deps = {fake_action, fake_cancel, fake_fetch_art};
 
-/* Wynik ostatniej akcji z atrapy: ok z result_json (może być NULL) albo błąd. */
+/* Result of the last fake action: ok with result_json (may be NULL) or an error. */
 static void deliver(bool ok, const char *result_json, const char *error_message)
 {
-    TEST_ASSERT_NOT_NULL_MESSAGE(s_fake.cb, "brak oczekującej akcji");
+    TEST_ASSERT_NOT_NULL_MESSAGE(s_fake.cb, "no pending action");
     ds_action_result_t res;
     memset(&res, 0, sizeof(res));
     res.ok = ok;
@@ -107,7 +107,7 @@ static void deliver(bool ok, const char *result_json, const char *error_message)
     free(json);
 }
 
-/* Wynik z próbki action_result_*.json (przez parser, jak w ds_app). */
+/* Result from the action_result_*.json sample (through the parser, as in ds_app). */
 static void deliver_sample(const char *name)
 {
     char *json = ds_samples_load(name);
@@ -116,14 +116,14 @@ static void deliver_sample(const char *name)
     TEST_ASSERT_EQUAL(DS_MSG_ACTION_RESULT,
                       ds_proto_apply(&s_model, json, strlen(json), NULL, NULL, &res));
     free(json);
-    TEST_ASSERT_NOT_NULL_MESSAGE(s_fake.cb, "brak oczekującej akcji");
+    TEST_ASSERT_NOT_NULL_MESSAGE(s_fake.cb, "no pending action");
     ds_ui_action_cb_t cb = s_fake.cb;
     s_fake.cb = NULL;
     cb(s_fake.user, &res);
     free(res.result_json);
 }
 
-/* --- Pomocnicze -------------------------------------------------------------- */
+/* --- Helpers ----------------------------------------------------------------- */
 
 static void at_ms(uint32_t ms)
 {
@@ -131,7 +131,7 @@ static void at_ms(uint32_t ms)
     ds_test_render();
 }
 
-/* Wiadomość JSON przez parser i zgłoszenie zmian (jak ds_app). */
+/* A JSON message through the parser and change reporting (as in ds_app). */
 static void apply_json(const char *json)
 {
     uint32_t changed = 0;
@@ -165,7 +165,7 @@ static void start_active(void)
     ds_test_render();
 }
 
-/* Zmiana modelu w teście (np. pusta lista) zgłoszona jak z ds_app. */
+/* A model change in the test (e.g. an empty list) reported as from ds_app. */
 static void model_changed(ds_topic_t t)
 {
     ds_ui_model_changed(&s_model, DS_TOPIC_BIT(t));
@@ -185,7 +185,7 @@ static lv_point_t center_of(lv_obj_t *obj)
     return p;
 }
 
-/* Wskaźnik dotykowy sterowany z testu. */
+/* Touch pointer driven from the test. */
 static lv_indev_t *s_indev;
 static lv_point_t s_touch_point;
 static lv_indev_state_t s_touch_state;
@@ -206,7 +206,7 @@ static void tap(lv_point_t p)
     lv_indev_read(s_indev);
 }
 
-/* Przytrzymanie: wciśnięcie przez 600 ms (próg LVGL 400 ms). */
+/* Long press: pressed for 600 ms (LVGL threshold 400 ms). */
 static void long_press(lv_point_t p)
 {
     uint32_t now = ds_platform_ms();
@@ -229,7 +229,7 @@ static bool tree_visible(lv_obj_t *obj)
     return true;
 }
 
-/* Pierwsza widoczna etykieta pod root z tekstem równym needle (exact) albo go zawierającym. */
+/* First visible label under root with text equal to needle (exact) or containing it. */
 static lv_obj_t *find_label(lv_obj_t *root, const char *needle, bool exact)
 {
     if (lv_obj_check_type(root, &lv_label_class) && tree_visible(root)) {
@@ -248,7 +248,7 @@ static lv_obj_t *find_label(lv_obj_t *root, const char *needle, bool exact)
     return NULL;
 }
 
-/* Liczba etykiet pod root (także ukrytych) z tekstem zawierającym needle. */
+/* Number of labels under root (hidden too) with text containing needle. */
 static int count_labels_any(lv_obj_t *root, const char *needle)
 {
     int n = 0;
@@ -272,7 +272,7 @@ static lv_obj_t *must_find(lv_obj_t *root, const char *needle, bool exact)
     return l;
 }
 
-/* Najbliższy przodek (albo sam obiekt), który jest klikalny. */
+/* Nearest ancestor (or the object itself) that is clickable. */
 static lv_obj_t *clickable_of(lv_obj_t *obj)
 {
     for (lv_obj_t *o = obj; o != NULL; o = lv_obj_get_parent(o)) {
@@ -315,13 +315,13 @@ void setUp(void)
 
 void tearDown(void)
 {
-    /* Maski zaokrągleń po lv_snapshot: pełne odświeżenie przed lv_deinit. */
+    /* Rounding masks after lv_snapshot: a full refresh before lv_deinit. */
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(NULL);
     lv_deinit();
 }
 
-/* --- Zrzuty ------------------------------------------------------------------ */
+/* --- Snapshots --------------------------------------------------------------- */
 
 static void test_snapshot_start(void)
 {
@@ -396,7 +396,7 @@ static void test_join_button_runs_meet_join(void)
     TEST_ASSERT_EQUAL_STRING("{\"event_id\":\"ev-002\"}", s_fake.params);
     TEST_ASSERT_TRUE(lv_obj_has_state(btn, LV_STATE_DISABLED));
 
-    /* W trakcie drugie dotknięcie nic nie wysyła. */
+    /* While in progress a second tap sends nothing. */
     tap(center_of(btn));
     TEST_ASSERT_EQUAL(1, s_fake.calls);
 
@@ -434,7 +434,7 @@ static void test_join_survives_clock_update(void)
     start_active();
     lv_obj_t *btn = clickable_of(must_find(tile(DS_SCR_START), "Dołącz", true));
     tap(center_of(btn));
-    /* Zegar co minutę nie przerywa akcji przycisku. */
+    /* The clock does not interrupt the button's action every minute. */
     s_model.clock.epoch += 60;
     ds_text_copy(s_model.clock.time, sizeof(s_model.clock.time), "09:42");
     model_changed(DS_T_CLOCK);
@@ -453,7 +453,7 @@ static void test_today_row_joins_meeting(void)
     TEST_ASSERT_EQUAL_STRING("meet.join", s_fake.name);
     TEST_ASSERT_EQUAL_STRING("{\"event_id\":\"ev-001\"}", s_fake.params);
     TEST_ASSERT_TRUE(lv_obj_has_state(row, LV_STATE_DISABLED));
-    /* Zegar odświeża tylko stany wierszy: akcja trwa dalej. */
+    /* The clock refreshes only the row states: the action continues. */
     s_model.clock.epoch += 60;
     model_changed(DS_T_CLOCK);
     TEST_ASSERT_EQUAL(0, s_fake.cancels);
@@ -498,17 +498,17 @@ static void test_long_press_today_row_refreshes_calendar(void)
 static void test_next_meeting_countdown_variants(void)
 {
     start_active();
-    /* Za 25 min. */
+    /* In 25 min. */
     s_model.clock.epoch = s_model.calendar.events[1].start - 25 * 60;
     model_changed(DS_T_CLOCK);
     TEST_ASSERT_NOT_NULL(find_label(tile(DS_SCR_START), "za 25 min", true));
-    /* Trwa. */
+    /* In progress. */
     s_model.clock.epoch = s_model.calendar.events[1].start + 60;
     model_changed(DS_T_CLOCK);
     TEST_ASSERT_NOT_NULL(find_label(tile(DS_SCR_START), "trwa", true));
 }
 
-/* --- Komunikacja ---------------------------------------------------------------- */
+/* --- Communication -------------------------------------------------------------- */
 
 static void test_mail_row_opens_mail(void)
 {
@@ -544,7 +544,7 @@ static void test_refresh_during_action_cancels_it(void)
     uint32_t id = s_fake.last_id;
     TEST_ASSERT_NOT_EQUAL(0, id);
 
-    /* Nowa lista maili usuwa wiersz z oczekującą akcją: akcja anulowana. */
+    /* A new mail list removes the row with a pending action: the action is cancelled. */
     apply_sample("topic_mail_ok.json");
     ds_test_render();
     TEST_ASSERT_EQUAL(1, s_fake.cancels);
@@ -562,14 +562,14 @@ static void test_mail_card_opens_full_list(void)
     TEST_ASSERT_EQUAL(0, s_fake.calls);
     at_ms(1000);
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_comm_mail_list"));
-    /* W oknie także starsze maile (poza czterema na kaflu). */
+    /* The window also has older mails (beyond the four on the tile). */
     lv_obj_t *row = clickable_of(must_find(lv_screen_active(), "Przypomnienie o płatności", true));
     lv_obj_scroll_to_view_recursive(row, LV_ANIM_OFF);
     ds_test_render();
     tap(center_of(row));
     TEST_ASSERT_EQUAL_STRING("mail.open", s_fake.name);
     TEST_ASSERT_EQUAL_STRING("{\"id\":\"msg-995\"}", s_fake.params);
-    /* Zamknięcie okna anuluje akcję wiersza w oknie. */
+    /* Closing the window cancels the window row's action. */
     ds_modal_close();
     ds_test_render();
     TEST_ASSERT_EQUAL(1, s_fake.cancels);
@@ -611,7 +611,7 @@ static void test_messenger_tile_opens_app(void)
     TEST_ASSERT_TRUE(toast_has("Chrome nie odpowiada"));
 }
 
-/* --- Praca ------------------------------------------------------------------- */
+/* --- Work -------------------------------------------------------------------- */
 
 static void test_task_complete_then_undo(void)
 {
@@ -638,7 +638,7 @@ static void test_task_complete_survives_list_refresh(void)
     show(DS_SCR_WORK);
     lv_obj_t *row = clickable_of(must_find(tile(DS_SCR_WORK), "Zamówić prezent dla zespołu", true));
     tap(center_of(row));
-    /* Lista zadań odświeżona przed wynikiem: „Cofnij” i tak się pojawia. */
+    /* The task list refreshed before the result: "Cofnij" appears anyway. */
     apply_sample("topic_tasks_ok.json");
     TEST_ASSERT_EQUAL(0, s_fake.cancels);
     deliver(true, "{}", NULL);
@@ -655,7 +655,7 @@ static void test_task_sync_error_rebuilds_list(void)
     tap(center_of(row));
     at_ms(300);
     TEST_ASSERT_TRUE(toast_has("Brak połączenia z daemonem"));
-    /* Lista odbudowana: wiersz znów aktywny. */
+    /* List rebuilt: the row is active again. */
     row = clickable_of(must_find(tile(DS_SCR_WORK), "Zamówić prezent dla zespołu", true));
     TEST_ASSERT_FALSE(lv_obj_has_state(row, LV_STATE_DISABLED));
     s_fake.sync_error = false;
@@ -671,7 +671,7 @@ static void test_refresh_error_replaces_info(void)
     deliver(false, NULL, "Nieznany temat: mail");
     at_ms(1000);
     TEST_ASSERT_TRUE(toast_has("Nieznany temat: mail"));
-    /* Po błędzie „Odświeżanie…” już nie wraca. */
+    /* After an error "Odświeżanie…" does not come back. */
     at_ms(1000 + DS_TOAST_ERROR_MS + 100);
     at_ms(1000 + DS_TOAST_ERROR_MS + 400);
     TEST_ASSERT_NULL(ds_toast_current());
@@ -732,7 +732,7 @@ static void test_modal_close_cancels_transitions(void)
     TEST_ASSERT_EQUAL(1, s_fake.cancels);
     TEST_ASSERT_EQUAL(id, s_fake.cancelled_id);
     ds_test_render();
-    /* Usunięcie zawartości okna po zamknięciu nie anuluje drugi raz. */
+    /* Removing the window content after closing does not cancel a second time. */
     TEST_ASSERT_EQUAL(1, s_fake.cancels);
 }
 
@@ -757,14 +757,14 @@ static void test_long_press_column_header_refreshes(void)
     TEST_ASSERT_EQUAL_STRING("{\"topic\":\"bitbucket\"}", s_fake.params);
 }
 
-/* --- Prywatność ----------------------------------------------------------------- */
+/* --- Privacy -------------------------------------------------------------------- */
 
 static const char *const k_secrets[] = {"Przegląd architektury", "Faktura do akceptacji",
                                         "Zespół płatności",      "DEMO-412",
                                         "Eksport CSV",           "Zapłacić za prąd",
                                         "Zofia",                 "Daily zespołu"};
 
-/* Żadna etykieta pod root (także ukryta) nie zawiera treści z próbek. */
+/* No label under root (hidden too) contains content from the samples. */
 static void assert_no_content(lv_obj_t *root)
 {
     for (size_t i = 0; i < sizeof(k_secrets) / sizeof(k_secrets[0]); i++) {
@@ -800,7 +800,7 @@ static void test_disconnect_clears_everything(void)
     show(DS_SCR_WORK);
     tap(center_of(clickable_of(must_find(tile(DS_SCR_WORK), "Błąd zaokrąglenia", false))));
     TEST_ASSERT_TRUE(ds_modal_is_open());
-    /* Jak ds_app przy rozłączeniu: model wyczyszczony, potem zgłoszenie. */
+    /* Like ds_app on disconnect: model cleared, then the report. */
     ds_model_clear_content(&s_model);
     ds_model_reset_topic(&s_model, DS_T_SESSION);
     ds_ui_connection(false);
@@ -819,9 +819,9 @@ static void test_unlock_without_new_data_shows_nothing(void)
     assert_no_content(lv_screen_active());
 }
 
-/* --- Poprawki z przeglądu ------------------------------------------------------- */
+/* --- Review fixes --------------------------------------------------------------- */
 
-/* Przesuwa wydarzenie kalendarza o dni. */
+/* Shifts a calendar event by days. */
 static void shift_event(uint8_t i, int days)
 {
     s_model.calendar.events[i].start += (int64_t)days * 86400;
@@ -832,7 +832,7 @@ static void shift_event(uint8_t i, int days)
 static void test_today_lists_only_todays_meetings(void)
 {
     start_active();
-    /* Kalendarz z daemona sięga 24 h naprzód: dwa ostatnie jutro. */
+    /* The daemon's calendar reaches 24 h ahead: the last two are tomorrow. */
     shift_event(3, 1);
     shift_event(4, 1);
     model_changed(DS_T_CALENDAR);
@@ -920,7 +920,7 @@ static void test_clock_only_restyles_today_rows(void)
     lv_obj_t *daily = must_find(tile(DS_SCR_START), "Daily zespołu", true);
     lv_obj_t *row = lv_obj_get_parent(daily);
     TEST_ASSERT_EQUAL(1, count_visible_exact(tile(DS_SCR_START), "trwa"));
-    /* 10:05: Daily (09:30–10:00) minione, bez „trwa”; wiersze te same obiekty. */
+    /* 10:05: Daily (09:30-10:00) past, without "trwa"; rows are the same objects. */
     s_model.clock.epoch += 24 * 60;
     ds_text_copy(s_model.clock.time, sizeof(s_model.clock.time), "10:05");
     model_changed(DS_T_CLOCK);
@@ -946,7 +946,7 @@ static void test_info_does_not_drop_undo(void)
     ds_toast_info("bitbucket", "Odświeżanie…");
     at_ms(1700);
     TEST_ASSERT_TRUE(toast_has("Odświeżanie…"));
-    /* Po informacji (3 s) „Cofnij” wraca z resztą swojego czasu (do 6000 ms). */
+    /* After the notice (3 s) "Cofnij" returns with the rest of its time (up to 6000 ms). */
     at_ms(1500 + DS_TOAST_INFO_MS + 50);
     at_ms(1500 + DS_TOAST_INFO_MS + 300);
     TEST_ASSERT_TRUE(toast_has("Cofnij"));
@@ -976,11 +976,11 @@ static void test_ticket_modal_closes_when_issue_gone(void)
     show(DS_SCR_WORK);
     tap(center_of(clickable_of(must_find(tile(DS_SCR_WORK), "Błąd zaokrąglenia", false))));
     TEST_ASSERT_TRUE(ds_modal_is_open());
-    /* Inny ticket zniknął: okno zostaje. */
+    /* Another ticket disappeared: the window stays. */
     s_model.jira.n_issues--;
     model_changed(DS_T_JIRA);
     TEST_ASSERT_TRUE(ds_modal_is_open());
-    /* DEMO-412 (pierwszy) zniknął z issues: okno się zamyka. */
+    /* DEMO-412 (the first) disappeared from issues: the window closes. */
     memmove(&s_model.jira.issues[0], &s_model.jira.issues[1],
             sizeof(s_model.jira.issues[0]) * (size_t)(s_model.jira.n_issues - 1));
     s_model.jira.n_issues--;
@@ -1018,7 +1018,7 @@ static void test_hidden_counters_have_no_text(void)
     ds_badge_set(badge, 0);
     TEST_ASSERT_TRUE(lv_obj_is_hidden(badge));
     TEST_ASSERT_EQUAL_STRING("", lv_label_get_text(badge));
-    /* Licznik w nagłówku Poczty po blokadzie: ukryty i pusty. */
+    /* Counter in the Mail header after lock: hidden and empty. */
     apply_sample("snapshot_locked.json");
     TEST_ASSERT_EQUAL(0, count_labels_any(tile(DS_SCR_COMM), "27"));
 }
@@ -1039,7 +1039,7 @@ static void test_tasks_state_reset_when_data_lost(void)
     TEST_ASSERT_EQUAL(2, s_fake.calls);
 }
 
-/* --- Kafel „Czaty” (chat i discord) ----------------------------------------------- */
+/* --- "Czaty" tile (chat and discord) ---------------------------------------------- */
 
 #define DISCORD_NOT_RUNNING                                                                      \
     "{\"v\":1,\"type\":\"topic\",\"name\":\"discord\",\"state\":{\"status\":\"ok\","           \
@@ -1058,7 +1058,7 @@ static void test_tasks_state_reset_when_data_lost(void)
     "{\"v\":1,\"type\":\"topic\",\"name\":\"chat\",\"state\":{\"status\":\"disabled\","        \
     "\"updated_at\":null,\"error\":null,\"data\":null}}"
 
-/* Wiersz (klikalny przodek) etykiety z nazwą pod root. */
+/* Row (clickable ancestor) of the label with the name under root. */
 static lv_obj_t *row_of(lv_obj_t *root, const char *name)
 {
     lv_obj_t *row = clickable_of(must_find(root, name, true));
@@ -1066,22 +1066,22 @@ static lv_obj_t *row_of(lv_obj_t *root, const char *name)
     return row;
 }
 
-/* Nagłówek kafla „Czaty” (kontener z tytułem, znacznikiem i licznikiem). */
+/* Header of the "Czaty" tile (container with title, marker and counter). */
 static lv_obj_t *chats_header(void)
 {
     return lv_obj_get_parent(must_find(tile(DS_SCR_COMM), "Czaty", true));
 }
 
 /*
- * Karta danych kafla „Czaty”: wiersze szukane tylko w niej (nadawcy z próbek
- * są też w Poczcie).
+ * Data card of the "Czaty" tile: rows searched only in it (the senders from samples
+ * are also in Mail).
  */
 static lv_obj_t *chats_card(void)
 {
     return lv_obj_get_parent(chats_header());
 }
 
-/* Wiersze w kolejności: names[i] jest i-tym dzieckiem tej samej listy. */
+/* Rows in order: names[i] is the i-th child of the same list. */
 static void assert_rows_in_order(lv_obj_t *root, const char *const *names, uint32_t n)
 {
     lv_obj_t *list = lv_obj_get_parent(row_of(root, names[0]));
@@ -1098,7 +1098,7 @@ static bool color_is(lv_color_t c, uint32_t hex)
     return lv_color_eq(c, lv_color_hex(hex));
 }
 
-/* Wiersz ma ikonę źródła i pigułkę z liczbą w kolorze źródła. */
+/* A row has a source icon and a pill with the count in the source color. */
 static void assert_row_source(lv_obj_t *row, const char *icon, uint32_t color, const char *unread)
 {
     lv_obj_t *ic = must_find(row, icon, true);
@@ -1133,13 +1133,13 @@ static void test_chats_tile_from_samples(void)
     assert_row_source(row_of(t, "Zespół płatności"), DS_ICON_CHAT, DS_C_CHAT, "3");
     TEST_ASSERT_NULL(find_label(row_of(t, "Zofia Żółkiewska"), DS_ICON_DISCORD, true));
     TEST_ASSERT_NULL(find_label(marta, DS_ICON_CHAT, true));
-    /* Wiersze Poczty bez ikony źródła. */
+    /* Mail rows without a source icon. */
     lv_obj_t *mail = row_of(tile(DS_SCR_COMM), "Faktura do akceptacji");
     TEST_ASSERT_NULL(find_label(mail, DS_ICON_CHAT, true));
     TEST_ASSERT_NULL(find_label(mail, DS_ICON_DISCORD, true));
 }
 
-/* Karty komunikatorów z logo marek zamiast wspólnej ikony sms. */
+/* Messenger cards with brand logos instead of a shared sms icon. */
 static void test_messenger_cards_brand_icons(void)
 {
     start_active();
@@ -1180,7 +1180,7 @@ static void test_discord_row_without_conversation_does_nothing(void)
     start_active();
     show(DS_SCR_COMM);
     lv_obj_t *row = row_of(chats_card(), "Paweł, Ola, Kuba");
-    /* Model zmieniony bez zgłoszenia (wiersz jeszcze stary). */
+    /* Model changed without a report (the row still old). */
     s_model.discord.running = false;
     tap(center_of(row));
     TEST_ASSERT_EQUAL(0, s_fake.calls);
@@ -1210,9 +1210,9 @@ static void test_chats_card_opens_full_list(void)
     TEST_ASSERT_EQUAL(0, s_fake.calls);
     ds_test_render();
     lv_obj_t *scr = lv_screen_active();
-    /* Tytuł okna. */
+    /* Window title. */
     TEST_ASSERT_EQUAL(2, count_visible_exact(scr, "Czaty"));
-    /* Lista okna: ta, w której jest „Kawa i śniadania” (na kaflu jej nie ma). */
+    /* Window list: the one containing "Kawa i śniadania" (it is not on the tile). */
     lv_obj_t *list = lv_obj_get_parent(row_of(scr, "Kawa i śniadania"));
     static const char *const order[] = {"Marta Wiśniewska", "Zofia Żółkiewska",
                                         "Paweł, Ola, Kuba", "Zespół płatności",
@@ -1222,7 +1222,7 @@ static void test_chats_card_opens_full_list(void)
     at_ms(1000);
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_comm_chats_list"));
 
-    /* Wiersz Discorda w oknie: discord.open, sukces zamyka okno. */
+    /* A Discord row in the window: discord.open, success closes the window. */
     lv_obj_t *row = row_of(list, "Ekipa z serwera");
     lv_obj_scroll_to_view_recursive(row, LV_ANIM_OFF);
     ds_test_render();
@@ -1248,7 +1248,7 @@ static void test_chats_modal_follows_discord(void)
     TEST_ASSERT_NOT_NULL(find_label(list, "Nowa nazwa serwera", true));
     TEST_ASSERT_EQUAL(0, count_labels_any(list, "Ekipa z serwera"));
     TEST_ASSERT_EQUAL_UINT32(7, lv_obj_get_child_count(list));
-    /* Blokada zamyka okno. */
+    /* Lock closes the window. */
     apply_sample("snapshot_locked.json");
     at_ms(500);
     TEST_ASSERT_FALSE(ds_modal_is_open());
@@ -1300,12 +1300,12 @@ static void test_chats_both_errors_show_chat_card(void)
     TEST_ASSERT_NOT_NULL(find_label(t, "Google: HTTP 401", true));
     TEST_ASSERT_NULL(find_label(t, "DBus: odmowa", false));
     TEST_ASSERT_EQUAL(0, count_labels_any(t, "Marta Wiśniewska"));
-    /* Bez danych dotknięcie karty nie otwiera okna. */
+    /* Without data a tap on the card does not open a window. */
     tap(center_of(must_find(t, "Google: HTTP 401", true)));
     TEST_ASSERT_FALSE(ds_modal_is_open());
 }
 
-/* Błąd Chatu przy zamkniętym Discordzie: karta błędu Chatu jak przed etapem (decyzja 2026-10-07). */
+/* Chat error with Discord closed: the Chat error card as before the stage (decision 2026-10-07). */
 static void test_chats_chat_error_and_discord_closed_show_chat_card(void)
 {
     start_active();
@@ -1321,7 +1321,7 @@ static void test_chats_chat_error_and_discord_closed_show_chat_card(void)
     at_ms(1000);
     TEST_ASSERT_TRUE(
         ds_test_snapshot_check(lv_screen_active(), "scr_comm_chats_chat_error_discord_closed"));
-    /* Bez danych dotknięcie karty nie otwiera okna. */
+    /* Without data a tap on the card does not open a window. */
     tap(center_of(must_find(t, "Google: HTTP 401", true)));
     TEST_ASSERT_FALSE(ds_modal_is_open());
 }
@@ -1342,7 +1342,7 @@ static void test_chats_disabled_chat_and_discord_error_show_discord_card(void)
 static void test_chats_without_discord_topic(void)
 {
     start_active();
-    /* Starszy daemon: tematu discord nie ma. */
+    /* Older daemon: there is no discord topic. */
     ds_model_reset_topic(&s_model, DS_T_DISCORD);
     model_changed(DS_T_DISCORD);
     show(DS_SCR_COMM);
@@ -1357,7 +1357,7 @@ static void test_chats_newer_discord_message_goes_first(void)
 {
     start_active();
     show(DS_SCR_COMM);
-    /* „Ekipa z serwera” dostaje wiadomość o 09:40 (tylko temat discord). */
+    /* "Ekipa z serwera" gets a message at 09:40 (discord topic only). */
     s_model.discord.conversations[2].last.at = EPOCH_0941 - 60;
     model_changed(DS_T_DISCORD);
     lv_obj_t *t = chats_card();
@@ -1376,9 +1376,9 @@ static void test_chats_lock_hides_content(void)
     start_active();
     show(DS_SCR_COMM);
     TEST_ASSERT_NOT_NULL(find_label(tile(DS_SCR_COMM), "Marta Wiśniewska", true));
-    /* Slot kafla Czaty (karta danych i karta niedostępności). */
+    /* Slot of the Czaty tile (data card and unavailable card). */
     lv_obj_t *slot = lv_obj_get_parent(lv_obj_get_parent(chats_header()));
-    /* Blokada: snapshot z session locked i zredagowanymi tematami. */
+    /* Lock: a snapshot with session locked and redacted topics. */
     apply_sample("snapshot_locked.json");
     ds_test_render();
     TEST_ASSERT_FALSE(ds_model_active(&s_model));
@@ -1392,7 +1392,7 @@ static void test_chats_lock_hides_content(void)
     TEST_ASSERT_NOT_NULL(find_label(slot, "Zofia Żółkiewska", true));
 }
 
-/* --- Funkcje pomocnicze ekranów ------------------------------------------------------ */
+/* --- Screen helper functions --------------------------------------------------------- */
 
 static void set_clock(const char *iso, const char *date)
 {
@@ -1406,7 +1406,7 @@ static void test_scr_hhmm_zones_and_midnight(void)
     set_clock("2026-10-06T09:41:00+02:00", "2026-10-06");
     ds_scr_hhmm(&s_model, EPOCH_0941, out);
     TEST_ASSERT_EQUAL_STRING("09:41", out);
-    /* 22:00Z to północ w Warszawie: nowy dzień lokalny. */
+    /* 22:00Z is midnight in Warsaw: a new local day. */
     int64_t midnight = EPOCH_0941 + 51540;
     ds_scr_hhmm(&s_model, midnight, out);
     TEST_ASSERT_EQUAL_STRING("00:00", out);
@@ -1418,7 +1418,7 @@ static void test_scr_hhmm_zones_and_midnight(void)
     set_clock("2026-10-06T07:41:00Z", "2026-10-06");
     ds_scr_hhmm(&s_model, EPOCH_0941, out);
     TEST_ASSERT_EQUAL_STRING("07:41", out);
-    /* Bez strefy: UTC; czas przed 1970: poprawna godzina. */
+    /* Without a zone: UTC; time before 1970: correct hour. */
     set_clock("", "");
     ds_scr_hhmm(&s_model, -60, out);
     TEST_ASSERT_EQUAL_STRING("23:59", out);
@@ -1464,7 +1464,7 @@ static void test_scr_due_text(void)
     TEST_ASSERT_EQUAL_STRING("9 października", out);
     ds_scr_due_text(&s_model, "", out, sizeof(out), &color);
     TEST_ASSERT_EQUAL_STRING("", out);
-    /* Przełom roku. */
+    /* Year boundary. */
     set_clock("2026-12-31T23:59:00+01:00", "2026-12-31");
     ds_scr_due_text(&s_model, "2027-01-01", out, sizeof(out), &color);
     TEST_ASSERT_EQUAL_STRING("Jutro", out);
@@ -1493,7 +1493,7 @@ static void test_scr_temp_and_round_clamp(void)
     TEST_ASSERT_EQUAL(15, ds_scr_round(14.6, 0, 999));
 }
 
-/* --- Prawdziwy ds_app z atrapą sieci ---------------------------------------------- */
+/* --- Real ds_app with a network fake ---------------------------------------------- */
 
 static void real_on_model(uint32_t c)
 {
@@ -1529,7 +1529,7 @@ static void send_sample(const char *name)
     free(json);
 }
 
-/* Id ostatniej wysłanej akcji (z ramki {"…","id":"aN",…}). */
+/* Id of the last sent action (from the frame {"…","id":"aN",…}). */
 static void last_action_id(char *out, size_t cap)
 {
     TEST_ASSERT_TRUE(ds_fake_net_sent_count() > 0);
@@ -1557,7 +1557,7 @@ static void test_real_app_late_results_are_ignored(void)
     send_sample("snapshot_active.json");
     ds_test_render();
 
-    /* Wiersz maila z akcją usunięty przez nową listę: spóźniony błąd bez kafelka. */
+    /* A mail row with an action removed by a new list: a late error without a tile. */
     show(DS_SCR_COMM);
     tap(center_of(clickable_of(must_find(tile(DS_SCR_COMM), "Faktura do akceptacji", true))));
     TEST_ASSERT_NOT_NULL(strstr(ds_fake_net_sent(ds_fake_net_sent_count() - 1), "mail.open"));
@@ -1573,7 +1573,7 @@ static void test_real_app_late_results_are_ignored(void)
     at_ms(300);
     TEST_ASSERT_FALSE(toast_has("Spóźniony błąd"));
 
-    /* jira.transitions po zamknięciu okna: wynik nie otwiera listy przejść. */
+    /* jira.transitions after the window closes: the result does not open the transitions list. */
     show(DS_SCR_WORK);
     tap(center_of(clickable_of(must_find(tile(DS_SCR_WORK), "Błąd zaokrąglenia", false))));
     ds_test_render();

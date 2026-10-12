@@ -1,4 +1,4 @@
-/* Wspólny start ekranu (ds_main_start): siedem ekranów, licznik na pasku, hook modelu. */
+/* Shared display start (ds_main_start): seven screens, bar counter, model hook. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -17,21 +17,21 @@
 #include "ui/ds_ui.h"
 #include "unity.h"
 
-#define EPOCH_0941 1791272460 /* 2026-10-06 09:41 w Warszawie */
+#define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
 
 static lv_display_t *s_disp;
 
 static int s_hook_calls;
 static uint32_t s_hook_mask;
 static const ds_model_t *s_hook_model;
-static int s_hook_before_ui; /* wywołania hooka, gdy powłoka nie miała jeszcze tego modelu */
+static int s_hook_before_ui; /* hook calls when the shell did not yet have this model */
 
 static void hook(const ds_model_t *m, uint32_t changed)
 {
     s_hook_calls++;
     s_hook_mask |= changed;
     s_hook_model = m;
-    /* Hook po ds_ui_model_changed: powłoka ma już ten model. */
+    /* Hook after ds_ui_model_changed: the shell already has this model. */
     if (ds_ui_model() != m) {
         s_hook_before_ui++;
     }
@@ -49,7 +49,7 @@ void setUp(void)
     ds_fake_net_reset();
     s_disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(s_disp);
-    /* Rejestr ekranów przeżywa lv_deinit: bez tego test nie odróżni rejestracji od poprzedniej. */
+    /* The screen registry survives lv_deinit: without it the test cannot tell this registration from the previous one. */
     for (int s = 0; s < DS_SCR__COUNT; s++) {
         ds_ui_register_screen((ds_screen_t)s, NULL);
     }
@@ -57,7 +57,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    /* Zrzut i maski zaokrągleń LVGL: jedno pełne odświeżenie przed lv_deinit (CLAUDE.md). */
+    /* LVGL snapshot and rounding masks: one full refresh before lv_deinit (CLAUDE.md). */
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(NULL);
     lv_deinit();
@@ -81,7 +81,7 @@ static void open_active(void)
     ds_test_render();
 }
 
-/* Pierwszy napis pod obiektem (głębokość w głąb), NULL gdy brak. */
+/* First text under the object (depth-first), NULL if none. */
 static const char *first_label_text(lv_obj_t *obj)
 {
     if (lv_obj_check_type(obj, &lv_label_class)) {
@@ -97,7 +97,7 @@ static const char *first_label_text(lv_obj_t *obj)
     return NULL;
 }
 
-/* Liczba etykiet o tekście równym text pod obiektem (bez względu na widoczność). */
+/* Number of labels with text equal to text under the object (regardless of visibility). */
 static int count_labels(lv_obj_t *obj, const char *text)
 {
     int n = 0;
@@ -111,7 +111,7 @@ static int count_labels(lv_obj_t *obj, const char *text)
     return n;
 }
 
-/* Kafel z kafelkiem zastępczym ma etykietę z nazwą ekranu; zarejestrowany ekran ma własną treść. */
+/* A tile with a placeholder tile has a label with the screen name; a registered screen has its own content. */
 static int registered_screens(void)
 {
     int n = 0;
@@ -137,7 +137,7 @@ static void test_bar_counters_after_hello_and_snapshot(void)
     TEST_ASSERT_EQUAL_INT(1, ds_fake_net_connect_count());
     open_active();
     TEST_ASSERT_TRUE(ds_model_active(ds_app_model()));
-    /* Liczniki jak na zrzucie shell_start_tile: 27, 11 (Chat 6 i Discord 5), 3, 9, 4. */
+    /* Counters as in the shell_start_tile snapshot: 27, 11 (Chat 6 and Discord 5), 3, 9, 4. */
     static const char *const expected[DS_BAR__COUNT] = {"27", "11", "3", "9", "4"};
     for (int c = 0; c < DS_BAR__COUNT; c++) {
         const char *text = first_label_text(ds_bar_counter_badge((ds_bar_counter_t)c));
@@ -162,7 +162,7 @@ static void test_null_hook_works(void)
     ds_main_start(s_disp, NULL);
     open_active();
     TEST_ASSERT_TRUE(ds_model_active(ds_app_model()));
-    /* Wcześniejszy hook nie zostaje po kolejnym starcie z NULL. */
+    /* An earlier hook does not remain after the next start with NULL. */
     ds_main_start(s_disp, hook);
     ds_main_start(s_disp, NULL);
     s_hook_calls = 0;
@@ -180,7 +180,7 @@ static void test_empty_token_shows_hint(void)
     TEST_ASSERT_EQUAL_INT(0, count_labels(lv_screen_active(), "Brak połączenia z daemonem"));
 }
 
-/* USB (ESP): bez tokenu łączy się normalnie, bez podpowiedzi o tokenie. */
+/* USB (ESP): without a token it connects normally, without a token hint. */
 static void test_usb_without_token_no_hint(void)
 {
     ds_platform_host_set_token("");

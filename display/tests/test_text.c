@@ -1,4 +1,4 @@
-/* ds_text_copy: kopia UTF-8 przycięta na granicy znaku, z "…" i '?' za złe bajty. */
+/* ds_text_copy: UTF-8 copy trimmed at a character boundary, with "…" and '?' for bad bytes. */
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,7 +15,7 @@ static void check(const char *src, size_t cap, const char *expected)
     size_t n = ds_text_copy(buf, cap, src);
     TEST_ASSERT_EQUAL_STRING(expected, buf);
     TEST_ASSERT_EQUAL_size_t(strlen(expected), n);
-    /* Nic poza cap bajtami. */
+    /* Nothing beyond cap bytes. */
     for (size_t i = cap; i < sizeof(buf); i++) {
         TEST_ASSERT_EQUAL_CHAR('X', buf[i]);
     }
@@ -37,12 +37,12 @@ static void test_truncated_with_ellipsis(void)
 
 static void test_truncated_on_char_boundary(void)
 {
-    /* "zażółć" ma 10 bajtów. Przy cap 7 na tekst zostają 3 bajty: "za" i pół "ż". */
+    /* "zażółć" is 10 bytes. With cap 7, 3 bytes remain for text: "za" and half of "ż". */
     check("za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87", 7, "za\xe2\x80\xa6");
-    /* Przy cap 9 zostaje 5 bajtów: "zaż" i pół "ó". */
+    /* With cap 9, 5 bytes remain: "zaż" and half of "ó". */
     check("za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87", 9, "za\xc5\xbc\xe2\x80\xa6");
     check("za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87", 11, "za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87");
-    /* Znak 4-bajtowy (emoji) nie jest dzielony. */
+    /* A 4-byte character (emoji) is not split. */
     check("a\xf0\x9f\x98\x80" "b", 6, "a\xe2\x80\xa6");
     check("a\xf0\x9f\x98\x80" "b", 7, "a\xf0\x9f\x98\x80" "b");
 }
@@ -50,7 +50,7 @@ static void test_truncated_on_char_boundary(void)
 static void test_invalid_utf8_replaced(void)
 {
     check("\xff\xfe", 10, "??");
-    /* Samotny bajt kontynuacji, ucięta sekwencja, nadmiarowe kodowanie, surogat, > U+10FFFF. */
+    /* A lone continuation byte, truncated sequence, overlong encoding, surrogate, > U+10FFFF. */
     check("a\x80" "b", 10, "a?b");
     check("a\xc5", 10, "a?");
     check("\xc5" "a", 10, "?a");
@@ -59,13 +59,13 @@ static void test_invalid_utf8_replaced(void)
     check("\xed\xa0\x80", 10, "???");
     check("\xf4\x90\x80\x80", 10, "????");
     check("\xf8\x88\x80\x80\x80", 10, "?????");
-    /* Poprawne graniczne: U+07FF, U+FFFF, U+10FFFF. */
+    /* Valid boundary cases: U+07FF, U+FFFF, U+10FFFF. */
     check("\xdf\xbf\xef\xbf\xbf\xf4\x8f\xbf\xbf", 20, "\xdf\xbf\xef\xbf\xbf\xf4\x8f\xbf\xbf");
 }
 
 static void test_invalid_counted_after_replacement(void)
 {
-    /* '?' zajmuje 1 bajt; przycięcie liczy bajty po zamianie. */
+    /* '?' takes 1 byte; trimming counts bytes after the replacement. */
     check("\xff\xff\xff\xff\xff\xff", 6, "??\xe2\x80\xa6");
 }
 
@@ -75,7 +75,7 @@ static void test_null_and_tiny_caps(void)
     check("abc", 1, "");
     check(NULL, 1, "");
     check("\xc5\xbc", 1, "");
-    /* Za mało miejsca na "…": przycięcie bez niego, nadal na granicy znaku. */
+    /* Not enough room for "…": trimmed without it, still at a character boundary. */
     check("abc", 3, "ab");
     check("\xc5\xbc\xc5\xbc", 3, "\xc5\xbc");
     check("\xc5\xbc\xc5\xbc", 2, "");
@@ -88,7 +88,7 @@ static void test_null_and_tiny_caps(void)
 
 static void test_huge_source(void)
 {
-    /* 1 MB tekstu: wynik to początek z "…", bez czytania poza buforami (ASan). */
+    /* 1 MB of text: the result is the start with "…", without reading outside the buffers. */
     size_t len = 1024 * 1024;
     char *big = malloc(len + 1);
     TEST_ASSERT_NOT_NULL(big);

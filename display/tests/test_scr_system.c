@@ -1,4 +1,4 @@
-/* Ekran Komputer (temat system): układ, wykresy, aktualizacja w miejscu, stany. */
+/* Computer screen (system topic): layout, charts, in-place update, states. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -19,12 +19,12 @@
 #include "ui/scr_system.h"
 #include "unity.h"
 
-#define EPOCH_0941 1791272460 /* 2026-10-06 09:41 w Warszawie */
+#define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
 
-/* Model ma ok. 270 KB: tylko statycznie. */
+/* The model is about 270 KB: static only. */
 static ds_model_t s_model;
 
-/* --- Pomocnicze -------------------------------------------------------------- */
+/* --- Helpers ----------------------------------------------------------------- */
 
 static void at_ms(uint32_t ms)
 {
@@ -73,7 +73,7 @@ static lv_obj_t *tile(void)
     return ds_carousel_tile(DS_SCR_SYSTEM);
 }
 
-/* Temat system z próbki D2 (topic_system_ok.json) do zmiany przez cJSON. */
+/* The system topic from the D2 sample (topic_system_ok.json) to be modified via cJSON. */
 static cJSON *system_doc(void)
 {
     char *json = ds_samples_load("topic_system_ok.json");
@@ -115,7 +115,7 @@ static void doc_set_data(cJSON *root, const char *key, cJSON *value)
     doc_set(doc_data(root), key, value);
 }
 
-/* Tablica liczb (cJSON) z n wartości; DS_SYSTEM_NONE daje null. */
+/* Array of numbers (cJSON) of n values; DS_SYSTEM_NONE gives null. */
 static cJSON *int_array(const int32_t *v, int n)
 {
     cJSON *a = cJSON_CreateArray();
@@ -150,7 +150,7 @@ static bool tree_visible(lv_obj_t *obj)
     return true;
 }
 
-/* Liczba widocznych etykiet pod root o tekście równym text. */
+/* Number of visible labels under root with text equal to text. */
 static int count_visible(lv_obj_t *root, const char *text)
 {
     int n = 0;
@@ -165,7 +165,7 @@ static int count_visible(lv_obj_t *root, const char *text)
     return n;
 }
 
-/* Liczba etykiet pod root o tekście równym text (także ukrytych). */
+/* Number of labels under root with text equal to text (hidden ones too). */
 static int count_all(lv_obj_t *root, const char *text)
 {
     int n = 0;
@@ -179,8 +179,8 @@ static int count_all(lv_obj_t *root, const char *text)
     return n;
 }
 
-/* Pierwsza etykieta pod root, której tekst zaczyna się od prefix (NULL, gdy brak; wielokropek
- * LV_LABEL_LONG_MODE_DOTS podmienia koniec tekstu etykiety). */
+/* First label under root whose text starts with prefix (NULL if none; the ellipsis of
+ * LV_LABEL_LONG_MODE_DOTS replaces the end of the label text). */
 static lv_obj_t *find_label(lv_obj_t *root, const char *prefix)
 {
     if (lv_obj_check_type(root, &lv_label_class) &&
@@ -197,7 +197,7 @@ static lv_obj_t *find_label(lv_obj_t *root, const char *prefix)
     return NULL;
 }
 
-/* Pierwszy obiekt klasy cls pod root (NULL, gdy brak). */
+/* First object of class cls under root (NULL if none). */
 static lv_obj_t *find_class(lv_obj_t *root, const lv_obj_class_t *cls)
 {
     if (lv_obj_check_type(root, cls)) {
@@ -213,7 +213,7 @@ static lv_obj_t *find_class(lv_obj_t *root, const lv_obj_class_t *cls)
     return NULL;
 }
 
-/* Liczba obiektów w drzewie (z root). */
+/* Number of objects in the tree (including root). */
 static int count_objects(lv_obj_t *root)
 {
     int n = 1;
@@ -234,7 +234,7 @@ static int count_series(lv_obj_t *chart)
     return n;
 }
 
-/* Punkty pierwszej serii wykresu równe ds_system_points(series, lo, hi). */
+/* Points of the first chart series equal to ds_system_points(series, lo, hi). */
 static void assert_series(ds_scr_system_chart_t which, const ds_series_t *series, int32_t lo,
                           int32_t hi)
 {
@@ -276,13 +276,13 @@ void setUp(void)
 
 void tearDown(void)
 {
-    /* Pamięć podręczna masek zaokrągleń: pełne odświeżenie przed lv_deinit. */
+    /* Rounding mask cache: a full refresh before lv_deinit. */
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(NULL);
     lv_deinit();
 }
 
-/* --- Zrzuty ------------------------------------------------------------------ */
+/* --- Snapshots --------------------------------------------------------------- */
 
 static void test_snapshot_system(void)
 {
@@ -291,7 +291,7 @@ static void test_snapshot_system(void)
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_system"));
 }
 
-/* Pierwszy odczyt: CPU i sieć bez wartości, historie z jednym punktem, top_cpu puste. */
+/* First reading: CPU and network without values, histories with one point, top_cpu empty. */
 static void test_snapshot_system_start(void)
 {
     start_active();
@@ -312,7 +312,7 @@ static void test_snapshot_system_start(void)
     doc_set(doc_obj(doc, "processes"), "top_cpu", cJSON_CreateArray());
     apply_doc_free(doc);
     show_system();
-    /* CPU, pobieranie, wysyłanie i pierwszy wiersz pustej listy CPU. */
+    /* CPU, download, upload and the first row of the empty CPU list. */
     TEST_ASSERT_EQUAL(4, count_visible(tile(), "—"));
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "47%"));
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "55 °C"));
@@ -333,7 +333,7 @@ static void test_snapshot_system_no_sensor(void)
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_system_no_sensor"));
 }
 
-/* --- Próbka D2 --------------------------------------------------------------- */
+/* --- D2 sample --------------------------------------------------------------- */
 
 static void test_texts_from_sample(void)
 {
@@ -349,21 +349,21 @@ static void test_texts_from_sample(void)
     for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
         TEST_ASSERT_EQUAL_MESSAGE(1, count_visible(tile(), texts[i]), texts[i]);
     }
-    /* chrome i code są na obu listach. */
+    /* chrome and code are on both lists. */
     TEST_ASSERT_EQUAL(2, count_visible(tile(), "chrome"));
     TEST_ASSERT_EQUAL(2, count_visible(tile(), "code"));
-    /* Bez braków w pełnej próbce; znacznik nieaktualności ukryty przy ok. */
+    /* No gaps in the full sample; the staleness marker is hidden when ok. */
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "—"));
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "Brak czujnika temperatury"));
     TEST_ASSERT_EQUAL(0, count_visible(tile(), DS_ICON_HISTORY));
     TEST_ASSERT_EQUAL(1, count_all(tile(), DS_ICON_HISTORY));
-    /* Pasek dysku z procentem. */
+    /* Disk bar with a percentage. */
     lv_obj_t *bar = find_class(tile(), &lv_bar_class);
     TEST_ASSERT_NOT_NULL(bar);
     TEST_ASSERT_EQUAL_INT32(61, lv_bar_get_value(bar));
 }
 
-/* --- Wykresy ----------------------------------------------------------------- */
+/* --- Charts ------------------------------------------------------------------ */
 
 static void test_charts_from_sample(void)
 {
@@ -387,9 +387,9 @@ static void test_charts_from_sample(void)
     TEST_ASSERT_EQUAL(2, count_series(ds_scr_system_chart(DS_SCR_SYSTEM_NET)));
 }
 
-/* --- Aktualizacja w miejscu ----------------------------------------------------- */
+/* --- In-place update ------------------------------------------------------------ */
 
-/* Temat z CPU pct, historią CPU (n punktów od start), pobieraniem i listą top_cpu (n_top). */
+/* Topic with CPU pct, CPU history (n points from start), download and the top_cpu list (n_top). */
 static void apply_variant(const char *status, int32_t cpu_pct, int32_t cpu_start, int n,
                           int32_t down, int n_top)
 {
@@ -433,7 +433,7 @@ static void test_updates_in_place(void)
     }
     int objects = count_objects(tile());
 
-    /* 1: krótka historia, większy ruch (inna skala sieci), jeden proces CPU. */
+    /* 1: short history, more traffic (different network scale), one CPU process. */
     apply_variant("ok", 64, 3, 12, 30 * 1024 * 1024, 1);
     assert_cpu_texts(64);
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "30 MB/s"));
@@ -441,7 +441,7 @@ static void test_updates_in_place(void)
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "gnome-shell"));
     TEST_ASSERT_EQUAL(0, count_visible(tile(), DS_ICON_HISTORY));
 
-    /* 2: pełna historia, bez procesów CPU. */
+    /* 2: full history, no CPU processes. */
     apply_variant("ok", 91, 40, 60, 2048, 0);
     assert_cpu_texts(91);
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "2,0 kB/s"));
@@ -449,13 +449,13 @@ static void test_updates_in_place(void)
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "—"));
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "9%"));
 
-    /* 3: znowu trzy procesy. */
+    /* 3: three processes again. */
     apply_variant("ok", 5, 70, 30, 1000, 3);
     assert_cpu_texts(5);
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "gnome-shell"));
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "—"));
 
-    /* 4: stale: znacznik widoczny, dane dalej pokazane. */
+    /* 4: stale: marker visible, data still shown. */
     apply_variant("stale", 77, 10, 60, 1000, 2);
     assert_cpu_texts(77);
     TEST_ASSERT_EQUAL(1, count_visible(tile(), DS_ICON_HISTORY));
@@ -465,13 +465,13 @@ static void test_updates_in_place(void)
     }
     TEST_ASSERT_EQUAL(objects, count_objects(tile()));
 
-    /* Powrót do ok ukrywa znacznik. */
+    /* Returning to ok hides the marker. */
     apply_variant("ok", 12, 10, 60, 1000, 3);
     TEST_ASSERT_EQUAL(0, count_visible(tile(), DS_ICON_HISTORY));
     TEST_ASSERT_EQUAL(objects, count_objects(tile()));
 }
 
-/* --- Krótka historia ------------------------------------------------------------- */
+/* --- Short history --------------------------------------------------------------- */
 
 static void test_short_history(void)
 {
@@ -501,7 +501,7 @@ static void test_short_history(void)
     TEST_ASSERT_EQUAL_INT32(50, t[59]);
 }
 
-/* --- Bez czujnika ------------------------------------------------------------------ */
+/* --- No sensor --------------------------------------------------------------------- */
 
 static void test_no_sensor_and_back(void)
 {
@@ -526,7 +526,7 @@ static void test_no_sensor_and_back(void)
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "55 °C"));
 }
 
-/* --- Pozostałe przypadki brzegowe ------------------------------------------------------ */
+/* --- Remaining edge cases -------------------------------------------------------------- */
 
 static void test_disk_null(void)
 {
@@ -573,7 +573,7 @@ static void test_top_cpu_zero_and_empty(void)
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "gnome-shell"));
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "4%"));
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "3%"));
-    /* Lista RAM bez zmian. */
+    /* RAM list unchanged. */
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "chrome"));
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "3,2 GB"));
 }
@@ -594,7 +594,7 @@ static void test_long_process_name(void)
     TEST_ASSERT_EQUAL_INT32(148, lv_obj_get_width(l));
 }
 
-/* --- Stany ------------------------------------------------------------------------- */
+/* --- States ------------------------------------------------------------------------ */
 
 static void test_error_then_data(void)
 {
@@ -633,7 +633,7 @@ static void test_older_daemon_without_topic(void)
     assert_no_charts();
 }
 
-/* --- Blokada i rozłączenie ----------------------------------------------------------- */
+/* --- Lock and disconnect ------------------------------------------------------------- */
 
 static void test_lock_clears_and_unlock_restores(void)
 {
@@ -657,7 +657,7 @@ static void test_disconnect_clears_and_reconnect_restores(void)
     start_active();
     show_system();
     assert_all_charts();
-    /* Jak ds_app: model wyczyszczony przed zgłoszeniem rozłączenia. */
+    /* Like ds_app: model cleared before the disconnect is reported. */
     ds_model_init(&s_model);
     ds_ui_model_changed(&s_model, DS_ALL_MASK);
     ds_ui_connection(false);

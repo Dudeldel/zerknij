@@ -1,4 +1,4 @@
-/* Atrapa portu łącza USB dla testów host. */
+/* USB link port fake for host tests. */
 #include "ds_fake_port.h"
 
 #include <stdlib.h>
@@ -20,14 +20,14 @@ static struct {
     bytes_t tx;
     size_t write_cap;
     size_t write_budget;
-    /* Ramki z tx, liczone od nowa po każdej zmianie tx. */
+    /* Frames from tx, recounted after every change to tx. */
     bool frames_valid;
     ds_fake_frame_t *frames;
     int frame_count;
     int frame_cap;
     int tx_errors;
     bool overflow;
-    /* Miejsce w rx, od którego bajty idą po zgubionych (SIZE_MAX: brak). */
+    /* Position in rx from which bytes go after the dropped ones (SIZE_MAX: none). */
     size_t lost_at;
 } s_port = {.write_cap = SIZE_MAX, .write_budget = SIZE_MAX, .lost_at = SIZE_MAX};
 
@@ -78,8 +78,8 @@ static size_t port_write(const uint8_t *data, size_t len)
 
 static size_t port_read(uint8_t *buf, size_t cap)
 {
-    /* Jak zadanie odbioru w firmware: znacznik ustawiony, zanim przyjdą bajty
-     * spoza luki; jeden odczyt nie przechodzi przez lukę. */
+    /* Like the receive task in firmware: the flag is set before bytes
+     * from beyond the gap arrive; a single read does not cross the gap. */
     if (s_port.lost_at == s_port.rx_pos && s_port.rx_pos < s_port.rx.len) {
         s_port.overflow = true;
         s_port.lost_at = SIZE_MAX;

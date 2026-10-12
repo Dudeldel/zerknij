@@ -1,4 +1,4 @@
-/* ds_model: stan początkowy, aktywność sesji, czyszczenie treści i liczniki. */
+/* ds_model: initial state, session activity, content clearing and counters. */
 #include <stdlib.h>
 #include <string.h>
 
@@ -107,7 +107,7 @@ static void test_system_topic(void)
     TEST_ASSERT_EQUAL_INT(DS_T_SYSTEM, t);
     TEST_ASSERT_EQUAL_INT(DS_T_HEALTH + 1, DS_T_SYSTEM);
 
-    /* Temat treści: czyszczony razem z innymi, licznik zawsze -1. */
+    /* Content topic: cleared together with the others, the counter is always -1. */
     TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_SYSTEM]);
     set_session(DS_ST_OK, "active");
     s_m.meta[DS_T_SYSTEM].status = DS_ST_OK;
@@ -127,7 +127,7 @@ static void test_system_topic(void)
     TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_SYSTEM]);
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.system, &s_m.system, sizeof(s_m.system));
 
-    /* Reset pojedynczego tematu nie rusza sąsiadów. */
+    /* Resetting a single topic does not touch its neighbors. */
     s_m.mic.muted = true;
     s_m.system.cpu_pct = 5;
     ds_model_reset_topic(&s_m, DS_T_SYSTEM);
@@ -135,7 +135,7 @@ static void test_system_topic(void)
     TEST_ASSERT_EQUAL_INT32(0, s_m.system.cpu_pct);
 }
 
-/* Próbki daemona: temat system jest redacted przy blokadzie, a health go zna. */
+/* Daemon samples: the system topic is redacted on lock, and health knows it. */
 static void test_system_in_samples(void)
 {
     char *json = ds_samples_load("snapshot_locked.json");
@@ -166,7 +166,7 @@ static void test_discord_topic(void)
     TEST_ASSERT_EQUAL_INT(DS_T_DISCORD + 1, DS_T__COUNT);
     TEST_ASSERT_TRUE((DS_CONTENT_MASK & DS_TOPIC_BIT(DS_T_DISCORD)) != 0);
 
-    /* Temat treści: czyszczony razem z innymi. */
+    /* Content topic: cleared together with the others. */
     set_session(DS_ST_OK, "active");
     s_m.meta[DS_T_DISCORD].status = DS_ST_OK;
     s_m.data_count[DS_T_DISCORD] = 5;
@@ -186,7 +186,7 @@ static void test_discord_topic(void)
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.discord, &s_m.discord, sizeof(s_m.discord));
 }
 
-/* Próbki daemona: discord zredagowany z licznikiem przy blokadzie, health go zna. */
+/* Daemon samples: discord redacted with a counter on lock, and health knows it. */
 static void test_discord_in_samples(void)
 {
     char *json = ds_samples_load("snapshot_locked.json");
@@ -223,7 +223,7 @@ static void test_reset_topic_only_that_topic(void)
     TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_MAIL].status);
     TEST_ASSERT_EQUAL_INT32(3, s_m.mail.unread_total);
 
-    /* Temat spoza zakresu nic nie zmienia. */
+    /* A topic outside the range changes nothing. */
     ds_model_reset_topic(&s_m, DS_T__COUNT);
     TEST_ASSERT_EQUAL_INT32(3, s_m.mail.unread_total);
 }

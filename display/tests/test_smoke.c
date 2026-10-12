@@ -1,4 +1,4 @@
-/* Test dymny: LVGL na wyświetlaczu testowym, zrzut ekranu i czas platformy host. */
+/* Smoke test: LVGL on the test display, screenshot and host platform time. */
 #define _POSIX_C_SOURCE 200809L
 
 #include <stdio.h>
@@ -48,20 +48,20 @@ static void test_smoke_label_matches_snapshot(void)
 
 static void test_one_pixel_change_fails_and_writes_actual(void)
 {
-    /* Celowa różnica na kopii wzorca (smoke_diff.png = smoke.png), żeby nie
-     * kasować wyniku prawdziwej różnicy smoke.png. */
+    /* A deliberate difference on a copy of the reference (smoke_diff.png = smoke.png), so as not to
+     * erase the result of a real smoke.png difference. */
     const char *actual = DS_SNAPSHOT_ACTUAL_DIR "/smoke_diff.png";
     remove(actual);
 
     lv_obj_t *label = make_smoke_label();
     ds_test_render();
-    /* Kopia musi być aktualna; przy DS_UPDATE_SNAPSHOTS=1 ten krok ją zapisuje. */
+    /* The copy must be current; with DS_UPDATE_SNAPSHOTS=1 this step writes it. */
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "smoke_diff"));
 
-    /* W trybie aktualizacji wzorców dalsza część nadpisałaby kopię zmienionym obrazem. */
+    /* In reference update mode the rest would overwrite the copy with the changed image. */
     const char *update = getenv("DS_UPDATE_SNAPSHOTS");
     if (update != NULL && strcmp(update, "1") == 0) {
-        TEST_IGNORE_MESSAGE("różnica pominięta przy DS_UPDATE_SNAPSHOTS=1");
+        TEST_IGNORE_MESSAGE("difference skipped with DS_UPDATE_SNAPSHOTS=1");
     }
 
     lv_obj_align(label, LV_ALIGN_CENTER, 1, 0);
@@ -70,7 +70,7 @@ static void test_one_pixel_change_fails_and_writes_actual(void)
     TEST_ASSERT_FALSE(ds_test_snapshot_check(lv_screen_active(), "smoke_diff"));
     TEST_ASSERT_EQUAL_INT(0, access(actual, R_OK));
 
-    /* Sprzątanie tylko po celowej różnicy. */
+    /* Cleanup only after the deliberate difference. */
     remove(actual);
 }
 
