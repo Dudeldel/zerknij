@@ -1,11 +1,11 @@
-// Atrapy do testów rozszerzenia Chrome w node --test: WebSocket, timery i API chrome.
-// Bez prawdziwej sieci, przeglądarki i czekania.
+// Fakes for the Chrome extension tests in node --test: WebSocket, timers and the chrome API.
+// No real network, browser or waiting.
 
 const WS_CONNECTING = 0;
 const WS_OPEN = 1;
 const WS_CLOSED = 3;
 
-/** Atrapa WebSocket: zapisuje wysłane ramki, pozwala wywołać open/message/close. */
+/** Fake WebSocket: records sent frames, lets tests trigger open/message/close. */
 export class FakeWebSocket {
   static instances = [];
   static reset() {
@@ -25,7 +25,7 @@ export class FakeWebSocket {
     (this._listeners[type] ??= []).push(handler);
   }
 
-  // Metoda WHATWG wołana przez DaemonLink; emituje też zdarzenie close (strażniki DaemonLink to znoszą).
+  // WHATWG method called by DaemonLink; also emits a close event (DaemonLink's guards tolerate it).
   close(code) {
     if (this.readyState === WS_CLOSED) return;
     this.readyState = WS_CLOSED;
@@ -37,7 +37,7 @@ export class FakeWebSocket {
     this.sent.push(data);
   }
 
-  // Wyzwalacze testowe:
+  // Test triggers:
   open() {
     this.readyState = WS_OPEN;
     this._emit("open", {});
@@ -56,13 +56,13 @@ export class FakeWebSocket {
     for (const handler of (this._listeners[type] ?? []).slice()) handler(event);
   }
 
-  /** Wysłane ramki sparsowane z JSON. */
+  /** Sent frames parsed from JSON. */
   get sentJson() {
     return this.sent.map((raw) => JSON.parse(raw));
   }
 }
 
-/** Atrapa timerów ze sterowanym czasem. */
+/** Fake timers with controlled time. */
 export class FakeTimers {
   constructor() {
     this.now = 0;
@@ -91,7 +91,7 @@ export class FakeTimers {
     this._intervals.delete(id);
   }
 
-  /** Przesuwa czas o `ms`, odpalając zaległe timery w kolejności chronologicznej. */
+  /** Advances time by `ms`, firing due timers in chronological order. */
   advance(ms) {
     const target = this.now + ms;
     for (;;) {
@@ -121,7 +121,7 @@ export class FakeTimers {
       } else {
         const t = this._intervals.get(bestId);
         if (t.ms <= 0) {
-          this._intervals.delete(bestId); // ochrona przed pętlą
+          this._intervals.delete(bestId); // guard against an endless loop
         } else {
           t.next += t.ms;
           t.fn();
@@ -160,7 +160,7 @@ function makeMessageEvent() {
     addListener(fn) {
       listeners.push(fn);
     },
-    // Zwraca Promise z odpowiedzią (sendResponse); gdy nikt nie odpowiada, rozwiązuje się undefined.
+    // Returns a Promise with the response (sendResponse); when nobody responds, it resolves to undefined.
     emit(message, sender) {
       return new Promise((resolve) => {
         let responded = false;
@@ -208,10 +208,10 @@ function makeStorageArea() {
 }
 
 /**
- * Stan kart, okien i grup dla atrapy `chrome` (zadanie 5). Karty: `{id, windowId, index, url,
- * pendingUrl?, title?, active?, groupId?, lastAccessed?}`; grupy: `{id, windowId, title, color}`.
- * Ruchy kart naśladują Chrome: `index` to pozycja docelowa, przeniesienie do innego okna
- * zdejmuje kartę z grupy, `tabs.group` układa karty grupy obok siebie, pusta grupa znika.
+ * State of tabs, windows and groups for the `chrome` fake (task 5). Tabs: `{id, windowId, index, url,
+ * pendingUrl?, title?, active?, groupId?, lastAccessed?}`; groups: `{id, windowId, title, color}`.
+ * Tab moves imitate Chrome: `index` is the target position, moving to another window
+ * removes the tab from its group, `tabs.group` places the group's tabs next to each other, an empty group disappears.
  */
 function makeTabsModel(state, calls) {
   const tabs = state.tabs ?? [];
@@ -311,7 +311,7 @@ function makeTabsModel(state, calls) {
           if (tab.windowId !== group.windowId) place(tab, group.windowId, -1);
           tab.groupId = group.id;
         }
-        // Karty grupy obok siebie, w kolejności okna, od miejsca pierwszej z nich.
+        // Group tabs next to each other, in window order, starting at the position of the first of them.
         const windowTabs = inWindow(group.windowId);
         const grouped = windowTabs.filter((tab) => tab.groupId === group.id);
         const first = windowTabs.indexOf(grouped[0]);
@@ -363,10 +363,10 @@ function makeTabsModel(state, calls) {
 }
 
 /**
- * Atrapa `chrome`. `state.tabs` (stan kart), `state.groups`, `state.windows` (identyfikatory
- * okien; domyślnie okna kart) i `state.lastFocusedWindow` (brak → `getLastFocused` odrzuca)
- * zasilają model kart; `chrome.calls` to lista wywołań `{method, args}` API kart, okien i grup.
- * `state.local` / `state.session` to początkowe wartości magazynów.
+ * Fake `chrome`. `state.tabs` (tab state), `state.groups`, `state.windows` (window IDs;
+ * by default the tabs' windows) and `state.lastFocusedWindow` (missing → `getLastFocused` rejects)
+ * feed the tab model; `chrome.calls` is the list of `{method, args}` calls to the tab, window and group APIs.
+ * `state.local` / `state.session` are the initial values of the storages.
  */
 export function fakeChrome(state = {}) {
   const local = makeStorageArea();
@@ -381,7 +381,7 @@ export function fakeChrome(state = {}) {
     calls,
     _tabsState: model.tabs,
     _groupsState: model.groups,
-    /** Wywołania jednej metody (np. "tabs.update") jako listy argumentów. */
+    /** Calls of one method (e.g. "tabs.update") as argument lists. */
     callsOf(method) {
       return calls.filter((call) => call.method === method).map((call) => call.args);
     },
@@ -417,7 +417,7 @@ export function fakeChrome(state = {}) {
   return chrome;
 }
 
-/** Oddaje kontrolę mikrozadaniom (np. po FakeTimers.advance, by dokończyły się await). */
+/** Yields to microtasks (e.g. after FakeTimers.advance, so awaits can finish). */
 export async function flush(times = 8) {
   for (let i = 0; i < times; i += 1) await Promise.resolve();
 }

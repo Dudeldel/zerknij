@@ -1,6 +1,6 @@
-// Komendy od daemona wykonywane w service workerze (spec §8.1): `open_or_focus`,
-// `meet_join`, `tab_group`, `open_tabs`. Bez globalnego `chrome` — API dostaje w `api`.
-// Do konsoli trafia najwyżej nazwa komendy i nazwa klasy błędu (bez adresów).
+// Commands from the daemon executed in the service worker (spec §8.1): `open_or_focus`,
+// `meet_join`, `tab_group`, `open_tabs`. No global `chrome` — the API is passed in `api`.
+// At most the command name and the error class name go to the console (no URLs).
 
 import { defaultMatch, isWebUrl, tabMatches, withMarker } from "./urls.js";
 
@@ -11,14 +11,14 @@ const URLS_MAX = 20;
 const TABS_MAX = 20;
 const TAB_TITLE_MAX = 200;
 
-/** Zły kształt parametrów komendy (kod `bad_params`). */
+/** Wrong shape of the command parameters (code `bad_params`). */
 class BadParams extends Error {}
 
 function ensure(condition) {
   if (!condition) throw new BadParams();
 }
 
-/** Identyfikator ostatnio aktywnego zwykłego okna albo `null`, gdy żadnego nie ma. */
+/** ID of the last focused normal window, or `null` when there is none. */
 async function lastWindowId(api) {
   try {
     const win = await api.windows.getLastFocused({ windowTypes: ["normal"] });
@@ -28,7 +28,7 @@ async function lastWindowId(api) {
   }
 }
 
-/** Z kart pasujących do `match` ta z największym `lastAccessed` (remis: pierwsza z listy). */
+/** Of the tabs matching `match`, the one with the largest `lastAccessed` (tie: first in the list). */
 function bestTab(tabs, match) {
   let best = null;
   for (const tab of tabs) {
@@ -43,7 +43,7 @@ async function focusTab(api, tab) {
   await api.windows.update(tab.windowId, { focused: true });
 }
 
-/** Nowa aktywna karta w ostatnim oknie albo nowe okno, gdy żadnego nie ma. */
+/** New active tab in the last window, or a new window when there is none. */
 async function openTab(api, url) {
   const windowId = await lastWindowId(api);
   if (windowId === null) {
@@ -54,7 +54,7 @@ async function openTab(api, url) {
   await api.windows.update(windowId, { focused: true });
 }
 
-/** `open_or_focus {url, match}` → `{created}`; bez `match` dopasowanie po pochodzeniu i ścieżce. */
+/** `open_or_focus {url, match}` → `{created}`; without `match`, matching is by origin and path. */
 export async function openOrFocus(api, { url, match }) {
   const hasMatch = match !== undefined && match !== null;
   ensure(isWebUrl(url) && (!hasMatch || isWebUrl(match)));
@@ -68,8 +68,8 @@ export async function openOrFocus(api, { url, match }) {
 }
 
 /**
- * `meet_join {url}` → `{autojoin}` (decyzja 4). Otwarta karta tego spotkania jest tylko
- * przełączana, bez zmiany adresu (trwająca rozmowa nie jest przeładowywana).
+ * `meet_join {url}` → `{autojoin}` (decision 4). An already open tab of this meeting is only
+ * switched to, without changing its URL (an ongoing call is not reloaded).
  */
 export async function meetJoin(api, { url }) {
   ensure(isWebUrl(url));
@@ -89,10 +89,10 @@ function checkGroupParams({ title, color, urls }) {
 }
 
 /**
- * `tab_group {title, color, urls}` → `{created}` (decyzja 13). Grupa po dokładnym tytule
- * (przy kilku ta w ostatnim oknie); karty pasujące do adresów przejmowane, także z innych okien;
- * brakujące dokładane; karty z `urls` na początku grupy w kolejności `urls`, inne karty grupy za
- * nimi. Idempotentna.
+ * `tab_group {title, color, urls}` → `{created}` (decision 13). The group is found by exact title
+ * (if several, the one in the last window); tabs matching the URLs are taken over, also from other windows;
+ * missing ones are added; tabs from `urls` go at the start of the group in `urls` order, other group tabs
+ * after them. Idempotent.
  */
 export async function tabGroup(api, params) {
   checkGroupParams(params);
@@ -160,25 +160,25 @@ function checkTabsParams({ tabs }) {
   }
 }
 
-/** Czy tytuł karty zawiera `title` bez rozróżniania wielkości liter (bez `title` zawsze tak). */
+/** Whether the tab title contains `title`, case-insensitively (without `title` always true). */
 function titleMatches(tab, title) {
   if (title === undefined) return true;
   return typeof tab.title === "string" && tab.title.toLowerCase().includes(title.toLowerCase());
 }
 
 /**
- * `open_tabs {tabs: [{url, title?}]}` → `{created}` (krok makra `browser.tabs`). Karty bez grupy,
- * po kolei: karta pasująca do adresu (a przy `title` także z `title` w tytule), nieużyta przez
- * wcześniejsze elementy, zostaje tam, gdzie jest (z kilku ta z największym `lastAccessed`);
- * brakująca to nowa karta w tle w ostatnim oknie (bez okien: nowe okno, do którego trafiają też
- * kolejne). Na końcu karta pierwszego elementu staje się aktywna, a jej okno dostaje fokus.
- * Idempotentna.
+ * `open_tabs {tabs: [{url, title?}]}` → `{created}` (macro step `browser.tabs`). Tabs without a group,
+ * in order: a tab matching the URL (and with `title` in its title, if given), not used by
+ * earlier items, stays where it is (of several, the one with the largest `lastAccessed`);
+ * a missing one becomes a new background tab in the last window (with no windows: a new window, which
+ * also receives the following ones). At the end the first item's tab becomes active and its window gets focus.
+ * Idempotent.
  */
 export async function openTabs(api, params) {
   checkTabsParams(params);
   const tabs = await api.tabs.query({});
   const used = new Set();
-  let windowId; // sprawdzane dopiero przy pierwszej brakującej karcie
+  let windowId; // checked only at the first missing tab
   let created = 0;
   let first = null;
   for (const { url, title } of params.tabs) {
@@ -211,9 +211,9 @@ const COMMANDS = new Map([
 ]);
 
 /**
- * Wykonuje komendę `name` z parametrami `params` na `api` (atrapa chrome w testach).
- * Zwraca `{ok: true, result}` albo `{ok: false, error: {code}}` z kodem `unknown_command`,
- * `bad_params` albo `failed`.
+ * Runs command `name` with parameters `params` on `api` (a chrome fake in tests).
+ * Returns `{ok: true, result}` or `{ok: false, error: {code}}` with code `unknown_command`,
+ * `bad_params` or `failed`.
  */
 export async function runCommand(api, name, params) {
   const command = COMMANDS.get(name);
@@ -225,7 +225,7 @@ export async function runCommand(api, name, params) {
     return { ok: true, result: await command(api, params) };
   } catch (err) {
     if (err instanceof BadParams) return { ok: false, error: { code: "bad_params" } };
-    console.warn("commands: błąd komendy", name, err?.constructor?.name ?? typeof err);
+    console.warn("commands: command error", name, err?.constructor?.name ?? typeof err);
     return { ok: false, error: { code: "failed" } };
   }
 }

@@ -1,4 +1,4 @@
-// Testy zbierania `mail_state` w rozszerzeniu Thunderbirda (spec §7.6) na atrapie `messenger`.
+// Tests of `mail_state` collection in the Thunderbird extension (spec §7.6) on a fake `messenger`.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -22,7 +22,7 @@ const FIXTURE = JSON.parse(
   readFileSync(new URL("./fixtures/mail_state.json", import.meta.url), "utf8"),
 );
 
-/** Scenariusz z jednym kontem `account1` i podanymi nieprzeczytanymi w Odebranych. */
+/** Scenario with a single account `account1` and the given unread messages in the Inbox. */
 function singleAccount(messages, { unread = messages.length, account = {} } = {}) {
   const inbox = inboxFolder("account1");
   return {
@@ -40,8 +40,8 @@ function singleAccount(messages, { unread = messages.length, account = {} } = {}
   };
 }
 
-describe("stałe", () => {
-  it("mają wartości zgodne z daemonem", () => {
+describe("constants", () => {
+  it("match the daemon's values", () => {
     assert.equal(MAX_ACCOUNTS, 100);
     assert.equal(MAX_MESSAGES, 50);
     assert.equal(MAX_TEXT_CHARS, 300);
@@ -54,8 +54,8 @@ describe("stałe", () => {
   });
 });
 
-describe("truncateText i isInbox", () => {
-  it("truncateText ucina do punktów kodowych, nie-napis daje pusty", () => {
+describe("truncateText and isInbox", () => {
+  it("truncateText cuts to code points, a non-string gives empty", () => {
     assert.equal(truncateText("abc", 2), "ab");
     assert.equal(truncateText("abc"), "abc");
     assert.equal(truncateText(undefined), "");
@@ -64,7 +64,7 @@ describe("truncateText i isInbox", () => {
     assert.equal(truncateText("😀😀", 1), "😀");
   });
 
-  it("isInbox tylko dla tablicy specialUse z inbox", () => {
+  it("isInbox only for a specialUse array containing inbox", () => {
     assert.equal(isInbox({ specialUse: ["inbox"] }), true);
     assert.equal(isInbox({ specialUse: ["junk", "inbox"] }), true);
     assert.equal(isInbox({ specialUse: ["junk"] }), false);
@@ -76,7 +76,7 @@ describe("truncateText i isInbox", () => {
 });
 
 describe("collectMailState", () => {
-  it("scenariusz wzorcowy daje fixture i tylko potrzebne zapytania", async () => {
+  it("the standard scenario gives the fixture and only the needed queries", async () => {
     const messenger = makeMessenger(standardScenario());
     const state = await collectMailState(messenger);
 
@@ -93,7 +93,7 @@ describe("collectMailState", () => {
     assert.deepEqual(messenger.calls.continueList, ["list-1"]);
   });
 
-  it("pusta pierwsza strona z niepustym id: wiadomości z dalszych stron", async () => {
+  it("empty first page with a non-empty id: messages from further pages", async () => {
     const scenario = singleAccount([], { unread: 1 });
     scenario.pages["account1://INBOX"].id = "list-9";
     scenario.continued = {
@@ -106,7 +106,7 @@ describe("collectMailState", () => {
     );
   });
 
-  it("60 nieprzeczytanych: 50 najnowszych malejąco", async () => {
+  it("60 unread: the 50 newest in descending order", async () => {
     const messages = Array.from({ length: 60 }, (_, i) =>
       header(i + 1, { date: new Date(Date.UTC(2026, 9, 1, 0, i)) }),
     );
@@ -118,7 +118,7 @@ describe("collectMailState", () => {
     );
   });
 
-  it("remis dat: kolejność po account_id, potem message_id", async () => {
+  it("date tie: ordered by account_id, then message_id", async () => {
     const date = new Date(Date.UTC(2026, 9, 1, 12, 0));
     const inbox1 = inboxFolder("account1");
     const inbox2 = inboxFolder("account2");
@@ -155,7 +155,7 @@ describe("collectMailState", () => {
     );
   });
 
-  it("pomija wiadomości z niepoprawnym Message-ID albo datą", async () => {
+  it("skips messages with an invalid Message-ID or date", async () => {
     const messages = [
       header(1, { messageId: "" }),
       header(2, { messageId: "x".repeat(999) }),
@@ -173,7 +173,7 @@ describe("collectMailState", () => {
     assert.deepEqual(state.messages.map((m) => m.tb_id).sort(), [8, 9]);
   });
 
-  it("rok 1 jest przyjmowany, rok 0 nie", async () => {
+  it("year 1 is accepted, year 0 is not", async () => {
     const year1 = new Date(0);
     year1.setUTCFullYear(1);
     const year0 = new Date(0);
@@ -187,7 +187,7 @@ describe("collectMailState", () => {
     assert.equal(state.messages[0].date, "0001-01-01T00:00:00.000Z");
   });
 
-  it("zdejmuje jedną parę nawiasów z Message-ID", async () => {
+  it("strips one pair of brackets from the Message-ID", async () => {
     const messages = [
       header(1, { messageId: "<a@example.invalid>", date: new Date(Date.UTC(2026, 0, 2)) }),
       header(2, { messageId: "b@example.invalid", date: new Date(Date.UTC(2026, 0, 1)) }),
@@ -200,7 +200,7 @@ describe("collectMailState", () => {
     );
   });
 
-  it("ucina temat i nadawcę do 300 punktów kodowych bez rozcinania surogatów", async () => {
+  it("truncates subject and sender to 300 code points without splitting surrogates", async () => {
     const messages = [
       header(1, { subject: "a".repeat(301), author: "b".repeat(400) }),
       header(2, { subject: `${"a".repeat(299)}😀x` }),
@@ -213,7 +213,7 @@ describe("collectMailState", () => {
     assert.equal(byId[2].subject.isWellFormed(), true);
   });
 
-  it("licznik 0, -1 albo brak pola: bez messages.query i z zerem", async () => {
+  it("counter 0, -1 or a missing field: no messages.query and zero", async () => {
     for (const info of [{ unreadMessageCount: 0 }, { unreadMessageCount: -1 }, {}]) {
       const scenario = singleAccount([header(1)]);
       scenario.folderInfo["account1://INBOX"] = info;
@@ -225,7 +225,7 @@ describe("collectMailState", () => {
     }
   });
 
-  it("licznik niecałkowity albo nie-liczba daje 0", async () => {
+  it("a non-integer or non-number counter gives 0", async () => {
     for (const value of [1.5, "3", null, Number.NaN]) {
       const scenario = singleAccount([header(1)]);
       scenario.folderInfo["account1://INBOX"] = { unreadMessageCount: value };
@@ -234,7 +234,7 @@ describe("collectMailState", () => {
     }
   });
 
-  it("pomija konto bez adresu, z za długim adresem, ze złym id albo bez Odebranych", async () => {
+  it("skips an account without an address, with too long an address, with a bad id or without an Inbox", async () => {
     const cases = [
       { identities: [] },
       { identities: undefined },
@@ -260,14 +260,14 @@ describe("collectMailState", () => {
     assert.deepEqual(messenger.calls.getFolderInfo, []);
   });
 
-  it("adres z 320 znaków jest przyjmowany", async () => {
+  it("a 320-character address is accepted", async () => {
     const email = `${"a".repeat(320 - "@example.invalid".length)}@example.invalid`;
     const scenario = singleAccount([], { account: { identities: [{ email }] }, unread: 0 });
     const state = await collectMailState(makeMessenger(scenario));
     assert.equal(state.accounts[0].email, email);
   });
 
-  it("brak nazwy konta daje pusty napis, długa jest ucięta", async () => {
+  it("a missing account name gives an empty string, a long one is truncated", async () => {
     for (const [name, expected] of [
       [undefined, ""],
       ["n".repeat(301), "n".repeat(300)],
@@ -278,7 +278,7 @@ describe("collectMailState", () => {
     }
   });
 
-  it("101 kont: 100 pierwszych", async () => {
+  it("101 accounts: the first 100", async () => {
     const accounts = [];
     const inboxes = {};
     const folderInfo = {};
@@ -294,7 +294,7 @@ describe("collectMailState", () => {
     assert.equal(Object.keys(state.unread_counts).length, 100);
   });
 
-  it("błąd messenger przerywa zbieranie bez częściowego stanu", async () => {
+  it("a messenger error aborts collection without a partial state", async () => {
     for (const name of [
       "accounts.list",
       "folders.query",
@@ -303,12 +303,12 @@ describe("collectMailState", () => {
       "messages.continueList",
     ]) {
       const scenario = standardScenario();
-      scenario.fail = { [name]: new Error("błąd testowy") };
-      await assert.rejects(collectMailState(makeMessenger(scenario)), /błąd testowy/, name);
+      scenario.fail = { [name]: new Error("test error") };
+      await assert.rejects(collectMailState(makeMessenger(scenario)), /test error/, name);
     }
   });
 
-  it("największy możliwy stan mieści się w ramce 1 MiB", async () => {
+  it("the largest possible state fits in a 1 MiB frame", async () => {
     const accounts = [];
     const inboxes = {};
     const folderInfo = {};

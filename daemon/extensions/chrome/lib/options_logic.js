@@ -1,9 +1,9 @@
-// Logika strony opcji: zamiana pól formularza na zestaw zmian w `storage.local`.
-// Bez API przeglądarki (żeby testować w node --test).
+// Options page logic: turns form fields into a set of changes for `storage.local`.
+// No browser APIs (so it can be tested with node --test).
 
 /**
- * Z pól `token` i `daemonUrl` buduje `{set, remove}` dla `storage.local`
- * albo `{error}` z komunikatem po polsku. Oba pola są przycinane.
+ * Builds `{set, remove}` for `storage.local` from the `token` and `daemonUrl` fields,
+ * or `{error}` with a message in Polish. Both fields are trimmed.
  */
 export function settingsFromForm({ token, daemonUrl }) {
   const trimmedToken = (token ?? "").trim();

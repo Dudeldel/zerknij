@@ -5,20 +5,20 @@ import vm from "node:vm";
 
 import { FakeTimers } from "./fakes.js";
 
-// lib/meet_logic.js to skrypt klasyczny (decyzja 9): uruchamiamy go w pustym kontekście vm,
-// tak jak content script, i bierzemy ZerknijMeet z tego kontekstu.
+// lib/meet_logic.js is a classic script (decision 9): we run it in an empty vm context,
+// like a content script, and take ZerknijMeet from that context.
 const SOURCE = readFileSync(new URL("../../chrome/lib/meet_logic.js", import.meta.url), "utf8");
 const context = vm.createContext({});
 vm.runInContext(SOURCE, context, { filename: "meet_logic.js" });
 const M = context.ZerknijMeet;
 
-/** Obiekty z kontekstu vm pochodzą z innego realm-u: porównujemy po JSON. */
+/** Objects from the vm context come from another realm: we compare via JSON. */
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const fixture = (name) =>
   JSON.parse(readFileSync(new URL(`../../../tests/fixtures/chrome/${name}`, import.meta.url), "utf8"));
 
-/** Opisy elementów z nagrania w kształcie, który daje warstwa DOM content scriptu. */
+/** Element descriptions from the recording in the shape the content script's DOM layer produces. */
 const fromRecording = (elements) =>
   elements.map((e) => ({ text: e.text, ariaLabel: e.aria_label, muted: e.muted, disabled: e.disabled }));
 
@@ -36,7 +36,7 @@ const camera = (muted) => ({
   disabled: false,
 });
 
-test("stałe modułu", () => {
+test("module constants", () => {
   assert.equal(M.MARKER, "#zerknij-autojoin");
   assert.equal(M.AUTOJOIN_WAIT_MS, 20000);
   assert.equal(M.POLL_MS, 250);
@@ -57,14 +57,14 @@ test("stałe modułu", () => {
   assert.ok(Object.isFrozen(M));
 });
 
-test("normalizeText ściska białe znaki, także twardą spację", () => {
+test("normalizeText collapses whitespace, including non-breaking space", () => {
   assert.equal(M.normalizeText("  Dołącz   teraz "), "Dołącz teraz");
   assert.equal(M.normalizeText("Dołącz teraz\n"), "Dołącz teraz");
   assert.equal(M.normalizeText(null), "");
   assert.equal(M.normalizeText(undefined), "");
 });
 
-test("findJoinButton: dokładny tekst albo aria-label z listy", () => {
+test("findJoinButton: exact text or aria-label from the list", () => {
   assert.equal(M.findJoinButton([button("x"), button("Dołącz teraz")]), 1);
   assert.equal(M.findJoinButton([button(""), button("", { ariaLabel: "Ask to join" })]), 1);
   assert.equal(M.findJoinButton([button(" Chcę  dołączyć ")]), 0);
@@ -73,7 +73,7 @@ test("findJoinButton: dokładny tekst albo aria-label z listy", () => {
   assert.equal(M.findJoinButton([button(" Dołącz ")]), 0);
 });
 
-test("findJoinButton: bez częściowego dopasowania", () => {
+test("findJoinButton: no partial matching", () => {
   assert.equal(
     M.findJoinButton([
       button("Inne sposoby dołączenia"),
@@ -89,7 +89,7 @@ test("findJoinButton: bez częściowego dopasowania", () => {
   assert.equal(M.findJoinButton([]), -1);
 });
 
-test("findJoinButton: pomija wyłączony przycisk", () => {
+test("findJoinButton: skips a disabled button", () => {
   assert.equal(
     M.findJoinButton([button("Dołącz teraz", { disabled: true }), button("x"), button("Dołącz teraz")]),
     2,
@@ -97,7 +97,7 @@ test("findJoinButton: pomija wyłączony przycisk", () => {
   assert.equal(M.findJoinButton([button("Ask to join", { disabled: true })]), -1);
 });
 
-test("readToggles i plannedClicks", () => {
+test("readToggles and plannedClicks", () => {
   const off = { microphone: false, camera: false };
   const on = { microphone: true, camera: true };
 
@@ -110,7 +110,7 @@ test("readToggles i plannedClicks", () => {
   assert.deepEqual(plain(M.plannedClicks(t2, on)), ["mic", "camera"]);
 });
 
-test("readToggles: bez data-is-muted przełącznik nie jest rozpoznany (Review Focus 4)", () => {
+test("readToggles: without data-is-muted a toggle is not recognized (Review Focus 4)", () => {
   const toggles = M.readToggles([
     mic("true"),
     { text: "videocam", ariaLabel: "Wyłącz kamerę", muted: null, disabled: false },
@@ -120,7 +120,7 @@ test("readToggles: bez data-is-muted przełącznik nie jest rozpoznany (Review F
   assert.deepEqual(plain(M.readToggles([])), { mic: null, camera: null });
 });
 
-test("readToggles: stan niezgodny z etykietą → przełącznik nierozpoznany (decyzja 21)", () => {
+test("readToggles: state inconsistent with the label → toggle not recognized (decision 21)", () => {
   const bad = (ariaLabel, muted) => ({ text: "", ariaLabel, muted, disabled: false });
   for (const elements of [
     [bad("Włącz mikrofon", "false"), camera("true")],
@@ -132,13 +132,13 @@ test("readToggles: stan niezgodny z etykietą → przełącznik nierozpoznany (d
     assert.equal(toggles.mic, null);
     assert.deepEqual(plain(toggles.camera), { index: 1, muted: true });
   }
-  // pierwszy kandydat niezgodny: bez szukania dalej
+  // the first candidate is inconsistent: no searching further
   assert.equal(M.readToggles([bad("Włącz mikrofon", "false"), mic("true")]).mic, null);
   assert.deepEqual(plain(M.readToggles([bad("Turn off microphone", "false")]).mic), { index: 0, muted: false });
   assert.deepEqual(plain(M.readToggles([bad("Turn on camera", "true")]).camera), { index: 0, muted: true });
 });
 
-// --- automat runAutojoin ---
+// --- runAutojoin state machine ---
 
 function harness({ elements, settings = { microphone: false, camera: false }, onClick } = {}) {
   const timers = new FakeTimers();
@@ -160,7 +160,7 @@ function harness({ elements, settings = { microphone: false, camera: false }, on
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-/** Przesuwa czas krokami POLL_MS, z obsługą mikrozadań po każdym kroku. */
+/** Advances time in POLL_MS steps, handling microtasks after each step. */
 async function run(h, ms) {
   await flush();
   for (let elapsed = 0; elapsed < ms; elapsed += M.POLL_MS) {
@@ -169,7 +169,7 @@ async function run(h, ms) {
   }
 }
 
-/** Kliknięcie przełącznika zmienia jego stan (jak w nagraniu). */
+/** Clicking a toggle changes its state (as in the recording). */
 function toggleOnClick(index, state) {
   const el = state.elements[index];
   if (el.muted === "true" || el.muted === "false") {
@@ -178,7 +178,7 @@ function toggleOnClick(index, state) {
   }
 }
 
-test("runAutojoin: poprawny przebieg klika przełączniki z planu, potem dołączenie", async () => {
+test("runAutojoin: the correct flow clicks the planned toggles, then join", async () => {
   const h = harness({
     elements: [mic("false"), camera("false"), button("Dołącz teraz")],
     onClick: toggleOnClick,
@@ -192,7 +192,7 @@ test("runAutojoin: poprawny przebieg klika przełączniki z planu, potem dołąc
   await h.done;
 });
 
-test("runAutojoin: przycisk pojawia się później, ustawienia zgodne, od razu dołączenie", async () => {
+test("runAutojoin: the button appears later, settings match, join right away", async () => {
   const h = harness({ elements: [], settings: { microphone: false, camera: true } });
   await run(h, 3000);
   assert.deepEqual(h.state.results, []);
@@ -202,7 +202,7 @@ test("runAutojoin: przycisk pojawia się później, ustawienia zgodne, od razu d
   assert.deepEqual(h.state.results, [["meet_joined"]]);
 });
 
-test("runAutojoin: stan przełącznika bez zmiany po kliknięciu → toggle_failed bez dołączenia (Review Focus 4)", async () => {
+test("runAutojoin: toggle state unchanged after a click → toggle_failed without joining (Review Focus 4)", async () => {
   const h = harness({ elements: [mic("false"), camera("true"), button("Dołącz teraz")] });
   await run(h, M.TOGGLE_CONFIRM_MS - M.POLL_MS);
   assert.deepEqual(h.state.clicks, [0]);
@@ -214,7 +214,7 @@ test("runAutojoin: stan przełącznika bez zmiany po kliknięciu → toggle_fail
   assert.deepEqual(h.state.results, [["meet_autojoin_failed", "toggle_failed"]]);
 });
 
-test("runAutojoin: stan niezgodny z etykietą → toggle_failed bez żadnego kliknięcia (decyzja 21)", async () => {
+test("runAutojoin: state inconsistent with the label → toggle_failed without any click (decision 21)", async () => {
   const h = harness({
     elements: [
       { text: "mic", ariaLabel: "Microphone problem. Show more info", muted: "false", disabled: false },
@@ -223,13 +223,13 @@ test("runAutojoin: stan niezgodny z etykietą → toggle_failed bez żadnego kli
     ],
   });
   await run(h, 5000);
-  assert.deepEqual(h.state.results, []); // przełączniki mogą pojawić się później
+  assert.deepEqual(h.state.results, []); // the toggles may appear later
   await run(h, M.AUTOJOIN_WAIT_MS);
   assert.deepEqual(h.state.clicks, []);
   assert.deepEqual(h.state.results, [["meet_autojoin_failed", "toggle_failed"]]);
 });
 
-test("runAutojoin: przełączniki rozpoznane później niż przycisk dołączenia → czekanie, potem dołączenie", async () => {
+test("runAutojoin: toggles recognized later than the join button → waiting, then join", async () => {
   const h = harness({
     elements: [
       { text: "mic", ariaLabel: "Microphone problem. Show more info", muted: "false", disabled: false },
@@ -247,23 +247,23 @@ test("runAutojoin: przełączniki rozpoznane później niż przycisk dołączeni
   assert.deepEqual(h.state.results, [["meet_joined"]]);
 });
 
-test("runAutojoin: brak kamery → toggle_failed bez żadnego kliknięcia", async () => {
+test("runAutojoin: no camera → toggle_failed without any click", async () => {
   const h = harness({ elements: [mic("true"), button("Dołącz teraz")] });
   await run(h, 1000);
-  assert.deepEqual(h.state.results, []); // przełączniki mogą pojawić się później
+  assert.deepEqual(h.state.results, []); // the toggles may appear later
   await run(h, M.AUTOJOIN_WAIT_MS);
   assert.deepEqual(h.state.clicks, []);
   assert.deepEqual(h.state.results, [["meet_autojoin_failed", "toggle_failed"]]);
 });
 
-test("runAutojoin: przełącznik wrócił do złego stanu przed dołączeniem → toggle_failed", async () => {
+test("runAutojoin: a toggle returned to the wrong state before joining → toggle_failed", async () => {
   let sideEffects = 0;
   const h = harness({
     elements: [mic("true"), camera("false"), button("Dołącz teraz")],
     onClick: (index, state) => {
       toggleOnClick(index, state);
       if (index === 1) {
-        // po potwierdzeniu kamery strona sama włącza mikrofon
+        // after the camera is confirmed, the page turns the microphone on by itself
         sideEffects += 1;
         state.elements[0] = mic("false");
       }
@@ -275,7 +275,7 @@ test("runAutojoin: przełącznik wrócił do złego stanu przed dołączeniem �
   assert.deepEqual(h.state.results, [["meet_autojoin_failed", "toggle_failed"]]);
 });
 
-test("runAutojoin: brak przycisku przez AUTOJOIN_WAIT_MS", async () => {
+test("runAutojoin: no button for AUTOJOIN_WAIT_MS", async () => {
   const withToggles = harness({ elements: [mic("true"), camera("true"), button("Ask to join", { disabled: true })] });
   await run(withToggles, M.AUTOJOIN_WAIT_MS - M.POLL_MS);
   assert.deepEqual(withToggles.state.results, []);
@@ -291,7 +291,7 @@ test("runAutojoin: brak przycisku przez AUTOJOIN_WAIT_MS", async () => {
   assert.deepEqual(empty.state.results, [["meet_autojoin_failed", "no_prejoin"]]);
 });
 
-test("runAutojoin: loadSettings odrzucone albo bez odpowiedzi → oba wyłączone", async () => {
+test("runAutojoin: loadSettings rejected or unanswered → both off", async () => {
   for (const settings of [
     () => Promise.reject(new Error("brak service workera")),
     () => new Promise(() => {}),
@@ -312,7 +312,7 @@ test("runAutojoin: loadSettings odrzucone albo bez odpowiedzi → oba wyłączon
   }
 });
 
-test("runAutojoin: ustawienia przychodzą chwilę po starcie i są użyte", async () => {
+test("runAutojoin: settings arrive shortly after the start and are used", async () => {
   let resolveSettings;
   const h = harness({
     elements: [mic("true"), camera("true"), button("Dołącz teraz")],
@@ -327,11 +327,11 @@ test("runAutojoin: ustawienia przychodzą chwilę po starcie i są użyte", asyn
   assert.deepEqual(h.state.results, [["meet_joined"]]);
 });
 
-test("runAutojoin: wyjątek z click albo describe kończy się porażką, raz", async () => {
+test("runAutojoin: an exception from click or describe ends in failure, once", async () => {
   const h = harness({
     elements: [mic("false"), camera("true"), button("Dołącz teraz")],
     onClick: () => {
-      throw new Error("element zniknął");
+      throw new Error("element disappeared");
     },
   });
   await run(h, 5000);
@@ -339,14 +339,14 @@ test("runAutojoin: wyjątek z click albo describe kończy się porażką, raz", 
   assert.deepEqual(h.state.clicks, [0]);
 });
 
-// --- nagranie z K2 (tests/fixtures/chrome/meet-*.json) ---
+// --- K2 recording (tests/fixtures/chrome/meet-*.json) ---
 
 const prejoin = fixture("meet-prejoin.json");
 const guest = fixture("meet-guest.json");
-const LABEL_ON = /^(Włącz|Turn on) /; // muted == "true": etykieta mówi „włącz”
+const LABEL_ON = /^(Włącz|Turn on) /; // muted == "true": the label says "włącz"
 const LABEL_OFF = /^(Wyłącz|Turn off) /;
 
-test("nagranie: ekran przed dołączeniem ma znacznik i jest na meet.google.com", () => {
+test("recording: the pre-join screen has the marker and is on meet.google.com", () => {
   for (const rec of [prejoin, guest]) {
     const url = new URL(rec.href);
     assert.equal(url.hostname, "meet.google.com");
@@ -354,7 +354,7 @@ test("nagranie: ekran przed dołączeniem ma znacznik i jest na meet.google.com"
   }
 });
 
-test("nagranie (zalogowany): przełączniki rozpoznane, stan zgodny z etykietą i ze zmianami", () => {
+test("recording (signed in): toggles recognized, state consistent with the label and with the changes", () => {
   for (const elements of [prejoin.elements, prejoin.elements_end]) {
     const toggles = M.readToggles(fromRecording(elements));
     assert.notEqual(toggles.mic, null);
@@ -373,17 +373,17 @@ test("nagranie (zalogowany): przełączniki rozpoznane, stan zgodny z etykietą 
     assert.ok(label, `zmiana etykiety razem z data-is-muted (i=${change.i})`);
     assert.match(label.new, change.new === "true" ? LABEL_ON : LABEL_OFF);
   }
-  // przełączniki klikane w nagraniu dwa razy wracają do stanu początkowego
+  // toggles clicked twice in the recording return to the initial state
   assert.deepEqual(plain(M.readToggles(fromRecording(prejoin.elements_end))), plain(toggles));
 });
 
-test("nagranie (zalogowany): żaden przycisk poza dołączeniem nie pasuje", () => {
+test("recording (signed in): no button other than join matches", () => {
   const elements = fromRecording(prejoin.elements);
   const index = M.findJoinButton(elements);
   if (index !== -1) assert.equal(M.normalizeText(elements[index].text), "Dołącz");
 });
 
-test("nagranie (zalogowany): przycisk dołączenia rozpoznany (decyzja 20)", () => {
+test("recording (signed in): join button recognized (decision 20)", () => {
   for (const recorded of [prejoin.elements, prejoin.elements_end]) {
     const elements = fromRecording(recorded);
     const index = M.findJoinButton(elements);
@@ -392,7 +392,7 @@ test("nagranie (zalogowany): przycisk dołączenia rozpoznany (decyzja 20)", () 
   }
 });
 
-test("nagranie (zalogowany): automat ustawia urządzenia według ustawień i dołącza", async () => {
+test("recording (signed in): the state machine sets devices per the settings and joins", async () => {
   const h = harness({ elements: fromRecording(prejoin.elements), onClick: (index, state) => {
     const el = state.elements[index];
     if (el.muted === "false") state.elements[index] = { ...el, muted: "true", ariaLabel: el.ariaLabel.replace(/^Wyłącz/, "Włącz") };
@@ -404,32 +404,32 @@ test("nagranie (zalogowany): automat ustawia urządzenia według ustawień i do�
   assert.deepEqual(h.state.results, [["meet_joined"]]);
 });
 
-test("nagranie (gość): „Ask to join” rozpoznany, gdy przestaje być wyłączony", () => {
+test("recording (guest): \"Ask to join\" recognized once it stops being disabled", () => {
   const elements = fromRecording(guest.elements);
-  // w nagraniu przycisk jest wyłączony do końca (puste pole imienia)
+  // in the recording the button stays disabled to the end (empty name field)
   assert.equal(M.findJoinButton(elements), -1);
   const askIndex = elements.findIndex((e) => e.text === "Ask to join");
   assert.notEqual(askIndex, -1);
   const enabled = elements.map((e, i) => (i === askIndex ? { ...e, disabled: false } : e));
   assert.equal(M.findJoinButton(enabled), askIndex);
-  // przed zgodą na urządzenia stan nie zgadza się z etykietą (decyzja 21), po zgodzie tak
+  // before the device permission the state does not match the label (decision 21), after it it does
   assert.deepEqual(plain(M.readToggles(elements)), { mic: null, camera: null });
   const end = M.readToggles(fromRecording(guest.elements_end));
   assert.notEqual(end.mic, null);
   assert.notEqual(end.camera, null);
 });
 
-test("nagranie (gość): przycisk prośby włączony przed zgodą → toggle_failed bez kliknięcia (decyzja 21)", async () => {
+test("recording (guest): the ask button enabled before permission → toggle_failed without a click (decision 21)", async () => {
   const elements = fromRecording(guest.elements).map((e) => (e.text === "Ask to join" ? { ...e, disabled: false } : e));
   const h = harness({ elements });
   await run(h, 5000);
-  assert.deepEqual(h.state.results, []); // przełączniki mogą pojawić się później
+  assert.deepEqual(h.state.results, []); // the toggles may appear later
   await run(h, M.AUTOJOIN_WAIT_MS);
   assert.deepEqual(h.state.clicks, []);
   assert.deepEqual(h.state.results, [["meet_autojoin_failed", "toggle_failed"]]);
 });
 
-test("nagranie (gość): przełączniki po zgodzie na urządzenia mają etykiety zgodne ze stanem", () => {
+test("recording (guest): toggles after the device permission have labels consistent with the state", () => {
   for (const change of guest.changes.filter((c) => c.attr === "data-is-muted")) {
     const label = guest.changes.find((c) => c.attr === "aria-label" && c.i === change.i && c.t_ms === change.t_ms);
     assert.ok(label);
@@ -437,14 +437,14 @@ test("nagranie (gość): przełączniki po zgodzie na urządzenia mają etykiety
   }
 });
 
-test("nagranie (gość): automat nie klika nic, gdy przycisk prośby jest wyłączony", async () => {
+test("recording (guest): the state machine clicks nothing when the ask button is disabled", async () => {
   const h = harness({ elements: fromRecording(guest.elements) });
   await run(h, M.AUTOJOIN_WAIT_MS + M.POLL_MS);
   assert.deepEqual(h.state.clicks, []);
   assert.deepEqual(h.state.results, [["meet_autojoin_failed", "no_join_button"]]);
 });
 
-// --- warstwa DOM: content/meet.js w kontekście vm z atrapą dokumentu ---
+// --- DOM layer: content/meet.js in a vm context with a fake document ---
 
 const CONTENT = readFileSync(new URL("../../chrome/content/meet.js", import.meta.url), "utf8");
 
@@ -517,7 +517,7 @@ async function advance(h, ms) {
 
 function domToggle(kind, muted) {
   const label = (on) => (kind === "mic" ? (on ? "Włącz mikrofon" : "Wyłącz mikrofon") : on ? "Włącz kamerę" : "Wyłącz kamerę");
-  const el = new FakeElement({ text: "SEKRET_ikona", attrs: { role: "button", "data-is-muted": muted, "aria-label": label(muted === "true") } });
+  const el = new FakeElement({ text: "SECRET_icon", attrs: { role: "button", "data-is-muted": muted, "aria-label": label(muted === "true") } });
   el.onclick = () => {
     const next = el.attrs["data-is-muted"] === "true" ? "false" : "true";
     el.attrs["data-is-muted"] = next;
@@ -526,7 +526,7 @@ function domToggle(kind, muted) {
   return el;
 }
 
-test("content/meet.js: bez znacznika nic nie robi", async () => {
+test("content/meet.js: does nothing without the marker", async () => {
   const join = new FakeElement({ text: "Dołącz teraz" });
   const h = contentHarness({ hash: "", elements: [domToggle("mic", "true"), domToggle("camera", "true"), join] });
   await advance(h, 30000);
@@ -535,11 +535,11 @@ test("content/meet.js: bez znacznika nic nie robi", async () => {
   assert.equal(h.timers.timeoutCount, 0);
 });
 
-test("content/meet.js: ze znacznikiem ustawia urządzenia, dołącza i wysyła tylko stałe", async () => {
+test("content/meet.js: with the marker sets devices, joins and sends constants only", async () => {
   const mic = domToggle("mic", "false");
   const cam = domToggle("camera", "false");
-  const join = new FakeElement({ text: "Dołącz\u00a0teraz", attrs: { "aria-describedby": "SEKRET" } });
-  const other = new FakeElement({ text: "SEKRET Przełącz tutaj" });
+  const join = new FakeElement({ text: "Dołącz\u00a0teraz", attrs: { "aria-describedby": "SECRET" } });
+  const other = new FakeElement({ text: "SECRET Przełącz tutaj" });
   const h = contentHarness({ hash: M.MARKER, elements: [other, mic, cam, join] });
   await advance(h, 5000);
   assert.equal(mic.clicks, 1);
@@ -549,10 +549,10 @@ test("content/meet.js: ze znacznikiem ustawia urządzenia, dołącza i wysyła t
   assert.deepEqual(h.sent, [{ type: "meet_settings" }, { type: "meet_result", kind: "meet_joined" }]);
   assert.deepEqual(h.replaced, [[{ s: 1 }, "/abc-defg-hij?authuser=a@example.com"]]);
   assert.deepEqual(h.logs, []);
-  assert.ok(!JSON.stringify(h.sent).includes("SEKRET"));
+  assert.ok(!JSON.stringify(h.sent).includes("SECRET"));
 });
 
-test("content/meet.js: porażka wysyła reason, raz, i zdejmuje znacznik", async () => {
+test("content/meet.js: failure sends reason, once, and removes the marker", async () => {
   const join = new FakeElement({ text: "Dołącz teraz" });
   const h = contentHarness({ hash: M.MARKER, elements: [domToggle("mic", "true"), join] });
   await advance(h, 30000);
@@ -565,13 +565,13 @@ test("content/meet.js: porażka wysyła reason, raz, i zdejmuje znacznik", async
   assert.deepEqual(h.logs, []);
 });
 
-test("content/meet.js: element zniknął przed kliknięciem → porażka bez kliknięcia", async () => {
+test("content/meet.js: element disappeared before the click → failure without a click", async () => {
   const mic = domToggle("mic", "false");
   const cam = domToggle("camera", "true");
   const join = new FakeElement({ text: "Dołącz teraz" });
   const elements = [mic, cam, join];
   const h = contentHarness({ hash: M.MARKER, elements });
-  // przed pierwszym kliknięciem (po odczekaniu na ustawienia) przełącznik znika z dokumentu
+  // before the first click (after waiting for the settings) the toggle disappears from the document
   mic.isConnected = false;
   await advance(h, M.AUTOJOIN_WAIT_MS + 5000);
   assert.equal(mic.clicks, 0);

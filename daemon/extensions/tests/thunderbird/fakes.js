@@ -1,8 +1,8 @@
-// Atrapy dla testów rozszerzenia Thunderbirda: `messenger` z funkcjami async i zdarzeniami
-// `{addListener, fire}`, `WebSocket` i timery w kształcie z testów `daemon_link.js`.
-// Dane syntetyczne: adresy `@example.invalid`, konta `account1`...`account5`.
+// Fakes for the Thunderbird extension tests: `messenger` with async functions and events
+// `{addListener, fire}`, `WebSocket` and timers shaped like in the `daemon_link.js` tests.
+// Synthetic data: `@example.invalid` addresses, accounts `account1`...`account5`.
 
-/** Zdarzenie WebExtension: `addListener` liczy rejestracje, `fire` woła słuchaczy po kolei. */
+/** WebExtension event: `addListener` counts registrations, `fire` calls the listeners in order. */
 export function makeEvent() {
   const listeners = [];
   return {
@@ -18,12 +18,12 @@ export function makeEvent() {
   };
 }
 
-/** Folder odebranych konta (`specialUse: ["inbox"]`). */
+/** The account's inbox folder (`specialUse: ["inbox"]`). */
 export function inboxFolder(accountId) {
   return { id: `${accountId}://INBOX`, accountId, path: "/INBOX", specialUse: ["inbox"] };
 }
 
-/** Nagłówek wiadomości z polami `MessageHeader`, których używa rozszerzenie. */
+/** Message header with the `MessageHeader` fields the extension uses. */
 export function header(id, { messageId, author = "", subject = "", date, folder } = {}) {
   return {
     id,
@@ -37,13 +37,13 @@ export function header(id, { messageId, author = "", subject = "", date, folder 
 }
 
 /**
- * Atrapa `messenger`. `scenario`:
- * - `accounts`: wynik `accounts.list(false)`;
- * - `inboxes`: `{accountId: folder}` (brak wpisu: konto bez folderu odebranych);
- * - `folderInfo`: `{folderId: obiekt MailFolderInfo}`;
- * - `pages`: `{folderId: pierwsza strona}`, `continued`: `{listId: kolejna strona}`;
- * - `fail`: `{nazwa metody: błąd}`, odrzuca jej obietnicę.
- * `calls` zapisuje argumenty wywołań, `storageData` to zawartość `storage.local`.
+ * Fake `messenger`. `scenario`:
+ * - `accounts`: result of `accounts.list(false)`;
+ * - `inboxes`: `{accountId: folder}` (no entry: an account without an inbox folder);
+ * - `folderInfo`: `{folderId: MailFolderInfo object}`;
+ * - `pages`: `{folderId: first page}`, `continued`: `{listId: next page}`;
+ * - `fail`: `{method name: error}`, rejects its promise.
+ * `calls` records the call arguments, `storageData` is the content of `storage.local`.
  */
 export function makeMessenger(scenario = standardScenario()) {
   const calls = {
@@ -129,7 +129,7 @@ export function makeMessenger(scenario = standardScenario()) {
   return messenger;
 }
 
-/** Scenariusz, z którego `collectMailState` daje `fixtures/mail_state.json`. */
+/** Scenario from which `collectMailState` produces `fixtures/mail_state.json`. */
 export function standardScenario() {
   const inbox1 = inboxFolder("account1");
   const inbox2 = inboxFolder("account2");
@@ -184,7 +184,7 @@ export function standardScenario() {
         ],
       },
     },
-    storage: { daemon_url: "ws://127.0.0.1:8765", token: "token-testowy" },
+    storage: { daemon_url: "ws://127.0.0.1:8765", token: "test-token" },
   };
 }
 
@@ -275,7 +275,7 @@ export class FakeTimers {
   }
 }
 
-/** Opróżnia kolejkę mikrozadań i jeden obrót pętli (łańcuchy `await` w atrapach). */
+/** Drains the microtask queue and one loop turn (`await` chains in the fakes). */
 export const flush = async () => {
   for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
 };

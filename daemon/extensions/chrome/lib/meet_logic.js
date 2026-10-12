@@ -1,29 +1,29 @@
-// Logika auto-dołączania w Meet (§8.1, zadanie 8): rozpoznanie przycisku dołączenia
-// i przełączników mikrofonu i kamery oraz automat `runAutojoin`. Skrypt klasyczny
-// (decyzja 9): content scripty nie obsługują `import`, więc moduł ustawia
-// `globalThis.ZerknijMeet`, a `content/meet.js` ładuje się po nim. Bez DOM i bez
-// API przeglądarki: opisy elementów, kliknięcia, ustawienia i timery przychodzą
-// w parametrach, więc całość działa w `node --test` przez `node:vm`.
+// Meet auto-join logic (§8.1, task 8): recognizing the join button
+// and the microphone and camera toggles, plus the `runAutojoin` state machine. A classic script
+// (decision 9): content scripts do not support `import`, so the module sets
+// `globalThis.ZerknijMeet` and `content/meet.js` loads after it. No DOM and no
+// browser API: element descriptions, clicks, settings and timers come
+// in parameters, so everything runs in `node --test` via `node:vm`.
 //
-// Bezpieczeństwo (Review Focus 4): przycisk dołączenia jest klikany dopiero wtedy, gdy
-// oba przełączniki są rozpoznane i ich stan zgadza się z `browser.meet`. Wynik to tylko
-// stałe (`kind`, `reason`), nigdy treść strony.
+// Safety (Review Focus 4): the join button is clicked only when
+// both toggles are recognized and their state matches `browser.meet`. The result is only
+// constants (`kind`, `reason`), never page content.
 (() => {
   const MARKER = "#zerknij-autojoin";
   const AUTOJOIN_WAIT_MS = 20000;
   const POLL_MS = 250;
   const TOGGLE_CONFIRM_MS = 2000;
-  // Najdłuższe czekanie na odpowiedź `meet_settings`; potem oba urządzenia wyłączone.
+  // Longest wait for the `meet_settings` response; after that both devices are off.
   const SETTINGS_WAIT_MS = 2000;
-  // Teksty przycisku dołączenia (decyzja 8). Tylko dokładne dopasowanie: „Przełącz tutaj”
-  // / „Switch here” przeniosłoby rozmowę z innego urządzenia, więc nie ma ich na liście.
+  // Join button texts (decision 8). Exact match only: "Przełącz tutaj"
+  // / "Switch here" would move the call from another device, so they are not on the list.
   const JOIN_TEXTS = Object.freeze([
     "Dołącz teraz",
     "Join now",
     "Poproś o dołączenie",
     "Ask to join",
     "Chcę dołączyć",
-    "Dołącz", // polski ekran zalogowanego konta w nagraniu z K2 (decyzja 20)
+    "Dołącz", // Polish screen of a signed-in account in the K2 recording (decision 20)
   ]);
   const REASONS = Object.freeze({
     noPrejoin: "no_prejoin",
@@ -34,16 +34,16 @@
   const FAILED = "meet_autojoin_failed";
   const MIC_RE = /mikrofon|microphone/i;
   const CAMERA_RE = /kamer|camera/i;
-  // Etykieta zgodna ze stanem (decyzja 21): wyłączone urządzenie ma „Włącz …”, włączone „Wyłącz …”.
+  // Label consistent with the state (decision 21): a disabled device has "Włącz …", an enabled one "Wyłącz …".
   const LABEL_ON = /^(włącz|turn on) /i;
   const LABEL_OFF = /^(wyłącz|turn off) /i;
 
-  /** Białe znaki (także twarda spacja) ściśnięte do jednej spacji, obcięte na końcach. */
+  /** Whitespace (including non-breaking space) collapsed to a single space, trimmed at the ends. */
   function normalizeText(text) {
     return String(text ?? "").replace(/\s+/g, " ").trim();
   }
 
-  /** Indeks pierwszego włączonego przycisku z tekstem albo `aria-label` z JOIN_TEXTS, inaczej -1. */
+  /** Index of the first enabled button whose text or `aria-label` is in JOIN_TEXTS, otherwise -1. */
   function findJoinButton(elements) {
     return elements.findIndex(
       (element) =>
@@ -53,12 +53,12 @@
     );
   }
 
-  /** Indeks pierwszego elementu z `data-is-muted` i etykietą urządzenia (bez sprawdzania stanu). */
+  /** Index of the first element with `data-is-muted` and a device label (without checking the state). */
   function toggleCandidate(elements, re, other) {
     return elements.findIndex((element) => {
       if (element.muted !== "true" && element.muted !== "false") return false;
       const label = normalizeText(element.ariaLabel);
-      // Etykieta pasująca do obu urządzeń jest niejednoznaczna: nie jest żadnym z nich.
+      // A label matching both devices is ambiguous: it counts as neither.
       return re.test(label) && !other.test(label);
     });
   }
@@ -67,7 +67,7 @@
     const index = toggleCandidate(elements, re, other);
     if (index === -1) return null;
     const muted = elements[index].muted === "true";
-    // Stan niezgodny z etykietą (np. brak zgody na urządzenie): przełącznik nierozpoznany.
+    // State inconsistent with the label (e.g. no permission for the device): toggle not recognized.
     if (!(muted ? LABEL_ON : LABEL_OFF).test(normalizeText(elements[index].ariaLabel))) return null;
     return { index, muted };
   }
@@ -77,8 +77,8 @@
   }
 
   /**
-   * Przełączniki po `data-is-muted` i `aria-label`; `muted: true` to wyłączone urządzenie.
-   * Element ze stanem niezgodnym z etykietą daje `null` (decyzja 21).
+   * Toggles by `data-is-muted` and `aria-label`; `muted: true` is a disabled device.
+   * An element whose state is inconsistent with its label yields `null` (decision 21).
    */
   function readToggles(elements) {
     return {
@@ -87,7 +87,7 @@
     };
   }
 
-  /** Przełączniki do kliknięcia, żeby stan zgadzał się z ustawieniami (kolejność mic, camera). */
+  /** Toggles to click so the state matches the settings (order: mic, camera). */
   function plannedClicks(toggles, settings) {
     const clicks = [];
     if (!toggles.mic.muted !== settings.microphone) clicks.push("mic");
@@ -107,9 +107,9 @@
   }
 
   /**
-   * Automat auto-dołączania (wymaganie 6): czeka na przycisk dołączenia, ustawia
-   * przełączniki według ustawień, sprawdza je jeszcze raz i dopiero wtedy klika dołączenie.
-   * `finish(kind, reason)` jest wołane najwyżej raz.
+   * Auto-join state machine (requirement 6): waits for the join button, sets
+   * the toggles according to the settings, checks them once more and only then clicks join.
+   * `finish(kind, reason)` is called at most once.
    */
   async function runAutojoin({ describe, click, loadSettings, timers, finish }) {
     let finished = false;
@@ -120,7 +120,7 @@
         if (reason === undefined) finish(kind);
         else finish(kind, reason);
       } catch {
-        // błąd wysyłki wyniku nie zmienia przebiegu
+        // a failure to send the result does not change the flow
       }
     };
     const sleep = (ms) => new Promise((resolve) => timers.setTimeout(resolve, ms));
@@ -157,11 +157,11 @@
 
       phase = "toggles";
       for (let w = 0; !settled && w < SETTINGS_WAIT_MS; w += POLL_MS) await sleep(POLL_MS);
-      const target = settings; // bez odpowiedzi: oba wyłączone
+      const target = settings; // without a response: both off
 
-      // Przełączniki rozpoznawane są często później niż przycisk dołączenia (ładowanie
-      // urządzeń, weryfikacja M4 krok 10): czekanie w tym samym limicie AUTOJOIN_WAIT_MS,
-      // bez klikania, dopóki etykieta nie zgadza się ze stanem (decyzja 21).
+      // Toggles are often recognized later than the join button (device
+      // loading, M4 verification step 10): wait within the same AUTOJOIN_WAIT_MS limit,
+      // without clicking, until the label matches the state (decision 21).
       let toggles = readToggles(describe());
       while (!toggles.mic || !toggles.camera) {
         if (waited >= AUTOJOIN_WAIT_MS) {
@@ -191,7 +191,7 @@
         }
       }
 
-      // Ostatnie sprawdzenie na świeżym opisie: oba przełączniki zgodne z ustawieniami.
+      // Final check on a fresh description: both toggles match the settings.
       elements = describe();
       toggles = readToggles(elements);
       if (!toggles.mic || !toggles.camera || plannedClicks(toggles, target).length > 0) {

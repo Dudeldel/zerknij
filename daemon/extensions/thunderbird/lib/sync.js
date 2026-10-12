@@ -1,6 +1,6 @@
-// Kiedy wysłać pełny `mail_state` (spec §8.2): po zdarzeniach z opóźnieniem zbiorczym 500 ms
-// liczonym od pierwszego zdarzenia, na żądanie (po `config` od daemona) i co 5 min.
-// Najwyżej jedno zbieranie naraz; zdarzenia w trakcie dają jedno kolejne zbieranie.
+// When to send the full `mail_state` (spec §8.2): after events with a 500 ms batching delay
+// counted from the first event, on demand (after `config` from the daemon) and every 5 min.
+// At most one collection at a time; events during it trigger one further collection.
 
 export const BATCH_DELAY_MS = 500;
 export const RESYNC_INTERVAL_MS = 300000;
@@ -26,7 +26,7 @@ export class StateSync {
     this.#onError = onError;
   }
 
-  /** Pełna resynchronizacja co `RESYNC_INTERVAL_MS`. Idempotentne. */
+  /** Full resync every `RESYNC_INTERVAL_MS`. Idempotent. */
   start() {
     if (this.#stopped || this.#resyncTimer !== null) return;
     const tick = () => {
@@ -36,7 +36,7 @@ export class StateSync {
     this.#resyncTimer = this.#timers.setTimeout(tick, RESYNC_INTERVAL_MS);
   }
 
-  /** Odwołuje timery; potem `schedule()` i `runNow()` nic nie robią. */
+  /** Cancels the timers; afterwards `schedule()` and `runNow()` do nothing. */
   stop() {
     this.#stopped = true;
     this.#clearBatch();
@@ -46,7 +46,7 @@ export class StateSync {
     }
   }
 
-  /** Zbieranie za `BATCH_DELAY_MS`; zaplanowanego nie przesuwa. */
+  /** Collection in `BATCH_DELAY_MS`; an already scheduled one is not postponed. */
   schedule() {
     if (this.#stopped) return;
     if (this.#running) {
@@ -60,7 +60,7 @@ export class StateSync {
     }, BATCH_DELAY_MS);
   }
 
-  /** Zbieranie od razu (odwołuje zaplanowane). */
+  /** Collection right away (cancels a scheduled one). */
   runNow() {
     if (this.#stopped) return;
     if (this.#running) {

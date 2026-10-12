@@ -3,26 +3,26 @@ import assert from "node:assert/strict";
 
 import { settingsFromForm } from "../../chrome/lib/options_logic.js";
 
-test("pusty adres usuwa daemon_url, token przycięty", () => {
+test("empty address removes daemon_url, token is trimmed", () => {
   assert.deepEqual(settingsFromForm({ token: " t ", daemonUrl: "" }), {
     set: { token: "t" },
     remove: ["daemon_url"],
   });
 });
 
-test("pusty token to błąd", () => {
+test("empty token is an error", () => {
   assert.deepEqual(settingsFromForm({ token: "", daemonUrl: "" }), {
     error: "Token nie może być pusty",
   });
 });
 
-test("adres bez ws:// to błąd", () => {
+test("address without ws:// is an error", () => {
   assert.deepEqual(settingsFromForm({ token: "t", daemonUrl: "http://x" }), {
     error: "Adres musi zaczynać się od ws:// albo wss://",
   });
 });
 
-test("poprawny adres ws:// zapisany po przycięciu", () => {
+test("valid ws:// address saved after trimming", () => {
   assert.deepEqual(settingsFromForm({ token: "t", daemonUrl: " ws://127.0.0.1:9000/ " }), {
     set: { token: "t", daemon_url: "ws://127.0.0.1:9000/" },
   });

@@ -1,5 +1,5 @@
-// Punkt wejścia service workera (moduł ES). Wybudzony dowolnym zdarzeniem łączy się
-// sam, bez czekania na onStartup. Całą logikę i API przeglądarki przekazujemy do tła.
+// Service worker entry point (ES module). Woken by any event, it connects
+// on its own, without waiting for onStartup. All logic and browser APIs are passed to the background.
 
 import { startBackground } from "./lib/background.js";
 

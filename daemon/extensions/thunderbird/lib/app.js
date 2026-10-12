@@ -1,6 +1,6 @@
-// Złożenie rozszerzenia Thunderbirda (spec §8.2): połączenie z daemonem, nasłuchy zdarzeń
-// poczty i wysyłka `mail_state`. Rozszerzenie nie ma komend; do daemona wysyła tylko `hello`,
-// `ping` (z `DaemonLink`) i `mail_state`. Treść poczty nie trafia do konsoli ani do `storage`.
+// Assembly of the Thunderbird extension (spec §8.2): daemon connection, mail event
+// listeners and sending `mail_state`. The extension has no commands; it sends only `hello`,
+// `ping` (from `DaemonLink`) and `mail_state` to the daemon. Mail content reaches neither the console nor `storage`.
 
 import { DaemonLink, SETTINGS_KEYS } from "./daemon_link.js";
 import { collectMailState, isInbox } from "./mail_state.js";
@@ -8,7 +8,7 @@ import { StateSync } from "./sync.js";
 
 export const EXT_NAME = "thunderbird";
 
-/** Uruchamia rozszerzenie; nasłuchy są rejestrowane synchronicznie, przed pierwszym `await`. */
+/** Starts the extension; listeners are registered synchronously, before the first `await`. */
 export function startExtension({ messenger, WebSocketImpl = globalThis.WebSocket, timers = globalThis }) {
   let sync = null;
 
@@ -17,7 +17,7 @@ export function startExtension({ messenger, WebSocketImpl = globalThis.WebSocket
     version: messenger.runtime.getManifest().version,
     loadSettings: () => messenger.storage.local.get([SETTINGS_KEYS.daemonUrl, SETTINGS_KEYS.token]),
     onMessage: (msg) => {
-      // `config` od daemona: pełny stan po połączeniu. Innych wiadomości nie obsługujemy.
+      // `config` from the daemon: full state after connecting. Other messages are not handled.
       if (msg.type === "config") sync.runNow();
     },
     WebSocketImpl,
@@ -29,8 +29,8 @@ export function startExtension({ messenger, WebSocketImpl = globalThis.WebSocket
     send: (state) => link.send({ type: "mail_state", ...state }),
     isConnected: () => link.status === "connected",
     timers,
-    // Tylko nazwa klasy: komunikat błędu bywa treścią poczty (np. nazwą folderu).
-    onError: (error) => console.warn("zerknij: błąd zbierania stanu poczty", error?.name),
+    // Class name only: the error message may contain mail content (e.g. a folder name).
+    onError: (error) => console.warn("zerknij: error collecting mail state", error?.name),
   });
 
   messenger.messages.onNewMailReceived.addListener((folder) => {

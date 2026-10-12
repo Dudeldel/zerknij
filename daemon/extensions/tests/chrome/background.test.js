@@ -11,7 +11,7 @@ const WATCH = {
 
 const MESSENGER_TAB = { id: 1, windowId: 1, url: "https://www.messenger.com/", title: "(3) Messenger", active: true, groupId: -1 };
 const WHATSAPP_TAB = { id: 3, windowId: 1, url: "https://web.whatsapp.com/", title: "WhatsApp", active: false, groupId: -1 };
-const SECRET_TAB = { id: 2, windowId: 1, url: "https://example.com/SEKRET", title: "SEKRET", active: false, groupId: -1 };
+const SECRET_TAB = { id: 2, windowId: 1, url: "https://example.com/SECRET", title: "SECRET", active: false, groupId: -1 };
 
 let restoreConsole = () => {};
 afterEach(() => {
@@ -53,7 +53,7 @@ function meetSender(api, url = "https://meet.google.com/abc-defg-hij") {
   return { id: api.runtime.id, tab: { id: 3 }, url };
 }
 
-test("startBackground rejestruje osiem nasłuchów i ustawia poziom dostępu", () => {
+test("startBackground registers eight listeners and sets the access level", () => {
   const { api } = setup({});
   assert.equal(api.tabs.onCreated.listeners.length, 1);
   assert.equal(api.tabs.onUpdated.listeners.length, 1);
@@ -66,7 +66,7 @@ test("startBackground rejestruje osiem nasłuchów i ustawia poziom dostępu", (
   assert.deepEqual(api.storage.local.calls.setAccessLevel[0], { accessLevel: "TRUSTED_CONTEXTS" });
 });
 
-test("jedno gniazdo z tokenem, pierwsza ramka to hello", async () => {
+test("one socket with the token, the first frame is hello", async () => {
   const { api } = setup({ local: { token: "t" } });
   await flush();
   assert.equal(FakeWebSocket.instances.length, 1);
@@ -76,7 +76,7 @@ test("jedno gniazdo z tokenem, pierwsza ramka to hello", async () => {
   assert.deepEqual(ws.sentJson[0], { v: 1, type: "hello", ext: "chrome", version: "0.1.0" });
 });
 
-test("config zapisuje meet w sesji i wysyła raport tylko obserwowanych kart", async () => {
+test("config stores meet in the session and sends a report of watched tabs only", async () => {
   const { api } = setup({ local: { token: "t" }, tabs: [MESSENGER_TAB, WHATSAPP_TAB, SECRET_TAB] });
   await flush();
   const ws = FakeWebSocket.instances[0];
@@ -91,21 +91,21 @@ test("config zapisuje meet w sesji i wysyła raport tylko obserwowanych kart", a
   );
 });
 
-test("Review Focus 1: treść karty spoza watch nie wychodzi do daemona ani do konsoli", async () => {
+test("Review Focus 1: content of a tab outside watch reaches neither the daemon nor the console", async () => {
   const { api, logs } = setup({ local: { token: "t" }, tabs: [MESSENGER_TAB, SECRET_TAB] });
   await flush();
   const ws = FakeWebSocket.instances[0];
   await connect(api, ws);
 
-  // zmiana tytułu karty-sekretu też nie może nic ujawnić
-  api.tabs.onUpdated.emit(2, { title: "SEKRET-2" });
+  // a title change of the secret tab must not reveal anything either
+  api.tabs.onUpdated.emit(2, { title: "SECRET-2" });
   await flush();
 
-  assert.ok(!JSON.stringify(ws.sentJson).includes("SEKRET"));
-  assert.ok(!JSON.stringify(logs).includes("SEKRET"));
+  assert.ok(!JSON.stringify(ws.sentJson).includes("SECRET"));
+  assert.ok(!JSON.stringify(logs).includes("SECRET"));
 });
 
-test("zdarzenia kart planują nowy raport, nieistotne nie", async () => {
+test("tab events schedule a new report, irrelevant ones do not", async () => {
   const { api, timers } = setup({ local: { token: "t" }, tabs: [MESSENGER_TAB] });
   await flush();
   const ws = FakeWebSocket.instances[0];
@@ -134,7 +134,7 @@ test("zdarzenia kart planują nowy raport, nieistotne nie", async () => {
   assert.equal(tabsCount(ws), before + 4);
 });
 
-test("onStartup i onInstalled przy połączeniu nie tworzą drugiego gniazda", async () => {
+test("onStartup and onInstalled while connected do not create a second socket", async () => {
   const { api } = setup({ local: { token: "t" } });
   await flush();
   const ws = FakeWebSocket.instances[0];
@@ -145,7 +145,7 @@ test("onStartup i onInstalled przy połączeniu nie tworzą drugiego gniazda", a
   assert.equal(FakeWebSocket.instances.length, 1);
 });
 
-test("cmd nieznanej komendy daje unknown_command", async () => {
+test("cmd with an unknown command gives unknown_command", async () => {
   const { api } = setup({ local: { token: "t" } });
   await flush();
   const ws = FakeWebSocket.instances[0];
@@ -156,9 +156,9 @@ test("cmd nieznanej komendy daje unknown_command", async () => {
   assert.deepEqual(res, { type: "cmd_result", id: "d1", ok: false, error: { code: "unknown_command" }, v: 1 });
 });
 
-test("wyjątek z runCommand daje failed bez treści w konsoli", async () => {
+test("an exception from runCommand gives failed with no content in the console", async () => {
   const throwing = async () => {
-    throw new Error("SEKRET");
+    throw new Error("SECRET");
   };
   const { api, logs } = setup({ local: { token: "t" } }, { runCommand: throwing });
   await flush();
@@ -168,10 +168,10 @@ test("wyjątek z runCommand daje failed bez treści w konsoli", async () => {
   await flush();
   const res = ws.sentJson.find((f) => f.type === "cmd_result" && f.id === "d2");
   assert.deepEqual(res, { type: "cmd_result", id: "d2", ok: false, error: { code: "failed" }, v: 1 });
-  assert.ok(!JSON.stringify(logs).includes("SEKRET"));
+  assert.ok(!JSON.stringify(logs).includes("SECRET"));
 });
 
-test("cmd bez napisowego id jest pomijane", async () => {
+test("cmd without a string id is ignored", async () => {
   const { api } = setup({ local: { token: "t" } });
   await flush();
   const ws = FakeWebSocket.instances[0];
@@ -182,7 +182,7 @@ test("cmd bez napisowego id jest pomijane", async () => {
   assert.equal(ws.sentJson.filter((f) => f.type === "cmd_result").length, before);
 });
 
-test("zmiana tokenu w storage.local restartuje połączenie na nowy token", async () => {
+test("a token change in storage.local restarts the connection with the new token", async () => {
   const { api } = setup({ local: { token: "t" } });
   await flush();
   const ws = FakeWebSocket.instances[0];
@@ -196,10 +196,10 @@ test("zmiana tokenu w storage.local restartuje połączenie na nowy token", asyn
   assert.equal(FakeWebSocket.instances[1].url, "ws://127.0.0.1:8765/ext/chrome?token=t2");
 });
 
-test("podtrzymanie woła getPlatformInfo gdy nie połączono, a po config już nie", async () => {
+test("keepalive calls getPlatformInfo when not connected, and not after config", async () => {
   const { api, timers } = setup({ local: { token: "t" } });
   await flush();
-  // gniazdo w stanie connecting, jeszcze bez pingu: dokładnie jeden interwał (keepalive)
+  // socket in the connecting state, no ping yet: exactly one interval (keepalive)
   assert.equal(timers.intervalCount, 1);
   const before = api.runtime._platformInfoCalls;
 
@@ -218,7 +218,7 @@ test("podtrzymanie woła getPlatformInfo gdy nie połączono, a po config już n
   assert.equal(api.runtime._platformInfoCalls, before + 2);
 });
 
-test("meet_settings zwraca ustawienia po config, a domyślne przed; obce sender bez odpowiedzi", async () => {
+test("meet_settings returns the settings after config and defaults before it; a foreign sender gets no response", async () => {
   const { api } = setup({ local: { token: "t" } });
   await flush();
   const ws = FakeWebSocket.instances[0];
@@ -249,7 +249,7 @@ test("meet_settings zwraca ustawienia po config, a domyślne przed; obce sender 
   assert.equal(ws.sentJson.length, framesBefore);
 });
 
-test("meet_result zamienia się w zdarzenie z samą ścieżką i stałym powodem", async () => {
+test("meet_result becomes an event with the path only and a constant reason", async () => {
   const { api } = setup({ local: { token: "t" } });
   await flush();
   const ws = FakeWebSocket.instances[0];
@@ -272,7 +272,7 @@ test("meet_result zamienia się w zdarzenie z samą ścieżką i stałym powodem
     v: 1,
   });
 
-  await api.runtime.onMessage.emit({ type: "meet_result", kind: "meet_autojoin_failed", reason: "Zły powód!" }, sender);
+  await api.runtime.onMessage.emit({ type: "meet_result", kind: "meet_autojoin_failed", reason: "Bad reason!" }, sender);
   assert.deepEqual(ws.sentJson.filter((f) => f.type === "event").at(-1).data, { path: "/abc-defg-hij" });
 
   const count = ws.sentJson.filter((f) => f.type === "event").length;
@@ -280,7 +280,7 @@ test("meet_result zamienia się w zdarzenie z samą ścieżką i stałym powodem
   assert.equal(ws.sentJson.filter((f) => f.type === "event").length, count);
 });
 
-test("zdarzenia przy zamkniętym gnieździe czekają w kolejce i idą po config (ostatnie 10)", async () => {
+test("events with a closed socket wait in a queue and go out after config (the last 10)", async () => {
   const { api, timers } = setup({ local: { token: "t" } });
   await flush();
   let ws = FakeWebSocket.instances[0];

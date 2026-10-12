@@ -17,19 +17,19 @@ const vectors = JSON.parse(
   readFileSync(new URL("../../../tests/fixtures/chrome/url_vectors.json", import.meta.url), "utf8"),
 );
 
-test("wektory watch (patternMatches)", () => {
+test("watch vectors (patternMatches)", () => {
   for (const { pattern, url, matches } of vectors.watch) {
     assert.equal(patternMatches(url, pattern), matches, `${pattern} vs ${url}`);
   }
 });
 
-test("wektory default_match", () => {
+test("default_match vectors", () => {
   for (const { url, match } of vectors.default_match) {
     assert.equal(defaultMatch(url), match, url);
   }
 });
 
-test("wektory match (tabMatches)", () => {
+test("match vectors (tabMatches)", () => {
   for (const { match, url, matches } of vectors.match) {
     assert.equal(tabMatches(url, match), matches, `${match} vs ${url}`);
   }
@@ -50,7 +50,7 @@ test("isWatched", () => {
     }),
     false,
   );
-  assert.equal(isWatched("https://www.messenger.com/t/1", { messenger: "zły typ" }), false);
+  assert.equal(isWatched("https://www.messenger.com/t/1", { messenger: "wrong type" }), false);
 });
 
 test("withMarker", () => {
@@ -62,10 +62,10 @@ test("withMarker", () => {
     withMarker("https://meet.google.com/abc-defg-hij#x"),
     "https://meet.google.com/abc-defg-hij" + MARKER,
   );
-  assert.equal(withMarker("nie adres"), null);
+  assert.equal(withMarker("not a url"), null);
 });
 
-test("isWebUrl przyjmuje http(s), odrzuca schematy komend i śmieci", () => {
+test("isWebUrl accepts http(s), rejects command schemes and garbage", () => {
   assert.equal(isWebUrl("https://example.com/a"), true);
   assert.equal(isWebUrl("HTTPS://Example.com/a"), true);
   for (const bad of [
@@ -84,5 +84,5 @@ test("isWebUrl przyjmuje http(s), odrzuca schematy komend i śmieci", () => {
 
 test("normalizeUrl", () => {
   assert.equal(normalizeUrl("https://example.com/a"), "https://example.com/a");
-  assert.equal(normalizeUrl("nie adres"), null);
+  assert.equal(normalizeUrl("not a url"), null);
 });

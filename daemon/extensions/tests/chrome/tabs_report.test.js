@@ -24,7 +24,7 @@ test("relevantChange", () => {
   assert.equal(relevantChange({}), false);
 });
 
-test("toReportedTab zostawia tylko pola raportu", () => {
+test("toReportedTab keeps only the report fields", () => {
   const reported = toReportedTab({
     id: 5,
     windowId: 2,
@@ -46,21 +46,21 @@ test("toReportedTab zostawia tylko pola raportu", () => {
   assert.equal(toReportedTab({ id: 1, windowId: 1, url: "https://www.messenger.com/", active: false, groupId: -1 }).title, "");
 });
 
-test("buildTabsMessage pomija karty spoza watch i nie ujawnia treści", () => {
+test("buildTabsMessage skips tabs outside watch and does not leak content", () => {
   const message = buildTabsMessage(
     [
       { id: 1, windowId: 1, url: "https://www.messenger.com/", title: "(3) Messenger", active: true, groupId: -1 },
-      { id: 2, windowId: 1, url: "https://example.com/SEKRET", title: "SEKRET", active: false, groupId: -1 },
+      { id: 2, windowId: 1, url: "https://example.com/SECRET", title: "SECRET", active: false, groupId: -1 },
     ],
     WATCH,
   );
   assert.equal(message.type, "tabs");
   assert.equal(message.tabs.length, 1);
   assert.equal(message.tabs[0].id, 1);
-  assert.ok(!JSON.stringify(message).includes("SEKRET"));
+  assert.ok(!JSON.stringify(message).includes("SECRET"));
 });
 
-test("ReportScheduler łączy zgłoszenia w jeden raport co 300 ms", () => {
+test("ReportScheduler merges requests into one report every 300 ms", () => {
   const timers = new FakeTimers();
   let reports = 0;
   const scheduler = new ReportScheduler({ timers, report: () => (reports += 1) });
@@ -76,7 +76,7 @@ test("ReportScheduler łączy zgłoszenia w jeden raport co 300 ms", () => {
   assert.equal(reports, 2);
 });
 
-test("ReportScheduler.cancel znosi zaplanowany raport", () => {
+test("ReportScheduler.cancel cancels a scheduled report", () => {
   const timers = new FakeTimers();
   let reports = 0;
   const scheduler = new ReportScheduler({ timers, report: () => (reports += 1) });

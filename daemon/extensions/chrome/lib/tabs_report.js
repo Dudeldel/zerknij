@@ -1,20 +1,20 @@
-// Raport obserwowanych kart: filtr do wzorców `watch`, kształt ramki `tabs`,
-// które zmiany kart są istotne i opóźnienie zbiorcze 300 ms. Bez API przeglądarki.
+// Watched-tab report: filter by `watch` patterns, shape of the `tabs` frame,
+// which tab changes matter and the 300 ms batching delay. No browser APIs.
 
 import { isWatched } from "./urls.js";
 
 export const REPORT_DELAY_MS = 300;
 
-// Zmiany karty, które mogą zmienić raport: tytuł (licznik), adres (wzorzec), stan ładowania.
+// Tab changes that can alter the report: title (counter), URL (pattern), loading state.
 const RELEVANT_KEYS = ["title", "url", "status"];
 
-/** Czy `changeInfo` z `tabs.onUpdated` wymaga nowego raportu. */
+/** Whether `changeInfo` from `tabs.onUpdated` requires a new report. */
 export function relevantChange(changeInfo) {
   if (changeInfo === null || typeof changeInfo !== "object") return false;
   return RELEVANT_KEYS.some((key) => key in changeInfo);
 }
 
-/** Karta zredukowana do pól raportu (dokładnie te klucze, bez favicony itp.). */
+/** Tab reduced to the report fields (exactly these keys, no favicon etc.). */
 export function toReportedTab(tab) {
   return {
     id: tab.id,
@@ -26,7 +26,7 @@ export function toReportedTab(tab) {
   };
 }
 
-/** Ramka `tabs` wyłącznie z kart pasujących do `watch` (obrona w głąb po stronie rozszerzenia, §12). */
+/** `tabs` frame built only from tabs matching `watch` (defense in depth on the extension side, §12). */
 export function buildTabsMessage(tabs, watch) {
   const reported = [];
   for (const tab of tabs) {
@@ -38,8 +38,8 @@ export function buildTabsMessage(tabs, watch) {
 }
 
 /**
- * Opóźnienie zbiorcze raportu: pierwsze `schedule()` planuje raport za `delayMs`,
- * kolejne w tym czasie nic nie zmieniają, po wysłaniu następne planuje od nowa.
+ * Report batching delay: the first `schedule()` plans a report in `delayMs`,
+ * later calls in that time change nothing, after sending the next one plans anew.
  */
 export class ReportScheduler {
   #delayMs;

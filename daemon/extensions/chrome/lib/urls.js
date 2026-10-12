@@ -1,5 +1,5 @@
-// Adresy: ta sama semantyka co `zerknij.hubs.watch` w Pythonie (wektory w
-// tests/fixtures/chrome/url_vectors.json). Bez API przeglądarki.
+// URLs: the same semantics as `zerknij.hubs.watch` in Python (vectors in
+// tests/fixtures/chrome/url_vectors.json). No browser APIs.
 
 export const MARKER = "#zerknij-autojoin";
 export const BOUNDARY_CHARS = "/?#&";
@@ -7,7 +7,7 @@ export const BOUNDARY_CHARS = "/?#&";
 const WATCH_PATTERN_RE = /^https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/[^\s#]*$/;
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 
-/** http(s) z niepustym hostem, bez znaków sterujących i bez niczego przed schematem. */
+/** http(s) with a non-empty host, no control characters and nothing before the scheme. */
 export function isWebUrl(url) {
   if (typeof url !== "string" || !/^https?:\/\//i.test(url) || CONTROL_RE.test(url)) return false;
   try {
@@ -17,7 +17,7 @@ export function isWebUrl(url) {
   }
 }
 
-/** `new URL(url).href` albo `null`, gdy adres jest niepoprawny. */
+/** `new URL(url).href`, or `null` when the URL is invalid. */
 export function normalizeUrl(url) {
   try {
     return new URL(url).href;
@@ -26,7 +26,7 @@ export function normalizeUrl(url) {
   }
 }
 
-/** `origin + pathname` (bez zapytania i fragmentu); `null` dla nie-adresu. */
+/** `origin + pathname` (without query and fragment); `null` for a non-URL. */
 export function defaultMatch(url) {
   try {
     const parsed = new URL(url);
@@ -45,7 +45,7 @@ function globToRegExp(pathPattern) {
   return new RegExp(`^${parts.join(".*")}$`, "s");
 }
 
-/** Czy adres pasuje do wzorca `watch` (host, ścieżka+zapytanie, glob `*`, port pomijany). */
+/** Whether the URL matches a `watch` pattern (host, path+query, `*` glob, port ignored). */
 export function patternMatches(url, pattern) {
   if (!WATCH_PATTERN_RE.test(pattern)) return false;
   const rest = pattern.slice("https://".length);
@@ -70,7 +70,7 @@ export function patternMatches(url, pattern) {
   return globToRegExp(pathPattern).test(target);
 }
 
-/** Czy któryś wzorzec którejś tablicy w `watch` pasuje (wartości niebędące tablicą pomijane). */
+/** Whether any pattern in any array in `watch` matches (non-array values are skipped). */
 export function isWatched(url, watch) {
   if (watch === null || typeof watch !== "object") return false;
   for (const patterns of Object.values(watch)) {
@@ -82,7 +82,7 @@ export function isWatched(url, watch) {
   return false;
 }
 
-/** Czy adres karty trafia w `match` otwieranej akcji (decyzja 1). */
+/** Whether the tab URL falls under the `match` of the action being opened (decision 1). */
 export function tabMatches(tabUrl, match) {
   const t = normalizeUrl(tabUrl);
   const m = normalizeUrl(match);
@@ -93,7 +93,7 @@ export function tabMatches(tabUrl, match) {
   return BOUNDARY_CHARS.includes(t[m.length]);
 }
 
-/** Adres z dopiskiem znacznika auto-dołączania, bez poprzedniego fragmentu; `null` dla nie-adresu. */
+/** URL with the auto-join marker appended, without the previous fragment; `null` for a non-URL. */
 export function withMarker(url) {
   let parsed;
   try {

@@ -1,16 +1,16 @@
-// Content script na https://meet.google.com/* (§8.1, zadanie 8), skrypt klasyczny ładowany
-// przy `document_start` po `lib/meet_logic.js`. Cienka warstwa DOM: działa tylko w karcie
-// otwartej przez `meet_join` (znacznik w adresie sprawdzony raz, przy starcie dokumentu),
-// opisuje przyciski dla `runAutojoin`, klika wskazane elementy i wysyła wynik.
+// Content script on https://meet.google.com/* (§8.1, task 8), a classic script loaded
+// at `document_start` after `lib/meet_logic.js`. A thin DOM layer: works only in a tab
+// opened by `meet_join` (marker in the URL checked once, at document start),
+// describes buttons for `runAutojoin`, clicks the chosen elements and sends the result.
 //
-// Prywatność: DOM jest czytany tylko lokalnie. Do service workera idą wyłącznie stałe
-// (`type`, `kind`, `reason`), a do konsoli nic.
+// Privacy: the DOM is read only locally. Only constants (`type`, `kind`, `reason`)
+// go to the service worker, and nothing goes to the console.
 (() => {
   const M = globalThis.ZerknijMeet;
   if (!M || location.hash !== M.MARKER) return;
 
   const SELECTOR = 'button, [role="button"]';
-  let current = []; // elementy z ostatniego opisu: `click(index)` wskazuje na nie
+  let current = []; // elements from the last description: `click(index)` refers to them
   let finished = false;
 
   function describe() {
@@ -25,7 +25,7 @@
 
   function click(index) {
     const element = current[index];
-    if (!element || !element.isConnected) throw new Error("element zniknął");
+    if (!element || !element.isConnected) throw new Error("element disappeared");
     element.click();
   }
 
@@ -37,17 +37,17 @@
     if (finished) return;
     finished = true;
     try {
-      // Bez znacznika przeładowanie przez użytkownika nie dołącza ponownie.
+      // Without the marker, a reload by the user does not join again.
       history.replaceState(history.state, "", location.pathname + location.search);
     } catch {
-      // adres zostaje; wynik i tak idzie do service workera
+      // the URL stays; the result goes to the service worker anyway
     }
     const message = { type: "meet_result", kind };
     if (reason !== undefined) message.reason = reason;
     try {
       Promise.resolve(chrome.runtime.sendMessage(message)).catch(() => {});
     } catch {
-      // service worker niedostępny: daemon zgłosi no_result po limicie (decyzja 16)
+      // service worker unavailable: the daemon will report no_result after the timeout (decision 16)
     }
   }
 

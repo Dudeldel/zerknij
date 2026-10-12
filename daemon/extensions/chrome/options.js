@@ -1,5 +1,5 @@
-// Strona opcji: wczytuje token i adres z storage.local, zapisuje po walidacji
-// przez settingsFromForm. Token w polu hasła; adresu i tokenu nie wypisujemy.
+// Options page: loads the token and address from storage.local, saves after validation
+// by settingsFromForm. The token is in a password field; neither address nor token is logged.
 
 import { settingsFromForm } from "./lib/options_logic.js";
 import { SETTINGS_KEYS } from "./lib/daemon_link.js";

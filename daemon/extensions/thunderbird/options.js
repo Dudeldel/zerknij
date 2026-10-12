@@ -1,4 +1,4 @@
-// Strona opcji: łączy formularz z `lib/options_logic.js`.
+// Options page: connects the form to `lib/options_logic.js`.
 import { loadOptions, saveOptions } from "./lib/options_logic.js";
 
 const storage = messenger.storage.local;

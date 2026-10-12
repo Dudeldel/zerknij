@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
-// Identyfikator wyliczony z klucza publicznego (ten sam trafia do docs/setup.md w zadaniu 9).
+// ID derived from the public key (the same one goes into docs/setup.md in task 9).
 const EXTENSION_ID = "kbghafdjcclncoplmoeejlofdjoljihl";
 
 const manifest = JSON.parse(
   readFileSync(new URL("../../chrome/manifest.json", import.meta.url), "utf8"),
 );
 
-test("manifest ma dokładnie oczekiwane klucze i wartości (poza key)", () => {
+test("manifest has exactly the expected keys and values (except key)", () => {
   const { key, ...rest } = manifest;
   assert.deepEqual(rest, {
     manifest_version: 3,
@@ -33,20 +33,20 @@ test("manifest ma dokładnie oczekiwane klucze i wartości (poza key)", () => {
   });
 });
 
-test("brak zbędnych kluczy bezpieczeństwa", () => {
+test("no unnecessary security keys", () => {
   assert.equal("web_accessible_resources" in manifest, false);
   assert.equal("content_security_policy" in manifest, false);
   assert.equal("externally_connectable" in manifest, false);
 });
 
-test("pliki content scriptu istnieją, a lib/meet_logic.js nie jest modułem ES", () => {
+test("content script files exist, and lib/meet_logic.js is not an ES module", () => {
   for (const file of manifest.content_scripts[0].js) {
     const source = readFileSync(new URL(`../../chrome/${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /^\s*(import|export)\s/m, file);
   }
 });
 
-test("key to długi base64, a identyfikator zgadza się z wyliczeniem", () => {
+test("key is a long base64 string and the ID matches the computed one", () => {
   assert.equal(typeof manifest.key, "string");
   assert.ok(manifest.key.length > 300);
   const der = Buffer.from(manifest.key, "base64");

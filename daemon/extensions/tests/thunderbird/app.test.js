@@ -1,4 +1,4 @@
-// Testy złożenia rozszerzenia: nasłuchy, połączenie z daemonem i wysyłka `mail_state`.
+// Extension assembly tests: listeners, daemon connection and sending `mail_state`.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,7 +18,7 @@ const FIXTURE = JSON.parse(
 );
 const INBOX = inboxFolder("account1");
 const JUNK = { id: "account1://Spam", accountId: "account1", specialUse: ["junk"] };
-const PLAIN = { id: "account1://Archiwum", accountId: "account1" };
+const PLAIN = { id: "account1://Archive", accountId: "account1" };
 
 let started = [];
 
@@ -52,7 +52,7 @@ async function boot({ scenario = standardScenario(), connect = true } = {}) {
 const mailStates = (socket) => socket.frames().filter((frame) => frame.type === "mail_state");
 
 describe("startExtension", () => {
-  it("rejestruje cztery nasłuchy synchronicznie", () => {
+  it("registers four listeners synchronously", () => {
     const messenger = makeMessenger();
     const timers = new FakeTimers();
     started.push(startExtension({ messenger, WebSocketImpl: FakeWebSocket, timers }));
@@ -62,10 +62,10 @@ describe("startExtension", () => {
     assert.equal(messenger.storage.onChanged.addCalls, 1);
   });
 
-  it("łączy się z tokenem, wysyła hello, po config mail_state", async () => {
+  it("connects with the token, sends hello, mail_state after config", async () => {
     const { socket } = await boot({ connect: false });
     assert.equal(EXT_NAME, "thunderbird");
-    assert.equal(socket.url, "ws://127.0.0.1:8765/ext/thunderbird?token=token-testowy");
+    assert.equal(socket.url, "ws://127.0.0.1:8765/ext/thunderbird?token=test-token");
     socket.open();
     assert.equal(socket.sent[0], '{"v":1,"type":"hello","ext":"thunderbird","version":"0.1.0"}');
     assert.deepEqual(mailStates(socket), []);
@@ -74,7 +74,7 @@ describe("startExtension", () => {
     assert.deepEqual(mailStates(socket), [{ ...FIXTURE, type: "mail_state", v: 1 }]);
   });
 
-  it("inne wiadomości od daemona nie wywołują zbierania", async () => {
+  it("other messages from the daemon do not trigger collection", async () => {
     const { socket, messenger } = await boot();
     const before = messenger.calls.accountsList.length;
     socket.receive({ v: 1, type: "cmd", id: "1", name: "x", params: {} });
@@ -82,7 +82,7 @@ describe("startExtension", () => {
     assert.equal(messenger.calls.accountsList.length, before);
   });
 
-  it("onUpdated z flagą przeczytania w Odebranych: mail_state po 500 ms", async () => {
+  it("onUpdated with the read flag in the Inbox: mail_state after 500 ms", async () => {
     const { socket, messenger, timers } = await boot();
     messenger.messages.onUpdated.fire({ id: 12, folder: INBOX }, { read: true }, { read: false });
     timers.advance(499);
@@ -93,7 +93,7 @@ describe("startExtension", () => {
     assert.equal(mailStates(socket).length, 2);
   });
 
-  it("onUpdated poza Odebranymi albo bez flagi przeczytania: bez ramki", async () => {
+  it("onUpdated outside the Inbox or without the read flag: no frame", async () => {
     const { socket, messenger, timers } = await boot();
     messenger.messages.onUpdated.fire({ id: 12, folder: JUNK }, { read: true }, {});
     messenger.messages.onUpdated.fire({ id: 12, folder: INBOX }, { flagged: true }, {});
@@ -102,7 +102,7 @@ describe("startExtension", () => {
     assert.equal(mailStates(socket).length, 1);
   });
 
-  it("onFolderInfoChanged z licznikiem nieprzeczytanych w Odebranych", async () => {
+  it("onFolderInfoChanged with the unread counter in the Inbox", async () => {
     const { socket, messenger, timers } = await boot();
     messenger.folders.onFolderInfoChanged.fire(INBOX, { totalMessageCount: 9 });
     messenger.folders.onFolderInfoChanged.fire(PLAIN, { unreadMessageCount: 5 });
@@ -115,7 +115,7 @@ describe("startExtension", () => {
     assert.equal(mailStates(socket).length, 2);
   });
 
-  it("onNewMailReceived w Odebranych", async () => {
+  it("onNewMailReceived in the Inbox", async () => {
     const { socket, messenger, timers } = await boot();
     messenger.messages.onNewMailReceived.fire(PLAIN, { id: null, messages: [] });
     timers.advance(1000);
@@ -127,7 +127,7 @@ describe("startExtension", () => {
     assert.equal(mailStates(socket).length, 2);
   });
 
-  it("przed config zdarzenia nie wywołują zbierania", async () => {
+  it("before config, events do not trigger collection", async () => {
     const { socket, messenger, timers } = await boot({ connect: false });
     socket.open();
     messenger.messages.onNewMailReceived.fire(INBOX, { id: null, messages: [] });
@@ -138,14 +138,14 @@ describe("startExtension", () => {
     assert.deepEqual(messenger.calls.accountsList, []);
   });
 
-  it("co 5 min pełna resynchronizacja", async () => {
+  it("full resync every 5 min", async () => {
     const { socket, timers } = await boot();
     timers.advance(300000);
     await flush();
     assert.equal(mailStates(socket).length, 2);
   });
 
-  it("zmiana tokenu w local restartuje połączenie, inne zmiany nie", async () => {
+  it("a token change in local restarts the connection, other changes do not", async () => {
     const { socket, messenger } = await boot();
     messenger.storage.onChanged.fire({ other: { newValue: 1 } }, "local");
     messenger.storage.onChanged.fire({ token: { newValue: "t2" } }, "sync");
@@ -165,9 +165,9 @@ describe("startExtension", () => {
     assert.equal(FakeWebSocket.instances.length, 3);
   });
 
-  it("błąd zbierania: jedno console.warn bez treści błędu, połączenie działa", async (t) => {
+  it("collection error: one console.warn without the error content, connection keeps working", async (t) => {
     const scenario = standardScenario();
-    scenario.fail = { "messages.query": new Error("SEKRET") };
+    scenario.fail = { "messages.query": new Error("SECRET") };
     const calls = [];
     for (const method of ["log", "info", "warn", "error", "debug", "trace"]) {
       t.mock.method(console, method, (...args) => calls.push({ method, args }));
@@ -179,7 +179,7 @@ describe("startExtension", () => {
     for (const call of calls) {
       for (const arg of call.args) {
         const text = typeof arg === "string" ? arg : JSON.stringify(arg) ?? String(arg);
-        assert.ok(!text.includes("SEKRET"), `${call.method}: ${text}`);
+        assert.ok(!text.includes("SECRET"), `${call.method}: ${text}`);
       }
     }
     assert.deepEqual(mailStates(socket), []);

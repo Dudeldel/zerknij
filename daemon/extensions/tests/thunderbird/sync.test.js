@@ -1,11 +1,11 @@
-// Testy `StateSync`: opóźnienie zbiorcze, jedno zbieranie naraz, resynchronizacja, zatrzymanie.
+// `StateSync` tests: batching delay, one collection at a time, resync, stopping.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { BATCH_DELAY_MS, RESYNC_INTERVAL_MS, StateSync } from "../../thunderbird/lib/sync.js";
 import { FakeTimers, flush } from "./fakes.js";
 
-/** `collect` z obietnicami rozstrzyganymi ręcznie; liczy trwające i wszystkie wywołania. */
+/** `collect` with manually resolved promises; counts in-flight and total calls. */
 function makeHarness({ connected = true } = {}) {
   const timers = new FakeTimers();
   const pending = [];
@@ -47,15 +47,15 @@ function makeHarness({ connected = true } = {}) {
   return h;
 }
 
-describe("stałe", () => {
-  it("500 ms i 5 min", () => {
+describe("constants", () => {
+  it("500 ms and 5 min", () => {
     assert.equal(BATCH_DELAY_MS, 500);
     assert.equal(RESYNC_INTERVAL_MS, 300000);
   });
 });
 
 describe("StateSync", () => {
-  it("schedule zbiera po 500 ms i wysyła wynik", async () => {
+  it("schedule collects after 500 ms and sends the result", async () => {
     const h = makeHarness();
     h.sync.schedule();
     h.timers.advance(499);
@@ -67,7 +67,7 @@ describe("StateSync", () => {
     assert.deepEqual(h.sent, [{ n: 1 }]);
   });
 
-  it("kolejne schedule nie przesuwają terminu", async () => {
+  it("subsequent schedule calls do not postpone the deadline", async () => {
     const h = makeHarness();
     h.sync.schedule();
     h.timers.advance(100);
@@ -84,7 +84,7 @@ describe("StateSync", () => {
     assert.equal(h.calls, 1);
   });
 
-  it("runNow przy zaplanowanym zbiera od razu i odwołuje termin", async () => {
+  it("runNow with a scheduled collection collects right away and cancels the deadline", async () => {
     const h = makeHarness();
     h.sync.schedule();
     h.timers.advance(100);
@@ -96,7 +96,7 @@ describe("StateSync", () => {
     assert.equal(h.calls, 1);
   });
 
-  it("zdarzenia w trakcie zbierania dają jedno kolejne 500 ms po zakończeniu", async () => {
+  it("events during collection trigger one further collection 500 ms after it ends", async () => {
     const h = makeHarness();
     h.sync.runNow();
     h.sync.schedule();
@@ -119,7 +119,7 @@ describe("StateSync", () => {
     assert.deepEqual(h.sent, [{ n: 1 }, { n: 2 }]);
   });
 
-  it("bez połączenia nic nie jest zbierane", async () => {
+  it("nothing is collected without a connection", async () => {
     const h = makeHarness({ connected: false });
     h.sync.schedule();
     h.timers.advance(500);
@@ -128,7 +128,7 @@ describe("StateSync", () => {
     assert.equal(h.calls, 0);
   });
 
-  it("utrata połączenia w trakcie zbierania: bez wysyłki", async () => {
+  it("connection lost during collection: nothing is sent", async () => {
     const h = makeHarness();
     h.sync.runNow();
     h.connected = false;
@@ -137,7 +137,7 @@ describe("StateSync", () => {
     assert.deepEqual(h.sent, []);
   });
 
-  it("start co 5 min woła runNow, drugi start nic nie zmienia", async () => {
+  it("start calls runNow every 5 min, a second start changes nothing", async () => {
     const h = makeHarness();
     h.sync.start();
     h.sync.start();
@@ -154,7 +154,7 @@ describe("StateSync", () => {
     assert.equal(h.sent.length, 2);
   });
 
-  it("stop: brak dalszych zbierań i wysyłki wyniku trwającego", async () => {
+  it("stop: no further collections and the in-flight result is not sent", async () => {
     const h = makeHarness();
     h.sync.start();
     h.sync.runNow();
@@ -171,7 +171,7 @@ describe("StateSync", () => {
     assert.equal(h.timers.pending, 0);
   });
 
-  it("odrzucone collect trafia do onError, kolejne schedule działa", async () => {
+  it("a rejected collect goes to onError, the next schedule works", async () => {
     const h = makeHarness();
     const error = new Error("x");
     h.sync.runNow();
@@ -187,14 +187,14 @@ describe("StateSync", () => {
     assert.deepEqual(h.sent, [{ ok: true }]);
   });
 
-  it("wyjątek synchroniczny z collect też trafia do onError", async () => {
+  it("a synchronous exception from collect also goes to onError", async () => {
     const timers = new FakeTimers();
     const errors = [];
     const sync = new StateSync({
       collect: () => {
         throw new Error("sync");
       },
-      send: () => assert.fail("bez wysyłki"),
+      send: () => assert.fail("no sending expected"),
       isConnected: () => true,
       timers,
       onError: (error) => errors.push(error),

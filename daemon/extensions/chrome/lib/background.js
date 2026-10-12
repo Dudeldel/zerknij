@@ -1,9 +1,9 @@
-// Tło service workera: połączenie z daemonem (DaemonLink), odbiór `config`,
-// raport obserwowanych kart, wykonywanie komend, wiadomości content scriptu Meet
-// i podtrzymanie service workera. API przeglądarki wstrzykiwane (testowalne w node --test).
+// Service worker background: connection to the daemon (DaemonLink), receiving `config`,
+// watched-tab report, running commands, Meet content script messages
+// and keeping the service worker alive. Browser API injected (testable with node --test).
 //
-// Prywatność (§12, Review Focus 1): do daemona i do konsoli nie trafia żadna treść
-// karty (adres, tytuł) ani token. Raport zawiera wyłącznie karty pasujące do `watch`.
+// Privacy (§12, Review Focus 1): no tab content (URL, title) and no token
+// reaches the daemon or the console. The report contains only tabs matching `watch`.
 
 import { DaemonLink, SETTINGS_KEYS } from "./daemon_link.js";
 import { buildTabsMessage, relevantChange, ReportScheduler } from "./tabs_report.js";
@@ -14,12 +14,12 @@ export const EVENT_QUEUE_MAX = 10;
 export const MEET_DEFAULTS = { microphone: false, camera: false };
 
 const MEET_PREFIX = "https://meet.google.com/";
-// Powód porażki auto-dołączenia: tylko stała z kodu content scriptu, nigdy treść.
+// Auto-join failure reason: only a constant from the content script code, never content.
 const REASON_RE = /^[a-z_]{1,40}$/;
 
 /**
- * Uruchamia tło. Rejestruje nasłuchy synchronicznie (przed pierwszym await),
- * tworzy DaemonLink i zaczyna łączenie. Zwraca `{link}`.
+ * Starts the background. Registers listeners synchronously (before the first await),
+ * creates the DaemonLink and starts connecting. Returns `{link}`.
  */
 export function startBackground({ api, WebSocketImpl, timers, runCommand = defaultRunCommand }) {
   let watch = {};
@@ -38,7 +38,7 @@ export function startBackground({ api, WebSocketImpl, timers, runCommand = defau
 
   const scheduler = new ReportScheduler({ timers, report: sendTabs });
 
-  // Nasłuchy synchronicznie, zanim cokolwiek await.
+  // Listeners synchronously, before anything is awaited.
   api.tabs.onCreated.addListener(() => scheduler.schedule());
   api.tabs.onUpdated.addListener((_tabId, changeInfo) => {
     if (relevantChange(changeInfo)) scheduler.schedule();
@@ -50,10 +50,10 @@ export function startBackground({ api, WebSocketImpl, timers, runCommand = defau
   api.runtime.onStartup.addListener(() => link.start());
   api.runtime.onInstalled.addListener(() => link.start());
 
-  // Token w storage.local niedostępny dla content scriptu na meet.google.com.
+  // Make the token in storage.local unavailable to the content script on meet.google.com.
   ignoreRejection(callSafe(() => api.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }), "setAccessLevel"));
 
-  // Jeden stały interwał podtrzymania (decyzja 12), tworzony raz.
+  // One fixed keepalive interval (decision 12), created once.
   timers.setInterval(() => {
     const status = link.status;
     if (status === "connecting" || status === "waiting") {
@@ -71,7 +71,7 @@ export function startBackground({ api, WebSocketImpl, timers, runCommand = defau
     } else if (message.type === "cmd") {
       onCmd(message);
     }
-    // Inne typy pomijane.
+    // Other types are ignored.
   }
 
   async function onConfig(message) {
@@ -84,7 +84,7 @@ export function startBackground({ api, WebSocketImpl, timers, runCommand = defau
   }
 
   async function sendTabs() {
-    // "connected" w DaemonLink oznacza, że na tym połączeniu przyszedł już `config`.
+    // "connected" in DaemonLink means `config` has already arrived on this connection.
     if (link.status !== "connected") return;
     let tabs;
     try {
@@ -134,7 +134,7 @@ export function startBackground({ api, WebSocketImpl, timers, runCommand = defau
     }
     if (message && message.type === "meet_settings") {
       currentMeet().then((value) => sendResponse(value));
-      return true; // odpowiadamy asynchronicznie
+      return true; // we respond asynchronously
     }
     if (message && message.type === "meet_result") {
       onMeetResult(message, sender);
@@ -151,7 +151,7 @@ export function startBackground({ api, WebSocketImpl, timers, runCommand = defau
         return normalizeMeet(stored.meet);
       }
     } catch {
-      // brak dostępu do storage.session: wartości domyślne
+      // no access to storage.session: defaults
     }
     return { ...MEET_DEFAULTS };
   }
@@ -186,10 +186,10 @@ export function startBackground({ api, WebSocketImpl, timers, runCommand = defau
   }
 }
 
-/** `watch` tylko jako obiekt z tablicami napisów; inaczej `{}` (żadna karta), bez treści w logu. */
+/** `watch` only as an object of string arrays; otherwise `{}` (no tabs), with no content in the log. */
 function normalizeWatch(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    console.warn("config: zły watch");
+    console.warn("config: bad watch");
     return {};
   }
   const result = {};
@@ -201,11 +201,11 @@ function normalizeWatch(value) {
       dropped = true;
     }
   }
-  if (dropped) console.warn("config: zły watch");
+  if (dropped) console.warn("config: bad watch");
   return result;
 }
 
-/** `meet` jako obiekt z polami boolean; brak albo zły typ → wartość domyślna. */
+/** `meet` as an object with boolean fields; missing or wrong type -> default value. */
 function normalizeMeet(value) {
   const source = value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
   return {
@@ -214,7 +214,7 @@ function normalizeMeet(value) {
   };
 }
 
-// Wywołuje `fn()` i zwraca jego wynik; wyjątek synchroniczny loguje samą nazwą klasy.
+// Calls `fn()` and returns its result; a synchronous exception is logged by class name only.
 function callSafe(fn, label) {
   try {
     return fn();
@@ -224,7 +224,7 @@ function callSafe(fn, label) {
   }
 }
 
-// Gasi odrzucenie Promise'a od API przeglądarki (do konsoli tylko nazwa klasy, bez treści).
+// Swallows a Promise rejection from the browser API (only the class name goes to the console, no content).
 function ignoreRejection(maybePromise) {
   if (maybePromise && typeof maybePromise.catch === "function") {
     maybePromise.catch((error) => console.warn("api", errorName(error)));

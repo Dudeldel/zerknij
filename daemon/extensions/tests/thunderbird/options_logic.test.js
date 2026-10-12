@@ -1,4 +1,4 @@
-// Testy logiki strony opcji: odczyt i zapis adresu daemona i tokenu w `storage.local`.
+// Options page logic tests: reading and saving the daemon address and token in `storage.local`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -19,20 +19,20 @@ function makeStorage(initial = {}) {
 }
 
 describe("options_logic", () => {
-  it("saveOptions zapisuje przycięte wartości pod kluczami ustawień", async () => {
+  it("saveOptions saves trimmed values under the settings keys", async () => {
     const storage = makeStorage();
     await saveOptions(storage, { daemonUrl: " ws://x:1/ ", token: " t " });
     assert.deepEqual(storage.sets, [{ daemon_url: "ws://x:1/", token: "t" }]);
   });
 
-  it("loadOptions na pustym storage daje adres domyślny i pusty token", async () => {
+  it("loadOptions on empty storage gives the default address and an empty token", async () => {
     assert.deepEqual(await loadOptions(makeStorage()), {
       daemonUrl: "ws://127.0.0.1:8765",
       token: "",
     });
   });
 
-  it("loadOptions czyta zapisane wartości", async () => {
+  it("loadOptions reads the saved values", async () => {
     const storage = makeStorage({ daemon_url: "ws://127.0.0.1:9000", token: "abc" });
     assert.deepEqual(await loadOptions(storage), {
       daemonUrl: "ws://127.0.0.1:9000",

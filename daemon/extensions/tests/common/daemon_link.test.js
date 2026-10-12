@@ -1,4 +1,4 @@
-// Testy wspólnego modułu połączenia z daemonem: atrapy WebSocket i timerów, bez czekania.
+// Tests of the shared daemon connection module: fake WebSocket and timers, no waiting.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
@@ -105,8 +105,8 @@ class FakeTimers {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-describe("stałe i funkcje pomocnicze", () => {
-  it("stałe mają wartości z planu", () => {
+describe("constants and helper functions", () => {
+  it("constants have the values from the plan", () => {
     assert.equal(PROTOCOL_VERSION, 1);
     assert.equal(PING_INTERVAL_MS, 20000);
     assert.equal(DEFAULT_DAEMON_URL, "ws://127.0.0.1:8765");
@@ -116,7 +116,7 @@ describe("stałe i funkcje pomocnicze", () => {
     assert.equal(BACKOFF_MAX_MS, 30000);
   });
 
-  it("backoffDelay rośnie 1 s, 2 s, ... do 30 s", () => {
+  it("backoffDelay grows 1 s, 2 s, ... up to 30 s", () => {
     assert.equal(backoffDelay(0), 1000);
     assert.equal(backoffDelay(1), 2000);
     assert.equal(backoffDelay(4), 16000);
@@ -124,7 +124,7 @@ describe("stałe i funkcje pomocnicze", () => {
     assert.equal(backoffDelay(10), 30000);
   });
 
-  it("normalizeSettings daje domyślny adres i pusty token", () => {
+  it("normalizeSettings gives the default address and an empty token", () => {
     assert.deepEqual(normalizeSettings({}), { daemonUrl: "ws://127.0.0.1:8765", token: "" });
     assert.deepEqual(normalizeSettings(undefined), {
       daemonUrl: "ws://127.0.0.1:8765",
@@ -132,7 +132,7 @@ describe("stałe i funkcje pomocnicze", () => {
     });
   });
 
-  it("normalizeSettings przycina wartości i końcowe ukośniki", () => {
+  it("normalizeSettings trims values and trailing slashes", () => {
     assert.deepEqual(normalizeSettings({ daemon_url: " ws://127.0.0.1:9000/ ", token: " t " }), {
       daemonUrl: "ws://127.0.0.1:9000",
       token: "t",
@@ -140,7 +140,7 @@ describe("stałe i funkcje pomocnicze", () => {
     assert.equal(normalizeSettings({ daemon_url: "   " }).daemonUrl, DEFAULT_DAEMON_URL);
   });
 
-  it("endpointUrl koduje token", () => {
+  it("endpointUrl encodes the token", () => {
     assert.equal(
       endpointUrl("ws://h:1", "chrome", "a&b=c d"),
       "ws://h:1/ext/chrome?token=a%26b%3Dc%20d",
@@ -193,8 +193,8 @@ describe("DaemonLink", () => {
     link.stop();
   });
 
-  describe("start i ustawienia", () => {
-    it("bez tokenu: no_token, bez gniazda, a restart() po zapisaniu tokenu łączy raz", async () => {
+  describe("start and settings", () => {
+    it("without a token: no_token, no socket, and restart() after saving the token connects once", async () => {
       settings = {};
       link.start();
       await flush();
@@ -203,15 +203,15 @@ describe("DaemonLink", () => {
       await advance(120000);
       assert.equal(sockets().length, 0);
 
-      settings = { token: "nowy" };
+      settings = { token: "new" };
       link.restart();
       await flush();
       assert.equal(sockets().length, 1);
       assert.equal(link.status, "connecting");
-      assert.equal(last().url, "ws://127.0.0.1:8765/ext/chrome?token=nowy");
+      assert.equal(last().url, "ws://127.0.0.1:8765/ext/chrome?token=new");
     });
 
-    it("adres bez ws:// albo wss:// daje bad_url bez gniazda", async () => {
+    it("an address without ws:// or wss:// gives bad_url with no socket", async () => {
       settings = { token: "t", daemon_url: "http://x" };
       link.start();
       await flush();
@@ -221,7 +221,7 @@ describe("DaemonLink", () => {
       assert.equal(sockets().length, 0);
     });
 
-    it("wss:// jest dozwolone, a konstruktor gniazda rzucający wyjątek daje bad_url", async () => {
+    it("wss:// is allowed, and a socket constructor that throws gives bad_url", async () => {
       settings = { token: "t", daemon_url: "wss://host:1" };
       link.start();
       await flush();
@@ -230,7 +230,7 @@ describe("DaemonLink", () => {
 
       class Throwing {
         constructor() {
-          throw new SyntaxError("zły adres");
+          throw new SyntaxError("bad address");
         }
       }
       link = make({ WebSocketImpl: Throwing });
@@ -239,7 +239,7 @@ describe("DaemonLink", () => {
       assert.equal(link.status, "bad_url");
     });
 
-    it("dwa szybkie start() dają jedno gniazdo", async () => {
+    it("two quick start() calls give one socket", async () => {
       link.start();
       link.start();
       await flush();
@@ -247,7 +247,7 @@ describe("DaemonLink", () => {
       assert.equal(sockets().length, 1);
     });
 
-    it("status connecting zgłaszany przez onStatus tylko przy zmianie", async () => {
+    it("connecting status is reported via onStatus only on change", async () => {
       link.start();
       await flush();
       last().open();
@@ -257,8 +257,8 @@ describe("DaemonLink", () => {
     });
   });
 
-  describe("połączenie i ping", () => {
-    it("po open pierwsza ramka to hello, potem ping co 20 s tylko przy otwartym gnieździe", async () => {
+  describe("connection and ping", () => {
+    it("after open the first frame is hello, then ping every 20 s only while the socket is open", async () => {
       const ws = await startAndOpen();
       assert.deepEqual(ws.frames(), [{ v: 1, type: "hello", ext: "chrome", version: "0.1.0" }]);
 
@@ -274,14 +274,14 @@ describe("DaemonLink", () => {
       assert.equal(sockets().length, 2);
     });
 
-    it("ping nie idzie do gniazda, które przestało być otwarte", async () => {
+    it("ping is not sent to a socket that is no longer open", async () => {
       const ws = await startAndOpen();
       ws.readyState = 2;
       await advance(20000);
       assert.equal(ws.frames().length, 1);
     });
 
-    it("config zmienia status na connected i trafia do onMessage", async () => {
+    it("config changes the status to connected and reaches onMessage", async () => {
       const ws = await startAndOpen();
       assert.equal(link.status, "connecting");
       ws.receive({ v: 1, type: "config", watch: ["a"] });
@@ -289,7 +289,7 @@ describe("DaemonLink", () => {
       assert.deepEqual(messages, [{ v: 1, type: "config", watch: ["a"] }]);
     });
 
-    it("inne typy trafiają do onMessage bez zmiany statusu", async () => {
+    it("other types reach onMessage without a status change", async () => {
       const ws = await startAndOpen();
       ws.receive({ v: 1, type: "cmd", id: "1", name: "x", params: {} });
       assert.equal(link.status, "connecting");
@@ -298,8 +298,8 @@ describe("DaemonLink", () => {
     });
   });
 
-  describe("ponawianie", () => {
-    it("backoff 1 s, 2 s, a po config znów 1 s", async () => {
+  describe("retrying", () => {
+    it("backoff 1 s, 2 s, and after config 1 s again", async () => {
       const ws = await startAndOpen();
       ws.drop();
       assert.equal(link.status, "waiting");
@@ -322,7 +322,7 @@ describe("DaemonLink", () => {
       assert.equal(sockets().length, 4);
     });
 
-    it("samo otwarcie bez config nie zeruje licznika prób", async () => {
+    it("opening alone without config does not reset the attempt counter", async () => {
       const ws = await startAndOpen();
       ws.drop();
       await advance(1000);
@@ -335,7 +335,7 @@ describe("DaemonLink", () => {
     });
 
     for (const code of [CLOSE_REPLACED, CLOSE_BAD_HELLO]) {
-      it(`zamknięcie kodem ${code} czeka 30 s`, async () => {
+      it(`closing with code ${code} waits 30 s`, async () => {
         const ws = await startAndOpen();
         ws.receive({ v: 1, type: "config" });
         ws.drop(code);
@@ -346,19 +346,19 @@ describe("DaemonLink", () => {
       });
     }
 
-    it("error, potem close: jedno ponowienie", async () => {
+    it("error, then close: one retry", async () => {
       const ws = await startAndOpen();
       ws.emit("error");
       ws.drop();
       assert.equal(link.status, "waiting");
       await advance(1000);
       assert.equal(sockets().length, 2);
-      assert.equal(timers.pending, 0); // nowe gniazdo jeszcze nie otwarte: bez pingu i bez ponowień
+      assert.equal(timers.pending, 0); // the new socket is not open yet: no ping and no retries
       await advance(60000);
       assert.equal(sockets().length, 2);
     });
 
-    it("sam error bez close: dokładnie jedno ponowienie", async () => {
+    it("error alone without close: exactly one retry", async () => {
       const ws = await startAndOpen();
       ws.emit("error");
       assert.equal(link.status, "waiting");
@@ -371,15 +371,15 @@ describe("DaemonLink", () => {
       assert.equal(sockets().length, 2);
     });
 
-    it("ponowienie czyta ustawienia od nowa", async () => {
+    it("a retry reads the settings anew", async () => {
       const ws = await startAndOpen();
       ws.drop();
-      settings = { token: "inny" };
+      settings = { token: "other" };
       await advance(1000);
-      assert.equal(last().url, "ws://127.0.0.1:8765/ext/chrome?token=inny");
+      assert.equal(last().url, "ws://127.0.0.1:8765/ext/chrome?token=other");
     });
 
-    it("błąd odczytu ustawień planuje ponowienie", async () => {
+    it("a settings read error schedules a retry", async () => {
       let calls = 0;
       link = make({
         loadSettings: async () => {
@@ -397,8 +397,8 @@ describe("DaemonLink", () => {
     });
   });
 
-  describe("jedno gniazdo i jedno ponowienie (restart, stop)", () => {
-    it("restart() w stanie waiting daje dokładnie jedno nowe gniazdo i żadnego po starym opóźnieniu", async () => {
+  describe("one socket and one retry (restart, stop)", () => {
+    it("restart() in the waiting state gives exactly one new socket and none after the old delay", async () => {
       const ws = await startAndOpen();
       ws.drop();
       assert.equal(link.status, "waiting");
@@ -410,7 +410,7 @@ describe("DaemonLink", () => {
       assert.equal(sockets().length, 2);
     });
 
-    it("restart() zamyka bieżące gniazdo kodem 1000, zeruje próby i ignoruje jego późne zdarzenia", async () => {
+    it("restart() closes the current socket with code 1000, resets attempts and ignores its late events", async () => {
       const ws = await startAndOpen();
       ws.drop();
       await advance(1000);
@@ -425,23 +425,23 @@ describe("DaemonLink", () => {
       await flush();
       assert.equal(sockets().length, 4);
 
-      old.drop(); // spóźnione zamknięcie starego gniazda
+      old.drop(); // late close of the old socket
       await advance(60000);
       assert.equal(sockets().length, 4);
 
-      last().drop(); // próby wyzerowane, więc znów 1 s
+      last().drop(); // attempts reset, so 1 s again
       await advance(1000);
       assert.equal(sockets().length, 5);
     });
 
-    it("restart() w trakcie odczytu ustawień nie tworzy dwóch gniazd", async () => {
+    it("restart() during a settings read does not create two sockets", async () => {
       link.start();
       link.restart();
       await flush();
       assert.equal(sockets().length, 1);
     });
 
-    it("restart() ustawia status waiting do końca nowego odczytu ustawień", async () => {
+    it("restart() sets the waiting status until the new settings read finishes", async () => {
       const ws = await startAndOpen();
       ws.receive({ v: 1, type: "config" });
       assert.equal(link.status, "connected");
@@ -452,7 +452,7 @@ describe("DaemonLink", () => {
       assert.equal(link.status, "connecting");
     });
 
-    it("restart() w trakcie odczytu: stary odczyt rozwiązany po nowym nie tworzy drugiego gniazda", async () => {
+    it("restart() during a read: an old read resolved after the new one does not create a second socket", async () => {
       const pending = [];
       link.stop();
       link = make({
@@ -462,15 +462,15 @@ describe("DaemonLink", () => {
       link.restart();
       assert.equal(pending.length, 2);
 
-      pending[1]({ token: "nowy" });
+      pending[1]({ token: "new" });
       await flush();
-      pending[0]({ token: "stary" });
+      pending[0]({ token: "old" });
       await flush();
       assert.equal(sockets().length, 1);
-      assert.equal(last().url, "ws://127.0.0.1:8765/ext/chrome?token=nowy");
+      assert.equal(last().url, "ws://127.0.0.1:8765/ext/chrome?token=new");
     });
 
-    it("stop() zamyka gniazdo kodem 1000, ustawia stopped i nie ponawia po zamknięciu", async () => {
+    it("stop() closes the socket with code 1000, sets stopped and does not retry after closing", async () => {
       const ws = await startAndOpen();
       link.stop();
       assert.deepEqual(ws.closeCalls, [1000]);
@@ -482,7 +482,7 @@ describe("DaemonLink", () => {
       assert.equal(timers.pending, 0);
     });
 
-    it("stop() w stanie waiting anuluje ponowienie", async () => {
+    it("stop() in the waiting state cancels the retry", async () => {
       const ws = await startAndOpen();
       ws.drop();
       link.stop();
@@ -490,7 +490,7 @@ describe("DaemonLink", () => {
       assert.equal(sockets().length, 1);
     });
 
-    it("stop() w trakcie odczytu ustawień nie tworzy gniazda", async () => {
+    it("stop() during a settings read does not create a socket", async () => {
       link.start();
       link.stop();
       await flush();
@@ -498,7 +498,7 @@ describe("DaemonLink", () => {
       assert.equal(link.status, "stopped");
     });
 
-    it("start() po stop() łączy ponownie", async () => {
+    it("start() after stop() reconnects", async () => {
       await startAndOpen();
       link.stop();
       link.start();
@@ -507,8 +507,8 @@ describe("DaemonLink", () => {
     });
   });
 
-  describe("odbiór", () => {
-    it("pomija ramki niepoprawne, bez v albo z inną wersją", async () => {
+  describe("receiving", () => {
+    it("skips invalid frames, without v or with a different version", async () => {
       const ws = await startAndOpen();
       ws.receive("{zly");
       ws.receive("[1]");
@@ -523,7 +523,7 @@ describe("DaemonLink", () => {
       assert.deepEqual(messages, []);
     });
 
-    it("wyjątek z onMessage jest łapany, a kolejne wiadomości dochodzą", async () => {
+    it("an exception from onMessage is caught and later messages still arrive", async () => {
       const seen = [];
       const warnings = [];
       const originalWarn = console.warn;
@@ -533,21 +533,21 @@ describe("DaemonLink", () => {
         link = make({
           onMessage: (msg) => {
             seen.push(msg.type);
-            if (msg.type === "cmd") throw new Error("SEKRET");
+            if (msg.type === "cmd") throw new Error("SECRET");
           },
         });
         const ws = await startAndOpen();
-        ws.receive({ v: 1, type: "cmd", id: "1", name: "n", params: { t: "SEKRET" } });
+        ws.receive({ v: 1, type: "cmd", id: "1", name: "n", params: { t: "SECRET" } });
         ws.receive({ v: 1, type: "config" });
         assert.deepEqual(seen, ["cmd", "config"]);
         assert.equal(link.status, "connected");
-        assert.ok(!JSON.stringify(warnings).includes("SEKRET"));
+        assert.ok(!JSON.stringify(warnings).includes("SECRET"));
       } finally {
         console.warn = originalWarn;
       }
     });
 
-    it("wyjątek z onStatus nie psuje połączenia", async () => {
+    it("an exception from onStatus does not break the connection", async () => {
       link.stop();
       link = make({
         onStatus: () => {
@@ -568,13 +568,13 @@ describe("DaemonLink", () => {
   });
 
   describe("send", () => {
-    it("wysyła ramkę z v: 1 przy otwartym gnieździe", async () => {
+    it("sends a frame with v: 1 when the socket is open", async () => {
       const ws = await startAndOpen();
       assert.equal(link.send({ type: "tabs", v: 7 }), true);
       assert.equal(ws.sent.at(-1), '{"type":"tabs","v":1}');
     });
 
-    it("zwraca false i nic nie wysyła, gdy gniazdo nie jest otwarte", async () => {
+    it("returns false and sends nothing when the socket is not open", async () => {
       assert.equal(link.send({ type: "tabs" }), false);
 
       link.start();

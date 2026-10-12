@@ -1,9 +1,9 @@
-// KOPIA KANONICZNA modułu połączenia rozszerzenia z daemonem (spec §8).
-// Kopie w `extensions/<ext>/lib/daemon_link.js` muszą być z nią identyczne bajt w bajt
-// (pilnuje tego `tests/test_extensions_shared.py`). Zmiany wyłącznie tutaj, potem kopiowanie.
+// CANONICAL COPY of the extension's daemon connection module (spec §8).
+// The copies in `extensions/<ext>/lib/daemon_link.js` must be byte-for-byte identical to it
+// (enforced by `tests/test_extensions_shared.py`). Edit only here, then copy.
 //
-// Czysta logika, bez API przeglądarki (`chrome.*`, `browser.*`, `messenger.*`):
-// `WebSocket`, timery i odczyt ustawień są wstrzykiwane.
+// Pure logic, no browser APIs (`chrome.*`, `browser.*`, `messenger.*`):
+// `WebSocket`, timers and settings loading are injected.
 
 export const PROTOCOL_VERSION = 1;
 export const PING_INTERVAL_MS = 20000;
@@ -11,19 +11,19 @@ export const BACKOFF_MIN_MS = 1000;
 export const BACKOFF_MAX_MS = 30000;
 export const DEFAULT_DAEMON_URL = "ws://127.0.0.1:8765";
 export const SETTINGS_KEYS = { daemonUrl: "daemon_url", token: "token" };
-// Kody zamknięcia ustalane przez daemona: połączenie zastąpione nowszym, zły `hello`.
+// Close codes set by the daemon: connection replaced by a newer one, bad `hello`.
 export const CLOSE_REPLACED = 4002;
 export const CLOSE_BAD_HELLO = 4400;
 
 const WS_OPEN = 1;
 const CLOSE_NORMAL = 1000;
 
-/** Opóźnienie przed ponowieniem po `attempt` nieudanych próbach: 1 s, 2 s, ... do 30 s. */
+/** Delay before retrying after `attempt` failed attempts: 1 s, 2 s, ... up to 30 s. */
 export function backoffDelay(attempt) {
   return Math.min(BACKOFF_MIN_MS * 2 ** attempt, BACKOFF_MAX_MS);
 }
 
-/** Ustawienia z obiektu `storage.local` (klucze z `SETTINGS_KEYS`) z wartościami domyślnymi. */
+/** Settings from the `storage.local` object (keys from `SETTINGS_KEYS`) with defaults applied. */
 export function normalizeSettings(stored) {
   const source = stored ?? {};
   const url = typeof source[SETTINGS_KEYS.daemonUrl] === "string"
@@ -35,15 +35,15 @@ export function normalizeSettings(stored) {
   return { daemonUrl: url || DEFAULT_DAEMON_URL, token };
 }
 
-/** Adres endpointu rozszerzenia z tokenem w `?token=`. */
+/** Extension endpoint URL with the token in `?token=`. */
 export function endpointUrl(daemonUrl, ext, token) {
   return `${daemonUrl}/ext/${ext}?token=${encodeURIComponent(token)}`;
 }
 
 /**
- * Połączenie rozszerzenia z daemonem: `hello`, `ping` co 20 s, ponawianie 1 -> 30 s.
+ * Extension connection to the daemon: `hello`, `ping` every 20 s, retries 1 -> 30 s.
  * Status: "stopped" | "no_token" | "bad_url" | "connecting" | "connected" | "waiting".
- * Nigdy dwa gniazda ani dwa zaplanowane ponowienia naraz.
+ * Never two sockets or two scheduled retries at once.
  */
 export class DaemonLink {
   #ext;
@@ -56,7 +56,7 @@ export class DaemonLink {
 
   #status = "stopped";
   #started = false;
-  // Numer rozruchu: unieważnia odczyt ustawień i timery po restart() albo stop().
+  // Start generation number: invalidates the settings read and timers after restart() or stop().
   #generation = 0;
   #socket = null;
   #retryTimer = null;
@@ -85,19 +85,19 @@ export class DaemonLink {
     return this.#status;
   }
 
-  /** Rozpoczyna łączenie. Idempotentne: po `start()` kolejne wywołania nic nie robią. */
+  /** Starts connecting. Idempotent: calls after the first `start()` do nothing. */
   start() {
     if (this.#started) return;
     this.#started = true;
     this.#begin();
   }
 
-  /** Po zmianie ustawień: porzuca bieżące połączenie i ponowienie, zeruje próby, łączy od nowa. */
+  /** After a settings change: drops the current connection and retry, resets attempts, reconnects. */
   restart() {
     this.#teardown();
     this.#attempt = 0;
     this.#started = true;
-    this.#setStatus("waiting"); // do końca odczytu ustawień nie zostaje stary status (np. connected)
+    this.#setStatus("waiting"); // until settings are read, the old status (e.g. connected) must not linger
     this.#begin();
   }
 
@@ -107,7 +107,7 @@ export class DaemonLink {
     this.#setStatus("stopped");
   }
 
-  /** Wysyła wiadomość z `v: 1`. `false`, gdy gniazdo nie jest otwarte. */
+  /** Sends a message with `v: 1`. `false` when the socket is not open. */
   send(message) {
     const socket = this.#socket;
     if (socket === null || socket.readyState !== WS_OPEN) return false;
@@ -115,7 +115,7 @@ export class DaemonLink {
     return true;
   }
 
-  // Unieważnia wszystko, co w toku: odczyt ustawień, ponowienie, ping, gniazdo.
+  // Invalidates everything in flight: settings read, retry, ping, socket.
   #teardown() {
     this.#generation += 1;
     if (this.#retryTimer !== null) {
@@ -124,12 +124,12 @@ export class DaemonLink {
     }
     this.#stopPing();
     const socket = this.#socket;
-    this.#socket = null; // zdarzenia odłączonego gniazda są ignorowane
+    this.#socket = null; // events from the detached socket are ignored
     if (socket !== null) {
       try {
         socket.close(CLOSE_NORMAL);
       } catch {
-        // gniazdo już zamknięte
+        // socket already closed
       }
     }
   }
@@ -162,7 +162,7 @@ export class DaemonLink {
     try {
       socket = new this.#WebSocketImpl(url);
     } catch {
-      this.#setStatus("bad_url"); // np. adres, którego przeglądarka nie przyjmuje
+      this.#setStatus("bad_url"); // e.g. an address the browser rejects
       return;
     }
     this.#socket = socket;
@@ -170,9 +170,9 @@ export class DaemonLink {
     socket.addEventListener("open", () => this.#onOpen(socket));
     socket.addEventListener("message", (event) => this.#onSocketMessage(socket, event));
     socket.addEventListener("close", (event) => this.#onSocketEnd(socket, event?.code));
-    // Po `error` kod zamknięcia (4002/4400) nie dotrze, bo traktujemy go jak koniec połączenia.
-    // Zgodnie z WHATWG czyste zamknięcie przez serwer (także tymi kodami) nie wywołuje `error`,
-    // tylko `close` z kodem, więc nie traci się backoffu 30 s.
+    // After `error` the close code (4002/4400) will not arrive, since we treat it as the end of the connection.
+    // Per WHATWG a clean close by the server (including with these codes) does not fire `error`,
+    // only `close` with the code, so the 30 s backoff is not lost.
     socket.addEventListener("error", () => this.#onSocketEnd(socket, undefined));
   }
 
@@ -205,18 +205,18 @@ export class DaemonLink {
     if (msg === null || typeof msg !== "object" || Array.isArray(msg)) return;
     if (msg.v !== PROTOCOL_VERSION || typeof msg.type !== "string") return;
     if (msg.type === "config") {
-      this.#attempt = 0; // backoff zerujemy dopiero po config od daemona
+      this.#attempt = 0; // reset the backoff only after `config` from the daemon
       this.#setStatus("connected");
     }
     try {
       this.#onMessage(msg);
     } catch {
-      // Do konsoli tylko typ wiadomości, bez treści i bez komunikatu wyjątku.
-      console.warn("daemon_link: błąd obsługi wiadomości", msg.type);
+      // Only the message type goes to the console, without its content or the exception message.
+      console.warn("daemon_link: message handler error", msg.type);
     }
   }
 
-  // Zamknięcie albo błąd gniazda: obsługujemy tylko pierwsze z nich (potem gniazdo jest odłączone).
+  // Socket close or error: only the first of them is handled (afterwards the socket is detached).
   #onSocketEnd(socket, code) {
     if (socket !== this.#socket) return;
     this.#socket = null;
@@ -224,7 +224,7 @@ export class DaemonLink {
     try {
       socket.close(CLOSE_NORMAL);
     } catch {
-      // gniazdo już zamknięte
+      // socket already closed
     }
     if (this.#started) this.#scheduleRetry(code);
   }
@@ -257,7 +257,7 @@ export class DaemonLink {
     try {
       this.#onStatus(status);
     } catch {
-      console.warn("daemon_link: błąd obsługi statusu", status);
+      console.warn("daemon_link: status handler error", status);
     }
   }
 }
