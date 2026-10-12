@@ -2,8 +2,10 @@ import asyncio
 import json
 import shlex
 import socket
+import subprocess
 from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 import structlog
@@ -389,3 +391,35 @@ def test_ui_with_broken_config_exits_1(
     assert main(["ui"]) == 1
     assert "błędy konfiguracji" in capsys.readouterr().err
     assert calls == []
+
+
+def test_install_service_retires_old_unit_and_migrates_before_installing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from zerknij import service_unit
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    executable = tmp_path / "venv" / "bin" / "zerknij"
+    executable.parent.mkdir(parents=True)
+    executable.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr(service_unit, "daemon_executable", lambda: executable)
+    calls: list[list[str]] = []
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    old_unit = tmp_path / "config" / "systemd" / "user" / "deskstation.service"
+    old_unit.parent.mkdir(parents=True)
+    old_unit.write_text("[Unit]\n", encoding="utf-8")
+    (tmp_path / "config" / "deskstation").mkdir()
+
+    assert cli.main(["install-service"]) == 0
+
+    assert calls[0] == ["systemctl", "--user", "disable", "--now", "deskstation.service"]
+    assert ["systemctl", "--user", "enable", "zerknij.service"] in calls
+    assert not old_unit.exists()
+    assert (tmp_path / "config" / "zerknij").is_dir()
+    assert (tmp_path / "config" / "systemd" / "user" / "zerknij.service").exists()

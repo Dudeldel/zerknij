@@ -54,6 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
 def _run() -> int:
     from zerknij.app import StartupError, run_daemon
 
+    _migrate_legacy()
     try:
         config = load_config(paths.config_file())
         secrets = load_secrets(paths.secrets_file(), config)
@@ -94,6 +95,18 @@ def _client_api() -> ApiConfig:
         return load_config(paths.config_file()).api
     except ConfigError:
         return ApiConfig()
+
+
+def _migrate_legacy() -> None:
+    """Instalacja sprzed zmiany nazwy (issue #3): katalogi, potem hooki Claude Code."""
+    from zerknij import legacy
+
+    report = legacy.migrate_dirs()
+    report += legacy.migrate_hooks(
+        lambda: f"{_client_api().client_url}{claude_hooks.HOOK_URL_PATH}", now=datetime.now()
+    )
+    for line in report:
+        print(line, file=sys.stderr)
 
 
 async def _state(topic: str | None) -> int:
@@ -214,8 +227,12 @@ def main(argv: list[str] | None = None) -> int:
         print(schema_json(), end="")
         return 0
     if args.command == "install-service":
+        from zerknij.legacy import retire_legacy_unit
         from zerknij.service_unit import install_service
 
+        for line in retire_legacy_unit():
+            print(line)
+        _migrate_legacy()
         return install_service()
     if args.command == "auth":
         from zerknij.google_login import auth_google
