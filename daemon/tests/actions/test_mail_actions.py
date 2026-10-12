@@ -1,4 +1,4 @@
-"""Akcja `mail.open` (M5, zadanie 3): URL i `match` wyłącznie z tematu `mail`."""
+"""Action `mail.open` (M5, task 3): URL and `match` come only from the `mail` topic."""
 
 from typing import Any
 
@@ -52,7 +52,7 @@ def make_env(
 ) -> tuple[ActionRegistry, StateStore, RecordingOpener]:
     store = StateStore(Database(None), FakeClock())
     store.register("mail")
-    build_config = mail_config()  # temat zawsze budowany z pełnym configiem
+    build_config = mail_config()  # the topic is always built with the full config
     if publish:
         view = build_mail_view(
             MailState.model_validate(state or default_state()), build_config, max_items=20
@@ -124,7 +124,8 @@ async def test_stale_topic_with_data_still_works() -> None:
 
 
 async def test_account_not_in_config_is_no_account() -> None:
-    # Temat zbudowany z konta Poczta, ale config akcji ma tylko Gmaile (temat z poprzedniego configu).
+    # Topic built from the Poczta account, but the action config has only Gmail accounts
+    # (topic from a previous config).
     gmail_only = MailConfig(
         accounts=[MailAccountConfig(email=WORK_EMAIL, label="Praca", webmail="gmail")]
     )

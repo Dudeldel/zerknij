@@ -1,4 +1,4 @@
-"""BrowserHub: meet_join, wiązanie wyniku auto-dołączenia z event_id, timery (§5.5, decyzja 16)."""
+"""BrowserHub: meet_join, binding the auto-join result to event_id, timers (§5.5, decision 16)."""
 
 import asyncio
 from typing import Any
@@ -98,7 +98,7 @@ async def test_meet_join_arms_timer_only_on_autojoin(aiohttp_client: AiohttpClie
     assert await arm(hub, ws, autojoin=True) is True
     assert [t.delay for t in call_later.timers] == [60.0]
     assert await arm(hub, ws, autojoin=False) is False
-    assert len(call_later.timers) == 1  # bez nowego timera
+    assert len(call_later.timers) == 1  # no new timer
     await ws.close()
 
 
@@ -167,7 +167,7 @@ async def test_no_result_timer_emits(aiohttp_client: AiohttpClient) -> None:
     ws = await connected(aiohttp_client, hub)
     sub = events.subscribe()
     await arm(hub, ws, event_id="e1")
-    call_later.timers[0].callback()  # odpalenie timera braku wyniku
+    call_later.timers[0].callback()  # firing the missing-result timer
     event = await next_event(sub)
     assert event.data == {"event_id": "e1", "reason": "no_result"}
     await ws.close()
@@ -184,7 +184,7 @@ async def test_close_cancels_timer_and_silences_late_callbacks(
     await arm(hub, ws, event_id="e1")
     await hub.close()
     assert call_later.timers[0].cancelled is True
-    call_later.timers[0].callback()  # późne odpalenie
+    call_later.timers[0].callback()  # late firing
     hub.on_event("meet_autojoin_failed", {"path": PATH, "reason": "no_join_button"})
     await assert_no_event(sub)
 

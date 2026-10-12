@@ -1,4 +1,4 @@
-"""Bramka prywatności dla `mail` (M5, zadanie 2, Review Focus 2)."""
+"""Privacy gate for `mail` (M5, task 2, Review Focus 2)."""
 
 from typing import Any
 

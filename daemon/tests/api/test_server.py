@@ -249,7 +249,7 @@ async def test_http_state_is_projected(client: TestClient[Any, Any], harness: Ha
     assert "Faktura" not in json.dumps(body)
 
 
-# --- Bramka w chwili wysyłki (spec §6, przegląd zadania 17) --------------------------------
+# --- Gate at send time (spec §6, task 17 review) ------------------------------------------
 
 JSON_HEADERS = {**AUTH, "Content-Type": "application/json"}
 
@@ -260,7 +260,7 @@ class Empty(BaseModel):
 
 @dataclass
 class Gated:
-    """Akcja `slow`: zgłasza start i kończy się z treścią dopiero po `release`."""
+    """Action `slow`: reports the start and finishes with a body only after `release`."""
 
     started: asyncio.Event = field(default_factory=asyncio.Event)
     release: asyncio.Event = field(default_factory=asyncio.Event)
@@ -281,8 +281,8 @@ def gated(harness: Harness) -> Gated:
 
 @dataclass
 class Drain:
-    """Wolny klient: ramka trafia do transportu, potem `send_str` czeka jak drain przy pełnym
-    buforze TCP. `writes` to stan sesji w chwili zapisu każdej ramki i jej treść."""
+    """Slow client: the frame goes to the transport, then `send_str` waits like drain on a full
+    TCP buffer. `writes` is the session state at the time each frame was written, and its body."""
 
     open: asyncio.Event = field(default_factory=asyncio.Event)
     writes: list[tuple[bool, str]] = field(default_factory=list)
@@ -310,7 +310,7 @@ def drain(monkeypatch: pytest.MonkeyPatch, harness: Harness) -> Drain:
 
 
 async def settle() -> None:
-    """Kilka obrotów pętli: obudzone forwardery dochodzą do czekania na blokadę wysyłki."""
+    """A few loop turns: woken forwarders reach waiting for the send lock."""
     for _ in range(5):
         await asyncio.sleep(0)
 
@@ -327,9 +327,9 @@ async def test_queued_event_is_projected_when_sent(
     ws, _, _ = await connect(client)
     drain.open.clear()
     harness.store.publish("mail", Mail(subject="Faktura"))
-    await wait_until(lambda: drain.written("Faktura"))  # forwarder tematów trzyma blokadę
+    await wait_until(lambda: drain.written("Faktura"))  # the topic forwarder holds the lock
     harness.events.emit("new_item", {"topic": "mail", "id": "2", "title": "Tajne"})
-    await settle()  # zdarzenie czeka w kolejce do blokady wysyłki
+    await settle()  # the event waits in the queue for the send lock
     harness.session(SessionStateName.LOCKED)
     drain.open.set()
     messages = [await ws.receive_json(timeout=2) for _ in range(3)]
@@ -347,7 +347,7 @@ async def test_every_topic_in_batch_is_projected_when_sent(
     ws, _, _ = await connect(client)
     drain.open.clear()
     harness.store.publish("mail", Mail(subject="Faktura"))
-    harness.store.publish("jira", Mail(subject="Tajne"))  # ta sama paczka subskrypcji
+    harness.store.publish("jira", Mail(subject="Tajne"))  # the same subscription batch
     await wait_until(lambda: drain.written("Faktura"))
     harness.session(SessionStateName.LOCKED)
     drain.open.set()
@@ -363,7 +363,8 @@ async def test_every_topic_in_batch_is_projected_when_sent(
 
 
 async def test_ws_never_negotiates_compression(client: TestClient[Any, Any]) -> None:
-    # Duże ramki aiohttp kompresuje w executorze: między rzutowaniem a zapisem byłby `await`.
+    # aiohttp compresses large frames in an executor: there would be an `await` between
+    # the cast and the write.
     ws = await client.ws_connect("/api/v1/ws", headers=AUTH, compress=15)
     assert ws.compress == 0
     await ws.close()
@@ -427,7 +428,7 @@ async def test_bad_action_result_gets_failed_reply(
 
 
 class IdleWS:
-    """Atrapa WebSocketResponse: przyjmuje wysyłki, oddaje zadane ramki, potem czeka bez końca."""
+    """WebSocketResponse stand-in: accepts sends, hands out the given frames, then waits forever."""
 
     def __init__(self, *frames: str) -> None:
         self.closed = False
@@ -460,7 +461,7 @@ async def test_serve_cancelled_twice_still_closes_subscriptions(harness: Harness
             await asyncio.Event().wait()
         except asyncio.CancelledError:
             cleaning.set()
-            await release.wait()  # sprzątanie po anulowaniu (np. podproces makra)
+            await release.wait()  # cleanup after cancellation (e.g. a macro subprocess)
             raise
         return {}
 
@@ -472,9 +473,9 @@ async def test_serve_cancelled_twice_still_closes_subscriptions(harness: Harness
     )
     serving = asyncio.create_task(connection.serve())
     await asyncio.wait_for(started.wait(), 2)
-    serving.cancel()  # rozłączenie: `serve` czeka w `gather` na sprzątanie akcji
+    serving.cancel()  # disconnect: `serve` waits in `gather` for the action cleanup
     await asyncio.wait_for(cleaning.wait(), 2)
-    serving.cancel()  # drugie anulowanie (zatrzymanie serwera) w trakcie `gather`
+    serving.cancel()  # second cancellation (server stop) during `gather`
     with pytest.raises(asyncio.CancelledError):
         await serving
     release.set()
@@ -487,13 +488,13 @@ async def test_failed_forwarder_closes_connection(
 ) -> None:
     harness.session(SessionStateName.ACTIVE)
     ws, _, _ = await connect(client)
-    harness.events.emit("custom", {"value": object()})  # poza JSON: forwarder zdarzeń pada
+    harness.events.emit("custom", {"value": object()})  # not JSON: the event forwarder dies
     closing = await ws.receive(timeout=2)
     assert closing.type == aiohttp.WSMsgType.CLOSE
     assert closing.data == aiohttp.WSCloseCode.INTERNAL_ERROR
 
 
-# --- Zatrzymanie (spec §6, §11) ------------------------------------------------------------
+# --- Shutdown (spec §6, §11) ---------------------------------------------------------------
 
 
 async def received_until_quiet(ws: aiohttp.ClientWebSocketResponse) -> list[str]:
@@ -526,7 +527,8 @@ async def test_close_all_sends_nothing_between_last_snapshot_and_4001(
 ) -> None:
     harness.session(SessionStateName.ACTIVE)
     ws, _, _ = await connect(client)
-    # Jak Daemon.stop: `logging_out` i zdarzenie, a zaraz potem close_all, bez oddania pętli.
+    # Like Daemon.stop: `logging_out` and the event, then close_all right away, without
+    # yielding the loop.
     harness.session(SessionStateName.LOGGING_OUT)
     harness.events.emit("session.changed", {"state": "logging_out"})
     await harness.hub.close_all()
@@ -543,7 +545,7 @@ async def test_close_all_does_not_wait_for_stuck_client(
 
     async def send_str(self: web.WebSocketResponse, data: str, compress: int | None = None) -> None:
         await original(self, data, compress=compress)
-        if "Zator" in data and not stuck:  # pierwszy klient przestaje odbierać
+        if "Zator" in data and not stuck:  # the first client stops receiving
             stuck.append(self)
             await release.wait()
 
@@ -591,11 +593,11 @@ async def test_stop_does_not_wait_for_inflight_http_action(
 
 
 def test_stop_budget_fits_spec() -> None:
-    # Spec §11: całe zatrzymanie w 5 s; zapas na http.aclose i db.close.
+    # Spec §11: whole shutdown within 5 s; headroom for http.aclose and db.close.
     assert STOP_MAX_S + STOP_TIMEOUT_S <= 4.5
 
 
-# --- Ciało POST /api/v1/actions (spec §6, §5.1) ----------------------------------------------
+# --- POST /api/v1/actions body (spec §6, §5.1) -----------------------------------------------
 
 
 @pytest.mark.parametrize("body", [b"{zly", b"[1]", b"\xff"], ids=["json", "not-object", "utf8"])

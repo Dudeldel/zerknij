@@ -1,4 +1,4 @@
-"""Fałszywe drzewa `/proc` i `/sys` dla `integrations.sysstats` (nigdy prawdziwe pliki)."""
+"""Fake `/proc` and `/sys` trees for `integrations.sysstats` (never real files)."""
 
 from pathlib import Path
 
@@ -15,7 +15,7 @@ def write_cpu(
     softirq: int = 0,
     steal: int = 0,
 ) -> None:
-    """`<proc>/stat` z jedną linią `cpu` (jak w jądrze: dwie spacje po nazwie)."""
+    """`<proc>/stat` with one `cpu` line (as in the kernel: two spaces after the name)."""
     proc.mkdir(parents=True, exist_ok=True)
     fields = (user, nice, system, idle, iowait, irq, softirq, steal, 0, 0)
     (proc / "stat").write_text(f"cpu  {' '.join(map(str, fields))}\n", encoding="utf-8")
@@ -50,13 +50,13 @@ def add_stat_process(
     resident_pages: int = 0,
     shared_pages: int = 0,
 ) -> Path:
-    """Katalog procesu z `stat` (pole 3 to stan, `utime` to pole 14, `starttime` 22) i `statm`."""
+    """Process directory with `stat` (field 3 is state, `utime` 14, `starttime` 22) and `statm`."""
     directory = proc / str(pid)
     directory.mkdir(parents=True)
     name = comm if isinstance(comm, bytes) else comm.encode()
-    # Po nawiasie: stan, ppid, pgrp, session, tty_nr, tpgid, flags, minflt, cminflt, majflt,
-    # cmajflt (pola 3–13), potem utime, stime, cutime, cstime, priority, nice, threads,
-    # itrealvalue (pola 14–21), starttime (22).
+    # After the parenthesis: state, ppid, pgrp, session, tty_nr, tpgid, flags, minflt, cminflt,
+    # majflt, cmajflt (fields 3–13), then utime, stime, cutime, cstime, priority, nice, threads,
+    # itrealvalue (fields 14–21), starttime (22).
     after = ["S", "1", "1", "1", "0", "-1", "0", "0", "0", "0", "0"]
     after += [str(utime), str(stime), "0", "0", "20", "0", "1", "0", str(starttime), "0", "0"]
     (directory / "stat").write_bytes(f"{pid} (".encode() + name + f") {' '.join(after)}\n".encode())
@@ -67,7 +67,7 @@ def add_stat_process(
 
 
 def add_hwmon(sysfs: Path, index: int, name: str, temps: dict[str, int]) -> Path:
-    """`class/hwmon/hwmon<index>` z `name` i parami `temp<N>_label`/`temp<N>_input` (milistopnie)."""
+    """`class/hwmon/hwmon<index>`: `name` plus `temp<N>_label`/`temp<N>_input` (millidegrees)."""
     directory = sysfs / "class" / "hwmon" / f"hwmon{index}"
     directory.mkdir(parents=True)
     (directory / "name").write_text(f"{name}\n", encoding="utf-8")
@@ -86,7 +86,7 @@ def add_thermal_zone(sysfs: Path, index: int, zone_type: str, millideg: int) -> 
 
 
 def add_net(sysfs: Path, name: str, *, rx: int, tx: int, physical: bool = True) -> Path:
-    """`class/net/<name>` z licznikami; `device` mają tylko interfejsy fizyczne."""
+    """`class/net/<name>` with counters; only physical interfaces have `device`."""
     directory = sysfs / "class" / "net" / name
     (directory / "statistics").mkdir(parents=True)
     (directory / "statistics" / "rx_bytes").write_text(f"{rx}\n", encoding="utf-8")
@@ -97,7 +97,7 @@ def add_net(sysfs: Path, name: str, *, rx: int, tx: int, physical: bool = True) 
 
 
 def minimal_tree(root: Path) -> tuple[Path, Path, Path]:
-    """(proc, sysfs, katalog dysku): jedna linia `cpu`, cztery pola `meminfo`, puste `class/*`."""
+    """(proc, sysfs, disk dir): one `cpu` line, four `meminfo` fields, empty `class/*`."""
     proc = root / "proc"
     sysfs = root / "sys"
     disk = root / "disk"

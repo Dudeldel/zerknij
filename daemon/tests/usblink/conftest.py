@@ -1,4 +1,4 @@
-"""Stanowisko łącza USB: hub klientów, atrapa HTTP okładki, atrapa sysfs i pseudo-terminale."""
+"""USB link rig: client hub, cover-art HTTP stand-in, sysfs stand-in and pseudo-terminals."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -41,7 +41,7 @@ class Mail(BaseModel):
 
 @dataclass
 class ArtSource:
-    """Atrapa serwera okładek: odpowiedź i opcjonalna zapora (pobieranie czeka na `release`)."""
+    """Cover server stand-in: response and an optional gate (the fetch waits for `release`)."""
 
     url: str | None = None
     status: int = 200

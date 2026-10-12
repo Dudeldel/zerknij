@@ -1,4 +1,4 @@
-"""Port szeregowy na parze pseudo-terminali: tryb surowy, I/O przez pętlę, rodzaje błędów."""
+"""Serial port on a pseudo-terminal pair: raw mode, I/O via the loop, error kinds."""
 
 import asyncio
 import fcntl
@@ -67,7 +67,7 @@ async def test_termios_raw_with_clocal_and_hupcl(pair: PtyPair) -> None:
         assert not lflag & (termios.ICANON | termios.ECHO | termios.ISIG | termios.IEXTEN)
         assert not oflag & termios.OPOST
         assert not iflag & (termios.IXON | termios.IXOFF | termios.ICRNL | termios.ISTRIP)
-        # Prędkość bez zmian: cdc_acm opuszcza DTR tylko przy prędkości 0.
+        # Speed unchanged: cdc_acm drops DTR only at speed 0.
         assert [ispeed, ospeed] == speed_before
     finally:
         port.close()
@@ -76,7 +76,7 @@ async def test_termios_raw_with_clocal_and_hupcl(pair: PtyPair) -> None:
 async def test_open_does_not_touch_modem_lines(
     pair: PtyPair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """DTR i RTS zostają, jak ustawiło je jądro: żadnego TIOCMBIS, TIOCMBIC ani TIOCMSET."""
+    """DTR and RTS stay as the kernel set them: no TIOCMBIS, TIOCMBIC or TIOCMSET."""
     calls: list[int] = []
     real_ioctl = fcntl.ioctl
 
@@ -109,7 +109,7 @@ async def test_large_write_reaches_slow_reader(pair: PtyPair) -> None:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + 20.0
         while len(received) < len(payload):
-            assert loop.time() < deadline, "zapis 2 MiB nie doszedł w 20 s"
+            assert loop.time() < deadline, "the 2 MiB write did not arrive within 20 s"
             chunk = pair.read_now(4096)
             if chunk:
                 received += chunk
@@ -135,7 +135,7 @@ async def test_write_is_buffered_synchronously(pair: PtyPair) -> None:
         port.write(b"one")
         port.write(b"")
         port.write(bytearray(b"two"))
-        # Bajty są w buforze od razu, zanim pętla dostanie sterowanie.
+        # The bytes are in the buffer right away, before the loop gets control.
         assert port.pending == 6
         assert await pair.read_exactly(6) == b"onetwo"
         await wait_until(lambda: port.pending == 0)
@@ -162,7 +162,7 @@ async def test_last_progress_starts_when_buffer_fills_again(pair: PtyPair) -> No
         before = port.last_progress
         await asyncio.sleep(0.02)
         port.write(b"b")
-        # Pusty bufor nie liczy się jako brak postępu: odliczanie rusza od tego zapisu.
+        # An empty buffer does not count as no progress: the countdown starts from this write.
         assert port.last_progress >= before + 0.015
     finally:
         port.close()
@@ -175,7 +175,7 @@ async def test_drain_below_waits_for_reader(pair: PtyPair) -> None:
         port.write(payload)
         drain = asyncio.create_task(port.drain_below(1024))
         await asyncio.sleep(0.05)
-        assert not drain.done()  # nikt nie czyta, bufor pseudo-terminala pełny
+        assert not drain.done()  # nobody reads, the pseudo-terminal buffer is full
 
         received = bytearray()
         while not drain.done():
@@ -294,14 +294,14 @@ async def test_error_message_has_only_constants(tmp_path: Path) -> None:
 async def test_exclusive_port_refuses_second_open(pair: PtyPair) -> None:
     first = await SerialPort.open(pair.path)
     try:
-        second = await SerialPort.open(pair.path)  # bez trybu wyłącznego drugie otwarcie działa
+        second = await SerialPort.open(pair.path)  # without exclusive mode a second open works
         second.close()
 
         first.set_exclusive()
         with pytest.raises(PortError) as info:
             await SerialPort.open(pair.path)
         assert info.value.kind == "busy"
-        # Inny program też dostaje EBUSY.
+        # Another program gets EBUSY too.
         with pytest.raises(OSError) as raw:
             os.open(pair.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         assert raw.value.errno == 16  # EBUSY
@@ -311,7 +311,7 @@ async def test_exclusive_port_refuses_second_open(pair: PtyPair) -> None:
     finally:
         first.close()
 
-    # Po zamknięciu port znowu da się otworzyć.
+    # After closing, the port can be opened again.
     again = await SerialPort.open(pair.path)
     again.close()
 
@@ -322,7 +322,7 @@ async def test_close_is_idempotent_and_unregisters(pair: PtyPair) -> None:
     fd = port._fd
     reading = asyncio.create_task(port.read())
     await asyncio.sleep(0.01)
-    port.write(b"x" * (256 * 1024))  # pisarz zarejestrowany, bo bufor pseudo-terminala pełny
+    port.write(b"x" * (256 * 1024))  # writer registered, because the pseudo-terminal buffer is full
     await asyncio.sleep(0.01)
     assert port.pending > 0
 
@@ -345,13 +345,13 @@ async def test_close_is_idempotent_and_unregisters(pair: PtyPair) -> None:
 
 
 async def test_aclose_delivers_written_frame(pair: PtyPair) -> None:
-    """`aclose` oddaje jądru cały bufor; pseudo-terminal nie zgłasza kolejki (`TIOCOUTQ` = 0),
-    więc nic nie jest porzucane i strona testu czyta ramkę po zamknięciu."""
+    """`aclose` hands the whole buffer to the kernel; the pseudo-terminal reports no queue
+    (`TIOCOUTQ` = 0), so nothing is dropped and the test side reads the frame after closing."""
     port = await SerialPort.open(pair.path)
     port.write(b"end-frame")
     await port.aclose(1.0)
     assert await pair.read_exactly(9) == b"end-frame"
-    await port.aclose(1.0)  # idempotentne
+    await port.aclose(1.0)  # idempotent
     port.close()
 
 
@@ -368,7 +368,7 @@ async def test_aclose_waits_for_large_buffer(pair: PtyPair) -> None:
 async def test_aclose_waits_for_kernel_queue_without_flush(
     pair: PtyPair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """URB w locie (cdc_acm): `aclose` czeka, aż kolejka jądra opustoszeje, bez porzucania."""
+    """URBs in flight (cdc_acm): `aclose` waits until the kernel queue empties, without dropping."""
     flushed: list[int] = []
     monkeypatch.setattr(termios, "tcflush", lambda fd, queue: flushed.append(queue))
     port = await SerialPort.open(pair.path)
@@ -394,7 +394,7 @@ async def test_aclose_waits_for_kernel_queue_without_flush(
 async def test_aclose_flushes_queue_stuck_past_timeout(
     pair: PtyPair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Płytka nie odbiera: po limicie kolejka jądra jest porzucana, a port zamknięty."""
+    """The board does not receive: after the limit the kernel queue is dropped, port closed."""
     flushed: list[int] = []
     monkeypatch.setattr(termios, "tcflush", lambda fd, queue: flushed.append(queue))
     port = await SerialPort.open(pair.path)
@@ -421,7 +421,7 @@ async def test_aclose_rejects_writes_while_waiting(
     await asyncio.sleep(0.02)
     with pytest.raises(PortError):
         port.write(b"late")
-    port.close()  # zamknięcie ze ścieżki błędu w trakcie `aclose`
+    port.close()  # close from the error path during `aclose`
     await closing
 
 
@@ -438,15 +438,15 @@ async def test_aclose_after_error_closes_at_once(pair: PtyPair) -> None:
 
 
 async def test_cancelled_read_after_wakeup_keeps_bytes(pair: PtyPair) -> None:
-    """Czytnik pętli tylko budzi `read`; anulowanie po przebudzeniu nie gubi bajtów."""
+    """The loop reader only wakes `read`; cancelling after the wake-up does not lose bytes."""
     port = await SerialPort.open(pair.path)
     try:
         reading = asyncio.create_task(port.read())
         await asyncio.sleep(0.02)
         pair.write(b"abc")
-        # Celowo blokująco: bajty dochodzą do portu, a pętla nie dostaje sterowania.
+        # Deliberately blocking: bytes reach the port and the loop does not get control.
         time.sleep(0.02)  # noqa: ASYNC251
-        port._on_readable()  # przebudzenie, zanim zadanie dostanie sterowanie
+        port._on_readable()  # wake-up before the task gets control
         reading.cancel()
         with pytest.raises(asyncio.CancelledError):
             await reading
@@ -485,8 +485,8 @@ async def test_cancelled_open_closes_descriptor(pair: PtyPair) -> None:
     opening.cancel()
     with pytest.raises(asyncio.CancelledError):
         await opening
-    await asyncio.sleep(0.2)  # wątek kończy otwarcie, wywołanie zwrotne zamyka deskryptor
-    # Tryb wyłączny z nowego otwarcia działa, więc nikt inny nie trzyma portu.
+    await asyncio.sleep(0.2)  # the thread finishes the open, the callback closes the descriptor
+    # Exclusive mode from the new open works, so nobody else holds the port.
     port = await SerialPort.open(pair.path)
     port.set_exclusive()
     port.close()
@@ -494,7 +494,7 @@ async def test_cancelled_open_closes_descriptor(pair: PtyPair) -> None:
 
 
 def _descriptors_of(path: Path, *, skip: int) -> list[int]:
-    """Otwarte deskryptory procesu testu wskazujące `path` (poza `skip`)."""
+    """Open file descriptors of the test process pointing at `path` (except `skip`)."""
     found = []
     for name in os.listdir("/proc/self/fd"):
         fd = int(name)
@@ -510,7 +510,7 @@ def _descriptors_of(path: Path, *, skip: int) -> list[int]:
 async def test_close_flushes_stuck_kernel_queue(
     pair: PtyPair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Płytka nie odbiera: niewysłane bajty w jądrze są porzucane, żeby `close` nie czekał."""
+    """The board does not receive: unsent kernel bytes are dropped so `close` does not wait."""
     flushed: list[int] = []
     monkeypatch.setattr(termios, "tcflush", lambda fd, queue: flushed.append(queue))
     port = await SerialPort.open(pair.path)
@@ -529,7 +529,7 @@ async def test_written_counts_bytes_handed_to_kernel(pair: PtyPair) -> None:
         await asyncio.wait_for(port.wait_written(mark), 2.0)
         assert port.written == 3 and port.pending == 0
         assert await pair.read_exactly(3) == b"abc"
-        await port.wait_written(1)  # już spełnione: bez czekania
+        await port.wait_written(1)  # already satisfied: without waiting
     finally:
         port.close()
 
@@ -537,7 +537,7 @@ async def test_written_counts_bytes_handed_to_kernel(pair: PtyPair) -> None:
 async def test_wait_written_waits_for_reader_and_fails_on_close(pair: PtyPair) -> None:
     port = await SerialPort.open(pair.path)
     try:
-        port.write(b"x" * 200_000)  # więcej, niż mieści pseudo-terminal bez czytania
+        port.write(b"x" * 200_000)  # more than the pseudo-terminal holds without reading
         mark = port.end_mark
         waiter = asyncio.ensure_future(port.wait_written(mark))
         await asyncio.sleep(0.05)

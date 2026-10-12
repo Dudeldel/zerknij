@@ -1,8 +1,8 @@
-"""Atrapa płytki ekranu po stronie testu pary pseudo-terminali (ramki przez `frames.py`).
+"""Display board stand-in on the test side of the pseudo-terminal pair (frames via `frames.py`).
 
-`FakeBoard` czyta bajty od daemona w tle, dekoduje ramki limitem ESP i (domyślnie)
-odpowiada `pong` na każdy `ping`. Zapis jest asynchroniczny: przy pełnym pseudo-terminalu
-czeka w pętli zdarzeń, żeby daemon w tym samym procesie mógł czytać.
+`FakeBoard` reads bytes from the daemon in the background, decodes frames with the ESP limit and
+(by default) answers `pong` to every `ping`. Writing is asynchronous: with a full pseudo-terminal
+it waits in the event loop so that the daemon in the same process can read.
 """
 
 from __future__ import annotations
@@ -35,8 +35,8 @@ class FakeBoard:
         self.pair = pair
         self.auto_pong = auto_pong
         self.reading = True
-        self.read_chunk = 64 * 1024  # bajtów na krok (wolna płytka: mniej)
-        self.raw = bytearray()  # wszystkie odebrane bajty
+        self.read_chunk = 64 * 1024  # bytes per step (slow board: fewer)
+        self.raw = bytearray()  # all received bytes
         self.frames: list[Frame] = []
         self.errors: list[FrameError] = []
         self._decoder = FrameDecoder(DEVICE_MAX_PAYLOAD)
@@ -72,7 +72,7 @@ class FakeBoard:
                     continue
             await asyncio.sleep(0.002)
 
-    # --- zapis ---
+    # --- write ---
 
     async def write(self, data: bytes) -> None:
         view = memoryview(data)
@@ -98,7 +98,7 @@ class FakeBoard:
     async def art_request(self, seq: int) -> None:
         await self.send(FrameType.ART_REQUEST, ArtRequest(seq).pack())
 
-    # --- odczyt ---
+    # --- read ---
 
     def of_type(self, frame_type: int) -> list[Frame]:
         return [frame for frame in self.frames if frame.type == frame_type]
@@ -120,18 +120,18 @@ class FakeBoard:
         deadline = loop.time() + timeout
         while not predicate():
             if loop.time() > deadline:
-                raise AssertionError(f"Warunek płytki niespełniony w ciągu {timeout} s")
+                raise AssertionError(f"Board condition not met within {timeout} s")
             await asyncio.sleep(0.003)
 
 
 def _hello(version: int, attempt: int, firmware: str) -> bytes:
     if version == 1 and firmware.isascii() and firmware.isprintable() and 1 <= len(firmware) <= 32:
         return HelloDevice(version, attempt, firmware).pack()
-    # Układ ręcznie: `pack` odrzuca złą wersję firmware.
+    # Layout by hand: `pack` rejects a bad firmware version.
     return b"DSKS" + bytes((version,)) + attempt.to_bytes(4, "little") + firmware.encode("latin-1")
 
 
 def _unpack[T](cls: Any, frame: Frame) -> Any:
     value = cls.unpack(frame.payload)
-    assert value is not None, f"zły układ ramki {frame.type:#x}"
+    assert value is not None, f"bad frame layout {frame.type:#x}"
     return value

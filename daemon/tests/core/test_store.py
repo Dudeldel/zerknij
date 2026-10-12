@@ -283,7 +283,7 @@ def test_restore_skips_unreadable_rows(tmp_path: Path, clock: FakeClock) -> None
 
 
 def test_restore_survives_unreadable_table(tmp_path: Path, clock: FakeClock) -> None:
-    """Błąd odczytu całej tabeli (tu: obcy schemat) nie zatrzymuje startu: tematy bez danych."""
+    """Failing to read the whole table (foreign schema) does not stop startup: topics get none."""
     path = tmp_path / "state.db"
     with contextlib.closing(sqlite3.connect(path)) as conn:
         conn.execute("CREATE TABLE topics (name TEXT)")
@@ -310,7 +310,7 @@ def test_garbage_database_file_is_moved_aside_and_recreated(
     path.parent.mkdir(mode=0o700)
     garbage = b"to nie jest baza SQLite " * 100
     path.write_bytes(garbage)
-    path.with_name("state.db-wal").write_bytes(b"stary WAL")  # pozostałość nie psuje nowej bazy
+    path.with_name("state.db-wal").write_bytes(b"stary WAL")  # a leftover does not break a new db
     db = Database(path)
     try:
         assert db.load_topics() == {}
@@ -329,10 +329,10 @@ def test_damaged_page_is_detected_and_moved_aside(tmp_path: Path, clock: FakeClo
     db = Database(path)
     for n in range(200):
         db.save_topic(f"t{n}", {"n": n}, clock.now())
-    db.close()  # checkpoint: wszystkie strony w pliku głównym
+    db.close()  # checkpoint: all pages in the main file
     page_size = int.from_bytes(path.read_bytes()[16:18], "big")
     with path.open("r+b") as file:
-        file.seek(2 * page_size)  # trzecia strona: indeks klucza tabeli `topics`
+        file.seek(2 * page_size)  # third page: the key index of the `topics` table
         file.write(b"\xff" * 64)
     db = Database(path)
     try:
@@ -343,7 +343,7 @@ def test_damaged_page_is_detected_and_moved_aside(tmp_path: Path, clock: FakeClo
 
 
 def test_locked_database_is_not_moved_aside(tmp_path: Path) -> None:
-    """Blokada to nie uszkodzenie: dobry plik zostaje na miejscu, a błąd idzie do wołającego."""
+    """A lock is not corruption: the good file stays in place and the error goes to the caller."""
     path = tmp_path / "state.db"
     with contextlib.closing(sqlite3.connect(path)) as holder:
         holder.execute("CREATE TABLE topics (name TEXT)")
@@ -370,7 +370,7 @@ def test_publish_of_volatile_topic_is_not_persisted(clock: FakeClock) -> None:
 def test_restore_skips_volatile_topic_with_saved_row(clock: FakeClock) -> None:
     db = Database(None)
     first = StateStore(db, clock)
-    first.register("system")  # wcześniejsze uruchomienie zapisało wiersz
+    first.register("system")  # an earlier run wrote the row
     first.register("weather")
     first.publish("system", Value(n=1))
     first.publish("weather", Value(n=2))

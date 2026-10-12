@@ -78,7 +78,7 @@ async def raw_connect(
 
 
 async def expect_close(ws: aiohttp.ClientWebSocketResponse) -> aiohttp.WSMessage:
-    """Następna wiadomość to zamknięcie (bez żadnej ramki tekstowej przed nim)."""
+    """The next message is a close (without any text frame before it)."""
     message = await ws.receive(timeout=2.0)
     assert message.type == WSMsgType.CLOSE, message
     return message
@@ -86,7 +86,7 @@ async def expect_close(ws: aiohttp.ClientWebSocketResponse) -> aiohttp.WSMessage
 
 @pytest.fixture
 def journal() -> Iterator[io.StringIO]:
-    """Produkcyjna konfiguracja logów na DEBUG; bufor z liniami JSON handlera daemona."""
+    """Production log configuration at DEBUG; buffer with the daemon handler's JSON lines."""
     root = logging.getLogger()
     root_level = root.level
     quiet = {name: logging.getLogger(name).level for name in ("httpx", "httpcore", "aiohttp")}
@@ -112,7 +112,7 @@ def entries(journal: io.StringIO, event: str | None = None) -> list[dict[str, An
 
 @pytest.fixture
 async def loop_errors() -> list[dict[str, Any]]:
-    """Wyjątki zgłoszone pętli (m.in. „Future exception was never retrieved”)."""
+    """Exceptions reported by the loop (incl. "Future exception was never retrieved")."""
     errors: list[dict[str, Any]] = []
     asyncio.get_running_loop().set_exception_handler(lambda _loop, context: errors.append(context))
     return errors
@@ -123,7 +123,7 @@ def assert_no_loop_errors(errors: list[dict[str, Any]]) -> None:
     assert errors == []
 
 
-# --- konstruktor i trasy ---
+# --- constructor and routes ---
 
 
 @pytest.mark.parametrize("name", ["", "Test", "te-st", "t1", "a" * 33])
@@ -167,7 +167,7 @@ async def test_hello_sends_config_and_connects(
     client: TestClient[Any, Any], hub: RecordingHub, clock: FakeClock, journal: io.StringIO
 ) -> None:
     subscription = hub.subscribe()
-    await subscription.wait()  # nowa subskrypcja jest brudna
+    await subscription.wait()  # a new subscription is dirty
     waiter = asyncio.create_task(subscription.wait())
     await asyncio.sleep(0.01)
     assert not waiter.done()
@@ -285,7 +285,7 @@ async def test_bad_hello_content_not_logged(
     assert SECRET not in journal.getvalue()
 
 
-# --- zastąpienie połączenia (Review Focus 3) ---
+# --- connection replacement (Review Focus 3) ---
 
 
 async def test_frames_from_replaced_connection_are_dropped(
@@ -297,7 +297,7 @@ async def test_frames_from_replaced_connection_are_dropped(
     original = ExtensionHub._close_replaced
 
     async def slow_close(self: ExtensionHub, connection: Any) -> None:
-        await asyncio.sleep(0.1)  # stare połączenie jeszcze chwilę odbiera ramki
+        await asyncio.sleep(0.1)  # the old connection still receives frames for a moment
         await original(self, connection)
 
     monkeypatch.setattr(ExtensionHub, "_close_replaced", slow_close)
@@ -326,7 +326,7 @@ async def test_new_connection_replaces_old(
     message = await expect_close(first)
     assert message.data == REPLACED_CODE
     assert message.extra == "replaced"
-    await wait_until(lambda: hub.finished_handlers == 1)  # `finally` starego już za nami
+    await wait_until(lambda: hub.finished_handlers == 1)  # the old `finally` is behind us
 
     assert hub.health().connected is True
     assert hub.health().version == "0.2.0"
@@ -335,7 +335,7 @@ async def test_new_connection_replaces_old(
     assert len(entries(journal, "ext_replaced")) == 1
     assert entries(journal, "ext_disconnected") == []
 
-    # Nowe połączenie działa.
+    # The new connection works.
     task = asyncio.create_task(hub.request("echo", timeout_s=1))
     command = await next_json(second)
     await second.send_json({"v": 1, "type": "cmd_result", "id": command["id"], "ok": True})
@@ -487,7 +487,7 @@ async def test_cancelled_caller_leaves_no_pending(
     with pytest.raises(asyncio.CancelledError):
         await task
     assert hub.pending_requests == 0
-    # Spóźniona odpowiedź na anulowaną komendę i rozłączenie nie zgłaszają wyjątków pętli.
+    # A late response to a cancelled command and a disconnect do not raise loop exceptions.
     await ws.send_json({"v": 1, "type": "cmd_result", "id": "d1", "ok": True})
     await ws.close()
     await wait_until(lambda: not hub.connected)
@@ -500,8 +500,8 @@ async def test_caller_cancelled_right_after_failure_leaves_no_loop_error(
     ws, _ = await connect(client)
     task = asyncio.create_task(hub.request("echo", timeout_s=2))
     await next_json(ws)
-    # `close()` rozstrzyga oczekującą komendę synchronicznie (eager_start), a wołający
-    # zostaje anulowany, zanim zdąży odebrać wynik.
+    # `close()` resolves the pending command synchronously (eager_start), and the caller
+    # gets cancelled before it can collect the result.
     loop = asyncio.get_running_loop()
     closing = asyncio.Task(hub.close(), loop=loop, eager_start=True)
     task.cancel()
@@ -552,7 +552,7 @@ def test_to_action_error() -> None:
         assert (error.code, error.message) == (code, exc.message)
 
 
-# --- pętla odbioru i treść w logach (Review Focus 1) ---
+# --- receive loop and content in logs (Review Focus 1) ---
 
 
 async def test_messages_go_to_subclass_and_content_is_never_logged(
@@ -594,7 +594,7 @@ async def test_messages_go_to_subclass_and_content_is_never_logged(
     assert hub.messages == [("tabs", {"tabs": [{"title": SECRET}]})]
 
     bad = entries(journal, "ext_bad_frame")
-    assert len(bad) == len(bad_frames)  # hello po hello to nie zła ramka
+    assert len(bad) == len(bad_frames)  # hello after hello is not a bad frame
     assert {entry["reason"] for entry in bad} == {
         "json",
         "not_object",
@@ -694,7 +694,7 @@ async def test_close(
     assert (message.data, message.extra) == (WSCloseCode.GOING_AWAY, "daemon stopping")
     assert hub.connected_calls == [None]
 
-    await hub.close()  # idempotentne
+    await hub.close()  # idempotent
     assert_no_loop_errors(loop_errors)
 
 
@@ -708,7 +708,7 @@ async def test_request_during_close_sends_nothing(
         await hub.request("echo", timeout_s=1)
     assert caught.value.message == "Test: rozszerzenie niepołączone"
     assert hub.pending_requests == 0
-    assert (await expect_close(ws)).data == WSCloseCode.GOING_AWAY  # bez ramki `cmd`
+    assert (await expect_close(ws)).data == WSCloseCode.GOING_AWAY  # without a `cmd` frame
     await closing
 
 
@@ -738,8 +738,8 @@ async def test_close_returns_when_extension_does_not_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ws, _ = await connect(client)
-    # Po połączeniu: gniazdo zostaje z limitem aiohttp 1 s, a limit `close()` huba to 0,1 s.
-    # Zamknięcie, które nie kończy się samo (np. zapchany bufor wysyłki), wisi dłużej niż oba.
+    # After connecting: the socket keeps the aiohttp 1 s limit, the hub's `close()` limit is 0.1 s.
+    # A close that does not finish on its own (e.g. a clogged send buffer) hangs longer than both.
     monkeypatch.setattr(base, "CLOSE_TIMEOUT_S", 0.1)
     hanging = asyncio.Event()
 
@@ -788,7 +788,7 @@ async def test_config_precedes_command_sent_right_after_wait_connected(
     await ws.close()
 
 
-# --- subskrypcje ---
+# --- subscriptions ---
 
 
 async def test_subscription(client: TestClient[Any, Any], hub: RecordingHub) -> None:
@@ -814,7 +814,7 @@ async def test_subscription(client: TestClient[Any, Any], hub: RecordingHub) -> 
         await asyncio.wait_for(subscription.wait(), 0.05)
 
     subscription.close()
-    subscription.close()  # drugie zamknięcie nie rzuca
+    subscription.close()  # a second close does not raise
     hub.notify()
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(subscription.wait(), 0.05)

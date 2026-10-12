@@ -1,4 +1,4 @@
-"""`StepsMacro`, kroki `action` i `wait`, makra `branch.*` (spec §10.1, §10.3)."""
+"""`StepsMacro`, steps `action` and `wait`, `branch.*` macros (spec §10.1, §10.3)."""
 
 import asyncio
 from collections.abc import Callable
@@ -45,7 +45,7 @@ def failed_step(index: int, code: str, message: str) -> dict[str, Any]:
 
 
 class Recorder:
-    """Atrapa wykonawcy kroku `action`: zapisuje nazwy akcji, zachowanie z `script`."""
+    """`action` step executor stand-in: records action names, behavior from `script`."""
 
     def __init__(self, script: dict[str, Callable[[], Any]] | None = None) -> None:
         self.calls: list[str] = []
@@ -164,7 +164,7 @@ async def test_own_timeout_error_of_executor_is_not_step_timeout() -> None:
 
 
 async def test_cancelled_error_without_macro_cancellation_is_step_error() -> None:
-    """Wykonawca czeka na future anulowaną przez kogoś innego: błąd kroku, makro działa dalej."""
+    """The executor waits on a future cancelled by someone else: step error, macro keeps running."""
     foreign: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 
     async def waiting(_step: ActionStep, _ctx: StepContext) -> bool:
@@ -421,7 +421,7 @@ def test_branch_macros_without_actions() -> None:
 
 
 def test_branch_open_pr_has_no_macro() -> None:
-    # Decyzja użytkownika 2026-10-06: bez makra „PR z gałęzi”; akcja branch.open_pr zostaje.
+    # User decision 2026-10-06: no "PR z gałęzi" macro; the branch.open_pr action stays.
     registry, _ = branch_registry("branch.open_pr")
     assert branch_macros(registry, {}, active=lambda: True) == []
 

@@ -1,8 +1,9 @@
-"""Transport klienta (plan ekranu ESP, zadanie D2): ClientHub.serve na atrapie w pamięci.
+"""Client transport (ESP display plan, task D2): ClientHub.serve on an in-memory stand-in.
 
-Atrapa zapisuje każdą wiadomość razem ze stanem sesji w chwili wpisania do bufora oraz
-z tym, czy wpis nastąpił w tym samym kroku pętli co odczyt `hub.active()` przy budowie
-(warunek bramki z §6 specu daemona: bez `await` między budową a zapisem).
+The stand-in records each message together with the session state at the moment it is
+written to the buffer, and whether the write happened in the same loop step as the
+`hub.active()` read at build time (the gate condition from §6 of the daemon spec: no `await`
+between build and write).
 """
 
 import asyncio
@@ -47,11 +48,11 @@ async def echo(params: EchoParams) -> dict[str, Any]:
 
 
 class StepProbe:
-    """Czy od odczytu `hub.active()` pętla wykonała choć jeden krok.
+    """Whether the loop has run at least one step since the `hub.active()` read.
 
-    Odczyt oznacza bieżące zadanie jako świeże i kolejkuje w pętli zdjęcie znacznika.
-    Każde oddanie sterowania przez zadanie wznawia je dopiero po tym wywołaniu, więc
-    znacznik obecny w chwili zapisu znaczy: zapis w tym samym kroku pętli co odczyt.
+    The read marks the current task as fresh and queues a marker removal in the loop.
+    Every yield of control by the task resumes it only after that call, so
+    a marker present at write time means: the write happened in the same loop step as the read.
     """
 
     def __init__(self, hub: ClientHub, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -74,12 +75,12 @@ class StepProbe:
 class Write:
     message: dict[str, Any]
     raw: str
-    active: bool  # stan sesji w chwili wpisu do bufora
-    same_step: bool  # wpis w tym samym kroku pętli co odczyt `active` przy budowie
+    active: bool  # session state at the time of the buffer write
+    same_step: bool  # write in the same loop step as the `active` read at build time
 
 
 class MemoryTransport:
-    """Transport w pamięci: wpis do bufora synchronicznie, potem opcjonalne czekanie (drain)."""
+    """In-memory transport: synchronous buffer write, then optional waiting (drain)."""
 
     def __init__(self, probe: StepProbe, *, lazy: bool = False) -> None:
         self.probe = probe
@@ -87,8 +88,8 @@ class MemoryTransport:
         self.closes: list[tuple[int, bytes]] = []
         self.drain = asyncio.Event()
         self.drain.set()
-        self._lazy = lazy  # wadliwy transport: oddaje sterowanie przed wpisem
-        self.receivers: list[AsyncGenerator[str | bytes]] = []  # generatory z `receive()`
+        self._lazy = lazy  # faulty transport: yields control before the write
+        self.receivers: list[AsyncGenerator[str | bytes]] = []  # generators from `receive()`
         self._incoming: asyncio.Queue[str | bytes | None] = asyncio.Queue()
         self._closed = False
         self._close_code: int | None = None
@@ -132,7 +133,7 @@ class MemoryTransport:
         self._incoming.put_nowait(item)
 
     def disconnect(self) -> None:
-        """Klient rozłącza się sam."""
+        """The client disconnects on its own."""
         self._closed = True
         self._incoming.put_nowait(None)
 
@@ -172,7 +173,7 @@ def harness(monkeypatch: pytest.MonkeyPatch) -> Harness:
 
 
 async def settle() -> None:
-    """Kilka obrotów pętli: obudzone forwardery dochodzą do czekania na blokadę wysyłki."""
+    """A few loop turns: woken forwarders reach waiting for the send lock."""
     for _ in range(5):
         await asyncio.sleep(0)
 
@@ -183,8 +184,8 @@ async def start(harness: Harness, transport: MemoryTransport) -> asyncio.Task[No
     return serving
 
 
-# Zgodność MemoryTransport i WsTransport z ClientTransport sprawdza mypy: oba trafiają do
-# `ClientHub.serve(transport: ClientTransport)` (testy niżej i `ClientHub.handle`).
+# mypy checks that MemoryTransport and WsTransport conform to ClientTransport: both are passed to
+# `ClientHub.serve(transport: ClientTransport)` (tests below and `ClientHub.handle`).
 
 
 async def test_hello_then_snapshot(harness: Harness) -> None:
@@ -260,16 +261,16 @@ async def test_bytes_from_client_get_bad_message(harness: Harness) -> None:
 
 
 async def test_message_queued_while_active_is_built_when_written(harness: Harness) -> None:
-    """Fail-closed: wiadomość zamówiona przy `active` i zapisana po blokadzie nie niesie treści."""
+    """Fail-closed: a message ordered while `active` and written after the lock has no content."""
     harness.session(SessionStateName.ACTIVE)
     transport = harness.transport()
     serving = await start(harness, transport)
-    transport.drain.clear()  # wolny klient: forwarder tematów trzyma blokadę wysyłki
+    transport.drain.clear()  # slow client: the topic forwarder holds the send lock
     harness.store.publish("mail", Mail(subject="Faktura"))
     await wait_until(lambda: any("Faktura" in write.raw for write in transport.writes))
     harness.events.emit("new_item", {"topic": "mail", "id": "2", "title": "Tajne"})
     harness.store.publish("jira", Mail(subject="Tajne"))
-    await settle()  # zdarzenie i temat czekają w kolejce do blokady wysyłki
+    await settle()  # the event and the topic wait in the queue for the send lock
     harness.session(SessionStateName.LOCKED)
     transport.drain.set()
     await wait_until(lambda: transport.types()[-1:] == ["snapshot"] and len(transport.writes) > 4)
@@ -277,14 +278,14 @@ async def test_message_queued_while_active_is_built_when_written(harness: Harnes
     assert transport.written_while_locked("Tajne") == []
     assert all(write.same_step for write in transport.writes)
     after_lock = [write for write in transport.writes if not write.active]
-    assert after_lock, "po blokadzie powinny wyjść wiadomości bez treści"
+    assert after_lock, "messages without content should go out after the lock"
     assert [write.message["type"] for write in transport.writes if write.active][-1] == "topic"
     transport.disconnect()
     await asyncio.wait_for(serving, 2)
 
 
 async def test_probe_detects_await_between_build_and_write(harness: Harness) -> None:
-    """Atrapa wykrywa transport, który oddaje sterowanie przed wpisem do bufora."""
+    """The stand-in detects a transport that yields control before the buffer write."""
     harness.session(SessionStateName.ACTIVE)
     transport = harness.transport(lazy=True)
     serving = await start(harness, transport)
@@ -294,15 +295,15 @@ async def test_probe_detects_await_between_build_and_write(harness: Harness) -> 
 
 
 async def test_receive_generator_closed_after_cancel_mid_frame(harness: Harness) -> None:
-    """Anulowanie w trakcie obsługi ramki (generator stoi na `yield`) domyka generator od razu."""
+    """Cancelling mid-frame (generator parked on `yield`) closes the generator right away."""
     harness.session(SessionStateName.ACTIVE)
     transport = harness.transport()
     serving = await start(harness, transport)
-    transport.drain.clear()  # odpowiedź `bad_message` utknie w drain
+    transport.drain.clear()  # the `bad_message` response will get stuck in drain
     transport.feed(b"\x00")
     await wait_until(lambda: len(transport.writes) == 3)
     (frames,) = transport.receivers
-    assert frames.ag_frame is not None  # generator wstrzymany na `yield`
+    assert frames.ag_frame is not None  # generator suspended on `yield`
     serving.cancel()
     with pytest.raises(asyncio.CancelledError):
         await serving
@@ -340,7 +341,7 @@ async def test_close_all_covers_every_transport(
 
 
 class FakeWS:
-    """Atrapa WebSocketResponse dla WsTransport: zadane ramki, potem koniec iteracji."""
+    """WebSocketResponse stand-in for WsTransport: the given frames, then end of iteration."""
 
     def __init__(self, *frames: aiohttp.WSMessage) -> None:
         self.closed = False
@@ -368,7 +369,7 @@ class FakeWS:
 
 
 class SlowWS(FakeWS):
-    """`send_str` jak aiohttp bez kompresji: wpis do bufora, potem czekanie na drain."""
+    """`send_str` like aiohttp without compression: buffer write, then waiting for drain."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -380,12 +381,12 @@ class SlowWS(FakeWS):
 
 
 async def test_ws_transport_writes_before_first_suspension() -> None:
-    """Kontrakt fail-closed: bajty w buforze, zanim `send_text` pierwszy raz odda sterowanie."""
+    """Fail-closed contract: bytes in the buffer before `send_text` first yields control."""
     fake = SlowWS()
     transport = WsTransport(fake)  # type: ignore[arg-type]
     coro = transport.send_text("x")
     try:
-        coro.send(None)  # jeden krok: do pierwszego zawieszenia (drain)
+        coro.send(None)  # one step: up to the first suspension (drain)
         assert fake.sent == ["x"]
     finally:
         coro.close()

@@ -1,4 +1,4 @@
-"""Makro `standup` (spec §10.3): data graniczna, JQL, pushe, tekst i `StandupMacro`."""
+"""`standup` macro (spec §10.3): cutoff date, JQL, pushes, text and `StandupMacro`."""
 
 import json
 import os
@@ -124,7 +124,7 @@ def test_parse_pushes_groups_and_sorts() -> None:
         ]
     )
     pushes = parse_pushes(raw, repo="work", ticket_regex=REGEX)
-    # Najnowszy commit decyduje o kolejności: `test/x` (10-03) przed `DEMO-1-a` (10-02 12:00).
+    # The newest commit decides the order: `test/x` (10-03) before `DEMO-1-a` (10-02 12:00).
     assert [push.branch for push in pushes] == ["test/x", "DEMO-1-a"]
     assert pushes[0].ticket is None
     wf1 = pushes[1]
@@ -236,7 +236,7 @@ def test_standup_text_truncates_items_to_60() -> None:
 
 # --- StandupMacro ---
 
-NOW = at("2026-10-05T10:00:00")  # poniedziałek: since = pt 2026-10-02
+NOW = at("2026-10-05T10:00:00")  # Monday: since = Fri 2026-10-02
 DONE_JQL = done_jql("In Dev", "To Test", at("2026-10-02"))
 PROGRESS_JQL = in_progress_jql("In Dev")
 
@@ -257,7 +257,7 @@ def macro(
 
 
 def test_macro_id_and_label(tmp_path: Path) -> None:
-    # Decyzja użytkownika 2026-10-06: etykieta „Podsumowanie wczoraj”, id bez zmian.
+    # User decision 2026-10-06: label "Podsumowanie wczoraj", id unchanged.
     standup = macro(config(tmp_path), jira=None)
     assert (standup.id, standup.label) == ("standup", "Podsumowanie wczoraj")
 
@@ -301,13 +301,13 @@ async def test_macro_reads_jira_with_both_queries(
     ]
     assert outcome.result["in_progress"][0]["url"] == f"{SITE}/browse/DEMO-2"
     assert outcome.result["since"] == "2026-10-02T00:00:00+02:00"
-    # Repo z configu nie istnieje: jedyne ostrzeżenie.
+    # The config repo does not exist: the only warning.
     assert outcome.result["warnings"] == ["git brak-repo: brak repozytorium"]
 
 
 async def test_jira_503_gives_partial_result(respx_mock: respx.MockRouter, tmp_path: Path) -> None:
     respx_mock.post(SEARCH).mock(return_value=httpx.Response(503))
-    cfg = config(tmp_path, repos=[tmp_path])  # katalog bez repo: pominięte niżej
+    cfg = config(tmp_path, repos=[tmp_path])  # directory without a repo: skipped below
     async with httpx.AsyncClient() as http:
         outcome = await macro(cfg, jira=jira_client(http)).run()
     assert outcome.ok is True
@@ -356,7 +356,7 @@ async def test_secret_summary_stays_out_of_logs(
         async with httpx.AsyncClient() as http:
             outcome = await macro(config(tmp_path), jira=jira_client(http)).run()
     assert outcome.result is not None
-    assert "SEKRET" in outcome.result["text"]  # treść jest w wyniku, ale nie w logach
+    assert "SEKRET" in outcome.result["text"]  # the content is in the result but not in the logs
     assert any(entry["event"] == "standup_done" for entry in logs)
     assert "SEKRET" not in repr(logs)
 
@@ -372,7 +372,7 @@ GIT_ENV_BASE = {
 
 
 def make_work_repo(tmp_path: Path, subject: str) -> tuple[Path, Path]:
-    """`(origin.git, work)`: gałąź `DEMO-7-x` z jednym commitem po `since`, wypchnięta do origin."""
+    """`(origin.git, work)`: branch `DEMO-7-x` with one commit after `since`, pushed to origin."""
     origin = tmp_path / "origin.git"
     work = tmp_path / "work"
     subprocess.run(
@@ -490,7 +490,7 @@ async def test_daemon_standup_finished_after_lock_has_only_id_and_ok(
     daemon = standup_daemon(private_bus, tmp_path, [tmp_path / "brak"])
 
     async def lock_then_answer(request: httpx.Request) -> httpx.Response:
-        # Blokada w trakcie zapytania do Jiry: makro kończy się już przy zablokowanej sesji.
+        # Lock during the Jira query: the macro finishes with the session already locked.
         assert desktop.session is not None
         desktop.session.set_locked(True)
         await wait_until(lambda: not daemon._session_active(), timeout=3)

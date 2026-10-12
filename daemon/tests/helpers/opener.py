@@ -1,11 +1,11 @@
-"""Atrapa openera adresów do testów akcji (nic nie uruchamia)."""
+"""Address opener stand-in for action tests (launches nothing)."""
 
 from dataclasses import dataclass, field
 
 
 @dataclass
 class RecordingOpener:
-    """Zapamiętuje otwarte adresy i ich `match`; ustawiony `error` jest rzucany zamiast otwarcia."""
+    """Records opened addresses and their `match`; a set `error` is raised instead of opening."""
 
     urls: list[str] = field(default_factory=list)
     matches: list[str | None] = field(default_factory=list)

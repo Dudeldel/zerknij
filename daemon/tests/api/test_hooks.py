@@ -1,4 +1,4 @@
-"""POST /hooks/claude (spec §7.12, §12): token, limit ciała, parser i prywatność treści hooka."""
+"""POST /hooks/claude (spec §7.12, §12): token, body limit, parser and privacy of hook content."""
 
 import asyncio
 import contextlib
@@ -60,7 +60,7 @@ class Rig:
         self.store.publish("session", SessionData(state=state, since=self.clock.now()))
 
     def sessions(self) -> list[dict[str, Any]]:
-        """Sesje w temacie; przed pierwszą publikacją (źródło nie ruszyło) lista pusta."""
+        """Sessions in the topic; before the first publication (source not started): empty list."""
         state = self.store.get(TOPIC)
         assert state is not None
         return [] if state.data is None else state.data["sessions"]
@@ -95,7 +95,7 @@ async def client(aiohttp_client: AiohttpClient, rig: Rig) -> TestClient[Any, Any
 
 
 def hook_body(event: str, session_id: str = "s1", **extra: Any) -> dict[str, Any]:
-    """Ciało w kształcie stdin hooka Claude Code (pola wspólne z dokumentacji hooków)."""
+    """Body shaped like the Claude Code hook stdin (fields shared with the hooks documentation)."""
     return {
         "session_id": session_id,
         "transcript_path": f"/home/u/.claude/projects/x/{session_id}.jsonl",
@@ -130,7 +130,7 @@ def error_of(raw: bytes) -> dict[str, Any]:
     return error
 
 
-# --- token i metoda ---------------------------------------------------------------------------
+# --- token and method --------------------------------------------------------------------------
 
 
 async def test_missing_or_wrong_token_is_401(client: TestClient[Any, Any], rig: Rig) -> None:
@@ -164,7 +164,7 @@ async def test_build_app_without_extra_routes_has_no_hook_route(
     assert (await post(plain, hook_body("Stop")))[0] == 404
 
 
-# --- cykl sesji -------------------------------------------------------------------------------
+# --- session cycle -----------------------------------------------------------------------------
 
 
 async def test_session_cycle_ends_done_with_one_finished_event(
@@ -271,7 +271,7 @@ def test_deep_nesting_is_bad_json() -> None:
 
 
 def test_rejection_does_not_chain_the_parser_exception() -> None:
-    """JSONDecodeError niesie całe ciało (`doc`), więc nie może wisieć na HookRejected."""
+    """JSONDecodeError carries the whole body (`doc`), so it must not hang on HookRejected."""
     with pytest.raises(HookRejected) as caught:
         parse_hook(b'{"prompt": "tajne')
     assert caught.value.__cause__ is None
@@ -329,14 +329,14 @@ async def test_numeric_cwd_is_accepted_as_missing(client: TestClient[Any, Any], 
     assert session["project"] == ""
 
 
-# --- limit ciała ------------------------------------------------------------------------------
+# --- body limit --------------------------------------------------------------------------------
 
 TOO_LARGE = (413, "too_large", "Ciało hooka większe niż 4 MiB")
 
 
 def padded_hook(total: int) -> bytes:
-    """Poprawny hook `UserPromptSubmit` o długości dokładnie `total` bajtów."""
-    head = json.dumps(hook_body("UserPromptSubmit", prompt="")).encode()[:-2]  # bez `"}`
+    """A valid `UserPromptSubmit` hook of exactly `total` bytes."""
+    head = json.dumps(hook_body("UserPromptSubmit", prompt="")).encode()[:-2]  # without `"}`
     return head + b"x" * (total - len(head) - 2) + b'"}'
 
 
@@ -351,7 +351,7 @@ async def test_body_over_limit_with_content_length_is_413(
 
 
 async def test_chunked_body_over_limit_is_413(client: TestClient[Any, Any], rig: Rig) -> None:
-    """Bez `Content-Length` limit liczy bajty w trakcie odczytu."""
+    """Without `Content-Length` the limit counts bytes while reading."""
     body = padded_hook(MAX_HOOK_BODY_BYTES + 1)
 
     async def chunks() -> AsyncIterator[bytes]:
@@ -374,13 +374,13 @@ async def test_body_just_below_limit_is_accepted(client: TestClient[Any, Any], r
 async def test_other_routes_keep_the_default_1_mib_limit(
     client: TestClient[Any, Any], rig: Rig
 ) -> None:
-    rig.session(SessionStateName.ACTIVE)  # poza `active` akcja nie czyta ciała
+    rig.session(SessionStateName.ACTIVE)  # outside `active` the action does not read the body
     body = b'{"x": "' + b"a" * (MiB + 1) + b'"}'
     async with client.post("/api/v1/actions/echo", data=body, headers=AUTH) as response:
         assert response.status == 413
 
 
-# --- błąd sink --------------------------------------------------------------------------------
+# --- sink error --------------------------------------------------------------------------------
 
 
 async def test_sink_exception_is_500_with_class_name_only(
@@ -409,11 +409,11 @@ async def test_sink_exception_is_500_with_class_name_only(
         assert "TAJNE" not in text
 
 
-# --- logi -------------------------------------------------------------------------------------
+# --- logs --------------------------------------------------------------------------------------
 
 
 async def test_log_events_and_fields(client: TestClient[Any, Any]) -> None:
-    """`event` to w structlog nazwa wpisu, więc nazwa hooka idzie w polu `hook_event`."""
+    """`event` is the entry name in structlog, so the hook name goes in the `hook_event` field."""
     with structlog.testing.capture_logs() as entries:
         await post(client, hook_body("Stop", "s9"))
         await post(client, b"{zly")
@@ -433,20 +433,20 @@ async def test_log_events_and_fields(client: TestClient[Any, Any]) -> None:
     }
 
 
-# --- Review Focus 1: treść hooka nigdzie nie zostaje ------------------------------------------
+# --- Review Focus 1: hook content is never kept ------------------------------------------------
 
 
 @pytest.fixture
 def real_logging() -> Iterator[io.StringIO]:
-    """Produkcyjna konfiguracja logów na DEBUG; zwraca bufor z liniami JSON handlera daemona.
+    """Production log config at DEBUG; returns the buffer with the daemon handler's JSON lines.
 
-    Handler dostaje własny bufor, bo pytest podmienia `sys.stdout` między fazami testu.
+    Handler gets its own buffer, because pytest swaps `sys.stdout` between test phases.
     """
     root = logging.getLogger()
     root_level = root.level
     quiet = {name: logging.getLogger(name).level for name in ("httpx", "httpcore", "aiohttp")}
     configure_logging("DEBUG")
-    # Bez pamięci podręcznej loggerów: inaczej moduły zachowałyby tę konfigurację po teście.
+    # Without the logger cache: otherwise modules would keep this configuration after the test.
     structlog.configure(cache_logger_on_first_use=False)
     buffer = io.StringIO()
     [handler] = [h for h in root.handlers if h.get_name() == HANDLER_NAME]
@@ -462,7 +462,7 @@ def real_logging() -> Iterator[io.StringIO]:
 
 
 def content_fields(marker: str) -> dict[str, Any]:
-    """Pola z treścią, które daemon ma odrzucić, i nieznane pole ze znacznikiem."""
+    """Content-bearing fields the daemon must reject, and an unknown field with a marker."""
     return {
         "prompt": marker,
         "message": marker,
@@ -477,7 +477,7 @@ def content_fields(marker: str) -> dict[str, Any]:
 
 
 async def send_everything(client: TestClient[Any, Any], marker: str) -> list[tuple[int, bytes]]:
-    """Każde żądanie raz; ciała rzędu 1 i 4 MiB pojedynczo."""
+    """Each request once; bodies of about 1 and 4 MiB individually."""
     big = (marker + " ") * (MiB // (len(marker) + 1))
     over_limit = json.dumps(
         hook_body("UserPromptSubmit", **content_fields(marker))
@@ -486,7 +486,7 @@ async def send_everything(client: TestClient[Any, Any], marker: str) -> list[tup
     assert len(over_limit) > MAX_HOOK_BODY_BYTES
 
     async def chunked() -> AsyncIterator[bytes]:
-        # Bez `Content-Length`: odczyt przerywa się w trakcie, po przekroczeniu limitu.
+        # Without `Content-Length`: reading is aborted midway, once the limit is exceeded.
         for start in range(0, len(over_limit), 256 * 1024):
             yield over_limit[start : start + 256 * 1024]
 
@@ -541,7 +541,7 @@ async def test_hook_content_never_stored_logged_or_published(
             results = await send_everything(client, marker)
         assert {e["event"] for e in captured} >= {"claude_hook", "claude_hook_rejected"}
 
-    # Stan: sesja z hooków jest, treści w niej nie ma.
+    # State: the session from hooks is there, the content is not.
     assert [s["state"] for s in rig.sessions()] == ["working"]
     snapshot = {name: s.model_dump(mode="json") for name, s in rig.store.snapshot().items()}
     events = [e.model_dump(mode="json") for e in drain(subscription)]
@@ -558,7 +558,7 @@ async def test_hook_content_never_stored_logged_or_published(
         "responses": repr([raw for _, raw in results]),
     }
     if logs == "stdlib":
-        assert '"event": "claude_hook"' in journal.getvalue()  # logi naprawdę szły do handlera
+        assert '"event": "claude_hook"' in journal.getvalue()  # the logs really went to the handler
     for where, text in texts.items():
         assert marker not in text, where
 
@@ -567,17 +567,17 @@ async def test_hook_content_never_stored_logged_or_published(
     for path in files:
         assert marker.encode() not in path.read_bytes(), path.name
     rig.db.close()
-    rig.db = Database(rig.db_path)  # fixture zamknie świeże połączenie
+    rig.db = Database(rig.db_path)  # the fixture will close the fresh connection
     assert marker.encode() not in rig.db_path.read_bytes()
 
 
-# --- ramkowanie HTTP i Expect (gniazdo surowe) ------------------------------------------------
+# --- HTTP framing and Expect (raw socket) ------------------------------------------------------
 
 
 async def raw_exchange(client: TestClient[Any, Any], *parts: bytes) -> bytes:
-    """Wysyła surowe bajty (każdą część po odczytaniu odpowiedzi na poprzednią) i zbiera odpowiedź.
+    """Sends raw bytes (each part after reading the previous response) and collects the response.
 
-    Serwer zamyka połączenie po błędzie ramkowania; bez zamknięcia kończy limit 2 s ciszy.
+    The server closes the connection after a framing error; otherwise a 2 s silence limit ends it.
     """
     reader, writer = await asyncio.open_connection(client.server.host, client.server.port)
     received = b""
@@ -616,7 +616,7 @@ def assert_no_marker_in_logs(
     caplog: pytest.LogCaptureFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> str:
-    """Sprawdza wszystkie wyjścia logów; zwraca linie JSON handlera daemona."""
+    """Checks all log outputs; returns the daemon handler's JSON lines."""
     out, err = capsys.readouterr()
     texts = {
         "journal": journal.getvalue(),
@@ -637,7 +637,7 @@ async def test_bad_chunk_framing_does_not_log_the_body(
     caplog: pytest.LogCaptureFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Parser aiohttp cytuje bajty wokół błędu w treści wyjątku (aiohttp.server, ERROR)."""
+    """The aiohttp parser quotes bytes around the error in the exception (aiohttp.server, ERROR)."""
     marker = f"ZNACZNIK-{uuid.uuid4().hex}"
     body = marked_body(marker)
     caplog.set_level(logging.INFO)
@@ -657,9 +657,9 @@ async def test_short_content_length_does_not_log_the_rest_of_the_body(
     capsys: pytest.CaptureFixture[str],
     keep_alive_first: bool,
 ) -> None:
-    """Reszta ciała za `Content-Length` to dla aiohttp nowe żądanie z błędnym wierszem.
+    """The rest of the body past `Content-Length` is a new request with a bad line for aiohttp.
 
-    Na pierwszym żądaniu połączenia aiohttp loguje je na DEBUG, na kolejnych na ERROR.
+    On the first request of a connection aiohttp logs it at DEBUG, on later ones at ERROR.
     """
     marker = f"ZNACZNIK-{uuid.uuid4().hex}"
     body = marked_body(marker)
@@ -692,7 +692,7 @@ async def test_sanitized_record_keeps_class_name_and_status(
     message = record.getMessage()
     assert message.startswith("Error handling request from ")
     assert "400" in message
-    assert re.search(r" \(Bad\w+( <- \w+)*, 400\)$", message)  # klasy wyjątków i kod
+    assert re.search(r" \(Bad\w+( <- \w+)*, 400\)$", message)  # exception classes and code
 
 
 @pytest.mark.parametrize(

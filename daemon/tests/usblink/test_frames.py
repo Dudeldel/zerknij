@@ -1,8 +1,9 @@
-"""Ramki łącza USB (plan ekranu ESP, zad. D1) i próbki bajtów `protocol/samples/usb/frames.json`.
+"""USB link frames (ESP display plan, task D1) and byte samples `protocol/samples/usb/frames.json`.
 
-Próbki są źródłem prawdy dla implementacji w C (repo display, zad. E1), więc testy sprawdzają
-je w obie strony: kod daje bajty z próbek, a bajty z próbek zgadzają się z prostą wersją
-wzorcową (COBS bajt po bajcie i `zlib.crc32`), niezależną od wycinków w `frames.py`.
+The samples are the source of truth for the C implementation (display repo, task E1), so the
+tests check them both ways: the code produces the sample bytes, and the sample bytes agree with
+a simple reference version (byte-by-byte COBS and `zlib.crc32`), independent of the shortcuts
+in `frames.py`.
 """
 
 import json
@@ -94,12 +95,12 @@ def random_sizes(rng: random.Random, total: int) -> list[int]:
     return sizes
 
 
-# --- Wersja wzorcowa (bajt po bajcie, tylko w testach) ---
+# --- Reference version (byte by byte, tests only) ---
 
 
 def ref_cobs_encode(raw: bytes) -> bytes:
-    """COBS według Cheshire–Baker z minimalnym końcem: po pełnym bloku 254 B na samym końcu
-    danych nie ma już bloku `01` (jak przykłady 9 i 11 z opisu COBS w Wikipedii)."""
+    """COBS per Cheshire–Baker with a minimal ending: after a full 254 B block at the very end
+    of the data there is no `01` block (like examples 9 and 11 in the Wikipedia COBS article)."""
     out = bytearray()
     block = bytearray()
     ended_full = False
@@ -112,7 +113,7 @@ def ref_cobs_encode(raw: bytes) -> bytes:
             block.append(byte)
             ended_full = False
             if len(block) == 254:
-                # Blok `FF` nie ma domyślnego zera po sobie.
+                # The `FF` block has no implicit zero after it.
                 out += b"\xff" + block
                 block.clear()
                 ended_full = True
@@ -127,7 +128,7 @@ def ref_raw(frame_type: int, payload: bytes) -> bytes:
 
 
 def test_reference_cobs_matches_known_vectors() -> None:
-    # Przykłady z opisu COBS (Wikipedia, „Encoding examples”), sprawdzone ręcznie.
+    # Examples from the COBS description (Wikipedia, "Encoding examples"), checked by hand.
     run = bytes(range(1, 255))  # 01..FE, 254 B
     assert ref_cobs_encode(b"") == b"\x01"
     assert ref_cobs_encode(b"\x00") == b"\x01\x01"
@@ -154,7 +155,7 @@ def test_encode_matches_reference() -> None:
         )
 
 
-# --- Próbki ---
+# --- Samples ---
 
 
 def test_samples_file_covers_plan() -> None:
@@ -171,7 +172,7 @@ def test_samples_file_covers_plan() -> None:
         case["type"] == FrameType.TEXT and len(bytes.fromhex(case["payload_hex"])) == 300
         for case in encode
     )
-    # Ramka przed kodowaniem kończy się 0x00 (najstarszy bajt CRC): na końcu blok 01.
+    # The frame before encoding ends with 0x00 (most significant CRC byte): `01` block at the end.
     assert any(bytes.fromhex(case["frame_hex"]).endswith(b"\x01\x00") for case in encode)
     decode = samples["decode"]
     errors = {item["error"] for case in decode for item in case["expect"] if "error" in item}
@@ -217,7 +218,7 @@ def test_encode_sample(case: dict[str, Any]) -> None:
     payload = bytes.fromhex(case["payload_hex"])
     frame = bytes.fromhex(case["frame_hex"])
     assert encode_frame(case["type"], payload) == frame
-    # Niezależnie od `frames.py`: CRC z `zlib.crc32` i COBS bajt po bajcie.
+    # Independent of `frames.py`: CRC from `zlib.crc32` and byte-by-byte COBS.
     assert frame == ref_cobs_encode(ref_raw(case["type"], payload)) + b"\x00"
     assert b"\x00" not in frame[:-1]
     decoder = FrameDecoder(max(len(payload), 1))
@@ -229,7 +230,7 @@ def test_decode_sample(case: dict[str, Any]) -> None:
     stream = bytes.fromhex(case["stream_hex"])
     want = expected(case)
     assert FrameDecoder(case["max_payload"]).feed(stream) == want
-    # Ten sam strumień w kawałkach: po jednym bajcie i losowo (stałe ziarno).
+    # The same stream in chunks: one byte at a time and random (fixed seed).
     assert feed_chunks(FrameDecoder(case["max_payload"]), stream, [1] * len(stream)) == want
     rng = random.Random(case["name"])
     for _ in range(5):
@@ -273,7 +274,7 @@ def test_payload_sample(case: dict[str, Any]) -> None:
     assert fields_of(unpacked) == case["fields"]
 
 
-# --- Kodowanie, dekodowanie, kawałki ---
+# --- Encoding, decoding, chunks ---
 
 
 def test_constants() -> None:
@@ -334,14 +335,14 @@ def test_robustness_random_streams() -> None:
         limit = rng.choice([4, 8, 32, 64])
         whole = FrameDecoder(limit).feed(stream)
         assert all(isinstance(item, Frame | FrameError) for item in whole)
-        # Po jednym bajcie: ten sam wynik, bufor nigdy ponad najdłuższy odcinek.
+        # One byte at a time: the same result, the buffer never exceeds the longest run.
         decoder = FrameDecoder(limit)
         single: list[Result] = []
         for pos in range(len(stream)):
             single += decoder.feed(stream[pos : pos + 1])
             assert decoder.buffered <= max_segment_len(limit)
         assert single == whole
-        # W losowych kawałkach: ten sam wynik.
+        # In random chunks: the same result.
         decoder = FrameDecoder(limit)
         assert feed_chunks(decoder, stream, random_sizes(rng, len(stream))) == whole
         assert decoder.buffered <= max_segment_len(limit)
@@ -364,12 +365,12 @@ def test_too_long_is_reported_once_and_not_buffered() -> None:
 
 
 def test_segment_at_encoded_limit_is_decoded() -> None:
-    # Odcinek o długości dokładnie limitu przechodzi do COBS, o bajt dłuższy to `too_long`.
+    # A run of exactly the limit length passes to COBS, one byte longer is `too_long`.
     limit = 300
     segment_max = limit + 5 + -(-(limit + 5) // 254) + 1
     assert segment_max == 308 == max_segment_len(limit)
     rest = segment_max - 256
-    at_limit = b"\xff" + b"\x07" * 254 + bytes([rest + 1]) + b"\x07" * rest  # poprawny COBS
+    at_limit = b"\xff" + b"\x07" * 254 + bytes([rest + 1]) + b"\x07" * rest  # valid COBS
     assert len(at_limit) == segment_max
     assert FrameDecoder(limit).feed(at_limit + b"\x00") == [FrameError("crc")]
     assert FrameDecoder(limit).feed(b"\x07" + at_limit + b"\x00") == [FrameError("too_long")]
@@ -393,7 +394,8 @@ def test_feed_accepts_bytearray() -> None:
 
 
 def test_unknown_type_is_delivered_to_session() -> None:
-    # Dekoder nie ocenia typu: nieznany typ pomija dopiero sesja (kontrakt łącza).
+    # The decoder does not judge the type: an unknown type is skipped only by the session
+    # (link contract).
     assert FrameDecoder(16).feed(encode_frame(0x7F, b"x")) == [Frame(0x7F, b"x")]
 
 
@@ -402,8 +404,8 @@ def test_unknown_type_is_delivered_to_session() -> None:
     [("random", 0.2), ("zeros", 1.0)],
 )
 def test_two_megabyte_frame_is_fast(kind: str, limit_s: float) -> None:
-    # Same zera to najgorszy przypadek (pętla po blokach COBS); uzasadnienie limitu 1,0 s
-    # w docstringu `frames.py`.
+    # All zeros is the worst case (loop over COBS blocks); the 1.0 s limit is justified
+    # in the `frames.py` docstring.
     rng = random.Random(3)
     payload = rng.randbytes(MAX_ART_BYTES) if kind == "random" else bytes(MAX_ART_BYTES)
     best = float("inf")
@@ -416,7 +418,7 @@ def test_two_megabyte_frame_is_fast(kind: str, limit_s: float) -> None:
     assert best < limit_s, best
 
 
-# --- Układ danych ---
+# --- Data layout ---
 
 
 def test_hello_device_firmware_rules() -> None:
@@ -443,7 +445,7 @@ def test_hello_device_firmware_rules() -> None:
 
 
 def test_hello_device_other_version_still_unpacks() -> None:
-    # Wersję ocenia sesja (odpowiedź `version`), układ jest ten sam.
+    # The session judges the version (`version` response), the layout is the same.
     assert HelloDevice.unpack(HelloDevice(2, 9, "x").pack()) == HelloDevice(2, 9, "x")
 
 
@@ -482,7 +484,7 @@ def test_art_reply_rules() -> None:
     assert ArtReply.unpack(ok.pack()) == ok
     assert ArtReply(3, 404, "", b"").pack() == b"\x03\x00\x00\x00\x94\x01\x00"
     assert ArtReply.unpack(b"\x03\x00\x00\x00\x94\x01\x00") == ArtReply(3, 404, "", b"")
-    # 200 bez danych to poprawny układ (pusty obraz ocenia ekran).
+    # 200 without data is a valid layout (the display judges the empty image).
     assert ArtReply.unpack(ArtReply(3, 200, "image/png", b"").pack()) is not None
     for bad in (
         ArtReply(3, 404, "image/png", b""),
@@ -495,11 +497,11 @@ def test_art_reply_rules() -> None:
             bad.pack()
     for raw in (
         b"",
-        b"\x03\x00\x00\x00\x94\x01",  # bez długości typu
-        b"\x03\x00\x00\x00\xc8\x00\x0aimage/png",  # typ krótszy niż długość
-        b"\x03\x00\x00\x00\x94\x01\x01x",  # typ przy 404
-        b"\x03\x00\x00\x00\x94\x01\x00x",  # dane przy 404
-        b"\x03\x00\x00\x00\xc8\x00\x02\xc5\x82x",  # typ spoza ASCII
+        b"\x03\x00\x00\x00\x94\x01",  # no type length
+        b"\x03\x00\x00\x00\xc8\x00\x0aimage/png",  # type shorter than its length
+        b"\x03\x00\x00\x00\x94\x01\x01x",  # type with 404
+        b"\x03\x00\x00\x00\x94\x01\x00x",  # data with 404
+        b"\x03\x00\x00\x00\xc8\x00\x02\xc5\x82x",  # non-ASCII type
         b"\x03\x00\x00\x00\xc8\x00\x00" + bytes(MAX_ART_BYTES + 1),
     ):
         assert ArtReply.unpack(raw) is None, raw[:12]

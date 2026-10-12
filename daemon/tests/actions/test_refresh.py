@@ -1,4 +1,4 @@
-"""Akcja `source.refresh` (spec §9): wybudza źródło najwyżej raz na 5 s."""
+"""Action `source.refresh` (spec §9): wakes the source at most once per 5 s."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -50,7 +50,7 @@ async def test_refresh_wakes_source_at_most_every_5_s(env: Env) -> None:
     registry, source, clock = env
     assert await refresh(registry, {"topic": "weather"}) == {}
     await wait_until(lambda: source.calls == 2)
-    assert await refresh(registry, {"topic": "weather"}) == {}  # w ciągu 5 s: bez błędu
+    assert await refresh(registry, {"topic": "weather"}) == {}  # within 5 s: no error
     await asyncio.sleep(0.05)
     assert source.calls == 2
     clock.advance(REFRESH_MIN_INTERVAL_S)

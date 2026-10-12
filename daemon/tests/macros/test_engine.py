@@ -1,4 +1,4 @@
-"""`MacroEngine` (spec §10.1, §5.4, §5.5): jedna instancja, niezależność od wołającego, zamknięcie."""
+"""`MacroEngine` (spec §10.1, §5.4, §5.5): single instance, caller independence, shutdown."""
 
 import asyncio
 from collections.abc import Callable, Sequence
@@ -26,7 +26,7 @@ OK = MacroOutcome(ok=True, result=RESULT, error=None)
 
 
 class FakeMacro:
-    """Makro czekające na `release`; liczy uruchomienia i anulowania."""
+    """A macro waiting for `release`; counts starts and cancellations."""
 
     def __init__(
         self,
@@ -245,7 +245,7 @@ async def test_second_run_of_same_macro_is_busy_others_run() -> None:
     slow.release.set()
     assert await caller == RESULT
     assert slow.runs == 1
-    # Po zakończeniu znowu wolno.
+    # After it finishes, it is allowed again.
     assert await env.engine.run("startup") == RESULT
 
 
@@ -291,7 +291,7 @@ async def test_close_cancels_running_macro_without_finish() -> None:
     began = loop.time()
     await env.engine.close()
     assert loop.time() - began <= CLOSE_TIMEOUT_S + 0.5
-    # Wołający dostaje błąd akcji zamiast anulowania.
+    # The caller gets an action error instead of a cancellation.
     with pytest.raises(ActionError) as info:
         await caller
     assert (info.value.code, info.value.message) == ("unavailable", "Daemon kończy pracę")
@@ -326,7 +326,7 @@ async def test_close_waits_at_most_close_timeout_for_stubborn_macro(
     await env.engine.close()
     assert loop.time() - began < 0.5
     assert macro.cancels == 1
-    # Makro, które przeżyło zamknięcie, nie publikuje i nie emituje.
+    # A macro that outlived shutdown neither publishes nor emits.
     macro.release.set()
     await caller
     await env.no_event()
@@ -334,7 +334,7 @@ async def test_close_waits_at_most_close_timeout_for_stubborn_macro(
 
 
 async def test_caller_cancelled_while_closing_gets_cancelled_error() -> None:
-    """Zamknięcie i anulowanie wołającego naraz: wołający dostaje anulowanie, nie `unavailable`."""
+    """Shutdown plus caller cancellation: the caller gets the cancellation, not `unavailable`."""
     env = Env()
     macro = FakeMacro("startup", hold=True)
     env.engine.add(macro)
@@ -343,8 +343,8 @@ async def test_caller_cancelled_while_closing_gets_cancelled_error() -> None:
     await macro.started.wait()
     inner = env.engine._tasks["startup"]
     closing = asyncio.create_task(env.engine.close())
-    # Wybudzenie testu po końcu makra przychodzi przed wybudzeniem wołającego (callback `shield`
-    # zarejestrowany wcześniej planuje wołającego dopiero w swoim przebiegu).
+    # The test wakes up after the macro ends before the caller wakes (the `shield` callback
+    # registered earlier schedules the caller only in its own pass).
     with pytest.raises(asyncio.CancelledError):
         await inner
     assert inner.cancelled()
@@ -356,7 +356,7 @@ async def test_caller_cancelled_while_closing_gets_cancelled_error() -> None:
 
 
 async def test_macro_task_cancelled_without_close_is_not_unavailable() -> None:
-    """`unavailable` tylko przy zamykaniu; inne anulowanie zadania makra przechodzi do wołającego."""
+    """`unavailable` only on shutdown; other cancellation of the macro task passes to the caller."""
     env = Env()
     macro = FakeMacro("startup", hold=True)
     env.engine.add(macro)

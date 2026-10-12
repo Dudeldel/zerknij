@@ -1,4 +1,4 @@
-"""Wyszukiwanie płytki w sysfs (atrapa drzewa w `tmp_path`)."""
+"""Board discovery in sysfs (a stand-in tree in `tmp_path`)."""
 
 from pathlib import Path
 
@@ -22,7 +22,7 @@ def test_only_the_board_is_found(tmp_path: Path) -> None:
     fake.add_device("ttyACM3", usb_path="1-5", missing=("idProduct",))
     fake.add_device("ttyACM4", usb_path="1-6", missing=("devnum",))
     fake.add_broken_link("ttyACM5")
-    # Port, który nie jest ttyACM, jest pomijany nawet z właściwym VID i PID.
+    # A port that is not ttyACM is skipped even with the right VID and PID.
     fake.add_device("ttyUSB0", usb_path="1-7")
 
     found = find_candidates(fake.sysfs_root, fake.dev_root)
@@ -74,12 +74,12 @@ def test_unreadable_vendor_file_is_skipped(tmp_path: Path) -> None:
     fake = FakeSysfs(tmp_path)
     usb = fake.add_device("ttyACM0")
     (usb / "idVendor").unlink()
-    (usb / "idVendor").mkdir()  # IsADirectoryError zamiast pliku
+    (usb / "idVendor").mkdir()  # IsADirectoryError instead of a file
     assert find_candidates(fake.sysfs_root, fake.dev_root) == []
 
 
 def test_defaults_read_module_roots_at_call_time(tmp_path: Path) -> None:
-    """Strażnik z `conftest.py` przestawia `SYSFS_ROOT` i `DEV_ROOT` na puste katalogi."""
+    """The guard from `conftest.py` points `SYSFS_ROOT` and `DEV_ROOT` at empty directories."""
     assert tmp_path in scan.SYSFS_ROOT.parents
     assert tmp_path in scan.DEV_ROOT.parents
     assert find_candidates() == []

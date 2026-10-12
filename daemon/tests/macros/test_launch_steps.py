@@ -1,4 +1,4 @@
-"""Kroki `launch`, `browser.tab_group` (zadanie 5) i `browser.tabs`: atrapy pgrep, Launchera, huba."""
+"""Steps `launch`, `browser.tab_group` (task 5), `browser.tabs`: pgrep, Launcher, hub stand-ins."""
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -23,7 +23,7 @@ from zerknij.macros.steps import (
 
 CTX = StepContext(macro_id="startup", index=0, active=lambda: True)
 
-# Atrapa `pgrep -x`: działa tylko proces o nazwie z `RUNNING` (ostatni argument); zapisuje wywołania.
+# `pgrep -x` stand-in: only the process named in `RUNNING` (last argument) runs; records the calls.
 PGREP_SCRIPT = """#!/bin/sh
 for last; do :; done
 printf '%s\\n' "$last" >> {record}
@@ -36,7 +36,7 @@ esac
 
 @pytest.fixture
 def pgrep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Instaluje atrapę `pgrep`, według której działa tylko `Discord`; zwraca plik wywołań."""
+    """Installs a `pgrep` stand-in under which only `Discord` runs; returns the calls file."""
     return install_pgrep(tmp_path, monkeypatch, "Discord")
 
 
@@ -119,7 +119,7 @@ async def test_pgrep_failure_becomes_a_failed_action_error(
 
 
 async def test_launcher_method_is_looked_up_on_every_call(pgrep: Path) -> None:
-    """Testy podmieniają `launch` na instancji `Daemon.launcher` po zbudowaniu wykonawcy."""
+    """Tests replace `launch` on the `Daemon.launcher` instance after the executor is built."""
     launcher = FakeLauncher()
     executor = launch_executor(launcher)  # type: ignore[arg-type]
     replacement = FakeLauncher()

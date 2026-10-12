@@ -61,7 +61,7 @@ def read_entries(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
-# --- rejestrator (WS) ---
+# --- recorder (WS) ---
 
 
 async def test_hello_gets_config_and_tabs_frames_are_recorded_unchanged(
@@ -124,7 +124,7 @@ async def test_frames_before_hello_or_from_other_extension_are_not_recorded(
 
 @pytest.fixture
 def closed_pipe() -> Iterator[Callable[[str], int]]:
-    """Koniec do odczytu potoku z tekstem i zamkniętym końcem do zapisu (EOF po tekście)."""
+    """End to read from a pipe with text and a closed write end (EOF after the text)."""
     opened: list[int] = []
 
     def make(text: str) -> int:
@@ -187,7 +187,7 @@ async def test_record_writes_private_jsonl_and_survives_stdin_eof(
     await run_session(listen_port(out), tabs_frames=2)
     await wait_until(lambda: "disconnected" in first.read_text(encoding="utf-8"))
     await asyncio.sleep(0.1)
-    assert not task.done()  # EOF na stdin nie kończy nagrania
+    assert not task.done()  # EOF on stdin does not end the recording
 
     task.cancel()
     assert await task == 0
@@ -370,7 +370,7 @@ def test_anonymize_removes_every_secret_value_and_keeps_structure(
     tabs = read_entries(out / "tabs-1.jsonl")
     assert [entry["type"] for entry in tabs] == [entry["type"] for entry in TABS_LINES]
     assert tabs[0] == TABS_LINES[0]
-    assert tabs[2] == TABS_LINES[2]  # notatkę pisze użytkownik: bez zmian
+    assert tabs[2] == TABS_LINES[2]  # the note is written by the user: unchanged
     first, whatsapp = tabs[1]["tabs"]
     assert first["title"] == "(3) słowo1 słowo2"
     assert first["url"] == "https://www.messenger.com/t/ID1?x=x"
@@ -482,7 +482,7 @@ def test_allowed_words_cover_interface_texts() -> None:
         assert word.casefold() in lowered
 
 
-# --- wiersz poleceń ---
+# --- command line ---
 
 
 def test_main_record_refuses_out_inside_repo(capsys: pytest.CaptureFixture[str]) -> None:
@@ -514,7 +514,7 @@ def test_meet_snippet_sends_nothing() -> None:
     assert "MutationObserver" in source
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="brak node")
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_meet_snippet_is_valid_javascript() -> None:
     node = shutil.which("node")
     assert node is not None

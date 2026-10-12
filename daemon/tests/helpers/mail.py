@@ -1,4 +1,4 @@
-"""Pomocniki testów M5: syntetyczny config, konta Thunderbirda i `mail_state`, serwer huba."""
+"""M5 test helpers: synthetic config, Thunderbird accounts and `mail_state`, hub server."""
 
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -25,7 +25,7 @@ OUTLOOK_URL = "https://outlook.live.com/mail/0/"
 
 
 def mail_config(*accounts: MailAccountConfig) -> MailConfig:
-    """Config kont; bez argumentów cztery konta z adresami i etykietami testowymi."""
+    """Accounts config; with no arguments four accounts with test addresses and labels."""
     if accounts:
         return MailConfig(accounts=list(accounts))
     return MailConfig(
@@ -71,7 +71,7 @@ def mail_state(
     unread_counts: dict[str, int] | None = None,
     messages: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """`mail_state` z czterema kontami configu, licznikami 0 i bez wiadomości (domyślnie)."""
+    """`mail_state` with four config accounts, counters 0 and no messages (by default)."""
     if accounts is None:
         accounts = [
             tb_account("account1", WORK_EMAIL),

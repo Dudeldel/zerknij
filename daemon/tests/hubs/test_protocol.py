@@ -55,7 +55,7 @@ def test_parse_frame_rejects(data: str, reason: str) -> None:
 
 
 def test_bad_frame_does_not_chain_decoder_error() -> None:
-    # JSONDecodeError trzyma cały dokument (`doc`), więc nie może wisieć w łańcuchu wyjątku.
+    # JSONDecodeError holds the whole document (`doc`), so it must not hang in the exception chain.
     with pytest.raises(BadFrame) as caught:
         parse_frame('{"SEKRET"')
     assert caught.value.__cause__ is None

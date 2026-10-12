@@ -1,4 +1,4 @@
-"""BrowserHub.open_tabs (krok `browser.tabs`): komenda, start Chrome bez rozszerzenia, walidacja."""
+"""BrowserHub.open_tabs (`browser.tabs` step): command, Chrome start without extension, checks."""
 
 import asyncio
 from collections.abc import Mapping
@@ -106,7 +106,7 @@ async def test_launch_with_first_url_then_command_when_disconnected(
     cmd = await reply_open_tabs(holder["ws"], {"created": 2})
     assert await task == {"created": 2}
     assert launched == [TABS[0]["url"]]
-    # Cała lista idzie do rozszerzenia: kartę z pierwszym adresem zastaje otwartą.
+    # The whole list goes to the extension: it finds the tab with the first address already open.
     assert cmd["params"] == {"tabs": [dict(tab) for tab in TABS]}
     await holder["ws"].close()
 
@@ -119,7 +119,7 @@ async def test_launch_without_connection_is_unavailable(
     await aiohttp_client(make_app(hub))
 
     async def launch(_url: str) -> None:
-        return None  # Chrome „nie łączy się”
+        return None  # Chrome "does not connect"
 
     hub._launch_browser = launch  # type: ignore[attr-defined]
     with pytest.raises(ExtensionUnavailable) as excinfo:
@@ -152,7 +152,7 @@ async def test_timeout_is_the_tab_group_budget(
     ws, _ = await connect_extension(client.session, base_url(client), "chrome", token=TOKEN)
     await wait_until(lambda: hub.connected)
     with pytest.raises(browser_mod.ExtensionError) as excinfo:
-        await hub.open_tabs(TABS)  # rozszerzenie nie odpowiada
+        await hub.open_tabs(TABS)  # the extension does not respond
     assert to_action_error(excinfo.value).code == "timeout"
     await ws.close()
 
@@ -175,7 +175,7 @@ async def test_timeout_is_the_tab_group_budget(
 )
 async def test_validation_errors(tabs: list[Any], match: str) -> None:
     async def launch(_url: str) -> None:
-        raise AssertionError("walidacja przed startem Chrome")
+        raise AssertionError("validation before Chrome starts")
 
     hub = make_hub(launch_browser=launch)
     with pytest.raises(ValueError, match=match):

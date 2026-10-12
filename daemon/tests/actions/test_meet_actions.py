@@ -1,4 +1,4 @@
-"""Akcja `meet.join`: adres z authuser, hub przy połączeniu, fallback i kody błędów (§9)."""
+"""Action `meet.join`: authuser address, hub on connect, fallback and error codes (§9)."""
 
 from datetime import UTC, datetime
 from typing import Any

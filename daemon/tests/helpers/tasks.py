@@ -1,4 +1,4 @@
-"""Atrapa `TasksClient` i fabryka `TasksSource` do testów tematu `tasks`."""
+"""`TasksClient` stand-in and a `TasksSource` factory for `tasks` topic tests."""
 
 import asyncio
 from collections.abc import Callable, Mapping
@@ -34,7 +34,7 @@ def task_list(id: str, title: str) -> dict[str, Any]:
 
 
 class FakeClient:
-    """Atrapa `TasksClient`: listy, zadania i nagrane PATCH-e."""
+    """`TasksClient` stand-in: lists, tasks and recorded PATCHes."""
 
     def __init__(
         self,

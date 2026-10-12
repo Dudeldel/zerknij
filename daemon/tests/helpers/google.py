@@ -1,4 +1,4 @@
-"""Syntetyczny plik tokenu Google i atrapa odświeżania dla testów."""
+"""Synthetic Google token file and a refresh stand-in for tests."""
 
 import threading
 from datetime import UTC, datetime, timedelta
@@ -15,12 +15,12 @@ CLIENT_SECRET = "syntetyczny-sekret"
 
 
 def expiry(delta: timedelta) -> str:
-    """Czas wygaśnięcia w formacie `Credentials.to_json()`, przesunięty o `delta` od teraz."""
+    """Expiry time in the `Credentials.to_json()` format, shifted by `delta` from now."""
     return (datetime.now(UTC) + delta).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def token_info(**overrides: Any) -> dict[str, Any]:
-    """Treść pliku tokenu konta `work` z ważnym przez godzinę tokenem i zakresem kalendarza."""
+    """Content of the `work` account token file: a token valid for an hour, calendar scope."""
     info: dict[str, Any] = {
         "token": OLD_TOKEN,
         "refresh_token": REFRESH_TOKEN,
@@ -37,7 +37,7 @@ def token_info(**overrides: Any) -> dict[str, Any]:
 
 
 class FakeRefresh:
-    """Atrapa odświeżenia: ustawia nowy token na godzinę albo rzuca `error`."""
+    """Refresh stand-in: sets a new token for an hour or raises `error`."""
 
     def __init__(self, error: Exception | None = None, gate: threading.Event | None = None) -> None:
         self.calls = 0

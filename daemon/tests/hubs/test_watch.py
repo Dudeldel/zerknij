@@ -1,4 +1,4 @@
-"""Wzorce `browser.watch`: walidacja, dopasowanie, domyślne `match` i brak cyklu importu."""
+"""`browser.watch` patterns: validation, matching, default `match` and no import cycle."""
 
 import json
 import subprocess
@@ -82,7 +82,7 @@ def test_config_import_has_no_cycle() -> None:
 
 
 def test_hubs_init_imports_nothing() -> None:
-    # Kontrakt fundamentu: `hubs/__init__.py` nie importuje nic, więc `config.py` może
-    # importować `hubs.watch` bez cyklu. Jeśli to się zmieni, zadanie trzeba przemyśleć.
+    # Foundation contract: `hubs/__init__.py` imports nothing, so `config.py` can
+    # import `hubs.watch` without a cycle. If this changes, the task needs rethinking.
     init = (REPO / "src/zerknij/hubs/__init__.py").read_text(encoding="utf-8")
     assert "import" not in init

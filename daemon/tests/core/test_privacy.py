@@ -11,7 +11,7 @@ from zerknij.core.topics import ErrorKind, TopicError, TopicState, TopicStatus
 
 NOW = FakeClock().now()
 SECRET = "SEKRET-DEMO-40005"
-# Wszystkie tematy spoza VISIBLE_TOPICS z całego specu (§5.4).
+# All topics outside VISIBLE_TOPICS from the whole spec (§5.4).
 CONTENT_TOPICS = [
     "jira",
     "bitbucket",
@@ -42,7 +42,7 @@ def test_is_active_requires_fresh_active_state() -> None:
     for state in ("locked", "suspending", "logging_out", "unknown"):
         assert not is_active(ok({"state": state}))
     assert not is_active(None)
-    # Inne statusy
+    # Other statuses
     assert not is_active(
         TopicState(status=TopicStatus.ERROR, data={"state": "active"}, error=stale_error)
     )
@@ -50,11 +50,11 @@ def test_is_active_requires_fresh_active_state() -> None:
         TopicState(status=TopicStatus.DISABLED, data={"state": "active"}, error=stale_error)
     )
     assert not is_active(TopicState(status=TopicStatus.REDACTED, data={"state": "active"}))
-    # Brak data
+    # No data
     assert not is_active(TopicState(status=TopicStatus.OK, data=None))
-    # Brak klucza state
+    # No state key
     assert not is_active(ok({}))
-    # Inna wielkość liter
+    # Different letter case
     assert not is_active(ok({"state": "ACTIVE"}))
 
 
@@ -81,13 +81,13 @@ def test_locked_topics_never_leak_content(name: str, show_counts: bool) -> None:
     assert projected.status == TopicStatus.REDACTED
     assert projected.error is None
     assert SECRET not in projected.model_dump_json()
-    # Bez licznika albo przy show_counts=False data musi być dokładnie None.
+    # Without a counter or with show_counts=False, data must be exactly None.
     if not show_counts or name not in privacy.COUNTERS:
         assert projected.data is None
 
 
 def test_media_topic_is_redacted_with_no_data_when_locked() -> None:
-    """Temat `media` (tytuły utworów) poza `active`: `redacted` i `data: null` (M7, §6)."""
+    """`media` topic (track titles) outside `active`: `redacted` and `data: null` (M7, §6)."""
     state = ok(
         {
             "available": True,
@@ -141,8 +141,8 @@ def test_broken_counter_hides_count(
 
 
 def test_redacted_shape_drops_error_field() -> None:
-    """Redakcja zawsze daje czysty TopicState, bez pola error."""
-    # Stan stale z błędem niosącym treść
+    """Redaction always yields a clean TopicState, without an error field."""
+    # stale state with an error carrying content
     error_with_secret = TopicError(
         kind=ErrorKind.UNAVAILABLE, message=f"Error: {SECRET}", since=NOW
     )
@@ -155,7 +155,7 @@ def test_redacted_shape_drops_error_field() -> None:
     assert projected.data is None
     assert projected.error is None
 
-    # Stan error z błędem niosącym treść
+    # error state with an error carrying content
     error_state = TopicState(status=TopicStatus.ERROR, updated_at=NOW, error=error_with_secret)
     projected = PrivacyGate(show_counts=False).project_topic("mail", error_state, active=False)
     assert projected.status == TopicStatus.REDACTED
@@ -208,10 +208,10 @@ def test_event_projection_when_locked(
     original = event(kind, data)
     projected = PrivacyGate(show_counts=True).project_event(original, active=False)
     assert projected.data == expected
-    # kind i at bez zmian
+    # kind and at unchanged
     assert projected.kind == original.kind
     assert projected.at == original.at
-    # Oryginalne data zdarzenia bez zmian
+    # Original event data unchanged
     assert original.data == data
 
 

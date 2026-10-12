@@ -1,4 +1,4 @@
-"""Akcje `media.*` (M7, zadanie 2)."""
+"""Actions `media.*` (M7, task 2)."""
 
 from collections.abc import AsyncIterator
 

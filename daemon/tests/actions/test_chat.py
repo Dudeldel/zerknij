@@ -1,4 +1,4 @@
-"""Akcja `chat.open` (spec §9): URL przestrzeni wyłącznie z tematu `chat`."""
+"""Action `chat.open` (spec §9): the space URL comes only from the `chat` topic."""
 
 from typing import Any
 

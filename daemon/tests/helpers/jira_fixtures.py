@@ -1,4 +1,4 @@
-"""Syntetyczne dane Jiry (kształt z dokumentacji REST API v3); bez prawdziwych ticketów."""
+"""Synthetic Jira data (shape from the REST API v3 docs); no real tickets."""
 
 from collections.abc import Iterable
 from typing import Any
@@ -62,7 +62,7 @@ def jira_config(**overrides: Any) -> JiraConfig:
 
 
 def transitions_body(*items: tuple[str, str, str]) -> dict[str, Any]:
-    """Odpowiedź `GET /issue/{key}/transitions`; pozycje to `(id, name, to_status)`."""
+    """Response of `GET /issue/{key}/transitions`; items are `(id, name, to_status)`."""
     return {
         "expand": "transitions",
         "transitions": [

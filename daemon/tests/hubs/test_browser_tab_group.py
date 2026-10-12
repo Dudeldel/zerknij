@@ -1,4 +1,4 @@
-"""BrowserHub.tab_group: komenda, start Chrome przy braku rozszerzenia, walidacja, budżet (§9)."""
+"""BrowserHub.tab_group: command, Chrome start without the extension, validation, budget (§9)."""
 
 import asyncio
 from typing import Any
@@ -100,7 +100,7 @@ async def test_launch_without_connection_is_unavailable(
     await aiohttp_client(make_app(hub))
 
     async def launch(_url: str) -> None:
-        return None  # Chrome „nie łączy się”
+        return None  # Chrome "does not connect"
 
     hub._launch_browser = launch  # type: ignore[attr-defined]
     with pytest.raises(ExtensionUnavailable) as excinfo:

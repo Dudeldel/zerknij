@@ -1,4 +1,4 @@
-"""MailHub (M5, zadanie 1): walidacja `mail_state`, brak treści poczty w logach (przegląd głęboki)."""
+"""MailHub (M5, task 1): `mail_state` validation, no mail content in logs (deep review)."""
 
 import asyncio
 import io
@@ -61,7 +61,7 @@ def good_state() -> dict[str, Any]:
     )
 
 
-# --- poprawny stan -------------------------------------------------------------------------------
+# --- valid state ---------------------------------------------------------------------------------
 
 
 def test_valid_state_is_kept(clock: FakeClock) -> None:
@@ -76,9 +76,9 @@ def test_valid_state_is_kept(clock: FakeClock) -> None:
 async def test_valid_state_wakes_subscription_once(clock: FakeClock) -> None:
     hub = MailHub(clock)
     sub = hub.subscribe()
-    await sub.wait()  # pierwsze budzenie (początkowe) skonsumowane
+    await sub.wait()  # the first (initial) wake-up consumed
     hub.on_message("mail_state", good_state())
-    await asyncio.wait_for(sub.wait(), 1.0)  # budzenie po poprawnym stanie
+    await asyncio.wait_for(sub.wait(), 1.0)  # wake-up after a valid state
     with pytest.raises(asyncio.TimeoutError):
         await asyncio.wait_for(sub.wait(), 0.05)
     sub.close()
@@ -97,7 +97,7 @@ def test_extra_fields_accepted(clock: FakeClock) -> None:
     assert hub.mail_state is not None
 
 
-# --- Review Focus 1 i 5: treść poczty nie trafia do logów ---------------------------------------
+# --- Review Focus 1 and 5: mail content does not reach the logs ---------------------------------
 
 
 def _secret_message(**over: Any) -> dict[str, Any]:
@@ -196,7 +196,7 @@ def test_bad_state_rejected_without_leak(
 
     hub.on_message("mail_state", payload)
 
-    assert hub.mail_state is kept  # wcześniejszy poprawny stan zostaje
+    assert hub.mail_state is kept  # the earlier valid state stays
     bad = entries(journal, "ext_bad_frame")
     assert len(bad) == 1
     assert bad[0]["reason"] == "fields"
@@ -205,7 +205,7 @@ def test_bad_state_rejected_without_leak(
     assert SECRET not in journal.getvalue()
 
 
-# --- samotne surogaty (pełna ścieżka ramki) -----------------------------------------------------
+# --- lone surrogates (full frame path) ----------------------------------------------------------
 
 
 async def _connect(client: TestClient[Any, Any]) -> Any:
@@ -240,7 +240,7 @@ async def test_lone_surrogate_becomes_replacement(
         lambda: hub.mail_state is not None and hub.mail_state.messages[0].subject == "😀"
     )
 
-    # Stan przechodzi serializację JSON i zapis do SQLite bez wyjątku.
+    # The state goes through JSON serialization and the SQLite write without an exception.
     dumped = hub.mail_state.model_dump(mode="json") if hub.mail_state else {}
     text = json.dumps(dumped, ensure_ascii=False)
     conn = sqlite3.connect(":memory:")
@@ -250,7 +250,7 @@ async def test_lone_surrogate_becomes_replacement(
     await ws.close()
 
 
-# --- połączenie i rozłączenie -------------------------------------------------------------------
+# --- connect and disconnect ---------------------------------------------------------------------
 
 
 def test_connected_and_disconnected_clear_state(clock: FakeClock) -> None:

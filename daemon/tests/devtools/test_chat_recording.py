@@ -24,7 +24,7 @@ SECRET_BODY = "SEKRET-TRESC-BLEDU"
 LAST_READ_9 = "2026-09-30T09:59:00.123456789Z"
 REPO = Path(chat_recording.__file__).resolve().parents[3]
 NOW = datetime(2026, 10, 1, 12, 0, 30, 123456, tzinfo=UTC)
-# Teraz − chat.lookback_days (domyślnie 7), jak w źródle z zadania 5.
+# Now − chat.lookback_days (default 7), as in the source from task 5.
 LOOKBACK_7 = 'createTime > "2026-09-24T12:00:30Z"'
 
 CONFIG = f"""
@@ -73,7 +73,7 @@ READSTATES: dict[str, dict[str, Any]] = {
         "name": "users/me/spaces/AAAAdmJan/spaceReadState",
         "lastReadTime": "2026-09-30T07:00:00Z",
     },
-    # Brak `lastReadTime`: rozmowa nigdy nie czytana.
+    # No `lastReadTime`: conversation never read.
     "AAAAgrupa": {"name": "users/me/spaces/AAAAgrupa/spaceReadState"},
 }
 
@@ -106,7 +106,8 @@ def message(
                 },
             }
         ],
-        # Pola spoza białej listy, wyliczenie z treścią i zasób nieznanej kolekcji.
+        # Fields outside the allowlist, an enum with content and a resource of an unknown
+        # collection.
         "privateNote": "Tajne PESEL 90010112345",
         "cardsV2": [{"cardId": f"karta-{msg_id}", "card": {"header": {"type": f"Typ {text}"}}}],
         "attachment": [
@@ -206,7 +207,7 @@ def google_error(code: int, status: str, reason: str) -> dict[str, Any]:
 
 
 class FakeChat:
-    """Atrapa Chat API: odpowiedzi według ścieżki i parametrów, zapis wszystkich zapytań."""
+    """Chat API stand-in: responses by path and parameters, records all requests."""
 
     def __init__(
         self,
@@ -257,7 +258,7 @@ class FakeChat:
 
 
 class FakeAccount:
-    """Atrapa `GoogleAccount` dla `google_request`."""
+    """`GoogleAccount` stand-in for `google_request`."""
 
     name = "work"
     sub = SUB
@@ -354,7 +355,7 @@ async def test_record_writes_private_files(
     files = read_dir(out)
     assert files["me.json"] == {"user": f"users/{SUB}"}
     assert files["spaces.json"] == {"spaces": SPACES}
-    # Kolejność według lastActiveTime malejąco (przesunięcie strefy uwzględnione).
+    # Order by lastActiveTime descending (timezone offset accounted for).
     assert files["space-1-readstate.json"] == READSTATES["AAAAzespol"]
     assert files["space-2-readstate.json"] == READSTATES["AAAAstara"]
     assert files["space-3-readstate.json"] == READSTATES["AAAAdmJan"]
@@ -389,7 +390,7 @@ async def test_record_sends_exact_params(
         ),
         ("/v1/spaces/AAAAdmJan/messages", recent),
         ("/v1/spaces/AAAAdmJan/members", members),
-        # Bez lastReadTime: filtr z teraz − lookback_days, jak w źródle.
+        # Without lastReadTime: filter from now − lookback_days, as in the source.
         ("/v1/users/me/spaces/AAAAgrupa/spaceReadState", {}),
         ("/v1/spaces/AAAAgrupa/messages", {**unread, "filter": LOOKBACK_7}),
         ("/v1/spaces/AAAAgrupa/messages", recent),
@@ -442,7 +443,7 @@ async def test_record_retries_unread_with_upper_desc_after_400(
     assert messages == [
         {**unread, "orderBy": "createTime desc"},
         {**unread, "orderBy": "createTime DESC"},
-        # `recent` od razu z wariantem, który przeszedł dla `unread`.
+        # `recent` right away with the variant that passed for `unread`.
         {"orderBy": "createTime DESC", "pageSize": "10"},
     ]
     files = read_dir(out)
@@ -691,7 +692,7 @@ ENUM_KEYS = {
 
 
 def input_strings(value: Any, key: str | None = None) -> set[str]:
-    """Napisy wejścia, które nie mogą przejść do wyjścia: bez kluczy, pustych i wyliczeń."""
+    """Input strings that must not reach the output: no keys, empty strings or enums."""
     if isinstance(value, dict):
         return set().union(*(input_strings(v, k) for k, v in value.items()), set())
     if isinstance(value, list):
@@ -784,7 +785,7 @@ async def test_anonymize_maps_users_consistently(
     jan_id = jan.removeprefix("users/")
     space_id = files["spaces.json"]["spaces"][0]["name"]
     assert zespol[0]["name"] == f"{space_id}/members/{jan_id}"
-    # Nasz użytkownik: me.json, członkostwo i własna wiadomość w DM.
+    # Our user: me.json, membership and own message in the DM.
     assert zespol[1]["member"]["name"] == me
     own = files["space-3-unread.json"]["messages"][1]["sender"]["name"]
     assert own == me
@@ -802,7 +803,7 @@ async def test_anonymize_shifts_timestamps_keeping_form_and_order(
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.5Z", old)
 
     def parse(text: str) -> datetime:
-        # Ułamek do 6 cyfr wystarcza do porównania w teście.
+        # A fraction of up to 6 digits is enough for comparison in the test.
         head, _, rest = text.partition(".")
         frac = rest.rstrip("Z")[:6] if rest else "0"
         return datetime.fromisoformat(f"{head}.{frac:0<6}+00:00")
@@ -811,7 +812,7 @@ async def test_anonymize_shifts_timestamps_keeping_form_and_order(
     assert (parse(last_read) - parse(old)).total_seconds() == pytest.approx(59.623456, abs=1e-6)
     space = files["spaces.json"]["spaces"][0]["lastActiveTime"]
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+02:00", space)
-    # Najwcześniejszy znacznik (członkostwa 2026-09-01T10:00:00.000Z) wypada 2026-01-05T09:00:00.
+    # The earliest marker (membership 2026-09-01T10:00:00.000Z) falls on 2026-01-05T09:00:00.
     member_time = files["space-1-members.json"]["memberships"][0]["createTime"]
     assert member_time == "2026-01-05T09:00:00.000Z"
 
@@ -875,7 +876,7 @@ async def test_anonymize_refuses_out_same_as_or_inside_input(
     link = symlink(tmp_path / "skrot-do-nagrania", recording)
     for out in (recording, recording / "anon", link):
         assert anonymize(recording, out, project_root=project) == 2
-    # Bez podkatalogu `anon` i bez zmian w plikach nagrania.
+    # Without the `anon` subdirectory and without changes to the recording files.
     assert read_dir(recording) == before
 
 

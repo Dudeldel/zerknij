@@ -1,4 +1,4 @@
-"""Akcja `messengers.open` (spec §9): stały adres komunikatora z `open_or_focus` (M4)."""
+"""Action `messengers.open` (spec §9): fixed messenger address from `open_or_focus` (M4)."""
 
 from typing import Any
 

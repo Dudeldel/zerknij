@@ -1,17 +1,17 @@
-"""Atrapa aplikacji Discord jako osobny proces (zadanie D2 Discorda).
+"""Discord application stand-in as a separate process (Discord task D2).
 
-Uruchamiana przez `FakeDiscordApp` (`tests/helpers/fake_dbus.py`) poleceniem
-`sys.executable -I <ten plik> <adres szyny>`. Najpierw ustawia nazwę procesu (`comm`) na
-`Discord`, więc daemon rozpoznaje ją przez `/proc/<pid>/comm` jak prawdziwą aplikację. Potem łączy
-się z szyną i wypisuje `{"name": <nazwa unikalna>}`.
+Started by `FakeDiscordApp` (`tests/helpers/fake_dbus.py`) with the command
+`sys.executable -I <this file> <bus address>`. It first sets the process name (`comm`) to
+`Discord`, so the daemon recognizes it via `/proc/<pid>/comm` like the real application. Then it
+connects to the bus and prints `{"name": <unique name>}`.
 
-Polecenia to linie JSON na stdin; na każde odpowiada jedną linią JSON na stdout:
-- `{"cmd": "notify", "summary": …, "body": …, "replaces_id": …}` → `{"id": <id powiadomienia>}`;
+Commands are JSON lines on stdin; each is answered with one JSON line on stdout:
+- `{"cmd": "notify", "summary": …, "body": …, "replaces_id": …}` → `{"id": <notification id>}`;
 - `{"cmd": "close", "id": …}` → `{}`;
 - `{"cmd": "launcher", "count": …, "visible": …}` → `{}`;
-- `{"cmd": "quit"}` → `{}` i koniec procesu.
+- `{"cmd": "quit"}` → `{}` and the process ends.
 
-Plik nie importuje niczego z repo (`-I`), tylko bibliotekę standardową i dbus-fast.
+The file imports nothing from the repo (`-I`), only the standard library and dbus-fast.
 """
 
 import asyncio
@@ -51,7 +51,7 @@ async def notify(bus: MessageBus, summary: str, body: str, replaces_id: int) -> 
     )
     answer = await bus.call(message)
     if answer is None or answer.message_type != MessageType.METHOD_RETURN:
-        raise RuntimeError("Notify bez odpowiedzi")
+        raise RuntimeError("Notify without a reply")
     return int(answer.body[0])
 
 

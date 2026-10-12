@@ -1,4 +1,4 @@
-"""Akcje Bitbucketa `bitbucket.open` i `branch.open_pr` (spec §9, §10.3)."""
+"""Bitbucket actions `bitbucket.open` and `branch.open_pr` (spec §9, §10.3)."""
 
 import subprocess
 from collections.abc import Callable
@@ -146,7 +146,7 @@ async def test_open_unknown_pr_is_not_found(build: Build) -> None:
 
 
 async def test_open_topic_without_data_is_not_found(build: Build) -> None:
-    env = build()  # temat w stanie `error`, bez danych
+    env = build()  # topic in `error` state, no data
     error = await error_of(env, "bitbucket.open", {"id": "alpha#7"})
     assert error.code == "not_found"
     assert env.opener.urls == []

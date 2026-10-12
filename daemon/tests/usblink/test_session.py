@@ -1,4 +1,4 @@
-"""Sesja USB: `UsbTransport` (fail-closed, przerwanie czekania, limity), prywatność, okładka."""
+"""USB session: `UsbTransport` (fail-closed, wait interruption, limits), privacy, cover art."""
 
 import asyncio
 import json
@@ -29,7 +29,7 @@ from zerknij.usblink.frames import (
 from zerknij.usblink.port import PortError, SerialPort
 from zerknij.usblink.transport import OUT_BUFFER_MAX, SEND_WAIT_BELOW, OutBuffer, UsbTransport
 
-# --- UsbTransport na samym porcie ---
+# --- UsbTransport on the port itself ---
 
 
 class Ends:
@@ -69,12 +69,12 @@ async def test_send_text_writes_frame_before_first_suspension(
     port, _pair = port_pair
     ends = Ends()
     usb = make_transport(port, ends)
-    port.write(b"\x01" * (SEND_WAIT_BELOW + 50_000))  # płytka nie odbiera: `send_text` poczeka
+    port.write(b"\x01" * (SEND_WAIT_BELOW + 50_000))  # board not receiving: `send_text` waits
     before = port.pending
     coro = usb.send_text('{"v":1,"type":"topic"}')
     try:
-        coro.send(None)  # jeden krok: do pierwszego zawieszenia
-        assert port.pending > before  # ramka już w buforze portu
+        coro.send(None)  # one step: up to the first suspension
+        assert port.pending > before  # the frame is already in the port buffer
         tail = bytes(port._out[-1])
         assert frames_from(tail) == [(FrameType.TEXT, b'{"v":1,"type":"topic"}')]
     finally:
@@ -110,7 +110,7 @@ async def test_port_error_while_waiting_becomes_connection_error(
     port.write(b"\x01" * (SEND_WAIT_BELOW + 50_000))
     sending = asyncio.create_task(usb.send_text('{"v":1,"type":"topic"}'))
     await asyncio.sleep(0.02)
-    pair.close_test_side()  # odłączenie: EIO przy zapisie
+    pair.close_test_side()  # unplug: EIO on write
     reader = asyncio.ensure_future(port.read())
     with pytest.raises(ConnectionError):
         await asyncio.wait_for(sending, 2.0)
@@ -139,7 +139,7 @@ async def test_too_large_message_skipped_when_active_and_ends_session_when_not(
     assert ends.ends == [(1009, "message_too_large")]
 
 
-# --- sesja na stanowisku (płytka po drugiej stronie pseudo-terminala) ---
+# --- session on the rig (board on the other side of the pseudo-terminal) ---
 
 
 async def connected(rig: UsbRig, timing: object = FAST) -> tuple[FakeBoard, object]:
@@ -173,8 +173,8 @@ async def test_lock_sends_redacted_snapshot_and_no_content_after(rig: UsbRig) ->
 async def test_every_text_frame_written_in_the_step_that_read_session_state(
     rig: UsbRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Fail-closed: ramka tekstu trafia do bufora portu w tym samym kroku pętli, w którym
-    `ClientConnection.send` odczytał `active`, więc blokada obsłużona później jej nie wyprzedzi.
+    """Fail-closed: a text frame reaches the port buffer in the same loop step in which
+    `ClientConnection.send` read `active`, so a lock handled later cannot overtake it.
     """
     probe = StepProbe(rig.hub, monkeypatch)
     writes: list[tuple[bool, bool]] = []
@@ -199,7 +199,7 @@ async def test_every_text_frame_written_in_the_step_that_read_session_state(
 
 
 async def test_redacted_snapshot_goes_out_even_with_huge_store(rig: UsbRig) -> None:
-    """Uwaga D2d: snapshot z treścią > 256 KiB pominięty, snapshot bez treści wychodzi zawsze."""
+    """Note D2d: a snapshot with content > 256 KiB is skipped, one without content always goes."""
     rig.store.publish("mail", Mail(subject=SECRET + "q" * (MAX_TEXT_BYTES + 10)))
     pair = rig.plug()
     link = rig.link()
@@ -220,7 +220,7 @@ async def test_redacted_snapshot_goes_out_even_with_huge_store(rig: UsbRig) -> N
             assert SECRET.encode() not in board.raw
 
 
-# --- okładka ---
+# --- cover art ---
 
 
 async def art_reply(board: FakeBoard, seq: int) -> tuple[int, str, bytes]:
@@ -242,7 +242,7 @@ async def test_art_statuses(rig: UsbRig) -> None:
         rig.session(SessionStateName.LOCKED)
         requests = rig.art.requests
         assert await art_reply(board, 4) == (423, "", b"")
-        assert rig.art.requests == requests  # poza `active` bez pobierania
+        assert rig.art.requests == requests  # outside `active` no fetching
     finally:
         await board.__aexit__()
 
@@ -271,7 +271,7 @@ async def test_big_art_arrives_whole_while_pulse_keeps_session(rig: UsbRig) -> N
         body = bytes(range(1, 256)) * (MAX_ART_BYTES // 255)
         rig.art.url = "https://img.example/big.jpg"
         rig.art.body = body
-        board.read_chunk = 16 * 1024  # wolna płytka: ok. 0,5 s na okładkę
+        board.read_chunk = 16 * 1024  # slow board: about 0.5 s per cover
         pings = len(board.of_type(FrameType.PING))
         await board.art_request(1)
         await board.wait_for(lambda: len(board.art_replies()) == 1, timeout=10)
@@ -288,12 +288,12 @@ async def test_big_art_arrives_whole_while_pulse_keeps_session(rig: UsbRig) -> N
 async def test_max_size_message_then_control_frames_do_not_overflow(
     port_pair: tuple[SerialPort, PtyPair],
 ) -> None:
-    """Przegląd S1: dozwolony ruch (największa wiadomość przy kolejce tuż pod progiem
-    `send_text`, potem ping, odpowiedź o okładkę i powitanie) nie daje fałszywego 1009."""
+    """Review S1: allowed traffic (the largest message with the queue just under the threshold
+    `send_text`, then ping, a cover-art reply and a hello) does not produce a false 1009."""
     port, _pair = port_pair
     ends = Ends()
     usb = make_transport(port, ends)
-    port.write(b"\x01" * 64 * 1024)  # płytka nie odbiera: pseudo-terminal się zapycha
+    port.write(b"\x01" * 64 * 1024)  # the board does not receive: the pseudo-terminal clogs up
     await asyncio.sleep(0.05)
     port.write(b"\x01" * (SEND_WAIT_BELOW - 1 - port.pending))
     assert port.pending == SEND_WAIT_BELOW - 1
@@ -302,7 +302,7 @@ async def test_max_size_message_then_control_frames_do_not_overflow(
     sending = asyncio.create_task(usb.send_text(message))
     await asyncio.sleep(0.02)
     assert not sending.done()
-    assert port.pending > OUT_BUFFER_MAX  # kolejka ponad limit, ale z ramką w trakcie wysyłki
+    assert port.pending > OUT_BUFFER_MAX  # queue over the limit, but with a frame being sent
     controls = [
         encode_frame(FrameType.PING, Ping(1).pack()),
         encode_frame(FrameType.ART_REPLY, ArtReply(1, 404, "", b"").pack()),
@@ -330,7 +330,7 @@ async def test_flood_of_control_frames_still_overflows(
 
 
 async def test_art_error_after_lock_gives_423(rig: UsbRig) -> None:
-    """Przegląd D2: błąd pobrania (502) zakończony po blokadzie wychodzi jako 423."""
+    """Review D2: a fetch error (502) finished after the lock goes out as 423."""
     board, _link = await connected(rig)
     try:
         rig.art.url = "https://img.example/a.jpg"

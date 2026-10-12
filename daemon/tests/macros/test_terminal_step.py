@@ -1,4 +1,4 @@
-"""Krok `terminal`: tylko brakujące karty w nowym oknie (spec §10.1, decyzje 1, 6, 8)."""
+"""`terminal` step: only the missing tabs in a new window (spec §10.1, decisions 1, 6, 8)."""
 
 import asyncio
 import shutil
@@ -21,7 +21,7 @@ from zerknij.macros.steps import StepContext, StepsMacro, terminal_executor
 
 
 class RecordingLauncher(Launcher):
-    """Zapisuje wywołania `launch`; `on_launch` symuluje karty, które się pojawiają."""
+    """Records `launch` calls; `on_launch` simulates tabs that appear."""
 
     def __init__(
         self,
@@ -135,7 +135,7 @@ async def test_markers_of_other_step_do_not_count(repo: Path, proc: Path) -> Non
 
 
 async def test_program_that_outlived_tab_does_not_block(repo: Path, proc: Path) -> None:
-    """Decyzja 6: `claude` z zamkniętej karty (rodzic `systemd`) nie zastępuje karty."""
+    """Decision 6: `claude` from a closed tab (parent `systemd`) does not replace the tab."""
     add_tab(proc, 100, "startup/4/0")
     add_process(proc, 60, b"", ppid=1, comm="systemd")
     add_process(proc, 101, b"ZERKNIJ_TAB=startup/4/1\0", ppid=60, comm="claude")
@@ -198,7 +198,7 @@ async def test_environ_never_logged(repo: Path, proc: Path, quick_confirm: None)
     ]
 
 
-# --- decyzja 8: czekanie na znaczniki nowych kart ---
+# --- decision 8: waiting for markers of new tabs ---
 
 
 async def test_waits_for_tabs_appearing_later(repo: Path, proc: Path) -> None:
@@ -234,7 +234,7 @@ async def test_unconfirmed_tabs_warn_and_return_false(
 
 
 async def test_confirmation_limited_by_half_of_step_timeout(repo: Path, proc: Path) -> None:
-    """`timeout_s: 1`: czekanie najwyżej 0,5 s, więc krok kończy się bez `timeout`."""
+    """`timeout_s: 1`: waiting at most 0.5 s, so the step ends without `timeout`."""
     launcher = RecordingLauncher()
     macro = StepsMacro(
         "startup",
@@ -287,7 +287,7 @@ async def test_cancel_while_confirming_propagates(repo: Path, proc: Path) -> Non
 
 
 async def test_outer_timeout_while_confirming_propagates(repo: Path, proc: Path) -> None:
-    """Limit kroku (`asyncio.timeout` w `StepsMacro`) nie zamienia się w `False`."""
+    """The step limit (`asyncio.timeout` in `StepsMacro`) does not turn into `False`."""
     launcher = RecordingLauncher()
     with pytest.raises(TimeoutError):
         async with asyncio.timeout(0.15):

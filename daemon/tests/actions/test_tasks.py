@@ -1,4 +1,4 @@
-"""Akcje `tasks.complete` i `tasks.uncomplete` (spec §9) przez rejestr akcji."""
+"""Actions `tasks.complete` and `tasks.uncomplete` (spec §9) through the action registry."""
 
 from typing import Any
 

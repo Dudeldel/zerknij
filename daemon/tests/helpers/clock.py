@@ -1,4 +1,4 @@
-"""Sterowany zegar do testów."""
+"""Controllable clock for tests."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -26,7 +26,7 @@ class FakeClock:
 
 
 class PinnedClock:
-    """`now()` zamrożone na stałą chwilę, `monotonic()` prawdziwe (limity czasu daemona działają)."""
+    """`now()` frozen at a fixed moment, `monotonic()` real (daemon timeouts work)."""
 
     def __init__(self, now: datetime) -> None:
         self._now = now

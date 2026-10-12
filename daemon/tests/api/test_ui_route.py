@@ -1,4 +1,4 @@
-"""Trasa `/ui/` (ekran, zadanie 6): jeden plik `index.html`, token jak na każdym endpoincie."""
+"""Route `/ui/` (display, task 6): a single `index.html` file, token like on every endpoint."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -60,7 +60,7 @@ async def test_serves_index_with_token_in_query(
     assert await response.text() == HTML
     assert response.headers["Content-Type"] == "text/html; charset=utf-8"
     assert response.headers["Cache-Control"] == "no-store"
-    # Token jest w adresie strony: bez nagłówka Referer przy ewentualnych żądaniach zewnętrznych.
+    # The token is in the page address: no Referer header on any external requests.
     assert response.headers["Referrer-Policy"] == "no-referrer"
 
 
@@ -91,7 +91,7 @@ async def test_other_paths_are_404(
 
 
 async def test_raw_dotdot_path_is_404(aiohttp_client: AiohttpClient, index: Path) -> None:
-    # Klient testowy normalizuje adres, więc ścieżkę z `..` wysyłamy surowo przez gniazdo.
+    # The test client normalizes the address, so the path with `..` is sent raw over a socket.
     client = await make_client(aiohttp_client, index)
     reader, writer = await asyncio.open_connection(client.host, client.port)
     try:
@@ -127,7 +127,7 @@ async def test_unconfigured_without_token_is_still_401(aiohttp_client: AiohttpCl
 async def test_file_is_read_per_request(aiohttp_client: AiohttpClient, index: Path) -> None:
     client = await make_client(aiohttp_client, index)
     assert await (await client.get("/ui/", headers=AUTH)).text() == HTML
-    # Przebudowanie display bez restartu daemona.
+    # Rebuilding the display without restarting the daemon.
     await asyncio.to_thread(index.write_text, "nowa wersja", encoding="utf-8")
     assert await (await client.get("/ui/", headers=AUTH)).text() == "nowa wersja"
 

@@ -1,4 +1,4 @@
-"""Strażnik z `conftest.py`: testy nie dotykają prawdziwych portów ani prawdziwego sysfs."""
+"""Guard from `conftest.py`: tests touch neither real ports nor the real sysfs."""
 
 from pathlib import Path
 
@@ -21,7 +21,7 @@ def test_scan_roots_point_to_empty_test_dirs(tmp_path: Path) -> None:
 async def test_real_serial_port_fails_the_test(path: str, serial_guard: list[str]) -> None:
     with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
         await SerialPort.open(Path(path))
-    serial_guard.clear()  # tutaj błąd strażnika jest oczekiwany
+    serial_guard.clear()  # the guard error is expected here
 
 
 async def test_symlink_to_real_port_fails_the_test(tmp_path: Path, serial_guard: list[str]) -> None:
@@ -33,7 +33,7 @@ async def test_symlink_to_real_port_fails_the_test(tmp_path: Path, serial_guard:
 
 
 async def test_guard_failure_survives_broad_except(serial_guard: list[str]) -> None:
-    """Kod daemona łapie `Exception`; błąd strażnika i tak dochodzi do testu."""
+    """The daemon code catches `Exception`; the guard error still reaches the test."""
     caught = False
     try:
         try:
@@ -43,7 +43,7 @@ async def test_guard_failure_survives_broad_except(serial_guard: list[str]) -> N
     except pytest.fail.Exception:
         pass
     assert not caught
-    assert serial_guard == ["/dev/ttyACM0"]  # przy końcu testu strażnik zgłosiłby błąd
+    assert serial_guard == ["/dev/ttyACM0"]  # the guard would report an error at test end
     serial_guard.clear()
 
 

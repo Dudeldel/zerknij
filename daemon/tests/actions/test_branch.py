@@ -1,4 +1,4 @@
-"""Ticket i remote z `dev_repo`: gałąź jest daną z zewnątrz, klucz trafia do ścieżek URL-i."""
+"""Ticket and remote from `dev_repo`: the branch is external data, the key ends up in URL paths."""
 
 import re
 import subprocess
@@ -57,7 +57,7 @@ def test_ticket_key_pattern() -> None:
     assert re.fullmatch(TICKET_KEY_PATTERN, "AB_C-1")
     assert not re.fullmatch(TICKET_KEY_PATTERN, "DEMO-1\n")
     assert not re.fullmatch(TICKET_KEY_PATTERN, "demo-1")
-    assert not re.fullmatch(TICKET_KEY_PATTERN, "DEMO-٣")  # cyfra arabsko-indyjska
+    assert not re.fullmatch(TICKET_KEY_PATTERN, "DEMO-٣")  # Arabic-Indic digit
 
 
 async def test_branch_ticket_from_repo(tmp_path: Path) -> None:
@@ -66,7 +66,7 @@ async def test_branch_ticket_from_repo(tmp_path: Path) -> None:
     assert await dev_branch(repo) == "DEMO-101-opis"
 
 
-# Git odrzuca `?` i `..` w nazwach gałęzi, więc na prawdziwym repo wystarczą te, które git przyjmuje.
+# Git rejects `?` and `..` in branch names, so on a real repo only the names git accepts will do.
 @pytest.mark.parametrize("branch", ["demo-1--a", "DEMO-1&x=1--a", "DEMO-1#frag--a"])
 async def test_branch_ticket_unsafe_branch(tmp_path: Path, branch: str) -> None:
     repo = make_repo(tmp_path, branch)

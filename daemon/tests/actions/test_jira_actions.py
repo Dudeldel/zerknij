@@ -1,4 +1,4 @@
-"""Akcje Jiry i `branch.open_ticket` (spec §9): parametry, mapowanie błędów, brak ucieczek."""
+"""Jira actions and `branch.open_ticket` (spec §9): parameters, error mapping, no escapes."""
 
 import json
 import subprocess
@@ -74,7 +74,7 @@ Build = Callable[..., Awaitable[Env]]
 
 @pytest.fixture
 async def build() -> AsyncIterator[Build]:
-    """Fabryka środowiska; `dev_repo`, `config` i `api_url` jako argumenty."""
+    """Environment factory; `dev_repo`, `config` and `api_url` as arguments."""
     cleanup: list[Callable[[], Awaitable[None]]] = []
 
     async def make(
@@ -176,7 +176,7 @@ async def test_bad_key_is_invalid_params_without_any_request(
 
 async def test_open_key_is_limited_to_32_chars(build: Build) -> None:
     env = await build()
-    ok = "A" + "B" * 20 + "-" + "1" * 10  # 32 znaki
+    ok = "A" + "B" * 20 + "-" + "1" * 10  # 32 characters
     await invoke(env, "jira.open", {"key": ok})
     assert env.opener.urls == [f"{SITE}/browse/{ok}"]
     assert (await error_of(env, "jira.open", {"key": ok + "1"})).code == "invalid_params"
@@ -256,7 +256,7 @@ async def test_auth_error_is_failed_with_hint(respx_mock: respx.MockRouter, buil
 async def test_transitions_of_odd_shape_is_failed(
     respx_mock: respx.MockRouter, build: Build
 ) -> None:
-    body = {"transitions": [{"id": "31", "name": "X"}]}  # bez `to`
+    body = {"transitions": [{"id": "31", "name": "X"}]}  # no `to`
     respx_mock.get(SITE + TRANSITIONS).mock(return_value=httpx.Response(200, json=body))
     env = await build()
     error = await error_of(env, "jira.transitions", {"key": "DEMO-101"})
@@ -292,7 +292,7 @@ async def test_branch_key_without_dev_repo_is_unavailable(build: Build) -> None:
 async def test_transition_accepts_branch_placeholder(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
-    """`@branch` w `jira.transition` działa jak w `jira.transitions` i zwraca rozwiązany klucz."""
+    """`@branch` in `jira.transition` works as in `jira.transitions`, returns the resolved key."""
     respx_mock.get(SITE + TRANSITIONS).mock(return_value=httpx.Response(200, json=TWO))
     post = respx_mock.post(SITE + TRANSITIONS).mock(return_value=httpx.Response(204))
     env = await build(dev_repo=make_repo(tmp_path, "DEMO-101-opis"))
@@ -308,11 +308,11 @@ async def test_transition_posts_and_refreshes(respx_mock: respx.MockRouter, buil
     respx_mock.get(SITE + TRANSITIONS).mock(return_value=httpx.Response(200, json=TWO))
     post = respx_mock.post(SITE + TRANSITIONS).mock(return_value=httpx.Response(204))
     env = await build()
-    env.clock.advance(10)  # poza oknem 5 s od startu
+    env.clock.advance(10)  # outside the 5 s window from start
     result = await invoke(env, "jira.transition", {"key": "DEMO-101", "transition_id": "31"})
     assert result == {"key": "DEMO-101", "status": "To Test"}
     assert json.loads(post.calls.last.request.content) == {"transition": {"id": "31"}}
-    await wait_until(lambda: env.source.calls == 2)  # odświeżenie tematu jira
+    await wait_until(lambda: env.source.calls == 2)  # jira topic refresh
 
 
 @pytest.mark.parametrize("transition_id", ["99", "41"])
@@ -321,7 +321,7 @@ async def test_transition_outside_list_is_not_found_without_post(
 ) -> None:
     respx_mock.get(SITE + TRANSITIONS).mock(return_value=httpx.Response(200, json=TWO))
     post = respx_mock.post(SITE + TRANSITIONS).mock(return_value=httpx.Response(204))
-    env = await build(transitions_allowed=["Do testów"])  # 41 jest odfiltrowane
+    env = await build(transitions_allowed=["Do testów"])  # 41 is filtered out
     error = await error_of(
         env, "jira.transition", {"key": "DEMO-101", "transition_id": transition_id}
     )
@@ -392,7 +392,7 @@ async def test_locked_session_rejects_before_anything(
     assert env.opener.urls == []
 
 
-# przez ClientHub / HTTP
+# through ClientHub / HTTP
 
 AUTH = {"Authorization": f"Bearer {'t' * 40}"}
 AiohttpClient = Callable[[Any], Awaitable[TestClient[Any, Any]]]

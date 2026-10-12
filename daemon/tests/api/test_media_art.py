@@ -1,4 +1,4 @@
-"""GET /api/v1/media/art: okładka przez daemona dla ekranu (plan ekranu, zadanie 7)."""
+"""GET /api/v1/media/art: cover art through the daemon for the display (display plan, task 7)."""
 
 import asyncio
 import gzip
@@ -150,7 +150,7 @@ async def test_changed_art_url_fetches_again(
     status, headers, body = await fetch(client)
     assert (status, body, headers["Content-Type"]) == (200, png, "image/png")
     assert (first.call_count, second.call_count) == (1, 1)
-    # Zmiana adresu zastąpiła wpis: powrót do pierwszego adresu znów pobiera.
+    # The address change replaced the entry: returning to the first address fetches again.
     rig.media(ART)
     await fetch(client)
     assert first.call_count == 2
@@ -187,7 +187,7 @@ async def test_missing_art_url_is_404(
     aiohttp_client: AiohttpClient, rig: Rig, http: httpx.AsyncClient, respx_mock: respx.MockRouter
 ) -> None:
     rig.session("active")
-    client = await make_client(aiohttp_client, rig, http)  # temat media bez danych
+    client = await make_client(aiohttp_client, rig, http)  # media topic without data
     status, _h, raw = await fetch(client)
     assert (status, error_of(raw)["code"], error_of(raw)["message"]) == (
         404,
@@ -271,14 +271,14 @@ async def test_art_url_change_during_download_caches_under_old_url(
     rig.media(ART)
     client = await make_client(aiohttp_client, rig, http)
 
-    await fetch(client)  # pobrany stary adres; wynik mógł być już nieaktualny
+    await fetch(client)  # the old address was fetched; the result may already have been stale
     status, _h, body = await fetch(client)
     assert (status, body) == (200, JPEG)
     assert (first.call_count, second.call_count) == (1, 1)
 
 
 class CountingStream(httpx.AsyncByteStream):
-    """Strumień bez Content-Length: 64 KiB na kawałek, liczy oddane kawałki."""
+    """Stream without Content-Length: 64 KiB per chunk, counts the chunks handed out."""
 
     def __init__(self, chunks: int) -> None:
         self.chunks = chunks
@@ -293,7 +293,7 @@ class CountingStream(httpx.AsyncByteStream):
 async def test_chunked_download_is_aborted_at_limit(
     aiohttp_client: AiohttpClient, rig: Rig, http: httpx.AsyncClient, respx_mock: respx.MockRouter
 ) -> None:
-    stream = CountingStream(chunks=1000)  # 64 MB, gdyby nikt nie przerwał
+    stream = CountingStream(chunks=1000)  # 64 MB if nobody stopped it
     respx_mock.get(ART).mock(
         return_value=httpx.Response(200, headers={"Content-Type": "image/png"}, stream=stream)
     )

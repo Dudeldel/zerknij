@@ -1,4 +1,4 @@
-"""Akcje `mic.*` (M7, spec §9)."""
+"""Actions `mic.*` (M7, spec §9)."""
 
 from pathlib import Path
 from typing import Any

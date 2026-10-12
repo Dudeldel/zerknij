@@ -1,8 +1,8 @@
-"""Atrapa `pactl` do testów (M7): skrypt Pythona ze stanem w plikach, nigdy prawdziwy program.
+"""`pactl` stand-in for tests (M7): a Python script with state in files, never the real program.
 
-Atrapa podstawia `zerknij.integrations.pactl.PACTL`. Każde wywołanie dopisuje JSON
-`{argv, LC_ALL}` do `calls.jsonl`. Tryby awarii (`mode`): `fail` (kod 1, na stderr `SEKRET`),
-`garbage` (wypisuje `Wyciszenie: tak`), `sleep` (śpi 30 s); dotyczą wszystkich poleceń poza
+The stand-in replaces `zerknij.integrations.pactl.PACTL`. Each call appends JSON
+`{argv, LC_ALL}` to `calls.jsonl`. Failure modes (`mode`): `fail` (code 1, `SEKRET` on stderr),
+`garbage` (prints `Wyciszenie: tak`), `sleep` (sleeps 30 s); they apply to all commands except
 `subscribe`.
 """
 
@@ -146,5 +146,5 @@ def install_fake_pactl(
 
 
 def pid_gone(pid: int) -> bool:
-    """Procesu nie ma w `/proc`: zabity i zebrany (zombie nadal ma wpis)."""
+    """The process is not in `/proc`: killed and reaped (a zombie still has an entry)."""
     return not Path(f"/proc/{pid}").exists()

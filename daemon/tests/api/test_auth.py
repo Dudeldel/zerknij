@@ -54,7 +54,7 @@ def test_token_matches() -> None:
 
 
 def test_missing_token_file_stays_file_not_found(tmp_path: Path) -> None:
-    # doctor i CLI rozpoznają brak pliku po FileNotFoundError.
+    # doctor and the CLI recognize a missing file by FileNotFoundError.
     with pytest.raises(FileNotFoundError):
         read_api_token(tmp_path / "api_token")
 
@@ -78,7 +78,7 @@ def test_non_ascii_token_is_token_file_error(tmp_path: Path) -> None:
 
 def test_ensure_maps_create_error_to_token_file_error(tmp_path: Path) -> None:
     path = tmp_path / "api_token"
-    path.symlink_to(tmp_path / "nie_ma")  # wiszące dowiązanie: O_EXCL odmawia utworzenia
+    path.symlink_to(tmp_path / "nie_ma")  # dangling symlink: O_EXCL refuses to create
     with pytest.raises(TokenFileError, match="nie można utworzyć"):
         ensure_api_token(path)
 
@@ -96,7 +96,7 @@ def test_failed_write_leaves_no_token_file(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_token_matches_rejects_non_ascii_without_error() -> None:
-    assert not token_matches("\udcff" * 40, TOKEN)  # bajty spoza UTF-8 z nagłówka
+    assert not token_matches("\udcff" * 40, TOKEN)  # bytes outside UTF-8 from the header
     assert not token_matches("zażółć", TOKEN)
 
 

@@ -1,4 +1,4 @@
-"""Daemon z łączem USB: start po API, `health.display_usb`, zatrzymanie, `display_usb.enabled`."""
+"""Daemon with USB link: start after the API, `health.display_usb`, stop, `display_usb.enabled`."""
 
 import asyncio
 from pathlib import Path
@@ -41,7 +41,7 @@ async def wait_health(daemon: object, state: str, timeout: float = 5.0) -> dict[
         if usb.get("state") == state:
             return usb
         if loop.time() > deadline:
-            raise AssertionError(f"health.display_usb nie osiągnął {state}: {usb}")
+            raise AssertionError(f"health.display_usb did not reach {state}: {usb}")
         await asyncio.sleep(0.05)
 
 

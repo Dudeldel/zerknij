@@ -1,4 +1,4 @@
-"""Atrapa Google Chat API na `respx` i budowanie przestrzeni, wiadomości i członków do testów."""
+"""Google Chat API stand-in on `respx` and builders of spaces, messages and members for tests."""
 
 import asyncio
 import json
@@ -23,12 +23,12 @@ _FRACTION = re.compile(r"\.(\d+)")
 
 
 def iso(moment: datetime) -> str:
-    """Czas jak w Chat API: UTC z mikrosekundami i `Z`."""
+    """Time as in the Chat API: UTC with microseconds and `Z`."""
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def ns(value: str) -> int:
-    """Nanosekundy od epoki z napisu RFC 3339 w UTC (`Z`), z ułamkiem dowolnej długości."""
+    """Nanoseconds since the epoch from an RFC 3339 UTC string (`Z`), any fraction length."""
     fraction = _FRACTION.search(value)
     digits = fraction.group(1) if fraction else ""
     base = datetime.fromisoformat(_FRACTION.sub("", value).replace("Z", "+00:00"))
@@ -61,7 +61,7 @@ def message(
     sender_name: str | None = "Nadawca",
     text: str | None = "Treść wiadomości",
 ) -> dict[str, Any]:
-    """Wiadomość w kształcie z nagrania (`space-*-recent.json`)."""
+    """A message shaped like the recording (`space-*-recent.json`)."""
     sender_raw: dict[str, Any] = {"name": sender, "avatarUrl": "x", "type": "HUMAN"}
     if sender_name is not None:
         sender_raw["displayName"] = sender_name
@@ -79,7 +79,7 @@ def message(
 
 
 def membership(space_id: str, user: str, display_name: str | None) -> dict[str, Any]:
-    """Członkostwo w kształcie z nagrania (`space-*-members.json`)."""
+    """A membership shaped like the recording (`space-*-members.json`)."""
     member: dict[str, Any] = {"name": user, "avatarUrl": "x", "type": "HUMAN"}
     if display_name is not None:
         member["displayName"] = display_name
@@ -101,12 +101,12 @@ def _error(status: int) -> httpx.Response:
 
 
 class FakeChatApi:
-    """Chat API w pamięci: przestrzenie, stany odczytu, wiadomości i członkowie.
+    """In-memory Chat API: spaces, read states, messages and members.
 
-    `messages` zwraca, jak prawdziwe API, wiadomości z `createTime` po filtrze, od najnowszej,
-    najwyżej `pageSize`. `errors[(rodzaj, id)]` to kod błędu dla jednej przestrzeni, gdzie
-    rodzaj to `readstate`, `notification`, `messages` albo `members`; `errors[("spaces", "")]`
-    dla listy. `notification_settings[id]` to treść `spaceNotificationSetting` (domyślnie `{}`).
+    `messages` returns, like the real API, messages with `createTime` after the filter, newest
+    first, at most `pageSize`. `errors[(kind, id)]` is the error code for one space, where
+    kind is `readstate`, `notification`, `messages` or `members`; `errors[("spaces", "")]`
+    for the list. `notification_settings[id]` is the `spaceNotificationSetting` body (default `{}`).
     """
 
     def __init__(self) -> None:
@@ -115,7 +115,7 @@ class FakeChatApi:
         self.messages: dict[str, list[dict[str, Any]]] = {}
         self.members: dict[str, list[dict[str, Any]]] = {}
         self.notification_settings: dict[str, dict[str, Any]] = {}
-        # Odpowiedź `messages` podana wprost, bez filtrowania (np. wiadomość z błędnym czasem).
+        # `messages` response given verbatim, without filtering (e.g. a message with a bad time).
         self.raw_messages: dict[str, list[dict[str, Any]]] = {}
         self.errors: dict[tuple[str, str], int] = {}
         self.requests: list[httpx.Request] = []
@@ -150,7 +150,8 @@ class FakeChatApi:
                 raw["lastActiveTime"] = iso(active)
 
     def calls(self, kind: str, space_id: str | None = None) -> list[httpx.Request]:
-        """Zapytania danego rodzaju (`spaces`, `readstate`, `notification`, `messages`, `members`)."""
+        """Queries of the given kind
+        (`spaces`, `readstate`, `notification`, `messages`, `members`)."""
         return [
             request
             for request in self.requests
@@ -159,7 +160,7 @@ class FakeChatApi:
         ]
 
     def space_calls(self) -> list[tuple[str, str]]:
-        """(rodzaj, id) zapytań na jedną przestrzeń, w kolejności."""
+        """(kind, id) of queries for one space, in order."""
         routes = [self._route(request) for request in self.requests]
         return [route for route in routes if route[0] != "spaces"]
 
@@ -177,7 +178,7 @@ class FakeChatApi:
             return ("notification", match.group(1))
         if match := re.fullmatch(r"/spaces/([^/]+)/(messages|members)", path):
             return (match.group(2), match.group(1))
-        raise AssertionError(f"nieoczekiwane zapytanie {path}")
+        raise AssertionError(f"unexpected query {path}")
 
     async def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)

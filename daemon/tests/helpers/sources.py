@@ -1,4 +1,4 @@
-"""Źródła testowe dla Supervisora."""
+"""Test sources for the Supervisor."""
 
 from pydantic import BaseModel
 
@@ -10,7 +10,7 @@ class Value(BaseModel):
 
 
 class ScriptedSource(PollingSource):
-    """Zwraca kolejne pozycje skryptu; ostatnia powtarza się. Wyjątek w skrypcie jest rzucany."""
+    """Returns the successive script items; the last one repeats; an exception is raised."""
 
     def __init__(
         self, topic: str, script: list[BaseModel | Exception], interval: float = 0.001

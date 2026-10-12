@@ -1,4 +1,4 @@
-"""Licznik tematu `messengers` w bramce (spec §6) i `new_item` po blokadzie (M4)."""
+"""Counter of the `messengers` topic in the gate (spec §6) and `new_item` after the lock (M4)."""
 
 from typing import Any
 

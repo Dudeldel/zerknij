@@ -1,4 +1,4 @@
-"""Syntetyczne dane Bitbucketa (kształt z dokumentacji REST API 2.0); bez prawdziwych PR-ów."""
+"""Synthetic Bitbucket data (shape from the REST API 2.0 docs); no real PRs."""
 
 from typing import Any
 
@@ -74,7 +74,7 @@ def bitbucket_config(**overrides: Any) -> BitbucketConfig:
 
 
 def repo_page(slugs: list[str], next_url: str | None = None) -> dict[str, Any]:
-    """Strona listy repo workspace'u (`fields=values.slug,next`)."""
+    """A workspace repo list page (`fields=values.slug,next`)."""
     page: dict[str, Any] = {"values": [{"slug": slug} for slug in slugs]}
     if next_url is not None:
         page["next"] = next_url

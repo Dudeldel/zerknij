@@ -1,4 +1,4 @@
-"""`match` przekazywany do openera przez akcje otwierania (M4, decyzja 1)."""
+"""`match` passed to the opener by the open actions (M4, decision 1)."""
 
 import subprocess
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Akcja `discord.open`: uruchomienie albo wyciągnięcie okna Discorda przez `Launcher`."""
+"""Action `discord.open`: launching or raising the Discord window through `Launcher`."""
 
 from collections.abc import Mapping, Sequence
 

@@ -1,4 +1,4 @@
-"""`UsbDisplayLink`: wyszukiwanie, uzgodnienie, odmowy, ponowienia, puls, zapis, `health`."""
+"""`UsbDisplayLink`: discovery, handshake, refusals, retries, pulse, write, `health`."""
 
 import asyncio
 import errno
@@ -38,7 +38,7 @@ def types(board: FakeBoard) -> list[str]:
 
 def bad_frame() -> bytes:
     frame = bytearray(encode_frame(FrameType.PONG, b"\x01\x00\x00\x00"))
-    frame[-2] ^= 0x01  # zła suma CRC
+    frame[-2] ^= 0x01  # bad CRC
     return bytes(frame)
 
 
@@ -53,7 +53,7 @@ async def test_handshake_hello_and_snapshot_without_bytes_before(rig: UsbRig) ->
     link.start()
     async with FakeBoard(pair) as board:
         await wait_until(lambda: len(link._boards) == 1)
-        # Śmieci, zepsute ramki, ramki innych typów i powitanie bez znacznika: żadnej odpowiedzi.
+        # Garbage, corrupt frames, other frame types, hello without a marker: no response.
         await board.write(b"ESP-ROM:esp32s3\r\n\x00garbage\x00")
         await board.write(bad_frame())
         await board.send(FrameType.TEXT, b'{"v":1,"type":"subscribe","topics":[]}')
@@ -85,13 +85,13 @@ async def test_no_handshake_retries_then_ignores_until_replug(
         async with FakeBoard(pair) as board:
             await board.write(b"\x00not a board\x00" * 3)
             await wait_until(lambda: len(opened) == 5, timeout=3)
-            await asyncio.sleep(0.4)  # po piątej próbie port ignorowany
+            await asyncio.sleep(0.4)  # after the fifth attempt the port is ignored
             assert len(opened) == 5
             assert board.raw == b""
             failures = [e for e in logs if e["event"] == "usb_display_handshake_failed"]
             assert [e["reason"] for e in failures] == ["timeout"] * 5
             assert link.health().state == "searching"
-            rig.sysfs.set_devnum("1-2", 9)  # nowe wpięcie: nowy `device_key`
+            rig.sysfs.set_devnum("1-2", 9)  # new plug-in: new `device_key`
             await wait_until(lambda: len(opened) == 6)
             assert board.raw == b""
 
@@ -108,7 +108,7 @@ async def test_second_board_busy_then_connects_after_first_disconnects(rig: UsbR
         assert board_b.replies()[0].status == HelloStatus.BUSY
         assert board_b.replies()[0].attempt == 2
         assert board_b.texts() == []
-        await wait_until(lambda: len(link._boards) == 1)  # port drugiej płytki zamknięty
+        await wait_until(lambda: len(link._boards) == 1)  # the second board's port is closed
 
         rig.sysfs.remove("ttyACM0")
         pair_a.close_test_side()
@@ -143,7 +143,7 @@ async def test_wrong_version_refused_and_reported(rig: UsbRig) -> None:
             assert link.health().state == "searching"
             reasons = [e["reason"] for e in logs if e["event"] == "usb_display_handshake_failed"]
             assert reasons == ["version"]
-            await wait_until(lambda: len(link._boards) == 1)  # następna próba
+            await wait_until(lambda: len(link._boards) == 1)  # the next attempt
             await connect(rig, board, attempt=6)
             assert link.health().problem is None
 
@@ -162,7 +162,7 @@ async def test_duplicate_hello_keeps_session_and_new_attempt_restarts(rig: UsbRi
         await board.hello(attempt=8)
         await board.wait_for(lambda: types(board) == ["hello", "snapshot"] * 2)
         assert [r.attempt for r in board.replies()] == [7, 7, 8]
-        assert board.ends() == []  # nowa próba kończy sesję bez `end`
+        assert board.ends() == []  # a new attempt ends the session without `end`
         await wait_until(lambda: len(rig.hub._connections) == 1)
 
 
@@ -173,7 +173,7 @@ async def test_pulse_keeps_session_and_missing_pong_ends_it(rig: UsbRig) -> None
         link.start()
         async with FakeBoard(pair) as board:
             await connect(rig, board)
-            await asyncio.sleep(0.4)  # wielokrotność `pong_timeout_s`
+            await asyncio.sleep(0.4)  # a multiple of `pong_timeout_s`
             assert len(board.of_type(FrameType.PING)) >= 4
             assert board.ends() == []
             assert link.health().state == "connected"
@@ -181,7 +181,7 @@ async def test_pulse_keeps_session_and_missing_pong_ends_it(rig: UsbRig) -> None
             board.auto_pong = False
             await board.wait_for(lambda: board.ends() == [1006])
             await wait_until(lambda: link.health().state == "searching")
-            assert len(link._boards) == 1  # port zostaje otwarty
+            assert len(link._boards) == 1  # the port stays open
             ended = [e for e in logs if e["event"] == "usb_display_session_ended"]
             assert (ended[-1]["code"], ended[-1]["reason"]) == (1006, "no_pong")
 
@@ -204,7 +204,7 @@ async def test_board_that_does_not_read_ends_session(rig: UsbRig) -> None:
         async with FakeBoard(pair) as board:
             await connect(rig, board)
             board.reading = False
-            for index in range(6):  # więcej, niż mieści pseudo-terminal
+            for index in range(6):  # more than the pseudo-terminal holds
                 rig.store.publish("mail", Mail(subject="x" * 20_000 + str(index)))
             await wait_until(lambda: link.health().state == "searching")
             ended = [e for e in logs if e["event"] == "usb_display_session_ended"]
@@ -276,7 +276,7 @@ async def test_unplugged_device_returns_to_searching(rig: UsbRig) -> None:
 
 async def test_port_without_permission_reported_until_open(rig: UsbRig) -> None:
     if os.geteuid() == 0:
-        pytest.skip("root otwiera port bez praw")
+        pytest.skip("root opens the port without permissions")
     pair = rig.plug()
     pair.path.chmod(0o000)
     link = rig.link()
@@ -286,7 +286,7 @@ async def test_port_without_permission_reported_until_open(rig: UsbRig) -> None:
             await wait_until(lambda: link.health().problem == "permission")
             await asyncio.sleep(0.1)
             errors = [e for e in logs if e["event"] == "usb_display_port_error"]
-            assert [e["kind"] for e in errors] == ["permission"]  # log raz na rodzaj
+            assert [e["kind"] for e in errors] == ["permission"]  # logged once per kind
     finally:
         pair.path.chmod(0o620)
     await wait_until(lambda: link.health().problem is None)
@@ -331,10 +331,10 @@ async def test_stop_sends_redacted_snapshot_then_end_within_budget(rig: UsbRig) 
 async def test_stop_with_board_blocking_send_lock_still_ends_session(
     rig: UsbRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Uwaga D2a: `send` czeka na bufor pod blokadą wysyłki, `close_all` poddaje się po limicie.
+    """Note D2a: `send` waits for the buffer under the send lock, `close_all` gives up at the limit.
 
-    Łącze i tak dopisuje snapshot bez treści i `end(4001)`, a płytka, która znów odbiera
-    w trakcie zatrzymania, dostaje je; zatrzymanie mieści się w budżecie.
+    The link still appends a content-free snapshot and `end(4001)`, and a board that starts
+    receiving again during the stop gets them; the stop fits within the budget.
     """
     monkeypatch.setattr(clients, "CLOSE_ALL_TIMEOUT_S", 0.1)
     pair = rig.plug()
@@ -346,7 +346,7 @@ async def test_stop_with_board_blocking_send_lock_still_ends_session(
         big = "y" * 200_000
         rig.store.publish("mail", Mail(subject=big + "1"))
         await asyncio.sleep(0.02)
-        rig.store.publish("mail", Mail(subject=big + "2"))  # ta czeka na bufor pod blokadą
+        rig.store.publish("mail", Mail(subject=big + "2"))  # waits for the buffer under the lock
         await asyncio.sleep(0.05)
         connection = next(iter(rig.hub._connections))
         assert connection._send_lock.locked()
@@ -354,7 +354,7 @@ async def test_stop_with_board_blocking_send_lock_still_ends_session(
         loop = asyncio.get_running_loop()
         started = loop.time()
         stopping = asyncio.gather(rig.hub.close_all(), link.close())
-        await asyncio.sleep(0.3)  # `close_all` już się poddał
+        await asyncio.sleep(0.3)  # `close_all` has already given up
         board.reading = True
         await stopping
         assert loop.time() - started < server.STOP_MAX_S
@@ -383,7 +383,7 @@ async def test_stop_with_board_that_never_reads_is_bounded(rig: UsbRig) -> None:
 async def test_reader_failure_closes_port_and_board_reconnects(
     rig: UsbRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Przegląd S2: nieoczekiwany wyjątek w czytniku nie zostawia portu otwartego na zawsze."""
+    """Review S2: an unexpected exception in the reader does not leave the port open forever."""
     failures = [RuntimeError("treść-ramki")]
     original = UsbSession.deliver_text
 
@@ -425,9 +425,9 @@ async def test_reader_failure_closes_port_and_board_reconnects(
 
 
 async def test_port_exclusive_only_after_handshake(rig: UsbRig) -> None:
-    """Przegląd D1: `TIOCEXCL` dopiero po `hello_reply(ok)`."""
+    """Review D1: `TIOCEXCL` only after `hello_reply(ok)`."""
     if os.geteuid() == 0:
-        pytest.skip("root omija TIOCEXCL")
+        pytest.skip("root bypasses TIOCEXCL")
     pair = rig.plug()
     link = rig.link()
     link.start()
@@ -442,9 +442,9 @@ async def test_port_exclusive_only_after_handshake(rig: UsbRig) -> None:
 
 
 async def test_permission_problem_reports_port(rig: UsbRig) -> None:
-    """Przegląd D3: przy `permission` pole `port` wskazuje port bez dostępu."""
+    """Review D3: with `permission` the `port` field points at the port without access."""
     if os.geteuid() == 0:
-        pytest.skip("root otwiera port bez praw")
+        pytest.skip("root opens the port without permissions")
     pair = rig.plug()
     pair.path.chmod(0o000)
     link = rig.link()
@@ -462,7 +462,7 @@ async def test_permission_problem_reports_port(rig: UsbRig) -> None:
 async def test_io_open_errors_follow_retry_schedule(
     rig: UsbRig, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Przegląd N1: błąd `io` przy otwarciu (po otwarciu w jądrze) liczy się do ponowień."""
+    """Review N1: an `io` error on open (after the kernel open) counts toward retries."""
     opened = count_opens(monkeypatch)
     not_a_tty = tmp_path / "not-a-tty"
     not_a_tty.write_bytes(b"")

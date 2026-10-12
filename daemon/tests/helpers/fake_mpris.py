@@ -1,4 +1,4 @@
-"""Atrapa odtwarzacza MPRIS na prywatnej szynie DBus (M7, zadanie 2)."""
+"""MPRIS player stand-in on a private DBus bus (M7, task 2)."""
 
 import asyncio
 import contextlib
@@ -41,9 +41,9 @@ class FakePlayer(ServiceInterface):
         self._metadata: dict[str, Variant] = {}
         self.calls: list[str] = []
         self.fail_with: str | None = None
-        self.fail_reads_with: str | None = None  # błąd DBus przy odczycie właściwości
-        self.reads = 0  # odczyty właściwości (`Properties.Get`)
-        self.read_delay = 0.0  # opóźnienie odpowiedzi na `Properties.Get` (s)
+        self.fail_reads_with: str | None = None  # DBus error on property read
+        self.reads = 0  # property reads (`Properties.Get`)
+        self.read_delay = 0.0  # response delay for `Properties.Get` (s)
         self._replies: set[asyncio.Task[None]] = set()
 
     def _read(self) -> None:
@@ -62,7 +62,7 @@ class FakePlayer(ServiceInterface):
         return self._metadata
 
     def intercept(self, bus: MessageBus, msg: Message) -> bool:
-        """Przy `read_delay` > 0 odpowiada na `Properties.Get` interfejsu z opóźnieniem."""
+        """With `read_delay` > 0 answers `Properties.Get` of the interface with a delay."""
         if (
             self.read_delay <= 0
             or msg.message_type != MessageType.METHOD_CALL
@@ -107,7 +107,7 @@ class FakePlayer(ServiceInterface):
         self._call("Previous")
 
     def set(self, *, status: str | None = None, metadata: dict[str, Variant] | None = None) -> None:
-        """Zmienia stan i emituje `PropertiesChanged`."""
+        """Changes the state and emits `PropertiesChanged`."""
         changed: dict[str, object] = {}
         if status is not None:
             self._status = status
@@ -125,7 +125,7 @@ class PlayerHandle:
     name: str
 
     async def quit(self) -> None:
-        """Rozłącza odtwarzacz (nazwa traci właściciela) i odbiera wynik rozłączenia."""
+        """Disconnects the player (the name loses its owner) and collects the disconnect result."""
         for task in list(self.player._replies):
             task.cancel()
         if self.bus.connected:
@@ -156,7 +156,7 @@ ExportPlayer = Callable[..., Awaitable[PlayerHandle]]
 
 @pytest.fixture
 async def players(private_bus: str) -> AsyncIterator[ExportPlayer]:
-    """Eksport atrapy odtwarzacza na prywatnej szynie; wszystkie są rozłączane po teście."""
+    """Export of the player stand-in on a private bus; all are disconnected after the test."""
     handles: list[PlayerHandle] = []
 
     async def export(

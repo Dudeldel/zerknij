@@ -1,4 +1,4 @@
-"""BrowserHub: `config`, filtr obserwowanych kart i prywatność ramek `tabs` (M4, §8.1, §12)."""
+"""BrowserHub: `config`, filter of watched tabs and privacy of `tabs` frames (M4, §8.1, §12)."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -79,7 +79,7 @@ async def test_tabs_keeps_only_watched_and_drops_the_rest(aiohttp_client: Aiohtt
     client = await aiohttp_client(make_app(hub))
     ws, _ = await connect_extension(client.session, base_url(client), "chrome", token=TOKEN)
     subscription = hub.subscribe()
-    await subscription.wait()  # pierwsze wraca od razu
+    await subscription.wait()  # the first one returns right away
     with capture_logs() as logs:
         await ws.send_json(
             {
@@ -105,7 +105,7 @@ async def test_tabs_keeps_only_watched_and_drops_the_rest(aiohttp_client: Aiohtt
     assert len(dropped) == 1 and dropped[0]["count"] == 1
     assert SECRET not in repr(logs)
     async with asyncio.timeout(2):
-        await subscription.wait()  # ramka obudziła subskrypcję
+        await subscription.wait()  # the frame woke the subscription
     await ws.close()
 
 

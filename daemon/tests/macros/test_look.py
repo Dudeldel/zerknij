@@ -1,4 +1,4 @@
-"""Kontrakt wyglądu makr (ikony, kolory, ulubione): `macros/look.py` i `protocol/macro_icons.json`."""
+"""Macro look contract (icons, colors, favorites): `macros/look.py`, `protocol/macro_icons.json`."""
 
 import json
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Akcja `macro.run` (spec §9, §10.1): parametry, blokada, własny limit czasu."""
+"""Action `macro.run` (spec §9, §10.1): parameters, lock, own timeout."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -103,9 +103,9 @@ async def test_macro_run_unknown_and_busy(env: Env) -> None:
 async def test_macro_run_is_not_cut_by_registry_default_timeout(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Tylko scenariusz z planu: domyślny `timeout_s` w `ActionRegistry.register` jest wiązany przy
-    # definicji, więc podmiana stałej go nie zmienia. Właściwy dowód, że `macro.run` ma własny
-    # limit, daje `test_macro_run_uses_its_own_timeout`.
+    # Plan scenario only: the default `timeout_s` in `ActionRegistry.register` is bound at
+    # definition time, so patching the constant does not change it. The real proof that
+    # `macro.run` has its own timeout is `test_macro_run_uses_its_own_timeout`.
     monkeypatch.setattr(core_actions, "ACTION_TIMEOUT_S", 0.1)
     env.add("slow", [WaitStep(seconds=0.3)])
     started(env)
@@ -114,7 +114,7 @@ async def test_macro_run_is_not_cut_by_registry_default_timeout(
 
 
 async def test_macro_run_uses_its_own_timeout(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Limit akcji to MACRO_ACTION_TIMEOUT_S; po nim makro i tak działa do końca."""
+    """The action limit is MACRO_ACTION_TIMEOUT_S; after it the macro still runs to completion."""
     assert MACRO_ACTION_TIMEOUT_S == 600.0
     monkeypatch.setattr(macro_actions, "MACRO_ACTION_TIMEOUT_S", 0.05)
     env.add("slow", [WaitStep(seconds=0.2)])

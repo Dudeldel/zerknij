@@ -189,7 +189,7 @@ def test_next_delay_is_total() -> None:
 
 
 class FlakyInterval(PollingSource):
-    """Pierwsze `interval()` rzuca: błąd po udanym odczycie nie może zabić pętli."""
+    """The first `interval()` raises: an error after a successful read must not kill the loop."""
 
     topic = "t"
 
@@ -218,7 +218,7 @@ async def test_interval_error_is_internal_and_loop_survives(harness: Harness) ->
 
 
 class NotAModel(PollingSource):
-    """Pierwszy odczyt zwraca słownik zamiast modelu: `publish` rzuca."""
+    """The first read returns a dict instead of a model: `publish` raises."""
 
     topic = "t"
 
@@ -250,7 +250,7 @@ class StrayCancelOnce(EventSource):
         self.runs += 1
         ctx.publish(Value(n=self.runs))
         if self.runs == 1:
-            raise asyncio.CancelledError  # wyciek z biblioteki, nie stop()
+            raise asyncio.CancelledError  # leak from the library, not stop()
         await ctx.sleep(3600)
 
 
@@ -279,7 +279,7 @@ async def test_task_death_fails_topic_closed(
     async def broken(topic: str, seconds: float) -> None:
         raise RuntimeError("błąd w samym Supervisorze")
 
-    # Pętla umiera po udanym odczycie, gdy temat ma jeszcze świeże `ok` i `active`.
+    # The loop dies after a successful read, when the topic still has fresh `ok` and `active`.
     monkeypatch.setattr(harness.supervisor, "sleep_or_wake", broken)
     source = ScriptedSource("session", [Active(state="active")])
     harness.supervisor.add(source)
@@ -298,7 +298,7 @@ async def test_external_task_cancel_fails_topic_closed(harness: Harness) -> None
     harness.supervisor.start()
     await wait_until(lambda: is_active(harness.store.get("session")))
     (task,) = [t for t in asyncio.all_tasks() if t.get_name() == "source:session"]
-    task.cancel()  # spoza Supervisora, nie przez stop()
+    task.cancel()  # from outside the Supervisor, not via stop()
     await wait_until(lambda: error_kind(harness, "session") == ErrorKind.INTERNAL)
     state = harness.store.get("session")
     assert state is not None and state.error is not None
@@ -307,7 +307,7 @@ async def test_external_task_cancel_fails_topic_closed(harness: Harness) -> None
 
 
 class IgnoresCancel(PollingSource):
-    """Po anulowaniu sprząta, dopóki test nie zwolni `release`: dłużej niż limit zatrzymania."""
+    """On cancel it cleans up until the test sets `release`: longer than the stop limit."""
 
     topic = "t"
 
@@ -352,15 +352,15 @@ async def test_orphan_after_stop_does_not_fail_restarted_topic(
     await wait_until(lambda: source.entered)
     (orphan,) = harness.supervisor._tasks
     await harness.supervisor.stop()
-    harness.supervisor.start()  # ponowny start, zanim sierota skończy sprzątanie
+    harness.supervisor.start()  # restart before the orphan finishes cleaning up
     source.release.set()
     await asyncio.wait({orphan}, timeout=1)
     await asyncio.sleep(0)
-    assert error_kind(harness, "t") == ErrorKind.UNAVAILABLE  # nadal "jeszcze nie odczytano"
+    assert error_kind(harness, "t") == ErrorKind.UNAVAILABLE  # still "not read yet"
 
 
 class PollingErrorOnCancel(PollingSource):
-    """Sprzątanie po anulowaniu rzuca OSError, np. zamknięcie połączenia."""
+    """Cleanup after cancellation raises OSError, e.g. closing a connection."""
 
     topic = "t"
 
@@ -412,7 +412,7 @@ async def test_error_during_cancel_does_not_hide_stop(
 def spy_next_delay(
     monkeypatch: pytest.MonkeyPatch,
 ) -> list[tuple[float, int, ErrorKind, float | None, float]]:
-    """Podmienia `next_delay`: zapisuje argumenty, a zamiast realnego opóźnienia daje 1 ms."""
+    """Replaces `next_delay`: records the arguments and returns 1 ms instead of the real delay."""
     calls: list[tuple[float, int, ErrorKind, float | None, float]] = []
     real = supervisor_module.next_delay
 

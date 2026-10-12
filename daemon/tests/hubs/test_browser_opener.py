@@ -1,4 +1,4 @@
-"""ExtensionUrlOpener: fallback bez rozszerzenia, komenda przy połączeniu, błędy bez treści."""
+"""ExtensionUrlOpener: fallback without the extension, command on connect, content-free errors."""
 
 import asyncio
 
@@ -118,7 +118,7 @@ async def test_timeout_maps_to_action_error(
     recording = RecordingOpener()
     opener = ExtensionUrlOpener(hub, recording)
     task = asyncio.create_task(opener.open(DEMO))
-    _cmd = await next_json(ws)  # komenda wysłana, brak odpowiedzi
+    _cmd = await next_json(ws)  # command sent, no response
     with pytest.raises(ActionError) as excinfo:
         await task
     assert excinfo.value.code == "timeout"
@@ -135,7 +135,7 @@ async def test_disconnect_during_command_maps_to_unavailable(
     opener = ExtensionUrlOpener(hub, recording)
     task = asyncio.create_task(opener.open(DEMO))
     _cmd = await next_json(ws)
-    await ws.close()  # rozłączenie w trakcie komendy
+    await ws.close()  # disconnect during the command
     with pytest.raises(ActionError) as excinfo:
         await task
     assert excinfo.value.code == "unavailable"
