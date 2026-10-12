@@ -286,6 +286,12 @@ async def test_macro_keepass_as_cli_with_clipboard_process(
     """`skip_if_running: cli` with argv `keepass2` (decision 5): KeePass off, `gsd-clipboard` on."""
     install_pgrep(tmp_path, monkeypatch, 1)
     add_process(proc, 4242, comm="gsd-clipboard")
+    # A fake `keepass2` in the service PATH, so the check doesn't depend on the machine.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "keepass2").write_text("#!/bin/sh\n", encoding="utf-8")
+    (bin_dir / "keepass2").chmod(0o755)
+    install_systemctl(tmp_path, monkeypatch, f"{bin_dir}:{os.environ['PATH']}")
     report_step = {"launch": {"argv": ["keepass2"], "skip_if_running": "cli"}}
     check = await check_macro(macro(report_step))
     assert "skip_if_running" not in check.detail
