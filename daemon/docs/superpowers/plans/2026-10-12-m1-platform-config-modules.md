@@ -535,7 +535,10 @@ class Config(Strict):                                      # arbitrary types all
         # the model when present; spec.model() when absent and default_enabled; else None;
         # TypeError when the stored model is not an instance of spec.model (programming error)
 
-def config_from_raw(raw: Mapping[str, Any], *, source: str) -> Config   # source: path shown in errors
+def config_from_raw(raw: Mapping[str, Any], *, source: str,
+                    sections: Sequence[SectionSpec[Any, Any]] | None = None) -> Config
+    # source: path shown in errors; sections: the known sections (default known_sections());
+    # tests with modules outside the registry pass their sections
 def load_config(path: Path) -> Config                                    # signature unchanged
 ```
 
@@ -543,7 +546,7 @@ def load_config(path: Path) -> Config                                    # signa
 - `config_from_raw`: v1 input (no `version`) is migrated in memory with `migrate_config_1_to_2`; `version` other than 1/2 → `ConfigError(f"{source}: nieobsługiwana wersja konfiguracji {v} (obsługiwana: 2)")`. Core keys are validated by the `Config` fields; every other top-level key must be the id of a known section (else an error line `"<key>: nieznany klucz"`), and is validated with its section model. All errors are collected into one `ConfigError` in today's format (`"{source}: błędy konfiguracji:"` + `"  - <loc>: <msg>"`), with section errors located as `<id>.<field…>` (e.g. `atlassian.jira.site`).
 - Cross-section validators move: `_check_google_accounts` → `GoogleSection` (error located under `google`), `_check_unique_macro_ids` and `_check_favorites_exist` → `MacrosSection` (favorites against `items` + `BUILTIN_MACRO_IDS`; locations `macros.items` / `macros.board.favorites`). The `dev_repo` `expanduser` validator moves into `AtlassianSection`. Messages keep their Polish wording with the new locations (e.g. `"calendar.account: konto work nie ma wpisu w google.accounts"` stays readable).
 - `load_config` reads the file and calls `config_from_raw`; it never writes (file migration is B5).
-- `tests/helpers/config.py`: `make_config(**kwargs) -> Config` accepting v1-style keyword arguments (`api=`, `weather=`, `jira=`, `bitbucket=`, `dev_repo=`, `branch=`, `google=`, `calendar=`, `chat=`, `tasks=`, `claude=`, `browser=`, `mail=`, `media=`, `discord=`, `macros=`, `macro_board=`, `standup=`, `privacy=`, `logging=`, `ui=`, `display_usb=`) with model instances or plain values; it dumps models (`model_dump(mode="python")`), applies `migrate_config_1_to_2` and calls `config_from_raw(raw, source="test")`. Tests use it instead of constructing `Config(...)` with section keywords.
+- `tests/helpers/config.py`: `make_config(*, sections=None, **kwargs) -> Config` (`sections` passed through to `config_from_raw`) accepting v1-style keyword arguments (`api=`, `weather=`, `jira=`, `bitbucket=`, `dev_repo=`, `branch=`, `google=`, `calendar=`, `chat=`, `tasks=`, `claude=`, `browser=`, `mail=`, `media=`, `discord=`, `macros=`, `macro_board=`, `standup=`, `privacy=`, `logging=`, `ui=`, `display_usb=`) with model instances or plain values; it dumps models (`model_dump(mode="python")`), applies `migrate_config_1_to_2` and calls `config_from_raw(raw, source="test")`. Tests use it instead of constructing `Config(...)` with section keywords.
 
 **Acceptance tests (`test_config_v2.py`):**
 - v2 YAML with every section loads; `config.section(ATLASSIAN_SECTION).jira.site` etc. equal the input.
@@ -835,6 +838,7 @@ class Daemon:
 - `ModuleConfigError` from `build` → the daemon closes the database and raises `StartupError(str(exc))` (`cli` already maps it to exit code 1 for `StartupError`; change `cli._run` so that a `StartupError` caused by `ModuleConfigError` returns 2: subclass `ModuleStartupError(StartupError)` in `app.py`, mapped to 2).
 - `start()`: `store.restore()` → module `on_start` hooks in build order → existing steps. `stop()`: existing steps; after `supervisor.stop()` the module closers in reverse build order (each awaited if it returns an awaitable; an exception is logged with its class name and does not stop the rest), then `_release`.
 - With `BUILTIN_MODULES == ()` nothing changes for the real daemon.
+- `make_daemon(modules=…, **sections)` builds its config with `make_config(sections=known_sections() + tuple(m.section for m in modules if m.section not in known_sections()), …)`, so sample modules' sections are accepted; module section keyword arguments are passed by section id (e.g. `sample={…}`).
 
 **Acceptance tests (`test_app_modules.py`, using `make_daemon(modules=[...])` with sample modules on the private bus):**
 - An enabled sample module's polling source publishes its topic, its action works over the WebSocket API, its extra route answers with the token, its hub shows in `health.extensions`, its topic's lock policy applies (a `counter` topic shows `{count: N}` while locked).
