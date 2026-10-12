@@ -96,9 +96,7 @@ def retire_legacy_unit() -> list[str]:
             f"Nie można uruchomić `{' '.join(command)}`: {exc.strerror or exc}"
         ) from None
     if result.returncode != 0:
-        raise LegacyError(
-            f"`{' '.join(command)}` zakończyło się kodem {result.returncode}"
-        ) from None
+        raise LegacyError(f"`{' '.join(command)}` zakończyło się kodem {result.returncode}")
     try:
         path.unlink()
     except OSError as exc:
