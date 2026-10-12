@@ -1,10 +1,10 @@
-# Zależności zewnętrzne pobierane przez FetchContent z przypiętymi tagami.
-# Pobrane źródła lądują w build-*/_deps, nigdy w repo.
+# External dependencies fetched with FetchContent at pinned tags.
+# Fetched sources land in build-*/_deps, never in the repo.
 
 include(FetchContent)
 
-# LVGL: budowany własnym CMake LVGL, bez przykładów, dem i ThorVG.
-# Wartości w cache z FORCE, bo CMake LVGL deklaruje je przez option() i set(CACHE).
+# LVGL: built with LVGL's own CMake, without examples, demos and ThorVG.
+# Cache values with FORCE, because LVGL's CMake declares them through option() and set(CACHE).
 set(LV_BUILD_CONF_PATH "${CMAKE_SOURCE_DIR}/src/lv_conf.h" CACHE PATH "" FORCE)
 set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
@@ -17,8 +17,8 @@ FetchContent_Declare(lvgl
     GIT_TAG v9.6.0
     GIT_SHALLOW TRUE)
 
-# cJSON i Unity to pojedyncze pliki .c: pobieramy same źródła (SOURCE_SUBDIR
-# bez CMakeLists.txt) i budujemy własne cele, bez ich skryptów CMake.
+# cJSON and Unity are single .c files: we fetch just the sources (SOURCE_SUBDIR
+# without a CMakeLists.txt) and build our own targets, without their CMake scripts.
 FetchContent_Declare(cjson
     GIT_REPOSITORY https://github.com/DaveGamble/cJSON.git
     GIT_TAG v1.7.19
@@ -27,20 +27,20 @@ FetchContent_Declare(cjson
 
 FetchContent_MakeAvailable(lvgl cjson)
 
-# CMake LVGL dodaje katalog lv_conf.h (src/) jako SYSTEM include dla użytkowników
-# biblioteki. Nasze nagłówki z src/ byłyby wtedy nagłówkami systemowymi, bez
-# ostrzeżeń. LV_CONF_PATH jest bezwzględna, więc ten katalog nie jest potrzebny.
+# LVGL's CMake adds the lv_conf.h directory (src/) as a SYSTEM include for the
+# library's users. Our headers from src/ would then be system headers, without
+# warnings. LV_CONF_PATH is absolute, so this directory is not needed.
 foreach(_prop INTERFACE_INCLUDE_DIRECTORIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES)
     get_target_property(_dirs lvgl ${_prop})
     if(_dirs)
         list(FILTER _dirs EXCLUDE REGEX "^\\$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>$")
         set_target_properties(lvgl PROPERTIES ${_prop} "${_dirs}")
     endif()
-    # Zmiana w CMake LVGL może zmienić postać wpisu: wtedy filtr przestałby działać po cichu.
+    # A change in LVGL's CMake may change the form of the entry: then the filter would silently stop working.
     get_target_property(_dirs lvgl ${_prop})
     if(_dirs MATCHES "${CMAKE_SOURCE_DIR}/src(>|;|$)")
-        message(FATAL_ERROR "Katalog ${CMAKE_SOURCE_DIR}/src nadal w ${_prop} celu lvgl: "
-            "popraw filtr w cmake/deps.cmake")
+        message(FATAL_ERROR "Directory ${CMAKE_SOURCE_DIR}/src still in ${_prop} of the lvgl target: "
+            "fix the filter in cmake/deps.cmake")
     endif()
 endforeach()
 
@@ -57,7 +57,7 @@ if(DS_PLATFORM STREQUAL "host")
 
     add_library(unity STATIC ${unity_SOURCE_DIR}/src/unity.c)
     target_include_directories(unity SYSTEM PUBLIC ${unity_SOURCE_DIR}/src)
-    # fflush(stdout) po każdym teście i na końcu: linia FAIL trafia na wyjście
-    # przed raportem LeakSanitizera, który kończy proces bez opróżnienia buforów.
+    # fflush(stdout) after every test and at the end: the FAIL line reaches the output
+    # before the LeakSanitizer report, which ends the process without flushing buffers.
     target_compile_definitions(unity PUBLIC UNITY_USE_FLUSH_STDOUT)
 endif()

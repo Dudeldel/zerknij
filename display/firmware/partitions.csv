@@ -1,5 +1,5 @@
-# Tablica partycji ekranu Zerknij (flash 8 MB): nvs 24 KiB i jedna
-# aplikacja 4 MiB (bez OTA, bez phy_init: Wi-Fi i Bluetooth nieużywane).
+# Zerknij display partition table (8 MB flash): nvs 24 KiB and one
+# 4 MiB app (no OTA, no phy_init: Wi-Fi and Bluetooth unused).
 # Name,   Type, SubType, Offset,  Size
 nvs,      data, nvs,     0x9000,  0x6000
 factory,  app,  factory, 0x10000, 4M

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zerknij</title>
 <style>
-  /* Tło jak ekran zastępczy; płótno 800×480 na środku okna. */
+  /* Background like the fallback screen; the 800×480 canvas in the middle of the window. */
   html, body {
     margin: 0;
     height: 100%;
@@ -39,7 +39,7 @@
 <canvas id="canvas" width="800" height="480" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 <div id="error">Nie można uruchomić ekranu</div>
 <script>
-  // Błąd ładowania albo wywrotka programu: zamiast płótna stały komunikat.
+  // Load error or program crash: a fixed message instead of the canvas.
   function dsShowError() {
     document.getElementById("canvas").style.display = "none";
     document.getElementById("error").style.display = "flex";

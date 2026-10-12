@@ -1,16 +1,16 @@
-/* Wspólne widgety: tylko style lokalne obiektów i style z ds_theme. */
+/* Shared widgets: only objects' local styles and styles from ds_theme. */
 #include "ds_widgets.h"
 
 #include "assets/ds_fonts.h"
 #include "assets/ds_icons.h"
 #include "ds_theme.h"
 
-/* Przyciemnienie gradientu ikony źródła: 15% (38/255). */
+/* Gradient darkening of the source icon: 15% (38/255). */
 #define DS_SOURCE_DARKEN ((lv_opa_t)38)
-/* Od tej wielkości ikona źródła dostaje glif 32 px, poniżej 24 px. */
+/* From this size the source icon gets a 32 px glyph, below 24 px. */
 #define DS_SOURCE_ICON_LARGE_MIN 44
 
-/* Przycisk akcji: dziecko 0 to gniazdo ikony (ikona, w trakcie także kółko), 1 to tekst. */
+/* Action button: child 0 is the icon slot (icon, spinner while in progress), 1 is the text. */
 #define DS_BTN_SLOT_SIZE 24
 
 lv_obj_t *ds_card_create(lv_obj_t *parent)
@@ -37,7 +37,7 @@ lv_obj_t *ds_source_icon_create(lv_obj_t *parent, const char *icon, uint32_t col
     lv_obj_set_style_bg_color(box, base, 0);
     lv_obj_set_style_bg_grad_color(box, lv_color_darken(base, DS_SOURCE_DARKEN), 0);
     lv_obj_set_style_bg_grad_dir(box, LV_GRAD_DIR_VER, 0);
-    /* Miękka poświata w kolorze źródła. */
+    /* Soft glow in the source color. */
     lv_obj_set_style_shadow_width(box, size / 4, 0);
     lv_obj_set_style_shadow_offset_y(box, size / 16, 0);
     lv_obj_set_style_shadow_color(box, base, 0);
@@ -61,7 +61,7 @@ lv_obj_t *ds_badge_create(lv_obj_t *parent)
     lv_obj_set_style_bg_color(badge, lv_color_hex(DS_C_ACCENT), 0);
     lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
-    /* Obwódka w kolorze karty oddziela odznakę od ikony pod spodem. */
+    /* Outline in the card color separates the badge from the icon underneath. */
     lv_obj_set_style_border_color(badge, lv_color_hex(DS_C_CARD), 0);
     lv_obj_set_style_border_width(badge, 2, 0);
     lv_obj_set_style_pad_hor(badge, 7, 0);
@@ -75,7 +75,7 @@ lv_obj_t *ds_badge_create(lv_obj_t *parent)
 void ds_badge_set(lv_obj_t *badge, int32_t count)
 {
     if (count <= 0) {
-        /* Ukryta bez tekstu (żadnej treści poza widokiem). */
+        /* Hidden without text (no content beyond the view). */
         lv_label_set_text(badge, "");
         lv_obj_set_hidden(badge, true);
         return;
@@ -108,7 +108,7 @@ lv_obj_t *ds_action_button_create(lv_obj_t *parent, const char *icon, const char
     lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(btn, 8, 0);
-    /* W trakcie: przygaszony zamiast szarego filtra motywu domyślnego. */
+    /* In progress: dimmed instead of the default theme's grey filter. */
     lv_obj_set_style_recolor_opa(btn, LV_OPA_TRANSP, LV_STATE_DISABLED);
     lv_obj_set_style_opa(btn, LV_OPA_70, LV_STATE_DISABLED);
     lv_obj_set_style_shadow_opa(btn, LV_OPA_TRANSP, LV_STATE_DISABLED);

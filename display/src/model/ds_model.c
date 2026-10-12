@@ -1,10 +1,10 @@
-/* Stan tematów w pamięci (opis w ds_model.h). */
+/* Topic state in memory (description in ds_model.h). */
 #include "model/ds_model.h"
 
 #include <stddef.h>
 #include <string.h>
 
-/* Położenie i rozmiar danych każdego tematu w ds_model_t. */
+/* Location and size of each topic's data in ds_model_t. */
 #define TOPIC_DATA(field) {offsetof(ds_model_t, field), sizeof(((ds_model_t *)0)->field)}
 
 static const struct {

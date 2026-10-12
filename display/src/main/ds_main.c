@@ -15,7 +15,7 @@
 #include "ui/scr_system.h"
 #include "ui/scr_work.h"
 
-/* Akcje i okładka powłoki przez ds_app. */
+/* Shell actions and cover art through ds_app. */
 static const ds_ui_deps_t s_deps = {ds_app_action, ds_app_cancel, ds_app_fetch_art};
 
 static ds_main_model_hook_t s_hook;
@@ -44,8 +44,8 @@ void ds_main_start(lv_display_t *disp, ds_main_model_hook_t hook)
     ds_ui_register_screen(DS_SCR_MACROS, ds_scr_macros_ops());
     ds_ui_init(disp, &s_deps);
 
-    /* Bez tokenu ds_app nie łączy się wcale: warstwa braku połączenia z podpowiedzią.
-     * USB (ds_net_needs_token false) łączy się bez tokenu. */
+    /* Without a token ds_app does not connect at all: a no-connection layer with a hint.
+     * USB (ds_net_needs_token false) connects without a token. */
     const char *token = ds_platform_token();
     if (ds_net_needs_token() && (token == NULL || token[0] == '\0')) {
         ds_ui_set_offline_text("Brak tokenu: otwórz przez zerknij ui");

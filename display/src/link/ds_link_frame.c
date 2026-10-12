@@ -1,18 +1,18 @@
-/* Ramki łącza USB: CRC-32, COBS, dekoder strumienia i układ danych ramek. */
+/* USB link frames: CRC-32, COBS, stream decoder and frame data layout. */
 #include "link/ds_link_frame.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-/* Typ i CRC: najmniejsza ramka po dekodowaniu. */
+/* Type and CRC: the smallest frame after decoding. */
 #define FRAME_OVERHEAD 5u
-/* Najdłuższy blok COBS bez zera (kod 0xFF). */
+/* Longest COBS block without a zero (code 0xFF). */
 #define COBS_BLOCK 254u
-/* Początkowy bufor dekodera i próg zwalniania po dużym odcinku. */
+/* Initial decoder buffer and the threshold for releasing it after a large segment. */
 #define DECODER_INITIAL_CAP 256u
 #define DECODER_KEEP_CAP (64u * 1024u)
 
-/* CRC-32/ISO-HDLC, wielomian odwrócony 0xEDB88320. */
+/* CRC-32/ISO-HDLC, reversed polynomial 0xEDB88320. */
 static const uint32_t k_crc_table[256] = {
     0x00000000u, 0x77073096u, 0xEE0E612Cu, 0x990951BAu, 0x076DC419u, 0x706AF48Fu,
     0xE963A535u, 0x9E6495A3u, 0x0EDB8832u, 0x79DCB8A4u, 0xE0D5E91Eu, 0x97D2D988u,
@@ -59,7 +59,7 @@ static const uint32_t k_crc_table[256] = {
     0xB40BBE37u, 0xC30C8EA1u, 0x5A05DF1Bu, 0x2D02EF8Du,
 };
 
-/* Stan CRC bez końcowego odwrócenia, żeby liczyć sumę z kilku kawałków. */
+/* CRC state without the final inversion, so the sum can be computed from several pieces. */
 static uint32_t crc_update(uint32_t c, const uint8_t *p, size_t n)
 {
     for (size_t i = 0; i < n; i++) {
@@ -73,9 +73,9 @@ uint32_t ds_link_crc32(const uint8_t *p, size_t n)
     return crc_update(0xFFFFFFFFu, p, n) ^ 0xFFFFFFFFu;
 }
 
-/* --- Kodowanie ------------------------------------------------------------ */
+/* --- Encoding ------------------------------------------------------------- */
 
-/* Bajty po COBS dla raw B przed kodowaniem (bez 0x00 ramki); SIZE_MAX przy przepełnieniu. */
+/* Bytes after COBS for raw B before encoding (without the frame's 0x00); SIZE_MAX on overflow. */
 static size_t cobs_max(size_t raw)
 {
     size_t blocks = raw / COBS_BLOCK + (raw % COBS_BLOCK != 0u ? 1u : 0u);
@@ -104,7 +104,7 @@ size_t ds_link_encode(uint8_t type, const uint8_t *payload, size_t len, uint8_t 
     uint8_t tail[4];
     ds_link_put_u32(tail, crc);
 
-    /* Trzy kawałki danych przed kodowaniem: typ, dane, CRC. */
+    /* Three pieces of data before encoding: type, data, CRC. */
     const uint8_t *parts[3] = {head, payload, tail};
     const size_t lens[3] = {1u, len, 4u};
     const size_t total = len + FRAME_OVERHEAD;
@@ -112,7 +112,7 @@ size_t ds_link_encode(uint8_t type, const uint8_t *payload, size_t len, uint8_t 
     if (cap == 0u) {
         return 0;
     }
-    size_t code_pos = 0; /* miejsce kodu bieżącego bloku */
+    size_t code_pos = 0; /* position of the current block's code */
     size_t w = 1;
     uint8_t code = 1;
     size_t done = 0;
@@ -137,7 +137,7 @@ size_t ds_link_encode(uint8_t type, const uint8_t *payload, size_t len, uint8_t 
             if (code == 0xFFu) {
                 out[code_pos] = code;
                 if (done == total) {
-                    /* Pełny blok na samym końcu: bez bloku 01 (najkrótszy zapis). */
+                    /* Full block at the very end: no 01 block (the shortest encoding). */
                     code = 0;
                     break;
                 }
@@ -159,7 +159,7 @@ size_t ds_link_encode(uint8_t type, const uint8_t *payload, size_t len, uint8_t 
     return w;
 }
 
-/* --- Dekoder ---------------------------------------------------------------- */
+/* --- Decoder ---------------------------------------------------------------- */
 
 bool ds_link_decoder_init(ds_link_decoder_t *d, size_t max_payload)
 {
@@ -194,7 +194,7 @@ void ds_link_decoder_free(ds_link_decoder_t *d)
     memset(d, 0, sizeof(*d));
 }
 
-/* Po dużym odcinku bufor wraca do systemu; następny odcinek zaczyna od nowa. */
+/* After a large segment the buffer is returned to the system; the next segment starts from scratch. */
 static void shrink(ds_link_decoder_t *d)
 {
     if (d->cap > DECODER_KEEP_CAP) {
@@ -214,7 +214,7 @@ void ds_link_decoder_reset(ds_link_decoder_t *d)
     shrink(d);
 }
 
-/* Miejsce na need B (need <= max_segment). */
+/* Room for need B (need <= max_segment). */
 static bool reserve(ds_link_decoder_t *d, size_t need)
 {
     if (need <= d->cap) {
@@ -243,8 +243,8 @@ static void emit_error(const ds_link_sink_t *sink, ds_link_err_t err)
     }
 }
 
-/* COBS w miejscu (zapis nigdy nie wyprzedza odczytu). Wynik: długość albo SIZE_MAX,
- * gdy blok sięga poza koniec odcinka. Po ostatnim bloku zera nie ma. */
+/* In-place COBS (a write never gets ahead of a read). Result: length or SIZE_MAX
+ * when a block extends past the end of the segment. After the last block there is no zero. */
 static size_t cobs_decode_in_place(uint8_t *buf, size_t n)
 {
     size_t r = 0;
@@ -311,7 +311,7 @@ void ds_link_decoder_feed(ds_link_decoder_t *d, const uint8_t *data, size_t len,
         }
         size_t span = (size_t)((zero != NULL ? zero : end) - p);
         if (span > d->max_segment - d->len || !reserve(d, d->len + span)) {
-            /* Za długi odcinek: błąd od razu, reszta do 0x00 bez przechowywania. */
+            /* Segment too long: error right away, the rest up to 0x00 is not stored. */
             d->len = 0;
             d->discarding = true;
             shrink(d);
@@ -330,7 +330,7 @@ void ds_link_decoder_feed(ds_link_decoder_t *d, const uint8_t *data, size_t len,
     }
 }
 
-/* --- Układ danych ----------------------------------------------------------- */
+/* --- Data layout ------------------------------------------------------------ */
 
 static bool printable(uint8_t c)
 {

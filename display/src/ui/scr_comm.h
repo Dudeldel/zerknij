@@ -1,10 +1,10 @@
-/* Ekran karuzeli Komunikacja (mail, kafel „Czaty” z tematami chat i discord, messengers). */
+/* Communication carousel screen (mail, a "Czaty" tile with chat and discord topics, messengers). */
 #ifndef DS_SCR_COMM_H
 #define DS_SCR_COMM_H
 
 #include "ui/ds_ui.h"
 
-/* Operacje ekranu do ds_ui_register_screen(DS_SCR_COMM, …) (pamięć statyczna). */
+/* Screen operations for ds_ui_register_screen(DS_SCR_COMM, …) (static memory). */
 const ds_screen_ops_t *ds_scr_comm_ops(void);
 
 #endif /* DS_SCR_COMM_H */

@@ -1,5 +1,5 @@
-# Komponent main: płytka (panel RGB, CH422G, GT911), platforma ESP, port USB
-# łącza, alokator LVGL w PSRAM i pętla UI.
+# main component: the board (RGB panel, CH422G, GT911), ESP platform, USB link
+# port, LVGL allocator in PSRAM and the UI loop.
 idf_component_register(
     SRCS
         "main_esp.c"
@@ -20,14 +20,14 @@ idf_component_register(
         heap
         espressif__esp_lcd_touch_gt911
     LDFRAGMENTS "linker.lf"
-    # ds_core (i LVGL przez LV_STDLIB_CUSTOM) woła funkcje stąd: ds_platform_*
-    # i lv_*_core. Całe archiwum, żeby kolejność bibliotek przy linkowaniu nie
-    # miała znaczenia.
+    # ds_core (and LVGL through LV_STDLIB_CUSTOM) calls functions from here: ds_platform_*
+    # and lv_*_core. The whole archive, so that the library order when linking
+    # does not matter.
     WHOLE_ARCHIVE)
 
-# Ostrzeżenia jako błędy jak dla naszych źródeł w host i web, ale C11 z
-# rozszerzeniami GNU (-std=gnu11 zamiast -std=c11) i bez przywracania
-# wyłączonych przez ESP-IDF ostrzeżeń: nagłówki ESP-IDF (xt_utils.h, FreeRTOS)
-# używają asm z GNU i mają nieużywane parametry w funkcjach inline. Pełne flagi
-# (DS_STRICT_ESP_FLAGS) ma kod wspólny w ds_core.
+# Warnings as errors like for our sources in host and web, but C11 with
+# GNU extensions (-std=gnu11 instead of -std=c11) and without restoring the
+# warnings disabled by ESP-IDF: the ESP-IDF headers (xt_utils.h, FreeRTOS)
+# use GNU asm and have unused parameters in inline functions. The full flags
+# (DS_STRICT_ESP_FLAGS) are used by the shared code in ds_core.
 target_compile_options(${COMPONENT_LIB} PRIVATE -std=gnu11 -Wall -Wextra -Werror -Wshadow)

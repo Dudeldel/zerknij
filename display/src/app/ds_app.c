@@ -1,6 +1,6 @@
 /*
- * Aplikacja (singleton): połączenie z daemonem, ponawianie, model, akcje
- * i okładka. Logi tylko ze stałych: adresy zawierają token.
+ * Application (singleton): daemon connection, retries, model, actions
+ * and cover art. Logs only from constants: the URLs contain the token.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -17,20 +17,20 @@
 #define DS_MSG_UNAVAILABLE "Brak połączenia z daemonem"
 
 typedef enum {
-    CONN_WAIT,       /* bez połączenia, następna próba o retry_at_ms */
-    CONN_CONNECTING, /* ds_net_connect w toku */
+    CONN_WAIT,       /* not connected, next attempt at retry_at_ms */
+    CONN_CONNECTING, /* ds_net_connect in progress */
     CONN_OPEN,
-    CONN_DISABLED /* pusty token: bez łączenia i bez ponowień */
+    CONN_DISABLED /* empty token: no connecting and no retries */
 } conn_state_t;
 
-/* Ostatnio zgłoszony do UI stan połączenia. */
+/* Connection state last reported to the UI. */
 typedef enum { REPORTED_UNKNOWN, REPORTED_UP, REPORTED_DOWN } reported_t;
 
-/* Ponowienia po 1, 2, 5, potem co 10 s od zamknięcia. */
+/* Retries after 1, 2, 5, then every 10 s from the close. */
 static const uint32_t k_retry_ms[] = {1000u, 2000u, 5000u, 10000u};
 #define DS_RETRY_STEPS (sizeof(k_retry_ms) / sizeof(k_retry_ms[0]))
 
-/* Żądanie okładki w locie: odpowiedź z innego połączenia jest odrzucana. */
+/* Cover art request in flight: a response from another connection is discarded. */
 typedef struct {
     ds_http_cb cb;
     void *user;
@@ -38,8 +38,8 @@ typedef struct {
 } art_req_t;
 
 /*
- * Jedyny stan aplikacji. Statyczny, bo model ma ok. 270 KB (nigdy na stosie).
- * epoch rośnie przy każdym zamknięciu połączenia i wyjściu z active.
+ * The only application state. Static, because the model is about 270 KB (never on the stack).
+ * epoch grows on every connection close and on leaving active.
  */
 static struct {
     bool inited;
@@ -52,12 +52,12 @@ static struct {
     uint32_t retry_at_ms;
     uint32_t next_action;
     uint32_t epoch;
-    /* Bufory na wynik parsera (duże, więc nie na stosie). */
+    /* Buffers for the parser output (large, so not on the stack). */
     ds_event_t ev;
     ds_action_result_t res;
 } s_app;
 
-/* --- pomocnicze -------------------------------------------------------------- */
+/* --- helpers ----------------------------------------------------------------- */
 
 static void notify_model(uint32_t changed)
 {
@@ -66,7 +66,7 @@ static void notify_model(uint32_t changed)
     }
 }
 
-/* Zgłasza tylko zmianę względem ostatniego zgłoszenia (pierwsze zawsze). */
+/* Reports only a change relative to the last report (the first one always). */
 static void notify_connection(bool connected)
 {
     reported_t now = connected ? REPORTED_UP : REPORTED_DOWN;
@@ -96,8 +96,8 @@ static bool is_unreserved(unsigned char c)
 }
 
 /*
- * <scheme><origin><path>?token=<token z kodowaniem procentowym>.
- * false przy braku adresu daemona albo za małym buforze (bufor wtedy pusty).
+ * <scheme><origin><path>?token=<percent-encoded token>.
+ * false when the daemon address is missing or the buffer is too small (the buffer is then empty).
  */
 static bool build_url(char *out, size_t cap, const char *scheme, const char *path)
 {
@@ -135,7 +135,7 @@ static bool build_url(char *out, size_t cap, const char *scheme, const char *pat
     return true;
 }
 
-/* Zeruje bufor z tokenem (volatile: kompilator nie pominie zapisu). */
+/* Zeroes the token buffer (volatile: the compiler will not elide the write). */
 static void wipe(char *buf, size_t cap)
 {
     volatile char *p = buf;
@@ -153,8 +153,8 @@ static void schedule_retry(void)
 }
 
 /*
- * Treść z modelu od razu znika, a sesja wraca do „nieznana” (fail-closed:
- * ds_model_active jest false aż do pierwszego snapshotu nowego połączenia).
+ * The model content disappears immediately and the session returns to "unknown" (fail-closed:
+ * ds_model_active stays false until the first snapshot of the new connection).
  */
 static void forget_content(void)
 {
@@ -165,10 +165,10 @@ static void forget_content(void)
 }
 
 /*
- * Zamknięcie (każdy kod, także 4001) albo nieudane otwarcie: czyszczenie
- * modelu, oczekujące akcje dostają unavailable, następna próba według
- * k_retry_ms. on_connection(false) tylko przy zmianie zgłoszonego stanu
- * (zamknięcie otwartego albo pierwsza nieudana próba od startu).
+ * Close (any code, including 4001) or a failed open: clearing the
+ * model, pending actions get unavailable, next attempt according to
+ * k_retry_ms. on_connection(false) only on a change of the reported state
+ * (close of an open connection or the first failed attempt since start).
  */
 static void connection_lost(bool was_open)
 {
@@ -182,7 +182,7 @@ static void connection_lost(bool was_open)
     ds_pending_fail_all(&s_app.pending, "unavailable", DS_MSG_UNAVAILABLE);
 }
 
-/* --- zdarzenia sieci --------------------------------------------------------- */
+/* --- network events ---------------------------------------------------------- */
 
 static void net_on_open(void *user)
 {
@@ -208,7 +208,7 @@ static void net_on_message(void *user, const char *text, size_t len)
     ds_msg_kind_t kind =
         ds_proto_apply(&s_app.model, text, len, &changed, &s_app.ev, &s_app.res);
     if (was_active && !ds_model_active(&s_app.model)) {
-        s_app.epoch++; /* okładka pobrana przed blokadą już nie trafi do UI */
+        s_app.epoch++; /* cover art fetched before the lock no longer reaches the UI */
     }
     notify_model(changed);
 
@@ -219,7 +219,7 @@ static void net_on_message(void *user, const char *text, size_t len)
         }
         break;
     case DS_MSG_ACTION_RESULT: {
-        /* Kopia: cb może wysłać następną akcję, a bufor jest wspólny. */
+        /* Copy: cb may send the next action, and the buffer is shared. */
         ds_action_result_t res = s_app.res;
         memset(&s_app.res, 0, sizeof(s_app.res));
         ds_pending_resolve(&s_app.pending, &res);
@@ -247,14 +247,14 @@ static void net_on_close(void *user, int code)
     connection_lost(was_open);
 }
 
-/* Adres łącza USB (ds_net_usb.c pomija adresy). */
+/* USB link address (ds_net_usb.c ignores addresses). */
 #define DS_APP_USB_URL "usb"
 
 static void start_connect(void)
 {
     const ds_net_handlers_t h = {net_on_open, net_on_message, net_on_close, NULL};
     if (!ds_net_needs_token()) {
-        /* USB: bez tokenu i adresu daemona. */
+        /* USB: no token and no daemon address. */
         s_app.state = CONN_CONNECTING;
         if (!ds_net_connect(DS_APP_USB_URL, &h)) {
             connection_lost(false);
@@ -263,7 +263,7 @@ static void start_connect(void)
     }
     const char *token = ds_platform_token();
     if (token == NULL || token[0] == '\0') {
-        /* Bez tokenu daemon i tak odrzuci połączenie: nie łączymy się wcale. */
+        /* Without a token the daemon would reject the connection anyway: do not connect at all. */
         printf("ds: brak tokenu w adresie strony, nie łączę się z daemonem\n");
         s_app.state = CONN_DISABLED;
         forget_content();
@@ -289,16 +289,16 @@ static void start_connect(void)
 void ds_app_init(void)
 {
     if (s_app.inited) {
-        /* Restart (testy): oczekujące dostają unavailable. */
+        /* Restart (tests): pending actions get unavailable. */
         if (s_app.state == CONN_CONNECTING || s_app.state == CONN_OPEN) {
             ds_net_close();
         }
         s_app.state = CONN_WAIT;
         ds_pending_fail_all(&s_app.pending, "unavailable", DS_MSG_UNAVAILABLE);
     }
-    /* epoch i listener przeżywają restart: okładka w locie należy do
-     * poprzedniego stanu, a listener ustawiony przed init dostaje zgłoszenia
-     * już z samego startu. */
+    /* epoch and listener survive a restart: a cover art request in flight belongs to the
+     * previous state, and a listener set before init receives the reports
+     * from the very start. */
     uint32_t epoch = s_app.epoch + 1;
     ds_app_listener_t listener = s_app.listener;
     memset(&s_app, 0, sizeof(s_app));
@@ -316,7 +316,7 @@ void ds_app_tick(void)
     if (!s_app.inited) {
         return;
     }
-    /* USB: odczyt portu i zdarzenia łącza (web: nic). */
+    /* USB: port read and link events (web: nothing). */
     ds_net_poll();
     uint32_t now = ds_platform_ms();
     if (s_app.state == CONN_WAIT && (int32_t)(now - s_app.retry_at_ms) >= 0) {

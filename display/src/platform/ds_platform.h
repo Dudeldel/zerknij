@@ -1,8 +1,8 @@
 /*
- * Warstwa platformy: czas, token i adres daemona.
+ * Platform layer: time, token and daemon address.
  *
- * Jedyna warstwa zależna od platformy. Implementacje: host (testy, stan
- * ustawiany z testów), web (Emscripten, zadanie 3), później ESP.
+ * The only platform-dependent layer. Implementations: host (tests, state
+ * set from tests), web (Emscripten, task 3), later ESP.
  */
 #ifndef DS_PLATFORM_H
 #define DS_PLATFORM_H
@@ -13,28 +13,28 @@
 extern "C" {
 #endif
 
-/* Czas monotoniczny w milisekundach (zawija się po ok. 49 dniach). */
+/* Monotonic time in milliseconds (wraps around after about 49 days). */
 uint32_t ds_platform_ms(void);
 
-/* Czas uniksowy w sekundach. */
+/* Unix time in seconds. */
 int64_t ds_platform_epoch(void);
 
-/* Godzina lokalna jako "HH:MM" zakończone NUL. Jedyne źródło czasu lokalnego:
- * reszta kodu nie woła localtime ani nie zależy od TZ (host ustawia TZ
- * na Europe/Warsaw przy każdym wywołaniu). */
+/* Local time as "HH:MM" NUL-terminated. The only source of local time:
+ * the rest of the code does not call localtime or depend on TZ (the host sets TZ
+ * to Europe/Warsaw on every call). */
 void ds_platform_local_hhmm(char out[6]);
 
-/* Token API daemona (pusty napis, gdy brak). */
+/* Daemon API token (empty string when missing). */
 const char *ds_platform_token(void);
 
-/* Adres daemona jako host:port, np. "127.0.0.1:8765". */
+/* Daemon address as host:port, e.g. "127.0.0.1:8765". */
 const char *ds_platform_origin(void);
 
 #if defined(DS_PLATFORM_HOST)
-/* Tylko host: stan czasu ustawiany w testach. */
+/* Host only: time state set in tests. */
 void ds_platform_host_set_ms(uint32_t ms);
 void ds_platform_host_set_epoch(int64_t epoch);
-/* Token zwracany przez ds_platform_token; NULL przywraca domyślny "test". */
+/* Token returned by ds_platform_token; NULL restores the default "test". */
 void ds_platform_host_set_token(const char *token);
 #endif
 

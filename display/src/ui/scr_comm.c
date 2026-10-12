@@ -1,17 +1,17 @@
 /*
- * Ekran Komunikacja: siatka 2×2 z kaflami Poczta, Czaty, Messenger
- * i WhatsApp.
+ * Communication screen: a 2×2 grid with the Poczta, Czaty, Messenger
+ * and WhatsApp tiles.
  *
- * Kafel „Czaty” łączy tematy chat i discord (ds_chats_build, reguły stanów
- * w ds_chats_view.h): wiersze obu źródeł od najnowszej wiadomości, z ikoną
- * źródła; wiersz Chatu otwiera przestrzeń (chat.open), wiersz Discorda
- * wyciąga okno aplikacji (discord.open). Temat panelu to chat, więc
- * przytrzymanie odświeża chat.
+ * The "Czaty" tile joins the chat and discord topics (ds_chats_build, state rules
+ * in ds_chats_view.h): rows of both sources from the newest message, with the
+ * source icon; a Chat row opens the space (chat.open), a Discord row
+ * brings up the app window (discord.open). The panel topic is chat, so
+ * a long press refreshes chat.
  *
- * Kafle powstają raz; wiersze maili i rozmów są budowane od nowa przy
- * zmianie tematu (wiersz z oczekującą akcją anuluje ją przy usunięciu).
- * Dotknięcie kafla Poczta albo Czaty (poza wierszem) otwiera okno z pełną
- * listą, przytrzymanie kafla (także na wierszu) odświeża temat.
+ * Tiles are created once; mail and conversation rows are rebuilt when
+ * the topic changes (a row with a pending action cancels it when removed).
+ * Tapping the Poczta or Czaty tile (outside a row) opens a window with the full
+ * list, long-pressing the tile (also on a row) refreshes the topic.
  */
 #include "scr_comm.h"
 
@@ -28,9 +28,9 @@
 #include "ui/ds_widgets.h"
 #include "ui/scr_util.h"
 
-/* Wysokość dolnego rzędu (komunikatory). */
+/* Height of the bottom row (messengers). */
 #define MSGR_H 84
-/* Wierszy na kaflu (reszta w oknie). */
+/* Rows on a tile (the rest in the window). */
 #define TILE_ROWS 4
 
 typedef enum { MODAL_NONE, MODAL_MAIL, MODAL_CHAT } modal_kind_t;
@@ -44,28 +44,28 @@ typedef struct {
     lv_obj_t *status;
 } msgr_t;
 
-/* Stan ekranu (część singletonu ds_ui: obiekty na kaflu Komunikacja). */
+/* Screen state (part of the ds_ui singleton: objects on the Communication tile). */
 static struct {
     lv_obj_t *tile;
     ds_scr_panel_t mail;
     ds_scr_header_t mail_head;
     lv_obj_t *mail_list;
-    /* Kafel „Czaty” (temat panelu chat, dane z chat i discord). */
+    /* "Czaty" tile (panel topic chat, data from chat and discord). */
     ds_scr_panel_t chat;
     ds_scr_header_t chat_head;
     lv_obj_t *chat_list;
-    /* Lista ostatniej przebudowy kafla albo okna (duża jak na stos). */
+    /* List of the last rebuild of a tile or window (large for the stack). */
     ds_chats_t chats;
     msgr_t msgr[2];
-    /* Okno z pełną listą (ważne do zamknięcia, zob. on_modal_close). */
+    /* Window with the full list (valid until closed, see on_modal_close). */
     modal_kind_t modal;
     lv_obj_t *modal_note;
     lv_obj_t *modal_list;
 } s_comm;
 
-/* --- Pomocnicze ----------------------------------------------------------------- */
+/* --- Helpers -------------------------------------------------------------------- */
 
-/* Nazwa nadawcy z "Imię Nazwisko <adres>"; bez nazwy sam adres. */
+/* Sender name from "First Last <address>"; without a name just the address. */
 static void sender_name(char *out, size_t cap, const char *from)
 {
     const char *lt = strstr(from, " <");
@@ -77,7 +77,7 @@ static void sender_name(char *out, size_t cap, const char *from)
         }
         memcpy(buf, from, n);
         buf[n] = '\0';
-        /* Nazwa w cudzysłowie: "Jan Kowalski" <adres>. */
+        /* Name in quotes: "Jan Kowalski" <address>. */
         if (n >= 2 && buf[0] == '"' && buf[n - 1] == '"') {
             buf[n - 1] = '\0';
             ds_text_copy(out, cap, buf + 1);
@@ -108,8 +108,8 @@ static const char *account_label(const ds_model_t *m, const char *account_id)
 }
 
 /*
- * Pierwsza linia wiersza: opcjonalna ikona źródła (icon NULL: bez ikony),
- * tekst główny i miejsce na prawą część (godzina, licznik).
+ * First line of a row: optional source icon (icon NULL: no icon),
+ * main text and room for the right part (time, counter).
  */
 static lv_obj_t *row_top(lv_obj_t *row, const char *icon, uint32_t icon_color, const char *text)
 {
@@ -138,7 +138,7 @@ static void cancel_children(lv_obj_t *list)
     }
 }
 
-/* --- Akcje wierszy ----------------------------------------------------------------- */
+/* --- Row actions ------------------------------------------------------------------- */
 
 static void on_modal_row_done(lv_obj_t *owner, const ds_action_result_t *res)
 {
@@ -148,7 +148,7 @@ static void on_modal_row_done(lv_obj_t *owner, const ds_action_result_t *res)
     }
 }
 
-/* Wiersz w oknie zamyka okno po otwarciu, na kaflu tylko błąd. */
+/* A row in the window closes the window after opening, on a tile only the error. */
 static ds_scr_done_fn done_for(lv_obj_t *row)
 {
     return s_comm.modal_list != NULL && lv_obj_get_parent(row) == s_comm.modal_list
@@ -187,14 +187,14 @@ static void on_discord_row(lv_event_t *e)
     lv_obj_t *row = lv_event_get_current_target(e);
     uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     const ds_model_t *m = ds_ui_model();
-    /* Rozmowy już nie ma albo Discord zniknął z szyny: nic do wyciągnięcia. */
+    /* The conversation is gone or Discord disappeared from the bus: nothing to bring up. */
     if (m == NULL || !m->discord.running || i >= m->discord.n_conversations) {
         return;
     }
     ds_scr_action(row, DS_SCR_BUSY_DISABLE, "discord.open", "{}", done_for(row));
 }
 
-/* --- Wiersze ------------------------------------------------------------------------ */
+/* --- Rows ------------------------------------------------------------------------- */
 
 static void add_mail_row(lv_obj_t *list, const ds_model_t *m, uint32_t i, bool with_account)
 {
@@ -217,9 +217,9 @@ static void add_mail_row(lv_obj_t *list, const ds_model_t *m, uint32_t i, bool w
 }
 
 /*
- * Treść wiersza rozmowy (Chat albo Discord): ikona źródła, nazwa, pigułka
- * z liczbą nieprzeczytanych w kolorze źródła i „nadawca: tekst” (sam tekst
- * bez nadawcy albo przy nadawcy równym nazwie rozmowy).
+ * Content of a conversation row (Chat or Discord): source icon, name, pill
+ * with the unread count in the source color and "sender: text" (just the text
+ * without a sender or when the sender equals the conversation name).
  */
 static void fill_conversation_row(lv_obj_t *row, const char *icon, uint32_t color,
                                   const char *name, int32_t unread, const ds_chat_last_t *last)
@@ -234,7 +234,7 @@ static void fill_conversation_row(lv_obj_t *row, const char *icon, uint32_t colo
     if (!last->present) {
         buf[0] = '\0';
     } else if (last->sender[0] == '\0' || strcmp(last->sender, name) == 0) {
-        /* Rozmowa 1:1: nadawca to nazwa rozmowy. */
+        /* 1:1 conversation: the sender is the conversation name. */
         snprintf(buf, sizeof(buf), "%s", last->text);
     } else {
         snprintf(buf, sizeof(buf), "%s: %s", last->sender, last->text);
@@ -271,7 +271,7 @@ static void fill_mail(lv_obj_t *list, const ds_model_t *m, uint32_t max, bool wi
     ds_scr_list_end(list, y);
 }
 
-/* Pierwsze max wierszy z s_comm.chats (wynik ds_chats_build dla tego samego m). */
+/* First max rows of s_comm.chats (result of ds_chats_build for the same m). */
 static void fill_chats(lv_obj_t *list, const ds_model_t *m, uint32_t max)
 {
     int32_t y = ds_scr_list_begin(list);
@@ -291,12 +291,12 @@ static void fill_chats(lv_obj_t *list, const ds_model_t *m, uint32_t max)
     ds_scr_list_end(list, y);
 }
 
-/* --- Okno z pełną listą --------------------------------------------------------------- */
+/* --- Window with the full list -------------------------------------------------------- */
 
 static void on_modal_close(void *user)
 {
     (void)user;
-    /* Zawartość okna jest już nieważna: wyniki akcji wierszy nie trafią do niej. */
+    /* The window content is already invalid: row action results will not reach it. */
     cancel_children(s_comm.modal_list);
     s_comm.modal_list = NULL;
     s_comm.modal_note = NULL;
@@ -305,7 +305,7 @@ static void on_modal_close(void *user)
 
 static void fill_modal(const ds_model_t *m)
 {
-    /* Temat komunikatu przy nieaktualnych danych i widok (Czaty: z obu źródeł). */
+    /* Message topic for stale data and the view (Czaty: from both sources). */
     ds_topic_t t = DS_T_MAIL;
     ds_topic_view_t view = DS_VIEW_EMPTY;
     if (s_comm.modal == MODAL_MAIL) {
@@ -315,10 +315,10 @@ static void fill_modal(const ds_model_t *m)
         t = s_comm.chats.card_topic;
         view = s_comm.chats.view;
     }
-    /* Przewija się zawartość okna (rodzic listy): pozycja zostaje po przebudowie. */
+    /* The window content scrolls (the list's parent): the position stays after a rebuild. */
     lv_obj_t *content = lv_obj_get_parent(s_comm.modal_list);
     int32_t y = lv_obj_get_scroll_y(content);
-    /* Nieaktualne dane: komunikat błędu źródła nad listą (znika po powrocie do ok). */
+    /* Stale data: the source's error message above the list (disappears on return to ok). */
     lv_obj_clean(s_comm.modal_note);
     bool stale = view == DS_VIEW_STALE;
     lv_obj_set_hidden(s_comm.modal_note, !stale);
@@ -366,14 +366,14 @@ static void open_modal(modal_kind_t kind)
 
 static void on_card_clicked(lv_event_t *e)
 {
-    /* Tylko dotknięcie samego kafla (wiersze obsługują się same). */
+    /* Only a tap on the tile itself (rows handle themselves). */
     if (lv_event_get_target(e) != lv_event_get_current_target(e)) {
         return;
     }
     open_modal((modal_kind_t)(uintptr_t)lv_event_get_user_data(e));
 }
 
-/* --- Komunikatory --------------------------------------------------------------------- */
+/* --- Messengers ----------------------------------------------------------------------- */
 
 static void on_msgr_clicked(lv_event_t *e)
 {
@@ -441,7 +441,7 @@ static void update_msgr(msgr_t *x, const ds_model_t *m, const ds_messenger_app_t
     lv_label_set_text(x->status, a->open ? "otwarty" : "zamknięty");
 }
 
-/* --- Budowa i aktualizacja --------------------------------------------------------------- */
+/* --- Build and update ------------------------------------------------------------------ */
 
 static lv_obj_t *create_list_tile(ds_scr_panel_t *p, ds_scr_header_t *h, lv_obj_t *parent,
                                   ds_topic_t t, const char *title, const char *icon,
@@ -451,7 +451,7 @@ static lv_obj_t *create_list_tile(ds_scr_panel_t *p, ds_scr_header_t *h, lv_obj_
     lv_obj_add_event_cb(p->card, on_card_clicked, LV_EVENT_SHORT_CLICKED, (void *)(uintptr_t)kind);
     lv_obj_set_style_pad_row(p->card, 6, 0);
     ds_scr_header_create(h, p->card, icon, color, title);
-    /* Strzałka: dotknięcie kafla otwiera pełną listę. */
+    /* Arrow: a tap on the tile opens the full list. */
     ds_scr_label(h->box, &ds_icons_24, DS_C_MUTED, DS_ICON_CHEVRON);
     lv_obj_t *list = ds_scr_list(p->card);
     lv_obj_set_event_bubble(list, true);
@@ -484,7 +484,7 @@ static void create(lv_obj_t *tile)
 
     s_comm.mail_list = create_list_tile(&s_comm.mail, &s_comm.mail_head, grid, DS_T_MAIL, "Poczta",
                                         DS_ICON_MAIL, DS_C_MAIL, MODAL_MAIL);
-    /* Czaty: neutralna ikona, bo kafel ma dwa źródła (ustalenie 10). */
+    /* Czaty: neutral icon, because the tile has two sources (decision 10). */
     s_comm.chat_list = create_list_tile(&s_comm.chat, &s_comm.chat_head, grid, DS_T_CHAT, "Czaty",
                                         DS_ICON_CHAT, DS_C_MUTED, MODAL_CHAT);
     create_msgr(&s_comm.msgr[0], grid, "Messenger", "messenger", DS_ICON_MESSENGER,

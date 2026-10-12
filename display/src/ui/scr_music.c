@@ -1,13 +1,13 @@
 /*
- * Ekran Muzyka: okładka po lewej, po prawej tytuł, wykonawca, album,
- * przyciski odtwarzania i karta mikrofonu.
+ * Music screen: cover art on the left, on the right title, artist, album,
+ * playback buttons and the microphone card.
  *
- * Akcje: każdy przycisk i przełącznik ma własny stan „w trakcie” (numer
- * żądania w user wyniku, więc wynik dla usuniętego ekranu albo starego
- * żądania jest pomijany); usunięcie ekranu anuluje oczekujące akcje.
- * Okładka: numer żądania w user ds_ui_fetch_art (nic do utrzymania przy
- * życiu); wynik po zmianie adresu albo po wyczyszczeniu tematu jest
- * pomijany.
+ * Actions: every button and toggle has its own "in progress" state (request
+ * number in the result's user, so a result for a removed screen or a stale
+ * request is skipped); removing the screen cancels pending actions.
+ * Cover art: request number in the user of ds_ui_fetch_art (nothing to keep
+ * alive); a result after an address change or after the topic is cleared is
+ * skipped.
  */
 #include "scr_music.h"
 
@@ -29,22 +29,22 @@
 #define DS_SCR_MUSIC_INFO_W 440
 #define DS_SCR_MUSIC_BTN 60
 #define DS_SCR_MUSIC_BTN_PLAY 84
-/* Tło małych przycisków (jak przyciski okna). */
+/* Background of the small buttons (like the window buttons). */
 #define DS_SCR_MUSIC_C_BUTTON 0xf1e8dd
 
 #define DS_SCR_MUSIC_TOPICS                                                                      \
     (DS_TOPIC_BIT(DS_T_MEDIA) | DS_TOPIC_BIT(DS_T_MIC) | DS_TOPIC_BIT(DS_T_SESSION))
 
-/* Gniazda akcji: trzy przyciski i przełącznik mikrofonu. */
+/* Action slots: three buttons and the microphone toggle. */
 enum { SLOT_PREV, SLOT_PLAY, SLOT_NEXT, SLOT_MIC, SLOT__COUNT };
 
 typedef struct {
     bool busy;
-    uint32_t token; /* numer żądania w user wyniku */
-    uint32_t id;    /* numer akcji z ds_ui_action (0, gdy wynik przyszedł od razu) */
+    uint32_t token; /* request number in the result's user */
+    uint32_t id;    /* action number from ds_ui_action (0 when the result arrived immediately) */
 } pending_t;
 
-/* Część singletonu ds_ui: obiekty i stan bieżącego kafla. */
+/* Part of the ds_ui singleton: objects and state of the current tile. */
 static struct {
     lv_obj_t *root;
     lv_obj_t *art_img;
@@ -52,16 +52,16 @@ static struct {
     lv_obj_t *title;
     lv_obj_t *artist;
     lv_obj_t *album;
-    lv_obj_t *notice; /* karta tematu niedostępnego */
+    lv_obj_t *notice; /* unavailable-topic card */
     lv_obj_t *buttons[3];
     lv_obj_t *glyphs[3];
     lv_obj_t *mic_switch;
     lv_obj_t *mic_icon;
     lv_obj_t *mic_state;
     pending_t pending[SLOT__COUNT];
-    bool mic_prev_checked; /* pozycja przełącznika przed dotknięciem */
-    bool media_ok;         /* przyciski odtwarzania aktywne */
-    bool mic_ok;           /* przełącznik aktywny */
+    bool mic_prev_checked; /* toggle position before the tap */
+    bool media_ok;         /* playback buttons active */
+    bool mic_ok;           /* toggle active */
     bool playing;
     lv_image_dsc_t *art;
     bool art_waiting;
@@ -69,10 +69,10 @@ static struct {
     char art_url[DS_STR_ART_URL];
 } s_music;
 
-/* Numery żądań rosną przez cały program (także między kolejnymi ekranami). */
+/* Request numbers grow throughout the program (also across successive screens). */
 static uint32_t s_music_tokens;
 
-/* --- Pomocnicze --------------------------------------------------------------------------- */
+/* --- Helpers ------------------------------------------------------------------------------ */
 
 static lv_obj_t *plain_box(lv_obj_t *parent)
 {
@@ -107,7 +107,7 @@ static void set_text_or_hide(lv_obj_t *l, const char *text)
     lv_obj_set_hidden(l, empty);
 }
 
-/* --- Okładka -------------------------------------------------------------------------- */
+/* --- Cover art ------------------------------------------------------------------------- */
 
 static void drop_art(void)
 {
@@ -121,7 +121,7 @@ static void drop_art(void)
     }
 }
 
-/* Koniec oczekiwania na okładkę i zapomniany adres (temat bez okładki, blokada). */
+/* End of waiting for cover art and the forgotten address (topic without cover art, lock). */
 static void forget_art(void)
 {
     s_music.art_url[0] = '\0';
@@ -138,7 +138,7 @@ static void on_art(void *user, int status, const uint8_t *data, size_t len,
         return;
     }
     s_music.art_waiting = false;
-    /* Format po sygnaturze danych (JPG albo PNG), nie po Content-Type. */
+    /* Format by data signature (JPG or PNG), not by Content-Type. */
     lv_image_dsc_t *art =
         status == 200 && data != NULL ? ds_art_decode(data, len, DS_SCR_MUSIC_ART_SIZE) : NULL;
     if (art == NULL) {
@@ -149,7 +149,7 @@ static void on_art(void *user, int status, const uint8_t *data, size_t len,
     s_music.art = art;
     lv_image_set_src(s_music.art_img, art);
     lv_obj_set_hidden(s_music.art_img, false);
-    /* Stara okładka po przełączeniu źródła widgetu. */
+    /* Old cover art after switching the widget's source. */
     ds_art_free(old);
 }
 
@@ -166,14 +166,14 @@ static void update_art(const ds_model_t *m, bool media_data)
     ds_text_copy(s_music.art_url, sizeof(s_music.art_url), url);
     s_music.art_token = ++s_music_tokens;
     s_music.art_waiting = true;
-    /* Do wyniku zostaje poprzednia okładka (bez mignięcia kafla zastępczego). */
+    /* Until the result the previous cover art stays (no flash of the placeholder tile). */
     if (!ds_ui_fetch_art(on_art, (void *)(uintptr_t)s_music.art_token)) {
-        /* Nie wysłano (bez połączenia): kolejna aktualizacja tematu spróbuje znowu. */
+        /* Not sent (without a connection): the next topic update will try again. */
         forget_art();
     }
 }
 
-/* --- Przyciski i akcje --------------------------------------------------------------------- */
+/* --- Buttons and actions ---------------------------------------------------------------- */
 
 static void set_round_busy(int slot, bool busy, bool enabled)
 {
@@ -218,7 +218,7 @@ static void refresh_controls(void)
     }
 }
 
-/* Ikona i opis mikrofonu według pozycji przełącznika (włączony = mikrofon działa). */
+/* Microphone icon and description by toggle position (on = the microphone works). */
 static void refresh_mic_text(void)
 {
     bool on = lv_obj_has_state(s_music.mic_switch, LV_STATE_CHECKED);
@@ -242,7 +242,7 @@ static void set_mic_checked(bool checked)
     }
 }
 
-/* Pozycja z wyniku mic.set_mute ({"muted": bool}); false, gdy wyniku nie da się odczytać. */
+/* Position from the mic.set_mute result ({"muted": bool}); false when the result cannot be read. */
 static bool result_muted(const ds_action_result_t *res, bool *muted)
 {
     if (res->result_json == NULL) {
@@ -268,7 +268,7 @@ static void on_action_result(void *user, const ds_action_result_t *res)
         }
     }
     if (slot < 0 || s_music.root == NULL) {
-        return; /* usunięty ekran albo stare żądanie */
+        return; /* removed screen or a stale request */
     }
     s_music.pending[slot] = (pending_t){0};
     if (slot == SLOT_MIC) {
@@ -289,7 +289,7 @@ static void on_action_result(void *user, const ds_action_result_t *res)
 static void start_action(int slot, const char *name, const char *params)
 {
     pending_t *p = &s_music.pending[slot];
-    /* Stan „w trakcie” przed wysłaniem: wynik może przyjść od razu (bez połączenia). */
+    /* "In progress" state before sending: the result may arrive immediately (without a connection). */
     p->busy = true;
     p->token = ++s_music_tokens;
     p->id = 0;
@@ -323,7 +323,7 @@ static void on_mic_changed(lv_event_t *e)
     start_action(SLOT_MIC, "mic.set_mute", on ? "{\"muted\":false}" : "{\"muted\":true}");
 }
 
-/* --- Budowa ------------------------------------------------------------------------------ */
+/* --- Build ------------------------------------------------------------------------------- */
 
 static lv_obj_t *round_button(lv_obj_t *parent, int slot, const char *icon)
 {
@@ -347,7 +347,7 @@ static lv_obj_t *round_button(lv_obj_t *parent, int slot, const char *icon)
         lv_obj_set_style_bg_grad_dir(btn, LV_GRAD_DIR_NONE, 0);
         lv_obj_set_style_shadow_width(btn, 0, 0);
     }
-    /* Nieaktywny: przygaszony zamiast szarego filtra motywu. */
+    /* Inactive: dimmed instead of the theme's grey filter. */
     lv_obj_set_style_recolor_opa(btn, LV_OPA_TRANSP, LV_STATE_DISABLED);
     lv_obj_set_style_opa(btn, LV_OPA_40, LV_STATE_DISABLED);
     lv_obj_set_style_shadow_opa(btn, LV_OPA_TRANSP, LV_STATE_DISABLED);
@@ -360,7 +360,7 @@ static lv_obj_t *round_button(lv_obj_t *parent, int slot, const char *icon)
     return btn;
 }
 
-/* Kafel zastępczy okładki: zieleń Spotify, krążki i nuta. */
+/* Placeholder cover art tile: Spotify green, discs and a note. */
 static void art_placeholder(lv_obj_t *box)
 {
     lv_color_t green = lv_color_hex(DS_C_SPOTIFY);
@@ -396,7 +396,7 @@ static void build_art(lv_obj_t *root)
     lv_obj_set_style_shadow_opa(box, LV_OPA_20, 0);
     art_placeholder(box);
 
-    /* Okładka nad kaflem zastępczym, z tym samym zaokrągleniem. */
+    /* Cover art above the placeholder tile, with the same rounding. */
     lv_obj_t *img = lv_image_create(box);
     lv_obj_set_size(img, DS_SCR_MUSIC_ART_SIZE, DS_SCR_MUSIC_ART_SIZE);
     lv_obj_set_style_radius(img, 16, 0);
@@ -463,7 +463,7 @@ static void build_info(lv_obj_t *root)
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(controls, 22, 0);
     lv_obj_set_style_pad_ver(controls, 14, 0);
-    /* Miejsce na cień dużego przycisku. */
+    /* Room for the shadow of the large button. */
     lv_obj_set_overflow_visible(controls, true);
     round_button(controls, SLOT_PREV, DS_ICON_PREV);
     round_button(controls, SLOT_PLAY, DS_ICON_PLAY);
@@ -472,7 +472,7 @@ static void build_info(lv_obj_t *root)
     build_mic(col);
 }
 
-/* --- Aktualizacja --------------------------------------------------------------------------- */
+/* --- Update ---------------------------------------------------------------------------- */
 
 static void update_media(const ds_model_t *m)
 {
@@ -503,7 +503,7 @@ static void update_media(const ds_model_t *m)
         set_text_or_hide(s_music.artist, NULL);
         set_text_or_hide(s_music.album, NULL);
     }
-    /* Znacznik „nieaktualne” przy stale: obok nazwy źródła. */
+    /* "Stale" mark when stale: next to the source name. */
     lv_obj_t *head = lv_obj_get_parent(s_music.status);
     lv_obj_t *mark = lv_obj_get_child(head, 2);
     if (view == DS_VIEW_STALE && mark == NULL) {
@@ -518,7 +518,7 @@ static void update_mic(const ds_model_t *m)
 {
     ds_topic_view_t view = ds_ui_topic_view(m, DS_T_MIC);
     s_music.mic_ok = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
-    /* W trakcie akcji pozycję ustawia jej wynik, nie temat. */
+    /* While an action is in progress its result sets the position, not the topic. */
     if (!s_music.pending[SLOT_MIC].busy) {
         set_mic_checked(s_music.mic_ok && !m->mic.muted);
     }
@@ -528,7 +528,7 @@ static void update_mic(const ds_model_t *m)
 static void on_root_delete(lv_event_t *e)
 {
     (void)e;
-    /* Oczekujące akcje anulowane: wynik nie trafi do usuniętego ekranu. */
+    /* Pending actions cancelled: the result will not reach the removed screen. */
     for (int i = 0; i < SLOT__COUNT; i++) {
         if (s_music.pending[i].busy && s_music.pending[i].id != 0) {
             ds_ui_cancel(s_music.pending[i].id);

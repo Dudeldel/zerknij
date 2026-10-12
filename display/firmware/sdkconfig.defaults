@@ -1,44 +1,44 @@
-# Firmware ekranu Zerknij na Waveshare ESP32-S3-Touch-LCD-7 (ESP-IDF v6.1).
-# Ustawienia procesora, flash, PSRAM i cache jak w oficjalnym demie Waveshare
+# Zerknij display firmware on Waveshare ESP32-S3-Touch-LCD-7 (ESP-IDF v6.1).
+# CPU, flash, PSRAM and cache settings as in the official Waveshare demo
 # examples/ESP-IDF/09_lvgl_v9_demo/sdkconfig.defaults
 # (github.com/waveshareteam/ESP32-S3-Touch-LCD-7, commit bc51a84).
 CONFIG_IDF_TARGET="esp32s3"
 
-# Procesor i system
+# CPU and system
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_FREERTOS_HZ=1000
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 
-# Flash 8 MB, QIO 80 MHz; partycje: nvs 24 KiB i factory 4 MiB
+# Flash 8 MB, QIO 80 MHz; partitions: nvs 24 KiB and factory 4 MiB
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
 CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
-# PSRAM 8 MB octal, 80 MHz (demo z LVGL 9; wiki podaje 120 MHz, uwaga 10 planu)
+# PSRAM 8 MB octal, 80 MHz (demo with LVGL 9; the wiki says 120 MHz, plan note 10)
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
-# Kod i stałe wykonywane z PSRAM (wybiera SPIRAM_FETCH_INSTRUCTIONS i SPIRAM_RODATA)
+# Code and constants executed from PSRAM (selects SPIRAM_FETCH_INSTRUCTIONS and SPIRAM_RODATA)
 CONFIG_SPIRAM_XIP_FROM_PSRAM=y
-# .bss z fragmentu linkera (main/linker.lf: stan ds_core) w PSRAM
+# .bss from the linker fragment (main/linker.lf: ds_core state) in PSRAM
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
-# malloc() także z PSRAM: alokacje powyżej 16 KiB (bufor ramki łącza, kolejka
-# wyjściowa, duże teksty JSON) najpierw w PSRAM, mniejsze w wewnętrznej DRAM
+# malloc() also from PSRAM: allocations above 16 KiB (link frame buffer, output
+# queue, large JSON texts) first in PSRAM, smaller ones in internal DRAM
 CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
 
-# Cache (jak w demie)
+# Cache (as in the demo)
 CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
 CONFIG_ESP32S3_DATA_CACHE_64KB=y
 CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 
 
-# Konsola i logi tylko na UART0 (port z mostkiem CH343). USB-Serial-JTAG niesie
-# wyłącznie ramki łącza, więc bez drugiej konsoli na USB.
+# Console and logs only on UART0 (the port with the CH343 bridge). USB-Serial-JTAG carries
+# only link frames, so no second console on USB.
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 
-# LVGL konfigurowany plikiem src/lv_conf.h (LV_CONF_PATH), nie Kconfig
+# LVGL configured by the src/lv_conf.h file (LV_CONF_PATH), not Kconfig
 # CONFIG_LV_CONF_SKIP is not set

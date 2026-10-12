@@ -1,8 +1,8 @@
 /*
- * Powiadomienia (część singletonu ds_ui): kafelek wysuwany z góry
- * (200 ms) na 5 s, kolejka najwyżej 10 oczekujących (przy przepełnieniu
- * odrzucane najstarsze). Błąd (4 s) i „Cofnij” (5 s) pokazują się od razu,
- * a wyparte powiadomienie wraca na początek kolejki.
+ * Notifications (part of the ds_ui singleton): a tile sliding in from the top
+ * (200 ms) for 5 s, a queue of at most 10 pending (on overflow
+ * the oldest are dropped). An error (4 s) and "Cofnij" (Undo, 5 s) show up immediately,
+ * and the displaced notification returns to the front of the queue.
  */
 #ifndef DS_TOAST_H
 #define DS_TOAST_H
@@ -21,42 +21,42 @@
 #define DS_TOAST_UNDO_MS 5000u
 #define DS_TOAST_INFO_MS 3000u
 
-/* Kafelek na parent (na wierzchu); bez powiadomień do ds_toast_set_enabled(true). */
+/* Tile on parent (on top); without notifications until ds_toast_set_enabled(true). */
 void ds_toast_init(lv_obj_t *parent);
 
-/* Wyłączone (blokada, brak połączenia): czyści kolejkę i ukrywa kafelek, nowe pomija. */
+/* Disabled (lock, no connection): clears the queue and hides the tile, skips new ones. */
 void ds_toast_set_enabled(bool enabled);
 
-/* Powiadomienie o zdarzeniu (session.changed i nieznane pomijane). */
+/* Event notification (session.changed and unknown ones are skipped). */
 void ds_toast_event(const ds_event_t *ev);
 
-/* Czerwony kafelek z komunikatem na 4 s. */
+/* Red tile with a message for 4 s. */
 void ds_toast_error(const char *message);
 
 /*
- * Informacja po dotknięciu (np. „Odświeżanie…”, „Otwarto spotkanie”): ikona
- * i nagłówek źródła tematu topic (nazwa z protokołu), tekst; od razu, na 3 s.
- * Wyparta przez błąd albo „Cofnij” już nie wraca; pokazane „Cofnij” wraca
- * po niej z resztą swojego czasu.
+ * Information after a tap (e.g. "Odświeżanie…", "Otwarto spotkanie"): icon
+ * and header of the source of topic topic (protocol name), text; immediately, for 3 s.
+ * One displaced by an error or "Cofnij" does not return; a shown "Cofnij" returns
+ * after it with the rest of its time.
  */
 void ds_toast_info(const char *topic, const char *text);
 
 /*
- * Kafelek z tekstem i przyciskiem „Cofnij” na 5 s; dotknięcie woła
- * on_undo(user). Po zniknięciu, wyparciu albo blokadzie on_undo nie jest wołane.
+ * Tile with text and a "Cofnij" (Undo) button for 5 s; a tap calls
+ * on_undo(user). After it disappears, is displaced or on lock on_undo is not called.
  */
 void ds_toast_undo(const char *text, void (*on_undo)(void *), void *user);
 
-/* Usuwa pokazany kafelek i oczekujące. */
+/* Removes the shown tile and the pending ones. */
 void ds_toast_clear(void);
 
-/* Upływ czasu: koniec pokazu i następny z kolejki. */
+/* Passage of time: end of the show and the next one from the queue. */
 void ds_toast_tick(uint32_t now_ms);
 
-/* Liczba oczekujących (bez pokazanego). */
+/* Number of pending (without the shown one). */
 size_t ds_toast_queue_len(void);
 
-/* Pokazany kafelek albo NULL. */
+/* Shown tile or NULL. */
 lv_obj_t *ds_toast_current(void);
 
 #endif /* DS_TOAST_H */

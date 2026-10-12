@@ -1,5 +1,5 @@
 /*
- * Czas ISO 8601 z protokołu daemona.
+ * ISO 8601 time from the daemon protocol.
  */
 #ifndef DS_TIME_H
 #define DS_TIME_H
@@ -8,9 +8,9 @@
 #include <stdint.h>
 
 /*
- * Postać YYYY-MM-DDTHH:MM[:SS[.ffffff]](Z|±HH:MM) na czas uniksowy w sekundach
- * (ułamek sekund odrzucany). Niepoprawna data, godzina, strefa albo znaki
- * po końcu napisu dają false, a *out zostaje bez zmian.
+ * The form YYYY-MM-DDTHH:MM[:SS[.ffffff]](Z|±HH:MM) to Unix time in seconds
+ * (fraction of a second discarded). An invalid date, hour, zone or characters
+ * after the end of the string give false, and *out stays unchanged.
  */
 bool ds_iso8601_to_epoch(const char *s, int64_t *out);
 

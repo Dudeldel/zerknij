@@ -1,7 +1,7 @@
 /*
- * Wspólny start ekranu: łączy warstwy app i ui (które nie znają się nawzajem)
- * i robi to samo na każdej platformie. Platforma tworzy wyświetlacz i pętlę,
- * a tu jest wszystko między nimi.
+ * Common screen startup: joins the app and ui layers (which do not know each other)
+ * and does the same on every platform. The platform creates the display and the loop,
+ * and everything between them is here.
  */
 #ifndef DS_MAIN_H
 #define DS_MAIN_H
@@ -12,18 +12,18 @@
 #include "model/ds_model.h"
 
 /*
- * Hook platformy po zmianie modelu (np. czas z tematu clock na ESP).
- * Woła się po ds_ui_model_changed; changed to maska DS_TOPIC_BIT, m to model
- * ds_app (ważny przez cały czas działania programu).
+ * Platform hook after a model change (e.g. time from the clock topic on ESP).
+ * Called after ds_ui_model_changed; changed is a DS_TOPIC_BIT mask, m is the ds_app
+ * model (valid for the whole lifetime of the program).
  */
 typedef void (*ds_main_model_hook_t)(const ds_model_t *m, uint32_t changed);
 
 /*
- * Kolejność (ds_ui.h): ds_theme_init, rejestracja siedmiu ekranów, ds_ui_init
- * z zależnościami z ds_app, napis „Brak tokenu…” gdy sieć wymaga tokenu
- * (ds_net_needs_token), a token pusty, listener
- * ds_app, ds_app_init. disp to wyświetlacz platformy, z aktywnym ekranem.
- * hook może być NULL; zapamiętany do następnego ds_main_start.
+ * Order (ds_ui.h): ds_theme_init, registration of the seven screens, ds_ui_init
+ * with dependencies from ds_app, the "Brak tokenu…" label when the network requires a token
+ * (ds_net_needs_token) and the token is empty, the ds_app
+ * listener, ds_app_init. disp is the platform's display, with an active screen.
+ * hook may be NULL; remembered until the next ds_main_start.
  */
 void ds_main_start(lv_display_t *disp, ds_main_model_hook_t hook);
 

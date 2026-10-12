@@ -1,32 +1,32 @@
-/* Motyw: motyw domyślny LVGL z naszymi kolorami i czcionką oraz wspólne style. */
+/* Theme: the LVGL default theme with our colors and font, and shared styles. */
 #include "ds_theme.h"
 
 #include <stdbool.h>
 #include <string.h>
 
 #include "assets/ds_fonts.h"
-/* Pełny typ lv_theme_t (motyw w pamięci statycznej zamiast lv_theme_create). */
+/* Full lv_theme_t type (the theme in static memory instead of lv_theme_create). */
 #include "src/themes/lv_theme_private.h"
 
 lv_style_t ds_style_card;
 lv_style_t ds_style_title;
 lv_style_t ds_style_muted;
 
-/* Tło i tekst ekranów; dokładany przez motyw potomny do każdego ekranu. */
+/* Background and text of the screens; added by the child theme to every screen. */
 static lv_style_t s_style_screen;
 static bool s_styles_ready;
 
 /*
- * Motyw potomny nad motywem domyślnym w pamięci statycznej: bez alokacji
- * i bez zależności od alokatora LVGL. Przy każdym ds_theme_init wypełniany
- * od nowa kopią motywu domyślnego (także po lv_deinit w testach).
+ * Child theme over the default theme in static memory: without allocation
+ * and without depending on the LVGL allocator. On every ds_theme_init it is filled
+ * anew with a copy of the default theme (also after lv_deinit in tests).
  */
 static lv_theme_t s_theme_storage;
 
 static void init_styles(void)
 {
     if (s_styles_ready) {
-        /* Ponowna inicjalizacja (po lv_deinit w testach): zwolnienie starych wartości. */
+        /* Re-initialization (after lv_deinit in tests): releasing the old values. */
         lv_style_reset(&s_style_screen);
         lv_style_reset(&ds_style_card);
         lv_style_reset(&ds_style_title);
@@ -80,14 +80,14 @@ void ds_theme_init(lv_display_t *disp)
         LV_LOG_WARN("ds_theme: brak motywu");
         return;
     }
-    /* Kopia czcionek i kolorów motywu domyślnego (lv_theme_get_font_* itp.). */
+    /* Copy of the default theme's fonts and colors (lv_theme_get_font_* etc.). */
     memset(&s_theme_storage, 0, sizeof(s_theme_storage));
     lv_theme_copy(&s_theme_storage, base);
     lv_theme_set_parent(&s_theme_storage, base);
     lv_theme_set_apply_cb(&s_theme_storage, apply_cb);
     lv_display_set_theme(disp, &s_theme_storage);
 
-    /* Ekran utworzony razem z wyświetlaczem dostaje motyw dopiero teraz. */
+    /* A screen created together with the display gets the theme only now. */
     lv_obj_t *scr = lv_display_get_screen_active(disp);
     if (scr != NULL) {
         lv_theme_apply(scr);

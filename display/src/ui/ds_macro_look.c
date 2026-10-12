@@ -6,7 +6,7 @@
 #include "assets/ds_icons.h"
 #include "ui/ds_theme.h"
 
-/* Nazwy jak w protocol/macro_icons.json; test_macro_look sprawdza zgodność z plikiem. */
+/* Names as in protocol/macro_icons.json; test_macro_look checks consistency with the file. */
 static const struct {
     const char *name;
     const char *glyph;

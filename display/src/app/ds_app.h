@@ -1,10 +1,10 @@
 /*
- * Aplikacja (singleton): połączenie z daemonem, ponawianie, model tematów,
- * akcje z limitami czasu i okładka. Bez LVGL; UI słucha przez listener.
+ * Application (singleton): daemon connection, retries, topic model,
+ * actions with timeouts and cover art. No LVGL; the UI listens through a listener.
  *
- * Prywatność (Review Focus 2): każde zamknięcie połączenia (także 4001)
- * i nieudane otwarcie natychmiast czyszczą treść modelu i sesję, więc
- * ds_model_active jest false aż do pierwszego snapshotu nowego połączenia.
+ * Privacy (Review Focus 2): every connection close (including 4001)
+ * and failed open immediately clears the model content and the session, so
+ * ds_model_active stays false until the first snapshot of the new connection.
  */
 #ifndef DS_APP_H
 #define DS_APP_H
@@ -17,38 +17,38 @@
 #include "model/ds_proto.h"
 #include "ds_net.h"
 
-/* Limity czasu akcji (ms) i ponawianie połączenia (ms od zamknięcia). */
+/* Action timeouts (ms) and connection retries (ms since close). */
 #define DS_ACTION_TIMEOUT_MS 35000u
 #define DS_ACTION_MACRO_TIMEOUT_MS 600000u
 
-/* Największa okładka (jak ART_MAX_BYTES w daemonie, api/media_art.py). */
+/* Largest cover art (like ART_MAX_BYTES in the daemon, api/media_art.py). */
 #define DS_ART_MAX_BYTES (2u * 1024u * 1024u)
 
 typedef struct {
-    /* Zmienione tematy (maska DS_TOPIC_BIT), także po wyczyszczeniu treści. */
+    /* Changed topics (DS_TOPIC_BIT mask), also after the content was cleared. */
     void (*on_model)(uint32_t changed);
-    /* Zdarzenie chwilowe; ev ważne tylko w trakcie wywołania. */
+    /* Transient event; ev is valid only during the call. */
     void (*on_event)(const ds_event_t *ev);
     /*
-     * Zmiana stanu połączenia: tylko przejścia względem ostatniego zgłoszenia.
-     * Pierwsza nieudana próba od startu zgłasza false, kolejne nieudane
-     * ponowienia już nie.
+     * Connection state change: only transitions relative to the last report.
+     * The first failed attempt since start reports false, subsequent failed
+     * retries do not.
      */
     void (*on_connection)(bool connected);
 } ds_app_listener_t;
 
 /*
- * Start (albo restart w testach): pusty model, pierwsza próba połączenia.
- * Listener ustawiony wcześniej zostaje (także przy restarcie), więc
- * ds_app_set_listener przed ds_app_init dostaje też zgłoszenie z samego
- * startu. Pusty token (ds_platform_token): bez łączenia i bez ponowień,
- * on_connection(false) i jeden log; dotyczy tylko sieci z tokenem
- * (ds_net_needs_token). USB łączy się bez tokenu, z adresem "usb".
+ * Start (or restart in tests): empty model, first connection attempt.
+ * A listener set earlier is kept (also across a restart), so
+ * ds_app_set_listener before ds_app_init also receives the report from the very
+ * start. Empty token (ds_platform_token): no connecting and no retries,
+ * on_connection(false) and one log line; applies only to networks with a token
+ * (ds_net_needs_token). USB connects without a token, with the address "usb".
  */
 void ds_app_init(void);
 
-/* Co klatkę: ds_net_poll (USB: zdarzenia łącza), ponowienia połączenia
- * i limity czasu akcji. */
+/* Every frame: ds_net_poll (USB: link events), connection retries
+ * and action timeouts. */
 void ds_app_tick(void);
 
 const ds_model_t *ds_app_model(void);
@@ -56,33 +56,33 @@ const ds_model_t *ds_app_model(void);
 bool ds_app_connected(void);
 
 /*
- * Wysyła akcję. Zwraca numer akcji (> 0) albo 0, gdy nie wysłano: wtedy cb
- * jest wołane od razu z błędem (unavailable bez połączenia, busy przy
- * DS_PENDING_MAX oczekujących, invalid_params przy złych parametrach).
- * Wynik przychodzi do cb dokładnie raz: od daemona, timeout po limicie
- * (35 s, macro.run 600 s) albo unavailable po rozłączeniu.
+ * Sends an action. Returns the action number (> 0) or 0 when nothing was sent: then cb
+ * is called immediately with an error (unavailable without a connection, busy with
+ * DS_PENDING_MAX pending, invalid_params for bad parameters).
+ * The result reaches cb exactly once: from the daemon, timeout after the limit
+ * (35 s, macro.run 600 s) or unavailable after a disconnect.
  *
- * Uwaga: cb może przyjść synchronicznie, jeszcze przed powrotem z
- * ds_app_action (wtedy zwracane jest 0), więc wołający nie może zakładać, że
- * ma już numer akcji. Z wnętrza cb nie wolno ponawiać tej samej akcji
- * (przy braku połączenia ponowienie od razu wywoła cb znowu, bez końca).
+ * Note: cb may arrive synchronously, before ds_app_action has returned
+ * (in which case 0 is returned), so the caller must not assume it
+ * already has the action number. Inside cb the same action must not be retried
+ * (without a connection the retry would call cb again immediately, endlessly).
  */
 uint32_t ds_app_action(const char *name, const char *params_json, ds_action_cb cb, void *user);
 
-/* Anuluje oczekiwanie: wynik tej akcji nie trafi do cb. */
+/* Cancels the wait: the result of this action will not reach cb. */
 void ds_app_cancel(uint32_t action_id);
 
-/* Listener jest kopiowany; NULL wyłącza powiadomienia. */
+/* The listener is copied; NULL disables notifications. */
 void ds_app_set_listener(const ds_app_listener_t *listener);
 
 /*
- * Pobiera okładkę (GET /api/v1/media/art z tokenem, przez USB ds_http_get
- * z adresem "usb", czyli art_request łącza). false bez połączenia
- * albo poza active (wtedy cb niewywołane). Odpowiedź, która przyjdzie po
- * rozłączeniu albo poza active, jest odrzucana bez wywołania cb, więc user
- * musi żyć do wyniku albo do rozłączenia lub blokady (on_connection(false),
- * on_model z bitem sesji). Odpowiedź większa niż DS_ART_MAX_BYTES daje cb ze
- * statusem 0 bez danych.
+ * Fetches cover art (GET /api/v1/media/art with the token, over USB ds_http_get
+ * with the address "usb", i.e. the link's art_request). false without a connection
+ * or outside active (cb not called). A response that arrives after a
+ * disconnect or outside active is discarded without calling cb, so user
+ * must live until the result or until disconnect or lock (on_connection(false),
+ * on_model with the session bit). A response larger than DS_ART_MAX_BYTES gives cb a
+ * status of 0 with no data.
  */
 bool ds_app_fetch_art(ds_http_cb cb, void *user);
 

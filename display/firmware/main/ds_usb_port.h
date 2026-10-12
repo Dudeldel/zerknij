@@ -1,13 +1,13 @@
 /*
- * Port łącza USB na ESP: natywny USB-Serial-JTAG (GPIO19/20, /dev/ttyACM*
- * po stronie komputera, 303a:1001) jako ds_link_port_t.
+ * USB link port on ESP: native USB-Serial-JTAG (GPIO19/20, /dev/ttyACM*
+ * on the computer side, 303a:1001) as ds_link_port_t.
  *
- * Odbiór: zadanie FreeRTOS czyta sterownik i przekazuje bajty przez StreamBuffer
- * (512 KiB w PSRAM) do read(), które woła ds_link_poll w pętli UI. Bajty, które
- * się w nim nie zmieszczą, giną (sterownik nie wstrzymuje komputera); zgłasza
- * to overflowed() i ds_link zamyka łącze kodem 1011. Zapis: write()
- * bez czekania prosto do bufora nadawczego sterownika. Cała logika łącza zostaje
- * w jednym zadaniu (uwaga 13 planu).
+ * Receive: a FreeRTOS task reads the driver and passes bytes through a StreamBuffer
+ * (512 KiB in PSRAM) to read(), which ds_link_poll calls in the UI loop. Bytes that
+ * do not fit in it are lost (the driver does not throttle the computer); overflowed()
+ * reports this and ds_link closes the link with code 1011. Write: write()
+ * without waiting straight into the driver's transmit buffer. All link logic stays
+ * in one task (note 13 of the plan).
  */
 #ifndef DS_USB_PORT_H
 #define DS_USB_PORT_H
@@ -15,10 +15,10 @@
 #include <stdbool.h>
 
 /*
- * Instaluje sterownik (bufory RX i TX po 16 KiB), tworzy StreamBuffer i zadanie
- * odbioru, potem ds_link_init(port, wersja aplikacji, esp_random()). Woła je
- * pętla UI przed ds_main_start. false przy błędzie: łącze zostaje bez portu
- * (ekran pokazuje brak połączenia).
+ * Installs the driver (RX and TX buffers of 16 KiB each), creates the StreamBuffer and the
+ * receive task, then ds_link_init(port, app version, esp_random()). Called by the
+ * UI loop before ds_main_start. false on error: the link stays without a port
+ * (the screen shows no connection).
  */
 bool ds_usb_port_start(void);
 

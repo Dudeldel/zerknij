@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Test dymny budowania web: zrzut strony w Chrome headless (osobny proces
-# z tymczasowym profilem; przeglądarka użytkownika nietknięta). Wynik:
-# build-web/smoke.png, kod 0 przy powodzeniu.
+# Smoke test of the web build: a page screenshot in headless Chrome (a separate process
+# with a temporary profile; the user's browser is untouched). Result:
+# build-web/smoke.png, exit code 0 on success.
 #
-#   tools/web-smoke.sh                  serwuje build-web/ przez http.server
-#                                       na 127.0.0.1 (token "test", bez daemona)
-#   tools/web-smoke.sh --daemon <url>   strona z <url>/ui/ działającego daemona
-#                                       (np. http://127.0.0.1:18765); token z
-#                                       --token-file <plik>, domyślnie
-#                                       $ZERKNIJ_CONFIG_DIR/api_token albo
+#   tools/web-smoke.sh                  serves build-web/ through http.server
+#                                       on 127.0.0.1 (token "test", no daemon)
+#   tools/web-smoke.sh --daemon <url>   the page from <url>/ui/ of a running daemon
+#                                       (e.g. http://127.0.0.1:18765); token from
+#                                       --token-file <file>, by default
+#                                       $ZERKNIJ_CONFIG_DIR/api_token or
 #                                       ~/.config/zerknij/api_token
 #
-# Token nie trafia do argv: Chrome otwiera plik 0600 w tymczasowym profilu
-# z przekierowaniem (jak zerknij ui).
+# The token does not go into argv: Chrome opens a 0600 file in a temporary profile
+# with a redirect (like zerknij ui).
 set -euo pipefail
 
 usage() {
-    echo "użycie: tools/web-smoke.sh [--daemon <url> [--token-file <plik>]]" >&2
+    echo "usage: tools/web-smoke.sh [--daemon <url> [--token-file <file>]]" >&2
     exit 2
 }
 
@@ -46,7 +46,7 @@ build="$root/build-web"
 shot="$build/smoke.png"
 
 if [[ -z "$daemon" && ! -f "$build/index.html" ]]; then
-    echo "web-smoke: brak $build/index.html (najpierw zbuduj web)" >&2
+    echo "web-smoke: missing $build/index.html (build web first)" >&2
     exit 1
 fi
 if [[ -n "$daemon" ]]; then
@@ -54,21 +54,21 @@ if [[ -n "$daemon" ]]; then
         token_file="${ZERKNIJ_CONFIG_DIR:-$HOME/.config/zerknij}/api_token"
     fi
     if [[ ! -r "$token_file" ]]; then
-        echo "web-smoke: brak pliku tokenu $token_file" >&2
+        echo "web-smoke: token file $token_file missing" >&2
         exit 1
     fi
 fi
 
 chrome="${DS_CHROME:-google-chrome}"
 if ! command -v "$chrome" >/dev/null 2>&1; then
-    echo "web-smoke: brak $chrome" >&2
+    echo "web-smoke: $chrome not found" >&2
     exit 1
 fi
 
 profile="$(mktemp -d "${TMPDIR:-/tmp}/ds-web-smoke.XXXXXX")"
 server_pid=""
 
-# Logi Chrome na stderr bez tokenu (w trybie --daemon adres go zawiera).
+# Chrome logs to stderr without the token (in --daemon mode the URL contains it).
 show_log() {
     sed -E 's/token=[^&" ]*/token=***/g' "$1" >&2
 }
@@ -83,12 +83,12 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ -n "$daemon" ]]; then
-    # Strona z przekierowaniem na <daemon>/ui/?token=…; token czyta Python
-    # z pliku (bez argv i bez zmiennych środowiska), plik strony ma 0600.
-    # Bez tokenu daemon odpowiada 401: wystarczy, że odpowiada w ogóle.
+    # A page redirecting to <daemon>/ui/?token=…; Python reads the token
+    # from the file (no argv and no environment variables), the page file is 0600.
+    # Without a token the daemon answers 401: it is enough that it answers at all.
     code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$daemon/ui/" || true)"
     if [[ "$code" == "000" || -z "$code" ]]; then
-        echo "web-smoke: daemon nie odpowiada pod $daemon" >&2
+        echo "web-smoke: the daemon does not respond at $daemon" >&2
         exit 1
     fi
     start="$profile/ui-start.html"
@@ -104,16 +104,16 @@ PY
     )
     url="file://$start"
 else
-    # Wolny port od systemu (bind na 0), potem serwer na tym porcie.
+    # A free port from the system (bind to 0), then the server on that port.
     port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
     python3 -m http.server "$port" --bind 127.0.0.1 --directory "$build" \
         >"$profile/server.log" 2>&1 &
     server_pid=$!
 
-    # Czekanie na serwer (do 5 s); padnięty serwer to od razu błąd.
+    # Waiting for the server (up to 5 s); a crashed server is an immediate error.
     for _ in $(seq 50); do
         if ! kill -0 "$server_pid" 2>/dev/null; then
-            echo "web-smoke: serwer HTTP nie wystartował" >&2
+            echo "web-smoke: the HTTP server did not start" >&2
             cat "$profile/server.log" >&2
             exit 1
         fi
@@ -133,38 +133,38 @@ chrome_flags=(--headless=new --user-data-dir="$profile/chrome"
 
 timeout 60 "$chrome" "${chrome_flags[@]}" --screenshot="$shot" "$url" \
     >"$profile/chrome.log" 2>&1 || {
-    echo "web-smoke: Chrome zakończył się błędem" >&2
+    echo "web-smoke: Chrome exited with an error" >&2
     show_log "$profile/chrome.log"
     exit 1
 }
 
 if [[ ! -s "$shot" ]]; then
-    echo "web-smoke: brak zrzutu $shot" >&2
+    echo "web-smoke: screenshot $shot missing" >&2
     show_log "$profile/chrome.log"
     exit 1
 fi
 
-# Drugi przebieg (ten sam profil i adres): DOM po załadowaniu. Shell pokazuje
-# ekran błędu stylem inline (`#error` dostaje display:flex), a płótno chowa
-# (display:none); w dobrym DOM-ie `#error` nie ma stylu inline.
+# Second run (the same profile and URL): the DOM after loading. The shell shows
+# the error screen with an inline style (`#error` gets display:flex) and hides the canvas
+# (display:none); in a good DOM `#error` has no inline style.
 dom="$profile/dom.html"
 timeout 60 "$chrome" "${chrome_flags[@]}" --dump-dom "$url" \
     >"$dom" 2>"$profile/chrome-dom.log" || {
-    echo "web-smoke: Chrome (dump-dom) zakończył się błędem" >&2
+    echo "web-smoke: Chrome (dump-dom) exited with an error" >&2
     show_log "$profile/chrome-dom.log"
     exit 1
 }
-# Emscripten minifuje shell, a Chrome serializuje atrybuty w dowolnej
-# kolejności, więc najpierw wycinamy same znaczniki.
+# Emscripten minifies the shell, and Chrome serializes attributes in any
+# order, so we first cut out the bare tags.
 canvas_tag="$(grep -o '<canvas[^>]*id="canvas"[^>]*>' "$dom" | head -n 1 || true)"
 error_tag="$(grep -o '<div[^>]*id="error"[^>]*>' "$dom" | head -n 1 || true)"
 if [[ -z "$canvas_tag" || -z "$error_tag" ]]; then
-    echo "web-smoke: brak płótna albo #error w DOM" >&2
+    echo "web-smoke: canvas or #error missing from the DOM" >&2
     exit 1
 fi
 if [[ "$error_tag" =~ display:\ *flex || "$canvas_tag" =~ display:\ *none ]]; then
-    echo "web-smoke: ekran błędu widoczny (Nie można uruchomić ekranu)" >&2
+    echo "web-smoke: error screen visible (Nie można uruchomić ekranu)" >&2
     exit 1
 fi
 
-echo "web-smoke: zrzut $shot"
+echo "web-smoke: screenshot $shot"

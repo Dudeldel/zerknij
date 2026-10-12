@@ -1,14 +1,14 @@
-# ds_core w firmware: te same źródła co host i web (cmake/ds_sources.cmake:
-# model, zasoby, ui, app, main, ramki i łącze USB) oraz src/link/ds_net_usb.c,
-# czyli ds_net.h przez łącze USB (tylko firmware, zamiast ds_net_web.c).
+# ds_core in firmware: the same sources as host and web (cmake/ds_sources.cmake:
+# model, assets, ui, app, main, frames and the USB link) plus src/link/ds_net_usb.c,
+# i.e. ds_net.h over the USB link (firmware only, instead of ds_net_web.c).
 #
-# Platforma (ds_platform.h) i alokator LVGL są w komponencie main
-# (ds_platform_esp.c, ds_lv_mem_esp.c); main jest linkowany w całości
-# (WHOLE_ARCHIVE), więc odwołania stąd do main się rozwiązują.
+# The platform (ds_platform.h) and the LVGL allocator are in the main component
+# (ds_platform_esp.c, ds_lv_mem_esp.c); main is linked as a whole
+# (WHOLE_ARCHIVE), so references from here to main resolve.
 #
-# Statyczny stan ds_core (model ok. 270 KB, ds_app, ds_ui, łącze) trafia do
-# PSRAM przez fragment linkera main/linker.lf (libds_core.a, własny schemat
-# ds_extram_bss).
+# The static state of ds_core (model about 270 KB, ds_app, ds_ui, link) goes to
+# PSRAM through the main/linker.lf linker fragment (libds_core.a, its own
+# ds_extram_bss scheme).
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/ds_sources.cmake)
 
@@ -17,12 +17,12 @@ idf_component_register(
     INCLUDE_DIRS ${DS_CORE_INCLUDE_DIRS}
     REQUIRES lvgl__lvgl espressif__cjson)
 
-# Ostre flagi jak w host i web (ds_strict w CMakeLists.txt repo): C11 bez
-# rozszerzeń GNU, ostrzeżenia jako błędy. ESP-IDF dodaje wcześniej -std=gnu23 i
-# wyłącza część ostrzeżeń z -Wextra (-Wno-unused-parameter, -Wno-sign-compare,
-# -Wno-enum-conversion, -Wno-old-style-declaration, -Wno-error=…). Węższe
-# opcje GCC wygrywają z grupą niezależnie od kolejności, więc te wracają jawnie
-# (DS_STRICT_ESP_FLAGS, tylko dla ds_core; main ma własne, łagodniejsze flagi).
+# Strict flags as in host and web (ds_strict in the repo's CMakeLists.txt): C11 without
+# GNU extensions, warnings as errors. ESP-IDF adds -std=gnu23 earlier and
+# turns off some of the -Wextra warnings (-Wno-unused-parameter, -Wno-sign-compare,
+# -Wno-enum-conversion, -Wno-old-style-declaration, -Wno-error=…). Narrower
+# GCC options win over the group regardless of order, so these come back explicitly
+# (DS_STRICT_ESP_FLAGS, only for ds_core; main has its own, milder flags).
 set(DS_STRICT_ESP_FLAGS
     -Wall -Wextra -Werror -Wshadow
     -Wunused-parameter -Wsign-compare -Wenum-conversion -Wold-style-declaration

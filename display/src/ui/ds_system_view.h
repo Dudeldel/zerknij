@@ -1,6 +1,6 @@
 /*
- * Ekran Komputer: dane wykresów niezależne od rysowania (E1), żeby dało się je
- * testować bez ekranu. Ekran (scr_system.c) korzysta z tych funkcji.
+ * Computer screen: chart data independent of drawing (E1), so that it can be
+ * tested without a screen. The screen (scr_system.c) uses these functions.
  */
 #ifndef DS_SYSTEM_VIEW_H
 #define DS_SYSTEM_VIEW_H
@@ -10,18 +10,18 @@
 #include "model/ds_topics.h"
 
 /*
- * Górna granica wykresu sieci w B/s: najmniejszy stopień z 1, 2, 5, 10, 20, 50,
- * 100, 200, 500, 1000, 2000 MiB/s, nie mniejszy niż maksimum z obu historii
- * i bieżących wartości (DS_SYSTEM_NONE pomijane). Bez danych 1 MiB/s, powyżej
- * 2000 MiB/s także 2000 MiB/s. NULL daje 1 MiB/s.
+ * Upper bound of the network chart in B/s: the smallest step out of 1, 2, 5, 10, 20, 50,
+ * 100, 200, 500, 1000, 2000 MiB/s, not smaller than the maximum of both histories
+ * and the current values (DS_SYSTEM_NONE skipped). Without data 1 MiB/s, above
+ * 2000 MiB/s also 2000 MiB/s. NULL gives 1 MiB/s.
  */
 int32_t ds_system_net_scale(const ds_system_t *s);
 
 /*
- * Punkty dla lv_chart_set_series_values: DS_SYSTEM_POINTS wartości wyrównanych
- * do prawej (pierwsze DS_SYSTEM_POINTS − n to LV_CHART_POINT_NONE, dalej
- * historia). DS_SYSTEM_NONE daje LV_CHART_POINT_NONE, inne wartości są
- * przycinane do [lo, hi]. NULL daje same puste punkty.
+ * Points for lv_chart_set_series_values: DS_SYSTEM_POINTS values right-aligned
+ * (the first DS_SYSTEM_POINTS − n are LV_CHART_POINT_NONE, then the
+ * history). DS_SYSTEM_NONE gives LV_CHART_POINT_NONE, other values are
+ * clamped to [lo, hi]. NULL gives all empty points.
  */
 void ds_system_points(const ds_series_t *s, int32_t lo, int32_t hi, int32_t out[DS_SYSTEM_POINTS]);
 

@@ -1,7 +1,7 @@
 /*
- * Punkt wejścia w przeglądarce: LVGL na SDL2 (płótno #canvas 800×480),
- * pętla główna przeglądarki wywołuje ds_app_tick i lv_timer_handler.
- * Start ekranu (motyw, ekrany, powłoka, połączenie) jest wspólny: ds_main_start.
+ * Browser entry point: LVGL on SDL2 (#canvas 800×480 canvas),
+ * the browser's main loop calls ds_app_tick and lv_timer_handler.
+ * Screen startup (theme, screens, shell, connection) is common: ds_main_start.
  */
 #include <stdio.h>
 
@@ -33,12 +33,12 @@ int main(void)
         return 1;
     }
     lv_sdl_mouse_create();
-    /* SDL ustawia tytuł strony na „LVGL Simulator”. */
+    /* SDL sets the page title to "LVGL Simulator". */
     emscripten_set_window_title("Zerknij");
 
     ds_main_start(disp, NULL);
 
-    /* 0 kl./s: tempo z requestAnimationFrame; 1: main nie wraca. */
+    /* 0 fps: pace from requestAnimationFrame; 1: main does not return. */
     emscripten_set_main_loop(ds_web_loop, 0, 1);
     return 0;
 }

@@ -1,6 +1,6 @@
 /*
- * Okno na środku ekranu (albo na całym ekranie) z tytułem, przyciskiem
- * „Zamknij” i przewijaną zawartością.
+ * Window in the middle of the screen (or full screen) with a title, a "Zamknij"
+ * (Close) button and scrollable content.
  */
 #include "ds_modal.h"
 
@@ -15,15 +15,15 @@
 #define DS_MODAL_PAD 20
 #define DS_MODAL_SHADOW 40
 /*
- * Okno pełnoekranowe: margines 16 px, więc zawartość ma 768 px szerokości
- * (popup makr liczy z tego szerokość kafli); pasek przewijania w pasie 8 px
- * po prawej, w marginesie okna.
+ * Full-screen window: 16 px margin, so the content is 768 px wide
+ * (the macro popup derives the tile width from it); the scrollbar in an 8 px strip
+ * on the right, in the window margin.
  */
 #define DS_MODAL_FULL_PAD 16
 #define DS_MODAL_FULL_SCROLL_GAP 8
 #define DS_C_MODAL_BUTTON 0xf1e8dd
 
-/* Część singletonu ds_ui. */
+/* Part of the ds_ui singleton. */
 static struct {
     lv_obj_t *backdrop;
     lv_obj_t *win;
@@ -36,7 +36,7 @@ static struct {
 
 static void on_backdrop_clicked(lv_event_t *e)
 {
-    /* Tylko dotknięcie tła poza oknem. */
+    /* Only a tap on the background outside the window. */
     if (lv_event_get_target(e) == s_modal.backdrop) {
         ds_modal_close();
     }
@@ -48,7 +48,7 @@ static void on_close_clicked(lv_event_t *e)
     ds_modal_close();
 }
 
-/* Pusty kontener na zawartość: kolumna przewijana w pionie. */
+/* Empty container for the content: a vertically scrollable column. */
 static void create_content(void)
 {
     lv_obj_t *content = lv_obj_create(s_modal.win);
@@ -62,7 +62,7 @@ static void create_content(void)
     lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_style_text_color(content, lv_color_hex(DS_C_TEXT), 0);
     lv_obj_set_style_text_font(content, &ds_font_20, 0);
-    /* Pasek przewijania w kolorze tekstu drugorzędnego. */
+    /* Scrollbar in the secondary text color. */
     lv_obj_set_style_bg_color(content, lv_color_hex(DS_C_MUTED), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(content, LV_OPA_40, LV_PART_SCROLLBAR);
     lv_obj_set_style_width(content, 4, LV_PART_SCROLLBAR);
@@ -74,7 +74,7 @@ void ds_modal_init(lv_obj_t *parent)
 {
     memset(&s_modal, 0, sizeof(s_modal));
 
-    /* Przyciemnione tło na całym ekranie; zatrzymuje dotyk pod oknem. */
+    /* Dimmed background across the whole screen; stops touch under the window. */
     lv_obj_t *bd = lv_obj_create(parent);
     lv_obj_remove_style_all(bd);
     lv_obj_set_size(bd, DS_UI_SCREEN_W, DS_UI_SCREEN_H);
@@ -126,7 +126,7 @@ void ds_modal_init(lv_obj_t *parent)
     lv_label_set_text(close_label, "Zamknij");
     lv_obj_center(close_label);
 
-    /* Delikatna kreska pod nagłówkiem. */
+    /* Subtle line under the header. */
     lv_obj_t *line = lv_obj_create(win);
     lv_obj_remove_style_all(line);
     lv_obj_set_size(line, LV_PCT(100), 1);
@@ -139,7 +139,7 @@ void ds_modal_init(lv_obj_t *parent)
     lv_obj_set_hidden(bd, true);
 }
 
-/* Wymiary okna: zwykłe na środku albo na całym ekranie (nad paskiem, bez zaokrągleń). */
+/* Window dimensions: normal in the middle or full screen (above the bar, no rounding). */
 static void set_layout(bool full)
 {
     lv_obj_t *win = s_modal.win;
@@ -148,7 +148,7 @@ static void set_layout(bool full)
         lv_obj_set_size(win, DS_UI_SCREEN_W, DS_UI_SCREEN_H);
         lv_obj_align(win, LV_ALIGN_TOP_LEFT, 0, 0);
         lv_obj_set_style_radius(win, 0, 0);
-        /* Tło ekranu: karty w zawartości (kafle) odcinają się od niego. */
+        /* Screen background: cards in the content (tiles) stand out from it. */
         lv_obj_set_style_bg_color(win, lv_color_hex(DS_C_BG), 0);
         lv_obj_set_style_pad_all(win, DS_MODAL_FULL_PAD, 0);
         lv_obj_set_style_shadow_width(win, 0, 0);
@@ -157,7 +157,7 @@ static void set_layout(bool full)
     } else {
         lv_obj_set_size(win, DS_MODAL_WIN_W, DS_MODAL_WIN_H);
         lv_obj_center(win);
-        /* Zaokrąglenie i tło z ds_style_card. */
+        /* Rounding and background from ds_style_card. */
         lv_obj_remove_local_style_prop(win, LV_STYLE_RADIUS, LV_PART_MAIN);
         lv_obj_remove_local_style_prop(win, LV_STYLE_BG_COLOR, LV_PART_MAIN);
         lv_obj_set_style_pad_all(win, DS_MODAL_PAD, 0);
@@ -205,9 +205,9 @@ void ds_modal_close(void)
         return;
     }
     /*
-     * Zawartość usuwana asynchronicznie: ds_modal_close może być wołane
-     * z obsługi zdarzenia przycisku w tej zawartości. Ukryta od razu,
-     * a nowy pusty kontener gotowy do następnego otwarcia.
+     * Content is removed asynchronously: ds_modal_close may be called
+     * from the event handler of a button in that content. Hidden immediately,
+     * and a new empty container is ready for the next open.
      */
     if (lv_obj_get_child_count(s_modal.content) > 0) {
         lv_obj_set_hidden(s_modal.content, true);
@@ -217,7 +217,7 @@ void ds_modal_close(void)
     lv_label_set_text(s_modal.title, "");
     lv_obj_set_hidden(s_modal.backdrop, true);
 
-    /* Powiadomienie ekranu na końcu: callback może od razu otworzyć nowe okno. */
+    /* Screen notification last: the callback may open a new window right away. */
     void (*cb)(void *) = s_modal.on_close;
     void *user = s_modal.on_close_user;
     s_modal.on_close = NULL;

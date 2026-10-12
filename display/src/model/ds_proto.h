@@ -1,9 +1,9 @@
 /*
- * Parser wiadomości daemona (spec daemona §5.2–§5.5) na cJSON.
+ * Parser of daemon messages (daemon spec §5.2–§5.5) on cJSON.
  *
- * Każde wejście daje poprawny stan modelu albo zignorowaną wiadomość
- * (DS_MSG_IGNORED, model bez zmian). Złe typy pól i brakujące pola dają
- * wartości zerowe, a reszta tematu się wczytuje.
+ * Every input yields a valid model state or an ignored message
+ * (DS_MSG_IGNORED, model unchanged). Wrong field types and missing fields give
+ * zero values, and the rest of the topic is still loaded.
  */
 #ifndef DS_PROTO_H
 #define DS_PROTO_H
@@ -14,7 +14,7 @@
 
 #include "model/ds_model.h"
 
-/* Ramka większa niż ten rozmiar jest ignorowana bez parsowania. */
+/* A frame larger than this size is ignored without parsing. */
 #define DS_PROTO_MAX_FRAME (256u * 1024u)
 
 typedef enum {
@@ -39,20 +39,20 @@ typedef enum {
 } ds_event_kind_t;
 
 /*
- * Zdarzenie chwilowe. Pola nieużywane przez dany rodzaj są puste albo 0.
- * - new_item: topic, id, title, count (1 dla pojedynczego elementu);
+ * Transient event. Fields not used by a given kind are empty or 0.
+ * - new_item: topic, id, title, count (1 for a single item);
  * - meeting.soon: event_id, title, starts_in_s;
  * - claude.finished, claude.needs_input: id (session_id), project;
  * - macro.finished: macro_id, ok;
  * - meet.autojoin_failed: event_id, reason;
  * - session.changed: state.
- * Poza stanem active zostają tylko pola, które przepuszcza bramka daemona
+ * Outside the active state only the fields that the daemon's gate lets through remain
  * (topic, count, starts_in_s, macro_id, ok, state).
  */
 typedef struct {
     ds_event_kind_t kind;
     char topic[32];
-    char id[DS_STR_MAIL_ID]; /* new_item: id z dowolnego tematu, także mail */
+    char id[DS_STR_MAIL_ID]; /* new_item: id from any topic, including mail */
     char title[DS_STR_TEXT];
     int32_t count;
     int32_t starts_in_s;
@@ -69,25 +69,25 @@ typedef struct {
     bool ok;
     char error_code[32];
     char error_message[DS_STR_TEXT];
-    char *result_json; /* malloc; NULL przy błędzie */
+    char *result_json; /* malloc; NULL on error */
 } ds_action_result_t;
 
 /*
- * Stosuje wiadomość do modelu.
+ * Applies a message to the model.
  *
- * - hello, snapshot, topic zmieniają model; *changed to maska bitów
- *   DS_TOPIC_BIT(ds_topic_t) zmienionych tematów (0 dla pozostałych).
- * - event wypełnia *ev, action_result wypełnia *res. Po DS_MSG_ACTION_RESULT
- *   wołający zwalnia res->result_json przez free(). Poza active wynik akcji
- *   niesie tylko id, ok i error_code (bez result_json i error_message).
- * - Poza active tematy z treścią są zapisywane jako redacted bez danych
- *   i komunikatu; snapshot z odrzuconą albo powtórzoną sesją zeruje sesję.
- * - Id za długie dla bufora są puste, nigdy przycięte.
- * - Stan sesji inny niż active (z snapshot, topic albo session.changed)
- *   czyści treść z modelu (ds_model_clear_content).
+ * - hello, snapshot, topic change the model; *changed is a mask of the bits
+ *   DS_TOPIC_BIT(ds_topic_t) of the changed topics (0 for the others).
+ * - event fills *ev, action_result fills *res. After DS_MSG_ACTION_RESULT
+ *   the caller frees res->result_json with free(). Outside active the action result
+ *   carries only id, ok and error_code (without result_json and error_message).
+ * - Outside active topics with content are stored as redacted without data
+ *   and message; a snapshot with a rejected or repeated session resets the session.
+ * - Ids too long for the buffer are empty, never trimmed.
+ * - A session state other than active (from snapshot, topic or session.changed)
+ *   clears the content from the model (ds_model_clear_content).
  *
- * changed, ev i res mogą być NULL; jeśli nie są, zawsze są zerowane na
- * początku wywołania.
+ * changed, ev and res may be NULL; if they are not, they are always zeroed at
+ * the start of the call.
  */
 ds_msg_kind_t ds_proto_apply(ds_model_t *m, const char *json, size_t len, uint32_t *changed,
                              ds_event_t *ev, ds_action_result_t *res);

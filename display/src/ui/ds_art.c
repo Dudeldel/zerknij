@@ -1,7 +1,7 @@
 /*
- * Okładka: JPG przez TJpgDec, PNG przez lodepng (oba wbudowane w LVGL),
- * skalowanie do kwadratu i opis lv_image_dsc_t w jednym bloku pamięci.
- * JPG skalowany blok po bloku w wywołaniu zwrotnym TJpgDec (opis przy jpg_io_t).
+ * Cover art: JPG through TJpgDec, PNG through lodepng (both built into LVGL),
+ * scaling to a square and an lv_image_dsc_t descriptor in a single memory block.
+ * JPG is scaled block by block in the TJpgDec callback (description at jpg_io_t).
  */
 #include "ds_art.h"
 
@@ -13,16 +13,16 @@
 #include "src/libs/tjpgd/tjpgd.h"
 #include "ui/ds_theme.h"
 
-/* Pamięć robocza TJpgDec (jak TJPGD_WORKBUFF_SIZE w lv_tjpgd.c). */
+/* TJpgDec work memory (like TJPGD_WORKBUFF_SIZE in lv_tjpgd.c). */
 #define DS_ART_TJPGD_POOL 4096u
 /*
- * Przesunięcie pikseli od początku bloku: rozmiar opisu zaokrąglony w górę do
- * 64 B. Wyrównanie samych pikseli jest więc takie jak bloku z lv_malloc
- * (malloc: zwykle 16 B); RGB888 nie wymaga więcej (LVGL czyta je bajtami).
+ * Pixel offset from the start of the block: the descriptor size rounded up to
+ * 64 B. The alignment of the pixels themselves is thus that of a block from lv_malloc
+ * (malloc: usually 16 B); RGB888 needs no more (LVGL reads it byte by byte).
  */
 #define DS_ART_DATA_ALIGN 64u
 
-/* --- Pamięć: lv_malloc z licznikiem szczytu w testach ---------------------------------- */
+/* --- Memory: lv_malloc with a peak counter in tests ------------------------------------- */
 
 #ifdef DS_PLATFORM_HOST
 static size_t s_mem_now;
@@ -66,7 +66,7 @@ static void *art_malloc(size_t n)
     return p;
 }
 
-/* n: rozmiar podany przy art_malloc. NULL nic nie robi. */
+/* n: size given at art_malloc. NULL does nothing. */
 static void art_free(void *p, size_t n)
 {
     if (p != NULL) {
@@ -81,10 +81,10 @@ static bool src_size_ok(uint32_t w, uint32_t h, uint32_t max_pixels)
 }
 
 /*
- * Skalowanie (JPG i PNG): piksel celu (dx, dy) to średnia z prostokąta źródła
- * [x0, x1) × [y0, y1), gdzie x0 = dx·w/size, x1 = (dx+1)·w/size (całkowite),
- * a przy powiększaniu prostokąt ma jeden piksel (x1 = x0 + 1). Zaokrąglenie:
- * (suma + n/2) / n.
+ * Scaling (JPG and PNG): a target pixel (dx, dy) is the average of the source rectangle
+ * [x0, x1) × [y0, y1), where x0 = dx·w/size, x1 = (dx+1)·w/size (integer),
+ * and when enlarging the rectangle is one pixel (x1 = x0 + 1). Rounding:
+ * (sum + n/2) / n.
  */
 static uint32_t span_lo(uint32_t d, uint32_t src, uint32_t size)
 {
@@ -98,7 +98,7 @@ static uint32_t span_hi(uint32_t d, uint32_t src, uint32_t size)
     return hi > lo ? hi : lo + 1u;
 }
 
-/* --- Wynik: opis lv_image_dsc_t i piksele w jednym bloku -------------------------------- */
+/* --- Result: lv_image_dsc_t descriptor and pixels in one block --------------------------- */
 
 static size_t data_offset(void)
 {
@@ -110,7 +110,7 @@ static size_t art_bytes(uint32_t size)
     return data_offset() + (size_t)size * size * 3u;
 }
 
-/* Pusty wynik size×size (piksele nieustawione); zwalnia art_free(art, art_bytes(size)). */
+/* Empty size×size result (pixels unset); freed by art_free(art, art_bytes(size)). */
 static lv_image_dsc_t *art_alloc(uint32_t size)
 {
     size_t data_size = (size_t)size * size * 3u;
@@ -135,27 +135,27 @@ static uint8_t *art_pixels(lv_image_dsc_t *art)
     return (uint8_t *)art + data_offset();
 }
 
-/* --- JPG: skalowanie w trakcie dekodowania ------------------------------------------- */
+/* --- JPG: scaling while decoding ------------------------------------------------------- */
 
 /*
- * TJpgDec (JD_USE_SCALE 0 w LVGL) oddaje bloki MCU (do 16×16, przycięte na
- * prawej i dolnej krawędzi) w kolejności rastrowej: pas MCU od lewej do
- * prawej, potem następny pas. Każdy piksel bloku od razu trafia do sum
- * (akumulatorów), bez bufora całego obrazu.
+ * TJpgDec (JD_USE_SCALE 0 in LVGL) hands over MCU blocks (up to 16×16, clipped at the
+ * right and bottom edges) in raster order: an MCU band from left to
+ * right, then the next band. Every pixel of a block goes straight into the sums
+ * (accumulators), without a buffer for the whole image.
  *
- * Wiersz akumulatorów ma klucz:
- * - zmniejszanie w pionie (h ≥ size): wiersz celu dy, sumy wierszy źródła [y0, y1);
- * - powiększanie w pionie: wiersz źródła y, z którego biorą piksele wiersze celu
- *   o y0 = y (każdy taki wiersz to kopia sum jednego wiersza źródła).
- * Kolumny tak samo: kolumna celu dx (w ≥ size) albo kolumna źródła x.
- * Wtedy każdy piksel źródła trafia do dokładnie jednej sumy, a piksel celu to
- * jedna suma podzielona przez ten sam n co w średniej z obszaru: wynik jest
- * identyczny z liczeniem na pełnym obrazie.
+ * An accumulator row has a key:
+ * - vertical shrinking (h ≥ size): target row dy, sums of source rows [y0, y1);
+ * - vertical enlarging: source row y, from which target rows
+ *   with y0 = y take their pixels (each such row is a copy of the sums of one source row).
+ * Columns likewise: target column dx (w ≥ size) or source column x.
+ * Then every source pixel lands in exactly one sum, and a target pixel is
+ * one sum divided by the same n as in the area average: the result is
+ * identical to computing on the full image.
  *
- * Pas MCU ma najwyżej `ring` wierszy źródła, więc dotyka najwyżej `ring`
- * kolejnych kluczy: pierścień `ring` wierszy akumulatorów. Klucz jest domykany
- * (wiersze celu policzone, wiersz akumulatorów wyzerowany), gdy początek
- * nowego pasa przekroczy jego ostatni wiersz źródła; reszta po dekodowaniu.
+ * An MCU band has at most `ring` source rows, so it touches at most `ring`
+ * consecutive keys: a ring of `ring` accumulator rows. A key is closed
+ * (target rows computed, accumulator row zeroed) when the start of
+ * a new band passes its last source row; the rest after decoding.
  */
 typedef struct {
     const uint8_t *data;
@@ -164,20 +164,20 @@ typedef struct {
     uint32_t w;
     uint32_t h;
     uint32_t size;
-    bool down_x; /* w >= size: klucz kolumny to dx, inaczej x */
-    bool down_y; /* h >= size: klucz wiersza to dy, inaczej y */
+    bool down_x; /* w >= size: the column key is dx, otherwise x */
+    bool down_y; /* h >= size: the row key is dy, otherwise y */
     uint32_t keys_x;
     uint32_t keys_y;
-    uint32_t ring;    /* wiersze pierścienia: wysokość MCU */
-    uint32_t *acc;    /* ring × keys_x × 3 sumy w kolejności bajtów TJpgDec (B, G, R) */
-    bool band;        /* był już pierwszy blok */
+    uint32_t ring;    /* ring rows: MCU height */
+    uint32_t *acc;    /* ring × keys_x × 3 sums in TJpgDec byte order (B, G, R) */
+    bool band;        /* the first block has already been seen */
     uint32_t band_top;
-    uint32_t next_key; /* pierwszy niedomknięty klucz wiersza */
-    uint32_t next_dy;  /* pierwszy niepoliczony wiersz celu */
-    uint8_t *out;      /* piksele wyniku size×size×3 */
+    uint32_t next_key; /* first unclosed row key */
+    uint32_t next_dy;  /* first target row not yet computed */
+    uint8_t *out;      /* result pixels size×size×3 */
 } jpg_io_t;
 
-/* Wejście TJpgDec: odczyt z pamięci; buf NULL to pominięcie n bajtów. */
+/* TJpgDec input: read from memory; buf NULL means skipping n bytes. */
 static size_t jpg_input(JDEC *jd, uint8_t *buf, size_t n)
 {
     jpg_io_t *io = jd->device;
@@ -192,26 +192,26 @@ static size_t jpg_input(JDEC *jd, uint8_t *buf, size_t n)
     return n;
 }
 
-/* Klucz kolumny albo wiersza źródła v (src pikseli w osi). */
+/* Column or row key of source v (src pixels along the axis). */
 static uint32_t key_of(uint32_t v, uint32_t src, uint32_t size, bool down)
 {
-    /* Zmniejszanie: największe d z span_lo(d) <= v. */
+    /* Shrinking: the largest d with span_lo(d) <= v. */
     return down ? (uint32_t)((((uint64_t)v + 1u) * size - 1u) / src) : v;
 }
 
-/* Pierwszy wiersz źródła za kluczem wiersza k. */
+/* First source row past row key k. */
 static uint32_t key_end_y(const jpg_io_t *io, uint32_t k)
 {
     return io->down_y ? span_lo(k + 1u, io->h, io->size) : k + 1u;
 }
 
-/* Pierwsza kolumna źródła za kluczem kolumny k. */
+/* First source column past column key k. */
 static uint32_t key_end_x(const jpg_io_t *io, uint32_t k)
 {
     return io->down_x ? span_lo(k + 1u, io->w, io->size) : k + 1u;
 }
 
-/* Wiersze celu z klucza k, potem zerowanie wiersza akumulatorów. */
+/* Target rows from key k, then zeroing the accumulator row. */
 static void close_key(jpg_io_t *io, uint32_t k)
 {
     uint32_t *row = io->acc + (size_t)(k % io->ring) * io->keys_x * 3u;
@@ -236,7 +236,7 @@ static void close_key(jpg_io_t *io, uint32_t k)
     memset(row, 0, (size_t)io->keys_x * 3u * sizeof(*row));
 }
 
-/* Domyka klucze wierszy kończące się przed wierszem źródła y. */
+/* Closes the row keys ending before source row y. */
 static void close_keys_before(jpg_io_t *io, uint32_t y)
 {
     while (io->next_key < io->keys_y && key_end_y(io, io->next_key) <= y) {
@@ -245,7 +245,7 @@ static void close_keys_before(jpg_io_t *io, uint32_t y)
     }
 }
 
-/* Wyjście TJpgDec: blok BGR (kolejność LVGL) dodany do sum. 0 przerywa dekodowanie. */
+/* TJpgDec output: a BGR block (LVGL order) added to the sums. 0 aborts decoding. */
 static int jpg_output(JDEC *jd, void *bitmap, JRECT *rect)
 {
     jpg_io_t *io = jd->device;
@@ -255,13 +255,13 @@ static int jpg_output(JDEC *jd, void *bitmap, JRECT *rect)
     }
     if (!io->band || rect->top != io->band_top) {
         if (io->band && rect->top < io->band_top) {
-            return 0; /* nie w kolejności rastrowej */
+            return 0; /* not in raster order */
         }
         close_keys_before(io, rect->top);
         io->band = true;
         io->band_top = rect->top;
     }
-    /* Klucze bloku muszą się zmieścić w pierścieniu od pierwszego niedomkniętego. */
+    /* The block's keys must fit in the ring starting from the first unclosed one. */
     uint32_t key_top = key_of(rect->top, io->h, io->size, io->down_y);
     uint32_t key_bottom = key_of(rect->bottom, io->h, io->size, io->down_y);
     if (key_top < io->next_key || key_bottom - io->next_key >= io->ring) {
@@ -287,7 +287,7 @@ static int jpg_output(JDEC *jd, void *bitmap, JRECT *rect)
     return 1;
 }
 
-/* Dekoduje JPG wprost do pikseli wyniku size×size; NULL przy błędzie. */
+/* Decodes JPG straight into the size×size result pixels; NULL on error. */
 static lv_image_dsc_t *decode_jpg(const uint8_t *data, size_t len, uint32_t size)
 {
     jpg_io_t io = {.data = data, .len = len, .size = size};
@@ -300,7 +300,7 @@ static lv_image_dsc_t *decode_jpg(const uint8_t *data, size_t len, uint32_t size
     JDEC jd;
     bool ok = jd_prepare(&jd, jpg_input, pool, DS_ART_TJPGD_POOL, &io) == JDR_OK &&
               src_size_ok(jd.width, jd.height, DS_ART_MAX_SRC_PIXELS) &&
-              jd.msy >= 1 && jd.msy <= 2; /* obronnie: MCU 8 albo 16 wierszy */
+              jd.msy >= 1 && jd.msy <= 2; /* defensive: MCU of 8 or 16 rows */
     if (ok) {
         io.w = jd.width;
         io.h = jd.height;
@@ -317,7 +317,7 @@ static lv_image_dsc_t *decode_jpg(const uint8_t *data, size_t len, uint32_t size
     if (ok) {
         memset(io.acc, 0, acc_bytes);
         io.out = art_pixels(art);
-        /* Dekodowanie przerwane w środku pliku: błąd. Brakujące bloki przy JDR_OK: czarne. */
+        /* Decoding interrupted in the middle of the file: error. Missing blocks with JDR_OK: black. */
         ok = jd_decomp(&jd, jpg_output, 0) == JDR_OK;
     }
     if (ok) {
@@ -337,7 +337,7 @@ static lv_image_dsc_t *decode_jpg(const uint8_t *data, size_t len, uint32_t size
 
 /* --- PNG -------------------------------------------------------------------------------- */
 
-/* Średnia z obszaru z obrazu RGBA (przezroczystość na tle karty). */
+/* Area average from an RGBA image (transparency over the card background). */
 static void resample_rgba(const uint8_t *px, uint32_t w, uint32_t h, size_t stride,
                           uint8_t *dst, uint32_t size)
 {
@@ -374,7 +374,7 @@ static void resample_rgba(const uint8_t *px, uint32_t w, uint32_t h, size_t stri
 
 static lv_image_dsc_t *decode_png(const uint8_t *data, size_t len, uint32_t size)
 {
-    /* Wymiary z nagłówka przed dekodowaniem: bez alokacji obrazu ponad limit. */
+    /* Dimensions from the header before decoding: no image allocation above the limit. */
     unsigned w = 0;
     unsigned h = 0;
     LodePNGState state;
@@ -384,11 +384,11 @@ static lv_image_dsc_t *decode_png(const uint8_t *data, size_t len, uint32_t size
     if (err != 0 || !src_size_ok(w, h, DS_ART_MAX_PNG_PIXELS)) {
         return NULL;
     }
-    /* lodepng z LVGL zwraca lv_draw_buf_t z pikselami RGBA (własny stride). */
+    /* lodepng from LVGL returns an lv_draw_buf_t with RGBA pixels (its own stride). */
     unsigned char *out = NULL;
     err = lodepng_decode32(&out, &w, &h, data, len);
     lv_draw_buf_t *buf = (lv_draw_buf_t *)out;
-    /* Obraz z lodepng (alokacja w LVGL) też liczy się do szczytu ds_art. */
+    /* The lodepng image (allocated in LVGL) also counts towards the ds_art peak. */
     size_t buf_bytes = buf != NULL ? sizeof(*buf) + buf->data_size : 0;
     mem_count(buf_bytes, true);
     lv_image_dsc_t *art = NULL;
@@ -438,7 +438,7 @@ void ds_art_free(lv_image_dsc_t *art)
     if (art == NULL) {
         return;
     }
-    /* Pamięć podręczna obrazów i nagłówków LVGL trzyma wpisy po adresie opisu. */
+    /* The LVGL image and header cache holds entries by descriptor address. */
     lv_image_cache_drop(art);
     art_free(art, data_offset() + art->data_size);
 }

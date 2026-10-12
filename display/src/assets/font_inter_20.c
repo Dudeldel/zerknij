@@ -10,7 +10,7 @@
 #include "lvgl.h"
 #endif
 
-/* Font zapasowy (tools/gen-fonts.sh). */
+/* Fallback font (tools/gen-fonts.sh). */
 extern const lv_font_t ds_icons_24;
 
 #ifndef DS_FONT_20
@@ -2112,7 +2112,7 @@ static lv_font_fmt_txt_dsc_t font_dsc = {
     .kern_classes = 0,
     .bitmap_format = 0,
 #if LVGL_VERSION_MAJOR >= 8
-    /* pole cache usunięte przez tools/gen-fonts.sh (brak w LVGL 9) */
+    /* cache field removed by tools/gen-fonts.sh (absent in LVGL 9) */
 #endif
 };
 

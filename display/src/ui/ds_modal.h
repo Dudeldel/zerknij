@@ -1,6 +1,6 @@
 /*
- * Okno na środku ekranu (część singletonu ds_ui): tytuł, przycisk
- * „Zamknij”, przewijana zawartość na przyciemnionym tle. Jedno naraz.
+ * Window in the middle of the screen (part of the ds_ui singleton): title, "Zamknij"
+ * (Close) button, scrollable content on a dimmed background. One at a time.
  */
 #ifndef DS_MODAL_H
 #define DS_MODAL_H
@@ -9,42 +9,42 @@
 
 #include "lvgl.h"
 
-/* Warstwa okna na parent (na wierzchu, ukryta). */
+/* Window layer on parent (on top, hidden). */
 void ds_modal_init(lv_obj_t *parent);
 
 /*
- * Otwiera okno (poprzednie zamyka) i zwraca pusty kontener na zawartość
- * (kolumna flex, przewijana w pionie). Poza active, bez połączenia i bez
- * powłoki NULL.
+ * Opens the window (closing the previous one) and returns an empty container for the content
+ * (flex column, vertically scrollable). Outside active, without a connection and without
+ * the shell NULL.
  *
- * Kontener i wszystko, co ekran w nim utworzy, są ważne tylko do zamknięcia
- * okna. Okno zamyka: tło, „Zamknij”, ds_modal_close, kolejne ds_modal_open,
- * blokada i rozłączenie. Ekran, który trzyma wskaźniki do zawartości (np. do
- * wpisania wyniku akcji), ustawia zaraz po otwarciu ds_modal_set_on_close
- * i w nim zapomina wskaźniki (a oczekującą akcję anuluje przez ds_ui_cancel).
+ * The container and everything the screen creates in it are valid only until the window
+ * is closed. The window is closed by: the background, "Zamknij", ds_modal_close, a subsequent ds_modal_open,
+ * a lock and a disconnect. A screen that holds pointers into the content (e.g. to
+ * write in an action result) sets ds_modal_set_on_close right after opening
+ * and forgets the pointers in it (and cancels a pending action through ds_ui_cancel).
  */
 lv_obj_t *ds_modal_open(const char *title);
 
 /*
- * Jak ds_modal_open, ale okno na cały ekran: 800×480 w (0, 0), bez
- * zaokrągleń, zakrywa też pasek górny. Te same zasady zamykania
- * i ds_modal_set_on_close; kolejne ds_modal_open wraca do zwykłego okna.
+ * Like ds_modal_open, but a full-screen window: 800×480 at (0, 0), without
+ * rounding, it also covers the top bar. The same closing rules
+ * and ds_modal_set_on_close; a subsequent ds_modal_open returns to the normal window.
  */
 lv_obj_t *ds_modal_open_full(const char *title);
 
 /*
- * Callback zamknięcia bieżącego okna: wołany dokładnie raz, przy zamknięciu
- * z dowolnej przyczyny, po ukryciu okna (zawartość jest już nieważna). Bez
- * otwartego okna nic nie robi. Kolejne ds_modal_open zaczyna bez callbacku.
+ * Close callback of the current window: called exactly once, on close
+ * for any reason, after the window is hidden (the content is already invalid). Without
+ * an open window it does nothing. A subsequent ds_modal_open starts without a callback.
  */
 void ds_modal_set_on_close(void (*on_close)(void *user), void *user);
 
-/* Zamyka okno i usuwa zawartość (asynchronicznie, więc można wołać z przycisku w oknie). */
+/* Closes the window and removes the content (asynchronously, so it can be called from a button in the window). */
 void ds_modal_close(void);
 
 bool ds_modal_is_open(void);
 
-/* Wyłączone (blokada, brak połączenia): zamyka okno, ds_modal_open daje NULL. */
+/* Disabled (lock, no connection): closes the window, ds_modal_open gives NULL. */
 void ds_modal_set_enabled(bool enabled);
 
 #endif /* DS_MODAL_H */

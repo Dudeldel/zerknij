@@ -1,24 +1,25 @@
-"""Generuje okładki testowe w tests/fixtures/ (zadania 11 i E3).
+"""Generates test cover art in tests/fixtures/ (tasks 11 and E3).
 
-Uruchamianie z katalogu repo:
+Run from the repo directory:
 
     uv run --no-project --with pillow==11.3.0 tools/gen_art_fixture.py
 
-art_baseline.jpg (zadanie 11):
-Obraz własny (bez pobierania z sieci): 640×640 jak okładki Spotify, ukośny
-gradient, żółte koło z ciemnym środkiem i jasne pasy w lewym górnym rogu.
-JPEG bazowy (nie progresywny, TJpgDec progresywnych nie dekoduje), jakość 85,
-próbkowanie 4:2:0. Plik jest w repo, więc testy nie potrzebują Pythona.
+art_baseline.jpg (task 11):
+A custom image (nothing downloaded from the network): 640×640 like Spotify
+cover art, a diagonal gradient, a yellow circle with a dark center and light
+stripes in the top left corner.
+Baseline JPEG (not progressive, TJpgDec does not decode progressive ones),
+quality 85, 4:2:0 subsampling. The file is in the repo, so tests do not need Python.
 
-art_<w>x<h>.jpg (zadanie E3, tests/test_art.c): obrazy własne o wymiarach
-nietypowych dla MCU (bloki przycięte na prawej i dolnej krawędzi), z różnym
-próbkowaniem chrominancji (4:4:4, 4:2:2, 4:2:0, czyli MCU 8×8, 16×8, 16×16).
-Gradient, koła i cienkie pasy (różne wartości w obrębie obszaru uśredniania),
-jakość 75, JPEG bazowy. Skrypt odtwarza wszystkie pliki bajt w bajt.
+art_<w>x<h>.jpg (task E3, tests/test_art.c): custom images with dimensions
+unusual for MCUs (blocks clipped at the right and bottom edges), with different
+chroma subsampling (4:4:4, 4:2:2, 4:2:0, i.e. MCU 8×8, 16×8, 16×16).
+A gradient, circles and thin stripes (different values within the averaging area),
+quality 75, baseline JPEG. The script reproduces all the files byte for byte.
 
-Uwaga: tylko z Pillow 11.3.0. Inna wersja (inny libjpeg) zmieni bajty plików,
-w tym art_baseline.jpg, a wtedy też sumy CRC-32 w tests/test_art.c i zrzuty
-ekranu Muzyka (scr_music*) w tests/snapshots.
+Note: only with Pillow 11.3.0. A different version (a different libjpeg) will change the bytes of the files,
+including art_baseline.jpg, and then also the CRC-32 sums in tests/test_art.c and the
+Music screen snapshots (scr_music*) in tests/snapshots.
 """
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ def main() -> None:
     img.save(OUT, "JPEG", quality=85, progressive=False, optimize=False, subsampling=2)
 
 
-# (szerokość, wysokość, próbkowanie Pillow: 0 = 4:4:4, 1 = 4:2:2, 2 = 4:2:0)
+# (width, height, Pillow subsampling: 0 = 4:4:4, 1 = 4:2:2, 2 = 4:2:0)
 TEST_IMAGES = [
     (241, 240, 0),
     (640, 427, 2),
@@ -76,7 +77,7 @@ def test_image(w: int, h: int, subsampling: int) -> None:
     draw = ImageDraw.Draw(img)
     draw.ellipse((w // 5, h // 5, w * 4 // 5, h * 4 // 5), fill=(250, 214, 120))
     draw.ellipse((w * 2 // 5, h * 2 // 5, w * 3 // 5, h * 3 // 5), fill=(40, 34, 30))
-    # Pasy tylko w rogach (do 160 px), żeby duże pliki zostały małe.
+    # Stripes only in the corners (up to 160 px), so that large files stay small.
     for i in range(0, min(w, 160), 7):
         draw.line((i, 0, i, min(h // 6, 80)), fill=(255, 250, 243))
     for i in range(h - min(h, 160), h, 5):

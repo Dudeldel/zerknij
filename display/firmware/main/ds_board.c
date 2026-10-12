@@ -1,23 +1,23 @@
 /*
- * Płytka Waveshare ESP32-S3-Touch-LCD-7.
+ * Waveshare ESP32-S3-Touch-LCD-7 board.
  *
- * Wzór: oficjalne demo Waveshare z LVGL 9,
+ * Reference: the official Waveshare demo with LVGL 9,
  *   https://github.com/waveshareteam/ESP32-S3-Touch-LCD-7
  *   examples/ESP-IDF/09_lvgl_v9_demo/components/waveshare_rgb_lcd_port.{c,h},
  *   commit bc51a84b30c0cea018fee6e0d7427ec10102060e (2026-07-25):
- *   piny, PCLK 16 MHz, timingi HSYNC/VSYNC, pclk_active_neg, bufor odbicia
- *   800×20 pikseli, wyrównanie PSRAM 64 B, CH422G pod 0x24 i 0x38, GT911 0x5D.
- * Różnice wobec dema:
- *   - nowe API i2c_master zamiast i2c_param_config/i2c_driver_install;
- *   - ESP-IDF v6.1 nie ma psram_trans_align: wyrównanie i paczki DMA PSRAM to
- *     dma_burst_size = 64 (tak samo ustawia przykład rgb_panel z v6.1);
- *   - kolejność CH422G z planu: wyjścia 0x18, po 100 ms 0x1A, po pierwszej
- *     klatce 0x1E; EXIO5 (wybór USB/CAN) zawsze 0, czyli USB (demo przy
- *     resecie dotyku pisze 0x2C i 0x2E, z EXIO5 = 1, a dopiero potem 0x1E).
+ *   pins, PCLK 16 MHz, HSYNC/VSYNC timings, pclk_active_neg, bounce buffer
+ *   800×20 pixels, PSRAM alignment 64 B, CH422G at 0x24 and 0x38, GT911 0x5D.
+ * Differences from the demo:
+ *   - the new i2c_master API instead of i2c_param_config/i2c_driver_install;
+ *   - ESP-IDF v6.1 has no psram_trans_align: PSRAM alignment and DMA bursts are
+ *     dma_burst_size = 64 (the v6.1 rgb_panel example sets it the same way);
+ *   - CH422G order from the plan: outputs 0x18, after 100 ms 0x1A, after the first
+ *     frame 0x1E; EXIO5 (USB/CAN select) always 0, i.e. USB (the demo writes 0x2C and
+ *     0x2E during the touch reset, with EXIO5 = 1, and only then 0x1E).
  *
- * Bity wyjść CH422G (EXIOn = bit n): EXIO1 reset dotyku (1 praca), EXIO2
- * podświetlenie, EXIO3 reset LCD (1 praca), EXIO4 CS karty SD (1 nieaktywny),
- * EXIO5 wybór USB/CAN (0 = USB).
+ * CH422G output bits (EXIOn = bit n): EXIO1 touch reset (1 run), EXIO2
+ * backlight, EXIO3 LCD reset (1 run), EXIO4 SD card CS (1 inactive),
+ * EXIO5 USB/CAN select (0 = USB).
  */
 #include <stdbool.h>
 
@@ -36,13 +36,13 @@
 
 static const char *TAG = "ds_board";
 
-/* Panel RGB */
+/* RGB panel */
 #define DS_LCD_PCLK_HZ (16 * 1000 * 1000)
 #define DS_LCD_DATA_WIDTH 16
-/* Bufor odbicia: 20 linii (16 000 pikseli) jak w demie i w przykładzie rgb_panel
- * z IDF (pole liczy piksele, nie bajty; „800×10” z planu to pomyłka odczytu).
- * Musi dzielić rozmiar ramki (384 000 pikseli). Dwa bufory po 32 000 B w
- * wewnętrznej pamięci DMA. */
+/* Bounce buffer: 20 lines (16 000 pixels) as in the demo and in the IDF rgb_panel example
+ * (the field counts pixels, not bytes; "800×10" in the plan is a misreading).
+ * Must divide the frame size (384 000 pixels). Two buffers of 32 000 B in
+ * internal DMA memory. */
 #define DS_LCD_BOUNCE_PX (DS_BOARD_H_RES * 20)
 #define DS_LCD_DMA_BURST 64
 #define DS_PIN_HSYNC GPIO_NUM_46
@@ -50,13 +50,13 @@ static const char *TAG = "ds_board";
 #define DS_PIN_DE GPIO_NUM_5
 #define DS_PIN_PCLK GPIO_NUM_7
 
-/* I2C (CH422G i GT911) */
+/* I2C (CH422G and GT911) */
 #define DS_PIN_SDA GPIO_NUM_8
 #define DS_PIN_SCL GPIO_NUM_9
 #define DS_I2C_HZ 400000
 #define DS_I2C_TIMEOUT_MS 100
 
-/* CH422G: adres trybu (0x01 włącza wyjścia) i adres bajtu wyjść */
+/* CH422G: mode address (0x01 enables the outputs) and the output byte address */
 #define DS_CH422G_MODE_ADDR 0x24
 #define DS_CH422G_MODE_OUTPUT 0x01
 #define DS_CH422G_OUT_ADDR 0x38
@@ -64,13 +64,13 @@ static const char *TAG = "ds_board";
 #define DS_EXIO_BACKLIGHT (1u << 2)
 #define DS_EXIO_LCD_RST (1u << 3)
 #define DS_EXIO_SD_CS (1u << 4)
-/* EXIO5 (wybór USB/CAN): nigdy ustawiany, 0 = USB */
+/* EXIO5 (USB/CAN select): never set, 0 = USB */
 #define DS_OUT_TP_RESET (DS_EXIO_LCD_RST | DS_EXIO_SD_CS)                    /* 0x18 */
 #define DS_OUT_RUN (DS_OUT_TP_RESET | DS_EXIO_TP_RST)                        /* 0x1A */
 #define DS_OUT_RUN_BACKLIGHT (DS_OUT_RUN | DS_EXIO_BACKLIGHT)                /* 0x1E */
 
-/* GT911: linia przerwania (GPIO4) w stanie niskim przy wyjściu z resetu
- * wybiera adres 0x5D; potem wejście. */
+/* GT911: the interrupt line (GPIO4) low when leaving reset
+ * selects address 0x5D; then input. */
 #define DS_PIN_TP_INT GPIO_NUM_4
 
 static i2c_master_bus_handle_t s_bus;
@@ -104,8 +104,8 @@ static esp_err_t i2c_init(void)
     return ESP_OK;
 }
 
-/* CH422G: wyjścia, reset dotyku z GPIO4 w stanie niskim (adres GT911 0x5D),
- * LCD poza resetem, podświetlenie wyłączone, USB. */
+/* CH422G: outputs, touch reset with GPIO4 low (GT911 address 0x5D),
+ * LCD out of reset, backlight off, USB. */
 static esp_err_t expander_init(void)
 {
     ESP_RETURN_ON_ERROR(ch422g_write(s_ch422g_mode, DS_CH422G_MODE_OUTPUT), TAG, "ch422g mode");
@@ -120,7 +120,7 @@ static esp_err_t expander_init(void)
     ESP_RETURN_ON_ERROR(ch422g_write(s_ch422g_out, DS_OUT_TP_RESET), TAG, "ch422g 0x18");
     vTaskDelay(pdMS_TO_TICKS(100));
     ESP_RETURN_ON_ERROR(ch422g_write(s_ch422g_out, DS_OUT_RUN), TAG, "ch422g 0x1a");
-    /* GT911 czyta linię przerwania przy wyjściu z resetu; demo czeka 200 ms. */
+    /* GT911 reads the interrupt line when leaving reset; the demo waits 200 ms. */
     vTaskDelay(pdMS_TO_TICKS(200));
 
     gpio_config_t in = {

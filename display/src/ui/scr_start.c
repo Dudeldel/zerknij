@@ -1,10 +1,10 @@
 /*
- * Ekran Start: następne spotkanie z odliczaniem i „Dołącz”, spotkania na
- * dziś, pogoda teraz i na 12 godzin.
+ * Start screen: the next meeting with a countdown and "Dołącz" (Join), today's meetings,
+ * weather now and for 12 hours.
  *
- * Karty i przycisk „Dołącz” powstają raz (create), a update tylko zmienia
- * ich treść: zegar co minutę nie przerywa akcji przycisku. Lista spotkań
- * i godziny pogody są budowane od nowa (bez akcji).
+ * The cards and the "Dołącz" button are created once (create), and update only changes
+ * their content: the clock every minute does not interrupt the button's action. The meeting list
+ * and the weather hours are rebuilt (without actions).
  */
 #include "scr_start.h"
 
@@ -25,13 +25,13 @@
 #define LEFT_W 440
 #define HOUR_W 54
 #define HOUR_ICON 40
-/* Skala ikony 64 px do HOUR_ICON (256 = 1:1). */
+/* Scale of the 64 px icon to HOUR_ICON (256 = 1:1). */
 #define HOUR_ICON_SCALE (256 * HOUR_ICON / 64)
 
-/* Stan ekranu (część singletonu ds_ui: obiekty na kaflu Start). */
+/* Screen state (part of the ds_ui singleton: objects on the Start tile). */
 static struct {
     lv_obj_t *tile;
-    /* Lewa kolumna: kalendarz. */
+    /* Left column: calendar. */
     lv_obj_t *left;
     lv_obj_t *left_unavailable;
     lv_obj_t *next_card;
@@ -46,12 +46,12 @@ static struct {
     lv_obj_t *today_card;
     lv_obj_t *today_count;
     lv_obj_t *today_list;
-    /* Dzień i liczba wierszy ostatniej przebudowy listy „Dziś”. */
+    /* Day and number of rows of the last rebuild of the "Dziś" list. */
     int32_t today_day;
     int today_rows;
-    /* Id wydarzenia dla „Dołącz” (kopia z chwili aktualizacji). */
+    /* Event id for "Dołącz" (a copy from the time of the update). */
     char join_id[DS_STR_MEET_ID];
-    /* Prawa kolumna: pogoda. */
+    /* Right column: weather. */
     ds_scr_panel_t weather;
     lv_obj_t *wx_body;
     lv_obj_t *wx_stale;
@@ -65,7 +65,7 @@ static struct {
     lv_obj_t *wx_hours;
 } s_start;
 
-/* --- Pomocnicze --------------------------------------------------------------- */
+/* --- Helpers ------------------------------------------------------------------ */
 
 static const ds_calendar_event_t *find_event(const ds_model_t *m, const char *id)
 {
@@ -85,7 +85,7 @@ static bool is_ongoing(const ds_calendar_event_t *ev, int64_t now)
     return now >= ev->start && now < ev->end;
 }
 
-/* „trwa”, „za N min”, „za N h”, „za N h M min” albo „zakończone”. */
+/* "trwa", "za N min", "za N h", "za N h M min" or "zakończone". */
 static void countdown(char *out, size_t cap, const ds_calendar_event_t *ev, int64_t now)
 {
     if (is_ongoing(ev, now)) {
@@ -109,7 +109,7 @@ static void countdown(char *out, size_t cap, const ds_calendar_event_t *ev, int6
     }
 }
 
-/* „1 spotkanie”, „2 spotkania”, „5 spotkań”. */
+/* "1 spotkanie", "2 spotkania", "5 spotkań". */
 static void meetings_count(char *out, size_t cap, int n)
 {
     const char *word = "spotkań";
@@ -121,7 +121,7 @@ static void meetings_count(char *out, size_t cap, int n)
     snprintf(out, cap, "%d %s", n, word);
 }
 
-/* --- Dołącz --------------------------------------------------------------------- */
+/* --- Join ------------------------------------------------------------------------ */
 
 static void on_join_done(lv_obj_t *owner, const ds_action_result_t *res)
 {
@@ -129,7 +129,7 @@ static void on_join_done(lv_obj_t *owner, const ds_action_result_t *res)
     if (!ds_scr_check_result(res)) {
         return;
     }
-    /* autojoin false: spotkanie otwarte bez automatycznego dołączenia. */
+    /* autojoin false: meeting opened without automatic joining. */
     bool autojoin = true;
     cJSON *root = res->result_json != NULL ? cJSON_Parse(res->result_json) : NULL;
     cJSON *aj = cJSON_GetObjectItemCaseSensitive(root, "autojoin");
@@ -142,7 +142,7 @@ static void on_join_done(lv_obj_t *owner, const ds_action_result_t *res)
     }
 }
 
-/* Wiersz listy „Dziś” z Meet: meet.join z id tego spotkania. */
+/* Row of the "Dziś" list with Meet: meet.join with this meeting's id. */
 static void on_today_row_clicked(lv_event_t *e)
 {
     lv_obj_t *row = lv_event_get_current_target(e);
@@ -156,7 +156,7 @@ static void on_today_row_clicked(lv_event_t *e)
     cJSON_free(params);
 }
 
-/* Przytrzymanie karty „Dziś” (także wiersza): odświeżenie kalendarza. */
+/* Long press on the "Dziś" card (also on a row): calendar refresh. */
 static void on_today_long_pressed(lv_event_t *e)
 {
     ds_scr_refresh(lv_event_get_current_target(e), DS_T_CALENDAR);
@@ -173,7 +173,7 @@ static void on_join_clicked(lv_event_t *e)
     cJSON_free(params);
 }
 
-/* --- Budowa ------------------------------------------------------------------------ */
+/* --- Build ------------------------------------------------------------------------- */
 
 static lv_obj_t *card_in(lv_obj_t *parent)
 {
@@ -213,7 +213,7 @@ static void create_next_card(lv_obj_t *parent)
     s_start.next_body = body;
     s_start.next_title = ds_scr_label_dots(body, &ds_font_28, DS_C_TEXT, "");
 
-    /* Godziny po lewej, „Dołącz” po prawej. */
+    /* Hours on the left, "Dołącz" on the right. */
     lv_obj_t *line = ds_scr_box(body);
     lv_obj_set_width(line, LV_PCT(100));
     lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
@@ -226,7 +226,7 @@ static void create_next_card(lv_obj_t *parent)
     s_start.join = ds_action_button_create(line, DS_ICON_MEET, "Dołącz");
     lv_obj_add_event_cb(s_start.join, on_join_clicked, LV_EVENT_CLICKED, NULL);
 
-    /* Bez spotkań: duża ikona i napis na środku karty. */
+    /* Without meetings: a large icon and text in the middle of the card. */
     s_start.next_empty = ds_scr_box(card);
     lv_obj_set_width(s_start.next_empty, LV_PCT(100));
     lv_obj_set_flex_grow(s_start.next_empty, 1);
@@ -283,7 +283,7 @@ static void create_weather(lv_obj_t *parent)
     lv_obj_set_height(s_start.weather.slot, LV_PCT(100));
     lv_obj_set_flex_grow(s_start.weather.slot, 1);
     lv_obj_t *card = s_start.weather.card;
-    /* Delikatny ciepły gradient od góry karty pogody. */
+    /* Subtle warm gradient from the top of the weather card. */
     lv_obj_set_style_bg_color(card, lv_color_hex(DS_C_WEATHER_TOP), 0);
     lv_obj_set_style_bg_grad_color(card, lv_color_hex(DS_C_CARD), 0);
     lv_obj_set_style_bg_grad_dir(card, LV_GRAD_DIR_VER, 0);
@@ -294,7 +294,7 @@ static void create_weather(lv_obj_t *parent)
     lv_obj_set_style_pad_row(body, 10, 0);
     s_start.wx_body = body;
 
-    /* Znacznik „nieaktualne” w prawym górnym rogu karty. */
+    /* "Stale" mark in the top right corner of the card. */
     s_start.wx_stale = ds_stale_mark_create(card);
     lv_obj_set_floating(s_start.wx_stale, true);
     lv_obj_align(s_start.wx_stale, LV_ALIGN_TOP_RIGHT, 0, 0);
@@ -342,7 +342,7 @@ static void create_weather(lv_obj_t *parent)
 static void on_left_delete(lv_event_t *e)
 {
     (void)e;
-    /* Kafel wyczyszczony (nowy create albo lv_deinit): update nic nie robi. */
+    /* Tile cleared (new create or lv_deinit): update does nothing. */
     s_start.tile = NULL;
 }
 
@@ -369,11 +369,11 @@ static void create(lv_obj_t *tile)
     create_weather(tile);
 }
 
-/* --- Aktualizacja -------------------------------------------------------------------- */
+/* --- Update -------------------------------------------------------------------------- */
 
 static bool is_today(const ds_model_t *m, const ds_calendar_event_t *ev, int64_t now, int32_t today)
 {
-    /* Dzisiejsze: zaczyna się dziś (data lokalna) albo trwa od wczoraj. */
+    /* Today's: starts today (local date) or has been going on since yesterday. */
     return ds_scr_local_day(m, ev->start) == today || is_ongoing(ev, now);
 }
 
@@ -398,7 +398,7 @@ static void update_next(const ds_model_t *m, ds_topic_view_t view, int64_t now, 
     lv_obj_set_hidden(s_start.next_body, ev == NULL);
     lv_obj_set_hidden(s_start.next_badge, ev == NULL);
     lv_obj_set_hidden(s_start.next_empty, ev != NULL || !data);
-    /* Bez spotkań dziś i bez następnego karta zajmuje całą kolumnę. */
+    /* Without meetings today and without a next one the card takes up the whole column. */
     bool alone = data && ev == NULL && n_today == 0;
     lv_obj_set_flex_grow(s_start.next_card, alone ? 1 : 0);
     lv_obj_set_hidden(s_start.today_card, alone);
@@ -419,7 +419,7 @@ static void update_next(const ds_model_t *m, ds_topic_view_t view, int64_t now, 
     ds_scr_hhmm(m, ev->end, b);
     lv_label_set_text_fmt(s_start.next_time, DS_ICON_SCHEDULE " %s – %s", a, b);
 
-    /* Jutrzejsze (daemon podaje kalendarz na 24 h naprzód): „jutro” zamiast odliczania. */
+    /* Tomorrow's (the daemon gives the calendar 24 h ahead): "jutro" instead of a countdown. */
     char buf[48];
     bool ongoing = is_ongoing(ev, now);
     if (!ongoing && ds_scr_local_day(m, ev->start) == today + 1) {
@@ -432,7 +432,7 @@ static void update_next(const ds_model_t *m, ds_topic_view_t view, int64_t now, 
     lv_obj_set_style_text_color(s_start.next_badge,
                                 lv_color_hex(ongoing ? DS_C_WHITE : DS_C_ACCENT_DARK), 0);
 
-    /* „Dołącz” przy linku do spotkania; puste id: przycisk nieaktywny. */
+    /* "Dołącz" when there is a meeting link; empty id: the button is inactive. */
     ds_text_copy(s_start.join_id, sizeof(s_start.join_id), ev->id);
     lv_obj_set_hidden(s_start.join, !ev->has_meet);
     if (!ds_scr_action_pending(s_start.join)) {
@@ -444,10 +444,10 @@ static void update_next(const ds_model_t *m, ds_topic_view_t view, int64_t now, 
     }
 }
 
-/* Wiersz listy „Dziś”: godzina, pasek, tytuł, „trwa”, ikona Meet (dzieci 0–4). */
+/* Row of the "Dziś" list: time, bar, title, "trwa", Meet icon (children 0–4). */
 enum { ROW_TIME, ROW_BAR, ROW_TITLE, ROW_ONGOING, ROW_MEET };
 
-/* Stan wiersza zależny od czasu: trwa, minione, następne. */
+/* Time-dependent row state: ongoing, past, upcoming. */
 static void style_today_row(lv_obj_t *row, const ds_calendar_event_t *ev, int64_t now, bool next)
 {
     bool ongoing = is_ongoing(ev, now);
@@ -466,7 +466,7 @@ static void style_today_row(lv_obj_t *row, const ds_calendar_event_t *ev, int64_
 static void add_today_row(const ds_model_t *m, uint8_t index, int64_t now)
 {
     const ds_calendar_event_t *ev = &m->calendar.events[index];
-    /* Spotkanie z Meet i id: dotknięcie dołącza; pozostałe wiersze bez akcji. */
+    /* Meeting with Meet and an id: a tap joins; other rows without an action. */
     bool joinable = ev->has_meet && ev->id[0] != '\0';
     lv_obj_t *row;
     if (joinable) {
@@ -514,7 +514,7 @@ static void fill_today(const ds_model_t *m, ds_topic_view_t view, int64_t now, i
     }
     char buf[32];
     meetings_count(buf, sizeof(buf), n_today);
-    /* Bez spotkań licznik zbędny: lista mówi „Brak spotkań dziś”. */
+    /* Without meetings the counter is redundant: the list says "Brak spotkań dziś". */
     lv_label_set_text(s_start.today_count, n_today > 0 ? buf : "");
     for (uint8_t i = 0; i < m->calendar.n_events; i++) {
         if (is_today(m, &m->calendar.events[i], now, today)) {
@@ -527,14 +527,14 @@ static void fill_today(const ds_model_t *m, ds_topic_view_t view, int64_t now, i
     ds_scr_list_end(s_start.today_list, y);
 }
 
-/* Sama zmiana zegara: tylko stany wierszy (bez przebudowy i utraty przewinięcia). */
+/* Clock change only: just the row states (without a rebuild and losing the scroll position). */
 static void restyle_today(const ds_model_t *m, int64_t now)
 {
     uint32_t n = lv_obj_get_child_count(s_start.today_list);
     for (uint32_t i = 0; i < n; i++) {
         lv_obj_t *row = lv_obj_get_child(s_start.today_list, (int32_t)i);
         if (lv_obj_get_child_count(row) <= ROW_MEET) {
-            continue; /* napis „Brak spotkań dziś” */
+            continue; /* the "Brak spotkań dziś" label */
         }
         uint32_t idx = (uint32_t)(uintptr_t)lv_obj_get_user_data(row);
         if (idx < m->calendar.n_events) {
@@ -568,7 +568,7 @@ static void update_calendar(const ds_model_t *m, uint32_t changed)
     int32_t today = ds_scr_today(m);
     int n_today = count_today(m, now, today);
     update_next(m, view, now, today, n_today);
-    /* Nowe dane albo nowy dzień: lista od nowa; sam zegar: stany wierszy. */
+    /* New data or a new day: the list from scratch; clock alone: row states. */
     if ((changed & DS_TOPIC_BIT(DS_T_CALENDAR)) != 0 || today != s_start.today_day ||
         n_today != s_start.today_rows) {
         fill_today(m, view, now, today, n_today);
@@ -584,7 +584,7 @@ static bool is_day_at(const ds_weather_t *w, int64_t t)
     if (w->today.sunrise <= 0 || w->today.sunset <= w->today.sunrise) {
         return w->is_day;
     }
-    /* Wschód i zachód z dziś przeniesione na dzień godziny t. */
+    /* Sunrise and sunset from today moved to the day of hour t. */
     const int64_t day = 86400;
     int64_t shift = t - w->today.sunrise;
     int64_t days = shift >= 0 ? shift / day : -((-shift + day - 1) / day);
@@ -652,11 +652,11 @@ static void update(const ds_model_t *m, uint32_t changed)
     if (s_start.tile == NULL || m == NULL) {
         return;
     }
-    /* Odliczanie i miniona część listy zależą też od zegara. */
+    /* The countdown and the past part of the list also depend on the clock. */
     if (changed & (DS_TOPIC_BIT(DS_T_CALENDAR) | DS_TOPIC_BIT(DS_T_CLOCK))) {
         update_calendar(m, changed);
     }
-    /* Godziny pogody tylko przy zmianie pogody (przewinięta lista zostaje). */
+    /* Weather hours only on a weather change (a scrolled list stays). */
     if (changed & DS_TOPIC_BIT(DS_T_WEATHER)) {
         update_weather(m);
     }

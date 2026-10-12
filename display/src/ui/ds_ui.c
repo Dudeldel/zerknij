@@ -1,6 +1,6 @@
 /*
- * Powłoka ekranu: składa pasek, karuzelę, okno, powiadomienia i warstwę
- * blokady na aktywnym ekranie i decyduje, co jest widoczne.
+ * Screen shell: assembles the bar, carousel, window, notifications and the lock
+ * layer on the active screen and decides what is visible.
  */
 #include "ds_ui.h"
 
@@ -19,9 +19,9 @@
 #include "ui/ds_toast.h"
 #include "ui/ds_widgets.h"
 
-/* Okres zegara powłoki (karuzela, powiadomienia, zegar blokady): jak odświeżanie ekranu. */
+/* Period of the shell clock (carousel, notifications, lock clock): like the screen refresh. */
 #define DS_UI_TICK_MS 33u
-/* Zmiana czasu ostatniej aktywności wyświetlacza o więcej niż tyle to dotyk. */
+/* A change of the display's last activity time by more than this is a touch. */
 #define DS_UI_TOUCH_TOLERANCE_MS 20
 
 static const struct {
@@ -38,31 +38,31 @@ static const struct {
     [DS_SCR_MACROS] = {"Makra", DS_ICON_BOLT, DS_C_MACROS},
 };
 
-/* Rejestr ekranów przeżywa ds_ui_init (ekrany rejestrują się raz). */
+/* Screen registry survives ds_ui_init (screens register once). */
 static const ds_screen_ops_t *s_screens[DS_SCR__COUNT];
 
-/* Singleton ds_ui. */
+/* The ds_ui singleton. */
 static struct {
-    bool alive; /* obiekty istnieją (zerowane przy usunięciu ekranu, np. lv_deinit) */
+    bool alive; /* objects exist (zeroed when the screen is removed, e.g. lv_deinit) */
     lv_display_t *disp;
     ds_ui_deps_t deps;
     const ds_model_t *model;
     bool connected;
     bool shell_shown;
-    bool mode_set;          /* mode ustawiony (pierwsze apply_state zawsze stosuje) */
-    ds_locked_mode_t mode;  /* bieżący tryb warstwy blokady */
-    lv_obj_t *root;         /* kontener całej powłoki na aktywnym ekranie */
+    bool mode_set;          /* mode set (the first apply_state always applies) */
+    ds_locked_mode_t mode;  /* current lock layer mode */
+    lv_obj_t *root;         /* container of the whole shell on the active screen */
     lv_timer_t *timer;
     lv_obj_t *bar;
     lv_obj_t *carousel;
-    uint32_t activity_ms; /* ostatni znany czas aktywności wyświetlacza */
+    uint32_t activity_ms; /* last known display activity time */
     bool touched;
     uint32_t touch_ms;
 } s_ui;
 
-/* --- Ekrany ------------------------------------------------------------------ */
+/* --- Screens ----------------------------------------------------------------- */
 
-/* Kafel ekranu bez ops: ikona i nazwa ekranu (do zadań 10 i 11). */
+/* Screen tile without ops: screen icon and name (for tasks 10 and 11). */
 static void create_placeholder(lv_obj_t *tile, ds_screen_t s)
 {
     lv_obj_t *box = lv_obj_create(tile);
@@ -101,7 +101,7 @@ static void update_screens(const ds_model_t *m, uint32_t changed)
     }
 }
 
-/* --- Widoczność ---------------------------------------------------------------- */
+/* --- Visibility ---------------------------------------------------------------- */
 
 static ds_locked_mode_t current_mode(void)
 {
@@ -115,9 +115,9 @@ static ds_locked_mode_t current_mode(void)
 }
 
 /*
- * Pasek i karuzela tylko przy połączeniu i sesji active; poza tym warstwa
- * blokady. Warstwy zmieniane tylko przy zmianie trybu (bez unieważniania
- * całego ekranu przy każdej zmianie modelu).
+ * Bar and carousel only with a connection and an active session; otherwise the lock
+ * layer. Layers changed only on a mode change (without invalidating the
+ * whole screen on every model change).
  */
 static void apply_state(void)
 {
@@ -129,7 +129,7 @@ static void apply_state(void)
     s_ui.mode = mode;
     bool shown = mode == DS_LOCKED_HIDDEN;
 
-    /* Najpierw zamknięcie okna i powiadomień, potem zmiana warstw. */
+    /* First close the window and notifications, then change the layers. */
     ds_toast_set_enabled(shown);
     ds_modal_set_enabled(shown);
     lv_obj_set_hidden(s_ui.bar, !shown);
@@ -140,21 +140,21 @@ static void apply_state(void)
     }
 
     if (shown && !s_ui.shell_shown) {
-        /* Odliczanie do przejścia karuzeli od nowa po odblokowaniu. */
+        /* Countdown to the carousel advance restarts after unlock. */
         ds_carousel_show(ds_carousel_current(), false);
     }
     s_ui.shell_shown = shown;
 }
 
-/* --- Zegar powłoki --------------------------------------------------------------- */
+/* --- Shell clock --------------------------------------------------------------- */
 
 static void detect_touch(uint32_t now)
 {
-    /* Wskaźnik przy każdym wciśnięciu zapisuje czas aktywności wyświetlacza. */
+    /* On every press the pointer records the display's activity time. */
     uint32_t activity = now - lv_display_get_inactive_time(s_ui.disp);
     if ((int32_t)(activity - s_ui.activity_ms) > DS_UI_TOUCH_TOLERANCE_MS) {
         s_ui.activity_ms = activity;
-        /* Dotyk warstwy blokady nie wstrzymuje karuzeli po powrocie. */
+        /* A touch on the lock layer does not pause the carousel after returning. */
         if (s_ui.shell_shown) {
             s_ui.touched = true;
             s_ui.touch_ms = activity;
@@ -189,7 +189,7 @@ static void on_root_delete(lv_event_t *e)
 
 void ds_ui_init(lv_display_t *disp, const ds_ui_deps_t *deps)
 {
-    /* Drugie wywołanie bez lv_deinit: najpierw usunięcie poprzedniej powłoki. */
+    /* A second call without lv_deinit: first remove the previous shell. */
     if (s_ui.alive) {
         ds_modal_close();
         ds_toast_clear();
@@ -215,7 +215,7 @@ void ds_ui_init(lv_display_t *disp, const ds_ui_deps_t *deps)
     lv_obj_add_event_cb(root, on_root_delete, LV_EVENT_DELETE, NULL);
     s_ui.root = root;
 
-    /* Kolejność rysowania: karuzela, pasek, okno, powiadomienia, blokada. */
+    /* Drawing order: carousel, bar, window, notifications, lock. */
     s_ui.carousel = ds_carousel_create(root, now);
     s_ui.bar = ds_bar_create(root);
     ds_modal_init(root);
@@ -245,7 +245,7 @@ void ds_ui_model_changed(const ds_model_t *m, uint32_t changed)
     update_screens(m, changed);
     ds_locked_mode_t before = s_ui.mode;
     apply_state();
-    /* W trybie blokady zegar i data tylko przy zmianie clock (zmiana trybu odświeża sama). */
+    /* In lock mode the time and date only on a clock change (a mode change refreshes by itself). */
     if (before == s_ui.mode && s_ui.mode == DS_LOCKED_SESSION &&
         (changed & DS_TOPIC_BIT(DS_T_CLOCK)) != 0) {
         ds_locked_set(s_ui.mode, m);
@@ -257,7 +257,7 @@ void ds_ui_event(const ds_event_t *ev)
     if (!s_ui.alive || ev == NULL) {
         return;
     }
-    /* Poza active i bez połączenia powiadomienia są wyłączone (ds_toast_set_enabled). */
+    /* Outside active and without a connection notifications are disabled (ds_toast_set_enabled). */
     ds_toast_event(ev);
 }
 
@@ -269,7 +269,7 @@ void ds_ui_connection(bool connected)
     }
     ds_bar_set_connected(connected);
     if (!connected && s_ui.model != NULL) {
-        /* Model jest już wyczyszczony (ds_app): ekrany usuwają treść także pod warstwą. */
+        /* The model is already cleared (ds_app): screens remove content also under the layer. */
         ds_bar_update(s_ui.model, DS_ALL_MASK);
         update_screens(s_ui.model, DS_ALL_MASK);
     }
@@ -377,7 +377,7 @@ const char *ds_ui_action_error_text(const ds_action_result_t *res)
     return "Akcja nie powiodła się";
 }
 
-/* --- Temat niedostępny ------------------------------------------------------------ */
+/* --- Unavailable topic ------------------------------------------------------------ */
 
 ds_topic_view_t ds_ui_topic_view(const ds_model_t *m, ds_topic_t t)
 {
@@ -412,7 +412,7 @@ lv_obj_t *ds_ui_unavailable_card(lv_obj_t *parent, const ds_model_t *m, ds_topic
     return ds_unavailable_card_create(parent, title, message);
 }
 
-/* --- Data ------------------------------------------------------------------------- */
+/* --- Date ------------------------------------------------------------------------- */
 
 static bool parse_2digits(const char *s, int *out)
 {

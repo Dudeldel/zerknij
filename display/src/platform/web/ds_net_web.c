@@ -1,9 +1,9 @@
 /*
- * Sieć web: WebSocket przez emscripten_websocket_*, HTTP przez emscripten_fetch
- * (backend XHR, bez IndexedDB). Wywołania zwrotne przychodzą z pętli zdarzeń
- * przeglądarki na wątku głównym, nigdy z wnętrza funkcji poniżej.
+ * Web network: WebSocket through emscripten_websocket_*, HTTP through emscripten_fetch
+ * (XHR backend, no IndexedDB). Callbacks come from the browser's event loop
+ * on the main thread, never from inside the functions below.
  *
- * Adresy zawierają token: nie trafiają do logów.
+ * Addresses contain the token: they do not go to the logs.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -18,14 +18,14 @@
 
 #include "ds_net.h"
 
-/* Limit czasu żądania HTTP (okładka: daemon sam ma limit pobierania). */
+/* HTTP request time limit (cover art: the daemon has its own fetch limit). */
 #define DS_HTTP_TIMEOUT_MS 30000u
 
 /*
- * new WebSocket() i xhr.open() rzucają wyjątek przy złym adresie, a wyjątek
- * z wnętrza emscripten_websocket_new albo emscripten_fetch przeszedłby przez
- * WASM do window.onerror (ekran błędu). Adres sprawdzamy więc wcześniej po
- * stronie JS. ws != 0: ws/wss, inaczej http/https.
+ * new WebSocket() and xhr.open() throw an exception on a bad address, and an exception
+ * from inside emscripten_websocket_new or emscripten_fetch would pass through
+ * WASM to window.onerror (error screen). So we check the address earlier on the
+ * JS side. ws != 0: ws/wss, otherwise http/https.
  */
 EM_JS(int, ds_web_url_ok, (const char *url, int ws), {
     try {
@@ -38,12 +38,12 @@ EM_JS(int, ds_web_url_ok, (const char *url, int ws), {
     }
 });
 
-/* 0: brak gniazda (identyfikatory Emscriptena są dodatnie). */
+/* 0: no socket (Emscripten identifiers are positive). */
 static EMSCRIPTEN_WEBSOCKET_T s_ws;
 static bool s_open;
 static ds_net_handlers_t s_h;
 
-/* Zwalnia bieżące gniazdo bez dalszych wywołań zwrotnych. */
+/* Releases the current socket without further callbacks. */
 static void drop_socket(bool close_it)
 {
     if (s_ws <= 0) {
@@ -57,7 +57,7 @@ static void drop_socket(bool close_it)
     if (close_it) {
         unsigned short state = 0;
         if (emscripten_websocket_get_ready_state(ws, &state) == EMSCRIPTEN_RESULT_SUCCESS &&
-            state <= 1) { /* CONNECTING albo OPEN */
+            state <= 1) { /* CONNECTING or OPEN */
             emscripten_websocket_close(ws, 1000, NULL);
         }
     }
@@ -82,11 +82,11 @@ static bool ws_on_message(int type, const EmscriptenWebSocketMessageEvent *e, vo
 {
     (void)type;
     (void)ud;
-    /* Daemon wysyła tylko tekst; ramki binarne pomijamy. */
+    /* The daemon sends only text; binary frames are skipped. */
     if (e->socket != s_ws || !s_open || !e->isText || e->data == NULL || e->numBytes == 0) {
         return true;
     }
-    /* Dla tekstu numBytes obejmuje końcowe NUL. */
+    /* For text numBytes includes the trailing NUL. */
     if (s_h.on_message != NULL) {
         s_h.on_message(s_h.user, (const char *)e->data, (size_t)e->numBytes - 1u);
     }
@@ -98,7 +98,7 @@ static bool ws_on_error(int type, const EmscriptenWebSocketErrorEvent *e, void *
     (void)type;
     (void)e;
     (void)ud;
-    /* Po błędzie zawsze przychodzi close; tam jest obsługa. */
+    /* After an error a close always arrives; it is handled there. */
     return true;
 }
 
@@ -149,7 +149,7 @@ bool ds_net_send(const char *text, size_t len)
     if (s_ws <= 0 || !s_open || text == NULL || len > UINT32_MAX - 1u) {
         return false;
     }
-    /* emscripten_websocket_send_utf8_text wymaga NUL na końcu. */
+    /* emscripten_websocket_send_utf8_text requires a NUL at the end. */
     char *copy = malloc(len + 1);
     if (copy == NULL) {
         return false;
@@ -173,7 +173,7 @@ typedef struct {
     void *user;
 } http_ctx_t;
 
-/* Content-Type z nagłówków odpowiedzi (bez parametrów), "" gdy brak. */
+/* Content-Type from the response headers (without parameters), "" when missing. */
 static void content_type_of(emscripten_fetch_t *f, char *out, size_t cap)
 {
     out[0] = '\0';
@@ -209,10 +209,10 @@ static void content_type_of(emscripten_fetch_t *f, char *out, size_t cap)
     free(headers);
 }
 
-/* onsuccess i onerror: dokładnie jedno wywołanie na żądanie. */
+/* onsuccess and onerror: exactly one call per request. */
 static void http_done(emscripten_fetch_t *f)
 {
-    /* Drugie wywołanie dla tego samego żądania (nie powinno się zdarzyć) nic nie robi. */
+    /* A second call for the same request (should not happen) does nothing. */
     if (f->userData == NULL) {
         return;
     }
@@ -261,5 +261,5 @@ bool ds_net_needs_token(void)
     return true;
 }
 
-/* Zdarzenia przychodzą z pętli przeglądarki: nic do zrobienia. */
+/* Events come from the browser loop: nothing to do. */
 void ds_net_poll(void) {}

@@ -1,6 +1,6 @@
 /*
- * Platforma host (testy): czas ustawiany z testów, godzina lokalna zawsze
- * w strefie Europe/Warsaw, stały token i adres. Bez sieci.
+ * Host platform (tests): time set from tests, local time always
+ * in the Europe/Warsaw zone, fixed token and address. No network.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -26,7 +26,7 @@ int64_t ds_platform_epoch(void)
 
 void ds_platform_local_hhmm(char out[6])
 {
-    /* Strefa ustawiana przy każdym wywołaniu: wynik nie zależy od TZ środowiska. */
+    /* The zone is set on every call: the result does not depend on the environment's TZ. */
     setenv("TZ", "Europe/Warsaw", 1);
     tzset();
 

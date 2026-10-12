@@ -1,16 +1,16 @@
 /*
- * Łącze USB z daemonem po stronie ekranu (zadanie E2). Opis w ds_link.h,
- * protokół w planie ekranu ESP („Kontrakt łącza USB (wersja 1)”).
+ * USB link to the daemon on the display side (task E2). Description in ds_link.h,
+ * protocol in the ESP display plan ("USB link contract (version 1)").
  *
- * Dekoder ramek woła sink z wnętrza ds_link_decoder_feed, a sink nie może
- * wołać funkcji ds_link_decoder_* (E1). Dlatego:
- *   - zamknięcie i nowe połączenie zwiększają gen, a sink pomija zdarzenia,
- *     gdy gen różni się od tego z początku karmienia (reszta odcinków
- *     należy do starego połączenia);
- *   - reset dekodera w trakcie karmienia jest odkładany do powrotu z feed;
- *   - on_close jest odkładane (close_pending) i wołane z ds_link_poll po feed.
+ * The frame decoder calls the sink from inside ds_link_decoder_feed, and the sink must not
+ * call ds_link_decoder_* functions (E1). Therefore:
+ *   - a close and a new connection increment gen, and the sink skips events
+ *     when gen differs from the one at the start of feeding (the remaining
+ *     segments belong to the old connection);
+ *   - a decoder reset during feeding is deferred until feed returns;
+ *   - on_close is deferred (close_pending) and called from ds_link_poll after feed.
  *
- * Logi tylko ze stałych (zdarzenie, kody), nigdy z treścią ramek.
+ * Logs only from constants (event, codes), never with frame content.
  */
 #include "link/ds_link.h"
 
@@ -21,21 +21,21 @@
 #include "ds_platform.h"
 #include "link/ds_link_frame.h"
 
-/* Bufor jednego odczytu z portu (sterta). */
+/* Buffer for one port read (heap). */
 #define DS_LINK_READ_CHUNK 4096u
 
-/* Dane hello_device: "DSKS", wersja, numer próby, wersja firmware. */
+/* hello_device data: "DSKS", version, attempt number, firmware version. */
 #define DS_LINK_HELLO_CAP (4u + 1u + 4u + DS_LINK_FIRMWARE_MAX)
 
 typedef enum { LINK_IDLE, LINK_CONNECTING, LINK_OPEN } link_state_t;
 
-/* FAILED: prośba zakończona bez odpowiedzi, cb ze statusem 0 w najbliższym poll. */
+/* FAILED: request finished without a reply, cb with status 0 in the next poll. */
 typedef enum { ART_FREE, ART_WAITING, ART_FAILED } art_state_t;
 
 typedef struct {
     art_state_t state;
     uint32_t seq;
-    uint32_t queued_ms; /* chwila wpisania prośby do kolejki */
+    uint32_t queued_ms; /* time the request was put into the queue */
     ds_http_cb cb;
     void *user;
 } art_slot_t;
@@ -47,7 +47,7 @@ static struct {
     uint32_t attempt;
     link_state_t state;
     ds_net_handlers_t h;
-    /* Rośnie przy każdym zamknięciu i nowym połączeniu. */
+    /* Grows on every close and new connection. */
     uint32_t gen;
 
     ds_link_decoder_t dec;
@@ -56,7 +56,7 @@ static struct {
     bool dec_reset_pending;
     bool in_poll;
 
-    /* Kolejka wyjściowa: bajty [out_head, out_head + out_len) czekają na port. */
+    /* Output queue: bytes [out_head, out_head + out_len) wait for the port. */
     uint8_t *out;
     size_t out_head;
     size_t out_len;
@@ -65,7 +65,7 @@ static struct {
     uint32_t last_hello_ms;
     uint32_t last_rx_ms;
 
-    /* Chwile ostatnich zepsutych ramek po uzgodnieniu (pierścień). */
+    /* Times of the latest broken frames after the handshake (ring). */
     uint32_t bad_ms[DS_LINK_BAD_FRAMES_MAX];
     unsigned bad_count;
     unsigned bad_next;
@@ -77,7 +77,7 @@ static struct {
     int close_code;
 } s_link;
 
-/* --- kolejka wyjściowa --------------------------------------------------------- */
+/* --- output queue -------------------------------------------------------------- */
 
 static void out_clear(void)
 {
@@ -85,7 +85,7 @@ static void out_clear(void)
     s_link.out_len = 0;
 }
 
-/* Ramka na końcu kolejki; false, gdy się nie mieści (kolejka bez zmian). */
+/* Frame at the end of the queue; false when it does not fit (queue unchanged). */
 static bool out_put(uint8_t type, const uint8_t *payload, size_t len)
 {
     if (s_link.out_len == 0u) {
@@ -105,7 +105,7 @@ static bool out_put(uint8_t type, const uint8_t *payload, size_t len)
     return true;
 }
 
-/* Zapis do portu, ile przyjmie. */
+/* Write to the port, as much as it accepts. */
 static void out_flush(void)
 {
     while (s_link.out_len > 0u) {
@@ -124,7 +124,7 @@ static void out_flush(void)
     }
 }
 
-/* --- okładki ------------------------------------------------------------------- */
+/* --- cover art ----------------------------------------------------------------- */
 
 static void arts_fail_all(void)
 {
@@ -135,7 +135,7 @@ static void arts_fail_all(void)
     }
 }
 
-/* Najstarsza oczekująca prośba (numery rosną, z zawinięciem). */
+/* Oldest pending request (numbers grow, with wraparound). */
 static void arts_fail_oldest(void)
 {
     art_slot_t *oldest = NULL;
@@ -151,8 +151,8 @@ static void arts_fail_oldest(void)
     }
 }
 
-/* Prośby bez odpowiedzi po DS_LINK_ART_TIMEOUT_MS (np. art_request zepsuty w drodze
- * do daemona albo odpowiedź sklejona z następną ramką) dostaną 0 jak przy zamknięciu. */
+/* Requests without a reply after DS_LINK_ART_TIMEOUT_MS (e.g. an art_request broken on the way
+ * to the daemon or a reply glued to the next frame) get 0 as on close. */
 static void arts_expire(void)
 {
     uint32_t now = ds_platform_ms();
@@ -165,7 +165,7 @@ static void arts_expire(void)
     }
 }
 
-/* Status 0 dla próśb zakończonych przed tym wywołaniem (cb może zacząć nowe). */
+/* Status 0 for requests finished before this call (cb may start new ones). */
 static void arts_deliver_failed(void)
 {
     bool due[DS_LINK_ART_PENDING_MAX];
@@ -182,7 +182,7 @@ static void arts_deliver_failed(void)
     }
 }
 
-/* --- stan połączenia ----------------------------------------------------------- */
+/* --- connection state ---------------------------------------------------------- */
 
 static void decoder_reset(void)
 {
@@ -194,9 +194,9 @@ static void decoder_reset(void)
 }
 
 /*
- * Koniec bieżącego połączenia (albo łączenia): reszta zdarzeń z tego feed jest
- * pomijana, kolejka i dekoder od nowa, oczekujące okładki dostaną 0. notify:
- * on_close(code) w najbliższym punkcie ds_link_poll, inaczej bez on_close.
+ * End of the current connection (or of connecting): the rest of the events from this feed is
+ * skipped, queue and decoder start over, pending cover art requests get 0. notify:
+ * on_close(code) at the nearest point of ds_link_poll, otherwise no on_close.
  */
 static void link_end(bool notify, int code)
 {
@@ -223,7 +223,7 @@ static void deliver_close(void)
     }
 }
 
-/* Bajt 0x00 i hello_device, gdy kolejka pusta; inaczej pominięte (port nie odbiera). */
+/* Byte 0x00 and hello_device when the queue is empty; otherwise skipped (the port is not receiving). */
 static void send_hello(void)
 {
     s_link.last_hello_ms = ds_platform_ms();
@@ -245,7 +245,7 @@ static void send_hello(void)
     out_flush();
 }
 
-/* --- ramki od daemona ---------------------------------------------------------- */
+/* --- frames from the daemon ---------------------------------------------------- */
 
 static void on_hello_reply(const uint8_t *p, size_t n)
 {
@@ -272,7 +272,7 @@ static void on_hello_reply(const uint8_t *p, size_t n)
         link_end(true, DS_LINK_CLOSE_VERSION);
         break;
     default:
-        break; /* nieznany status: zły układ, pomijany */
+        break; /* unknown status: bad layout, skipped */
     }
 }
 
@@ -329,7 +329,7 @@ static void on_open_frame(uint8_t type, const uint8_t *p, size_t n)
         break;
     }
     default:
-        break; /* nieznany typ i zdublowane hello_reply: pomijane */
+        break; /* unknown type and duplicated hello_reply: skipped */
     }
 }
 
@@ -349,9 +349,9 @@ static void sink_frame(void *user, uint8_t type, const uint8_t *p, size_t n)
 }
 
 /*
- * Zepsuta ramka po uzgodnieniu: liczy się do serii, a najstarsza oczekująca
- * okładka dostaje 0 (daemon odpowiada po kolei, więc zgubiona ramka mogła być
- * jej odpowiedzią; na ESP brak pamięci dekodera to też too_long).
+ * Broken frame after the handshake: counts towards the streak, and the oldest pending
+ * cover art request gets 0 (the daemon replies in order, so the lost frame could have been
+ * its reply; on ESP running out of decoder memory is also too_long).
  */
 static void sink_error(void *user, ds_link_err_t err)
 {
@@ -367,7 +367,7 @@ static void sink_error(void *user, ds_link_err_t err)
     if (s_link.bad_count < DS_LINK_BAD_FRAMES_MAX) {
         s_link.bad_count++;
     }
-    /* Pełny pierścień: bad_next wskazuje najstarszą z ostatnich pięciu. */
+    /* Full ring: bad_next points at the oldest of the last five. */
     if (s_link.bad_count == DS_LINK_BAD_FRAMES_MAX &&
         (uint32_t)(now - s_link.bad_ms[s_link.bad_next]) < DS_LINK_BAD_FRAMES_WINDOW_MS) {
         printf("ds: łącze USB: seria zepsutych ramek\n");
@@ -376,10 +376,10 @@ static void sink_error(void *user, ds_link_err_t err)
 }
 
 /*
- * Zgubione bajty odbioru (port.overflowed): po luce w strumieniu ramki mogą się
- * skleić, więc łącze zamyka się kodem 1011 (dekoder od nowa, okładki 0), a
- * ds_app łączy się od nowa (nowe powitanie i snapshot). Bez połączenia znacznik
- * jest tylko zerowany. true, gdy łącze zamknięto.
+ * Lost receive bytes (port.overflowed): after a gap in the stream frames may
+ * get glued together, so the link closes with code 1011 (decoder from scratch, cover art 0), and
+ * ds_app connects again (new greeting and snapshot). Without a connection the flag
+ * is only cleared. true when the link was closed.
  */
 static bool rx_lost(void)
 {
@@ -424,7 +424,7 @@ void ds_link_init(const ds_link_port_t *port, const char *firmware, uint32_t att
         return;
     }
     s_link.port = *port;
-    /* Za długa wersja zostaje pusta: ds_link_connect da wtedy false. */
+    /* An over-long version stays empty: ds_link_connect then returns false. */
     if (firmware != NULL && strlen(firmware) <= DS_LINK_FIRMWARE_MAX) {
         memcpy(s_link.firmware, firmware, strlen(firmware) + 1u);
     }
@@ -451,7 +451,7 @@ bool ds_link_connect(const ds_net_handlers_t *h)
         return false;
     }
     link_end(false, 0);
-    /* Bajty zgubione przed tym łączeniem nie dotyczą nowego połączenia. */
+    /* Bytes lost before this connect do not concern the new connection. */
     if (s_link.port.overflowed != NULL) {
         (void)s_link.port.overflowed();
     }
@@ -517,14 +517,14 @@ void ds_link_poll(void)
     }
     s_link.in_poll = true;
 
-    /* Luka sprzed tego poll: bajty w porcie mogą pochodzić spoza niej. */
+    /* Gap from before this poll: bytes in the port may come from outside it. */
     (void)rx_lost();
-    /* Najpierw on_close: ds_app jest już rozłączony, gdy okładki dostają 0. */
+    /* on_close first: ds_app is already disconnected when cover art gets 0. */
     deliver_close();
     arts_expire();
     arts_deliver_failed();
 
-    /* Odczyt; po zamknięciu albo nowym połączeniu w tym poll reszta jest pomijana. */
+    /* Read; after a close or a new connection in this poll the rest is skipped. */
     uint32_t gen = s_link.gen;
     size_t total = 0;
     while (total < DS_LINK_POLL_READ_MAX) {
@@ -543,8 +543,8 @@ void ds_link_poll(void)
         if (s_link.gen != gen || s_link.state == LINK_IDLE) {
             continue;
         }
-        /* Znacznik jest ustawiany przed bajtami spoza luki: sprawdzony po odczycie
-         * nie przepuści ich do dekodera. */
+        /* The flag is set before bytes from outside the gap: checked after the read
+         * it will not let them through to the decoder. */
         if (rx_lost()) {
             continue;
         }

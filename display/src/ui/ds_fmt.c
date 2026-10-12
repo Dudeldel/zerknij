@@ -1,4 +1,4 @@
-/* Czas lokalny i liczby na ekranach (bez localtime: przesunięcie z warstwy platformy). */
+/* Local time and numbers on the screens (no localtime: the offset comes from the platform layer). */
 #include "ds_fmt.h"
 
 #include <stdbool.h>
@@ -10,7 +10,7 @@
 
 #define DS_FMT_DAY_S 86400
 
-/* Dzielenie z zaokrągleniem w dół (także dla ujemnych). */
+/* Division rounding down (also for negatives). */
 static int64_t floor_div(int64_t a, int64_t b)
 {
     int64_t q = a / b;
@@ -33,7 +33,7 @@ int32_t ds_fmt_offset_s(const ds_model_t *m)
     }
     const char *iso = m->clock.iso;
     int64_t epoch = 0;
-    /* Najpierw cały napis musi być poprawnym czasem ISO 8601 ze strefą. */
+    /* First the whole string must be a valid ISO 8601 time with a zone. */
     if (!ds_iso8601_to_epoch(iso, &epoch)) {
         return 0;
     }
@@ -55,7 +55,7 @@ int32_t ds_fmt_offset_s(const ds_model_t *m)
     return z[0] == '-' ? -off : off;
 }
 
-/* "HH:MM" dla czasu lokalnego local (sekundy z przesunięciem). */
+/* "HH:MM" for local time local (seconds with the offset). */
 static void hhmm_of_local(int64_t local, char out[8])
 {
     int64_t sec = local - floor_div(local, DS_FMT_DAY_S) * DS_FMT_DAY_S;
@@ -71,7 +71,7 @@ void ds_fmt_hhmm(int64_t epoch, int32_t off, char out[8])
     hhmm_of_local(epoch + off, out);
 }
 
-/* "DD.MM" dnia day (dni od 1970-01-01): civil_from_days (H. Hinnant). */
+/* "DD.MM" of day day (days since 1970-01-01): civil_from_days (H. Hinnant). */
 static void ddmm_of_day(int64_t day, char out[8])
 {
     int64_t z = day + 719468;
@@ -127,7 +127,7 @@ void ds_fmt_day_hhmm(int64_t epoch, int32_t off, char *out, size_t cap)
     } else if (diff == 1) {
         snprintf(out, cap, "jutro %s", hhmm);
     } else if (diff > 1 && diff < 7) {
-        /* 1970-01-01 to czwartek (indeks 3 od poniedziałku). */
+        /* 1970-01-01 is a Thursday (index 3 from Monday). */
         int64_t wd = day + 3 - floor_div(day + 3, 7) * 7;
         snprintf(out, cap, "%s %s", k_days[wd], hhmm);
     } else {
@@ -147,7 +147,7 @@ void ds_fmt_decimal(double value, int decimals, char *out, size_t cap)
     } else if (decimals > 2) {
         decimals = 2;
     }
-    /* Wartości spoza rozsądnego zakresu (także NaN) bez długich napisów. */
+    /* Values outside a sensible range (also NaN) without long strings. */
     if (!(value > -1e12 && value < 1e12)) {
         snprintf(out, cap, "%s", "—");
         return;
@@ -174,12 +174,12 @@ const char *ds_fmt_plural(uint32_t n, const char *one, const char *few, const ch
     return many;
 }
 
-/* --- bajty i przepustowość (liczby całkowite: wynik dokładny, bez double) --- */
+/* --- bytes and throughput (integers: exact result, no double) --- */
 
 /*
- * Wartość bytes / 2^shift (bez jednostki) z jedną cyfrą po przecinku (połówki
- * w górę) albo liczbą całkowitą, gdy zaokrąglone do 0,1 wynosi co najmniej
- * int_from_tenths dziesiątych. Przeniesienie z reszty nie przepełnia: reszta < 2^40.
+ * Value bytes / 2^shift (without a unit) with one decimal digit (halves
+ * round up) or an integer when rounded to 0.1 it is at least
+ * int_from_tenths tenths. The carry from the remainder does not overflow: remainder < 2^40.
  */
 static void fmt_scaled(uint64_t bytes, unsigned shift, uint64_t int_from_tenths, char *out,
                        size_t cap)
@@ -197,7 +197,7 @@ static void fmt_scaled(uint64_t bytes, unsigned shift, uint64_t int_from_tenths,
     }
 }
 
-/* Jednostka bajtów: indeks 0 (B) do 4 (TB) z największą potęgą 1024 nie większą niż bytes. */
+/* Byte unit: index 0 (B) to 4 (TB) with the largest power of 1024 not greater than bytes. */
 static unsigned byte_unit(uint64_t bytes)
 {
     unsigned k = 0;
@@ -247,7 +247,7 @@ void ds_fmt_rate(int32_t bytes_per_s, char *out, size_t cap)
     if (out == NULL || cap == 0) {
         return;
     }
-    if (bytes_per_s < 0) { /* także DS_SYSTEM_NONE */
+    if (bytes_per_s < 0) { /* also DS_SYSTEM_NONE */
         snprintf(out, cap, "%s", "—");
         return;
     }

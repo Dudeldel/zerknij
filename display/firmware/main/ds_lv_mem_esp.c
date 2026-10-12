@@ -1,7 +1,7 @@
 /*
- * Alokator LVGL na ESP (LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM w src/lv_conf.h):
- * wszystko z PSRAM. Obiekty, style, warstwy rysowania, pamięć podręczna obrazów
- * (1 MiB) i okładka (ds_art przez lv_malloc) nie zajmują wewnętrznej DRAM.
+ * LVGL allocator on ESP (LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM in src/lv_conf.h):
+ * everything from PSRAM. Objects, styles, draw layers, the image cache
+ * (1 MiB) and cover art (ds_art through lv_malloc) do not take internal DRAM.
  */
 #include "esp_heap_caps.h"
 #include "lvgl.h"
@@ -10,7 +10,7 @@
 
 void lv_mem_init(void)
 {
-    /* Sterta ESP-IDF jest gotowa przed app_main. */
+    /* The ESP-IDF heap is ready before app_main. */
 }
 
 void lv_mem_deinit(void)
@@ -19,7 +19,7 @@ void lv_mem_deinit(void)
 
 lv_mem_pool_t lv_mem_add_pool(void *mem, size_t bytes)
 {
-    /* Bez własnych pul: wszystko ze sterty PSRAM. */
+    /* No pools of its own: everything from the PSRAM heap. */
     LV_UNUSED(mem);
     LV_UNUSED(bytes);
     return NULL;

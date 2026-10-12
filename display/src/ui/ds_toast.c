@@ -1,4 +1,4 @@
-/* Powiadomienia: kafelek wysuwany z góry, kolejka zdarzeń, błąd i „Cofnij”. */
+/* Notifications: a tile sliding in from the top, event queue, error and "Cofnij" (Undo). */
 #include "ds_toast.h"
 
 #include <stdio.h>
@@ -13,11 +13,11 @@
 #include "ui/ds_widgets.h"
 
 #define DS_TOAST_W 520
-/* Kafelek zatrzymuje się pod paskiem (nie zasłania liczników). */
+/* The tile stops below the bar (does not cover the counters). */
 #define DS_TOAST_TOP (DS_UI_BAR_H + 8)
 #define DS_TOAST_ICON 40
 
-/* INFO wygląda jak EVENT, ale wyparty nie wraca do kolejki (dotyczył chwili). */
+/* INFO looks like EVENT, but when displaced does not return to the queue (it concerned a moment). */
 typedef enum {
     DS_TOAST_KIND_EVENT,
     DS_TOAST_KIND_INFO,
@@ -25,7 +25,7 @@ typedef enum {
     DS_TOAST_KIND_UNDO
 } ds_toast_kind_t;
 
-/* Powiadomienie gotowe do pokazania: nagłówek (może być pusty) i tytuł. */
+/* Notification ready to show: header (may be empty) and title. */
 typedef struct {
     ds_toast_kind_t kind;
     const char *icon;
@@ -36,25 +36,25 @@ typedef struct {
     void *user;
 } ds_toast_entry_t;
 
-/* Część singletonu ds_ui. */
+/* Part of the ds_ui singleton. */
 static struct {
     lv_obj_t *parent;
     bool enabled;
-    /* Kolejka oczekujących (pierścień). */
+    /* Queue of pending ones (ring). */
     ds_toast_entry_t queue[DS_TOAST_QUEUE_MAX];
     size_t head;
     size_t len;
-    /* Pokazany kafelek. */
+    /* Shown tile. */
     lv_obj_t *obj;
     ds_toast_entry_t cur;
     uint32_t until_ms;
-    /* „Cofnij” wyparte przez błąd albo informację: wraca po nich, jeśli jego czas jeszcze trwa. */
+    /* "Cofnij" displaced by an error or information: returns after them if its time is still running. */
     bool has_saved_undo;
     ds_toast_entry_t saved_undo;
     uint32_t saved_undo_until_ms;
 } s_toast;
 
-/* --- Źródła ------------------------------------------------------------------ */
+/* --- Sources ----------------------------------------------------------------- */
 
 typedef struct {
     const char *topic;
@@ -89,7 +89,7 @@ static const ds_source_t *source_for(const char *topic)
     return &k_source_other;
 }
 
-/* Etykieta makra z modelu, a bez niej id. */
+/* Macro label from the model, and without it the id. */
 static const char *macro_name(const char *id)
 {
     const ds_model_t *m = ds_ui_model();
@@ -104,7 +104,7 @@ static const char *macro_name(const char *id)
     return id;
 }
 
-/* Zdarzenie na powiadomienie; false dla zdarzeń bez powiadomienia. */
+/* Event into a notification; false for events without a notification. */
 static bool entry_from_event(const ds_event_t *ev, ds_toast_entry_t *e)
 {
     char buf[DS_STR_TEXT + DS_STR_NAME];
@@ -170,7 +170,7 @@ static bool entry_from_event(const ds_event_t *ev, ds_toast_entry_t *e)
     }
 }
 
-/* --- Kafelek -------------------------------------------------------------------- */
+/* --- Tile ----------------------------------------------------------------------- */
 
 static void anim_y_cb(void *obj, int32_t v)
 {
@@ -192,12 +192,12 @@ static void on_undo_clicked(lv_event_t *e)
     (void)e;
     void (*cb)(void *) = s_toast.cur.on_undo;
     void *user = s_toast.cur.user;
-    /* Najpierw kafelek znika (cb może pokazać nowy), potem cofnięcie. */
+    /* First the tile disappears (cb may show a new one), then the undo. */
     lv_obj_t *obj = s_toast.obj;
     s_toast.obj = NULL;
     memset(&s_toast.cur, 0, sizeof(s_toast.cur));
     if (obj != NULL) {
-        /* Usunięcie po obsłudze zdarzenia przycisku; do tego czasu niewidoczny. */
+        /* Removal after the button event is handled; invisible until then. */
         lv_anim_delete(obj, anim_y_cb);
         lv_obj_set_hidden(obj, true);
         lv_obj_delete_async(obj);
@@ -212,7 +212,7 @@ static lv_obj_t *icon_create(lv_obj_t *parent, const ds_toast_entry_t *e)
     if (e->kind != DS_TOAST_KIND_ERROR) {
         return ds_source_icon_create(parent, e->icon, e->color, DS_TOAST_ICON);
     }
-    /* Na czerwonym tle: półprzezroczyste białe kółko z białym znakiem. */
+    /* On a red background: a translucent white circle with a white glyph. */
     lv_obj_t *box = lv_obj_create(parent);
     lv_obj_remove_style_all(box);
     lv_obj_set_size(box, DS_TOAST_ICON, DS_TOAST_ICON);
@@ -229,7 +229,7 @@ static lv_obj_t *icon_create(lv_obj_t *parent, const ds_toast_entry_t *e)
     return box;
 }
 
-/* Pokazuje e do until_ms (wysunięcie z góry). */
+/* Shows e until until_ms (slides in from the top). */
 static void show(const ds_toast_entry_t *e, uint32_t until_ms)
 {
     hide_current();
@@ -279,7 +279,7 @@ static void show(const ds_toast_entry_t *e, uint32_t until_ms)
     lv_obj_set_style_text_font(title, &ds_font_20, 0);
     lv_obj_set_style_text_color(title, error ? lv_color_white() : lv_color_hex(DS_C_TEXT), 0);
     lv_obj_set_width(title, LV_PCT(100));
-    /* Komunikat błędu do dwóch linii, reszta w jednej z wielokropkiem. */
+    /* Error message up to two lines, the rest on one with an ellipsis. */
     if (error) {
         lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_WRAP);
         lv_obj_set_style_max_height(title, 2 * lv_font_get_line_height(&ds_font_20), 0);
@@ -294,10 +294,10 @@ static void show(const ds_toast_entry_t *e, uint32_t until_ms)
         lv_obj_add_event_cb(btn, on_undo_clicked, LV_EVENT_CLICKED, NULL);
     }
     s_toast.until_ms = until_ms;
-    /* Warstwa blokady zawsze nad kafelkiem. */
+    /* The lock layer always above the tile. */
     ds_locked_raise();
 
-    /* Wysunięcie z góry. */
+    /* Slide in from the top. */
     lv_obj_update_layout(t);
     int32_t h = lv_obj_get_height(t);
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, -h - 20);
@@ -311,12 +311,12 @@ static void show(const ds_toast_entry_t *e, uint32_t until_ms)
     lv_anim_start(&a);
 }
 
-/* --- Kolejka --------------------------------------------------------------------- */
+/* --- Queue ---------------------------------------------------------------------- */
 
 static void push_back(const ds_toast_entry_t *e)
 {
     if (s_toast.len == DS_TOAST_QUEUE_MAX) {
-        /* Przepełnienie: odpada najstarszy oczekujący. */
+        /* Overflow: the oldest pending one is dropped. */
         s_toast.head = (s_toast.head + 1) % DS_TOAST_QUEUE_MAX;
         s_toast.len--;
     }
@@ -327,7 +327,7 @@ static void push_back(const ds_toast_entry_t *e)
 static void push_front(const ds_toast_entry_t *e)
 {
     if (s_toast.len == DS_TOAST_QUEUE_MAX) {
-        return; /* wyparty jest starszy od wszystkich oczekujących: odpada on */
+        return; /* the displaced one is older than all pending ones: it is dropped */
     }
     s_toast.head = (s_toast.head + DS_TOAST_QUEUE_MAX - 1) % DS_TOAST_QUEUE_MAX;
     s_toast.queue[s_toast.head] = *e;
@@ -346,10 +346,10 @@ static void show_next(void)
 }
 
 /*
- * Błąd, informacja i „Cofnij” od razu. Wyparte powiadomienie o zdarzeniu
- * wraca na początek kolejki; „Cofnij” wyparte przez błąd albo informację
- * wraca po nich (do swojego końca czasu), a nowe „Cofnij” zastępuje
- * poprzednie.
+ * Error, information and "Cofnij" immediately. A displaced event notification
+ * returns to the front of the queue; a "Cofnij" displaced by an error or information
+ * returns after them (until its time runs out), and a new "Cofnij" replaces
+ * the previous one.
  */
 static void show_now(const ds_toast_entry_t *e, uint32_t duration_ms)
 {

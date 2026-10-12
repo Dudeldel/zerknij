@@ -1,8 +1,8 @@
 /*
- * Ekran Komputer (temat system): wykresy obciążenia CPU, zużycia RAM,
- * temperatury CPU i ruchu sieciowego z ostatnich 2 minut, zajętość dysku
- * i dwie listy top 3 procesów. Aktualizacja co 2 s w miejscu, bez tworzenia
- * i usuwania obiektów LVGL.
+ * Computer screen (system topic): charts of CPU load, RAM usage,
+ * CPU temperature and network traffic over the last 2 minutes, disk usage
+ * and two top-3 process lists. Updated every 2 s in place, without creating
+ * and removing LVGL objects.
  */
 #ifndef DS_SCR_SYSTEM_H
 #define DS_SCR_SYSTEM_H
@@ -17,10 +17,10 @@ typedef enum {
     DS_SCR_SYSTEM_NET
 } ds_scr_system_chart_t;
 
-/* Ekran do ds_ui_register_screen(DS_SCR_SYSTEM, …); tematy system i session. */
+/* Screen for ds_ui_register_screen(DS_SCR_SYSTEM, …); system and session topics. */
 const ds_screen_ops_t *ds_scr_system_ops(void);
 
-/* Wykres karty (dla testów); NULL, gdy kart nie ma (widok UNAVAILABLE albo EMPTY). */
+/* Card chart (for tests); NULL when there are no cards (UNAVAILABLE or EMPTY view). */
 lv_obj_t *ds_scr_system_chart(ds_scr_system_chart_t which);
 
 #endif /* DS_SCR_SYSTEM_H */

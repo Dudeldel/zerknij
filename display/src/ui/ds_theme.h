@@ -1,13 +1,13 @@
 /*
- * Motyw ekranu (spec §4.6, styl B): ciepłe jasne tło, jasne karty
- * z zaokrągleniem i delikatnym cieniem, kolorowe ikony źródeł.
+ * Screen theme (spec §4.6, style B): warm light background, light cards
+ * with rounding and a soft shadow, colored source icons.
  */
 #ifndef DS_THEME_H
 #define DS_THEME_H
 
 #include "lvgl.h"
 
-/* Kolory podstawowe (0xRRGGBB, do lv_color_hex). */
+/* Base colors (0xRRGGBB, for lv_color_hex). */
 #define DS_C_BG     0xf4efe8
 #define DS_C_CARD   0xfffaf3
 #define DS_C_TEXT   0x2b2622
@@ -17,15 +17,15 @@
 #define DS_C_OK     0x2f9e6e
 
 /*
- * Dolny kolor gradientu przycisku akcentowego: biały tekst ma kontrast co
- * najmniej 4,5:1 w dolnej połowie przycisku (w połowie wysokości 4,65:1).
- * DS_C_MUTED ma co najmniej 4,5:1 na tle, karcie i karcie niedostępnej.
+ * Bottom color of the accent button gradient: white text has a contrast of at
+ * least 4.5:1 in the lower half of the button (4.65:1 at half height).
+ * DS_C_MUTED has at least 4.5:1 on the background, the card and the unavailable card.
  */
 #define DS_C_ACCENT_DARK 0x9a461d
-/* Tło szarej karty tematu niedostępnego (error, disabled). */
+/* Background of the grey unavailable-topic card (error, disabled). */
 #define DS_C_UNAVAILABLE 0xebe5dc
 
-/* Kolory źródeł (tło ikony źródła). */
+/* Source colors (background of the source icon). */
 #define DS_C_MAIL      0xe0662b
 #define DS_C_CHAT      0x2f9e6e
 #define DS_C_MESSENGER 0x4b6bdc
@@ -38,10 +38,10 @@
 #define DS_C_SPOTIFY   0x1db954
 #define DS_C_MACROS    0xd64a7a
 #define DS_C_DISCORD   0x5865f2
-/* Paleta makr (obok DS_C_ACCENT, DS_C_OK, DS_C_JIRA, DS_C_CALENDAR, DS_C_DANGER, DS_C_MUTED). */
+/* Macro palette (next to DS_C_ACCENT, DS_C_OK, DS_C_JIRA, DS_C_CALENDAR, DS_C_DANGER, DS_C_MUTED). */
 #define DS_C_YELLOW    0xd4a017
 #define DS_C_CYAN      0x1aa3b8
-/* Serie wykresów ekranu Komputer (jasne tło karty; kontrast linii z gradientem pod nią). */
+/* Series of the Computer screen charts (light card background; line contrast with the gradient below it). */
 #define DS_C_SYS_CPU      0x2f6fde
 #define DS_C_SYS_RAM      0x8e5bd6
 #define DS_C_SYS_TEMP     0xe0662b
@@ -50,9 +50,9 @@
 #define DS_C_SYS_DISK     0x2f9e6e
 
 /*
- * Ekrany karuzeli: tło wciśniętego wiersza, pigułki (neutralna, odliczanie,
- * stany PR-a; tekst na tle z kontrastem co najmniej 4,5:1), minione
- * wydarzenia, góra gradientu karty pogody, biały znak na kolorowym tle.
+ * Carousel screens: background of a pressed row, pills (neutral, countdown,
+ * PR states; text on the background with a contrast of at least 4.5:1), past
+ * events, top of the weather card gradient, white mark on a colored background.
  */
 #define DS_C_PRESSED     0xf1e8dd
 #define DS_C_CHIP        0xebe5dc
@@ -65,21 +65,21 @@
 #define DS_C_WEATHER_TOP 0xfdf0e2
 #define DS_C_WHITE       0xffffff
 
-/* Kolor cienia kart (ciepły brąz, krycie 12%). */
+/* Card shadow color (warm brown, 12% opacity). */
 #define DS_C_SHADOW 0x50401e
 
-/* Karta: tło DS_C_CARD, promień 16, cień 14 px, wypełnienie 14. */
+/* Card: DS_C_CARD background, radius 16, shadow 14 px, padding 14. */
 extern lv_style_t ds_style_card;
-/* Tytuł: Inter 28 w kolorze tekstu. */
+/* Title: Inter 28 in the text color. */
 extern lv_style_t ds_style_title;
-/* Tekst drugorzędny: Inter 16 w kolorze DS_C_MUTED. */
+/* Secondary text: Inter 16 in the DS_C_MUTED color. */
 extern lv_style_t ds_style_muted;
 
 /*
- * Motyw domyślny LVGL w trybie jasnym (akcent DS_C_ACCENT, czcionka ds_font_20)
- * z tłem ekranów DS_C_BG i tekstem DS_C_TEXT; inicjuje też style ds_style_*.
- * Wywołać po lv_init i utworzeniu wyświetlacza, przed tworzeniem widgetów;
- * wołać raz na wyświetlacz (motyw potomny jest jeden, w pamięci statycznej).
+ * LVGL default theme in light mode (accent DS_C_ACCENT, font ds_font_20)
+ * with the DS_C_BG screen background and DS_C_TEXT text; also initializes the ds_style_* styles.
+ * Call after lv_init and creating the display, before creating widgets;
+ * call once per display (there is one child theme, in static memory).
  */
 void ds_theme_init(lv_display_t *disp);
 

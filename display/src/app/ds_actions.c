@@ -1,5 +1,5 @@
 /*
- * Akcje daemona: wiadomość `action` i kolejka oczekujących na wynik.
+ * Daemon actions: the `action` message and the queue of requests awaiting a result.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -10,7 +10,7 @@
 
 #include "cJSON.h"
 
-/* id i name trafiają do JSON bez ucieczki, więc tylko bezpieczne znaki. */
+/* id and name go into the JSON unescaped, so only safe characters are allowed. */
 static bool safe_token(const char *s)
 {
     if (s == NULL || s[0] == '\0') {
@@ -27,7 +27,7 @@ static bool safe_token(const char *s)
     return true;
 }
 
-/* params_json musi być jednym obiektem JSON (bez śmieci po nim). */
+/* params_json must be a single JSON object (no trailing garbage). */
 static bool valid_params(const char *params_json)
 {
     const char *end = NULL;
@@ -124,8 +124,8 @@ bool ds_pending_add(ds_pending_t *q, const char *id, const char *name, uint32_t 
 }
 
 /*
- * Zdejmuje wpis z kolejki przed wywołaniem cb: cb może dodawać i anulować
- * akcje, a drugi wynik z tym samym id już niczego nie znajdzie.
+ * Removes the entry from the queue before calling cb: cb may add and cancel
+ * actions, and a second result with the same id will find nothing.
  */
 static ds_pending_entry_t take(ds_pending_entry_t *e)
 {
@@ -161,10 +161,10 @@ bool ds_pending_cancel(ds_pending_t *q, const char *id)
 }
 
 /*
- * Termin minął: różnica ze znakiem jest odporna na zawinięcie licznika ms
- * (ok. 49 dni), pod warunkiem że termin i teraz dzieli mniej niż 2^31 ms
- * (ok. 24,8 dnia). Limity akcji (35 s, 600 s) mieszczą się z zapasem;
- * wpis nieodpytany przez ponad 2^31 ms po terminie wyglądałby na przyszły.
+ * Deadline passed: the signed difference survives ms counter wraparound
+ * (about 49 days), provided that the deadline and now are less than 2^31 ms
+ * apart (about 24.8 days). The action limits (35 s, 600 s) fit with room to spare;
+ * an entry not polled for more than 2^31 ms past its deadline would look like it is in the future.
  */
 static bool overdue(uint32_t now_ms, uint32_t deadline_ms)
 {
@@ -172,8 +172,8 @@ static bool overdue(uint32_t now_ms, uint32_t deadline_ms)
 }
 
 /*
- * Zbiera id wpisów do zakończenia przed wywołaniami cb, żeby akcja dodana
- * w cb (choćby w zwolnione miejsce) nie dostała cudzego błędu.
+ * Collects the ids of entries to finish before calling cb, so that an action added
+ * in cb (even into a freed slot) does not receive someone else's error.
  */
 static size_t finish_matching(ds_pending_t *q, bool all, uint32_t now_ms, const char *code,
                               const char *message)
@@ -188,7 +188,7 @@ static size_t finish_matching(ds_pending_t *q, bool all, uint32_t now_ms, const 
     }
     size_t done = 0;
     for (size_t i = 0; i < n; i++) {
-        /* cb wcześniejszego wpisu mógł anulować ten wpis. */
+        /* cb of an earlier entry may have cancelled this one. */
         ds_pending_entry_t *e = find(q, ids[i]);
         if (e == NULL) {
             continue;

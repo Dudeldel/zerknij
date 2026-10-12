@@ -1,4 +1,4 @@
-/* Warstwa blokady i braku połączenia: przyciemniony zegar na całym ekranie. */
+/* Lock and no-connection layer: a dimmed clock across the whole screen. */
 #include "ds_locked.h"
 
 #include <string.h>
@@ -10,7 +10,7 @@
 
 #define DS_LOCKED_OFFLINE_TEXT "Brak połączenia z daemonem"
 
-/* Część singletonu ds_ui. */
+/* Part of the ds_ui singleton. */
 static struct {
     lv_obj_t *layer;
     lv_obj_t *clock;
@@ -18,8 +18,8 @@ static struct {
     lv_obj_t *offline;
     lv_obj_t *offline_msg;
     ds_locked_mode_t mode;
-    bool platform_clock; /* godzina z platformy, odświeżana w ds_locked_tick */
-    uint32_t clock_refresh_ms; /* ostatnie odświeżenie godziny z platformy */
+    bool platform_clock; /* time from the platform, refreshed in ds_locked_tick */
+    uint32_t clock_refresh_ms; /* last refresh of the time from the platform */
 } s_locked;
 
 static lv_obj_t *plain_box(lv_obj_t *parent)
@@ -36,7 +36,7 @@ lv_obj_t *ds_locked_create(lv_obj_t *parent)
     memset(&s_locked, 0, sizeof(s_locked));
     lv_color_t text = lv_color_hex(DS_C_LOCKED_TEXT);
 
-    /* Cała warstwa zatrzymuje dotyk (klikalna), żeby nic pod nią nie reagowało. */
+    /* The whole layer stops touch (clickable), so that nothing underneath reacts. */
     lv_obj_t *layer = lv_obj_create(parent);
     lv_obj_remove_style_all(layer);
     lv_obj_set_size(layer, DS_UI_SCREEN_W, DS_UI_SCREEN_H);
@@ -87,7 +87,7 @@ static void set_platform_clock(void)
     s_locked.clock_refresh_ms = lv_tick_get();
     char hhmm[6];
     ds_platform_local_hhmm(hhmm);
-    /* Bez zmiany tekstu bez potrzeby (bez przerysowania co klatkę). */
+    /* No unnecessary text change (no redraw every frame). */
     if (strcmp(lv_label_get_text(s_locked.clock), hhmm) != 0) {
         lv_label_set_text(s_locked.clock, hhmm);
     }
@@ -107,7 +107,7 @@ void ds_locked_set(ds_locked_mode_t mode, const ds_model_t *m)
     bool offline = mode == DS_LOCKED_DISCONNECTED;
     lv_obj_set_hidden(s_locked.offline, !offline);
 
-    /* Z modelu tylko godzina i data (clock); bez połączenia godzina z platformy. */
+    /* From the model only the time and date (clock); without a connection the time from the platform. */
     char date[96] = "";
     if (!offline && m != NULL && m->clock.time[0] != '\0') {
         s_locked.platform_clock = false;

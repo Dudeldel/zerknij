@@ -1,16 +1,16 @@
-"""Buduje font logo marek (Simple Icons, CC0) dla tools/gen-fonts.sh.
+"""Builds the brand logo font (Simple Icons, CC0) for tools/gen-fonts.sh.
 
-Uruchamianie z katalogu repo (gen-fonts.sh woła go sam):
+Run from the repo directory (gen-fonts.sh calls it itself):
 
     uv run --no-project --with fonttools==4.61.1 tools/gen_brand_font.py
 
-Pobiera paczkę npm simple-icons@16.34.0 do assets-src/ (paczka nie trafia do
-repo), zamienia icons/<slug>.svg na znaki TrueType i zapisuje
-assets-src/ds-brands.ttf oraz assets-src/ds-brands.codepoints (format jak
-plik .codepoints Material Symbols: „nazwa kod_hex”). Metryki jak w Material
-Symbols (em 960, wysokość 1056 nad i 96 pod linią bazową), a logo zajmuje
-kwadrat LOGO_BOX w środku em, więc znaki wyglądają jak ikony Material
-Symbols i działają jako ich część w ds_icons_24 i ds_icons_32.
+Downloads the npm package simple-icons@16.34.0 into assets-src/ (the package does not
+go into the repo), converts icons/<slug>.svg into TrueType glyphs and writes
+assets-src/ds-brands.ttf and assets-src/ds-brands.codepoints (format like the
+Material Symbols .codepoints file: "name hex_code"). Metrics as in Material
+Symbols (em 960, height 1056 above and 96 below the baseline), and the logo occupies
+the LOGO_BOX square in the middle of the em, so the glyphs look like Material
+Symbols icons and work as part of them in ds_icons_24 and ds_icons_32.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ PACKAGE_URL = "https://registry.npmjs.org/simple-icons/-/simple-icons-16.34.0.tg
 PACKAGE_FILE = SRC / "simple-icons-16.34.0.tgz"
 PACKAGE_SHA256 = "25887ddf96a084a82f9181dc3a7e99750d6b5ac4339fe9321d0e2bf14669dc65"
 
-# Slug Simple Icons i punkt kodowy znaku (prywatny obszar B, poza Material Symbols).
+# Simple Icons slug and the glyph's code point (private use area B, outside Material Symbols).
 BRANDS = {
     "googlemeet": 0x10FF00,
     "messenger": 0x10FF01,
@@ -50,9 +50,9 @@ BRANDS = {
 UPM = 960
 ASCENT = 1056
 DESCENT = -96
-# Logo (viewBox 24×24) w kwadracie o boku LOGO_BOX, wyśrodkowanym w em.
-# Material Symbols rysuje w polu 800 jednostek; pełne logo wygląda przy tym
-# samym polu ciężej, więc jest odrobinę mniejsze.
+# Logo (viewBox 24×24) in a square of side LOGO_BOX, centered in the em.
+# Material Symbols draws in a field of 800 units; a full logo looks heavier
+# in the same field, so it is slightly smaller.
 LOGO_BOX = 760
 SVG_SIZE = 24.0
 
@@ -67,7 +67,7 @@ def package() -> bytes:
     data = PACKAGE_FILE.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     if digest != PACKAGE_SHA256:
-        raise SystemExit(f"Zła suma SHA-256 {PACKAGE_FILE.name}: {digest}")
+        raise SystemExit(f"Wrong SHA-256 sum of {PACKAGE_FILE.name}: {digest}")
     return data
 
 
@@ -77,13 +77,13 @@ def svg_paths(data: bytes) -> dict[str, bytes]:
         for slug in BRANDS:
             member = tar.extractfile(f"package/icons/{slug}.svg")
             if member is None:
-                raise SystemExit(f"Brak icons/{slug}.svg w paczce")
+                raise SystemExit(f"icons/{slug}.svg missing from the package")
             svg = member.read()
             if b'viewBox="0 0 24 24"' not in svg:
-                raise SystemExit(f"{slug}.svg: inny viewBox niż 0 0 24 24")
+                raise SystemExit(f"{slug}.svg: viewBox other than 0 0 24 24")
             found = _PATH.findall(svg)
             if len(found) != 1:
-                raise SystemExit(f"{slug}.svg: oczekiwana jedna ścieżka, jest {len(found)}")
+                raise SystemExit(f"{slug}.svg: expected one path, found {len(found)}")
             paths[slug] = found[0]
     return paths
 
@@ -92,7 +92,7 @@ def glyph(path: bytes):
     pen = TTGlyphPen(None)
     scale = LOGO_BOX / SVG_SIZE
     margin = (UPM - LOGO_BOX) / 2
-    # SVG ma oś y w dół, font w górę; logo wyśrodkowane w em (0..UPM).
+    # SVG has the y axis pointing down, the font up; the logo is centered in the em (0..UPM).
     transform = (scale, 0, 0, -scale, margin, UPM - margin)
     parse_path(path.decode("ascii"), TransformPen(Cu2QuPen(pen, 1.0, reverse_direction=True), transform))
     return pen.glyph()
@@ -110,7 +110,7 @@ def main() -> None:
     builder.setupGlyphOrder(names)
     builder.setupCharacterMap({code: slug for slug, code in BRANDS.items()})
     builder.setupGlyf(glyphs)
-    # Lewe łożysko równe xMin znaku, inaczej czytniki fontu przesuwają kontur.
+    # Left side bearing equal to the glyph's xMin, otherwise font readers shift the outline.
     metrics = {".notdef": (0, 0)}
     for slug in BRANDS:
         metrics[slug] = (UPM, min(x for x, _ in glyphs[slug].coordinates))
@@ -125,7 +125,7 @@ def main() -> None:
 
     lines = [f"{slug} {code:x}\n" for slug, code in BRANDS.items()]
     (SRC / "ds-brands.codepoints").write_text("".join(lines), encoding="ascii")
-    print(f"Gotowe: {SRC / 'ds-brands.ttf'}")
+    print(f"Done: {SRC / 'ds-brands.ttf'}")
 
 
 if __name__ == "__main__":

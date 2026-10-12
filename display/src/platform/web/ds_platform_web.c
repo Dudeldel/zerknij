@@ -1,7 +1,7 @@
 /*
- * Platforma web (Emscripten): czas z przeglądarki, token z parametru `token`
- * adresu strony, adres daemona z `location.host` (strona przychodzi z /ui/
- * daemona, więc ten sam host i port).
+ * Web platform (Emscripten): time from the browser, token from the page URL's
+ * `token` parameter, daemon address from `location.host` (the page is served from the daemon's
+ * /ui/, so the same host and port).
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -12,15 +12,15 @@
 
 #include "ds_platform.h"
 
-/* Bufory na napisy z przeglądarki: wypełniane raz, przy pierwszym odczycie. */
+/* Buffers for strings from the browser: filled once, on first read. */
 #define DS_WEB_TEXT_CAP 256
 
 EM_JS_DEPS(ds_platform_web, "$stringToUTF8,$lengthBytesUTF8");
 
 /*
- * Kopiuje napis JS do bufora C. Zwraca długość w bajtach UTF-8 albo -1, gdy
- * napis nie mieści się w buforze (wtedy bufor jest pusty: ucięty token byłby
- * i tak błędny).
+ * Copies a JS string into a C buffer. Returns the length in UTF-8 bytes or -1 when the
+ * string does not fit in the buffer (the buffer is then empty: a truncated token would be
+ * wrong anyway).
  */
 EM_JS(int, ds_web_copy_param, (int which, char *buf, int cap), {
     var s = "";
@@ -49,7 +49,7 @@ static int s_origin_read;
 
 uint32_t ds_platform_ms(void)
 {
-    /* Milisekundy od startu strony; obcięcie do 32 bitów daje zawijanie. */
+    /* Milliseconds since page start; truncation to 32 bits gives wraparound. */
     return (uint32_t)(uint64_t)emscripten_get_now();
 }
 
@@ -60,7 +60,7 @@ int64_t ds_platform_epoch(void)
 
 void ds_platform_local_hhmm(char out[6])
 {
-    /* Strefa czasowa przeglądarki (Emscripten bierze ją z Intl). */
+    /* Browser time zone (Emscripten takes it from Intl). */
     time_t t = time(NULL);
     struct tm tm;
     if (localtime_r(&t, &tm) == NULL) {

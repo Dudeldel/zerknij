@@ -1,7 +1,7 @@
 /*
- * Części wspólne ekranów karuzeli (Start, Komunikacja, Praca): akcje
- * przypięte do obiektów, nagłówki kart, wiersze list, panele z kartą
- * tematu niedostępnego i czas lokalny wydarzeń.
+ * Shared parts of the carousel screens (Start, Communication, Work): actions
+ * attached to objects, card headers, list rows, panels with an unavailable-topic
+ * card and local time of events.
  */
 #ifndef DS_SCR_UTIL_H
 #define DS_SCR_UTIL_H
@@ -15,131 +15,131 @@
 #include "model/ds_proto.h"
 #include "ui/ds_ui.h"
 
-/* Margines kafla i odstęp między kartami. */
+/* Tile margin and gap between cards. */
 #define DS_SCR_PAD 14
 #define DS_SCR_GAP 12
 
-/* --- Akcje przypięte do obiektu -------------------------------------------- */
+/* --- Actions attached to an object ----------------------------------------- */
 
-/* Wygląd obiektu w trakcie akcji. */
+/* Look of an object during an action. */
 typedef enum {
-    DS_SCR_BUSY_NONE,    /* bez zmian (np. odświeżenie tematu) */
-    DS_SCR_BUSY_DISABLE, /* LV_STATE_DISABLED (wiersz, kafel) */
-    DS_SCR_BUSY_BUTTON   /* ds_action_button_set_busy (kółko ładowania) */
+    DS_SCR_BUSY_NONE,    /* no change (e.g. a topic refresh) */
+    DS_SCR_BUSY_DISABLE, /* LV_STATE_DISABLED (row, tile) */
+    DS_SCR_BUSY_BUTTON   /* ds_action_button_set_busy (loading spinner) */
 } ds_scr_busy_t;
 
-/* Wynik akcji; owner żyje (wynik dla usuniętego obiektu nie przychodzi). */
+/* Action result; owner is alive (a result for a deleted object does not arrive). */
 typedef void (*ds_scr_done_fn)(lv_obj_t *owner, const ds_action_result_t *res);
 
 /*
- * Wysyła akcję przypiętą do owner (najwyżej jedna naraz na obiekt). Do
- * wyniku owner jest w trakcie (busy), a usunięcie owner anuluje akcję
- * (ds_ui_cancel w LV_EVENT_DELETE). Wynik może przyjść synchronicznie, przed
- * powrotem. done NULL: błąd trafia do ds_toast_error. false, gdy owner ma już
- * akcję w trakcie albo params_json jest NULL (wtedy nic nie wysłano).
+ * Sends an action attached to owner (at most one at a time per object). Until
+ * the result owner is busy, and deleting owner cancels the action
+ * (ds_ui_cancel in LV_EVENT_DELETE). The result may arrive synchronously, before
+ * the return. done NULL: the error goes to ds_toast_error. false when owner already has
+ * an action in progress or params_json is NULL (nothing was sent then).
  */
 bool ds_scr_action(lv_obj_t *owner, ds_scr_busy_t busy, const char *name, const char *params_json,
                    ds_scr_done_fn done);
 
-/* owner ma akcję w trakcie. */
+/* owner has an action in progress. */
 bool ds_scr_action_pending(lv_obj_t *owner);
 
-/* Anuluje akcję owner (bez wyniku) i zdejmuje stan „w trakcie”. */
+/* Cancels the action of owner (without a result) and clears the "in progress" state. */
 void ds_scr_action_cancel(lv_obj_t *owner);
 
-/* Błąd akcji jako czerwony kafelek; true przy sukcesie. */
+/* Action error as a red tile; true on success. */
 bool ds_scr_check_result(const ds_action_result_t *res);
 
 /*
- * Parametry {"k1":"v1"} albo {"k1":"v1","k2":"v2"} z cJSON (zwalnia wołający
- * przez cJSON_free; NULL bez pamięci).
+ * Parameters {"k1":"v1"} or {"k1":"v1","k2":"v2"} from cJSON (freed by the caller
+ * with cJSON_free; NULL when out of memory).
  */
 char *ds_scr_params1(const char *k1, const char *v1);
 char *ds_scr_params2(const char *k1, const char *v1, const char *k2, const char *v2);
 
-/* source.refresh {topic} przypięte do owner i powiadomienie „Odświeżanie…”. */
+/* source.refresh {topic} attached to owner and the "Odświeżanie…" notification. */
 void ds_scr_refresh(lv_obj_t *owner, ds_topic_t t);
 
-/* --- Czas ---------------------------------------------------------------------- */
+/* --- Time ---------------------------------------------------------------------- */
 
-/* Teraz: clock.epoch z modelu, a bez niego ds_platform_epoch. */
+/* Now: clock.epoch from the model, and without it ds_platform_epoch. */
 int64_t ds_scr_now(const ds_model_t *m);
 
-/* Godzina lokalna "HH:MM" czasu epoch, ze strefą z clock.iso (ds_fmt_offset_s, bez localtime). */
+/* Local time "HH:MM" of epoch, with the zone from clock.iso (ds_fmt_offset_s, no localtime). */
 void ds_scr_hhmm(const ds_model_t *m, int64_t epoch, char out[6]);
 
-/* Liczba dni od 1970-01-01 dla daty "YYYY-MM-DD"; false dla złej daty. */
+/* Number of days since 1970-01-01 for the date "YYYY-MM-DD"; false for a bad date. */
 bool ds_scr_date_days(const char *date, int32_t *out);
 
-/* Dzień lokalny (dni od 1970-01-01) czasu epoch, ze strefą z clock.iso. */
+/* Local day (days since 1970-01-01) of epoch, with the zone from clock.iso. */
 int32_t ds_scr_local_day(const ds_model_t *m, int64_t epoch);
 
-/* Dzisiejszy dzień lokalny: z clock.date, a bez niego z ds_scr_now. */
+/* Today's local day: from clock.date, and without it from ds_scr_now. */
 int32_t ds_scr_today(const ds_model_t *m);
 
 /*
- * Termin zadania ("YYYY-MM-DD") względem dziś: „Po terminie” (DS_C_DANGER),
- * „Dziś” (DS_C_ACCENT_DARK), „Jutro” albo data „9 października”
- * (DS_C_MUTED). Zła albo pusta data: pusty napis.
+ * Task due date ("YYYY-MM-DD") relative to today: "Po terminie" (DS_C_DANGER),
+ * "Dziś" (DS_C_ACCENT_DARK), "Jutro" or a date such as "9 października"
+ * (DS_C_MUTED). A bad or empty date: an empty string.
  */
 void ds_scr_due_text(const ds_model_t *m, const char *due, char *out, size_t cap,
                      uint32_t *color);
 
-/* Liczba zaokrąglona do całkowitej i ograniczona do [lo, hi] (NaN: 0 w zakresie). */
+/* Number rounded to an integer and clamped to [lo, hi] (NaN: 0 within the range). */
 int32_t ds_scr_round(double v, int32_t lo, int32_t hi);
 
-/* Temperatura zaokrąglona do stopnia, np. "13°" albo "-3°" (ograniczona do ±999). */
+/* Temperature rounded to a degree, e.g. "13°" or "-3°" (clamped to ±999). */
 void ds_scr_temp(char *out, size_t cap, double c);
 
-/* --- Widgety ------------------------------------------------------------------- */
+/* --- Widgets ------------------------------------------------------------------- */
 
-/* Pusty kontener bez stylu: nieklikalny, bez przewijania. */
+/* Empty container without a style: not clickable, no scrolling. */
 lv_obj_t *ds_scr_box(lv_obj_t *parent);
 
-/* Etykieta z czcionką i kolorem (0xRRGGBB). */
+/* Label with a font and color (0xRRGGBB). */
 lv_obj_t *ds_scr_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text);
 
 /*
- * Jedna linia z wielokropkiem: LV_LABEL_LONG_MODE_DOTS i wysokość jednej
- * linii czcionki etykiety (przy wysokości według treści LVGL zawija tekst).
+ * One line with an ellipsis: LV_LABEL_LONG_MODE_DOTS and the height of one
+ * line of the label's font (with height by content LVGL wraps the text).
  */
 void ds_scr_one_line(lv_obj_t *label);
 
-/* Etykieta w jednej linii na całą szerokość, z wielokropkiem. */
+/* Label on one line across the full width, with an ellipsis. */
 lv_obj_t *ds_scr_label_dots(lv_obj_t *parent, const lv_font_t *font, uint32_t color,
                             const char *text);
 
-/* Pigułka z tekstem (np. licznik, stan). */
+/* Pill with text (e.g. counter, state). */
 lv_obj_t *ds_scr_pill(lv_obj_t *parent, const char *text, uint32_t bg, uint32_t fg);
 
-/* Klikalny wiersz listy (kolumna flex) z tłem po wciśnięciu i przygaszeniem w trakcie. */
+/* Clickable list row (flex column) with a pressed background and dimming while in progress. */
 lv_obj_t *ds_scr_row(lv_obj_t *parent);
 
 /*
- * Wiersz z akcją: cb na LV_EVENT_SHORT_CLICKED z user_data = index, zdarzenia
- * przechodzą do rodzica (przytrzymanie wiersza odświeża kafel, nie uruchamia
- * akcji). active false (np. puste id): wiersz nieaktywny.
+ * Row with an action: cb on LV_EVENT_SHORT_CLICKED with user_data = index, events
+ * pass through to the parent (long-pressing a row refreshes the tile, does not run
+ * the action). active false (e.g. empty id): the row is inactive.
  */
 lv_obj_t *ds_scr_action_row(lv_obj_t *parent, bool active, lv_event_cb_t cb, uint32_t index);
 
-/* Lista przewijana w pionie (kolumna flex), rośnie na resztę rodzica. */
+/* Vertically scrollable list (flex column), grows to fill the rest of the parent. */
 lv_obj_t *ds_scr_list(lv_obj_t *parent);
 
 /*
- * Przebudowa listy z zachowaniem przewinięcia: ds_scr_list_begin zapamiętuje
- * pozycję i czyści listę, ds_scr_list_end przywraca pozycję (w granicach
- * nowej treści).
+ * Rebuilding a list while keeping the scroll position: ds_scr_list_begin remembers
+ * the position and clears the list, ds_scr_list_end restores the position (within the bounds
+ * of the new content).
  */
 int32_t ds_scr_list_begin(lv_obj_t *list);
 void ds_scr_list_end(lv_obj_t *list, int32_t scroll_y);
 
-/* Notka (szara karta bez cienia): ikona, tytuł i komunikat zawijany. */
+/* Note (grey card without a shadow): icon, title and a wrapped message. */
 lv_obj_t *ds_scr_note(lv_obj_t *parent, const char *icon, const char *title, const char *message);
 
-/* Napis zamiast pustej listy (ikona i tekst wyśrodkowane). */
+/* Text instead of an empty list (icon and text centered). */
 lv_obj_t *ds_scr_empty(lv_obj_t *parent, const char *icon, const char *text);
 
-/* Nagłówek karty: ikona źródła, tytuł, znacznik „nieaktualne” i licznik. */
+/* Card header: source icon, title, "stale" mark and counter. */
 typedef struct {
     lv_obj_t *box;
     lv_obj_t *title;
@@ -150,13 +150,13 @@ typedef struct {
 void ds_scr_header_create(ds_scr_header_t *h, lv_obj_t *parent, const char *icon, uint32_t color,
                           const char *title);
 
-/* Znacznik przy stale, licznik > 0 widoczny (inaczej ukryty). */
+/* Mark for stale, counter > 0 visible (otherwise hidden). */
 void ds_scr_header_set(ds_scr_header_t *h, ds_topic_view_t view, int32_t count);
 
 /*
- * Panel tematu: kontener (slot) z kartą danych albo szarą kartą tematu
- * niedostępnego na całą wysokość. Przytrzymanie karty albo szarej karty
- * odświeża temat (akcja przypięta do slotu).
+ * Topic panel: a container (slot) with a data card or a grey card of an
+ * unavailable topic across the full height. Long-pressing the card or the grey card
+ * refreshes the topic (action attached to the slot).
  */
 typedef struct {
     lv_obj_t *slot;
@@ -166,25 +166,25 @@ typedef struct {
     const char *title;
 } ds_scr_panel_t;
 
-/* Slot i karta (kolumna flex, styl karty); przytrzymanie karty: source.refresh. */
+/* Slot and card (flex column, card style); long-press on the card: source.refresh. */
 void ds_scr_panel_create(ds_scr_panel_t *p, lv_obj_t *parent, ds_topic_t topic, const char *title);
 
 /*
- * Widok tematu panelu: przy niedostępnym szara karta zamiast karty danych.
- * To samo co ds_scr_panel_show(p, m, ds_ui_topic_view(m, p->topic), p->topic).
+ * Panel topic view: for an unavailable one a grey card instead of the data card.
+ * The same as ds_scr_panel_show(p, m, ds_ui_topic_view(m, p->topic), p->topic).
  */
 ds_topic_view_t ds_scr_panel_update(ds_scr_panel_t *p, const ds_model_t *m);
 
 /*
- * Jak ds_scr_panel_update, ale widok i temat szarej karty (komunikat błędu)
- * podaje wołający, np. kafel z dwoma źródłami. Przy view UNAVAILABLE temat
- * card_topic musi mieć widok UNAVAILABLE (inaczej slot zostaje pusty).
- * Przytrzymanie dalej odświeża p->topic.
+ * Like ds_scr_panel_update, but the view and the topic of the grey card (error message)
+ * are supplied by the caller, e.g. a tile with two sources. With view UNAVAILABLE the topic
+ * card_topic must have an UNAVAILABLE view (otherwise the slot stays empty).
+ * Long-press still refreshes p->topic.
  */
 void ds_scr_panel_show(ds_scr_panel_t *p, const ds_model_t *m, ds_topic_view_t view,
                        ds_topic_t card_topic);
 
-/* Obiekt (np. nagłówek) odświeża temat panelu po przytrzymaniu. */
+/* Object (e.g. a header) refreshes the panel topic on long-press. */
 void ds_scr_panel_hold_to_refresh(ds_scr_panel_t *p, lv_obj_t *obj);
 
 #endif /* DS_SCR_UTIL_H */

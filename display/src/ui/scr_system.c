@@ -1,11 +1,11 @@
 /*
- * Ekran Komputer: cztery karty z wykresami (procesor, pamięć, temperatura,
- * sieć) w dwóch rzędach i po prawej karta dysku z listami top 3 procesów.
+ * Computer screen: four cards with charts (processor, memory, temperature,
+ * network) in two rows and on the right a disk card with top-3 process lists.
  *
- * Karty powstają przy pierwszym DATA albo STALE; kolejne tematy (co 2 s)
- * zmieniają tylko teksty, punkty wykresów, skalę sieci, pasek i widoczność
- * obiektów, bez tworzenia i usuwania obiektów (ESP). UNAVAILABLE i EMPTY
- * usuwają karty, powrót tworzy je od nowa.
+ * The cards are created on the first DATA or STALE; subsequent topics (every 2 s)
+ * only change texts, chart points, the network scale, the bar and the visibility of
+ * objects, without creating and removing objects (ESP). UNAVAILABLE and EMPTY
+ * remove the cards, returning creates them anew.
  */
 #include "scr_system.h"
 
@@ -20,31 +20,31 @@
 #include "ui/ds_widgets.h"
 #include "ui/scr_util.h"
 
-/* Układ kafla 800×396: odstęp od brzegów, między kartami, rozmiary kart. */
+/* Layout of the 800×396 tile: margin from the edges, between cards, card sizes. */
 #define DS_SYS_PAD 16
 #define DS_SYS_GAP 12
 #define DS_SYS_CARD_W 248
 #define DS_SYS_CARD_H 176
 #define DS_SYS_SIDE_H 364
-/* Wnętrze karty (wcięcie stylu karty 14). */
+/* Card interior (indent of the card style 14). */
 #define DS_SYS_IN_W 220
 
-/* Karta z wykresem, od góry: tytuł, 6 px, wartości, 6 px, wykres. */
+/* Chart card, from the top: title, 6 px, values, 6 px, chart. */
 #define DS_SYS_TITLE_H 24
 #define DS_SYS_VALUE_Y 30
 #define DS_SYS_VALUE_H 48
 #define DS_SYS_CHART_Y 84
 #define DS_SYS_CHART_H 64
 #define DS_SYS_ICON_GAP 8
-/* Pamięć: procent po lewej, dwie linie po prawej. */
+/* Memory: percentage on the left, two lines on the right. */
 #define DS_SYS_MEM_PCT_W 80
 #define DS_SYS_MEM_LINES_W 136
-/* Sieć: ikona strzałki 24 px, 4 px odstępu, przepustowość. */
+/* Network: 24 px arrow icon, 4 px gap, throughput. */
 #define DS_SYS_NET_ICON_W 24
 #define DS_SYS_NET_GAP 4
 #define DS_SYS_NET_SCALE_W 130
 
-/* Karta dysku i procesów. */
+/* Disk and processes card. */
 #define DS_SYS_DISK_PCT_W 70
 #define DS_SYS_BAR_Y 32
 #define DS_SYS_BAR_H 10
@@ -55,13 +55,13 @@
 #define DS_SYS_NAME_W 148
 #define DS_SYS_PROC_VALUE_W 64
 
-/* Wypełnienie pod linią: krycie 40% przy górnej krawędzi wykresu, 0 przy dolnej. */
+/* Fill under the line: 40% opacity at the top edge of the chart, 0 at the bottom. */
 #define DS_SYS_FILL_OPA 102
 
 /*
- * Wykres sieci w kB/s: lv_chart przelicza wartość przez lv_map w int32
- * ((v − min) · wysokość), więc B/s przy skali od ok. 30 MiB/s przepełniałyby
- * mnożenie. Skala to wielokrotność MiB/s, więc zakres w kB/s jest dokładny.
+ * Network chart in kB/s: lv_chart converts a value through lv_map in int32
+ * ((v − min) · height), so B/s at a scale from about 30 MiB/s would overflow the
+ * multiplication. The scale is a multiple of MiB/s, so the range in kB/s is exact.
  */
 #define DS_SYS_NET_UNIT 1024
 
@@ -69,14 +69,14 @@
 
 typedef enum { DS_SYS_NONE, DS_SYS_CARDS, DS_SYS_UNAVAILABLE, DS_SYS_EMPTY } ds_sys_mode_t;
 
-/* Wiersz listy procesów. */
+/* Process list row. */
 typedef struct {
     lv_obj_t *row;
     lv_obj_t *name;
     lv_obj_t *value;
 } ds_sys_row_t;
 
-/* Część singletonu ds_ui: obiekty bieżącego kafla. */
+/* Part of the ds_ui singleton: objects of the current tile. */
 static struct {
     lv_obj_t *root;
     ds_sys_mode_t mode;
@@ -111,9 +111,9 @@ lv_obj_t *ds_scr_system_chart(ds_scr_system_chart_t which)
     return s_sys.charts[which];
 }
 
-/* --- Pomocnicze ------------------------------------------------------------------ */
+/* --- Helpers --------------------------------------------------------------------- */
 
-/* Etykieta w jednej linii o stałej szerokości, z wielokropkiem. */
+/* Label on one line of fixed width, with an ellipsis. */
 static lv_obj_t *line_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int32_t w,
                             lv_text_align_t align)
 {
@@ -124,7 +124,7 @@ static lv_obj_t *line_label(lv_obj_t *parent, const lv_font_t *font, uint32_t co
     return l;
 }
 
-/* Zmiana tekstu tylko przy innej treści (bez unieważniania co 2 s). */
+/* Text change only for different content (without invalidating every 2 s). */
 static void set_text(lv_obj_t *l, const char *text)
 {
     if (strcmp(lv_label_get_text(l), text) != 0) {
@@ -141,7 +141,7 @@ static void fmt_pct(int32_t pct, char *out, size_t cap)
     }
 }
 
-/* Wiersz tytułu: ikona w kolorze serii i tytuł; zwraca kontener ikony i tytułu. */
+/* Title row: icon in the series color and title; returns the icon and title container. */
 static lv_obj_t *title_row(lv_obj_t *card, const char *icon, uint32_t color, const char *title,
                            lv_obj_t **row_out)
 {
@@ -179,7 +179,7 @@ static lv_obj_t *value_box(lv_obj_t *card)
     return box;
 }
 
-/* Duża wartość (ds_font_28) wyśrodkowana w pionie, po lewej. */
+/* Large value (ds_font_28) vertically centered, on the left. */
 static lv_obj_t *big_value(lv_obj_t *box, int32_t w)
 {
     lv_obj_t *l = line_label(box, &ds_font_28, DS_C_TEXT, w, LV_TEXT_ALIGN_LEFT);
@@ -187,9 +187,9 @@ static lv_obj_t *big_value(lv_obj_t *box, int32_t w)
     return l;
 }
 
-/* --- Wykresy ---------------------------------------------------------------------- */
+/* --- Charts ----------------------------------------------------------------------- */
 
-/* Krycie wypełnienia w punkcie y: 40% · (dół wykresu − y) / wysokość wykresu. */
+/* Fill opacity at point y: 40% · (chart bottom − y) / chart height. */
 static lv_opa_t fill_opa(const lv_area_t *c, int32_t h, int32_t y)
 {
     int32_t d = c->y1 + h - y;
@@ -203,9 +203,9 @@ static lv_opa_t fill_opa(const lv_area_t *c, int32_t h, int32_t y)
 }
 
 /*
- * Gradient pod linią serii (jak lv_example_chart_area_gradient): pod każdym
- * odcinkiem trójkąt do niższego końca i prostokąt do dołu wykresu, w kolorze
- * linii z zadania rysowania (działa przy dwóch seriach).
+ * Gradient under the series line (like lv_example_chart_area_gradient): under each
+ * segment a triangle down to the lower end and a rectangle down to the chart bottom, in the color of
+ * the line from the draw task (works with two series).
  */
 static void on_draw_task(lv_event_t *e)
 {
@@ -237,7 +237,7 @@ static void on_draw_task(lv_event_t *e)
             p2.x == LV_DRAW_LINE_POINT_NONE || p2.y == LV_DRAW_LINE_POINT_NONE) {
             continue;
         }
-        int32_t y_hi = (int32_t)LV_MIN(p1.y, p2.y); /* wyżej na ekranie */
+        int32_t y_hi = (int32_t)LV_MIN(p1.y, p2.y); /* higher on the screen */
         int32_t y_lo = (int32_t)LV_MAX(p1.y, p2.y);
 
         lv_draw_triangle_dsc_t tri;
@@ -301,7 +301,7 @@ static lv_chart_series_t *series_add(lv_obj_t *chart, uint32_t color)
     return lv_chart_add_series(chart, lv_color_hex(color), LV_CHART_AXIS_PRIMARY_Y);
 }
 
-/* Punkty serii z historii (zakres lo–hi), w jednostkach wykresu (unit: dzielnik). */
+/* Series points from history (range lo–hi), in chart units (unit: divisor). */
 static void set_points(lv_obj_t *chart, lv_chart_series_t *ser, const ds_series_t *s, int32_t lo,
                        int32_t hi, int32_t unit)
 {
@@ -314,11 +314,11 @@ static void set_points(lv_obj_t *chart, lv_chart_series_t *ser, const ds_series_
             }
         }
     }
-    /* Całość naraz: po 60 wartościach początek bufora serii wraca na 0. */
+    /* All at once: after 60 values the start of the series buffer returns to 0. */
     lv_chart_set_series_values(chart, ser, pts, DS_SYSTEM_POINTS);
 }
 
-/* --- Budowa kart ------------------------------------------------------------------ */
+/* --- Building cards --------------------------------------------------------------- */
 
 static void build_cpu(lv_obj_t *root)
 {
@@ -358,7 +358,7 @@ static void build_temp(lv_obj_t *root)
     s_sys.charts[DS_SCR_SYSTEM_TEMP] = chart_create(card, 20, 100);
     s_sys.temp_ser = series_add(s_sys.charts[DS_SCR_SYSTEM_TEMP], DS_C_SYS_TEMP);
 
-    /* W miejscu wykresu, gdy brak czujnika. */
+    /* In place of the chart, when there is no sensor. */
     s_sys.no_sensor =
         line_label(card, &ds_font_16, DS_C_MUTED, DS_SYS_IN_W, LV_TEXT_ALIGN_CENTER);
     lv_label_set_text(s_sys.no_sensor, "Brak czujnika temperatury");
@@ -367,7 +367,7 @@ static void build_temp(lv_obj_t *root)
     lv_obj_set_hidden(s_sys.no_sensor, true);
 }
 
-/* Linia sieci: strzałka w kolorze serii i przepustowość. */
+/* Network line: arrow in the series color and throughput. */
 static lv_obj_t *net_line(lv_obj_t *box, int32_t y, const char *icon, uint32_t color)
 {
     lv_obj_t *icon_l = ds_scr_label(box, &ds_icons_24, color, icon);
@@ -395,7 +395,7 @@ static void build_net(lv_obj_t *root)
 
     lv_obj_t *chart = chart_create(card, 0, 1);
     s_sys.charts[DS_SCR_SYSTEM_NET] = chart;
-    /* Najpierw pobieranie, potem wysyłanie. */
+    /* Download first, then upload. */
     s_sys.down_ser = series_add(chart, DS_C_SYS_NET_DOWN);
     s_sys.up_ser = series_add(chart, DS_C_SYS_NET_UP);
 }
@@ -421,7 +421,7 @@ static void build_side(lv_obj_t *root)
         card_at(root, DS_SYS_PAD + 2 * (DS_SYS_CARD_W + DS_SYS_GAP), DS_SYS_PAD, DS_SYS_SIDE_H);
     int32_t lh = lv_font_get_line_height(&ds_font_16);
 
-    /* Dysk: tytuł z procentem, pasek, zajęte z całości. */
+    /* Disk: title with percentage, bar, used out of total. */
     lv_obj_t *row = NULL;
     title_row(card, DS_ICON_DISK, DS_C_SYS_DISK, "Dysk", &row);
     s_sys.disk_pct =
@@ -444,7 +444,7 @@ static void build_side(lv_obj_t *root)
     s_sys.disk_text = line_label(card, &ds_font_16, DS_C_MUTED, DS_SYS_IN_W, LV_TEXT_ALIGN_LEFT);
     lv_obj_set_pos(s_sys.disk_text, 0, DS_SYS_DISK_TEXT_Y);
 
-    /* Procesy: nagłówek, potem listy CPU i RAM. */
+    /* Processes: header, then CPU and RAM lists. */
     int32_t y = DS_SYS_DISK_TEXT_Y + lh + DS_SYS_PROC_GAP;
     title_row(card, DS_ICON_PROCESSES, DS_C_MUTED, "Procesy", &row);
     lv_obj_set_pos(row, 0, y);
@@ -471,9 +471,9 @@ static void build_cards(lv_obj_t *root)
     build_side(root);
 }
 
-/* --- Wypełnianie ------------------------------------------------------------------ */
+/* --- Filling ---------------------------------------------------------------------- */
 
-/* Wiersze listy: n procesów, pusta lista to „—” w pierwszym wierszu bez wartości. */
+/* List rows: n processes, an empty list is "—" in the first row without a value. */
 static void fill_rows(ds_sys_row_t rows[DS_SYSTEM_TOP], int n, const char *const names[],
                       const char *const values[])
 {
@@ -528,12 +528,12 @@ static void fill(const ds_system_t *s, bool stale)
 
     lv_obj_set_hidden(s_sys.stale, !stale);
 
-    /* Procesor. */
+    /* Processor. */
     fmt_pct(s->cpu_pct, buf, sizeof(buf));
     set_text(s_sys.cpu_value, buf);
     set_points(s_sys.charts[DS_SCR_SYSTEM_CPU], s_sys.cpu_ser, &s->cpu_history, 0, 100, 1);
 
-    /* Pamięć. */
+    /* Memory. */
     fmt_pct(s->mem_pct, buf, sizeof(buf));
     set_text(s_sys.mem_value, buf);
     ds_fmt_bytes_pair(s->mem_used, s->mem_total, pair, sizeof(pair));
@@ -547,7 +547,7 @@ static void fill(const ds_system_t *s, bool stale)
     }
     set_points(s_sys.charts[DS_SCR_SYSTEM_RAM], s_sys.mem_ser, &s->mem_history, 0, 100, 1);
 
-    /* Temperatura: bez czujnika napis zamiast wykresu. */
+    /* Temperature: without a sensor a label instead of a chart. */
     if (s->temp_present && s->temp_c != DS_SYSTEM_NONE) {
         snprintf(buf, sizeof(buf), "%d °C", (int)s->temp_c);
     } else {
@@ -558,7 +558,7 @@ static void fill(const ds_system_t *s, bool stale)
     lv_obj_set_hidden(s_sys.no_sensor, s->temp_present);
     set_points(s_sys.charts[DS_SCR_SYSTEM_TEMP], s_sys.temp_ser, &s->temp_history, 20, 100, 1);
 
-    /* Sieć: skala ze stopni, wykres w kB/s. */
+    /* Network: scale from the steps, chart in kB/s. */
     ds_fmt_rate(s->net_down, buf, sizeof(buf));
     set_text(s_sys.net_down, buf);
     ds_fmt_rate(s->net_up, buf, sizeof(buf));
@@ -573,7 +573,7 @@ static void fill(const ds_system_t *s, bool stale)
     set_points(net, s_sys.down_ser, &s->net_down_history, 0, scale, DS_SYS_NET_UNIT);
     set_points(net, s_sys.up_ser, &s->net_up_history, 0, scale, DS_SYS_NET_UNIT);
 
-    /* Dysk. */
+    /* Disk. */
     int32_t disk = s->disk_present ? s->disk_pct : DS_SYSTEM_NONE;
     fmt_pct(disk, buf, sizeof(buf));
     set_text(s_sys.disk_pct, buf);
@@ -591,9 +591,9 @@ static void fill(const ds_system_t *s, bool stale)
     fill_processes(s);
 }
 
-/* --- Ekran --------------------------------------------------------------------------- */
+/* --- Screen --------------------------------------------------------------------------- */
 
-/* Usuwa treść kafla (karty, kartę niedostępności albo napis). */
+/* Removes the tile content (cards, the unavailable card or a label). */
 static void clear_content(void)
 {
     lv_obj_t *root = s_sys.root;

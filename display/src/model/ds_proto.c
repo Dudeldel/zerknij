@@ -1,10 +1,10 @@
 /*
- * Parser wiadomości daemona (opis w ds_proto.h).
+ * Parser of daemon messages (description in ds_proto.h).
  *
- * Zasady odporności: każdy odczyt pola sprawdza typ cJSON, liczby przed
- * rzutowaniem sprawdzają zakres (bez UB), teksty idą przez ds_text_copy,
- * listy są przycinane do stałych DS_MAX_*. Wiadomość odrzucana jest przed
- * pierwszą zmianą modelu.
+ * Robustness rules: every field read checks the cJSON type, numbers are range-checked
+ * before casting (no UB), texts go through ds_text_copy,
+ * lists are trimmed to the DS_MAX_* constants. A message is rejected before
+ * the first change to the model.
  */
 #include "model/ds_proto.h"
 
@@ -16,14 +16,14 @@
 #include "model/ds_text.h"
 #include "model/ds_time.h"
 
-/* Tematy widoczne poza active (VISIBLE_TOPICS w bramce daemona). */
+/* Topics visible outside active (VISIBLE_TOPICS in the daemon's gate). */
 #define VISIBLE_MASK (DS_TOPIC_BIT(DS_T_CLOCK) | DS_TOPIC_BIT(DS_T_SESSION) | \
                       DS_TOPIC_BIT(DS_T_WEATHER) | DS_TOPIC_BIT(DS_T_HEALTH))
 
-/* Liczby całkowite dokładnie reprezentowalne w double. */
+/* Integers exactly representable in a double. */
 #define MAX_SAFE_INT 9007199254740992.0
 
-/* --- odczyt pól ----------------------------------------------------------- */
+/* --- field reading -------------------------------------------------------- */
 
 static const cJSON *get(const cJSON *obj, const char *key)
 {
@@ -56,8 +56,8 @@ static void copy_str(const cJSON *obj, const char *key, char *dst, size_t cap)
 #define COPY_STR(obj, key, dst) copy_str((obj), (key), (dst), sizeof(dst))
 
 /*
- * Tekst, który musi przejść bez zmian (id do akcji, adres okładki): za długi
- * albo z niepoprawnym UTF-8 daje pusty napis zamiast przyciętego.
+ * Text that must pass unchanged (action id, cover art URL): too long
+ * or with invalid UTF-8 gives an empty string instead of a trimmed one.
  */
 static void copy_exact(const char *src, char *dst, size_t cap)
 {
@@ -73,14 +73,14 @@ static void copy_exact(const char *src, char *dst, size_t cap)
 
 #define COPY_ID(obj, key, dst) copy_exact(get_cstr((obj), (key)), (dst), sizeof(dst))
 
-/* Liczba całkowita z zakresu [lo, hi]; ułamek, nieskończoność i inne typy dają false. */
+/* Integer in the range [lo, hi]; a fraction, infinity and other types give false. */
 static bool int_in_range(const cJSON *it, double lo, double hi, int64_t *out)
 {
     if (!cJSON_IsNumber(it)) {
         return false;
     }
     double d = it->valuedouble;
-    if (!(d >= lo && d <= hi)) { /* także NaN */
+    if (!(d >= lo && d <= hi)) { /* also NaN */
         return false;
     }
     int64_t v = (int64_t)d;
@@ -97,7 +97,7 @@ static int32_t get_i32(const cJSON *obj, const char *key)
     return int_in_range(get(obj, key), (double)INT32_MIN, (double)INT32_MAX, &v) ? (int32_t)v : 0;
 }
 
-/* Jak get_i32, a *has mówi, czy wartość była poprawną liczbą (null i brak: false). */
+/* Like get_i32, and *has says whether the value was a valid number (null and missing: false). */
 static int32_t get_i32_opt(const cJSON *obj, const char *key, bool *has)
 {
     int64_t v = 0;
@@ -111,7 +111,7 @@ static int64_t get_i64(const cJSON *obj, const char *key)
     return int_in_range(get(obj, key), -MAX_SAFE_INT, MAX_SAFE_INT, &v) ? v : 0;
 }
 
-/* Licznik: liczba całkowita od 0 do INT32_MAX albo -1. */
+/* Counter: an integer from 0 to INT32_MAX or -1. */
 static int32_t count_value(const cJSON *it)
 {
     int64_t v = 0;
@@ -142,7 +142,7 @@ static int64_t get_time(const cJSON *obj, const char *key)
     return ds_iso8601_to_epoch(get_cstr(obj, key), &v) ? v : 0;
 }
 
-/* Długość listy z protokołu jako licznik bramki; -1, gdy pole nie jest listą. */
+/* Length of a list from the protocol as the gate counter; -1 when the field is not a list. */
 static int32_t list_count(const cJSON *arr)
 {
     if (!cJSON_IsArray(arr)) {
@@ -152,7 +152,7 @@ static int32_t list_count(const cJSON *arr)
     return n < 0 ? -1 : (int32_t)n;
 }
 
-/* Suma liczników; -1, gdy któryś jest niepoprawny albo suma przekracza int32. */
+/* Sum of counters; -1 when any is invalid or the sum exceeds int32. */
 static int32_t count_sum(int64_t a, int64_t b)
 {
     if (a < 0 || b < 0 || a + b > INT32_MAX) {
@@ -161,7 +161,7 @@ static int32_t count_sum(int64_t a, int64_t b)
     return (int32_t)(a + b);
 }
 
-/* Pierwszy obiekt od it włącznie; elementy listy niebędące obiektami są pomijane. */
+/* First object starting from it inclusive; list elements that are not objects are skipped. */
 static const cJSON *skip_to_object(const cJSON *it)
 {
     while (it != NULL && !cJSON_IsObject(it)) {
@@ -176,13 +176,13 @@ static const cJSON *first_object(const cJSON *arr)
 }
 
 /*
- * Przejście po obiektach listy, najwyżej max elementów. W ciele pętli n to
- * indeks bieżącego elementu; po każdym obiekcie n rośnie o 1.
+ * Iteration over the objects of a list, at most max elements. In the loop body n is
+ * the index of the current element; after each object n grows by 1.
  */
 #define FOR_OBJECTS(it, arr, n, max) \
     for ((it) = first_object(arr); (it) != NULL && (n) < (max); (it) = skip_to_object((it)->next), (n)++)
 
-/* --- tematy ---------------------------------------------------------------- */
+/* --- topics ---------------------------------------------------------------- */
 
 static void parse_session(ds_session_t *d, const cJSON *data)
 {
@@ -242,7 +242,7 @@ static int32_t parse_jira(ds_jira_t *d, const cJSON *data)
         x->updated_at = get_time(it, "updated_at");
     }
 
-    /* counts: {<status>: n}; licznik bramki to suma wszystkich wartości. */
+    /* counts: {<status>: n}; the gate counter is the sum of all values. */
     const cJSON *counts = get_obj(data, "counts");
     if (counts == NULL) {
         return -1;
@@ -309,7 +309,7 @@ static int32_t parse_calendar(ds_calendar_t *d, const cJSON *data)
     return list_count(events);
 }
 
-/* last rozmowy albo przestrzeni (obiekt albo null). */
+/* last of a chat or space (object or null). */
 static void parse_chat_last(ds_chat_last_t *x, const cJSON *it)
 {
     const cJSON *last = get_obj(it, "last");
@@ -401,7 +401,7 @@ static int32_t parse_messengers(ds_messengers_t *d, const cJSON *data)
     d->messenger.open = get_bool(messenger, "open");
     d->whatsapp.unread = get_i32(whatsapp, "unread");
     d->whatsapp.open = get_bool(whatsapp, "open");
-    /* Jak _messengers_count w daemonie: oba składniki muszą być liczbami ≥ 0. */
+    /* Like _messengers_count in the daemon: both components must be numbers ≥ 0. */
     return count_sum(count_value(get(messenger, "unread")), count_value(get(whatsapp, "unread")));
 }
 
@@ -438,7 +438,7 @@ static void parse_media(ds_media_t *d, const cJSON *data)
     COPY_STR(data, "title", d->title);
     COPY_STR(data, "artist", d->artist);
     COPY_STR(data, "album", d->album);
-    /* Adres się nie przycina: za długi (albo z niepoprawnym UTF-8) zostaje pusty. */
+    /* The address is not trimmed: one too long (or with invalid UTF-8) stays empty. */
     COPY_ID(data, "art_url", d->art_url);
 }
 
@@ -469,8 +469,8 @@ static void parse_macros(ds_macros_t *d, const cJSON *data)
         COPY_STR(err, "message", x->last_run.error.message);
     }
 
-    /* Ulubione: tablica obecna (także pusta) to wybór daemona, brak pola to starszy daemon.
-     * Id jak id makra (za długie daje pusty napis, nie przycięty, żeby nie wskazać innego makra). */
+    /* Favorites: an array that is present (even empty) is the daemon's choice, a missing field is an older daemon.
+     * Id like the macro id (too long gives an empty string, not trimmed, so as not to point at a different macro). */
     const cJSON *fav = get_arr(data, "favorites");
     d->favorites_present = fav != NULL;
     const cJSON *f;
@@ -525,7 +525,7 @@ static void parse_health(ds_health_t *d, const cJSON *data)
     }
 }
 
-/* Jak chat: running tylko dla JSON true, licznik bramki z unread. */
+/* Like chat: running only for JSON true, gate counter from unread. */
 static int32_t parse_discord(ds_discord_t *d, const cJSON *data)
 {
     d->running = get_bool(data, "running");
@@ -545,7 +545,7 @@ static int32_t parse_discord(ds_discord_t *d, const cJSON *data)
 
 /* --- system ------------------------------------------------------------------ */
 
-/* Procent: liczba całkowita przycięta do 0–100; ułamek, null i inny typ to brak. */
+/* Percentage: an integer clamped to 0–100; a fraction, null and other types mean none. */
 static int32_t pct_value(const cJSON *it)
 {
     int64_t v = 0;
@@ -555,14 +555,14 @@ static int32_t pct_value(const cJSON *it)
     return (int32_t)(v < 0 ? 0 : (v > 100 ? 100 : v));
 }
 
-/* Temperatura w °C: liczba całkowita z −50..150, inaczej brak. */
+/* Temperature in °C: an integer from −50..150, otherwise none. */
 static int32_t celsius_value(const cJSON *it)
 {
     int64_t v = 0;
     return int_in_range(it, -50.0, 150.0, &v) ? (int32_t)v : DS_SYSTEM_NONE;
 }
 
-/* Szybkość w B/s: liczba całkowita ≥ 0 przycięta do INT32_MAX; ujemna, ułamek i inne typy to brak. */
+/* Speed in B/s: an integer ≥ 0 clamped to INT32_MAX; negative, a fraction and other types mean none. */
 static int32_t rate_value(const cJSON *it)
 {
     if (!cJSON_IsNumber(it)) {
@@ -575,7 +575,7 @@ static int32_t rate_value(const cJSON *it)
     return d >= (double)INT32_MAX ? INT32_MAX : (int32_t)d;
 }
 
-/* Bajty: liczba całkowita z 0..2^53, inaczej 0. */
+/* Bytes: an integer from 0..2^53, otherwise 0. */
 static uint64_t bytes_value(const cJSON *it)
 {
     int64_t v = 0;
@@ -587,7 +587,7 @@ static uint64_t get_bytes(const cJSON *obj, const char *key)
     return bytes_value(get(obj, key));
 }
 
-/* Seria z tablicy: zostaje ostatnie DS_SYSTEM_POINTS elementów; nie-tablica daje n = 0. */
+/* Series from an array: the last DS_SYSTEM_POINTS elements are kept; a non-array gives n = 0. */
 static void parse_series(ds_series_t *dst, const cJSON *arr, int32_t (*value)(const cJSON *))
 {
     dst->n = 0;
@@ -606,7 +606,7 @@ static void parse_series(ds_series_t *dst, const cJSON *arr, int32_t (*value)(co
 
 static void parse_system(ds_system_t *d, const cJSON *data)
 {
-    /* Brak pola to brak wartości, nigdy zero ani pozostałość po poprzednim temacie. */
+    /* A missing field means no value, never zero or a leftover from the previous topic. */
     d->cpu_pct = DS_SYSTEM_NONE;
     d->mem_pct = DS_SYSTEM_NONE;
     d->temp_c = DS_SYSTEM_NONE;
@@ -644,7 +644,7 @@ static void parse_system(ds_system_t *d, const cJSON *data)
     d->disk_used = get_bytes(disk, "used_bytes");
     d->disk_total = get_bytes(disk, "total_bytes");
 
-    /* Listy procesów: tylko obiekty z niepustą nazwą, najwyżej DS_SYSTEM_TOP. */
+    /* Process lists: only objects with a non-empty name, at most DS_SYSTEM_TOP. */
     const cJSON *procs = get_obj(data, "processes");
     const cJSON *it;
     cJSON_ArrayForEach(it, get_arr(procs, "top_cpu"))
@@ -676,7 +676,7 @@ static void parse_system(ds_system_t *d, const cJSON *data)
     }
 }
 
-/* Dane tematu do modelu (model wyzerowany wcześniej); zwraca licznik bramki albo -1. */
+/* Topic data into the model (model zeroed beforehand); returns the gate counter or -1. */
 static int32_t parse_topic_data(ds_model_t *m, ds_topic_t t, const cJSON *data)
 {
     switch (t) {
@@ -731,13 +731,13 @@ static int32_t parse_topic_data(ds_model_t *m, ds_topic_t t, const cJSON *data)
     return -1;
 }
 
-/* --- stan tematu ------------------------------------------------------------ */
+/* --- topic state ------------------------------------------------------------ */
 
 /*
- * TopicState do modelu. Bez obiektu stanu albo ze statusem spoza protokołu
- * zwraca false i niczego nie zmienia. Poza active temat spoza VISIBLE_MASK
- * jest zawsze zapisywany jak po bramce daemona: redacted, bez danych i bez
- * komunikatu błędu, z licznikiem tylko z redacted {count} (fail-closed).
+ * TopicState into the model. Without a state object or with a status outside the protocol
+ * returns false and changes nothing. Outside active a topic outside VISIBLE_MASK
+ * is always stored as after the daemon's gate: redacted, without data and without
+ * an error message, with the counter only from redacted {count} (fail-closed).
  */
 static bool apply_topic(ds_model_t *m, ds_topic_t t, const cJSON *state, uint32_t *changed)
 {
@@ -770,7 +770,7 @@ static bool apply_topic(ds_model_t *m, ds_topic_t t, const cJSON *state, uint32_
     return true;
 }
 
-/* Poza active: treść poza modelem (Review Focus 2). */
+/* Outside active: content outside the model (Review Focus 2). */
 static void clear_if_inactive(ds_model_t *m, uint32_t *changed)
 {
     if (!ds_model_active(m)) {
@@ -786,8 +786,8 @@ static ds_msg_kind_t apply_snapshot(ds_model_t *m, const cJSON *root, uint32_t *
         return DS_MSG_IGNORED;
     }
     /*
-     * Najpierw sesja: od niej zależy, czy reszta może nieść treść. Sesja
-     * odrzucona albo podana więcej niż raz zeruje stan sesji (fail-closed).
+     * Session first: it determines whether the rest may carry content. A session
+     * that is rejected or given more than once resets the session state (fail-closed).
      */
     int n_session = 0;
     const cJSON *it;
@@ -830,7 +830,7 @@ static ds_msg_kind_t apply_topic_msg(ds_model_t *m, const cJSON *root, uint32_t 
     return DS_MSG_TOPIC;
 }
 
-/* --- zdarzenia i wyniki akcji --------------------------------------------- */
+/* --- events and action results -------------------------------------------- */
 
 static const struct {
     const char *name;
@@ -861,8 +861,8 @@ static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, uint32_t *cha
     const cJSON *data = get_obj(root, "data");
 
     /*
-     * session.changed poza active: sesja w modelu od razu nieaktywna i treść
-     * wyczyszczona, bez czekania na topic session i snapshot.
+     * session.changed outside active: the session in the model is immediately inactive and the content
+     * cleared, without waiting for the session topic and a snapshot.
      */
     if (kind == DS_EV_SESSION_CHANGED) {
         const char *state = get_cstr(data, "state");
@@ -912,7 +912,7 @@ static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, uint32_t *cha
         break;
     }
 
-    /* Poza active tylko pola, które przepuszcza bramka daemona (EVENT_FIELDS_WHEN_LOCKED). */
+    /* Outside active only the fields that the daemon's gate lets through (EVENT_FIELDS_WHEN_LOCKED). */
     if (!ds_model_active(m)) {
         ev->id[0] = '\0';
         ev->title[0] = '\0';
@@ -923,7 +923,7 @@ static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, uint32_t *cha
     return DS_MSG_EVENT;
 }
 
-/* Poza active wynik niesie tylko id, ok i kod błędu (bez result i komunikatu). */
+/* Outside active the result carries only id, ok and the error code (no result and message). */
 static ds_msg_kind_t apply_action_result(const ds_model_t *m, const cJSON *root,
                                          ds_action_result_t *res)
 {
@@ -955,7 +955,7 @@ static ds_msg_kind_t apply_action_result(const ds_model_t *m, const cJSON *root,
     return DS_MSG_ACTION_RESULT;
 }
 
-/* --- wejście ---------------------------------------------------------------- */
+/* --- input ------------------------------------------------------------------ */
 
 ds_msg_kind_t ds_proto_apply(ds_model_t *m, const char *json, size_t len, uint32_t *changed,
                              ds_event_t *ev, ds_action_result_t *res)

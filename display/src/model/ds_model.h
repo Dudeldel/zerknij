@@ -1,8 +1,8 @@
 /*
- * Stan tematów daemona w pamięci programu (bez LVGL).
+ * State of the daemon's topics in the program's memory (no LVGL).
  *
- * Model zmienia tylko ds_proto_apply i funkcje poniżej. Poza stanem sesji
- * active model nie trzyma treści tematów (Review Focus 2).
+ * The model is changed only by ds_proto_apply and the functions below. Outside the
+ * active session state the model holds no topic content (Review Focus 2).
  */
 #ifndef DS_MODEL_H
 #define DS_MODEL_H
@@ -12,7 +12,7 @@
 
 #include "model/ds_topics.h"
 
-/* Bity tematów bez treści, zostawianych przez ds_model_clear_content. */
+/* Topic bits without content, left by ds_model_clear_content. */
 #define DS_TOPIC_BIT(t) (1u << (unsigned)(t))
 #define DS_KEPT_MASK (DS_TOPIC_BIT(DS_T_CLOCK) | DS_TOPIC_BIT(DS_T_SESSION) | DS_TOPIC_BIT(DS_T_WEATHER))
 #define DS_ALL_MASK ((1u << (unsigned)DS_T__COUNT) - 1u)
@@ -20,7 +20,7 @@
 
 typedef struct ds_model {
     ds_topic_meta_t meta[DS_T__COUNT];
-    /* Licznik bramki daemona policzony z danych przy wczytaniu tematu (-1: brak). */
+    /* Daemon gate counter computed from the data when the topic was loaded (-1: none). */
     int32_t data_count[DS_T__COUNT];
 
     ds_session_t session;
@@ -45,22 +45,22 @@ typedef struct ds_model {
     bool connected;
 } ds_model_t;
 
-/* Pusty model: wszystkie tematy DS_ST_NONE, redacted_count -1, bez połączenia. */
+/* Empty model: all topics DS_ST_NONE, redacted_count -1, no connection. */
 void ds_model_init(ds_model_t *m);
 
-/* Zeruje dane i stan (meta) jednego tematu. */
+/* Zeroes the data and state (meta) of one topic. */
 void ds_model_reset_topic(ds_model_t *m, ds_topic_t t);
 
-/* Zeruje dane i stany wszystkich tematów poza clock, session i weather. */
+/* Zeroes the data and states of all topics except clock, session and weather. */
 void ds_model_clear_content(ds_model_t *m);
 
-/* Sesja ma status ok i stan "active" (jak is_active w bramce daemona). */
+/* The session has status ok and state "active" (like is_active in the daemon's gate). */
 bool ds_model_active(const ds_model_t *m);
 
 /*
- * Licznik jak w bramce daemona (spec daemona §6): przy redacted to
- * redacted_count, przy ok i stale wartość policzona z danych, poza tym
- * i dla tematów bez licznika -1.
+ * Counter as in the daemon's gate (daemon spec §6): for redacted it is
+ * redacted_count, for ok and stale the value computed from the data, otherwise
+ * and for topics without a counter -1.
  */
 int32_t ds_model_count(const ds_model_t *m, ds_topic_t t);
 

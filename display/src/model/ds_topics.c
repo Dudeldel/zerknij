@@ -1,10 +1,10 @@
-/* Nazwy tematów i statusów z protokołu daemona. */
+/* Topic and status names from the daemon protocol. */
 #include "model/ds_topics.h"
 
 #include <stddef.h>
 #include <string.h>
 
-/* Kolejność jak w ds_topic_t (i w hello daemona). */
+/* Order as in ds_topic_t (and in the daemon's hello). */
 static const char *const k_topic_names[DS_T__COUNT] = {
     "session", "clock",           "weather",      "jira",       "bitbucket", "calendar",
     "chat",    "tasks",           "claude_sessions", "claude_usage", "messengers", "mail",

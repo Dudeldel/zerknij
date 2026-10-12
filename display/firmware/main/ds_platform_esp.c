@@ -1,7 +1,7 @@
 /*
- * Platforma ESP: czas monotoniczny z esp_timer, czas uniksowy i godzina
- * lokalna od bazy z tematu clock (ds_platform_esp_set_time), token pusty
- * (łącze USB bez tokenu) i adres "usb" (pomijany przez ds_net_usb.c).
+ * ESP platform: monotonic time from esp_timer, Unix time and local time
+ * from a base taken from the clock topic (ds_platform_esp_set_time), empty token
+ * (USB link without a token) and the address "usb" (ignored by ds_net_usb.c).
  */
 #include <stdbool.h>
 #include <stdio.h>
@@ -15,12 +15,12 @@
 
 static bool s_time_set;
 static int64_t s_base_epoch; /* s */
-static int64_t s_base_us;    /* esp_timer_get_time() w chwili ustawienia */
+static int64_t s_base_us;    /* esp_timer_get_time() at the moment of setting */
 static int32_t s_offset_s;
 
 uint32_t ds_platform_ms(void)
 {
-    /* Obcięcie do 32 bitów daje zawijanie co ok. 49 dni (jak w ds_platform.h). */
+    /* Truncation to 32 bits wraps around about every 49 days (as in ds_platform.h). */
     return (uint32_t)(esp_timer_get_time() / 1000);
 }
 
@@ -49,7 +49,7 @@ void ds_platform_local_hhmm(char out[6])
         snprintf(out, 6, "--:--");
         return;
     }
-    /* Ta sama arytmetyka co godziny wydarzeń (ds_fmt, testy host). */
+    /* The same arithmetic as the event hours (ds_fmt, host tests). */
     char buf[8];
     ds_fmt_hhmm(ds_platform_epoch(), s_offset_s, buf);
     if (strlen(buf) != 5u) {

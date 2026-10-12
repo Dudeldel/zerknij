@@ -1,7 +1,7 @@
 /*
- * Port szeregowy łącza USB (plan ekranu ESP, zadanie E2). Firmware podaje
- * natywny port USB płytki (USB Serial/JTAG albo CDC), testy atrapę w pamięci.
- * Wszystkie funkcje bez czekania.
+ * Serial port of the USB link (ESP display plan, task E2). The firmware supplies the
+ * board's native USB port (USB Serial/JTAG or CDC), tests an in-memory fake.
+ * All functions are non-blocking.
  */
 #ifndef DS_LINK_PORT_H
 #define DS_LINK_PORT_H
@@ -11,14 +11,14 @@
 #include <stdint.h>
 
 typedef struct {
-    /* Przyjmuje do len B; wynik to liczba przyjętych bajtów, 0 przy pełnym buforze. */
+    /* Accepts up to len B; the result is the number of bytes accepted, 0 when the buffer is full. */
     size_t (*write)(const uint8_t *data, size_t len);
-    /* Czyta do cap B tego, co już przyszło; 0, gdy nic nie czeka. */
+    /* Reads up to cap B of what has already arrived; 0 when nothing is waiting. */
     size_t (*read)(uint8_t *buf, size_t cap);
     /*
-     * Opcjonalne (NULL: port nie gubi bajtów). true, gdy od poprzedniego
-     * wywołania port zgubił odebrane bajty (pełny bufor odbioru); wywołanie
-     * zeruje znacznik. ds_link_poll zamyka wtedy łącze kodem 1011.
+     * Optional (NULL: the port does not lose bytes). true when since the previous
+     * call the port lost received bytes (receive buffer full); the call
+     * clears the flag. ds_link_poll then closes the link with code 1011.
      */
     bool (*overflowed)(void);
 } ds_link_port_t;

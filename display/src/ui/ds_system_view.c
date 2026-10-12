@@ -1,4 +1,4 @@
-/* Dane wykresów ekranu Komputer (opis w ds_system_view.h). */
+/* Chart data of the Computer screen (description in ds_system_view.h). */
 #include "ui/ds_system_view.h"
 
 #include <stddef.h>
@@ -7,10 +7,10 @@
 
 #define MIB 1048576
 
-/* Stopnie skali sieci w MiB/s. */
+/* Network scale steps in MiB/s. */
 static const int32_t k_net_steps_mib[] = {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000};
 
-/* Liczba poprawnych próbek serii (nie więcej niż bufor, nawet przy uszkodzonym n). */
+/* Number of valid series samples (no more than the buffer, even with a corrupted n). */
 static int series_len(const ds_series_t *s)
 {
     return s->n > DS_SYSTEM_POINTS ? DS_SYSTEM_POINTS : s->n;

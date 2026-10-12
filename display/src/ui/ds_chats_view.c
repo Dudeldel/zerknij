@@ -1,9 +1,9 @@
-/* Kafel „Czaty”: wspólna lista i licznik paska (opis w ds_chats_view.h). */
+/* "Czaty" tile: shared list and bar counter (description in ds_chats_view.h). */
 #include "ui/ds_chats_view.h"
 
 #include <string.h>
 
-/* Źródło ma dane: widok DATA albo STALE. */
+/* A source has data: view DATA or STALE. */
 static bool has_data(const ds_model_t *m, ds_topic_t t)
 {
     ds_topic_view_t v = ds_ui_topic_view(m, t);
@@ -11,15 +11,15 @@ static bool has_data(const ds_model_t *m, ds_topic_t t)
 }
 
 /*
- * Discord ma dane tylko przy running: zamknięty Discord nie zastępuje karty
- * błędu Chatu ani nie rozjaśnia ikony paska (decyzja 2026-10-07).
+ * Discord has data only when running: a closed Discord replaces neither the Chat error
+ * card nor brightens the bar icon (decision 2026-10-07).
  */
 static bool discord_has_data(const ds_model_t *m)
 {
     return has_data(m, DS_T_DISCORD) && m->discord.running;
 }
 
-/* Temat z komunikatem przy danych innego źródła: stale albo error. */
+/* Topic with a message alongside another source's data: stale or error. */
 static bool is_flagged(const ds_model_t *m, ds_topic_t t)
 {
     ds_status_t st = m->meta[t].status;
@@ -44,8 +44,8 @@ static void add_row(ds_chats_t *out, ds_chats_source_t source, uint8_t index, in
 }
 
 /*
- * Sortowanie stabilne od największego at (wstawianie, najwyżej 40 wierszy):
- * wiersze Chatu dodane przed Discordem zostają przed nim przy równym at.
+ * Stable sort from the largest at (insertion, at most 40 rows):
+ * Chat rows added before Discord stay before it when at is equal.
  */
 static void sort_rows(ds_chats_t *out)
 {
@@ -128,7 +128,7 @@ int32_t ds_chats_count(const ds_model_t *m)
     }
     int32_t chat = ds_model_count(m, DS_T_CHAT);
     int32_t discord = ds_model_count(m, DS_T_DISCORD);
-    /* Discord z danymi, ale bez running: jak bez danych (-1). */
+    /* Discord with data but without running: like no data (-1). */
     ds_status_t st = m->meta[DS_T_DISCORD].status;
     if ((st == DS_ST_OK || st == DS_ST_STALE) && !m->discord.running) {
         discord = -1;

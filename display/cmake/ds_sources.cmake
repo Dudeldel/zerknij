@@ -1,20 +1,20 @@
-# Lista źródeł ds_core (model, assets, ui, app, main i wspólna część łącza)
-# wspólna dla hosta, web i firmware ESP. Konsument robi tylko include(); plik
-# ustawia:
-#   DS_REPO_ROOT          korzeń repo (z położenia tego pliku, nie z katalogu włączającego),
-#   DS_CORE_SOURCES       źródła jako ścieżki bezwzględne,
-#   DS_CORE_INCLUDE_DIRS  katalogi nagłówków rdzenia (src i src/platform, bo rdzeń
-#                         dołącza ds_platform.h).
-# Bez listy zostają: implementacja platformy (src/platform/*) i src/link/ds_net_usb.c
-# (tylko firmware). Wspólne src/link/ds_link_frame.c i ds_link.c są w bloku
-# „Łącze USB” niżej.
-# Kolejne zadania dopisują źródła zwartymi blokami list(APPEND _ds_core_rel …).
+# List of ds_core sources (model, assets, ui, app, main and the shared part of the link)
+# shared by host, web and ESP firmware. The consumer only does include(); the file
+# sets:
+#   DS_REPO_ROOT          repo root (from the location of this file, not from the including directory),
+#   DS_CORE_SOURCES       sources as absolute paths,
+#   DS_CORE_INCLUDE_DIRS  core header directories (src and src/platform, because the core
+#                         includes ds_platform.h).
+# Left out of the list: the platform implementation (src/platform/*) and src/link/ds_net_usb.c
+# (firmware only). The shared src/link/ds_link_frame.c and ds_link.c are in the
+# "USB link" block below.
+# Subsequent tasks append sources in compact list(APPEND _ds_core_rel …) blocks.
 
 get_filename_component(DS_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 set(_ds_core_rel)
 
-# Model: stan tematów i parser protokołu (zadanie 4).
+# Model: topic state and the protocol parser (task 4).
 list(APPEND _ds_core_rel
     src/model/ds_text.c
     src/model/ds_time.c
@@ -22,7 +22,7 @@ list(APPEND _ds_core_rel
     src/model/ds_model.c
     src/model/ds_proto.c)
 
-# Zadanie 5: zasoby (wygenerowane czcionki i ikony pogody), motyw i wspólne widgety.
+# Task 5: assets (generated fonts and weather icons), theme and shared widgets.
 list(APPEND _ds_core_rel
     src/assets/font_inter_16.c src/assets/font_inter_20.c
     src/assets/font_inter_28.c src/assets/font_inter_72.c
@@ -35,43 +35,43 @@ list(APPEND _ds_core_rel
     src/assets/weather/thunderstorms_rain.c src/assets/weather/not_available.c
     src/ui/ds_theme.c src/ui/ds_widgets.c)
 
-# Zadanie 8: połączenie z daemonem, akcje z limitami i okładka.
+# Task 8: daemon connection, actions with limits and cover art.
 list(APPEND _ds_core_rel
     src/app/ds_actions.c
     src/app/ds_app.c)
 
-# Zadanie 9: powłoka ekranu (pasek, karuzela, powiadomienia, okna, blokada).
+# Task 9: screen shell (bar, carousel, notifications, windows, lock).
 list(APPEND _ds_core_rel
     src/ui/ds_ui.c src/ui/ds_bar.c src/ui/ds_carousel.c
     src/ui/ds_toast.c src/ui/ds_modal.c src/ui/ds_locked.c)
 
-# Zadanie 10: ekrany Start, Komunikacja i Praca.
+# Task 10: Start, Communication and Work screens.
 list(APPEND _ds_core_rel
     src/ui/scr_util.c src/ui/scr_start.c src/ui/scr_comm.c src/ui/scr_work.c)
 
-# Zadanie 11: ekrany Claude, Muzyka i Makra (okładka JPG i PNG z pamięci, czas lokalny).
+# Task 11: Claude, Music and Macros screens (JPG and PNG cover art from memory, local time).
 list(APPEND _ds_core_rel
     src/ui/ds_art.c src/ui/ds_fmt.c
     src/ui/scr_claude.c src/ui/scr_music.c src/ui/scr_macros.c)
 
-# Macro board E1: ikona i kolor makra z nazw w temacie.
+# Macro board E1: macro icon and color from the names in the topic.
 list(APPEND _ds_core_rel
     src/ui/ds_macro_look.c)
 
-# Statystyki komputera: dane wykresów (E1) i ekran Komputer (E2).
+# Computer statistics: chart data (E1) and the Computer screen (E2).
 list(APPEND _ds_core_rel
     src/ui/ds_system_view.c src/ui/scr_system.c)
 
-# Discord E1: wspólna lista kafla „Czaty” (chat i discord) i licznik Chat na pasku.
+# Discord E1: the shared list of the "Czaty" tile (chat and discord) and the Chat counter on the bar.
 list(APPEND _ds_core_rel
     src/ui/ds_chats_view.c)
 
-# E4: wspólny start ekranu (łączy app i ui).
+# E4: shared screen startup (joins app and ui).
 list(APPEND _ds_core_rel
     src/main/ds_main.c)
 
-# Łącze USB: ramki (E1) i łącze (E2). ds_net_usb.c (ds_net.h przez łącze) tylko
-# w firmware, jako implementacja sieci zamiast ds_net_web.c.
+# USB link: frames (E1) and link (E2). ds_net_usb.c (ds_net.h over the link) only
+# in firmware, as the network implementation instead of ds_net_web.c.
 list(APPEND _ds_core_rel
     src/link/ds_link_frame.c
     src/link/ds_link.c)

@@ -1,9 +1,9 @@
-/* Wybór ikony pogody według grup kodów WMO. */
+/* Weather icon selection by WMO code groups. */
 #include "ds_weather_icons.h"
 
 #include "weather/ds_weather_images.h"
 
-/* Para rozmiarów jednej ikony. */
+/* Pair of sizes of one icon. */
 typedef struct {
     const lv_image_dsc_t *small;
     const lv_image_dsc_t *large;

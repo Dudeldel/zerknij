@@ -1,13 +1,13 @@
 /*
- * Punkt wejścia firmware: płytka, potem zadanie pętli UI (jak main_web.c, bez
- * esp_lvgl_port): LVGL na dwóch buforach ramki panelu w trybie DIRECT z
- * czekaniem na zmianę bufora (wzór: ESP-IDF v6.1
- * examples/peripherals/lcd/rgb_panel, wariant CONFIG_EXAMPLE_USE_DOUBLE_FB),
- * dotyk GT911, port USB łącza, ds_main_start i pętla ds_app_tick +
- * lv_timer_handler. Cała logika ekranu i łącza w tym jednym zadaniu.
+ * Firmware entry point: the board, then the UI loop task (like main_web.c, without
+ * esp_lvgl_port): LVGL on two panel frame buffers in DIRECT mode with
+ * waiting for the buffer swap (reference: ESP-IDF v6.1
+ * examples/peripherals/lcd/rgb_panel, variant CONFIG_EXAMPLE_USE_DOUBLE_FB),
+ * GT911 touch, the USB link port, ds_main_start and the ds_app_tick +
+ * lv_timer_handler loop. All screen and link logic in this one task.
  *
- * Logi ESP_LOG* tylko ze stałych (start, błędy płytki); połączenie i kody
- * zamknięcia loguje kod wspólny (ds_app, ds_link) przez printf. Konsola na UART0.
+ * ESP_LOG* logs only from constants (start, board errors); the connection and close
+ * codes are logged by the shared code (ds_app, ds_link) through printf. Console on UART0.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -35,16 +35,16 @@ static const char *TAG = "ds_main";
 #define DS_UI_TASK_STACK (32u * 1024u)
 #define DS_UI_TASK_PRIO 4
 #define DS_UI_TASK_CORE 1
-/* Przerwa w pętli: tyle, ile LVGL chce do następnego timera, w granicach 1–10 ms. */
+/* Loop pause: as long as LVGL wants until the next timer, within 1–10 ms. */
 #define DS_LOOP_MIN_MS 1u
 #define DS_LOOP_MAX_MS 10u
-/* Najdłuższe czekanie na zmianę bufora ramki (przy 16 MHz klatka trwa ok. 25 ms). */
+/* Longest wait for the frame buffer swap (at 16 MHz a frame takes about 25 ms). */
 #define DS_FB_WAIT_MS 100u
 
 static ds_board_t s_board;
 static TaskHandle_t s_ui_task;
 
-/* Panel skończył czytać poprzedni bufor ramki: można w nim znowu rysować (ISR). */
+/* The panel has finished reading the previous frame buffer: it can be drawn into again (ISR). */
 static IRAM_ATTR bool on_frame_buf_complete(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t *edata,
                                             void *user_ctx)
 {
@@ -58,8 +58,8 @@ static IRAM_ATTR bool on_frame_buf_complete(esp_lcd_panel_handle_t panel, const 
     return need_yield == pdTRUE;
 }
 
-/* Tryb DIRECT: LVGL rysuje wprost w buforze ramki; po ostatnim obszarze klatki
- * panel przełącza się na ten bufor. */
+/* DIRECT mode: LVGL draws straight into the frame buffer; after the last area of the frame
+ * the panel switches to that buffer. */
 static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
     (void)area;
@@ -68,12 +68,12 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
         return;
     }
     esp_lcd_panel_handle_t panel = lv_display_get_user_data(disp);
-    /* Stare powiadomienie z poprzedniej klatki nie może skrócić czekania. */
+    /* A stale notification from the previous frame must not shorten the wait. */
     ulTaskNotifyTake(pdTRUE, 0);
     esp_lcd_panel_draw_bitmap(panel, 0, 0, DS_BOARD_H_RES, DS_BOARD_V_RES, px_map);
 }
 
-/* LVGL nie rysuje w drugim buforze, dopóki panel go wyświetla. */
+/* LVGL does not draw into the second buffer while the panel is displaying it. */
 static void flush_wait_cb(lv_display_t *disp)
 {
     if (lv_display_flush_is_last(disp)) {
@@ -96,7 +96,7 @@ static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
     }
 }
 
-/* Czas z tematu clock: płytka nie ma Wi-Fi ani NTP. */
+/* Time from the clock topic: the board has no Wi-Fi or NTP. */
 static void on_model_hook(const ds_model_t *m, uint32_t changed)
 {
     if ((changed & DS_TOPIC_BIT(DS_T_CLOCK)) != 0u && m->clock.epoch > 0) {
@@ -104,8 +104,8 @@ static void on_model_hook(const ds_model_t *m, uint32_t changed)
     }
 }
 
-/* cJSON w PSRAM: drzewo dużej wiadomości (do 256 KiB tekstu) to tysiące małych
- * węzłów, które poniżej progu 16 KiB trafiałyby do wewnętrznej DRAM. */
+/* cJSON in PSRAM: the tree of a large message (up to 256 KiB of text) is thousands of small
+ * nodes that below the 16 KiB threshold would land in internal DRAM. */
 static void *json_malloc(size_t n)
 {
     return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -168,13 +168,13 @@ static void ui_task(void *arg)
         lv_indev_set_display(indev, disp);
     }
 
-    /* ds_link_init przed ds_main_start (ds_app łączy się od razu). */
+    /* ds_link_init before ds_main_start (ds_app connects right away). */
     if (!ds_usb_port_start()) {
         ESP_LOGE(TAG, "usb port unavailable");
     }
     ds_main_start(disp, on_model_hook);
 
-    /* Pierwsza klatka w buforze, potem podświetlenie (bez błysku śmieci z PSRAM). */
+    /* First frame in the buffer, then the backlight (no flash of PSRAM garbage). */
     lv_refr_now(disp);
     if (ds_board_backlight_on() != ESP_OK) {
         ESP_LOGE(TAG, "backlight on failed");
@@ -195,14 +195,14 @@ static void ui_task(void *arg)
 
 void app_main(void)
 {
-    /* NIE USUWAĆ I NIE PRZENOSIĆ NIŻEJ: to musi być pierwsza instrukcja.
-     * Z MINIMAL_BUILD (bez VFS) stdout idzie przez esp_stdio/stdio_simple.c do
-     * esp_rom_output_tx_one_char, czyli ROM-owego uart_tx_one_char. Na ESP32-S3
-     * ta funkcja, dopóki g_usb_print != 0 (ustawia je esp_rom_install_uart_printf
-     * przy starcie), pisze każdy znak najpierw do USB-Serial-JTAG, a dopiero
-     * potem do UART0. Bez tej linii każdy printf, ESP_LOG, log LVGL i
-     * esp_rom_printf (także z ds_link i z paniki) trafiałby między ramki łącza
-     * i je psuł. Konsola ESP zostaje tylko na UART0. */
+    /* DO NOT REMOVE AND DO NOT MOVE LOWER: this must be the first instruction.
+     * With MINIMAL_BUILD (no VFS) stdout goes through esp_stdio/stdio_simple.c to
+     * esp_rom_output_tx_one_char, i.e. the ROM uart_tx_one_char. On ESP32-S3
+     * this function, as long as g_usb_print != 0 (set by esp_rom_install_uart_printf
+     * at startup), writes every character first to USB-Serial-JTAG and only
+     * then to UART0. Without this line every printf, ESP_LOG, LVGL log and
+     * esp_rom_printf (also from ds_link and from a panic) would land between link frames
+     * and corrupt them. The ESP console stays on UART0 only. */
     extern bool g_usb_print;
     g_usb_print = false;
 

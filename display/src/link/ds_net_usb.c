@@ -1,8 +1,8 @@
 /*
- * ds_net.h przez łącze USB (tylko firmware ESP; na hoście wkompilowany w
- * test_link zamiast atrapy sieci). Adresy są pomijane: daemon po drugiej
- * stronie kabla jest jeden, a token niepotrzebny (dostęp do portu to dostęp
- * do komputera).
+ * ds_net.h over the USB link (ESP firmware only; on the host compiled into
+ * test_link instead of the network fake). Addresses are ignored: there is only one
+ * daemon at the other end of the cable, and no token is needed (access to the port is access
+ * to the computer).
  */
 #include "ds_net.h"
 #include "link/ds_link.h"

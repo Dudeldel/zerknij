@@ -1,6 +1,6 @@
 /*
- * Port łącza USB na ESP (ds_usb_port.h). Logi tylko ze stałych, nigdy z bajtami
- * łącza. Konsola ESP jest na UART0, więc nic poza ramkami łącza nie trafia do
+ * USB link port on ESP (ds_usb_port.h). Logs only from constants, never with link
+ * bytes. The ESP console is on UART0, so nothing except link frames reaches
  * USB-Serial-JTAG.
  */
 #include <stdatomic.h>
@@ -24,28 +24,28 @@
 
 static const char *TAG = "ds_usb";
 
-/* Bufory sterownika (wewnętrzna DRAM, wymóg sterownika). */
+/* Driver buffers (internal DRAM, a driver requirement). */
 #define DS_USB_DRIVER_BUF (16u * 1024u)
-/* Między zadaniem odbioru a pętlą UI (PSRAM). Zapas na czas, gdy pętla UI
- * rysuje albo dekoduje okładkę i nie czyta (USB FS daje najwyżej ok. 1 MB/s,
- * więc ok. 0,5 s); ds_link_poll czyta najwyżej 256 KiB naraz. Bajty ponad to
- * giną i zamykają łącze (rx_task). */
+/* Between the receive task and the UI loop (PSRAM). Headroom for when the UI loop
+ * is drawing or decoding cover art and not reading (USB FS delivers at most about 1 MB/s,
+ * so about 0.5 s); ds_link_poll reads at most 256 KiB at a time. Bytes beyond that
+ * are lost and close the link (rx_task). */
 #define DS_USB_STREAM_BYTES (512u * 1024u)
-/* Odczyt sterownika na raz w zadaniu odbioru. */
+/* Driver read at a time in the receive task. */
 #define DS_USB_RX_CHUNK 1024u
-/* Zapis sterownika na raz. usb_serial_jtag_write_bytes przyjmuje całość albo
- * nic (bufor pierścieniowy), więc małe kawałki pozwalają zapełnić bufor
- * prawie do końca, a większy niż bufor nigdy by nie wszedł. */
+/* Driver write at a time. usb_serial_jtag_write_bytes accepts everything or
+ * nothing (ring buffer), so small pieces let the buffer fill
+ * almost to the end, while one larger than the buffer would never fit. */
 #define DS_USB_TX_CHUNK 512u
 #define DS_USB_RX_TASK_STACK 3072u
 #define DS_USB_RX_TASK_PRIO 5
 #define DS_USB_RX_TASK_CORE 0
-/* Wersja firmware w hello_device: ASCII 0x20–0x7E, 1–32 B (kontrakt łącza). */
+/* Firmware version in hello_device: ASCII 0x20–0x7E, 1–32 B (link contract). */
 #define DS_USB_FW_MAX 32u
 
 static StreamBufferHandle_t s_stream;
 static uint8_t s_rx_buf[DS_USB_RX_CHUNK];
-/* Zadanie odbioru zgubiło bajty (pełny s_stream); zeruje port_overflowed. */
+/* The receive task lost bytes (s_stream full); clears port_overflowed. */
 static atomic_bool s_overflow;
 
 static size_t port_write(const uint8_t *data, size_t len)
@@ -74,14 +74,14 @@ static size_t port_read(uint8_t *buf, size_t cap)
 }
 
 /*
- * Przerwanie USB-Serial-JTAG w ESP-IDF zawsze opróżnia FIFO i pomija wynik
- * zapisu do pierścienia sterownika: przy pełnym buforze bajty giną bez
- * wstrzymania nadawania komputera. Dlatego to zadanie nigdy nie czeka na
- * s_stream (pierścień sterownika opróżnia się na bieżąco), a bajtów, które się
- * nie zmieściły, nie da się odzyskać: znacznik s_overflow i ds_link_poll
- * zamyka łącze kodem 1011 (ds_app łączy się od nowa, nowy snapshot).
- * Znacznik jest ustawiany przed wysłaniem bajtów spoza luki, więc ds_link,
- * sprawdzając go po odczycie, nie przepuszcza ich do dekodera.
+ * The USB-Serial-JTAG interrupt in ESP-IDF always drains the FIFO and ignores the result
+ * of the write to the driver ring: with a full buffer bytes are lost without
+ * throttling the computer's transmission. Therefore this task never waits on
+ * s_stream (the driver ring drains continuously), and bytes that did not
+ * fit cannot be recovered: the s_overflow flag and ds_link_poll
+ * close the link with code 1011 (ds_app connects again, new snapshot).
+ * The flag is set before sending bytes from outside the gap, so ds_link,
+ * checking it after the read, does not let them through to the decoder.
  */
 static void rx_task(void *arg)
 {
@@ -103,9 +103,9 @@ static bool port_overflowed(void)
     return atomic_exchange_explicit(&s_overflow, false, memory_order_acq_rel);
 }
 
-/* Wersja aplikacji (git describe albo PROJECT_VER) jako wersja firmware łącza:
- * znaki spoza 0x20–0x7E zamienione na '?', najwyżej 32 B, pusta to "unknown".
- * Inaczej ds_link_connect odmówiłby łączenia. */
+/* Application version (git describe or PROJECT_VER) as the link firmware version:
+ * characters outside 0x20–0x7E replaced with '?', at most 32 B, empty becomes "unknown".
+ * Otherwise ds_link_connect would refuse to connect. */
 static void firmware_version(char out[DS_USB_FW_MAX + 1u])
 {
     const char *v = esp_app_get_description()->version;

@@ -1,14 +1,14 @@
 /*
- * Tematy daemona (spec daemona §5.3, §5.4) jako struktury C.
+ * Daemon topics (daemon spec §5.3, §5.4) as C structs.
  *
- * Nazwy pól jak w JSON. Teksty to char[DS_STR_*] (zawsze z NUL, pusty napis
- * zamiast null), czasy to epoch w sekundach (0: brak), listy to tablica
- * i licznik n_<lista>. Pola url są pominięte (akcje używają id), poza
- * media.art_url (a z calendar.events[].meet_url zostaje tylko has_meet).
- * Obiekty, które protokół dopuszcza jako null, mają pole present (false:
- * null albo brak), a liczby, których 0 ma znaczenie, pole has_<pole>.
- * Pola id używane w akcjach są puste, gdy id nie mieści się w buforze
- * (nigdy przycięte).
+ * Field names as in JSON. Texts are char[DS_STR_*] (always with NUL, an empty string
+ * instead of null), times are epoch in seconds (0: none), lists are an array
+ * and a counter n_<list>. url fields are omitted (actions use id), except
+ * media.art_url (and from calendar.events[].meet_url only has_meet remains).
+ * Objects that the protocol allows as null have a present field (false:
+ * null or missing), and numbers for which 0 is meaningful, a has_<field> field.
+ * id fields used in actions are empty when the id does not fit in the buffer
+ * (never trimmed).
  */
 #ifndef DS_TOPICS_H
 #define DS_TOPICS_H
@@ -16,7 +16,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Rozmiary tekstów w bajtach, razem z NUL. */
+/* Text sizes in bytes, including NUL. */
 #define DS_STR_ID 320
 #define DS_STR_NAME 96
 #define DS_STR_TEXT 576
@@ -24,30 +24,30 @@
 #define DS_STR_ART_URL 2048
 
 /*
- * Id do akcji, których limit w daemonie przekracza DS_STR_ID (limit + NUL;
- * te id są ASCII, więc znaki daemona to bajty):
- * - mail.open: MAIL_ID_MAX_CHARS 1063 w src/zerknij/sources/mail.py
- *   (account_id do 64 + "/" + Message-ID do 998);
- * - meet.join: event_id max_length 1024 w src/zerknij/actions/meet.py
- *   (id wydarzeń kalendarza, także next_id i zdarzenia meeting.soon);
- * - tasks.*: id max_length 401 w src/zerknij/actions/tasks.py
- *   ("<lista>/<zadanie>", każda część do 200).
+ * Ids for actions whose limit in the daemon exceeds DS_STR_ID (limit + NUL;
+ * these ids are ASCII, so the daemon's characters are bytes):
+ * - mail.open: MAIL_ID_MAX_CHARS 1063 in src/zerknij/sources/mail.py
+ *   (account_id up to 64 + "/" + Message-ID up to 998);
+ * - meet.join: event_id max_length 1024 in src/zerknij/actions/meet.py
+ *   (calendar event ids, also next_id and the meeting.soon event);
+ * - tasks.*: id max_length 401 in src/zerknij/actions/tasks.py
+ *   ("<list>/<task>", each part up to 200).
  */
 #define DS_STR_MAIL_ID 1064
 #define DS_STR_MEET_ID 1025
 #define DS_STR_TASK_ID 402
 
-/* Długości list: dłuższe listy z protokołu są przycinane. */
+/* List lengths: longer lists from the protocol are trimmed. */
 #define DS_MAX_ITEMS 20
 #define DS_MAX_HOURS 12
 #define DS_MAX_ACCOUNTS 8
 #define DS_MAX_MACROS 24
-/* Ulubione makra na ekranie Makra (najwyżej tyle, ile daemon wysyła). */
+/* Favorite macros on the Macros screen (at most as many as the daemon sends). */
 #define DS_MAX_FAVORITES 3
 
-/* Id makra (także w ds_event_t.macro_id). */
+/* Macro id (also in ds_event_t.macro_id). */
 #define DS_STR_MACRO_ID 72
-/* Nazwa ikony i koloru makra (macro_icons.json), przycinana do pola. */
+/* Macro icon and color name (macro_icons.json), trimmed to the field. */
 #define DS_STR_MACRO_LOOK 32
 
 typedef enum {
@@ -67,19 +67,19 @@ typedef enum {
     DS_T_MIC,
     DS_T_MACROS,
     DS_T_HEALTH,
-    DS_T_SYSTEM, /* ulotny: bez bazy po stronie daemona, ukryty przy blokadzie */
-    DS_T_DISCORD, /* ulotny jak system; przy blokadzie redacted z licznikiem */
+    DS_T_SYSTEM, /* volatile: no database on the daemon side, hidden on lock */
+    DS_T_DISCORD, /* volatile like system; on lock redacted with a counter */
     DS_T__COUNT
 } ds_topic_t;
 
-/* Nazwa tematu w protokole; NULL poza zakresem. */
+/* Topic name in the protocol; NULL when out of range. */
 const char *ds_topic_name(ds_topic_t t);
 
-/* Temat po nazwie z protokołu; false dla nieznanej nazwy i NULL. */
+/* Topic by protocol name; false for an unknown name and NULL. */
 bool ds_topic_from_name(const char *name, ds_topic_t *out);
 
 typedef enum {
-    DS_ST_NONE, /* jeszcze bez stanu albo wyczyszczony */
+    DS_ST_NONE, /* no state yet or cleared */
     DS_ST_OK,
     DS_ST_STALE,
     DS_ST_ERROR,
@@ -87,13 +87,13 @@ typedef enum {
     DS_ST_REDACTED
 } ds_status_t;
 
-/* Status po nazwie z protokołu; false dla nieznanej nazwy i NULL. */
+/* Status by protocol name; false for an unknown name and NULL. */
 bool ds_status_from_name(const char *name, ds_status_t *out);
 
 typedef struct {
     ds_status_t status;
-    char error[DS_STR_TEXT];  /* error.message; pusty bez błędu */
-    int32_t redacted_count;   /* -1: brak */
+    char error[DS_STR_TEXT];  /* error.message; empty without an error */
+    int32_t redacted_count;   /* -1: none */
 } ds_topic_meta_t;
 
 /* --- session, clock, weather ------------------------------------------- */
@@ -153,7 +153,7 @@ typedef struct {
     int64_t updated_at;
 } ds_jira_issue_t;
 
-/* Jedna pozycja counts: {<status>: n}. */
+/* One counts entry: {<status>: n}. */
 typedef struct {
     char status[DS_STR_NAME];
     int32_t n;
@@ -167,7 +167,7 @@ typedef struct {
 } ds_jira_t;
 
 typedef struct {
-    char id[DS_STR_ID]; /* "<repo>#<nr>" */
+    char id[DS_STR_ID]; /* "<repo>#<number>" */
     char repo[DS_STR_NAME];
     int32_t number;
     char title[DS_STR_TEXT];
@@ -195,9 +195,9 @@ typedef struct {
     char title[DS_STR_TEXT];
     int64_t start;
     int64_t end;
-    bool has_meet; /* niepusty meet_url (adres pomijany, meet.join używa id) */
+    bool has_meet; /* non-empty meet_url (the address is skipped, meet.join uses id) */
     char organizer[DS_STR_NAME];
-    char my_response[DS_STR_SHORT]; /* accepted, tentative, needs_action albo pusty */
+    char my_response[DS_STR_SHORT]; /* accepted, tentative, needs_action or empty */
     bool ongoing;
 } ds_calendar_event_t;
 
@@ -229,11 +229,11 @@ typedef struct {
 } ds_chat_t;
 
 typedef struct {
-    char id[DS_STR_TASK_ID]; /* "<lista>/<zadanie>" */
+    char id[DS_STR_TASK_ID]; /* "<list>/<task>" */
     char list_id[DS_STR_ID];
     char list_title[DS_STR_NAME];
     char title[DS_STR_TEXT];
-    char due[DS_STR_SHORT]; /* data "YYYY-MM-DD" (bez godziny i strefy) albo pusty */
+    char due[DS_STR_SHORT]; /* date "YYYY-MM-DD" (without time and zone) or empty */
     char notes_preview[DS_STR_TEXT];
 } ds_task_t;
 
@@ -326,7 +326,7 @@ typedef struct {
     char title[DS_STR_TEXT];
     char artist[DS_STR_TEXT];
     char album[DS_STR_TEXT];
-    char art_url[DS_STR_ART_URL]; /* pusty, gdy dłuższy niż bufor (adres się nie przycina) */
+    char art_url[DS_STR_ART_URL]; /* empty when longer than the buffer (the address is not trimmed) */
 } ds_media_t;
 
 typedef struct {
@@ -350,8 +350,8 @@ typedef struct {
 typedef struct {
     char id[DS_STR_MACRO_ID];
     char label[DS_STR_NAME];
-    char icon[DS_STR_MACRO_LOOK];  /* pusty: brak albo null */
-    char color[DS_STR_MACRO_LOOK]; /* pusty: brak albo null */
+    char icon[DS_STR_MACRO_LOOK];  /* empty: missing or null */
+    char color[DS_STR_MACRO_LOOK]; /* empty: missing or null */
     bool running;
     ds_macro_last_run_t last_run;
 } ds_macro_t;
@@ -359,23 +359,23 @@ typedef struct {
 typedef struct {
     ds_macro_t macros[DS_MAX_MACROS];
     uint8_t n_macros;
-    /* Ulubione: id makr w kolejności z daemona. favorites_present false, gdy pola
-     * brak (starszy daemon): ekran bierze wtedy pierwsze trzy makra. */
+    /* Favorites: macro ids in the daemon's order. favorites_present is false when the field is
+     * missing (older daemon): the screen then takes the first three macros. */
     char favorites[DS_MAX_FAVORITES][DS_STR_MACRO_ID];
     uint8_t n_favorites;
     bool favorites_present;
 } ds_macros_t;
 
-/* --- system (statystyki komputera, odświeżane co 2 s) ---------------------- */
+/* --- system (computer statistics, refreshed every 2 s) --------------------- */
 
-/* Historia: ostatnie 2 minuty co 2 s. */
+/* History: the last 2 minutes every 2 s. */
 #define DS_SYSTEM_POINTS 60
-/* Liczba procesów na każdej z dwóch list. */
+/* Number of processes in each of the two lists. */
 #define DS_SYSTEM_TOP 3
-/* Brak wartości (pierwsza próbka, błąd odczytu, pole spoza kontraktu). */
+/* No value (first sample, read error, field outside the contract). */
 #define DS_SYSTEM_NONE INT32_MIN
 
-/* Seria od najstarszej próbki; v[i] dla i >= n bez znaczenia (wyzerowane). */
+/* Series from the oldest sample; v[i] for i >= n is meaningless (zeroed). */
 typedef struct {
     int32_t v[DS_SYSTEM_POINTS];
     uint8_t n;
@@ -383,17 +383,17 @@ typedef struct {
 
 typedef struct {
     char name[DS_STR_SHORT];
-    int32_t cpu_pct; /* udział w całej maszynie, 0–100 */
+    int32_t cpu_pct; /* share of the whole machine, 0–100 */
 } ds_top_cpu_t;
 
 typedef struct {
     char name[DS_STR_SHORT];
-    uint64_t memory_bytes; /* pamięć prywatna */
+    uint64_t memory_bytes; /* private memory */
 } ds_top_mem_t;
 
 /*
- * Wartości DS_SYSTEM_NONE to „brak”: procenty 0–100, temperatura −50..150 °C,
- * szybkości sieci w bajtach na sekundę (≥ 0). Bajty bez wartości to 0.
+ * DS_SYSTEM_NONE values mean "none": percentages 0–100, temperature −50..150 °C,
+ * network speeds in bytes per second (≥ 0). Bytes without a value are 0.
  */
 typedef struct {
     int32_t cpu_pct;
@@ -406,7 +406,7 @@ typedef struct {
     uint64_t swap_total;
     ds_series_t mem_history;
 
-    bool temp_present; /* false: brak czujnika (temperature: null) */
+    bool temp_present; /* false: no sensor (temperature: null) */
     int32_t temp_c;
     ds_series_t temp_history;
 
@@ -427,10 +427,10 @@ typedef struct {
     uint8_t n_top_mem;
 } ds_system_t;
 
-/* --- discord (powiadomienia aplikacji Discord) ------------------------------ */
+/* --- discord (Discord app notifications) ------------------------------------ */
 
 typedef struct {
-    char id[DS_STR_SHORT]; /* skrót nazwy rozmowy (16 znaków szesnastkowych) */
+    char id[DS_STR_SHORT]; /* shortened conversation name (16 hex characters) */
     char name[DS_STR_NAME];
     char kind[DS_STR_SHORT]; /* dm, group, channel */
     int32_t unread;
@@ -438,7 +438,7 @@ typedef struct {
 } ds_discord_conversation_t;
 
 typedef struct {
-    bool running; /* Discord połączony z szyną sesji (tylko JSON true) */
+    bool running; /* Discord connected to the session bus (JSON true only) */
     int32_t unread;
     ds_discord_conversation_t conversations[DS_MAX_ITEMS];
     uint8_t n_conversations;
@@ -473,7 +473,7 @@ typedef struct {
         ds_health_extension_t chrome;
         ds_health_extension_t thunderbird;
     } extensions;
-    ds_health_source_t sources[DS_T__COUNT]; /* indeks: ds_topic_t */
+    ds_health_source_t sources[DS_T__COUNT]; /* index: ds_topic_t */
 } ds_health_t;
 
 #endif /* DS_TOPICS_H */

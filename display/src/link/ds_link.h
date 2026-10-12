@@ -1,18 +1,18 @@
 /*
- * Łącze USB z daemonem po stronie ekranu (plan ekranu ESP, zadanie E2;
- * „Kontrakt łącza USB (wersja 1)”). Singleton bez wątków: wszystko dzieje się
- * w ds_link_poll, które woła pętla główna (przez ds_net_poll z ds_app_tick).
+ * USB link to the daemon on the display side (ESP display plan, task E2;
+ * "USB link contract (version 1)"). Singleton without threads: everything happens
+ * in ds_link_poll, which the main loop calls (through ds_net_poll from ds_app_tick).
  *
- * Model jak w ds_net.h (WebSocket): ds_link_connect zaczyna łączenie (powitania
- * co 1 s bez limitu czasu), potem on_open albo on_close; w stanie otwartym
- * ramki text idą do on_message, a okładki przez ds_link_art_get. Wywołania
- * zwrotne tylko z ds_link_poll, nigdy z wnętrza pozostałych funkcji ds_link_*.
+ * Model as in ds_net.h (WebSocket): ds_link_connect starts connecting (greetings
+ * every 1 s with no time limit), then on_open or on_close; in the open state
+ * text frames go to on_message, and cover art through ds_link_art_get. Callbacks
+ * only from ds_link_poll, never from inside the other ds_link_* functions.
  *
- * Wywołania zwrotne mogą wołać ds_link_send_text, ds_link_art_get, ds_link_close
- * i ds_link_connect. Po ds_link_close albo ds_link_connect z wnętrza wywołania
- * reszta bajtów odczytanych w tym ds_link_poll jest pomijana.
+ * Callbacks may call ds_link_send_text, ds_link_art_get, ds_link_close
+ * and ds_link_connect. After ds_link_close or ds_link_connect from inside a callback
+ * the rest of the bytes read in this ds_link_poll is skipped.
  *
- * Logi tylko ze stałych (zdarzenie, kody, liczby), nigdy z treścią ramek.
+ * Logs only from constants (event, codes, numbers), never with frame content.
  */
 #ifndef DS_LINK_H
 #define DS_LINK_H
@@ -24,20 +24,20 @@
 #include "ds_net.h"
 #include "link/ds_link_port.h"
 
-/* Czasy (ms) i liczniki z kontraktu. */
+/* Times (ms) and counters from the contract. */
 #define DS_LINK_HELLO_INTERVAL_MS 1000u
 #define DS_LINK_IDLE_TIMEOUT_MS 5000u
 #define DS_LINK_BAD_FRAMES_MAX 5u
 #define DS_LINK_BAD_FRAMES_WINDOW_MS 10000u
-/* Kolejka wyjściowa (zakodowane ramki czekające na port). */
+/* Output queue (encoded frames waiting for the port). */
 #define DS_LINK_OUT_MAX (64u * 1024u)
 #define DS_LINK_ART_PENDING_MAX 4u
-/* Limit czasu prośby o okładkę, od wpisania do kolejki (status 0 po nim). */
+/* Time limit for a cover art request, from being put into the queue (status 0 after it). */
 #define DS_LINK_ART_TIMEOUT_MS 60000u
-/* Najwięcej bajtów czytanych z portu w jednym ds_link_poll. */
+/* Maximum bytes read from the port in one ds_link_poll. */
 #define DS_LINK_POLL_READ_MAX (256u * 1024u)
 
-/* Kody zamknięcia (on_close). Kod z ramki end przechodzi bez zmian. */
+/* Close codes (on_close). A code from an end frame passes through unchanged. */
 #define DS_LINK_CLOSE_IDLE 1006
 #define DS_LINK_CLOSE_PROTOCOL 1002
 #define DS_LINK_CLOSE_OVERFLOW 1011
@@ -45,48 +45,48 @@
 #define DS_LINK_CLOSE_VERSION 4003
 
 /*
- * Port (kopiowany), wersja firmware do hello_device (ASCII 0x20–0x7E, 1–32 B;
- * kopiowana) i ziarno numeru próby (losowe po włączeniu). Ponowne wywołanie
- * zaczyna od nowa: połączenie i oczekujące okładki porzucone bez wywołań.
- * Pamięć ze sterty: kolejka DS_LINK_OUT_MAX, bufor odczytu i dekoder ramek.
+ * Port (copied), firmware version for hello_device (ASCII 0x20–0x7E, 1–32 B;
+ * copied) and the attempt number seed (random after power-on). A repeated call
+ * starts over: the connection and pending cover art are dropped without callbacks.
+ * Heap memory: DS_LINK_OUT_MAX queue, read buffer and frame decoder.
  */
 void ds_link_init(const ds_link_port_t *port, const char *firmware, uint32_t attempt_seed);
 
 /*
- * Zaczyna łączenie (poprzednie połączenie zamyka bez on_close): nowy numer
- * próby, bajt 0x00 i hello_device od razu, potem co DS_LINK_HELLO_INTERVAL_MS
- * aż do hello_reply z tym numerem (ok: on_open, busy: on_close(4002),
- * version: on_close(4003)) albo ds_link_close. false bez ds_link_init albo przy
- * wersji firmware, której nie da się wysłać (wtedy bez on_close).
+ * Starts connecting (closes the previous connection without on_close): new attempt
+ * number, byte 0x00 and hello_device right away, then every DS_LINK_HELLO_INTERVAL_MS
+ * until hello_reply with this number (ok: on_open, busy: on_close(4002),
+ * version: on_close(4003)) or ds_link_close. false without ds_link_init or with
+ * a firmware version that cannot be sent (then no on_close).
  */
 bool ds_link_connect(const ds_net_handlers_t *h);
 
-/* Ramka text; false poza stanem otwartym albo przy przepełnieniu kolejki
- * (wtedy on_close(1011) w najbliższym ds_link_poll). */
+/* Text frame; false outside the open state or on queue overflow
+ * (then on_close(1011) in the nearest ds_link_poll). */
 bool ds_link_send_text(const char *text, size_t len);
 
-/* Zamyka bez on_close. Oczekujące okładki dostają status 0 w najbliższym ds_link_poll. */
+/* Closes without on_close. Pending cover art gets status 0 in the nearest ds_link_poll. */
 void ds_link_close(void);
 
 /*
- * Prośba o okładkę (art_request z rosnącym numerem). false poza stanem
- * otwartym, przy DS_LINK_ART_PENDING_MAX oczekujących albo przy przepełnieniu
- * kolejki (wtedy cb niewywołane). Po true cb dokładnie raz: art_reply z tym
- * numerem (dane i typ tylko przy 200, ważne w trakcie wywołania), albo status
- * 0 bez danych w najbliższym ds_link_poll po zamknięciu (każdym; po on_close),
- * po zepsutej ramce w stanie otwartym (najstarsza oczekująca prośba: zgubiona
- * ramka mogła być jej odpowiedzią, bo daemon odpowiada po kolei) albo po
- * DS_LINK_ART_TIMEOUT_MS od wpisania prośby. Spóźniona odpowiedź jest pomijana.
+ * Cover art request (art_request with an increasing number). false outside the open
+ * state, with DS_LINK_ART_PENDING_MAX pending or on queue overflow
+ * (then cb is not called). After true, cb exactly once: art_reply with this
+ * number (data and type only with 200, valid during the call), or status
+ * 0 with no data in the nearest ds_link_poll after a close (any; after on_close),
+ * after a broken frame in the open state (the oldest pending request: the lost
+ * frame could have been its reply, because the daemon replies in order) or after
+ * DS_LINK_ART_TIMEOUT_MS from the request being queued. A late reply is skipped.
  */
 bool ds_link_art_get(ds_http_cb cb, void *user);
 
 /*
- * Wywołania zwrotne odłożone z poprzednich zdarzeń (najpierw on_close, potem
- * okładki ze statusem 0, także po limicie czasu), odczyt z portu (do
- * DS_LINK_POLL_READ_MAX), czasy (ds_platform_ms) i zapis kolejki do portu,
- * ile przyjmie. Gdy port zgłosi zgubione bajty odbioru (port.overflowed),
- * łączenie albo połączenie kończy się on_close(1011), a reszta bajtów z portu
- * w tym poll jest pomijana. Bez ds_link_init nic nie robi.
+ * Callbacks deferred from earlier events (on_close first, then
+ * cover art with status 0, also after a timeout), reading from the port (up to
+ * DS_LINK_POLL_READ_MAX), times (ds_platform_ms) and writing the queue to the port,
+ * as much as it accepts. When the port reports lost receive bytes (port.overflowed),
+ * connecting or the connection ends with on_close(1011), and the rest of the bytes from the port
+ * in this poll is skipped. Without ds_link_init it does nothing.
  */
 void ds_link_poll(void);
 

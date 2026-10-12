@@ -1,4 +1,4 @@
-/* Części wspólne ekranów: akcje przypięte do obiektów, widgety list, czas lokalny. */
+/* Shared screen parts: actions attached to objects, list widgets, local time. */
 #include "scr_util.h"
 
 #include <stdio.h>
@@ -14,12 +14,12 @@
 #include "ui/ds_toast.h"
 #include "ui/ds_widgets.h"
 
-/* --- Akcje przypięte do obiektu ------------------------------------------- */
+/* --- Actions attached to an object ---------------------------------------- */
 
 /*
- * Akcja w locie. Żyje do wyniku albo do usunięcia owner (wtedy anulowana).
- * calling: trwa ds_ui_action (wynik synchroniczny nie zwalnia wpisu, robi to
- * wołający po powrocie).
+ * Action in flight. Lives until the result or until owner is removed (then cancelled).
+ * calling: ds_ui_action is in progress (a synchronous result does not release the entry, the
+ * caller does after returning).
  */
 typedef struct {
     lv_obj_t *owner;
@@ -69,7 +69,7 @@ static void on_owner_delete(lv_event_t *e)
     }
     ds_scr_act_t *a = lv_event_get_user_data(e);
     if (!a->finished) {
-        /* Wynik nie trafi już do usuniętego obiektu. */
+        /* The result will no longer reach the removed object. */
         ds_ui_cancel(a->id);
     }
     free(a);
@@ -108,7 +108,7 @@ bool ds_scr_action(lv_obj_t *owner, ds_scr_busy_t busy, const char *name, const 
     a->done = done;
     a->calling = true;
     lv_obj_add_event_cb(owner, on_owner_delete, LV_EVENT_DELETE, a);
-    /* Stan „w trakcie” przed wysłaniem: wynik może przyjść od razu i go zdjąć. */
+    /* "In progress" state before sending: the result may arrive immediately and clear it. */
     set_busy(owner, busy, true);
     uint32_t id = ds_ui_action(name, params_json, on_result, a);
     a->calling = false;
@@ -187,7 +187,7 @@ void ds_scr_refresh(lv_obj_t *owner, ds_topic_t t)
         return;
     }
     char *params = ds_scr_params1("topic", topic);
-    /* Informacja tylko, gdy akcja czeka na wynik (błąd od razu pokazał już swój kafelek). */
+    /* Information only when the action is waiting for a result (an error has already shown its own tile). */
     if (ds_scr_action(owner, DS_SCR_BUSY_NONE, "source.refresh", params, NULL) &&
         ds_scr_action_pending(owner)) {
         ds_toast_info(topic, "Odświeżanie…");
@@ -195,7 +195,7 @@ void ds_scr_refresh(lv_obj_t *owner, ds_topic_t t)
     cJSON_free(params);
 }
 
-/* --- Czas ------------------------------------------------------------------------ */
+/* --- Time ------------------------------------------------------------------------ */
 
 int64_t ds_scr_now(const ds_model_t *m)
 {
@@ -244,7 +244,7 @@ bool ds_scr_date_days(const char *date, int32_t *out)
         !two_digits(date + 8, &d) || mo < 1 || mo > 12 || d < 1 || d > 31) {
         return false;
     }
-    /* Dni od epoki dla kalendarza gregoriańskiego (algorytm „days from civil”). */
+    /* Days since the epoch for the Gregorian calendar ("days from civil" algorithm). */
     int32_t y = yh * 100 + yl - (mo <= 2 ? 1 : 0);
     int32_t era = y / 400;
     int32_t yoe = y - era * 400;
@@ -297,7 +297,7 @@ void ds_scr_due_text(const ds_model_t *m, const char *due, char *out, size_t cap
     } else if (d == today + 1) {
         snprintf(out, cap, "Jutro");
     } else {
-        /* ds_scr_date_days sprawdził postać i zakres miesiąca. */
+        /* ds_scr_date_days checked the form and the month range. */
         int month = (due[5] - '0') * 10 + (due[6] - '0');
         int day = (due[8] - '0') * 10 + (due[9] - '0');
         snprintf(out, cap, "%d %s", day, k_months[month - 1]);
@@ -323,7 +323,7 @@ void ds_scr_temp(char *out, size_t cap, double c)
     snprintf(out, cap, "%d°", (int)ds_scr_round(c, -999, 999));
 }
 
-/* --- Widgety ---------------------------------------------------------------------- */
+/* --- Widgets ---------------------------------------------------------------------- */
 
 lv_obj_t *ds_scr_box(lv_obj_t *parent)
 {

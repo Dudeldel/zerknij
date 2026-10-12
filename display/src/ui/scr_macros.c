@@ -1,10 +1,10 @@
 /*
- * Ekran Makra: ulubione makra w siatce dwóch kolumn i kafel „Wszystkie”,
- * który otwiera popup na cały ekran z kaflami wszystkich makr. Ekran
- * i popup budowane od nowa przy zmianie tematu macros (przy samych running
- * i last_run tylko stan w miejscu). Oczekujące akcje trzymane po id makra
- * we wspólnej tablicy, więc przeżywają przebudowę i zamknięcie popupu;
- * anuluje je dopiero usunięcie ekranu.
+ * Macros screen: favorite macros in a two-column grid and a "Wszystkie" (All) tile
+ * that opens a full-screen popup with tiles of all macros. The screen
+ * and popup are rebuilt when the macros topic changes (on running
+ * and last_run alone only the state in place). Pending actions are kept by macro id
+ * in a shared array, so they survive a rebuild and closing the popup;
+ * only removing the screen cancels them.
  */
 #include "scr_macros.h"
 
@@ -30,10 +30,10 @@
 #define DS_SCR_MACROS_ROW_MAX 120
 #define DS_SCR_MACROS_ICON 56
 #define DS_SCR_MACROS_GO 44
-/* Tło wciśniętego przycisku. */
+/* Background of a pressed button. */
 #define DS_SCR_MACROS_C_PRESSED 0xf1e8dd
 
-/* Popup „Wszystkie”: 6 kolumn w oknie pełnoekranowym z marginesem 16 px (118 px). */
+/* "Wszystkie" popup: 6 columns in a full-screen window with a 16 px margin (118 px). */
 #define DS_SCR_MACROS_BOARD_COLS 6
 #define DS_SCR_MACROS_BOARD_GAP 12
 #define DS_SCR_MACROS_BOARD_TILE_W                                                                 \
@@ -46,12 +46,12 @@
 #define DS_SCR_MACROS_TOPICS (DS_TOPIC_BIT(DS_T_MACROS) | DS_TOPIC_BIT(DS_T_SESSION))
 
 typedef struct {
-    char id[DS_STR_MACRO_ID]; /* pusty: wolne */
+    char id[DS_STR_MACRO_ID]; /* empty: free */
     uint32_t token;
     uint32_t action_id;
 } pending_t;
 
-/* Kafel makra: id, nazwa i wygląd (zmiana któregokolwiek to przebudowa) oraz running. */
+/* Macro tile: id, name and look (a change of any of them is a rebuild) plus running. */
 typedef struct {
     char id[DS_STR_MACRO_ID];
     char label[DS_STR_NAME];
@@ -60,22 +60,22 @@ typedef struct {
     bool running;
 } tile_t;
 
-/* Część singletonu ds_ui: obiekty i stan bieżącego kafla. */
+/* Part of the ds_ui singleton: objects and state of the current tile. */
 static struct {
     lv_obj_t *root;
     lv_obj_t *grid;
-    /* Ulubione. */
+    /* Favorites. */
     lv_obj_t *buttons[DS_MAX_FAVORITES];
     tile_t favs[DS_MAX_FAVORITES];
-    /* Wiersz stanu poza „w trakcie”: tekst i kolory z ostatniego uruchomienia. */
+    /* State row other than "in progress": text and colors from the last run. */
     char status[DS_MAX_FAVORITES][DS_STR_SHORT + 32];
     uint32_t status_color[DS_MAX_FAVORITES];
     uint32_t dot_color[DS_MAX_FAVORITES];
     uint8_t n;
-    /* Kafel „Wszystkie” (NULL: brak makr) i liczba makr w temacie. */
+    /* "Wszystkie" tile (NULL: no macros) and the number of macros in the topic. */
     lv_obj_t *all;
     uint8_t total;
-    /* Popup „Wszystkie”: content NULL, gdy zamknięty (zeruje go callback zamknięcia okna). */
+    /* "Wszystkie" popup: content NULL when closed (zeroed by the window close callback). */
     struct {
         lv_obj_t *content;
         lv_obj_t *grid;
@@ -86,10 +86,10 @@ static struct {
     pending_t pending[DS_MAX_MACROS];
 } s_macros;
 
-/* Numery żądań rosną przez cały program (także między kolejnymi ekranami). */
+/* Request numbers grow throughout the program (also across successive screens). */
 static uint32_t s_macros_tokens;
 
-/* --- Pomocnicze ------------------------------------------------------------------------- */
+/* --- Helpers ---------------------------------------------------------------------------- */
 
 static lv_obj_t *plain_box(lv_obj_t *parent)
 {
@@ -154,7 +154,7 @@ static pending_t *find_pending(const char *id)
     return NULL;
 }
 
-/* Nazwa makra z bieżącego tematu; bez nazwy albo bez makra id. */
+/* Macro name from the current topic; without a name or without the macro, id. */
 static const char *label_of(const char *id)
 {
     const ds_model_t *m = ds_ui_model();
@@ -163,9 +163,9 @@ static const char *label_of(const char *id)
 }
 
 /*
- * Ulubione z tematu: przy favorites_present id z listy obecne w makrach
- * (w kolejności listy, bez pustych i powtórzeń), inaczej (starszy daemon)
- * pierwsze trzy makra.
+ * Favorites from the topic: with favorites_present the ids from the list that are present in macros
+ * (in list order, without empty ones and repeats), otherwise (older daemon)
+ * the first three macros.
  */
 static uint8_t resolve_favorites(const ds_macros_t *ms, const ds_macro_t *out[DS_MAX_FAVORITES])
 {
@@ -192,11 +192,11 @@ static uint8_t resolve_favorites(const ds_macros_t *ms, const ds_macro_t *out[DS
     return k;
 }
 
-/* --- Stan „w trakcie” -------------------------------------------------------------------- */
+/* --- "In progress" state ----------------------------------------------------------------- */
 
 /*
- * Gniazdo z ikoną (dziecko 0): w trakcie ikona ukryta, a w jej miejscu
- * kółko ładowania w kolorze makra (dziecko 1).
+ * Icon slot (child 0): while in progress the icon is hidden and in its place
+ * a loading spinner in the macro color (child 1).
  */
 static void slot_busy(lv_obj_t *slot, bool busy, uint32_t color, int32_t size, int32_t arc)
 {
@@ -227,7 +227,7 @@ static void set_disabled(lv_obj_t *obj, bool disabled)
     }
 }
 
-/* Dzieci ulubionego: 0 ikona, 1 kolumna (nazwa, wiersz stanu), 2 gniazdo „uruchom”. */
+/* Children of a favorite: 0 icon, 1 column (name, state row), 2 "run" slot. */
 static void set_button_busy(uint8_t i, bool busy)
 {
     lv_obj_t *btn = s_macros.buttons[i];
@@ -235,7 +235,7 @@ static void set_button_busy(uint8_t i, bool busy)
         return;
     }
     set_disabled(btn, busy);
-    /* Wiersz stanu: kropka i tekst („w trakcie…” albo ostatnie uruchomienie). */
+    /* State row: dot and text ("w trakcie…" or the last run). */
     lv_obj_t *row = lv_obj_get_child(lv_obj_get_child(btn, 1), 1);
     lv_obj_set_style_bg_color(lv_obj_get_child(row, 0),
                               lv_color_hex(busy ? DS_C_ACCENT : s_macros.dot_color[i]), 0);
@@ -246,7 +246,7 @@ static void set_button_busy(uint8_t i, bool busy)
     slot_busy(lv_obj_get_child(btn, 2), busy, s_macros.favs[i].color, DS_SCR_MACROS_GO - 8, 4);
 }
 
-/* Dzieci kafla popupu: 0 gniazdo ikony, 1 nazwa. */
+/* Children of a popup tile: 0 icon slot, 1 name. */
 static void set_tile_busy(uint8_t i, bool busy)
 {
     lv_obj_t *t = s_macros.board.tiles[i];
@@ -270,9 +270,9 @@ static void refresh_busy(void)
     }
 }
 
-/* --- Wynik akcji -------------------------------------------------------------------------- */
+/* --- Action result ------------------------------------------------------------------------ */
 
-/* Wynik z polem text (standup) w oknie z nazwą makra. */
+/* Result with a text field (standup) in a window with the macro name. */
 static void show_text(const char *id, const char *text)
 {
     lv_obj_t *content = ds_modal_open(label_of(id));
@@ -285,7 +285,7 @@ static void show_text(const char *id, const char *text)
     lv_obj_set_style_text_line_space(l, 4, 0);
 }
 
-/* Pierwszy błąd kroku z wyniku makra {"ok": false, "steps": [...]} jako powiadomienie. */
+/* First step error from the macro result {"ok": false, "steps": [...]} as a notification. */
 static void report_failed_steps(const char *id, const cJSON *result)
 {
     const cJSON *steps = cJSON_GetObjectItemCaseSensitive(result, "steps");
@@ -332,7 +332,7 @@ static void handle_result(const char *id, const ds_action_result_t *res)
     const cJSON *text = cJSON_GetObjectItemCaseSensitive(result, "text");
     const cJSON *ok = cJSON_GetObjectItemCaseSensitive(result, "ok");
     if (cJSON_IsString(text)) {
-        /* Standup: tekst do okna (z innych makr wynik bez pola text). */
+        /* Standup: text into the window (results of other macros have no text field). */
         show_text(id, text->valuestring);
     } else if (cJSON_IsFalse(ok)) {
         report_failed_steps(id, result);
@@ -350,7 +350,7 @@ static void on_result(void *user, const ds_action_result_t *res)
         }
     }
     if (p == NULL || s_macros.root == NULL) {
-        return; /* usunięty ekran albo stare żądanie */
+        return; /* removed screen or a stale request */
     }
     char id[DS_STR_MACRO_ID];
     ds_text_copy(id, sizeof(id), p->id);
@@ -359,7 +359,7 @@ static void on_result(void *user, const ds_action_result_t *res)
     handle_result(id, res);
 }
 
-/* macro.run {id} dla ulubionych i popupu; makro już w kolejce albo pełna kolejka: nic. */
+/* macro.run {id} for favorites and the popup; macro already queued or queue full: nothing. */
 static void run_macro(const char *id)
 {
     if (find_pending(id) != NULL) {
@@ -383,7 +383,7 @@ static void run_macro(const char *id)
     if (json == NULL) {
         return;
     }
-    /* Stan „w trakcie” przed wysłaniem: wynik może przyjść od razu (bez połączenia). */
+    /* "In progress" state before sending: the result may arrive immediately (without a connection). */
     ds_text_copy(p->id, sizeof(p->id), id);
     p->token = ++s_macros_tokens;
     p->action_id = 0;
@@ -408,9 +408,9 @@ static void on_clicked(lv_event_t *e)
     run_macro(id);
 }
 
-/* --- Popup „Wszystkie” ------------------------------------------------------------------ */
+/* --- "Wszystkie" popup ------------------------------------------------------------------- */
 
-/* Callback zamknięcia okna (każda przyczyna): zawartość popupu już nieważna. */
+/* Window close callback (any reason): the popup content is already invalid. */
 static void on_board_closed(void *user)
 {
     (void)user;
@@ -420,7 +420,7 @@ static void on_board_closed(void *user)
 static void on_board_clicked(lv_event_t *e)
 {
     uint8_t i = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
-    /* Tylko kafel bieżącego popupu (indeks po przebudowie może wskazywać inne makro). */
+    /* Only a tile of the current popup (an index after a rebuild may point to a different macro). */
     if (i >= s_macros.board.n || s_macros.board.tiles[i] != lv_event_get_current_target_obj(e)) {
         return;
     }
@@ -430,12 +430,12 @@ static void on_board_clicked(lv_event_t *e)
     }
     char id[DS_STR_MACRO_ID];
     ds_text_copy(id, sizeof(id), t->id);
-    /* Najpierw zamknięcie (zeruje popup, zawartość usuwana asynchronicznie), potem akcja. */
+    /* First close (zeroes the popup, content removed asynchronously), then the action. */
     ds_modal_close();
     run_macro(id);
 }
 
-/* Kafel popupu: ikona 64 px (w trakcie kółko ładowania), pod nią nazwa w dwóch liniach. */
+/* Popup tile: 64 px icon (spinner while in progress), name below it on two lines. */
 static void board_tile(uint8_t i)
 {
     const tile_t *look = &s_macros.board.look[i];
@@ -443,7 +443,7 @@ static void board_tile(uint8_t i)
     lv_obj_remove_style_all(t);
     lv_obj_add_style(t, &ds_style_card, 0);
     lv_obj_set_size(t, DS_SCR_MACROS_BOARD_TILE_W, DS_SCR_MACROS_BOARD_TILE_H);
-    /* Nazwa na całą szerokość kafla: 10 + ikona 64 + 6 + dwie linie 40 = 120. */
+    /* Name across the full tile width: 10 + icon 64 + 6 + two lines 40 = 120. */
     lv_obj_set_style_pad_hor(t, 0, 0);
     lv_obj_set_style_pad_top(t, 10, 0);
     lv_obj_set_style_pad_bottom(t, 0, 0);
@@ -460,7 +460,7 @@ static void board_tile(uint8_t i)
     lv_obj_set_overflow_visible(slot, true);
     ds_source_icon_create(slot, look->glyph, look->color, DS_SCR_MACROS_BOARD_ICON);
 
-    /* Najwyżej dwie linie, dalej wielokropek (DOTS potrzebuje stałej wysokości). */
+    /* At most two lines, then an ellipsis (DOTS needs a fixed height). */
     lv_obj_t *name = label(t, &ds_font_16, DS_C_TEXT, title_of(look));
     lv_obj_set_size(name, LV_PCT(100),
                     DS_SCR_MACROS_BOARD_NAME_LINES * lv_font_get_line_height(&ds_font_16));
@@ -484,7 +484,7 @@ static bool board_same_layout(const ds_macros_t *ms)
     return true;
 }
 
-/* Zawartość otwartego popupu z tematu; bez otwartego popupu nic nie robi. */
+/* Content of the open popup from the topic; without an open popup it does nothing. */
 static void build_board(const ds_model_t *m)
 {
     lv_obj_t *content = s_macros.board.content;
@@ -502,7 +502,7 @@ static void build_board(const ds_model_t *m)
         return;
     }
 
-    /* Przebudowa zachowuje pozycję przewinięcia. */
+    /* A rebuild keeps the scroll position. */
     int32_t scroll_y = lv_obj_get_scroll_y(content);
     lv_obj_clean(content);
     s_macros.board.grid = NULL;
@@ -558,9 +558,9 @@ static void on_all_clicked(lv_event_t *e)
     open_board();
 }
 
-/* --- Ulubione ---------------------------------------------------------------------------- */
+/* --- Favorites --------------------------------------------------------------------------- */
 
-/* Tekst i kolory wiersza stanu z ostatniego uruchomienia (bez „w trakcie”). */
+/* Text and colors of the state row from the last run (without "in progress"). */
 static void remember_status(uint8_t i, const ds_macro_t *mac, int32_t off)
 {
     const ds_macro_last_run_t *lr = &mac->last_run;
@@ -583,7 +583,7 @@ static void remember_status(uint8_t i, const ds_macro_t *mac, int32_t off)
     }
 }
 
-/* Wiersz stanu: kropka i tekst; treść ustawia set_button_busy. */
+/* State row: dot and text; the content is set by set_button_busy. */
 static void status_line(lv_obj_t *col)
 {
     lv_obj_t *row = plain_box(col);
@@ -601,8 +601,8 @@ static void status_line(lv_obj_t *col)
 }
 
 /*
- * Kafel siatki ekranu: ikona (dziecko 0), kolumna z tytułem (1) i gniazdo
- * po prawej (2: kółko w kolorze z glifem). Zwraca przycisk, kolumnę w *col.
+ * Screen grid tile: icon (child 0), column with the title (1) and a slot
+ * on the right (2: a colored circle with a glyph). Returns the button, the column in *col.
  */
 static lv_obj_t *grid_button(lv_obj_t **col_out, const char *icon, uint32_t color,
                              const char *title, const char *slot_glyph, int32_t w, int32_t h)
@@ -640,7 +640,7 @@ static lv_obj_t *grid_button(lv_obj_t **col_out, const char *icon, uint32_t colo
     return btn;
 }
 
-/* Ulubione: nazwa, wiersz stanu i gniazdo „uruchom” (w trakcie kółko ładowania). */
+/* Favorites: name, state row and the "run" slot (spinner while in progress). */
 static void favorite_button(uint8_t i, int32_t w, int32_t h)
 {
     const tile_t *t = &s_macros.favs[i];
@@ -651,7 +651,7 @@ static void favorite_button(uint8_t i, int32_t w, int32_t h)
     s_macros.buttons[i] = btn;
 }
 
-/* „Wszystkie”: liczba makr w drugim wierszu, strzałka w gnieździe. */
+/* "Wszystkie": number of macros on the second row, arrow in the slot. */
 static void all_button(int32_t w, int32_t h)
 {
     lv_obj_t *col = NULL;
@@ -667,7 +667,7 @@ static void all_button(int32_t w, int32_t h)
     s_macros.all = btn;
 }
 
-/* Te same ulubione (wygląd w tej kolejności) i tyle samo makr: wystarczy stan w miejscu. */
+/* The same favorites (look in this order) and the same number of macros: state in place is enough. */
 static bool same_layout(const ds_macros_t *ms, const ds_macro_t *const *favs, uint8_t n)
 {
     if (s_macros.grid == NULL || n != s_macros.n || macro_count(ms) != s_macros.total) {
@@ -692,7 +692,7 @@ static void build(const ds_model_t *m)
     const ds_macro_t *favs[DS_MAX_FAVORITES] = {0};
     uint8_t n = data ? resolve_favorites(ms, favs) : 0;
     if (data && same_layout(ms, favs, n)) {
-        /* Zmiana tylko running i last_run: wiersze stanu i „w trakcie” bez przebudowy. */
+        /* Change of only running and last_run: state rows and "in progress" without a rebuild. */
         for (uint8_t i = 0; i < n; i++) {
             s_macros.favs[i].running = favs[i]->running;
             remember_status(i, favs[i], off);
@@ -730,7 +730,7 @@ static void build(const ds_model_t *m)
     s_macros.grid = grid;
     s_macros.total = macro_count(ms);
 
-    /* Ulubione i „Wszystkie” (najwyżej dwa wiersze) na środku w pionie. */
+    /* Favorites and "Wszystkie" (at most two rows) in the vertical middle. */
     int32_t tiles = n + 1;
     int32_t inner_w = DS_UI_SCREEN_W - 2 * DS_SCR_MACROS_PAD;
     int32_t inner_h = DS_UI_TILE_H - 2 * DS_SCR_MACROS_PAD;
@@ -754,16 +754,16 @@ static void build(const ds_model_t *m)
     refresh_busy();
 }
 
-/* --- Ekran --------------------------------------------------------------------------- */
+/* --- Screen -------------------------------------------------------------------------- */
 
 static void on_root_delete(lv_event_t *e)
 {
     (void)e;
-    /* Popup zamknięty razem z ekranem (callback zamknięcia zeruje jego wskaźniki). */
+    /* Popup closed together with the screen (the close callback zeroes its pointers). */
     if (s_macros.board.content != NULL) {
         ds_modal_close();
     }
-    /* Oczekujące akcje anulowane: wynik nie trafi do usuniętego ekranu. */
+    /* Pending actions cancelled: the result will not reach the removed screen. */
     for (int i = 0; i < DS_MAX_MACROS; i++) {
         if (s_macros.pending[i].id[0] != '\0' && s_macros.pending[i].action_id != 0) {
             ds_ui_cancel(s_macros.pending[i].action_id);

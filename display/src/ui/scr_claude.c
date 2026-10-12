@@ -1,8 +1,8 @@
 /*
- * Ekran Claude: po lewej karta z łukami limitu 5 h i tygodniowego, po
- * prawej karta z listą sesji Claude Code (obie na całą wysokość kafla).
- * Koszt z claude_usage (stats) nie jest pokazywany. Sekcje budowane od
- * nowa przy zmianie ich tematu (mało obiektów, bez stanu do zachowania).
+ * Claude screen: on the left a card with the arcs of the 5 h and weekly limits, on the
+ * right a card with the list of Claude Code sessions (both the full height of the tile).
+ * The cost from claude_usage (stats) is not shown. Sections are rebuilt
+ * when their topic changes (few objects, no state to preserve).
  */
 #include "scr_claude.h"
 
@@ -20,10 +20,10 @@
 #define DS_SCR_CLAUDE_LEFT_W 404
 #define DS_SCR_CLAUDE_ARC 180
 #define DS_SCR_CLAUDE_ARC_W 16
-/* Tło łuku i kreski braku danych. */
+/* Arc background and the no-data dash. */
 #define DS_SCR_CLAUDE_TRACK 0xeee6dc
 
-/* Progi koloru łuku (procent wykorzystania). */
+/* Arc color thresholds (usage percentage). */
 #define DS_SCR_CLAUDE_WARN_PCT 70
 #define DS_SCR_CLAUDE_DANGER_PCT 90
 
@@ -31,11 +31,11 @@
     (DS_TOPIC_BIT(DS_T_CLAUDE_USAGE) | DS_TOPIC_BIT(DS_T_CLAUDE_SESSIONS) |                  \
      DS_TOPIC_BIT(DS_T_SESSION))
 
-/* Część singletonu ds_ui: obiekty bieżącego kafla. */
+/* Part of the ds_ui singleton: objects of the current tile. */
 static struct {
     lv_obj_t *root;
-    lv_obj_t *left;     /* kolumna lewa: karta limitów */
-    lv_obj_t *sessions; /* kolumna prawa: karta sesji */
+    lv_obj_t *left;     /* left column: limits card */
+    lv_obj_t *sessions; /* right column: sessions card */
     lv_obj_t *arcs[2];
 } s_claude;
 
@@ -58,7 +58,7 @@ lv_obj_t *ds_scr_claude_arc(ds_scr_claude_window_t w)
     return s_claude.arcs[w];
 }
 
-/* --- Pomocnicze --------------------------------------------------------------------- */
+/* --- Helpers ------------------------------------------------------------------------ */
 
 static lv_obj_t *plain_box(lv_obj_t *parent)
 {
@@ -78,7 +78,7 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, 
     return l;
 }
 
-/* Nagłówek karty: ikona źródła, tytuł i znacznik „nieaktualne” przy stale. */
+/* Card header: source icon, title and the "stale" mark when stale. */
 static void card_header(lv_obj_t *card, const char *icon, uint32_t color, const char *title,
                         bool stale)
 {
@@ -103,7 +103,7 @@ static lv_obj_t *column_card(lv_obj_t *parent)
     return card;
 }
 
-/* --- Limity (claude_usage) ------------------------------------------------------------ */
+/* --- Limits (claude_usage) ------------------------------------------------------------ */
 
 static void gauge(lv_obj_t *parent, ds_scr_claude_window_t which, const char *title,
                   const ds_usage_window_t *w, int32_t off)
@@ -117,7 +117,7 @@ static void gauge(lv_obj_t *parent, ds_scr_claude_window_t which, const char *ti
     label(col, &ds_font_20, DS_C_TEXT, title);
 
     bool has_pct = w->present && w->has_used_pct;
-    /* Zakres przed zamianą na int (wartość spoza zakresu int to UB). */
+    /* Range before conversion to int (a value outside the int range is UB). */
     double pct = has_pct ? w->used_pct : 0.0;
     if (!(pct >= 0.0)) {
         pct = 0.0;
@@ -140,12 +140,12 @@ static void gauge(lv_obj_t *parent, ds_scr_claude_window_t which, const char *ti
     lv_obj_set_style_arc_rounded(arc, true, LV_PART_MAIN);
     lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(arc, lv_color_hex(DS_SCR_CLAUDE_TRACK), LV_PART_MAIN);
-    /* Kolor z wartości zaokrąglonej, tej samej co w napisie (69,6% to „70%” i akcent). */
+    /* Color from the rounded value, the same as in the label (69.6% is "70%" and accent). */
     uint32_t color = has_pct ? ds_scr_claude_arc_color(value) : DS_C_MUTED;
     lv_obj_set_style_arc_color(arc, lv_color_hex(color), LV_PART_INDICATOR);
     s_claude.arcs[which] = arc;
 
-    /* Procent w środku łuku, pod nim podpis. */
+    /* Percentage in the middle of the arc, caption below it. */
     lv_obj_t *mid = plain_box(arc);
     lv_obj_set_size(mid, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(mid, LV_FLEX_FLOW_COLUMN);
@@ -197,7 +197,7 @@ static void build_usage(const ds_model_t *m)
     gauge(row, DS_SCR_CLAUDE_WEEKLY, "Tydzień", &u->weekly, off);
 }
 
-/* --- Sesje (claude_sessions) ---------------------------------------------------------------- */
+/* --- Sessions (claude_sessions) ------------------------------------------------------- */
 
 static void session_style(const char *state, const char **icon, uint32_t *color,
                           const char **text)
@@ -247,7 +247,7 @@ static void session_row(lv_obj_t *list, const ds_claude_session_t *s, int32_t of
     ds_fmt_hhmm(s->since, off, hhmm);
     char buf[DS_STR_SHORT + 32];
     snprintf(buf, sizeof(buf), "%s · od %s", text, hhmm);
-    /* Tekst stanu w kolorze tylko przy czekaniu na odpowiedź (wymaga uwagi), reszta przygaszona. */
+    /* State text in color only when waiting for a reply (needs attention), the rest dimmed. */
     uint32_t text_color = strcmp(s->state, "waiting_input") == 0 ? DS_C_ACCENT_DARK : DS_C_MUTED;
     lv_obj_t *st = label(col, &ds_font_16, text_color, buf);
     lv_obj_set_width(st, LV_PCT(100));
@@ -289,7 +289,7 @@ static void build_sessions(const ds_model_t *m)
     }
 }
 
-/* --- Ekran ----------------------------------------------------------------------------- */
+/* --- Screen ---------------------------------------------------------------------------- */
 
 static void on_root_delete(lv_event_t *e)
 {

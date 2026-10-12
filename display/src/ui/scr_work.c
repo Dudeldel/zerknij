@@ -1,12 +1,12 @@
 /*
- * Ekran Praca: trzy kolumny Jira (tickety po statusie), Bitbucket (PR-y do
- * review) i Google Tasks.
+ * Work screen: three columns Jira (tickets by status), Bitbucket (PRs for
+ * review) and Google Tasks.
  *
- * Kolumny powstają raz, wiersze przy zmianie tematu. Ticket otwiera okno
- * z „Otwórz” i „Zmień status” (lista przejść z jira.transitions). Zadanie:
- * tasks.complete przypięte do listy zadań (przeżywa jej odświeżenie), po
- * sukcesie „Cofnij” z tasks.uncomplete. Przytrzymanie kolumny (nagłówka
- * albo pustego miejsca) odświeża temat.
+ * Columns are created once, rows on a topic change. A ticket opens a window
+ * with "Otwórz" (Open) and "Zmień status" (Change status) (a list of transitions from jira.transitions). Task:
+ * tasks.complete attached to the task list (survives its refresh), after
+ * success "Cofnij" (Undo) with tasks.uncomplete. A long press on a column (header
+ * or empty space) refreshes the topic.
  */
 #include "scr_work.h"
 
@@ -23,11 +23,11 @@
 #include "ui/ds_widgets.h"
 #include "ui/scr_util.h"
 
-/* Najwięcej przejść pokazanych w oknie ticketu. */
+/* Maximum transitions shown in the ticket window. */
 #define MAX_TRANSITIONS 16
-/* Id przejścia: cyfry (daemon: do 10). */
+/* Transition id: digits (daemon: up to 10). */
 #define TRANSITION_ID_CAP 16
-/* Klucz ticketu (daemon: do 32 znaków). */
+/* Ticket key (daemon: up to 32 characters). */
 #define KEY_CAP 40
 
 typedef struct {
@@ -36,19 +36,19 @@ typedef struct {
     lv_obj_t *list;
 } column_t;
 
-/* Stan ekranu (część singletonu ds_ui: obiekty na kaflu Praca). */
+/* Screen state (part of the ds_ui singleton: objects on the Work tile). */
 static struct {
     lv_obj_t *tile;
     column_t jira;
     column_t bitbucket;
     column_t tasks;
-    /* Zadanie w trakcie odhaczania (akcja przypięta do tasks.list). */
+    /* Task being checked off (action attached to tasks.list). */
     char completing_id[DS_STR_TASK_ID];
-    /* Odhaczone, do zniknięcia z listy (albo cofnięcia). */
+    /* Checked off, to disappear from the list (or be undone). */
     char done_id[DS_STR_TASK_ID];
-    /* Zadanie dla „Cofnij” (ostatni kafelek z „Cofnij”). */
+    /* Task for "Cofnij" (the last tile with "Cofnij"). */
     char undo_id[DS_STR_TASK_ID];
-    /* Okno ticketu: ważne do zamknięcia (on_modal_close zeruje). */
+    /* Ticket window: valid until closed (on_modal_close zeroes it). */
     struct {
         bool open;
         char key[KEY_CAP];
@@ -59,14 +59,14 @@ static struct {
     } modal;
 } s_work;
 
-/* --- Pomocnicze ----------------------------------------------------------------- */
+/* --- Helpers ----------------------------------------------------------------------- */
 
 static bool has_data(ds_topic_view_t v)
 {
     return v == DS_VIEW_DATA || v == DS_VIEW_STALE;
 }
 
-/* Tekst do dwóch linii z wielokropkiem. */
+/* Text up to two lines with an ellipsis. */
 static lv_obj_t *label_2lines(lv_obj_t *parent, const char *text)
 {
     lv_obj_t *l = ds_scr_label(parent, &ds_font_16, DS_C_TEXT, text);
@@ -76,7 +76,7 @@ static lv_obj_t *label_2lines(lv_obj_t *parent, const char *text)
     return l;
 }
 
-/* Nagłówek grupy: nazwa i licznik. */
+/* Group header: name and counter. */
 static void group_header(lv_obj_t *list, const char *name, int32_t count)
 {
     lv_obj_t *h = ds_scr_box(list);
@@ -96,12 +96,12 @@ static void group_header(lv_obj_t *list, const char *name, int32_t count)
     }
 }
 
-/* --- Okno ticketu ------------------------------------------------------------------ */
+/* --- Ticket window ----------------------------------------------------------------- */
 
 static void on_modal_close(void *user)
 {
     (void)user;
-    /* Wyniki akcji z okna nie trafią do usuwanej zawartości. */
+    /* Action results from the window will not reach the content being removed. */
     ds_scr_action_cancel(s_work.modal.open_btn);
     ds_scr_action_cancel(s_work.modal.change_btn);
     if (s_work.modal.transitions != NULL) {
@@ -137,7 +137,7 @@ static void on_transition_done(lv_obj_t *owner, const ds_action_result_t *res)
     if (!ds_scr_check_result(res)) {
         return;
     }
-    /* Nowy status z wyniku, a bez niego nazwa przejścia z wiersza. */
+    /* New status from the result, and without it the transition name from the row. */
     char buf[KEY_CAP + DS_STR_NAME + 8];
     cJSON *root = res->result_json != NULL ? cJSON_Parse(res->result_json) : NULL;
     const char *status = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(root, "status"));
@@ -162,7 +162,7 @@ static void on_transition_clicked(lv_event_t *e)
         return;
     }
     char *params = ds_scr_params2("key", s_work.modal.key, "transition_id", s_work.modal.ids[i]);
-    /* W trakcie przejścia lista przejść nie może się przebudować. */
+    /* During a transition the transition list must not be rebuilt. */
     if (ds_scr_action(row, DS_SCR_BUSY_DISABLE, "jira.transition", params, on_transition_done) &&
         ds_scr_action_pending(row) && s_work.modal.change_btn != NULL) {
         lv_obj_add_state(s_work.modal.change_btn, LV_STATE_DISABLED);
@@ -319,8 +319,8 @@ static void fill_jira(const ds_model_t *m)
 {
     lv_obj_t *list = s_work.jira.list;
     int32_t scroll_y = ds_scr_list_begin(list);
-    /* Kolejność grup: jak w counts, potem statusy spoza counts w kolejności ticketów. */
-    /* Bufor roboczy (ok. 4 KB) poza stosem. */
+    /* Group order: as in counts, then statuses outside counts in ticket order. */
+    /* Work buffer (about 4 KB) off the stack. */
     static char statuses[2 * DS_MAX_ITEMS][DS_STR_NAME];
     int32_t counts[2 * DS_MAX_ITEMS];
     uint32_t n = 0;
@@ -425,7 +425,7 @@ static void on_undo(void *user)
     if (s_work.tile == NULL || s_work.undo_id[0] == '\0') {
         return;
     }
-    /* Odhaczone zadanie wraca na listę od razu (daemon odświeży temat). */
+    /* A checked-off task returns to the list immediately (the daemon will refresh the topic). */
     if (strcmp(s_work.done_id, s_work.undo_id) == 0) {
         s_work.done_id[0] = '\0';
     }
@@ -470,7 +470,7 @@ static void on_task_clicked(lv_event_t *e)
     const char *id = m->tasks.tasks[i].id;
     ds_text_copy(s_work.completing_id, sizeof(s_work.completing_id), id);
     char *params = ds_scr_params1("id", id);
-    /* Wiersz w trakcie: przebudowa listy pokazuje stan (completing_id). */
+    /* A row in progress: rebuilding the list shows the state (completing_id). */
     lv_obj_t *row = lv_event_get_current_target(e);
     lv_obj_add_state(row, LV_STATE_DISABLED);
     if (!ds_scr_action(owner, DS_SCR_BUSY_NONE, "tasks.complete", params, on_complete_done)) {
@@ -513,7 +513,7 @@ static void fill_tasks(const ds_model_t *m)
 {
     lv_obj_t *list = s_work.tasks.list;
     int32_t scroll_y = ds_scr_list_begin(list);
-    /* Odhaczone zadanie zniknęło z listy: koniec oznaczenia. */
+    /* The checked-off task disappeared from the list: end of the marking. */
     bool done_listed = false;
     for (uint8_t i = 0; i < m->tasks.n_tasks; i++) {
         if (strcmp(m->tasks.tasks[i].id, s_work.done_id) == 0) {
@@ -523,7 +523,7 @@ static void fill_tasks(const ds_model_t *m)
     if (!done_listed) {
         s_work.done_id[0] = '\0';
     }
-    /* Grupy po liście zadań, w kolejności pierwszego wystąpienia. */
+    /* Groups by task list, in order of first appearance. */
     bool used[DS_MAX_ITEMS] = {false};
     for (uint8_t i = 0; i < m->tasks.n_tasks; i++) {
         if (used[i]) {
@@ -544,7 +544,7 @@ static void fill_tasks(const ds_model_t *m)
     ds_scr_list_end(list, scroll_y);
 }
 
-/* --- Budowa i aktualizacja --------------------------------------------------------------- */
+/* --- Build and update ----------------------------------------------------------------- */
 
 static void create_column(column_t *c, lv_obj_t *parent, ds_topic_t t, const char *title,
                           const char *icon, uint32_t color)
@@ -558,7 +558,7 @@ static void create_column(column_t *c, lv_obj_t *parent, ds_topic_t t, const cha
     ds_scr_header_create(&c->head, c->panel.card, icon, color, title);
     lv_obj_set_style_pad_hor(c->head.box, 4, 0);
     c->list = ds_scr_list(c->panel.card);
-    /* Przytrzymanie wiersza przechodzi do karty: odświeżenie kolumny. */
+    /* A long press on a row passes to the card: column refresh. */
     lv_obj_set_event_bubble(c->list, true);
 }
 
@@ -620,7 +620,7 @@ static void update(const ds_model_t *m, uint32_t changed)
     }
     if (changed & DS_TOPIC_BIT(DS_T_JIRA)) {
         update_column(&s_work.jira, m, ds_model_count(m, DS_T_JIRA), fill_jira);
-        /* Ticket z okna zniknął z danych (blokada, błąd, nie ma go w issues): okno nieaktualne. */
+        /* The ticket from the window disappeared from the data (lock, error, not in issues): the window is stale. */
         if (s_work.modal.open && !issue_listed(m, s_work.modal.key)) {
             ds_modal_close();
         }
@@ -630,7 +630,7 @@ static void update(const ds_model_t *m, uint32_t changed)
     }
     if (changed & DS_TOPIC_BIT(DS_T_TASKS)) {
         if (!has_data(ds_ui_topic_view(m, DS_T_TASKS))) {
-            /* Bez danych (blokada, błąd): koniec odhaczania i „Cofnij” dla starych zadań. */
+            /* Without data (lock, error): end of checking off and "Cofnij" for old tasks. */
             ds_scr_action_cancel(s_work.tasks.list);
             s_work.completing_id[0] = '\0';
             s_work.done_id[0] = '\0';

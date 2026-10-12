@@ -1,15 +1,15 @@
-/* Karuzela ekranów: tileview w poziomie, pasek ekranów z ikonami i automatyczne przejście. */
+/* Screen carousel: horizontal tileview, screen strip with icons and automatic advance. */
 #include "ds_carousel.h"
 
 #include "assets/ds_fonts.h"
 #include "ui/ds_theme.h"
 
-/* Wyróżnienie bieżącego ekranu: zaokrąglone tło pod ikoną w kolorze ekranu. */
+/* Highlight of the current screen: rounded background under the icon in the screen's color. */
 #define DS_NAV_PILL_W 64
 #define DS_NAV_PILL_H 30
 #define DS_NAV_PILL_OPA LV_OPA_20
 
-/* Część singletonu ds_ui. */
+/* Part of the ds_ui singleton. */
 static struct {
     lv_obj_t *root;
     lv_obj_t *view;
@@ -17,7 +17,7 @@ static struct {
     lv_obj_t *tabs[DS_SCR__COUNT];
     lv_obj_t *pills[DS_SCR__COUNT];
     lv_obj_t *icons[DS_SCR__COUNT];
-    ds_screen_t shown; /* ostatni kafel ustawiony z kodu albo palcem */
+    ds_screen_t shown; /* last tile set from code or by finger */
     uint32_t last_change_ms;
 } s_car;
 
@@ -39,7 +39,7 @@ static void on_tab_clicked(lv_event_t *e)
     ds_carousel_show(s, true);
 }
 
-/* Kafel pasa ekranów: cała wysokość pasa i 1/7 szerokości, ikona na środku. */
+/* Screen strip tile: full strip height and 1/7 of the width, icon in the middle. */
 static void create_tab(lv_obj_t *row, ds_screen_t s)
 {
     lv_obj_t *tab = lv_obj_create(row);
@@ -73,7 +73,7 @@ static void create_tab(lv_obj_t *row, ds_screen_t s)
 static void on_tile_changed(lv_event_t *e)
 {
     (void)e;
-    /* Koniec przewijania: po przesunięciu palcem inny kafel, odliczanie od nowa. */
+    /* End of scrolling: after a finger swipe a different tile, countdown restarts. */
     ds_screen_t cur = ds_carousel_current();
     if (cur != s_car.shown) {
         s_car.shown = cur;
@@ -107,7 +107,7 @@ lv_obj_t *ds_carousel_create(lv_obj_t *parent, uint32_t now_ms)
         lv_obj_set_scrollbar_mode(s_car.tiles[i], LV_SCROLLBAR_MODE_OFF);
     }
 
-    /* Pasek ekranów pod kaflami, na całą szerokość (cień w górę jak pasek u góry w dół). */
+    /* Screen strip under the tiles, full width (shadow upward like the top bar's downward). */
     lv_obj_t *row = lv_obj_create(root);
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, DS_UI_SCREEN_W, DS_UI_NAV_H);
@@ -149,9 +149,9 @@ void ds_carousel_show(ds_screen_t s, bool anim)
         return;
     }
     /*
-     * Przerwanie trwającego przewijania wysyła SCROLL_END i tileview ustawia
-     * kafel najbliższy bieżącej pozycji; dlatego przed ustawieniem nowego, a nie
-     * w trakcie (lv_obj_scroll_to przerywa animację dopiero po ustawieniu kafla).
+     * Interrupting a scroll in progress sends SCROLL_END and the tileview sets
+     * the tile nearest the current position; hence before setting the new one, not
+     * during (lv_obj_scroll_to interrupts the animation only after the tile is set).
      */
     lv_obj_stop_scroll_anim(s_car.view);
     lv_tileview_set_tile_by_index(s_car.view, (uint32_t)s, 0, anim ? LV_ANIM_ON : LV_ANIM_OFF);
