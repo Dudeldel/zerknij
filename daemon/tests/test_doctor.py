@@ -260,6 +260,19 @@ async def test_run_checks_lists_the_platform_lock_diagnosis(
     ]
 
 
+async def test_run_checks_reports_missing_lock_detection(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config_dir, state_dir = tmp_path / "config", tmp_path / "state"
+    config_dir.mkdir()
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(state_dir))
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    checks = await run_checks(platform=fake_platform())
+    assert checks[3] == Check("blokada", False, "Brak wykrywania blokady na tej platformie")
+    assert [check.name for check in checks][:4] == ["config", "token API", "sekrety", "blokada"]
+
+
 def test_print_checks_marks_and_exit_code(capsys: pytest.CaptureFixture[str]) -> None:
     good = Check("config", True, "/x/config.yaml")
     bad = Check("pogoda", False, "Open-Meteo: HTTP 503")

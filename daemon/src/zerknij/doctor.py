@@ -540,6 +540,8 @@ async def run_checks(
     checks = [config_check, token_check, secrets_check]
     if platform.session_lock is not None:
         checks.extend(await platform.session_lock.diagnose())
+    else:
+        checks.append(Check("blokada", False, "Brak wykrywania blokady na tej platformie"))
     if config is not None:
         checks.append(await check_weather(config))
         checks.extend(await check_jira(config, secrets))
