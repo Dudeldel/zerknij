@@ -12,7 +12,8 @@ from pytest_aiohttp import AiohttpServer
 from tests.test_app import FAKE_CCUSAGE, TOKEN
 from zerknij import doctor, paths
 from zerknij.config import ApiConfig
-from zerknij.doctor import Check, check_extensions, run_checks
+from zerknij.core.checks import Check
+from zerknij.doctor import check_extensions, run_checks
 
 SINCE = "2026-10-02T10:15:00+00:00"  # in Europe/Warsaw (CEST): 12:15
 

@@ -23,7 +23,7 @@ from zerknij.config import (
     GoogleConfig,
     TasksConfig,
 )
-from zerknij.doctor import Check
+from zerknij.core.checks import Check
 from zerknij.doctor_google import google_checks
 from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_auth import (

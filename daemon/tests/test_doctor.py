@@ -28,9 +28,9 @@ from tests.test_app import NO_BUS, TOKEN, make_daemon
 from zerknij import claude_hooks, doctor, paths
 from zerknij.app import Daemon
 from zerknij.config import ApiConfig, ClaudeConfig, Config
+from zerknij.core.checks import Check
 from zerknij.core.clock import TZ
 from zerknij.doctor import (
-    Check,
     check_ccusage,
     check_claude_hooks,
     check_claude_usage,

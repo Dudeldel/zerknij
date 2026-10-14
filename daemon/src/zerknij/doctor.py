@@ -11,7 +11,6 @@ import shutil
 import stat
 import subprocess
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -24,8 +23,11 @@ from zerknij import claude_hooks, paths
 from zerknij.actions.branch import parse_bitbucket_remote, ticket_from_branch
 from zerknij.api.auth import TokenFileError, read_api_token
 from zerknij.config import ApiConfig, Config, ConfigError, load_config
+from zerknij.core.checks import Check
 from zerknij.core.clock import TZ, SystemClock
 from zerknij.core.errors import SourceFailure
+from zerknij.doctor_desktop import desktop_checks
+from zerknij.doctor_google import google_checks
 from zerknij.integrations import gnome_screensaver, logind
 from zerknij.integrations.anthropic_usage import AnthropicUsageClient
 from zerknij.integrations.bitbucket import BitbucketClient
@@ -64,13 +66,6 @@ UDEV_RULE_DIRS = (
     Path("/lib/udev/rules.d"),
 )
 HOOKS_HINT = "(zerknij claude-hooks install)"
-
-
-@dataclass(frozen=True)
-class Check:
-    name: str
-    ok: bool
-    detail: str
 
 
 def check_config() -> tuple[Check, Config | None]:
@@ -596,14 +591,10 @@ async def run_checks(*, discover_repos: bool = False) -> list[Check]:
         checks.extend(await check_jira(config, secrets))
         checks.append(await check_dev_repo(config))
         checks.extend(await check_bitbucket(config, secrets))
-        from zerknij.doctor_google import google_checks  # doctor_google imports Check
-
         checks.extend(await google_checks(config))
         checks.append(await check_claude_usage(config))
         checks.append(await check_ccusage(config))
         checks.append(check_claude_hooks(config.api))
-        from zerknij.doctor_desktop import desktop_checks  # doctor_desktop imports Check
-
         checks.extend(await desktop_checks(config, secrets))
         if config.display_usb.enabled:
             checks.append(check_modemmanager())

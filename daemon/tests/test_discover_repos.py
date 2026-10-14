@@ -20,8 +20,9 @@ from tests.helpers.bitbucket_fixtures import (
 from zerknij import cli, doctor
 from zerknij.cli import build_parser, main
 from zerknij.config import Config
+from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
-from zerknij.doctor import Check, check_repo_discovery, run_checks
+from zerknij.doctor import check_repo_discovery, run_checks
 from zerknij.integrations.bitbucket import API, BitbucketClient
 from zerknij.secrets import Secrets
 

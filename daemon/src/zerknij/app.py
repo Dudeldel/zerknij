@@ -67,6 +67,7 @@ from zerknij.macros.steps import (
     terminal_executor,
     wait_executor,
 )
+from zerknij.platform import Platform, current_platform
 from zerknij.secrets import Secrets
 from zerknij.sources.bitbucket import BitbucketSource
 from zerknij.sources.calendar import CalendarSource
@@ -115,8 +116,10 @@ class Daemon:
         http_factory: Callable[[], httpx.AsyncClient] = make_http_client,
         extension_hubs: Sequence[ExtensionHub] = (),
         session_bus_address: str | None = None,
+        platform: Platform | None = None,
     ) -> None:
         self.config = config
+        self.platform = platform or current_platform()
         self.secrets = secrets or Secrets()
         # Consistency of secrets with the config before opening the database and creating HTTP
         # clients: StartupError leaves nothing behind to clean up.

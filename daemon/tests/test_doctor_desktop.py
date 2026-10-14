@@ -26,7 +26,7 @@ from zerknij.config import (
     MediaConfig,
     StandupConfig,
 )
-from zerknij.doctor import Check
+from zerknij.core.checks import Check
 from zerknij.doctor_desktop import (
     check_discord,
     check_favorites,

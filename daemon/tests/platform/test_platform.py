@@ -1,0 +1,56 @@
+"""Platform skeleton: capabilities, `current_platform()`, `linux_platform()` overrides."""
+
+import pytest
+
+from tests.helpers.platform import fake_platform
+from zerknij.platform import Capability, Platform, current_platform
+from zerknij.platform.linux import linux_platform
+
+
+def test_available_lists_only_fields_that_are_set() -> None:
+    platform = Platform(name="test", media=object(), stats=object())
+    assert platform.available() == frozenset({Capability.MediaControl, Capability.SystemStats})
+
+
+def test_empty_platform_has_no_capabilities() -> None:
+    assert Platform(name="test").available() == frozenset()
+
+
+def test_every_capability_has_a_field() -> None:
+    every = {name: object() for name in Platform.CAPABILITY_FIELDS}
+    assert Platform(name="test", **every).available() == frozenset(Capability)
+
+
+def test_capability_value_is_the_readable_name() -> None:
+    assert str(Capability.SessionLock) == "SessionLock"
+    assert f"Brak {Capability.NotificationMonitor}" == "Brak NotificationMonitor"
+
+
+def test_current_platform_on_linux() -> None:
+    assert current_platform().name == "linux"
+
+
+def test_current_platform_rejects_other_systems(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.platform", "win32")
+    with pytest.raises(RuntimeError, match="win32"):
+        current_platform()
+
+
+def test_linux_platform_override_replaces_capability() -> None:
+    fake = object()
+    platform = linux_platform(media=fake)
+    assert platform.name == "linux"
+    assert platform.media is fake
+
+
+def test_linux_platform_rejects_unknown_override() -> None:
+    with pytest.raises(TypeError):
+        linux_platform(teleport=object())
+
+
+def test_fake_platform_has_only_given_capabilities() -> None:
+    fake = object()
+    platform = fake_platform(microphone=fake)
+    assert platform.name == "test"
+    assert platform.microphone is fake
+    assert platform.available() == frozenset({Capability.Microphone})

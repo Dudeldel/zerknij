@@ -4,7 +4,8 @@ import subprocess
 from pathlib import Path
 
 from zerknij.config import BitbucketConfig, Config
-from zerknij.doctor import Check, check_dev_repo
+from zerknij.core.checks import Check
+from zerknij.doctor import check_dev_repo
 
 BITBUCKET = BitbucketConfig(workspace="demo-ws", repos=["alpha"])
 

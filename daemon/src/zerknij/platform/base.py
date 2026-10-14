@@ -1,0 +1,56 @@
+"""Platform capabilities: what the daemon may use on the operating system it runs on."""
+
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import ClassVar
+
+
+class Capability(StrEnum):
+    """A platform capability; the value is the name used in messages."""
+
+    SessionLock = "SessionLock"
+    MediaControl = "MediaControl"
+    Microphone = "Microphone"
+    AppLauncher = "AppLauncher"
+    Terminal = "Terminal"
+    ServiceInstaller = "ServiceInstaller"
+    SystemStats = "SystemStats"
+    SerialPorts = "SerialPorts"
+    NotificationMonitor = "NotificationMonitor"
+
+
+# Capability fields are typed `object | None` until the tasks that add each capability's Protocol
+# (session_lock.py, media.py, ...) narrow them.
+@dataclass(frozen=True)
+class Platform:
+    """The capabilities of one operating system; `None` means the capability is missing."""
+
+    CAPABILITY_FIELDS: ClassVar[dict[str, Capability]] = {
+        "session_lock": Capability.SessionLock,
+        "media": Capability.MediaControl,
+        "microphone": Capability.Microphone,
+        "launcher": Capability.AppLauncher,
+        "terminal": Capability.Terminal,
+        "service": Capability.ServiceInstaller,
+        "stats": Capability.SystemStats,
+        "serial": Capability.SerialPorts,
+        "notifications": Capability.NotificationMonitor,
+    }
+
+    name: str
+    session_lock: object | None = None
+    media: object | None = None
+    microphone: object | None = None
+    launcher: object | None = None
+    terminal: object | None = None
+    service: object | None = None
+    stats: object | None = None
+    serial: object | None = None
+    notifications: object | None = None
+
+    def available(self) -> frozenset[Capability]:
+        return frozenset(
+            capability
+            for field, capability in self.CAPABILITY_FIELDS.items()
+            if getattr(self, field) is not None
+        )

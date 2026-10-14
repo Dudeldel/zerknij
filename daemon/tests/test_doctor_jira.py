@@ -17,7 +17,8 @@ from tests.helpers.jira_fixtures import (
     status_list,
 )
 from zerknij.config import Config
-from zerknij.doctor import Check, check_jira, run_checks
+from zerknij.core.checks import Check
+from zerknij.doctor import check_jira, run_checks
 from zerknij.secrets import Secrets
 
 SECRETS = Secrets(jira=CREDENTIALS)

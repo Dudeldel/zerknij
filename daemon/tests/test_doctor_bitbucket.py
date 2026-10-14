@@ -15,7 +15,8 @@ from tests.helpers.bitbucket_fixtures import (
     user_body,
 )
 from zerknij.config import Config
-from zerknij.doctor import Check, check_bitbucket, run_checks
+from zerknij.core.checks import Check
+from zerknij.doctor import check_bitbucket, run_checks
 from zerknij.integrations.bitbucket import API
 from zerknij.secrets import Secrets
 

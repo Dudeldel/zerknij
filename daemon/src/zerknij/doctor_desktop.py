@@ -20,8 +20,8 @@ from dbus_fast.aio import MessageBus
 
 from zerknij.actions.branch import ticket_from_branch
 from zerknij.config import BUILTIN_MACRO_IDS, Config, LaunchStep, MacroConfig, TerminalStep
+from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
-from zerknij.doctor import Check
 from zerknij.integrations import git, pactl, procs, sysstats
 from zerknij.integrations.dbus_util import (
     CALL_TIMEOUT_S,

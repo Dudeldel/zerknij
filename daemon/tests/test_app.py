@@ -58,6 +58,7 @@ from zerknij.integrations.google_calendar import EVENTS_URL
 from zerknij.integrations.google_tasks import API as TASKS_API
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.openmeteo import FORECAST_URL
+from zerknij.platform.linux import linux_platform
 from zerknij.secrets import Secrets
 from zerknij.sources.session import SessionSource
 
@@ -123,6 +124,9 @@ def make_daemon(
         http_factory=http_factory,
         extension_hubs=extension_hubs,
         session_bus_address=private_bus,
+        platform=linux_platform(
+            uid=UID, system_bus_address=private_bus, session_bus_address=private_bus
+        ),
     )
 
 
