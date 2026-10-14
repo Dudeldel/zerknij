@@ -9,6 +9,7 @@ import yaml
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
+from tests.helpers.platform import fake_platform
 from tests.test_app import FAKE_CCUSAGE, TOKEN
 from zerknij import doctor, paths
 from zerknij.config import ApiConfig
@@ -336,11 +337,10 @@ async def run_with_daemon(
             return [Check("usługa systemd", True, "fake")]
 
     monkeypatch.setattr(doctor, "check_claude_usage", no_usage)
-    monkeypatch.setattr("zerknij.platform.linux.LinuxServiceInstaller", NoService)
     if with_token:
         paths.api_token_file().write_text(TOKEN, encoding="utf-8")
         paths.api_token_file().chmod(0o600)
-    return await run_checks()
+    return await run_checks(platform=fake_platform(service=NoService()))
 
 
 async def test_run_checks_lists_display_usb_after_extensions(

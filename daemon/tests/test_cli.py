@@ -420,7 +420,7 @@ def test_ui_with_broken_config_exits_1(
 
 
 def test_install_service_retires_old_unit_and_migrates_before_installing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from zerknij import service_unit
 
@@ -449,6 +449,26 @@ def test_install_service_retires_old_unit_and_migrates_before_installing(
     assert not old_unit.exists()
     assert (tmp_path / "config" / "zerknij").is_dir()
     assert (tmp_path / "config" / "systemd" / "user" / "zerknij.service").exists()
+    unit = tmp_path / "config" / "systemd" / "user" / "zerknij.service"
+    assert capsys.readouterr().out == f"Zainstalowano {unit} i uruchomiono zerknij.service\n"
+
+
+def test_install_service_without_executable_exits_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from zerknij import service_unit
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    executable = tmp_path / "venv" / "bin" / "zerknij"
+    monkeypatch.setattr(service_unit, "daemon_executable", lambda: executable)
+
+    assert main(["install-service"]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.err == f"Brak {executable}; uruchom najpierw `uv sync` w katalogu projektu\n"
+    assert captured.out == ""
+    assert not (tmp_path / "config" / "systemd" / "user" / "zerknij.service").exists()
 
 
 def _failing_load_config(monkeypatch: pytest.MonkeyPatch, seen: list[bool]) -> None:
