@@ -115,7 +115,6 @@ class Daemon:
         session_source: SessionSource | None = None,
         http_factory: Callable[[], httpx.AsyncClient] = make_http_client,
         extension_hubs: Sequence[ExtensionHub] = (),
-        session_bus_address: str | None = None,
         platform: Platform | None = None,
     ) -> None:
         self.config = config
@@ -142,6 +141,8 @@ class Daemon:
             raise StartupError(f"Brak {Capability.SystemStats} na tej platformie")
         if config.display_usb.enabled and self.platform.serial is None:
             raise StartupError(f"Brak {Capability.SerialPorts} na tej platformie")
+        if config.discord is not None and self.platform.notifications is None:
+            raise StartupError(f"Brak {Capability.NotificationMonitor} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
         # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
         # before `ApiServer` is created; the opener and actions only come into being further below.
@@ -279,8 +280,9 @@ class Daemon:
         # Discord: a volatile topic from the session bus monitor; the discord.open action is always
         # registered.
         if config.discord is not None:
+            assert self.platform.notifications is not None  # checked at the start of __init__
             self.supervisor.add(
-                DiscordSource(max_items=config.api.max_items, bus_address=session_bus_address)
+                DiscordSource(max_items=config.api.max_items, monitor=self.platform.notifications)
             )
         else:
             self.store.register("discord", disabled_reason="Brak sekcji discord w config.yaml")

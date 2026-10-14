@@ -1,27 +1,25 @@
-"""Pure Discord logic: `summary` parsing, bus decoding and the state machine (fictitious data)."""
+"""Pure Discord logic: `summary` parsing and the state machine (fictitious data)."""
 
 from datetime import UTC, datetime, timedelta
 
 import pytest
 import structlog
-from dbus_fast import Message, MessageType, Variant
 
-from zerknij.sources import discord_logic as dl
-from zerknij.sources.discord_logic import (
-    APP_URI,
-    LAUNCHER_ENTRY,
-    NOTIFICATIONS,
+from zerknij.platform.notifications import (
     CloseCall,
-    DiscordState,
     LauncherUpdate,
     NameAppeared,
     NameVanished,
-    NewItem,
     NotifyCall,
     NotifyReply,
+)
+from zerknij.sources import discord_logic as dl
+from zerknij.sources.discord_logic import (
+    APP_URI,
+    DiscordState,
+    NewItem,
     Summary,
     conversation_id,
-    decode,
     parse_summary,
 )
 
@@ -45,17 +43,7 @@ def test_constants() -> None:
     assert dl.TOPIC == "discord"
     assert dl.DISCORD_COMM == "Discord"
     assert dl.APP_URI == "application://discord_discord"
-    assert dl.NOTIFICATIONS == "org.freedesktop.Notifications"
-    assert dl.LAUNCHER_ENTRY == "com.canonical.Unity.LauncherEntry"
     assert (dl.ID_CHARS, dl.MAX_PENDING, dl.MAX_TRACKED_IDS) == (16, 64, 256)
-    assert dl.MONITOR_RULES == (
-        "type='method_call',interface='org.freedesktop.Notifications',member='Notify'",
-        "type='method_call',interface='org.freedesktop.Notifications',member='CloseNotification'",
-        "type='method_return',sender='org.freedesktop.Notifications'",
-        "type='signal',interface='com.canonical.Unity.LauncherEntry',member='Update'",
-        "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
-        "member='NameOwnerChanged'",
-    )
 
 
 # --- parse_summary ---
@@ -133,185 +121,6 @@ def test_long_names_differing_after_preview_get_different_ids() -> None:
     assert rows[0].id != rows[1].id
     assert {row.name for row in rows} == {"a" * 139 + "…"}
     assert all(len(row.name) == 140 for row in rows)
-
-
-# --- decode ---
-
-
-def notify(
-    *,
-    sender: str | None = ":1.50",
-    serial: int = 7,
-    replaces: int = 0,
-    summary: str = "S",
-    body: str = "B",
-    signature: str = "susssasa{sv}i",
-    interface: str = NOTIFICATIONS,
-    member: str = "Notify",
-    args: list[object] | None = None,
-) -> Message:
-    values: list[object] = (
-        args
-        if args is not None
-        else ["Discord", replaces, "", summary, body, [], {"image-data": Variant("i", 1)}, -1]
-    )
-    return Message(
-        destination=NOTIFICATIONS,
-        path="/org/freedesktop/Notifications",
-        interface=interface,
-        member=member,
-        signature=signature,
-        body=values,
-        sender=sender,
-        serial=serial,
-    )
-
-
-def launcher_entry(body: dict[str, Variant], *, sender: str | None = ":1.50") -> Message:
-    return Message(
-        path="/com/canonical/unity/launcherentry/1",
-        interface=LAUNCHER_ENTRY,
-        member="Update",
-        message_type=MessageType.SIGNAL,
-        signature="sa{sv}",
-        body=[APP_URI, body],
-        sender=sender,
-    )
-
-
-def owner_changed(
-    name: str, old: str, new: str, *, sender: str | None = "org.freedesktop.DBus"
-) -> Message:
-    return Message(
-        path="/org/freedesktop/DBus",
-        interface="org.freedesktop.DBus",
-        member="NameOwnerChanged",
-        message_type=MessageType.SIGNAL,
-        signature="sss",
-        body=[name, old, new],
-        sender=sender,
-    )
-
-
-def test_decode_notify() -> None:
-    assert decode(notify(serial=10, replaces=1454, summary="Jan", body="Cześć")) == NotifyCall(
-        ":1.50", 10, 1454, "Jan", "Cześć"
-    )
-
-
-def test_decode_close_notification() -> None:
-    msg = notify(member="CloseNotification", signature="u", args=[1454])
-    assert decode(msg) == CloseCall(":1.50", 1454)
-
-
-def test_decode_method_return() -> None:
-    msg = Message(
-        message_type=MessageType.METHOD_RETURN,
-        reply_serial=10,
-        destination=":1.50",
-        signature="u",
-        body=[1454],
-        sender=":1.7",
-    )
-    assert decode(msg) == NotifyReply(":1.50", 10, 1454)
-
-
-def test_decode_method_return_without_destination_is_none() -> None:
-    msg = Message(message_type=MessageType.METHOD_RETURN, reply_serial=10, signature="u", body=[1])
-    assert decode(msg) is None
-
-
-def test_decode_launcher_entry() -> None:
-    body = {"count": Variant("x", 3), "count-visible": Variant("b", True)}
-    assert decode(launcher_entry(body)) == LauncherUpdate(":1.50", APP_URI, 3)
-
-
-def test_decode_launcher_entry_variants() -> None:
-    hidden = {"count": Variant("x", 3), "count-visible": Variant("b", False)}
-    assert decode(launcher_entry(hidden)) == LauncherUpdate(":1.50", APP_URI, 0)
-    assert decode(launcher_entry({"count": Variant("x", -2)})) == LauncherUpdate(
-        ":1.50", APP_URI, 0
-    )
-    assert decode(launcher_entry({"count": Variant("i", 4)})) == LauncherUpdate(":1.50", APP_URI, 4)
-    for bad in (
-        {"count": Variant("s", "3")},
-        {"count": Variant("b", True)},
-        {"count-visible": Variant("b", True)},
-        {},
-    ):
-        assert decode(launcher_entry(bad)) is None
-    assert decode(
-        launcher_entry({"count": Variant("x", 3), "count-visible": Variant("s", "x")})
-    ) == (LauncherUpdate(":1.50", APP_URI, 3))
-
-
-def test_decode_name_owner_changed() -> None:
-    assert decode(owner_changed(":1.9", "", ":1.9")) == NameAppeared(":1.9")
-    assert decode(owner_changed(":1.9", ":1.9", "")) == NameVanished(":1.9")
-    assert decode(owner_changed(":1.9", ":1.8", ":1.9")) is None
-    assert decode(owner_changed(":1.9", "", "")) is None
-
-
-def test_decode_name_owner_changed_rejects_impostors_and_well_known_names() -> None:
-    assert decode(owner_changed(":1.9", "", ":1.9", sender=":1.9")) is None
-    assert decode(owner_changed(":1.9", "", ":1.9", sender=None)) is None
-    assert decode(owner_changed("org.example.X", "", ":1.9")) is None
-    assert decode(owner_changed("org.example.X", ":1.9", "")) is None
-
-
-def test_decode_ignores_everything_else() -> None:
-    assert decode(notify(signature="s", args=["x"])) is None
-    assert decode(notify(sender=None)) is None
-    assert decode(notify(interface="org.example.Other")) is None
-    assert decode(notify(member="GetCapabilities", signature="", args=[])) is None
-    assert decode(notify(member="CloseNotification", signature="s", args=["1"])) is None
-    wrong = Message(
-        message_type=MessageType.METHOD_RETURN,
-        reply_serial=1,
-        destination=":1.50",
-        signature="s",
-        body=["x"],
-    )
-    assert decode(wrong) is None
-    other_signal = Message(
-        path="/x",
-        interface=LAUNCHER_ENTRY,
-        member="Other",
-        message_type=MessageType.SIGNAL,
-        signature="sa{sv}",
-        body=[APP_URI, {}],
-        sender=":1.50",
-    )
-    assert decode(other_signal) is None
-
-
-def test_decode_survives_wrong_body_types() -> None:
-    bad_notify = notify(args=["Discord", "0", "", 5, None, [], {}, -1])
-    assert decode(bad_notify) is None
-    bad_close = notify(member="CloseNotification", signature="u", args=["x"])
-    assert decode(bad_close) is None
-    short = notify(args=["Discord"])
-    assert decode(short) is None
-    bad_entry = Message(
-        path="/x",
-        interface=LAUNCHER_ENTRY,
-        member="Update",
-        message_type=MessageType.SIGNAL,
-        signature="sa{sv}",
-        body=[1, "x"],
-        sender=":1.50",
-    )
-    assert decode(bad_entry) is None
-    bad_owner = Message(
-        path="/org/freedesktop/DBus",
-        interface="org.freedesktop.DBus",
-        member="NameOwnerChanged",
-        message_type=MessageType.SIGNAL,
-        signature="sss",
-        body=[1, 2, 3],
-        sender="org.freedesktop.DBus",
-    )
-    assert decode(bad_owner) is None
 
 
 # --- state machine ---
@@ -553,5 +362,4 @@ def test_state_never_logs() -> None:
         state.apply(LauncherUpdate(":1.50", APP_URI, 0), clock())
         state.apply(NameVanished(":1.50"), clock())
         state.apply(NameVanished(":1.51"), clock())
-        decode(notify(summary="tajny-nadawca-xyz", body="tajny-tekst-xyz", args=["x"]))
     assert logs == []

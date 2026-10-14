@@ -86,6 +86,10 @@ def _is_real_serial_port(path: Path) -> bool:
 def _replace_serial_defaults(monkeypatch: pytest.MonkeyPatch, **defaults: object) -> None:
     """Replaces keyword defaults of `LinuxSerialPorts(...)`, also for `linux_platform()`."""
     init = LinuxSerialPorts.__init__
+    # A renamed parameter must fail here, not leave the real default in place.
+    assert defaults.keys() <= init.__kwdefaults__.keys(), (
+        defaults.keys() - init.__kwdefaults__.keys()
+    )
     monkeypatch.setattr(init, "__kwdefaults__", {**init.__kwdefaults__, **defaults})
 
 

@@ -1,7 +1,8 @@
-"""Pure Discord logic (no bus): notification parsing, decoding and the topic state machine.
+"""Pure Discord logic (no bus): notification parsing and the topic state machine.
 
-The source (`DiscordSource`) listens on the session bus and passes messages here; the module
-logs nothing, because conversation names, senders and texts are private (Discord spec, privacy).
+The source (`DiscordSource`) gets inputs from the platform's notification monitor and passes them
+here; the module logs nothing, because conversation names, senders and texts are private (Discord
+spec, privacy).
 """
 
 import hashlib
@@ -11,34 +12,25 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from dbus_fast import Message, MessageType, Variant
 from pydantic import BaseModel
 
+from zerknij.platform.notifications import (
+    CloseCall,
+    LauncherUpdate,
+    NameVanished,
+    NotificationInput,
+    NotifyCall,
+    NotifyReply,
+)
 from zerknij.sources.preview import preview
 
 TOPIC = "discord"
 DISCORD_COMM = "Discord"
 APP_URI = "application://discord_discord"
-NOTIFICATIONS = "org.freedesktop.Notifications"
-LAUNCHER_ENTRY = "com.canonical.Unity.LauncherEntry"
 
 ID_CHARS = 16
 MAX_PENDING = 64
 MAX_TRACKED_IDS = 256
-
-MONITOR_RULES: tuple[str, ...] = (
-    "type='method_call',interface='org.freedesktop.Notifications',member='Notify'",
-    "type='method_call',interface='org.freedesktop.Notifications',member='CloseNotification'",
-    "type='method_return',sender='org.freedesktop.Notifications'",
-    "type='signal',interface='com.canonical.Unity.LauncherEntry',member='Update'",
-    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
-    "member='NameOwnerChanged'",
-)
-
-_BUS_NAME = "org.freedesktop.DBus"
-_BUS_PATH = "/org/freedesktop/DBus"
-_NOTIFY_SIGNATURE = "susssasa{sv}i"
-_INTEGER_SIGNATURES = frozenset("ynqiuxt")
 
 Kind = Literal["dm", "group", "channel"]
 
@@ -130,127 +122,6 @@ class DiscordData(BaseModel):
     conversations: list[DiscordConversation]
 
 
-# --- automaton inputs and decoding of bus messages ---
-
-
-@dataclass(frozen=True)
-class NotifyCall:
-    sender: str
-    serial: int
-    replaces_id: int
-    summary: str
-    body: str
-
-
-@dataclass(frozen=True)
-class NotifyReply:
-    destination: str
-    reply_serial: int
-    notification_id: int
-
-
-@dataclass(frozen=True)
-class CloseCall:
-    sender: str
-    notification_id: int
-
-
-@dataclass(frozen=True)
-class LauncherUpdate:
-    sender: str
-    app_uri: str
-    count: int
-
-
-@dataclass(frozen=True)
-class NameAppeared:
-    name: str
-
-
-@dataclass(frozen=True)
-class NameVanished:
-    name: str
-
-
-BusInput = NotifyCall | NotifyReply | CloseCall | LauncherUpdate | NameAppeared | NameVanished
-
-
-def _is_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _launcher_count(properties: dict[object, object]) -> int | None:
-    count = properties.get("count")
-    if not isinstance(count, Variant) or count.signature not in _INTEGER_SIGNATURES:
-        return None
-    value: object = count.value
-    if not isinstance(value, int) or isinstance(value, bool):
-        return None
-    visible = properties.get("count-visible")
-    if isinstance(visible, Variant) and visible.signature == "b" and visible.value is False:
-        return 0
-    return max(0, value)
-
-
-def _decode_call(msg: Message, sender: str) -> BusInput | None:
-    body = msg.body
-    if msg.interface != NOTIFICATIONS:
-        return None
-    if msg.member == "Notify" and msg.signature == _NOTIFY_SIGNATURE and len(body) == 8:
-        replaces_id, summary, text = body[1], body[3], body[4]
-        if _is_int(replaces_id) and isinstance(summary, str) and isinstance(text, str):
-            return NotifyCall(sender, msg.serial, replaces_id, summary, text)
-    elif msg.member == "CloseNotification" and msg.signature == "u" and len(body) == 1:
-        if _is_int(body[0]):
-            return CloseCall(sender, body[0])
-    return None
-
-
-def _decode_signal(msg: Message, sender: str) -> BusInput | None:
-    body = msg.body
-    if msg.interface == LAUNCHER_ENTRY and msg.member == "Update":
-        if msg.signature != "sa{sv}" or len(body) != 2:
-            return None
-        uri, properties = body
-        if not isinstance(uri, str) or not isinstance(properties, dict):
-            return None
-        count = _launcher_count(properties)
-        return None if count is None else LauncherUpdate(sender, uri, count)
-    if (
-        msg.interface == _BUS_NAME
-        and msg.member == "NameOwnerChanged"
-        and sender == _BUS_NAME
-        and msg.path == _BUS_PATH
-        and msg.signature == "sss"
-        and len(body) == 3
-    ):
-        name, old, new = body
-        if not (isinstance(name, str) and isinstance(old, str) and isinstance(new, str)):
-            return None
-        if not name.startswith(":"):
-            return None
-        if not old and new == name:
-            return NameAppeared(name)
-        if old == name and not new:
-            return NameVanished(name)
-    return None
-
-
-def decode(msg: Message) -> BusInput | None:
-    """A monitor message as automaton input; everything else (also bad types) is `None`."""
-    if msg.message_type is MessageType.METHOD_RETURN:
-        if msg.signature == "u" and msg.destination and len(msg.body) == 1 and _is_int(msg.body[0]):
-            return NotifyReply(msg.destination, msg.reply_serial, msg.body[0])
-        return None
-    if not msg.sender:
-        return None
-    if msg.message_type is MessageType.METHOD_CALL:
-        return _decode_call(msg, msg.sender)
-    if msg.message_type is MessageType.SIGNAL:
-        return _decode_signal(msg, msg.sender)
-    return None
-
-
 # --- automaton ---
 
 
@@ -292,7 +163,7 @@ class DiscordState:
             conversations=[row.model_copy(deep=True) for row in rows],
         )
 
-    def apply(self, item: BusInput, at: datetime) -> NewItem | None:
+    def apply(self, item: NotificationInput, at: datetime) -> NewItem | None:
         if isinstance(item, NotifyCall):
             return self._notify(item, at)
         if isinstance(item, NotifyReply):

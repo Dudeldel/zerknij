@@ -12,9 +12,6 @@ import os
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from dbus_fast import BusType
-from dbus_fast.aio import MessageBus
-
 from zerknij.actions.branch import ticket_from_branch
 from zerknij.config import BUILTIN_MACRO_IDS, Config, LaunchStep, MacroConfig, TerminalStep
 from zerknij.core.checks import Check
@@ -26,21 +23,13 @@ from zerknij.integrations.jira import JiraClient
 from zerknij.macros.look import FAVORITES_MAX
 from zerknij.platform import Capability, Platform
 from zerknij.platform.launcher import AppLauncher, ProcessCheckError
-from zerknij.platform.linux.dbus import (
-    CALL_TIMEOUT_S,
-    DBusCallError,
-    become_monitor,
-    connect,
-    connection_pid,
-    list_names,
-)
 from zerknij.platform.media import MediaControl, MediaError
 from zerknij.platform.microphone import Microphone, MicrophoneError
+from zerknij.platform.notifications import DENIED, NotificationMonitor, NotificationMonitorError
 from zerknij.platform.stats import StatsError, SystemStats
 from zerknij.platform.terminal import Terminal
 from zerknij.secrets import Secrets
-from zerknij.sources.discord import is_discord_pid, monitor_handler
-from zerknij.sources.discord_logic import MONITOR_RULES
+from zerknij.sources.discord_logic import DISCORD_COMM
 from zerknij.sources.jira import find_unknown_statuses, format_unknown_statuses
 
 UNKNOWN_SERVICE_PATH = (
@@ -75,36 +64,20 @@ async def check_media(config: Config, media: MediaControl | None) -> Check:
     return Check(name, True, "odtwarzacz działa")
 
 
-async def check_discord() -> Check:
+async def check_discord(notifications: NotificationMonitor | None) -> Check:
     """Whether the session bus allows a monitor (like the `discord` source) and whether Discord
     is running.
     """
     name = "Discord"
-    buses: list[MessageBus] = []
+    if notifications is None:
+        return Check(name, False, f"Brak {Capability.NotificationMonitor} na tej platformie")
     try:
-        for _ in range(2):
-            try:
-                buses.append(await asyncio.wait_for(connect(None, BusType.SESSION), CALL_TIMEOUT_S))
-            except Exception:
-                return Check(name, False, NO_SESSION_BUS)
-        monitor, queries = buses
-        # Eavesdropped messages are discarded; the handler makes sure the monitor sends nothing.
-        monitor.add_message_handler(monitor_handler(monitor, lambda _msg: None))
-        try:
-            await become_monitor(monitor, MONITOR_RULES)
-        except DBusCallError as exc:
-            return Check(name, False, f"odmowa monitora szyny DBus ({exc.name})")
-        try:
-            names = [bus_name for bus_name in await list_names(queries) if bus_name.startswith(":")]
-            for bus_name in names:
-                if is_discord_pid(await connection_pid(queries, bus_name)):
-                    return Check(name, True, "Discord uruchomiony")
-        except DBusCallError:
-            return Check(name, False, NO_SESSION_BUS)
-        return Check(name, True, "Discord nie działa")
-    finally:
-        for bus in buses:
-            bus.disconnect()
+        running = await notifications.app_running(DISCORD_COMM)
+    except NotificationMonitorError as exc:
+        if exc.kind == DENIED:
+            return Check(name, False, f"odmowa monitora szyny DBus ({exc.detail})")
+        return Check(name, False, NO_SESSION_BUS)
+    return Check(name, True, "Discord uruchomiony" if running else "Discord nie działa")
 
 
 async def check_mic(microphone: Microphone | None) -> Check:
@@ -339,7 +312,7 @@ async def desktop_checks(
         await check_system_stats(platform.stats),
     ]
     if config.discord is not None:
-        checks.append(await check_discord())
+        checks.append(await check_discord(platform.notifications))
     for macro in config.macros:
         checks.append(
             await check_macro(macro, launcher=platform.launcher, terminal=platform.terminal)

@@ -45,6 +45,7 @@ from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.platform.linux.microphone import LinuxMicrophone
+from zerknij.platform.linux.notifications import LinuxNotificationMonitor
 from zerknij.platform.linux.stats import LinuxSystemStats, disk_usage
 from zerknij.platform.linux.terminal import LinuxTerminal
 from zerknij.secrets import Secrets
@@ -207,20 +208,24 @@ async def test_media_without_media_control() -> None:
 
 async def test_discord_not_running(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
-    assert await check_discord() == Check("Discord", True, "Discord nie działa")
+    assert await check_discord(LinuxNotificationMonitor()) == Check(
+        "Discord", True, "Discord nie działa"
+    )
 
 
 async def test_discord_running(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
     async with FakeDiscordApp() as app:
         await app.start(private_bus)
-        assert await check_discord() == Check("Discord", True, "Discord uruchomiony")
+        assert await check_discord(LinuxNotificationMonitor()) == Check(
+            "Discord", True, "Discord uruchomiony"
+        )
 
 
 async def test_discord_monitor_denied(monkeypatch: pytest.MonkeyPatch) -> None:
     async with start_private_bus(deny_monitor=True) as bus:
         monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", bus.address)
-        assert await check_discord() == Check(
+        assert await check_discord(LinuxNotificationMonitor()) == Check(
             "Discord",
             False,
             "odmowa monitora szyny DBus (org.freedesktop.DBus.Error.AccessDenied)",
@@ -229,7 +234,15 @@ async def test_discord_monitor_denied(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def test_discord_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
-    assert await check_discord() == Check("Discord", False, "brak szyny sesji DBus")
+    assert await check_discord(LinuxNotificationMonitor()) == Check(
+        "Discord", False, "brak szyny sesji DBus"
+    )
+
+
+async def test_discord_without_notification_monitor() -> None:
+    assert await check_discord(None) == Check(
+        "Discord", False, "Brak NotificationMonitor na tej platformie"
+    )
 
 
 # --- mic ---

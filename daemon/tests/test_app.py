@@ -34,6 +34,7 @@ from zerknij.config import (
     ChatConfig,
     ClaudeConfig,
     Config,
+    DiscordConfig,
     DisplayUsbConfig,
     GoogleAccountConfig,
     GoogleAccountName,
@@ -119,7 +120,6 @@ def make_daemon(
         clock=clock,
         http_factory=http_factory,
         extension_hubs=extension_hubs,
-        session_bus_address=private_bus,
         platform=platform if platform is not None else private_bus_platform(private_bus),
     )
 
@@ -513,6 +513,38 @@ def test_platform_without_serial_ports_is_fine_without_display_usb(
         platform=platform,
     )
     assert daemon.usb_link is None
+
+
+def test_platform_without_notification_monitor_is_startup_error_with_discord(
+    tmp_path: Path,
+) -> None:
+    config = Config(
+        api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude(), discord=DiscordConfig()
+    )
+    db_path = tmp_path / "state.db"
+    platform = fake_platform(
+        session_lock=object(),
+        media=object(),
+        microphone=object(),
+        launcher=object(),
+        stats=object(),
+        serial=object(),
+    )
+    with pytest.raises(StartupError, match="Brak NotificationMonitor na tej platformie"):
+        Daemon(config, token=TOKEN, db_path=db_path, platform=platform)
+    assert not db_path.exists()
+
+
+def test_platform_without_notification_monitor_is_fine_without_discord(
+    private_bus: str, tmp_path: Path
+) -> None:
+    platform = private_bus_platform(private_bus, notifications=None)
+    daemon = make_daemon(private_bus, tmp_path / "state.db", platform=platform)
+    try:
+        state = daemon.store.get("discord")
+        assert state is not None and state.status == TopicStatus.DISABLED
+    finally:
+        daemon.db.close()
 
 
 async def test_second_start_is_refused(private_bus: str, tmp_path: Path) -> None:

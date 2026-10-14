@@ -7,6 +7,7 @@ from typing import ClassVar
 from zerknij.platform.launcher import AppLauncher
 from zerknij.platform.media import MediaControl
 from zerknij.platform.microphone import Microphone
+from zerknij.platform.notifications import NotificationMonitor
 from zerknij.platform.serial import SerialPorts
 from zerknij.platform.service import ServiceInstaller
 from zerknij.platform.session_lock import SessionLock
@@ -28,8 +29,6 @@ class Capability(StrEnum):
     NotificationMonitor = "NotificationMonitor"
 
 
-# Capability fields are typed `object | None` until the tasks that add each capability's Protocol
-# (launcher.py, ...) narrow them.
 @dataclass(frozen=True)
 class Platform:
     """The capabilities of one operating system; `None` means the capability is missing."""
@@ -55,7 +54,7 @@ class Platform:
     service: ServiceInstaller | None = None
     stats: SystemStats | None = None
     serial: SerialPorts | None = None
-    notifications: object | None = None
+    notifications: NotificationMonitor | None = None
 
     def available(self) -> frozenset[Capability]:
         return frozenset(

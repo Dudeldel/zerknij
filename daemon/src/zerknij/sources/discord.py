@@ -1,99 +1,37 @@
-"""`discord` topic (daemon spec §7.17): Discord app notifications from the session bus.
+"""`discord` topic (daemon spec §7.17): Discord app notifications from the notification monitor.
 
-The source has two connections to the session bus:
-- **monitor** (`BecomeMonitor` with `MONITOR_RULES`) listens to `Notify`, `CloseNotification`,
-  notification server replies, `LauncherEntry.Update` and `NameOwnerChanged`. The monitor sends
-  nothing: the bus disconnects a monitor that sends anything;
-- **queries** (`ListNames`, `GetConnectionUnixProcessID`) to recognize Discord connections by
-  `/proc/<pid>/comm`.
+The platform's `NotificationMonitor` reports notifications, badge counts and connections of every
+application; the source keeps the connections whose process is `DISCORD_COMM`.
 
 The logic (parsing `summary`, the state machine) is in `discord_logic`. Conversation names,
 senders and texts are private: logs carry only numbers, booleans and exception class names.
 """
 
 import asyncio
-from collections.abc import Callable
-from pathlib import Path
 
 import structlog
-from dbus_fast import BusType, Message, MessageType
-from dbus_fast.aio import MessageBus
 
 from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
-from zerknij.platform.linux.dbus import (
-    CALL_TIMEOUT_S,
-    DBusCallError,
-    become_monitor,
-    connect,
-    connection_pid,
-    list_names,
-    wait_disconnected,
+from zerknij.platform.notifications import (
+    NameAppeared,
+    NotificationInput,
+    NotificationMonitor,
+    NotificationMonitorError,
 )
 from zerknij.sources.discord_logic import (
     DISCORD_COMM,
-    MONITOR_RULES,
     TOPIC,
     DiscordData,
     DiscordState,
-    NameAppeared,
-    decode,
 )
 
 log = structlog.get_logger(__name__)
 
-DISCONNECTED = "DBus: rozłączono szynę sesji"
-NO_BUS = "DBus: brak szyny sesji"
-PROC = Path("/proc")
 
-MonitorHandler = Callable[[Message], bool | None]
-
-
-def read_comm(pid: int, *, proc: Path = PROC) -> str | None:
-    """Process name from `<proc>/<pid>/comm` without the trailing `\\n`; `None` if it cannot be
-    read.
-    """
-    try:
-        raw = (proc / str(pid) / "comm").read_bytes()
-    except OSError:
-        return None
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
-    return text.removesuffix("\n")
-
-
-def is_discord_pid(pid: int | None) -> bool:
-    return pid is not None and read_comm(pid) == DISCORD_COMM
-
-
-def monitor_handler(bus: MessageBus, sink: Callable[[Message], None]) -> MonitorHandler:
-    """Monitor connection handler (finding 3).
-
-    Lets through (`None`) only replies and errors addressed to the monitor itself (the reply to
-    `BecomeMonitor`). Hands every other message to `sink` and returns `True`: otherwise dbus-fast
-    would reply to an overheard call, and the bus disconnects a monitor that sends anything.
-    """
-
-    def handle(msg: Message) -> bool | None:
-        if (
-            msg.message_type in (MessageType.METHOD_RETURN, MessageType.ERROR)
-            and msg.destination is not None
-            and msg.destination == bus.unique_name
-        ):
-            return None
-        sink(msg)
-        return True
-
-    return handle
-
-
-def monitor_failure(exc: DBusCallError) -> SourceFailure:
-    if exc.name == "Disconnected":
-        return SourceFailure(ErrorKind.UNAVAILABLE, DISCONNECTED)
-    return SourceFailure(ErrorKind.UNAVAILABLE, f"DBus: odmowa monitora szyny ({exc.name})")
+def monitor_failure(exc: NotificationMonitorError) -> SourceFailure:
+    return SourceFailure(ErrorKind.UNAVAILABLE, exc.message)
 
 
 class DiscordSource(EventSource):
@@ -101,93 +39,59 @@ class DiscordSource(EventSource):
     # The list lives only in memory: after a daemon restart it is empty until the next message.
     volatile = True
 
-    def __init__(
-        self,
-        *,
-        max_items: int,
-        bus_address: str | None = None,
-        call_timeout_s: float = CALL_TIMEOUT_S,
-    ) -> None:
+    def __init__(self, *, max_items: int, monitor: NotificationMonitor) -> None:
         self._max_items = max_items
-        self._bus_address = bus_address
-        self._timeout_s = call_timeout_s
-        self._monitor: MessageBus | None = None
-        self._queries: MessageBus | None = None
+        self._monitor = monitor
 
     async def run(self, ctx: SourceContext) -> None:
         # A restart (error, reconnect) starts from an empty state (finding 8).
         state = DiscordState(max_items=self._max_items)
-        queue: asyncio.Queue[Message] = asyncio.Queue()
-        buses: list[MessageBus] = []
-        tasks: list[asyncio.Task[None]] = []
+        # `None` in the queue: the monitor has reported every connection from its start.
+        queue: asyncio.Queue[NotificationInput | None] = asyncio.Queue()
+        tasks = [
+            asyncio.create_task(
+                self._monitor.watch(queue.put_nowait, ready=lambda: queue.put_nowait(None))
+            ),
+            asyncio.create_task(self._serve(ctx, queue, state)),
+        ]
         try:
-            for _ in range(2):
-                try:
-                    buses.append(await connect(self._bus_address, BusType.SESSION))
-                except Exception:
-                    raise SourceFailure(ErrorKind.UNAVAILABLE, NO_BUS) from None
-            monitor, queries = buses
-            self._monitor, self._queries = monitor, queries
-            # Handler before `BecomeMonitor`: from the first overheard message nothing is lost.
-            monitor.add_message_handler(monitor_handler(monitor, queue.put_nowait))
-            tasks.append(asyncio.create_task(self._serve(ctx, monitor, queries, queue, state)))
-            tasks += [asyncio.create_task(self._watch_disconnect(bus)) for bus in buses]
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
-                task.result()
+                try:
+                    task.result()
+                except NotificationMonitorError as exc:
+                    raise monitor_failure(exc) from None
             raise SourceFailure(ErrorKind.INTERNAL, "Monitor Discorda zakończył się")
         finally:
-            self._monitor = self._queries = None
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            for bus in buses:
-                bus.disconnect()
 
-    async def _watch_disconnect(self, bus: MessageBus) -> None:
-        await wait_disconnected(bus)
-        raise SourceFailure(ErrorKind.UNAVAILABLE, DISCONNECTED)
-
-    async def _is_discord(self, queries: MessageBus, name: str) -> bool:
+    async def _is_discord(self, name: str) -> bool:
         """Whether connection `name` belongs to a Discord process; a vanished connection does
         not."""
         try:
-            pid = await connection_pid(queries, name, timeout_s=self._timeout_s)
-        except DBusCallError as exc:
-            if exc.name == "Disconnected":
-                raise SourceFailure(ErrorKind.UNAVAILABLE, DISCONNECTED) from None
-            return False
-        return is_discord_pid(pid)
+            return await self._monitor.process_name(name) == DISCORD_COMM
+        except NotificationMonitorError as exc:
+            raise monitor_failure(exc) from None
 
     async def _serve(
         self,
         ctx: SourceContext,
-        monitor: MessageBus,
-        queries: MessageBus,
-        queue: asyncio.Queue[Message],
+        queue: asyncio.Queue[NotificationInput | None],
         state: DiscordState,
     ) -> None:
-        """Startup order from finding 2, then monitor messages one by one."""
-        try:
-            await become_monitor(monitor, MONITOR_RULES, timeout_s=self._timeout_s)
-        except DBusCallError as exc:
-            raise monitor_failure(exc) from None
-        try:
-            names = await list_names(queries, timeout_s=self._timeout_s)
-        except DBusCallError as exc:
-            if exc.name == "Disconnected":
-                raise SourceFailure(ErrorKind.UNAVAILABLE, DISCONNECTED) from None
-            raise SourceFailure(ErrorKind.UNAVAILABLE, f"DBus: {exc.name}") from None
-        for name in names:
-            if name.startswith(":") and await self._is_discord(queries, name):
-                state.add_connection(name)
-        log.info("discord_monitor_started", connections=len(state.connections))
-        last = state.data()
-        self._publish(ctx, last, None)
+        """Connections from the monitor's start, the first publication, then inputs one by one."""
+        last: DiscordData | None = None
         while True:
-            msg = await queue.get()
+            item = await queue.get()
+            if item is None:
+                log.info("discord_monitor_started", connections=len(state.connections))
+                last = state.data()
+                self._publish(ctx, last, None)
+                continue
             try:
-                if not await self._handle(ctx, queries, state, msg):
+                if not await self._handle(ctx, state, item) or last is None:
                     continue
                 data = state.data()
                 if data != last:
@@ -200,15 +104,12 @@ class DiscordSource(EventSource):
                 log.warning("discord_message_failed", error=type(exc).__name__)
 
     async def _handle(
-        self, ctx: SourceContext, queries: MessageBus, state: DiscordState, msg: Message
+        self, ctx: SourceContext, state: DiscordState, item: NotificationInput
     ) -> bool:
-        """Handling of one monitor message; `False` when certainly nothing changed."""
-        item = decode(msg)
-        if item is None:
-            return False
+        """Handling of one monitor input; `False` when certainly nothing changed."""
         if isinstance(item, NameAppeared):
-            # Recognition before the next message: the first `Notify` of a new Discord is not lost.
-            if item.name in state.connections or not await self._is_discord(queries, item.name):
+            # Recognition before the next input: the first `Notify` of a new Discord is not lost.
+            if item.name in state.connections or not await self._is_discord(item.name):
                 return False
             state.add_connection(item.name)
             return True

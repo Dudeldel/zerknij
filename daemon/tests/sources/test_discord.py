@@ -5,11 +5,9 @@ Names and texts in the tests are fictitious.
 
 import asyncio
 import contextlib
-import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -33,22 +31,31 @@ from zerknij.core.events import Event, EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import SourceContext, Supervisor
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
-from zerknij.sources.discord import (
-    DISCONNECTED,
-    NO_BUS,
-    DiscordSource,
-    is_discord_pid,
-    read_comm,
+from zerknij.platform.linux.notifications import (
+    DISCONNECTED_MESSAGE,
+    NO_BUS_MESSAGE,
+    LinuxNotificationMonitor,
 )
+from zerknij.platform.notifications import (
+    DENIED,
+    NameAppeared,
+    NameVanished,
+    NotificationInput,
+    NotificationMonitorError,
+    NotifyCall,
+)
+from zerknij.platform.notifications import DISCONNECTED as DISCONNECTED_KIND
+from zerknij.platform.notifications import NO_BUS as NO_BUS_KIND
+from zerknij.sources.discord import DiscordSource
 from zerknij.sources.discord_logic import (
-    BusInput,
     DiscordState,
     NewItem,
-    NotifyCall,
     conversation_id,
 )
 
 MAX_ITEMS = 20
+NO_BUS = NO_BUS_MESSAGE
+DISCONNECTED = DISCONNECTED_MESSAGE
 DM = "Marta Wiśniewska"
 DM_SUMMARY = f"⁨{DM}⁩"
 DM_ID = conversation_id(DM)
@@ -65,6 +72,7 @@ SECRET_FRAGMENTS = ("tajny-", "tajna-")
 class Rig:
     address: str
     store: StateStore
+    monitor: LinuxNotificationMonitor
     source: DiscordSource
     events: list[Event] = field(default_factory=list)
     states: list[TopicState] = field(default_factory=list)
@@ -96,9 +104,10 @@ async def running(address: str) -> AsyncIterator[Rig]:
     clock = SystemClock()
     store = StateStore(Database(None), clock)
     supervisor = Supervisor(store, EventBus(clock), clock)
-    source = DiscordSource(max_items=MAX_ITEMS, bus_address=address)
+    monitor = LinuxNotificationMonitor(bus_address=address)
+    source = DiscordSource(max_items=MAX_ITEMS, monitor=monitor)
     supervisor.add(source)
-    rig = Rig(address, store, source)
+    rig = Rig(address, store, monitor, source)
     events = supervisor.events.subscribe()
     states = store.subscribe()
 
@@ -150,33 +159,8 @@ def make_supervisor() -> Supervisor:
     return supervisor
 
 
-# --- read_comm and is_discord_pid ---
-
-
-def test_read_comm(tmp_path: Path) -> None:
-    (tmp_path / "10").mkdir()
-    (tmp_path / "10" / "comm").write_bytes(b"Discord\n")
-    (tmp_path / "11").mkdir()
-    (tmp_path / "11" / "comm").write_bytes(b"\xff\xfeDiscord\n")
-    assert read_comm(10, proc=tmp_path) == "Discord"
-    assert read_comm(12, proc=tmp_path) is None
-    assert read_comm(11, proc=tmp_path) is None
-
-
-def test_is_discord_pid() -> None:
-    assert is_discord_pid(None) is False
-    assert is_discord_pid(os.getpid()) is False
-
-
-async def test_fake_app_process_is_discord(bus: PrivateBus) -> None:
-    async with FakeDiscordApp() as app:
-        await app.start(bus.address)
-        assert read_comm(app.pid) == "Discord"
-        assert is_discord_pid(app.pid)
-
-
 def test_topic_and_volatile() -> None:
-    source = DiscordSource(max_items=MAX_ITEMS)
+    source = DiscordSource(max_items=MAX_ITEMS, monitor=LinuxNotificationMonitor())
     assert source.topic == "discord"
     assert source.volatile is True
 
@@ -195,7 +179,7 @@ async def test_messages_and_reading(bus: PrivateBus) -> None:
     async with FakeDiscordApp() as app, running(bus.address) as rig:
         await app.start(bus.address)
         await wait_until(lambda: rig.has(RUNNING_EMPTY), 2.0)
-        monitor = rig.source._monitor
+        monitor = rig.monitor._monitor
         assert monitor is not None
 
         first = await app.notify(DM_SUMMARY, "Wrzucisz zrzut ekranu z błędem?")
@@ -230,7 +214,7 @@ async def test_messages_and_reading(bus: PrivateBus) -> None:
         await wait_until(lambda: rig.has(RUNNING_EMPTY), 2.0)
 
         # The monitor sent nothing, so the bus did not disconnect it; the topic was never `stale`.
-        assert rig.source._monitor is monitor and monitor.connected
+        assert rig.monitor._monitor is monitor and monitor.connected
         assert all(state.status == TopicStatus.OK for state in rig.states)
         assert len(rig.new_items()) == 2
 
@@ -309,7 +293,8 @@ async def test_monitor_denied_is_unavailable_error() -> None:
 
 async def test_missing_bus_is_source_failure() -> None:
     source = DiscordSource(
-        max_items=MAX_ITEMS, bus_address="unix:path=/nonexistent/zerknij-discord-bus"
+        max_items=MAX_ITEMS,
+        monitor=LinuxNotificationMonitor(bus_address="unix:path=/nonexistent/zerknij-discord-bus"),
     )
     with pytest.raises(SourceFailure) as info:
         await asyncio.wait_for(source.run(SourceContext(make_supervisor(), "discord")), 2.0)
@@ -335,7 +320,9 @@ async def test_killed_bus_makes_topic_stale(monkeypatch: pytest.MonkeyPatch) -> 
 
 async def test_restart_starts_from_empty_state(bus: PrivateBus) -> None:
     supervisor = make_supervisor()
-    source = DiscordSource(max_items=MAX_ITEMS, bus_address=bus.address)
+    source = DiscordSource(
+        max_items=MAX_ITEMS, monitor=LinuxNotificationMonitor(bus_address=bus.address)
+    )
     async with FakeDiscordApp() as app:
         await app.start(bus.address)
         first = RecordingContext(supervisor)
@@ -359,17 +346,18 @@ async def test_restart_starts_from_empty_state(bus: PrivateBus) -> None:
 
 
 async def test_cancel_disconnects_both_connections(bus: PrivateBus) -> None:
-    source = DiscordSource(max_items=MAX_ITEMS, bus_address=bus.address)
+    linux_monitor = LinuxNotificationMonitor(bus_address=bus.address)
+    source = DiscordSource(max_items=MAX_ITEMS, monitor=linux_monitor)
     context = RecordingContext(make_supervisor())
     task = asyncio.create_task(source.run(context))
     await wait_until(lambda: bool(context.published), 2.0)
-    monitor, queries = source._monitor, source._queries
+    monitor, queries = linux_monitor._monitor, linux_monitor._queries
     assert monitor is not None and queries is not None
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
     await wait_until(lambda: not monitor.connected and not queries.connected, 1.0)
-    assert source._monitor is None and source._queries is None
+    assert linux_monitor._monitor is None and linux_monitor._queries is None
 
 
 async def test_private_content_never_reaches_logs(
@@ -377,7 +365,7 @@ async def test_private_content_never_reaches_logs(
 ) -> None:
     original = DiscordState.apply
 
-    def broken(self: DiscordState, item: BusInput, at: datetime) -> NewItem | None:
+    def broken(self: DiscordState, item: NotificationInput, at: datetime) -> NewItem | None:
         if isinstance(item, NotifyCall) and "awaria" in item.body:
             raise ValueError(f"{item.summary} {item.body}")
         return original(self, item, at)
@@ -446,3 +434,130 @@ async def test_publishing_failure_is_contained_and_never_logs_content(
     assert not any(entry["event"] == "source_crashed" for entry in logs)
     text = repr(logs)
     assert not any(fragment in text for fragment in SECRET_FRAGMENTS)
+
+
+# --- neutral: a fake notification monitor ---
+
+
+class FakeMonitor:
+    """`NotificationMonitor` without a bus: connections by name, inputs pushed by the test."""
+
+    def __init__(
+        self,
+        *,
+        startup: tuple[str, ...] = (),
+        names: dict[str, str] | None = None,
+        watch_error: NotificationMonitorError | None = None,
+        name_error: NotificationMonitorError | None = None,
+        returns: bool = False,
+    ) -> None:
+        self.startup = startup
+        self.names = names or {}
+        self.watch_error = watch_error
+        self.name_error = name_error
+        self.returns = returns
+        self.sink: Callable[[NotificationInput], None] | None = None
+
+    async def watch(
+        self,
+        sink: Callable[[NotificationInput], None],
+        *,
+        ready: Callable[[], None] | None = None,
+    ) -> None:
+        if self.watch_error is not None:
+            raise self.watch_error
+        for name in self.startup:
+            sink(NameAppeared(name))
+        assert ready is not None
+        ready()
+        if self.returns:
+            return
+        self.sink = sink
+        await asyncio.Event().wait()
+
+    async def process_name(self, sender: str) -> str | None:
+        if self.name_error is not None:
+            raise self.name_error
+        return self.names.get(sender)
+
+    async def app_running(self, process_name: str) -> bool:
+        return process_name in self.names.values()
+
+
+async def run_fake(monitor: FakeMonitor) -> tuple[RecordingContext, asyncio.Task[None]]:
+    context = RecordingContext(make_supervisor())
+    source = DiscordSource(max_items=MAX_ITEMS, monitor=monitor)
+    return context, asyncio.create_task(source.run(context))
+
+
+async def test_fake_monitor_first_publication_after_startup_connections() -> None:
+    monitor = FakeMonitor(startup=(":1.7", ":1.8"), names={":1.7": "Discord", ":1.8": "firefox"})
+    context, task = await run_fake(monitor)
+    try:
+        await wait_until(lambda: monitor.sink is not None and bool(context.published), 2.0)
+        assert context.published == [RUNNING_EMPTY]
+        assert monitor.sink is not None
+        monitor.sink(NotifyCall(":1.8", 1, 0, "⁨Obcy⁩", "Nie z Discorda"))
+        monitor.sink(NotifyCall(":1.7", 2, 0, DM_SUMMARY, "Cześć"))
+        await wait_until(lambda: len(context.published) == 2, 2.0)
+        rows = context.published[-1]["conversations"]
+        assert [(row["id"], row["last"]["text"]) for row in rows] == [(DM_ID, "Cześć")]
+        monitor.sink(NameVanished(":1.7"))
+        await wait_until(lambda: context.published[-1] == NOT_RUNNING, 2.0)
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+async def test_fake_monitor_new_discord_connection() -> None:
+    monitor = FakeMonitor(names={":1.9": "Discord"})
+    context, task = await run_fake(monitor)
+    try:
+        await wait_until(lambda: monitor.sink is not None and bool(context.published), 2.0)
+        assert context.published == [NOT_RUNNING]
+        assert monitor.sink is not None
+        monitor.sink(NameAppeared(":1.9"))
+        monitor.sink(NotifyCall(":1.9", 1, 0, DM_SUMMARY, "Pierwsza"))
+        await wait_until(lambda: bool(context.published[-1]["conversations"]), 2.0)
+        assert context.published[-1]["running"] is True
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+@pytest.mark.parametrize(
+    ("kind", "message", "detail"),
+    [
+        (NO_BUS_KIND, "DBus: brak szyny sesji", ""),
+        (DENIED, "DBus: odmowa monitora szyny (org.example.Denied)", "org.example.Denied"),
+    ],
+)
+async def test_fake_monitor_watch_error_is_unavailable(
+    kind: str, message: str, detail: str
+) -> None:
+    monitor = FakeMonitor(watch_error=NotificationMonitorError(message, kind, detail))
+    source = DiscordSource(max_items=MAX_ITEMS, monitor=monitor)
+    with pytest.raises(SourceFailure) as info:
+        await asyncio.wait_for(source.run(SourceContext(make_supervisor(), "discord")), 2.0)
+    assert (info.value.kind, info.value.message) == (ErrorKind.UNAVAILABLE, message)
+
+
+async def test_fake_monitor_lost_bus_while_naming_is_unavailable() -> None:
+    error = NotificationMonitorError(DISCONNECTED, DISCONNECTED_KIND)
+    monitor = FakeMonitor(startup=(":1.7",), name_error=error)
+    source = DiscordSource(max_items=MAX_ITEMS, monitor=monitor)
+    with pytest.raises(SourceFailure) as info:
+        await asyncio.wait_for(source.run(SourceContext(make_supervisor(), "discord")), 2.0)
+    assert (info.value.kind, info.value.message) == (ErrorKind.UNAVAILABLE, DISCONNECTED)
+
+
+async def test_fake_monitor_ending_watch_is_internal_error() -> None:
+    source = DiscordSource(max_items=MAX_ITEMS, monitor=FakeMonitor(returns=True))
+    with pytest.raises(SourceFailure) as info:
+        await asyncio.wait_for(source.run(SourceContext(make_supervisor(), "discord")), 2.0)
+    assert (info.value.kind, info.value.message) == (
+        ErrorKind.INTERNAL,
+        "Monitor Discorda zakończył się",
+    )

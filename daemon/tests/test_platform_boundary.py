@@ -18,11 +18,7 @@ FORBIDDEN_COMMANDS = frozenset(
 )
 
 # {path relative to src/zerknij: violations as reported by `find_violations`}
-ALLOWED: dict[str, set[str]] = {
-    "doctor_desktop.py": {"import dbus_fast"},
-    "sources/discord.py": {'"/proc"', "import dbus_fast"},
-    "sources/discord_logic.py": {"import dbus_fast"},
-}
+ALLOWED: dict[str, set[str]] = {}
 
 
 def find_violations(source: str) -> set[str]:
