@@ -18,6 +18,7 @@ from zerknij.api.hooks import HOOK_PATH
 from zerknij.app import StartupError
 from zerknij.claude_hooks import HOOK_EVENTS
 from zerknij.cli import build_parser, main
+from zerknij.core.checks import Check
 from zerknij.integrations.launcher import Launcher, LaunchError
 from zerknij.logging_setup import SecretMasker
 from zerknij.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE
@@ -49,7 +50,7 @@ def test_doctor_configures_masked_logging_at_warning(monkeypatch: pytest.MonkeyP
     calls: list[str] = []
     monkeypatch.setattr(cli, "configure_logging", calls.append)
 
-    async def no_checks(**_: object) -> list[doctor.Check]:
+    async def no_checks(**_: object) -> list[Check]:
         return []
 
     monkeypatch.setattr(doctor, "run_checks", no_checks)

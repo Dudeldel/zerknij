@@ -119,7 +119,7 @@ class Daemon:
         platform: Platform | None = None,
     ) -> None:
         self.config = config
-        self.platform = platform or current_platform()
+        self.platform = platform if platform is not None else current_platform()
         self.secrets = secrets or Secrets()
         # Consistency of secrets with the config before opening the database and creating HTTP
         # clients: StartupError leaves nothing behind to clean up.

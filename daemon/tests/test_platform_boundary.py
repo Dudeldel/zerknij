@@ -110,7 +110,8 @@ def test_checker_finds_imports_os_calls_and_paths() -> None:
         "os.killpg(1, 2)\n"
         "STAT = '/proc/stat'\n"
         "CMD = ('systemctl', '--user')\n"
-        "OK = '/procfs-like-but-fine'\n"
+        # Prefix match is deliberate: anything under "/proc" counts, even a lookalike.
+        "PREFIX_ONLY = '/procfs'\n"
     )
     assert find_violations(source) == {
         "import termios",
@@ -118,7 +119,7 @@ def test_checker_finds_imports_os_calls_and_paths() -> None:
         "os.killpg",
         '"/proc/stat"',
         '"systemctl"',
-        '"/procfs-like-but-fine"',
+        '"/procfs"',
     }
 
 
