@@ -16,8 +16,6 @@ from pathlib import Path
 from typing import Any
 
 import aiohttp
-from dbus_fast import BusType
-from dbus_fast.aio import MessageBus
 
 from zerknij import claude_hooks, paths
 from zerknij.actions.branch import parse_bitbucket_remote, ticket_from_branch
@@ -28,7 +26,6 @@ from zerknij.core.clock import TZ, SystemClock
 from zerknij.core.errors import SourceFailure
 from zerknij.doctor_desktop import desktop_checks
 from zerknij.doctor_google import google_checks
-from zerknij.integrations import gnome_screensaver, logind
 from zerknij.integrations.anthropic_usage import AnthropicUsageClient
 from zerknij.integrations.bitbucket import BitbucketClient
 from zerknij.integrations.ccusage import CcusageClient
@@ -37,7 +34,7 @@ from zerknij.integrations.git import GitError, current_branch, remote_url
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient, build_jql
 from zerknij.integrations.openmeteo import OpenMeteoClient
-from zerknij.platform.linux.dbus import CALL_TIMEOUT_S, DBusCallError, connect
+from zerknij.platform import Platform, current_platform
 from zerknij.secrets import Secrets, SecretsError, load_secrets
 from zerknij.service_unit import UNIT_NAME
 from zerknij.sources.claude_usage import UsageWindow, parse_usage
@@ -106,48 +103,6 @@ def check_secrets(config: Config | None) -> tuple[Check, Secrets | None]:
         return Check(name, False, f"{path}: nie można odczytać pliku ({exc.strerror})"), None
     sections = ", ".join(secrets.sections()) or "brak"
     return Check(name, True, f"{path} ({mode:04o}, sekcje: {sections})"), secrets
-
-
-async def _connect(bus_type: BusType) -> MessageBus:
-    """Default bus `bus_type`; TimeoutError when it does not answer within `CALL_TIMEOUT_S`."""
-    return await asyncio.wait_for(connect(None, bus_type), CALL_TIMEOUT_S)
-
-
-async def check_logind(uid: int) -> Check:
-    name = "blokada: logind"
-    try:
-        bus = await _connect(BusType.SYSTEM)
-    except TimeoutError:
-        return Check(name, False, f"szyna systemowa nie odpowiada w {CALL_TIMEOUT_S:g} s")
-    except Exception as exc:
-        return Check(name, False, f"brak szyny systemowej: {exc}")
-    try:
-        path = await logind.resolve_graphical_session(bus, uid)
-        if path is None:
-            return Check(name, False, "nie znaleziono sesji graficznej użytkownika")
-        locked = await logind.locked_hint(bus, path)
-        return Check(name, True, f"sesja {path}, LockedHint={locked}")
-    except DBusCallError as exc:
-        return Check(name, False, str(exc))
-    finally:
-        bus.disconnect()
-
-
-async def check_gnome() -> Check:
-    name = "blokada: GNOME ScreenSaver"
-    try:
-        bus = await _connect(BusType.SESSION)
-    except TimeoutError:
-        return Check(name, False, f"szyna sesji nie odpowiada w {CALL_TIMEOUT_S:g} s")
-    except Exception as exc:
-        return Check(name, False, f"brak szyny sesji: {exc}")
-    try:
-        active = await gnome_screensaver.get_active(bus)
-        return Check(name, True, f"GetActive={active}")
-    except DBusCallError as exc:
-        return Check(name, False, str(exc))
-    finally:
-        bus.disconnect()
 
 
 async def check_weather(config: Config) -> Check:
@@ -575,17 +530,16 @@ def _session_and_detection(body: Any) -> tuple[str, dict[str, str]]:
     return str(session.get("state", "?")), {str(k): str(v) for k, v in detection.items()}
 
 
-async def run_checks(*, discover_repos: bool = False) -> list[Check]:
+async def run_checks(
+    *, discover_repos: bool = False, platform: Platform | None = None
+) -> list[Check]:
+    platform = platform if platform is not None else current_platform()
     config_check, config = check_config()
     token_check, token = check_token()
     secrets_check, secrets = check_secrets(config)
-    checks = [
-        config_check,
-        token_check,
-        secrets_check,
-        await check_logind(os.getuid()),
-        await check_gnome(),
-    ]
+    checks = [config_check, token_check, secrets_check]
+    if platform.session_lock is not None:
+        checks.extend(await platform.session_lock.diagnose())
     if config is not None:
         checks.append(await check_weather(config))
         checks.extend(await check_jira(config, secrets))

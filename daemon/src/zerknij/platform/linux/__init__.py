@@ -3,6 +3,7 @@
 from typing import Any
 
 from zerknij.platform.base import Platform
+from zerknij.platform.linux.session_lock import LinuxSessionLock
 
 
 def linux_platform(
@@ -15,6 +16,13 @@ def linux_platform(
     """Every Linux capability; `overrides` replace individual ones by field name.
 
     `uid` and the bus addresses are test seams (`None`: the current user, the buses from the
-    environment); the capabilities that use them come with later tasks.
+    environment).
     """
-    return Platform(name="linux", **overrides)
+    capabilities: dict[str, Any] = {
+        "session_lock": LinuxSessionLock(
+            uid=uid,
+            system_bus_address=system_bus_address,
+            session_bus_address=session_bus_address,
+        ),
+    }
+    return Platform(name="linux", **(capabilities | overrides))

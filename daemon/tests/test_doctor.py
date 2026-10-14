@@ -1,11 +1,9 @@
 """`zerknij doctor` (spec §4.4) without real buses, systemctl and network."""
 
 import json
-import os
 import shutil
 import socket
 import subprocess
-import tempfile
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -19,7 +17,8 @@ from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
 from tests.helpers.clock import FakeClock
-from tests.helpers.fake_dbus import SESSION_PATH, UID, export_desktop
+from tests.helpers.fake_dbus import export_desktop
+from tests.helpers.platform import fake_platform
 from tests.helpers.wait import wait_until
 from tests.sources.test_claude_usage import EXPIRED_AT, write_credentials
 from tests.sources.test_claude_usage import TOKEN as CLAUDE_TOKEN
@@ -35,8 +34,6 @@ from zerknij.doctor import (
     check_claude_hooks,
     check_claude_usage,
     check_daemon,
-    check_gnome,
-    check_logind,
     check_service,
     check_token,
     print_checks,
@@ -45,21 +42,11 @@ from zerknij.doctor import (
 from zerknij.integrations.anthropic_usage import USAGE_URL
 from zerknij.integrations.claude_credentials import EXPIRED_MESSAGE, MISSING_MESSAGE
 from zerknij.logging_setup import masker
+from zerknij.platform.session_lock import SessionLockSink
 from zerknij.sources.session import OK, UNAVAILABLE
 
 NO_SYSTEM_BUS = "unix:path=/nonexistent/zerknij-doctor-system-bus"
 NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-doctor-session-bus"
-
-
-@pytest.fixture
-def silent_socket() -> Iterator[tuple[socket.socket, str]]:
-    """A unix socket that accepts a connection (`listen` queue) and never answers."""
-    with tempfile.TemporaryDirectory(prefix="ds-doctor-") as tmpdir:
-        path = os.path.join(tmpdir, "bus")
-        with socket.socket(socket.AF_UNIX) as sock:
-            sock.bind(path)
-            sock.listen(8)
-            yield sock, path
 
 
 @pytest.fixture
@@ -92,43 +79,6 @@ def test_check_token_reports_wrong_mode(monkeypatch: pytest.MonkeyPatch, tmp_pat
     assert (check.ok, token) == (False, None)
     assert "ma uprawnienia 644" in check.detail
     assert TOKEN not in check.detail
-
-
-async def test_lock_checks_read_fake_desktop(
-    private_bus: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", private_bus)
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
-    await export_desktop(private_bus)
-    assert await check_logind(UID) == Check(
-        "blokada: logind", True, f"sesja {SESSION_PATH}, LockedHint=False"
-    )
-    assert await check_gnome() == Check("blokada: GNOME ScreenSaver", True, "GetActive=False")
-
-
-async def test_lock_checks_without_services_fail(
-    private_bus: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", private_bus)
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
-    logind_check, gnome_check = await check_logind(UID), await check_gnome()
-    assert not logind_check.ok and "ServiceUnknown" in logind_check.detail
-    assert not gnome_check.ok and "ServiceUnknown" in gnome_check.detail
-
-
-async def test_unresponsive_bus_does_not_hang_doctor(
-    silent_socket: tuple[socket.socket, str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _sock, path = silent_socket
-    monkeypatch.setattr(doctor, "CALL_TIMEOUT_S", 0.2)
-    monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", f"unix:path={path}")
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={path}")
-    assert await check_logind(UID) == Check(
-        "blokada: logind", False, "szyna systemowa nie odpowiada w 0.2 s"
-    )
-    assert await check_gnome() == Check(
-        "blokada: GNOME ScreenSaver", False, "szyna sesji nie odpowiada w 0.2 s"
-    )
 
 
 @pytest.mark.parametrize(
@@ -277,6 +227,37 @@ async def test_run_checks_is_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path
     assert not any(check.ok for check in checks)
     assert list(config_dir.iterdir()) == []
     assert not state_dir.exists()
+
+
+class FixedLock:
+    """A `SessionLock` whose diagnosis is fixed (the Linux one is in tests/platform/linux)."""
+
+    async def run(self, sink: SessionLockSink) -> None:
+        raise AssertionError("doctor does not run detection")
+
+    async def lock(self) -> None:
+        raise AssertionError("doctor does not lock the screen")
+
+    async def diagnose(self) -> list[Check]:
+        return [Check("blokada: test", True, "a"), Check("blokada: test 2", False, "b")]
+
+
+async def test_run_checks_lists_the_platform_lock_diagnosis(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config_dir, state_dir = tmp_path / "config", tmp_path / "state"
+    config_dir.mkdir()
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(state_dir))
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    checks = await run_checks(platform=fake_platform(session_lock=FixedLock()))
+    assert [check.name for check in checks][:5] == [
+        "config",
+        "token API",
+        "sekrety",
+        "blokada: test",
+        "blokada: test 2",
+    ]
 
 
 def test_print_checks_marks_and_exit_code(capsys: pytest.CaptureFixture[str]) -> None:

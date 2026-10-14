@@ -1,4 +1,6 @@
-"""Screen lock through logind: `SessionSource.lock` and the `session.lock` action."""
+"""Screen lock through logind: `SessionSource.lock` with `LinuxSessionLock` and the `session.lock`
+action.
+"""
 
 import pytest
 
@@ -6,16 +8,17 @@ from tests.helpers.fake_dbus import UID, export_desktop
 from zerknij.actions.session import register_session_actions
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.clock import SystemClock
-from zerknij.sources.session import SessionLockError, SessionSource
+from zerknij.platform.linux.session_lock import LinuxSessionLock
+from zerknij.platform.session_lock import SessionLockError
+from zerknij.sources.session import SessionSource
 
 NO_LOGIND = "Blokada ekranu: logind (org.freedesktop.DBus.Error.ServiceUnknown)"
 NO_SESSION = "Blokada ekranu: brak sesji graficznej"
 
 
 def make_source(address: str) -> SessionSource:
-    return SessionSource(
-        SystemClock(), uid=UID, system_bus_address=address, session_bus_address=address
-    )
+    lock = LinuxSessionLock(uid=UID, system_bus_address=address, session_bus_address=address)
+    return SessionSource(SystemClock(), lock)
 
 
 def make_registry(address: str) -> ActionRegistry:

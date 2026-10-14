@@ -21,6 +21,7 @@ from tests.helpers.chat import message as chat_message
 from tests.helpers.chat import space as chat_space
 from tests.helpers.fake_dbus import UID, export_desktop
 from tests.helpers.google import token_info
+from tests.helpers.platform import fake_platform
 from tests.helpers.tasks import task, task_list
 from tests.helpers.wait import wait_until
 from tests.sources.test_weather import forecast
@@ -58,9 +59,10 @@ from zerknij.integrations.google_calendar import EVENTS_URL
 from zerknij.integrations.google_tasks import API as TASKS_API
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.openmeteo import FORECAST_URL
+from zerknij.platform import Platform
 from zerknij.platform.linux import linux_platform
+from zerknij.platform.linux.session_lock import LinuxSessionLock
 from zerknij.secrets import Secrets
-from zerknij.sources.session import SessionSource
 
 TOKEN = "d" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -107,26 +109,29 @@ def make_daemon(
     sections.setdefault("claude", fake_claude())
     config = Config(api=ApiConfig(listen=listen), weather=weather, **sections)
     clock = clock or SystemClock()
-    session = SessionSource(
-        clock,
-        uid=UID,
-        system_bus_address=private_bus,
-        session_bus_address=private_bus,
-        poll_s=0.2,
-    )
     return Daemon(
         config,
         token=TOKEN,
         db_path=db_path,
         secrets=secrets,
         clock=clock,
-        session_source=session,
         http_factory=http_factory,
         extension_hubs=extension_hubs,
         session_bus_address=private_bus,
-        platform=linux_platform(
-            uid=UID, system_bus_address=private_bus, session_bus_address=private_bus
-        ),
+        platform=private_bus_platform(private_bus),
+    )
+
+
+def private_bus_platform(private_bus: str) -> Platform:
+    """The Linux platform on the private bus, with lock detection polling every 0.2 s."""
+    lock = LinuxSessionLock(
+        uid=UID, system_bus_address=private_bus, session_bus_address=private_bus, poll_s=0.2
+    )
+    return linux_platform(
+        uid=UID,
+        system_bus_address=private_bus,
+        session_bus_address=private_bus,
+        session_lock=lock,
     )
 
 
@@ -428,6 +433,15 @@ def test_unusable_state_db_path_is_startup_error(tmp_path: Path) -> None:
         make_daemon(NO_BUS, tmp_path / "plik" / "state.db")
 
 
+def test_platform_without_lock_detection_is_startup_error(tmp_path: Path) -> None:
+    """Privacy depends on lock detection, so the daemon does not start without it."""
+    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    db_path = tmp_path / "state.db"
+    with pytest.raises(StartupError, match="Brak wykrywania blokady na tej platformie"):
+        Daemon(config, token=TOKEN, db_path=db_path, platform=fake_platform())
+    assert not db_path.exists()
+
+
 async def test_second_start_is_refused(private_bus: str, tmp_path: Path) -> None:
     await export_desktop(private_bus)
     daemon = make_daemon(private_bus, tmp_path / "state.db")
@@ -518,22 +532,12 @@ async def test_run_daemon_stops_gracefully_on_signal(
     await export_desktop(private_bus)
     daemons: list[Daemon] = []
 
-    class PrivateBusSession(SessionSource):
-        def __init__(self, clock: Clock) -> None:
-            super().__init__(
-                clock,
-                uid=UID,
-                system_bus_address=private_bus,
-                session_bus_address=private_bus,
-                poll_s=0.2,
-            )
-
     class RecordedDaemon(Daemon):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, **kwargs)
             daemons.append(self)
 
-    monkeypatch.setattr(app, "SessionSource", PrivateBusSession)
+    monkeypatch.setattr(app, "current_platform", lambda: private_bus_platform(private_bus))
     monkeypatch.setattr(app, "Daemon", RecordedDaemon)
     config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
     db_path = tmp_path / "state.db"

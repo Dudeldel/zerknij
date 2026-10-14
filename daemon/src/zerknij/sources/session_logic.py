@@ -24,8 +24,8 @@ class SessionData(BaseModel):
 
 @dataclass(frozen=True)
 class SessionInputs:
-    logind_locked: bool | None = None  # None: source unavailable
-    gnome_active: bool | None = None  # None: source unavailable
+    session_locked: bool | None = None  # e.g. logind LockedHint; None: backend unavailable
+    screensaver_active: bool | None = None  # e.g. GNOME ScreenSaver; None: backend unavailable
     sleeping: bool = False
     shutting_down: bool = False  # PrepareForShutdown(b), reversible
     logged_out: bool = False  # SIGTERM or SessionRemoved of our session, no return
@@ -36,11 +36,20 @@ def compute_state(inputs: SessionInputs) -> SessionStateName:
         return SessionStateName.LOGGING_OUT
     if inputs.sleeping:
         return SessionStateName.SUSPENDING
-    if inputs.logind_locked is None and inputs.gnome_active is None:
+    if inputs.session_locked is None and inputs.screensaver_active is None:
         return SessionStateName.UNKNOWN
-    if inputs.logind_locked or inputs.gnome_active:
+    if inputs.session_locked or inputs.screensaver_active:
         return SessionStateName.LOCKED
     return SessionStateName.ACTIVE
+
+
+def after_loss(value: bool | None) -> bool | None:
+    """Lock input after losing a source (error, timeout, broken bus, restart).
+
+    A reported lock stays: only an explicit `false` from the same source can clear it.
+    A missing lock becomes unknown (`None`, source skipped), which never yields `active`.
+    """
+    return True if value else None
 
 
 @dataclass(frozen=True)

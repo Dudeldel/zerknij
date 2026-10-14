@@ -9,6 +9,7 @@ from zerknij.sources.session_logic import (
     SessionStateName,
     SessionTracker,
     Transition,
+    after_loss,
     compute_state,
 )
 
@@ -20,12 +21,15 @@ SOURCE_VALUES = (None, False, True)
     ("inputs", "expected"),
     [
         (SessionInputs(), S.UNKNOWN),
-        (SessionInputs(logind_locked=False, gnome_active=False), S.ACTIVE),
-        (SessionInputs(logind_locked=True, gnome_active=False), S.LOCKED),
-        (SessionInputs(logind_locked=False, gnome_active=True), S.LOCKED),
-        (SessionInputs(logind_locked=None, gnome_active=False), S.ACTIVE),
-        (SessionInputs(logind_locked=True, gnome_active=None), S.LOCKED),
-        (SessionInputs(logind_locked=False, gnome_active=False, sleeping=True), S.SUSPENDING),
+        (SessionInputs(session_locked=False, screensaver_active=False), S.ACTIVE),
+        (SessionInputs(session_locked=True, screensaver_active=False), S.LOCKED),
+        (SessionInputs(session_locked=False, screensaver_active=True), S.LOCKED),
+        (SessionInputs(session_locked=None, screensaver_active=False), S.ACTIVE),
+        (SessionInputs(session_locked=True, screensaver_active=None), S.LOCKED),
+        (
+            SessionInputs(session_locked=False, screensaver_active=False, sleeping=True),
+            S.SUSPENDING,
+        ),
         (SessionInputs(sleeping=True, shutting_down=True), S.LOGGING_OUT),
     ],
 )
@@ -38,23 +42,23 @@ def test_tracker_follows_appendix_a_sequence() -> None:
     tracker = SessionTracker(clock)
     assert tracker.data().state == S.UNKNOWN
     clock.advance(1)
-    assert tracker.update(logind_locked=False, gnome_active=False) == Transition(
+    assert tracker.update(session_locked=False, screensaver_active=False) == Transition(
         S.UNKNOWN, S.ACTIVE
     )
     assert tracker.since == clock.now()
-    assert tracker.update(logind_locked=False) is None
+    assert tracker.update(session_locked=False) is None
     # 10:20:06.400 LockedHint → true
     clock.advance(5)
-    assert tracker.update(logind_locked=True) == Transition(S.ACTIVE, S.LOCKED)
+    assert tracker.update(session_locked=True) == Transition(S.ACTIVE, S.LOCKED)
     locked_since = tracker.since
     # 10:20:07.216 ActiveChanged(true): no state change
-    assert tracker.update(gnome_active=True) is None
+    assert tracker.update(screensaver_active=True) is None
     # 10:20:20.040 ActiveChanged(false): logind still locked
-    assert tracker.update(gnome_active=False) is None
+    assert tracker.update(screensaver_active=False) is None
     assert tracker.state == S.LOCKED
     assert tracker.since == locked_since
     # 10:20:20.042 LockedHint → false
-    assert tracker.update(logind_locked=False) == Transition(S.LOCKED, S.ACTIVE)
+    assert tracker.update(session_locked=False) == Transition(S.LOCKED, S.ACTIVE)
 
 
 def test_tracker_rejects_unknown_input() -> None:
@@ -94,46 +98,51 @@ def test_tracker_starts_unknown_and_reports_data() -> None:
     tracker = SessionTracker(clock)
     assert tracker.data() == SessionData(state=S.UNKNOWN, since=clock.now())
     clock.advance(3)
-    tracker.update(logind_locked=False, gnome_active=False)
+    tracker.update(session_locked=False, screensaver_active=False)
     assert tracker.data() == SessionData(state=S.ACTIVE, since=clock.now())
 
 
 def test_tracker_sleep_and_resume() -> None:
     clock = FakeClock()
     tracker = SessionTracker(clock)
-    tracker.update(logind_locked=False, gnome_active=False)
+    tracker.update(session_locked=False, screensaver_active=False)
     assert tracker.update(sleeping=True) == Transition(S.ACTIVE, S.SUSPENDING)
-    assert tracker.update(logind_locked=True, gnome_active=True) is None
+    assert tracker.update(session_locked=True, screensaver_active=True) is None
     assert tracker.update(sleeping=False) == Transition(S.SUSPENDING, S.LOCKED)
 
 
 def test_cancelled_shutdown_returns_to_active() -> None:
     tracker = SessionTracker(FakeClock())
-    tracker.update(logind_locked=False, gnome_active=False)
+    tracker.update(session_locked=False, screensaver_active=False)
     assert tracker.update(shutting_down=True) == Transition(S.ACTIVE, S.LOGGING_OUT)
     assert tracker.update(shutting_down=False) == Transition(S.LOGGING_OUT, S.ACTIVE)
 
 
 def test_logout_is_final() -> None:
     tracker = SessionTracker(FakeClock())
-    tracker.update(logind_locked=False, gnome_active=False)
+    tracker.update(session_locked=False, screensaver_active=False)
     assert tracker.update(logged_out=True) == Transition(S.ACTIVE, S.LOGGING_OUT)
     assert tracker.update(shutting_down=True) is None
     assert tracker.update(shutting_down=False) is None
-    assert tracker.update(logind_locked=None, gnome_active=None) is None  # source restart
+    assert tracker.update(session_locked=None, screensaver_active=None) is None  # source restart
     assert tracker.data().state == S.LOGGING_OUT
 
 
 def test_losing_both_sources_means_unknown() -> None:
     tracker = SessionTracker(FakeClock())
-    tracker.update(logind_locked=True, gnome_active=True)
-    assert tracker.update(gnome_active=None) is None
-    assert tracker.update(logind_locked=None) == Transition(S.LOCKED, S.UNKNOWN)
+    tracker.update(session_locked=True, screensaver_active=True)
+    assert tracker.update(screensaver_active=None) is None
+    assert tracker.update(session_locked=None) == Transition(S.LOCKED, S.UNKNOWN)
 
 
 def test_rejected_update_keeps_state() -> None:
     tracker = SessionTracker(FakeClock())
-    tracker.update(logind_locked=True, gnome_active=False)
+    tracker.update(session_locked=True, screensaver_active=False)
     with pytest.raises(TypeError):
-        tracker.update(logind_locked=False, nieznane=True)
-    assert tracker.inputs == SessionInputs(logind_locked=True, gnome_active=False)
+        tracker.update(session_locked=False, nieznane=True)
+    assert tracker.inputs == SessionInputs(session_locked=True, screensaver_active=False)
+
+
+@pytest.mark.parametrize(("value", "expected"), [(True, True), (False, None), (None, None)])
+def test_after_loss_keeps_only_a_reported_lock(value: bool | None, expected: bool | None) -> None:
+    assert after_loss(value) is expected

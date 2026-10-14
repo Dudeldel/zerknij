@@ -35,7 +35,8 @@ from zerknij.platform.linux.dbus import (
     call,
     wait_disconnected,
 )
-from zerknij.sources.session import RESOLVE_RETRY_S, SessionSource
+from zerknij.platform.linux.session_lock import RESOLVE_RETRY_S, LinuxSessionLock
+from zerknij.sources.session import SessionSource
 
 PROPERTIES = "org.freedesktop.DBus.Properties"
 SESSION_IFACE = "org.freedesktop.login1.Session"
@@ -101,8 +102,7 @@ async def run_session(private_bus: str) -> AsyncIterator[StartSession]:
         store = StateStore(Database(None), clock)
         events = EventBus(clock)
         supervisor = Supervisor(store, events, clock)
-        source = SessionSource(
-            clock,
+        lock = LinuxSessionLock(
             uid=UID,
             system_bus_address=system or private_bus,
             session_bus_address=session or private_bus,
@@ -110,12 +110,16 @@ async def run_session(private_bus: str) -> AsyncIterator[StartSession]:
             resolve_retry_s=resolve_retry_s,
             call_timeout_s=call_timeout_s,
         )
+        source = SessionSource(clock, lock)
         probe = ScriptedSource("probe", [Value(n=1)], interval=3600)
         supervisor.add(source)
         supervisor.add(probe)
         running = Running(store, events.subscribe(), source, probe, supervisor)
         supervisor.start()
         started.append(running)
+        # The source's first step: the platform reports its detection backends (`unavailable`
+        # until the first read), before which `detection_status()` is empty.
+        await asyncio.sleep(0)
         return running
 
     yield start

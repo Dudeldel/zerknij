@@ -129,6 +129,9 @@ class Daemon:
             raise StartupError("Brak sekcji jira w secrets.yaml")
         if config.bitbucket is not None and bitbucket_credentials is None:
             raise StartupError("Brak sekcji bitbucket w secrets.yaml")
+        if session_source is None and self.platform.session_lock is None:
+            # Privacy depends on lock detection: no daemon without it.
+            raise StartupError("Brak wykrywania blokady na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
         # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
         # before `ApiServer` is created; the opener and actions only come into being further below.
@@ -163,7 +166,10 @@ class Daemon:
         )
         self.extensions[self.browser_hub.name] = self.browser_hub
         self.opener: UrlOpener = ExtensionUrlOpener(self.browser_hub, fallback)
-        self.session = session_source or SessionSource(self.clock)
+        if session_source is None:
+            assert self.platform.session_lock is not None  # checked at the start of __init__
+            session_source = SessionSource(self.clock, self.platform.session_lock)
+        self.session = session_source
 
         self.supervisor.add(self.session)
         self.supervisor.add(ClockSource(self.clock))

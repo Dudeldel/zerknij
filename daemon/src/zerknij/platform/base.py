@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar
 
+from zerknij.platform.session_lock import SessionLock
+
 
 class Capability(StrEnum):
     """A platform capability; the value is the name used in messages."""
@@ -20,7 +22,7 @@ class Capability(StrEnum):
 
 
 # Capability fields are typed `object | None` until the tasks that add each capability's Protocol
-# (session_lock.py, media.py, ...) narrow them.
+# (media.py, microphone.py, ...) narrow them.
 @dataclass(frozen=True)
 class Platform:
     """The capabilities of one operating system; `None` means the capability is missing."""
@@ -38,7 +40,7 @@ class Platform:
     }
 
     name: str
-    session_lock: object | None = None
+    session_lock: SessionLock | None = None
     media: object | None = None
     microphone: object | None = None
     launcher: object | None = None
