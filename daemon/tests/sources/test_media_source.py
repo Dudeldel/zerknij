@@ -139,6 +139,16 @@ async def test_error_without_a_new_reading_restarts_the_watch(
     assert running.state_is(TopicStatus.OK, PLAYING)
 
 
+async def test_commands_stay_available_across_a_watch_restart(
+    running: Running, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(media_module, "RETRY_AFTER_ERROR_S", 0.05)
+    running.media.send(MediaError("MPRIS: org.example.Error.Broken"))
+    await wait_until(lambda: len(running.media.watches) == 2 and running.media.sink is not None)
+    await running.source.command("PlayPause")  # before the new watch's first reading
+    assert running.media.commands == [("testplayer", "PlayPause")]
+
+
 async def test_reading_after_an_error_cancels_the_retry(
     running: Running, monkeypatch: pytest.MonkeyPatch
 ) -> None:

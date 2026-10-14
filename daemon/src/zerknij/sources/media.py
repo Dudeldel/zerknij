@@ -67,9 +67,10 @@ class MediaSource(EventSource):
         self._last = None
         self._failed = False
         self._announced = None
+        # Not reset on a watch restart: the player still held its name at the error.
+        self._player_running = False
         while True:
             self._restart = asyncio.Event()
-            self._player_running = False
             watch = asyncio.create_task(
                 self._media.watch(self._player, lambda reading: self._on_reading(ctx, reading))
             )
