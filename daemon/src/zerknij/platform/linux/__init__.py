@@ -6,6 +6,7 @@ from zerknij.platform.base import Platform
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.platform.linux.microphone import LinuxMicrophone
+from zerknij.platform.linux.service import LinuxServiceInstaller
 from zerknij.platform.linux.session_lock import LinuxSessionLock
 from zerknij.platform.linux.terminal import LinuxTerminal
 
@@ -23,7 +24,7 @@ def linux_platform(
     environment).
     """
     # The terminal launches through the launcher in use, also an overridden one.
-    launcher = overrides.get("launcher", LinuxLauncher())
+    launcher = overrides["launcher"] if "launcher" in overrides else LinuxLauncher()
     capabilities: dict[str, Any] = {
         "session_lock": LinuxSessionLock(
             uid=uid,
@@ -34,5 +35,6 @@ def linux_platform(
         "microphone": LinuxMicrophone(),
         "launcher": launcher,
         "terminal": None if launcher is None else LinuxTerminal(launcher, uid=uid),
+        "service": LinuxServiceInstaller(),
     }
     return Platform(name="linux", **(capabilities | overrides))

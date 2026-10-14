@@ -387,6 +387,18 @@ def test_ui_without_app_launcher_exits_1(
     assert not (tmp_path / "state" / UI_START_FILE).exists()
 
 
+def test_install_service_without_service_installer_exits_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    (tmp_path / "config" / "deskstation").mkdir(parents=True)
+    monkeypatch.setattr("zerknij.platform.current_platform", fake_platform)
+    assert main(["install-service"]) == 1
+    assert capsys.readouterr().err == "Brak ServiceInstaller na tej platformie\n"
+    assert (tmp_path / "config" / "deskstation").is_dir()
+
+
 def test_ui_without_token_file_exits_1(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

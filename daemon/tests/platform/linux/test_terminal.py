@@ -38,6 +38,7 @@ def command_values(argv: list[str]) -> list[str]:
 def test_constants() -> None:
     assert GNOME_TERMINAL == "gnome-terminal"
     assert MARKER_ENV == "ZERKNIJ_TAB"
+    assert LinuxTerminal(LinuxLauncher())._proc == Path("/proc")
 
 
 def test_tab_argv_with_command() -> None:

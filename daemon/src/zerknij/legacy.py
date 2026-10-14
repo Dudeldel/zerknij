@@ -5,20 +5,14 @@ exist yet and are not overridden by a `ZERKNIJ_*_DIR` variable. Nothing is overw
 """
 
 import os
-import subprocess
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from zerknij import claude_hooks, paths, service_unit
+from zerknij import claude_hooks, paths
 from zerknij.platform import paths as platform_paths
 
 LEGACY_NAME = "deskstation"
-LEGACY_UNIT = f"{LEGACY_NAME}.service"
-
-
-class LegacyError(Exception):
-    """Migration error readable by a human; the old state stays untouched."""
 
 
 def legacy_config_dir() -> Path:
@@ -74,31 +68,3 @@ def migrate_hooks(url: Callable[[], str], *, now: datetime) -> list[str]:
     except claude_hooks.HooksError as exc:
         return [f"Nie przeniesiono hooków Claude Code: {exc}"]
     return [f"Hooki Claude Code w {settings} wskazują teraz {new_script}"]
-
-
-def legacy_unit_path() -> Path:
-    return service_unit.unit_path().with_name(LEGACY_UNIT)
-
-
-def retire_legacy_unit() -> list[str]:
-    """Stops, disables and removes the old unit; its process holds the API port and the USB link.
-
-    When `systemctl` fails, the unit stays in place and `LegacyError` is raised.
-    """
-    path = legacy_unit_path()
-    if not path.exists():
-        return []
-    command = ["systemctl", "--user", "disable", "--now", LEGACY_UNIT]
-    try:
-        result = subprocess.run(command, check=False)
-    except OSError as exc:
-        raise LegacyError(
-            f"Nie można uruchomić `{' '.join(command)}`: {exc.strerror or exc}"
-        ) from None
-    if result.returncode != 0:
-        raise LegacyError(f"`{' '.join(command)}` zakończyło się kodem {result.returncode}")
-    try:
-        path.unlink()
-    except OSError as exc:
-        raise LegacyError(f"Nie można usunąć {path}: {exc.strerror or exc}") from None
-    return [f"Usunięto {path} (usługa zatrzymana i wyłączona)"]

@@ -52,15 +52,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _run() -> int:
-    from zerknij import legacy
     from zerknij.app import StartupError, run_daemon
+    from zerknij.platform import current_platform
 
-    old_unit = legacy.legacy_unit_path()
-    if old_unit.exists():
+    service = current_platform().service
+    if service is not None and service.legacy_installed():
         # An old daemon may still be running on the old directories: we do not touch them from under
         # it.
         print(
-            f"Znaleziono {old_unit}: przejście ze starej nazwy przez `zerknij install-service`",
+            f"Znaleziono {service.legacy_location()}: przejście ze starej nazwy przez"
+            " `zerknij install-service`",
             file=sys.stderr,
         )
     else:
@@ -102,6 +103,34 @@ def _ui() -> int:
         print(exc, file=sys.stderr)
         return 1
     print("Otwieram ekran w Chrome")
+    return 0
+
+
+def _install_service() -> int:
+    """Rename migration first (old unit, then directories and hooks), then the new service."""
+    from zerknij import service_unit
+    from zerknij.platform import Capability, current_platform
+    from zerknij.platform.service import ServiceError
+
+    service = current_platform().service
+    if service is None:
+        print(f"Brak {Capability.ServiceInstaller} na tej platformie", file=sys.stderr)
+        return 1
+    try:
+        retired = service.retire_legacy()
+    except ServiceError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    for line in retired:
+        print(line, file=sys.stderr)
+    _migrate_legacy()
+    try:
+        report = service.install(service_unit.daemon_executable())
+    except ServiceError as exc:
+        print(exc.message, file=sys.stderr)
+        return 1
+    for line in report:
+        print(line)
     return 0
 
 
@@ -242,18 +271,7 @@ def main(argv: list[str] | None = None) -> int:
         print(schema_json(), end="")
         return 0
     if args.command == "install-service":
-        from zerknij.legacy import LegacyError, retire_legacy_unit
-        from zerknij.service_unit import install_service
-
-        try:
-            retired = retire_legacy_unit()
-        except LegacyError as exc:
-            print(exc, file=sys.stderr)
-            return 1
-        for line in retired:
-            print(line, file=sys.stderr)
-        _migrate_legacy()
-        return install_service()
+        return _install_service()
     if args.command == "auth":
         from zerknij.google_login import auth_google
 

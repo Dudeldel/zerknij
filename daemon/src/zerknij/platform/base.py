@@ -7,6 +7,7 @@ from typing import ClassVar
 from zerknij.platform.launcher import AppLauncher
 from zerknij.platform.media import MediaControl
 from zerknij.platform.microphone import Microphone
+from zerknij.platform.service import ServiceInstaller
 from zerknij.platform.session_lock import SessionLock
 from zerknij.platform.terminal import Terminal
 
@@ -49,7 +50,7 @@ class Platform:
     microphone: Microphone | None = None
     launcher: AppLauncher | None = None
     terminal: Terminal | None = None
-    service: object | None = None
+    service: ServiceInstaller | None = None
     stats: object | None = None
     serial: object | None = None
     notifications: object | None = None

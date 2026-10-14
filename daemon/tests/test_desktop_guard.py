@@ -7,11 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from zerknij.core.checks import Check
 from zerknij.platform.launcher import LaunchError, ProcessCheckError
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.microphone import MicrophoneError
 
-GUARDED = ("systemd-run", "gnome-terminal", "pactl", "pgrep")
+GUARDED = ("systemd-run", "systemctl", "gnome-terminal", "pactl", "pgrep")
 
 
 def test_guard_programs_come_first_on_path(tmp_path: Path) -> None:
@@ -47,6 +48,18 @@ async def test_platform_launcher_runs_the_guard() -> None:
     with pytest.raises(ProcessCheckError) as check_info:
         await launcher.is_running("Discord")
     assert check_info.value.message == "pgrep: kod wyjścia 97"
+
+
+async def test_platform_service_runs_the_guard() -> None:
+    service = linux_platform().service
+    assert service is not None
+    assert await service.diagnose() == [
+        Check(
+            "usługa systemd",
+            False,
+            "zerknij.service: unknown (instalacja: zerknij install-service)",
+        )
+    ]
 
 
 def test_pgrep_guard_exit_code() -> None:

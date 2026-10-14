@@ -34,9 +34,8 @@ from zerknij.integrations.git import GitError, current_branch, remote_url
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient, build_jql
 from zerknij.integrations.openmeteo import OpenMeteoClient
-from zerknij.platform import Platform, current_platform
+from zerknij.platform import Capability, Platform, current_platform
 from zerknij.secrets import Secrets, SecretsError, load_secrets
-from zerknij.service_unit import UNIT_NAME
 from zerknij.sources.claude_usage import UsageWindow, parse_usage
 from zerknij.sources.clock import WEEKDAYS_SHORT_PL
 from zerknij.sources.health import DisplayUsbHealth
@@ -47,11 +46,9 @@ from zerknij.usblink.link import safe_firmware
 # A hung bus, systemctl or daemon must not stop `doctor` from producing a result.
 SYSTEMCTL_TIMEOUT_S = 5.0
 API_TIMEOUT_S = 5.0
-# Service state for which we suggest logs instead of installation (e.g. a restart loop).
 DISCOVERY_NAME = "Bitbucket: repo z review (30 dni)"
 DISCOVERY_DAYS = 30
 DISCOVERY_CONCURRENCY = 4
-SERVICE_STATES_WITH_LOGS = frozenset({"failed", "activating", "deactivating"})
 MISSING = "—"
 PORT_PATTERN = re.compile(r"/dev/ttyACM\d+")
 # ModemManager and udev rules (ESP display plan, D5); tests replace both constants.
@@ -321,29 +318,6 @@ def check_claude_hooks(api: ApiConfig) -> Check:
     return Check(name, True, f"{len(claude_hooks.HOOK_EVENTS)} hooków, skrypt {script}")
 
 
-def check_service() -> Check:
-    name = "usługa systemd"
-    if shutil.which("systemctl") is None:
-        return Check(name, False, "brak systemctl")
-    try:
-        result = subprocess.run(
-            ["systemctl", "--user", "is-active", UNIT_NAME],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=SYSTEMCTL_TIMEOUT_S,
-        )
-    except subprocess.TimeoutExpired:
-        return Check(name, False, f"systemctl nie odpowiada w {SYSTEMCTL_TIMEOUT_S:g} s")
-    state = result.stdout.strip() or "unknown"
-    detail = f"{UNIT_NAME}: {state}"
-    if state in SERVICE_STATES_WITH_LOGS:
-        detail += " (logi: journalctl --user -u zerknij)"
-    elif state != "active":
-        detail += " (instalacja: zerknij install-service)"
-    return Check(name, state == "active", detail)
-
-
 async def check_daemon(api: ApiConfig, token: str) -> Check:
     name = "API daemona"
     url = api.client_url
@@ -554,7 +528,12 @@ async def run_checks(
         checks.extend(await desktop_checks(config, secrets, platform))
         if config.display_usb.enabled:
             checks.append(check_modemmanager())
-    checks.append(check_service())
+    if platform.service is not None:
+        checks.extend(await platform.service.diagnose())
+    else:
+        checks.append(
+            Check("usługa", False, f"Brak {Capability.ServiceInstaller} na tej platformie")
+        )
     if token is not None:
         api = config.api if config else ApiConfig()
         checks.append(await check_daemon(api, token))

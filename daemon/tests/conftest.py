@@ -25,7 +25,7 @@ _PATH_OVERRIDES = (
 )
 
 # Desktop programs a test must not really launch (M7): a guard stands in for them.
-_GUARDED_PROGRAMS = ("systemd-run", "gnome-terminal", "pactl", "pgrep")
+_GUARDED_PROGRAMS = ("systemd-run", "systemctl", "gnome-terminal", "pactl", "pgrep")
 _GUARD_SCRIPT = '#!/bin/sh\necho "zerknij-test-guard: $0" >&2\nexit 97\n'
 _NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-test-session-bus"
 
@@ -51,8 +51,8 @@ def isolated_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def desktop_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """No test touches the real desktop programs or the user's session bus.
 
-    First, `PATH` gets a directory with fakes of `systemd-run`, `gnome-terminal`, `pactl` and
-    `pgrep` (exit code 97 and a message on stderr), and `DBUS_SESSION_BUS_ADDRESS` points to a
+    First, `PATH` gets a directory with fakes of `systemd-run`, `systemctl`, `gnome-terminal`,
+    `pactl` and `pgrep` (exit code 97 and a message on stderr), and `DBUS_SESSION_BUS_ADDRESS` points to a
     nonexistent socket. A test that needs one of these programs supplies its own fake through a
     module constant or a parameter, never the real program.
     """

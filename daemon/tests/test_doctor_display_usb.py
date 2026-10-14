@@ -331,11 +331,12 @@ async def run_with_daemon(
     async def no_usage(_config: Any) -> Check:
         return Check("claude: limity", True, "fake")
 
-    def no_service() -> Check:
-        return Check("usługa systemd", True, "fake")
+    class NoService:
+        async def diagnose(self) -> list[Check]:
+            return [Check("usługa systemd", True, "fake")]
 
     monkeypatch.setattr(doctor, "check_claude_usage", no_usage)
-    monkeypatch.setattr(doctor, "check_service", no_service)
+    monkeypatch.setattr("zerknij.platform.linux.LinuxServiceInstaller", NoService)
     if with_token:
         paths.api_token_file().write_text(TOKEN, encoding="utf-8")
         paths.api_token_file().chmod(0o600)

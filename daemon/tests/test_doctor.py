@@ -3,11 +3,9 @@
 import json
 import shutil
 import socket
-import subprocess
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
@@ -34,7 +32,6 @@ from zerknij.doctor import (
     check_claude_hooks,
     check_claude_usage,
     check_daemon,
-    check_service,
     check_token,
     print_checks,
     run_checks,
@@ -79,42 +76,6 @@ def test_check_token_reports_wrong_mode(monkeypatch: pytest.MonkeyPatch, tmp_pat
     assert (check.ok, token) == (False, None)
     assert "ma uprawnienia 644" in check.detail
     assert TOKEN not in check.detail
-
-
-@pytest.mark.parametrize(
-    ("stdout", "ok", "hint"),
-    [
-        ("active\n", True, ""),
-        ("inactive\n", False, " (instalacja: zerknij install-service)"),
-        ("activating\n", False, " (logi: journalctl --user -u zerknij)"),
-        ("failed\n", False, " (logi: journalctl --user -u zerknij)"),
-    ],
-)
-def test_check_service_reads_is_active(
-    monkeypatch: pytest.MonkeyPatch, stdout: str, ok: bool, hint: str
-) -> None:
-    calls: list[tuple[list[str], dict[str, Any]]] = []
-
-    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        calls.append((command, kwargs))
-        return subprocess.CompletedProcess(command, 0 if ok else 3, stdout=stdout, stderr="")
-
-    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    state = stdout.strip()
-    assert check_service() == Check("usługa systemd", ok, f"zerknij.service: {state}{hint}")
-    [(command, kwargs)] = calls
-    assert command == ["systemctl", "--user", "is-active", "zerknij.service"]
-    assert kwargs["timeout"] == doctor.SYSTEMCTL_TIMEOUT_S
-
-
-def test_check_service_survives_hanging_systemctl(monkeypatch: pytest.MonkeyPatch) -> None:
-    def hanging_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
-
-    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(subprocess, "run", hanging_run)
-    assert check_service() == Check("usługa systemd", False, "systemctl nie odpowiada w 5 s")
 
 
 async def test_check_daemon_reports_lock_detection_of_daemon(
@@ -271,6 +232,47 @@ async def test_run_checks_reports_missing_lock_detection(
     checks = await run_checks(platform=fake_platform())
     assert checks[3] == Check("blokada", False, "Brak wykrywania blokady na tej platformie")
     assert [check.name for check in checks][:4] == ["config", "token API", "sekrety", "blokada"]
+
+
+class FixedService:
+    """A `ServiceInstaller` whose diagnosis is fixed (the Linux one is in tests/platform/linux)."""
+
+    def install(self, executable: Path) -> list[str]:
+        raise AssertionError("doctor does not install the service")
+
+    def legacy_installed(self) -> bool:
+        raise AssertionError("doctor does not look for the old service")
+
+    def legacy_location(self) -> str:
+        raise AssertionError("doctor does not look for the old service")
+
+    def retire_legacy(self) -> list[str]:
+        raise AssertionError("doctor does not retire the old service")
+
+    async def diagnose(self) -> list[Check]:
+        return [Check("usługa: test", True, "a")]
+
+
+async def test_run_checks_lists_the_platform_service_diagnosis(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    checks = await run_checks(platform=fake_platform(service=FixedService()))
+    assert checks[-1] == Check("usługa: test", True, "a")
+
+
+async def test_run_checks_reports_missing_service_installer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    checks = await run_checks(platform=fake_platform())
+    assert checks[-1] == Check("usługa", False, "Brak ServiceInstaller na tej platformie")
 
 
 def test_print_checks_marks_and_exit_code(capsys: pytest.CaptureFixture[str]) -> None:

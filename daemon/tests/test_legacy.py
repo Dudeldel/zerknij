@@ -1,5 +1,4 @@
 import json
-import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -111,30 +110,6 @@ def test_hooks_untouched_when_old_entries_absent(xdg: Path) -> None:
     assert not paths.claude_settings_file().exists()
 
 
-def test_retires_old_unit(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[list[str]] = []
-
-    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        calls.append(command)
-        return subprocess.CompletedProcess(command, 0)
-
-    monkeypatch.setattr(subprocess, "run", run)
-    old_unit = xdg / "config" / "systemd" / "user" / "deskstation.service"
-    old_unit.parent.mkdir(parents=True)
-    old_unit.write_text("[Unit]\n", encoding="utf-8")
-
-    report = legacy.retire_legacy_unit()
-
-    assert calls == [["systemctl", "--user", "disable", "--now", "deskstation.service"]]
-    assert not old_unit.exists()
-    assert len(report) == 1
-
-
-def test_no_old_unit_no_systemctl(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("systemctl"))
-    assert legacy.retire_legacy_unit() == []
-
-
 def install_old_hooks(root: Path) -> Path:
     old_script = (root / "config" / "deskstation" / "claude-hook.sh").absolute()
     settings = paths.claude_settings_file()
@@ -203,35 +178,3 @@ def test_invalid_settings_reported_and_left_unchanged(xdg: Path) -> None:
     assert len(report) == 1
     assert report[0].startswith("Nie przeniesiono hooków")
     assert settings.read_text(encoding="utf-8") == "to nie JSON"
-
-
-def make_old_unit(root: Path) -> Path:
-    old_unit = root / "config" / "systemd" / "user" / "deskstation.service"
-    old_unit.parent.mkdir(parents=True)
-    old_unit.write_text("[Unit]\n", encoding="utf-8")
-    return old_unit
-
-
-def test_retire_unit_failing_command_keeps_unit(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        subprocess, "run", lambda command, **kw: subprocess.CompletedProcess(command, 1)
-    )
-    old_unit = make_old_unit(xdg)
-
-    with pytest.raises(legacy.LegacyError):
-        legacy.retire_legacy_unit()
-    assert old_unit.exists()
-
-
-def test_retire_unit_missing_systemctl_keeps_unit(
-    xdg: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        raise FileNotFoundError(2, "No such file or directory")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    old_unit = make_old_unit(xdg)
-
-    with pytest.raises(legacy.LegacyError):
-        legacy.retire_legacy_unit()
-    assert old_unit.exists()
