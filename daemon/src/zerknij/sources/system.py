@@ -132,8 +132,9 @@ class SystemSource(PollingSource):
         return self._apply(sample)
 
     def _read(self) -> _Sample:
+        at = self._monotonic()
         reading = self._stats.read()
-        return _Sample(self._monotonic(), reading)
+        return _Sample(at, reading)
 
     def _apply(self, sample: _Sample) -> SystemData:
         prev = None if self._prev is None else self._prev.reading

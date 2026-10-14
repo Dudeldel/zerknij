@@ -55,8 +55,8 @@ def desktop_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
     First, `PATH` gets a directory with fakes of `systemd-run`, `systemctl`, `gnome-terminal`,
     `pactl` and `pgrep` (exit code 97 and a message on stderr), and `DBUS_SESSION_BUS_ADDRESS`
-    points to a nonexistent socket. A test that needs one of these programs supplies its own fake through a
-    module constant or a parameter, never the real program.
+    points to a nonexistent socket. A test that needs one of these programs supplies its own
+    fake through a module constant or a parameter, never the real program.
     """
     guard_dir = tmp_path / "guard-bin"
     guard_dir.mkdir()
