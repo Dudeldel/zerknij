@@ -14,7 +14,7 @@ from zerknij.core.actions import ActionError
 from zerknij.hubs import browser as browser_mod
 from zerknij.hubs.browser import BrowserHub, ExtensionUrlOpener
 from zerknij.integrations.chrome import INVALID_URL_MESSAGE
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 DEMO = "https://demo.atlassian.net/browse/DEMO-101"
 SECRET = "SEKRET"

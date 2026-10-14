@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from zerknij.platform.launcher import LaunchError, ProcessCheckError
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.microphone import MicrophoneError
 
@@ -33,6 +34,19 @@ async def test_platform_microphone_runs_the_guard() -> None:
     with pytest.raises(MicrophoneError) as excinfo:
         await microphone.is_muted()
     assert excinfo.value.message == "pactl: kod wyjścia 97"
+
+
+async def test_platform_launcher_runs_the_guard() -> None:
+    launcher = linux_platform().launcher
+    assert launcher is not None
+    with pytest.raises(LaunchError) as launch_info:
+        await launcher.launch(["google-chrome"])
+    assert str(launch_info.value) == (
+        "Program google-chrome zakończył się kodem 97 zaraz po uruchomieniu"
+    )
+    with pytest.raises(ProcessCheckError) as check_info:
+        await launcher.is_running("Discord")
+    assert check_info.value.message == "pgrep: kod wyjścia 97"
 
 
 def test_pgrep_guard_exit_code() -> None:

@@ -21,7 +21,7 @@ from zerknij.core.db import Database
 from zerknij.core.store import StateStore
 from zerknij.core.topics import ErrorKind
 from zerknij.hubs.mail import MailState
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 from zerknij.sources.mail import (
     MAIL_ID_MAX_CHARS,
     build_mail_view,

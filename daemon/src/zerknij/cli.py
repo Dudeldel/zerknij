@@ -83,13 +83,18 @@ def _run() -> int:
 
 
 def _ui() -> int:
-    from zerknij.integrations.launcher import Launcher, LaunchError
+    from zerknij.platform import Capability, current_platform
+    from zerknij.platform.launcher import LaunchError
     from zerknij.ui_launch import UiLaunchError, open_ui
 
+    launcher = current_platform().launcher
+    if launcher is None:
+        print(f"Brak {Capability.AppLauncher} na tej platformie", file=sys.stderr)
+        return 1
     try:
         config = load_config(paths.config_file())
         token = read_api_token(paths.api_token_file())
-        asyncio.run(open_ui(config, token, launcher=Launcher()))
+        asyncio.run(open_ui(config, token, launcher=launcher))
     except FileNotFoundError:
         print(f"Brak {paths.api_token_file()}; czy daemon był uruchomiony?", file=sys.stderr)
         return 1

@@ -13,7 +13,7 @@ from zerknij.core.db import Database
 from zerknij.core.store import StateStore
 from zerknij.core.topics import ErrorKind
 from zerknij.hubs.base import ExtensionTimeout
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 from zerknij.sources.calendar import CalendarData, CalendarEvent
 
 EMAIL = "a@example.com"

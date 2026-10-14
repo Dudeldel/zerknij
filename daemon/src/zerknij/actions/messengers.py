@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 from zerknij.config import MessengerApp
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.integrations.chrome import UrlOpener
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 # Messenger at facebook.com/messages (decision 19); the address is also `match` for `open_or_focus`.
 MESSENGER_URLS: dict[MessengerApp, str] = {

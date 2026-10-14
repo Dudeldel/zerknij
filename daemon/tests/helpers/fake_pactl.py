@@ -2,10 +2,9 @@
 
 `FakePactl.microphone()` is a `LinuxMicrophone` running the stand-in; `install_fake_pactl` also
 makes `linux_platform()` build such a microphone (for tests of the whole daemon and `doctor`).
-Each call appends JSON
-`{argv, LC_ALL}` to `calls.jsonl`. Failure modes (`mode`): `fail` (code 1, `SEKRET` on stderr),
-`garbage` (prints `Wyciszenie: tak`), `sleep` (sleeps 30 s); they apply to all commands except
-`subscribe`.
+Each call appends JSON `{argv, LC_ALL}` to `calls.jsonl`. Failure modes (`mode`): `fail` (code 1,
+`SEKRET` on stderr), `garbage` (prints `Wyciszenie: tak`), `sleep` (sleeps 30 s); they apply to
+all commands except `subscribe`.
 """
 
 import functools

@@ -27,11 +27,10 @@ from zerknij.config import (
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.hubs.base import ExtensionError, to_action_error
 from zerknij.hubs.browser import BrowserHub
-from zerknij.integrations.launcher import Launcher, LaunchError
-from zerknij.integrations.procs import ProcessCheckError, is_running
 from zerknij.integrations.terminal import running_markers, tab_marker, terminal_argv
 from zerknij.macros.look import BUILTIN_LOOKS
 from zerknij.macros.model import ErrorBody, MacroOutcome, MacroResult, StepResult
+from zerknij.platform.launcher import AppLauncher, LaunchError, ProcessCheckError
 
 log = structlog.get_logger(__name__)
 
@@ -176,12 +175,14 @@ def branch_macros(
     ]
 
 
-def launch_executor(launcher: Launcher) -> StepExecutor:
-    """`launch` step: a program through `Launcher` (login shell, decision 3), `skip_if_running`."""
+def launch_executor(launcher: AppLauncher) -> StepExecutor:
+    """`launch` step: a program through the `AppLauncher` (login shell, decision 3),
+    `skip_if_running`.
+    """
 
     async def execute(step: LaunchStep, ctx: StepContext) -> bool:
         try:
-            if step.skip_if_running is not None and await is_running(step.skip_if_running):
+            if step.skip_if_running is not None and await launcher.is_running(step.skip_if_running):
                 return True
             # Method from the object on every call: tests replace it with `Daemon.launcher`.
             await launcher.launch(step.argv, env=step.env or None, login_shell=True)
@@ -255,7 +256,7 @@ async def _confirm_tabs(markers: set[str], prefix: str, limit_s: float) -> set[s
         await asyncio.sleep(min(TERMINAL_POLL_S, remaining))
 
 
-def terminal_executor(launcher: Launcher) -> StepExecutor:
+def terminal_executor(launcher: AppLauncher) -> StepExecutor:
     """`terminal` step: a new window only with the tabs whose markers are missing (decision 1).
 
     When all tabs of the step are alive, the step is skipped. After launching, the step waits for

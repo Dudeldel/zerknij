@@ -13,14 +13,15 @@ from structlog.testing import capture_logs
 from tests.helpers.fake_proc import add_process, add_tab, add_terminal_server
 from zerknij.config import TerminalStep, TerminalTab
 from zerknij.core.actions import ActionError
-from zerknij.integrations import procs
-from zerknij.integrations.launcher import Launcher, LaunchError
+from zerknij.integrations import terminal
 from zerknij.integrations.terminal import terminal_argv
 from zerknij.macros import steps
 from zerknij.macros.steps import StepContext, StepsMacro, terminal_executor
+from zerknij.platform.launcher import LaunchError
+from zerknij.platform.linux.launcher import LinuxLauncher
 
 
-class RecordingLauncher(Launcher):
+class RecordingLauncher(LinuxLauncher):
     """Records `launch` calls; `on_launch` simulates tabs that appear."""
 
     def __init__(
@@ -60,7 +61,7 @@ def repo(tmp_path: Path) -> Path:
 def proc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "proc"
     add_terminal_server(root)
-    monkeypatch.setattr(procs, "PROC", root)
+    monkeypatch.setattr(terminal, "PROC", root)
     return root
 
 

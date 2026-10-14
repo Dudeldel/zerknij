@@ -15,7 +15,7 @@ from urllib.parse import quote
 from zerknij import paths
 from zerknij.api.ui import MISSING_UI_MESSAGE
 from zerknij.config import Config
-from zerknij.integrations.launcher import Launcher
+from zerknij.platform.launcher import AppLauncher
 
 UI_START_FILE = "ui-start.html"
 WINDOW_SIZE = "800,480"
@@ -49,7 +49,7 @@ def _write_private_atomic(target: Path, text: str) -> None:
         raise
 
 
-async def open_ui(config: Config, token: str, *, launcher: Launcher) -> Path:
+async def open_ui(config: Config, token: str, *, launcher: AppLauncher) -> Path:
     """Writes `ui-start.html` and starts Chrome in an app window; returns the file path."""
     ui_dir = config.ui.dir
     if ui_dir is None or not (ui_dir / "index.html").is_file():

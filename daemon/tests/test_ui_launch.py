@@ -12,13 +12,14 @@ from urllib.parse import unquote
 import pytest
 
 from zerknij.config import ApiConfig, Config, UiConfig
-from zerknij.integrations.launcher import Launcher, LaunchError
+from zerknij.platform.launcher import LaunchError
+from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE, UiLaunchError, open_ui
 
 TOKEN = "k" * 20 + "_-" + "Z" * 20
 
 
-class FakeLauncher(Launcher):
+class FakeLauncher(LinuxLauncher):
     def __init__(self, error: Exception | None = None) -> None:
         super().__init__()
         self.calls: list[list[str]] = []

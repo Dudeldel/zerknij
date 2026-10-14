@@ -20,11 +20,9 @@ FORBIDDEN_COMMANDS = frozenset(
 # {path relative to src/zerknij: violations as reported by `find_violations`}
 ALLOWED: dict[str, set[str]] = {
     "doctor.py": {'"/dev/ttyACM\\d+"', '"systemctl"'},
-    "doctor_desktop.py": {'"systemctl"', "import dbus_fast"},
-    "integrations/launcher.py": {'"systemd-run"', "import ctypes"},
-    "integrations/procs.py": {'"/proc"', '"pgrep"', "os.getuid"},
+    "doctor_desktop.py": {"import dbus_fast"},
     "integrations/sysstats.py": {'"/proc"', "os.statvfs"},
-    "integrations/terminal.py": {'"gnome-terminal"', "os.getuid"},
+    "integrations/terminal.py": {'"/proc"', '"gnome-terminal"', "os.getuid"},
     "legacy.py": {'"systemctl"'},
     "service_unit.py": {'"systemctl"'},
     "sources/discord.py": {'"/proc"', "import dbus_fast"},

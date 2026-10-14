@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from typing import Protocol
 from urllib.parse import urlsplit
 
-from zerknij.integrations.launcher import Launcher, LaunchError
+from zerknij.platform.launcher import AppLauncher, LaunchError
 
 _WEB_SCHEME = re.compile(r"https?://", re.IGNORECASE)
 
@@ -35,7 +35,7 @@ def is_web_url(url: str) -> bool:
 
 
 class ChromeOpener:
-    def __init__(self, launcher: Launcher, chrome_command: Sequence[str]) -> None:
+    def __init__(self, launcher: AppLauncher, chrome_command: Sequence[str]) -> None:
         self._launcher = launcher
         self._chrome_command = list(chrome_command)
 

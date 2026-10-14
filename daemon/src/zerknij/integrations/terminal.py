@@ -15,9 +15,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from zerknij.config import TerminalTab
-from zerknij.integrations import procs
 
 GNOME_TERMINAL = "gnome-terminal"
+# Read at call time (`terminal.PROC`), so tests substitute the tree through `monkeypatch`.
+PROC = Path("/proc")
 MARKER_ENV = "ZERKNIJ_TAB"
 # `comm` of the `gnome-terminal-server` process: the kernel truncates the name to 15 characters.
 TERMINAL_SERVER_COMM = b"gnome-terminal-"
@@ -135,7 +136,7 @@ def running_markers(prefix: str, *, proc: Path | None = None, uid: int | None = 
     A read error of a single process (vanished, no permission, zombie) skips it. An error
     listing the process directory itself goes further: without it we cannot tell what is missing.
     """
-    root = procs.PROC if proc is None else proc
+    root = PROC if proc is None else proc
     owner = os.getuid() if uid is None else uid
     found: set[str] = set()
     parents: dict[str, bytes | None] = {}

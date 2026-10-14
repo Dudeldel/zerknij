@@ -8,9 +8,7 @@ rev-parse` and `for-each-ref`) and does no `git fetch`.
 """
 
 import asyncio
-import contextlib
 import os
-import subprocess
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -21,16 +19,15 @@ from zerknij.actions.branch import ticket_from_branch
 from zerknij.config import BUILTIN_MACRO_IDS, Config, LaunchStep, MacroConfig, TerminalStep
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
-from zerknij.integrations import git, procs, sysstats
+from zerknij.integrations import git, sysstats
 from zerknij.integrations.git import GitError
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient
-from zerknij.integrations.launcher import LOGIN_SHELL_PREFIX
-from zerknij.integrations.procs import ProcessCheckError
 from zerknij.integrations.sysstats import SysStatsError
 from zerknij.integrations.terminal import GNOME_TERMINAL
 from zerknij.macros.look import FAVORITES_MAX
 from zerknij.platform import Capability, Platform
+from zerknij.platform.launcher import AppLauncher, ProcessCheckError
 from zerknij.platform.linux.dbus import (
     CALL_TIMEOUT_S,
     DBusCallError,
@@ -41,21 +38,14 @@ from zerknij.platform.linux.dbus import (
 )
 from zerknij.platform.media import MediaControl, MediaError
 from zerknij.platform.microphone import Microphone, MicrophoneError
-from zerknij.platform.processes import group_spawn_kwargs, kill_group
 from zerknij.secrets import Secrets
 from zerknij.sources.discord import is_discord_pid, monitor_handler
 from zerknij.sources.discord_logic import MONITOR_RULES
 from zerknij.sources.jira import find_unknown_statuses, format_unknown_statuses
 
-COMMAND_CHECK_TIMEOUT_S = 5.0
-# Module constant so that tests can substitute a fake (read at call time).
-SYSTEMCTL = "systemctl"
-SYSTEMCTL_TIMEOUT_S = 5.0
 UNKNOWN_SERVICE_PATH = (
     "PATH usługi nieznany (systemctl --user show-environment), sprawdzono PATH terminala"
 )
-# The same login shell as in `launch` (decision 3); the last "bash" is `$0`.
-_COMMAND_CHECK = (LOGIN_SHELL_PREFIX[0], "-lc", 'command -v -- "$1"', "bash")
 # The kernel truncates the process name to this many characters.
 _COMM_MAX = 15
 # The shortest `basename(argv[0])` that matches as a substring of the process name.
@@ -67,6 +57,7 @@ _GENERIC_PROGRAMS = frozenset(
 )
 BRANCH_EXAMPLES = 10
 NO_SESSION_BUS = "brak szyny sesji DBus"
+NO_LAUNCHER = f"Brak {Capability.AppLauncher} na tej platformie"
 
 
 async def check_media(config: Config, media: MediaControl | None) -> Check:
@@ -151,74 +142,6 @@ async def check_system_stats() -> Check:
     return await asyncio.to_thread(_system_stats_check)
 
 
-async def _service_path() -> str | None:
-    """Service `PATH` from `systemctl --user show-environment`; `None` when it cannot be read.
-
-    The service (and `launch`) starts with the `PATH` of the `systemd --user` manager, not of the
-    terminal `doctor` was run from: programs added to `PATH` e.g. by nvm in `.bashrc` are not seen
-    by the service.
-    """
-    try:
-        process = await asyncio.create_subprocess_exec(
-            SYSTEMCTL,
-            "--user",
-            "show-environment",
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        )
-    except OSError:
-        return None
-    try:
-        async with asyncio.timeout(SYSTEMCTL_TIMEOUT_S):
-            stdout, _ = await process.communicate()
-    except TimeoutError:
-        return None
-    finally:
-        if process.returncode is None:
-            with contextlib.suppress(ProcessLookupError):
-                process.kill()
-            await process.wait()
-    if process.returncode != 0:
-        return None
-    for line in stdout.decode(errors="replace").splitlines():
-        if line.startswith("PATH="):
-            return line.removeprefix("PATH=")
-    return None
-
-
-async def _login_shell_problem(program: str, path: str) -> str | None:
-    """Problem when a login shell with `PATH` equal to `path` does not find `program`.
-
-    This is how `launch` will start the program from the service (decision 3).
-    """
-    try:
-        process = await asyncio.create_subprocess_exec(
-            *_COMMAND_CHECK,
-            program,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env={**os.environ, "PATH": path},
-            # Own group: on the limit, everything started by the profile files dies too.
-            **group_spawn_kwargs(),
-        )
-    except OSError:
-        return f"{_COMMAND_CHECK[0]}: brak programu"
-    try:
-        async with asyncio.timeout(COMMAND_CHECK_TIMEOUT_S):
-            code = await process.wait()
-    except TimeoutError:
-        return f"{program}: powłoka logowania nie odpowiada w {COMMAND_CHECK_TIMEOUT_S:g} s"
-    finally:
-        if process.returncode is None:
-            kill_group(process)
-            await process.wait()
-    if code != 0:
-        return f"{program}: nie ma w PATH powłoki logowania"
-    return None
-
-
 def _candidates(name: str, argv0: str, names: set[str]) -> list[str]:
     """Running processes that may be the application of a step (spec §10.2), case-insensitive.
 
@@ -240,7 +163,8 @@ def _candidates(name: str, argv0: str, names: set[str]) -> list[str]:
 
 
 class _Report:
-    def __init__(self) -> None:
+    def __init__(self, launcher: AppLauncher | None = None) -> None:
+        self._launcher = launcher
         self.problems: list[str] = []
         self.notes: list[str] = []
         # Notes are always shown, also next to problems.
@@ -253,9 +177,9 @@ class _Report:
         if text not in self.problems:
             self.problems.append(text)
 
-    async def _login_path(self) -> str:
+    async def _login_path(self, launcher: AppLauncher) -> str:
         if self._path is None:
-            path = await _service_path()
+            path = await launcher.service_path()
             if path is None:
                 self.caveats.append(UNKNOWN_SERVICE_PATH)
                 path = os.environ.get("PATH", os.defpath)
@@ -263,16 +187,20 @@ class _Report:
         return self._path
 
     async def program(self, program: str) -> None:
+        if self._launcher is None:
+            self.problem(NO_LAUNCHER)
+            return
         if program not in self._programs:
-            self._programs[program] = await _login_shell_problem(program, await self._login_path())
+            path = await self._login_path(self._launcher)
+            self._programs[program] = await self._launcher.program_problem(program, path)
         problem = self._programs[program]
         if problem is not None:
             self.problem(problem)
 
-    def process_names(self) -> set[str]:
+    def process_names(self, launcher: AppLauncher) -> set[str]:
         if self._names is None:
             try:
-                self._names = procs.process_names()
+                self._names = launcher.process_names()
             except OSError:
                 self._names = set()
         return self._names
@@ -280,24 +208,27 @@ class _Report:
     async def skip_if_running(self, step: LaunchStep) -> None:
         name = step.skip_if_running
         assert name is not None
+        if self._launcher is None:
+            self.problem(NO_LAUNCHER)
+            return
         try:
-            running = await procs.is_running(name)
+            running = await self._launcher.is_running(name)
         except ProcessCheckError as exc:
             self.problem(exc.message)
             return
         if running:
             self.notes.append(f"{name}: działa")
             return
-        candidates = _candidates(name, step.argv[0], self.process_names())
+        candidates = _candidates(name, step.argv[0], self.process_names(self._launcher))
         if candidates:
             self.problem(f"skip_if_running {name}: działa {', '.join(candidates)}, popraw nazwę")
         else:
             self.notes.append(f"{name}: aplikacja nie działa, nazwy nie sprawdzono")
 
 
-async def check_macro(macro: MacroConfig) -> Check:
+async def check_macro(macro: MacroConfig, *, launcher: AppLauncher | None) -> Check:
     """Step programs in the login shell's `PATH`, `skip_if_running` names and tab directories."""
-    report = _Report()
+    report = _Report(launcher)
     for step in macro.steps:
         if isinstance(step, LaunchStep):
             await report.program(step.argv[0])
@@ -414,7 +345,7 @@ async def desktop_checks(
     if config.discord is not None:
         checks.append(await check_discord())
     for macro in config.macros:
-        checks.append(await check_macro(macro))
+        checks.append(await check_macro(macro, launcher=platform.launcher))
     checks.append(check_favorites(config))
     if config.standup is not None:
         checks.append(await check_standup(config, secrets))

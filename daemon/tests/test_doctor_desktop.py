@@ -1,5 +1,6 @@
 """`doctor`: M7 desktop items (media, mic, macros, standup) and their helpers (spec §4.4, §13)."""
 
+import functools
 import os
 import shlex
 import subprocess
@@ -37,9 +38,11 @@ from zerknij.doctor_desktop import (
     check_system_stats,
     desktop_checks,
 )
-from zerknij.integrations import git, procs, sysstats
+from zerknij.integrations import git, sysstats
 from zerknij.integrations.git import GitError
+from zerknij.platform.linux import launcher as linux_launcher
 from zerknij.platform.linux import linux_platform
+from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.secrets import Secrets
@@ -60,50 +63,54 @@ def macro(*steps: dict[str, Any], macro_id: str = "startup") -> MacroConfig:
     return MacroConfig.model_validate({"id": macro_id, "label": "Start", "steps": list(steps)})
 
 
-def install_pgrep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
+def install_pgrep(tmp_path: Path, code: int) -> None:
+    """The `pgrep` of the `launcher` fixture exits with `code`."""
     code_file = tmp_path / "pgrep-code"
     code_file.write_text(str(code), encoding="utf-8")
     script = tmp_path / "fake-pgrep"
     script.write_text(PGREP_SCRIPT.format(code=code_file), encoding="utf-8")
     script.chmod(0o755)
-    monkeypatch.setattr(procs, "PGREP", str(script))
 
 
 # Fake `systemctl --user show-environment`: the service environment with the given `PATH`.
 SYSTEMCTL_SCRIPT = "#!/bin/sh\nprintf 'LANG=C.UTF-8\\nPATH=%s\\nHOME=/x\\n' {path}\n"
 
 
-def install_systemctl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+def install_systemctl(tmp_path: Path, path: str) -> Path:
+    """The `systemctl` of the `launcher` fixture reports `path` as the service `PATH`."""
     script = tmp_path / "fake-systemctl"
     script.write_text(SYSTEMCTL_SCRIPT.format(path=shlex.quote(path)), encoding="utf-8")
     script.chmod(0o755)
-    monkeypatch.setattr(doctor_desktop, "SYSTEMCTL", str(script))
+    return script
 
 
 @pytest.fixture(autouse=True)
 def service_path(desktop_guard: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Service environment has the test's `PATH` (with the guard); real `systemctl` is not run."""
-    install_systemctl(tmp_path, monkeypatch, os.environ["PATH"])
+    """Service environment has the test's `PATH` (with the guard); real `systemctl` is not run,
+    also not by the launcher of `linux_platform()`.
+    """
+    script = install_systemctl(tmp_path, os.environ["PATH"])
+    monkeypatch.setattr(
+        "zerknij.platform.linux.LinuxLauncher",
+        functools.partial(LinuxLauncher, systemctl=str(script)),
+    )
 
 
 @pytest.fixture
-def proc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def proc(tmp_path: Path) -> Path:
     root = tmp_path / "proc"
     root.mkdir()
-    monkeypatch.setattr(procs, "PROC", root)
     return root
 
 
-# --- process_names ---
-
-
-def test_process_names_reads_comm_of_user_processes(proc: Path) -> None:
-    add_process(proc, 10, comm="keepass2")
-    add_process(proc, 11, comm="gnome-terminal-")
-    (proc / "self").mkdir()  # non-numeric entries are skipped
-    (proc / "12").mkdir()  # a process without `comm` (vanished) is skipped
-    assert procs.process_names() == {"keepass2", "gnome-terminal-"}
-    assert procs.process_names(proc=proc, uid=os.getuid() + 1) == set()
+@pytest.fixture
+def launcher(tmp_path: Path, proc: Path) -> LinuxLauncher:
+    """Fake `pgrep` (`install_pgrep`), fake `systemctl` (`install_systemctl`) and `proc`."""
+    return LinuxLauncher(
+        pgrep=str(tmp_path / "fake-pgrep"),
+        proc=proc,
+        systemctl=str(tmp_path / "fake-systemctl"),
+    )
 
 
 # --- git: is_repo, remote_refs ---
@@ -256,133 +263,148 @@ async def test_mic_failure_has_no_stderr(tmp_path: Path, monkeypatch: pytest.Mon
 # --- macro ---
 
 
-async def test_macro_with_missing_program(proc: Path) -> None:
-    check = await check_macro(macro({"launch": {"argv": ["brakprogramu-ds"]}}))
+async def test_macro_without_the_capability() -> None:
+    steps = ({"launch": {"argv": ["sh"]}}, {"wait": {"seconds": 1}})
+    check = await check_macro(macro(*steps), launcher=None)
+    assert check == Check("makro startup", False, "Brak AppLauncher na tej platformie")
+    check = await check_macro(macro({"wait": {"seconds": 1}}), launcher=None)
+    assert check == Check("makro startup", True, "1 kroków")
+
+
+async def test_macro_with_missing_program(launcher: LinuxLauncher) -> None:
+    check = await check_macro(macro({"launch": {"argv": ["brakprogramu-ds"]}}), launcher=launcher)
     assert check.name == "makro startup"
     assert not check.ok
     assert "brakprogramu-ds: nie ma w PATH powłoki logowania" in check.detail
 
 
-async def test_macro_with_program_in_path(proc: Path) -> None:
-    check = await check_macro(macro({"launch": {"argv": ["sh"]}}, {"wait": {"seconds": 1}}))
+async def test_macro_with_program_in_path(launcher: LinuxLauncher) -> None:
+    check = await check_macro(
+        macro({"launch": {"argv": ["sh"]}}, {"wait": {"seconds": 1}}), launcher=launcher
+    )
     assert check == Check("makro startup", True, "2 kroków")
 
 
-async def test_macro_running_skip_name_is_a_note(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    install_pgrep(tmp_path, monkeypatch, 0)
-    check = await check_macro(macro({"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}))
+async def test_macro_running_skip_name_is_a_note(tmp_path: Path, launcher: LinuxLauncher) -> None:
+    install_pgrep(tmp_path, 0)
+    check = await check_macro(
+        macro({"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}), launcher=launcher
+    )
     assert check == Check("makro startup", True, "Discord: działa")
 
 
 async def test_macro_wrong_skip_name_with_running_candidate(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    proc: Path, tmp_path: Path, launcher: LinuxLauncher
 ) -> None:
-    install_pgrep(tmp_path, monkeypatch, 1)
+    install_pgrep(tmp_path, 1)
     add_process(proc, 4242, comm="keepass2")
     add_process(proc, 4243, comm="bash")
     step = {"launch": {"argv": ["keepass2"], "skip_if_running": "KeePass"}}
-    check = await check_macro(macro(step))
+    check = await check_macro(macro(step), launcher=launcher)
     assert check.name == "makro startup"
     assert not check.ok
     assert "skip_if_running KeePass: działa keepass2, popraw nazwę" in check.detail
 
 
 async def test_macro_short_skip_name_does_not_match_substrings(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    proc: Path, tmp_path: Path, launcher: LinuxLauncher
 ) -> None:
-    install_pgrep(tmp_path, monkeypatch, 1)
+    install_pgrep(tmp_path, 1)
     add_process(proc, 4242, comm="gsd-clipboard")
     step = {"launch": {"argv": ["true"], "skip_if_running": "cli"}}
-    check = await check_macro(macro(step))
+    check = await check_macro(macro(step), launcher=launcher)
     assert check == Check("makro startup", True, "cli: aplikacja nie działa, nazwy nie sprawdzono")
 
 
 async def test_macro_keepass_as_cli_with_clipboard_process(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    proc: Path, tmp_path: Path, launcher: LinuxLauncher
 ) -> None:
     """`skip_if_running: cli` with argv `keepass2` (decision 5): KeePass off, `gsd-clipboard` on."""
-    install_pgrep(tmp_path, monkeypatch, 1)
+    install_pgrep(tmp_path, 1)
     add_process(proc, 4242, comm="gsd-clipboard")
     # A fake `keepass2` in the service PATH, so the check doesn't depend on the machine.
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "keepass2").write_text("#!/bin/sh\n", encoding="utf-8")
     (bin_dir / "keepass2").chmod(0o755)
-    install_systemctl(tmp_path, monkeypatch, f"{bin_dir}:{os.environ['PATH']}")
+    install_systemctl(tmp_path, f"{bin_dir}:{os.environ['PATH']}")
     report_step = {"launch": {"argv": ["keepass2"], "skip_if_running": "cli"}}
-    check = await check_macro(macro(report_step))
+    check = await check_macro(macro(report_step), launcher=launcher)
     assert "skip_if_running" not in check.detail
     assert "cli: aplikacja nie działa, nazwy nie sprawdzono" in check.detail
 
 
 async def test_macro_short_argv_does_not_match_substrings(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    proc: Path, tmp_path: Path, launcher: LinuxLauncher
 ) -> None:
-    install_pgrep(tmp_path, monkeypatch, 1)
+    install_pgrep(tmp_path, 1)
     add_process(proc, 4243, comm="bash")
     step = {"launch": {"argv": ["sh"], "skip_if_running": "Zle"}}
-    check = await check_macro(macro(step))
+    check = await check_macro(macro(step), launcher=launcher)
     assert check == Check("makro startup", True, "Zle: aplikacja nie działa, nazwy nie sprawdzono")
 
 
 async def test_macro_candidate_by_argv_basename(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    proc: Path, tmp_path: Path, launcher: LinuxLauncher
 ) -> None:
-    install_pgrep(tmp_path, monkeypatch, 1)
+    install_pgrep(tmp_path, 1)
     add_process(proc, 4242, comm="keepass2")
     step = {"launch": {"argv": ["/usr/bin/keepass2"], "skip_if_running": "Zle"}}
-    check = await check_macro(macro(step))
+    check = await check_macro(macro(step), launcher=launcher)
     assert not check.ok
     assert "skip_if_running Zle: działa keepass2, popraw nazwę" in check.detail
 
 
 async def test_macro_app_not_running_is_a_note(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    proc: Path, tmp_path: Path, launcher: LinuxLauncher
 ) -> None:
-    install_pgrep(tmp_path, monkeypatch, 1)
+    install_pgrep(tmp_path, 1)
     add_process(proc, 4243, comm="bash")
     step = {"launch": {"argv": ["true"], "skip_if_running": "KeePass"}}
-    check = await check_macro(macro(step))
+    check = await check_macro(macro(step), launcher=launcher)
     assert check == Check(
         "makro startup", True, "KeePass: aplikacja nie działa, nazwy nie sprawdzono"
     )
 
 
-async def test_macro_pgrep_failure_is_a_problem(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(procs, "PGREP", str(tmp_path / "brak-pgrep"))
+async def test_macro_pgrep_failure_is_a_problem(proc: Path, tmp_path: Path) -> None:
+    launcher = LinuxLauncher(
+        pgrep=str(tmp_path / "brak-pgrep"), proc=proc, systemctl=str(tmp_path / "fake-systemctl")
+    )
     step = {"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}
-    assert await check_macro(macro(step)) == Check("makro startup", False, "pgrep: brak programu")
+    assert await check_macro(macro(step), launcher=launcher) == Check(
+        "makro startup", False, "pgrep: brak programu"
+    )
 
 
-async def test_macro_terminal_with_missing_cwd(proc: Path, tmp_path: Path) -> None:
+async def test_macro_terminal_with_missing_cwd(tmp_path: Path, launcher: LinuxLauncher) -> None:
     missing = tmp_path / "brak-katalogu"
     step = {"terminal": {"tabs": [{"cwd": str(tmp_path)}, {"cwd": str(missing)}]}}
-    check = await check_macro(macro(step))
+    check = await check_macro(macro(step), launcher=launcher)
     assert not check.ok
     assert f"terminal: brak katalogu {missing}" in check.detail
 
 
-async def test_macro_terminal_ok(proc: Path, tmp_path: Path) -> None:
+async def test_macro_terminal_ok(tmp_path: Path, launcher: LinuxLauncher) -> None:
     # The test guard puts `gnome-terminal` in PATH, so the login shell finds it.
     step = {"terminal": {"tabs": [{"cwd": str(tmp_path), "command": "claude"}]}}
-    assert await check_macro(macro(step)) == Check("makro startup", True, "1 kroków")
+    assert await check_macro(macro(step), launcher=launcher) == Check(
+        "makro startup", True, "1 kroków"
+    )
 
 
 async def test_macro_problems_are_joined_and_hide_notes(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, launcher: LinuxLauncher
 ) -> None:
-    install_pgrep(tmp_path, monkeypatch, 0)
+    install_pgrep(tmp_path, 0)
     missing = tmp_path / "brak"
     check = await check_macro(
         macro(
             {"launch": {"argv": ["sh"], "skip_if_running": "Discord"}},
             {"launch": {"argv": ["brakprogramu-ds"]}},
             {"terminal": {"tabs": [{"cwd": str(missing)}]}},
-        )
+        ),
+        launcher=launcher,
     )
     assert check == Check(
         "makro startup",
@@ -520,9 +542,7 @@ async def test_system_stats_unreadable_proc(missing: str, message: str) -> None:
 # --- desktop_checks ---
 
 
-async def test_desktop_checks_order(
-    tmp_path: Path, proc: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_desktop_checks_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     install_fake_pactl(tmp_path, monkeypatch)
     repo = make_repo(tmp_path, REFS)
@@ -651,20 +671,20 @@ def terminal_only_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
 
 
 async def test_program_only_in_terminal_path_is_a_problem(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, launcher: LinuxLauncher
 ) -> None:
     terminal_only_program(tmp_path, monkeypatch)
-    install_systemctl(tmp_path, monkeypatch, "/usr/bin:/bin")
-    check = await check_macro(macro({"launch": {"argv": ["ds-z-terminala"]}}))
+    install_systemctl(tmp_path, "/usr/bin:/bin")
+    check = await check_macro(macro({"launch": {"argv": ["ds-z-terminala"]}}), launcher=launcher)
     assert check == Check("makro startup", False, "ds-z-terminala: nie ma w PATH powłoki logowania")
 
 
 async def test_program_in_service_path_is_ok(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, launcher: LinuxLauncher
 ) -> None:
     bin_dir = terminal_only_program(tmp_path, monkeypatch)
-    install_systemctl(tmp_path, monkeypatch, f"{bin_dir}:/usr/bin:/bin")
-    check = await check_macro(macro({"launch": {"argv": ["ds-z-terminala"]}}))
+    install_systemctl(tmp_path, f"{bin_dir}:/usr/bin:/bin")
+    check = await check_macro(macro({"launch": {"argv": ["ds-z-terminala"]}}), launcher=launcher)
     assert check == Check("makro startup", True, "1 kroków")
 
 
@@ -672,9 +692,10 @@ async def test_without_systemctl_terminal_path_is_used_with_a_caveat(
     proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     terminal_only_program(tmp_path, monkeypatch)
-    monkeypatch.setattr(doctor_desktop, "SYSTEMCTL", str(tmp_path / "brak-systemctl"))
+    launcher = LinuxLauncher(proc=proc, systemctl=str(tmp_path / "brak-systemctl"))
     check = await check_macro(
-        macro({"launch": {"argv": ["ds-z-terminala"]}}, {"launch": {"argv": ["brakprogramu-ds"]}})
+        macro({"launch": {"argv": ["ds-z-terminala"]}}, {"launch": {"argv": ["brakprogramu-ds"]}}),
+        launcher=launcher,
     )
     assert check == Check(
         "makro startup",
@@ -684,13 +705,13 @@ async def test_without_systemctl_terminal_path_is_used_with_a_caveat(
 
 
 async def test_hanging_login_shell_is_killed_with_its_group(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, launcher: LinuxLauncher
 ) -> None:
     pid_file = tmp_path / "child.pid"
     hanging = ("sh", "-c", f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}; wait", "sh")
-    monkeypatch.setattr(doctor_desktop, "_COMMAND_CHECK", hanging)
-    monkeypatch.setattr(doctor_desktop, "COMMAND_CHECK_TIMEOUT_S", 0.5)
-    check = await check_macro(macro({"launch": {"argv": ["cokolwiek"]}}))
+    monkeypatch.setattr(linux_launcher, "_COMMAND_CHECK", hanging)
+    monkeypatch.setattr(linux_launcher, "COMMAND_CHECK_TIMEOUT_S", 0.5)
+    check = await check_macro(macro({"launch": {"argv": ["cokolwiek"]}}), launcher=launcher)
     assert check == Check(
         "makro startup", False, "cokolwiek: powłoka logowania nie odpowiada w 0.5 s"
     )
@@ -699,13 +720,13 @@ async def test_hanging_login_shell_is_killed_with_its_group(
 
 
 async def test_generic_launcher_in_argv_does_not_give_candidates(
-    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    proc: Path, tmp_path: Path, launcher: LinuxLauncher
 ) -> None:
-    install_pgrep(tmp_path, monkeypatch, 1)
+    install_pgrep(tmp_path, 1)
     add_process(proc, 4243, comm="bash")
     add_process(proc, 4244, comm="bashtop")
     step = {"launch": {"argv": ["bash", "-c", "true"], "skip_if_running": "Aplikacja"}}
-    check = await check_macro(macro(step))
+    check = await check_macro(macro(step), launcher=launcher)
     assert check == Check(
         "makro startup", True, "Aplikacja: aplikacja nie działa, nazwy nie sprawdzono"
     )

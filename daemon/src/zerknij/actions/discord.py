@@ -2,13 +2,13 @@
 
 from zerknij.config import DiscordConfig
 from zerknij.core.actions import ActionError, ActionRegistry, NoParams
-from zerknij.integrations.launcher import Launcher, LaunchError
+from zerknij.platform.launcher import AppLauncher, LaunchError
 
 DISABLED = "Brak sekcji discord w config.yaml"
 
 
 def register_discord_actions(
-    registry: ActionRegistry, launcher: Launcher, config: DiscordConfig | None
+    registry: ActionRegistry, launcher: AppLauncher, config: DiscordConfig | None
 ) -> None:
     """The action is always registered, so that macros and the display do not hit an unknown
     action.

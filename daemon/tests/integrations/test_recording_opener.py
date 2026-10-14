@@ -2,7 +2,7 @@ import pytest
 
 from tests.helpers.opener import RecordingOpener
 from zerknij.integrations.chrome import UrlOpener
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 
 async def test_open_records_urls_in_order() -> None:

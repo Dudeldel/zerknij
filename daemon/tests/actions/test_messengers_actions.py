@@ -7,7 +7,7 @@ import pytest
 from tests.helpers.opener import RecordingOpener
 from zerknij.actions.messengers import MESSENGER_URLS, register_messengers_actions
 from zerknij.core.actions import ActionError, ActionRegistry
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 
 def make_env() -> tuple[ActionRegistry, RecordingOpener]:

@@ -21,7 +21,8 @@ from zerknij.hubs.browser import (
     TAB_GROUP_TIMEOUT_S,
     BrowserHub,
 )
-from zerknij.integrations.launcher import LAUNCH_CHECK_S, LaunchError
+from zerknij.platform.launcher import LaunchError
+from zerknij.platform.linux.launcher import LAUNCH_CHECK_S
 
 URLS = [
     "https://mail.google.com/",

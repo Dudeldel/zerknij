@@ -11,7 +11,7 @@ from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.store import StateStore
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 from zerknij.sources.chat import ChatData, ChatLast, ChatSpace
 
 NOT_FOUND = "chat.open: brak przestrzeni o tym id w temacie chat"

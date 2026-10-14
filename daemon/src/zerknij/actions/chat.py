@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.store import StateStore
 from zerknij.integrations.chrome import UrlOpener
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 NOT_FOUND = "chat.open: brak przestrzeni o tym id w temacie chat"
 

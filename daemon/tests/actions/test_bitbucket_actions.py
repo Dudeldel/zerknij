@@ -20,7 +20,7 @@ from zerknij.core.db import Database
 from zerknij.core.store import StateStore
 from zerknij.core.topics import ErrorKind
 from zerknij.integrations.bitbucket import API, BitbucketClient
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 from zerknij.sources.bitbucket import BitbucketData, BitbucketReview
 
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]

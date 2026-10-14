@@ -52,7 +52,6 @@ from zerknij.integrations.google_chat import ChatClient
 from zerknij.integrations.google_tasks import TasksClient
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient
-from zerknij.integrations.launcher import Launcher
 from zerknij.integrations.openmeteo import OpenMeteoClient
 from zerknij.macros.engine import MacroEngine
 from zerknij.macros.standup import StandupMacro
@@ -68,6 +67,7 @@ from zerknij.macros.steps import (
     wait_executor,
 )
 from zerknij.platform import Capability, Platform, current_platform
+from zerknij.platform.launcher import AppLauncher
 from zerknij.secrets import Secrets
 from zerknij.sources.bitbucket import BitbucketSource
 from zerknij.sources.calendar import CalendarSource
@@ -136,6 +136,8 @@ class Daemon:
             raise StartupError(f"Brak {Capability.MediaControl} na tej platformie")
         if self.platform.microphone is None:
             raise StartupError(f"Brak {Capability.Microphone} na tej platformie")
+        if self.platform.launcher is None:
+            raise StartupError(f"Brak {Capability.AppLauncher} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
         # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
         # before `ApiServer` is created; the opener and actions only come into being further below.
@@ -157,7 +159,7 @@ class Daemon:
         self.gate = PrivacyGate(show_counts=config.privacy.show_counts)
         self._http_factory = http_factory
         self._http_clients: list[httpx.AsyncClient] = []
-        self.launcher = Launcher()
+        self.launcher: AppLauncher = self.platform.launcher
         # M4 block: the Chrome hub and the opener with the extension. The name `ChromeOpener` from
         # the `app` module stays as a fallback (substitution in tests still works).
         fallback = ChromeOpener(self.launcher, config.browser.chrome_command)

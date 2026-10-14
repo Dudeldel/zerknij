@@ -34,7 +34,7 @@ from zerknij.core.privacy import PrivacyGate
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.integrations.jira import JiraClient
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 from zerknij.sources.session_logic import SessionData, SessionStateName
 
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]

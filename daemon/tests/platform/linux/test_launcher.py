@@ -1,4 +1,6 @@
-"""Launcher: a fake systemd-run in tmp_path (neither the real systemd-run nor a browser starts)."""
+"""`LinuxLauncher.launch`: a fake systemd-run in tmp_path (neither the real systemd-run nor a
+browser starts).
+"""
 
 import asyncio
 import contextlib
@@ -19,8 +21,9 @@ from typing import Any
 import pytest
 
 from tests.helpers.wait import wait_until
-from zerknij.integrations import launcher
-from zerknij.integrations.launcher import Launcher, LaunchError
+from zerknij.platform.launcher import AppLauncher, LaunchError
+from zerknij.platform.linux import launcher, linux_platform
+from zerknij.platform.linux.launcher import LinuxLauncher
 
 # Error-detection window in tests that wait for the fake to finish: the result then does not
 # depend on whether the fake (interpreter startup) finishes within the default 0.5 s.
@@ -62,8 +65,9 @@ class FakeSystemdRun:
         self.path.chmod(0o755)
         self.processes: list[subprocess.Popen[bytes]] = []
         self.adopted: list[int] = []
-        # Launcher calls `subprocess.Popen` from its own module. The overlay records every process
-        # right after creation, so cleanup does not wait for the fake to write (its speed varies).
+        # LinuxLauncher calls `subprocess.Popen` from its own module. The overlay records every
+        # process right after creation, so cleanup does not wait for the fake to write (its speed
+        # varies).
         monkeypatch.setattr(
             launcher, "subprocess", SimpleNamespace(Popen=self._popen, DEVNULL=subprocess.DEVNULL)
         )
@@ -74,7 +78,7 @@ class FakeSystemdRun:
         return process
 
     def pids(self) -> list[int]:
-        """PIDs of processes started by the Launcher (the same PID before and after `exec`)."""
+        """PIDs of processes started by the launcher (the same PID before and after `exec`)."""
         return [process.pid for process in self.processes]
 
     def calls(self) -> list[dict[str, Any]]:
@@ -94,7 +98,7 @@ class FakeSystemdRun:
         self.adopted.append(pid)
 
     async def kill_all(self) -> None:
-        """Post-test cleanup: kills and reaps every process started by the Launcher."""
+        """Post-test cleanup: kills and reaps every process started by the launcher."""
         for process in self.processes:
             process.kill()
         for process in self.processes:
@@ -150,9 +154,14 @@ async def dry(
         await dry.kill_all()
 
 
+def test_linux_platform_has_a_linux_launcher() -> None:
+    app_launcher: AppLauncher | None = linux_platform().launcher
+    assert isinstance(app_launcher, LinuxLauncher)
+
+
 async def test_systemd_run_argv_is_exact(dry: FakeSystemdRun) -> None:
     argv = ["/usr/bin/google-chrome", "--incognito", "https://example.com/"]
-    await Launcher(str(dry.path)).launch(argv)
+    await LinuxLauncher(systemd_run=str(dry.path)).launch(argv)
     (call,) = dry.calls()
     unit = dry.unit()
     assert re.fullmatch(r"--unit=zerknij-app-google-chrome-[0-9a-f]{8}", unit)
@@ -171,12 +180,12 @@ async def test_systemd_run_argv_is_exact(dry: FakeSystemdRun) -> None:
 async def test_unit_name_is_sanitized_and_truncated(
     dry: FakeSystemdRun, program: str, name: str
 ) -> None:
-    await Launcher(str(dry.path)).launch([program])
+    await LinuxLauncher(systemd_run=str(dry.path)).launch([program])
     assert re.fullmatch(rf"--unit=zerknij-app-{name}-[0-9a-f]{{8}}", dry.unit())
 
 
 async def test_each_launch_has_a_different_random_suffix(dry: FakeSystemdRun) -> None:
-    launcher_ = Launcher(str(dry.path))
+    launcher_ = LinuxLauncher(systemd_run=str(dry.path))
     await launcher_.launch(["/usr/bin/google-chrome"])
     await launcher_.launch(["/usr/bin/google-chrome"])
     assert dry.unit(0) != dry.unit(1)
@@ -184,13 +193,13 @@ async def test_each_launch_has_a_different_random_suffix(dry: FakeSystemdRun) ->
 
 async def test_empty_argv_is_value_error(dry: FakeSystemdRun) -> None:
     with pytest.raises(ValueError, match="argv"):
-        await Launcher(str(dry.path)).launch([])
+        await LinuxLauncher(systemd_run=str(dry.path)).launch([])
     assert dry.pids() == []
 
 
 async def test_running_process_survives_in_its_own_session(fake: FakeSystemdRun) -> None:
     started = time.monotonic()
-    await Launcher(str(fake.path)).launch(["sleep", "30"])
+    await LinuxLauncher(systemd_run=str(fake.path)).launch(["sleep", "30"])
     elapsed = time.monotonic() - started
     assert elapsed < 1.5
     (pid,) = fake.pids()
@@ -205,7 +214,7 @@ async def test_exit_zero_returns_as_soon_as_the_process_exits(
     fake: FakeSystemdRun, long_window: None
 ) -> None:
     started = time.monotonic()
-    await Launcher(str(fake.path)).launch(["true"])
+    await LinuxLauncher(systemd_run=str(fake.path)).launch(["true"])
     assert time.monotonic() - started < LONG_WINDOW_S / 2
 
 
@@ -213,7 +222,9 @@ async def test_non_zero_exit_is_launch_error_with_program_and_code(
     fake: FakeSystemdRun, long_window: None
 ) -> None:
     with pytest.raises(LaunchError) as info:
-        await Launcher(str(fake.path)).launch(["/bin/sh", "-c", "echo SEKRET; exit 3"])
+        await LinuxLauncher(systemd_run=str(fake.path)).launch(
+            ["/bin/sh", "-c", "echo SEKRET; exit 3"]
+        )
     assert str(info.value) == "Program sh zakończył się kodem 3 zaraz po uruchomieniu"
 
 
@@ -229,13 +240,16 @@ async def test_exit_by_signal_names_the_signal(
     fake: FakeSystemdRun, long_window: None, number: int, name: str
 ) -> None:
     with pytest.raises(LaunchError) as info:
-        await Launcher(str(fake.path)).launch(["sh", "-c", f"kill -{int(number)} $$"])
+        await LinuxLauncher(systemd_run=str(fake.path)).launch(
+            ["sh", "-c", f"kill -{int(number)} $$"]
+        )
     assert str(info.value) == f"Program sh został przerwany sygnałem {name} zaraz po uruchomieniu"
 
 
 async def test_missing_systemd_run_is_launch_error(tmp_path: Path) -> None:
+    missing = str(tmp_path / "brak" / "systemd-run")
     with pytest.raises(LaunchError, match="systemd-run") as info:
-        await Launcher(str(tmp_path / "brak" / "systemd-run")).launch(["google-chrome"])
+        await LinuxLauncher(systemd_run=missing).launch(["google-chrome"])
     assert str(tmp_path) not in str(info.value)
 
 
@@ -244,12 +258,12 @@ async def test_not_executable_systemd_run_is_launch_error(tmp_path: Path) -> Non
     script.write_text("#!/bin/sh\n")
     script.chmod(0o644)
     with pytest.raises(LaunchError, match="systemd-run"):
-        await Launcher(str(script)).launch(["google-chrome"])
+        await LinuxLauncher(systemd_run=str(script)).launch(["google-chrome"])
 
 
 async def test_process_exiting_after_the_window_is_reaped(fake: FakeSystemdRun) -> None:
     descriptors = len(os.listdir("/proc/self/fd"))
-    await Launcher(str(fake.path)).launch(["sleep", "1"])
+    await LinuxLauncher(systemd_run=str(fake.path)).launch(["sleep", "1"])
     (pid,) = fake.pids()
     assert proc_state(pid) not in (None, "Z")  # still running after the 0.5 s window
     await wait_until(lambda: proc_state(pid) is None, timeout=4)
@@ -259,7 +273,7 @@ async def test_process_exiting_after_the_window_is_reaped(fake: FakeSystemdRun) 
 async def test_cancelled_launch_leaves_the_process_running_and_reaped(
     fake: FakeSystemdRun,
 ) -> None:
-    task = asyncio.create_task(Launcher(str(fake.path)).launch(["sleep", "30"]))
+    task = asyncio.create_task(LinuxLauncher(systemd_run=str(fake.path)).launch(["sleep", "30"]))
     await wait_until(lambda: bool(fake.pids()), timeout=3)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -284,7 +298,7 @@ async def test_unwatchable_process_is_launch_error_without_leaking_pidfd(
         monkeypatch.setattr(asyncio.get_running_loop(), "add_reader", fail)
     descriptors = len(os.listdir("/proc/self/fd"))
     with pytest.raises(LaunchError, match="śledzić"):
-        await Launcher(str(dry.path)).launch(["google-chrome"])
+        await LinuxLauncher(systemd_run=str(dry.path)).launch(["google-chrome"])
     assert len(os.listdir("/proc/self/fd")) == descriptors
     assert len(dry.processes) == 1  # the process started; the fixture cleanup will kill and reap it
 
@@ -311,7 +325,7 @@ def test_syscall_pidfd_open_error_is_oserror() -> None:
 # Separate interpreter: `Popen` is wrapped here only to print the PID right after startup.
 SURVIVAL_SCRIPT = """
 import asyncio, subprocess, sys, types
-from zerknij.integrations import launcher
+from zerknij.platform.linux import launcher
 
 class Popen(subprocess.Popen):
     def __init__(self, *args, **kwargs):
@@ -319,7 +333,7 @@ class Popen(subprocess.Popen):
         print(self.pid, flush=True)
 
 launcher.subprocess = types.SimpleNamespace(Popen=Popen, DEVNULL=subprocess.DEVNULL)
-asyncio.run(launcher.Launcher(sys.argv[1]).launch(["sleep", "30"]))
+asyncio.run(launcher.LinuxLauncher(systemd_run=sys.argv[1]).launch(["sleep", "30"]))
 """
 
 
@@ -380,7 +394,7 @@ async def test_login_shell_argv_is_exact_and_not_parsed(
 ) -> None:
     pwn = tmp_path / "pwn"
     tricky = ["$HOME", "a\"b'c", f"$(touch {pwn})", f"`touch {pwn}`", "a b"]
-    await Launcher(str(fake.path)).launch(
+    await LinuxLauncher(systemd_run=str(fake.path)).launch(
         ["prog", "--audio-api=pulseaudio", *tricky], login_shell=True
     )
     (call,) = fake.calls()
@@ -404,7 +418,9 @@ async def test_login_shell_argv_is_exact_and_not_parsed(
 async def test_login_shell_env_reaches_the_program_and_keeps_the_parent_path(
     fake: FakeSystemdRun, prog: Path, long_window: None
 ) -> None:
-    await Launcher(str(fake.path)).launch(["prog"], env={"DS_TEST": "1"}, login_shell=True)
+    await LinuxLauncher(systemd_run=str(fake.path)).launch(
+        ["prog"], env={"DS_TEST": "1"}, login_shell=True
+    )
     (call,) = fake.calls()
     assert call["ds_test"] == "1"
     assert call["path"] == os.environ["PATH"]
@@ -415,7 +431,7 @@ async def test_login_shell_env_reaches_the_program_and_keeps_the_parent_path(
 async def test_env_without_login_shell_is_merged_with_the_parent_environment(
     dry: FakeSystemdRun,
 ) -> None:
-    await Launcher(str(dry.path)).launch(["/usr/bin/true"], env={"DS_TEST": "2"})
+    await LinuxLauncher(systemd_run=str(dry.path)).launch(["/usr/bin/true"], env={"DS_TEST": "2"})
     (call,) = dry.calls()
     assert call["ds_test"] == "2"
     assert call["path"] == os.environ["PATH"]
@@ -425,7 +441,7 @@ async def test_without_env_the_environment_is_inherited_unchanged(
     dry: FakeSystemdRun, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DS_TEST", "dziedziczone")
-    await Launcher(str(dry.path)).launch(["/usr/bin/true"])
+    await LinuxLauncher(systemd_run=str(dry.path)).launch(["/usr/bin/true"])
     (call,) = dry.calls()
     assert call["ds_test"] == "dziedziczone"
 
@@ -434,7 +450,9 @@ async def test_login_shell_missing_program_is_a_launch_error(
     fake: FakeSystemdRun, prog: Path, long_window: None
 ) -> None:
     with pytest.raises(LaunchError) as caught:
-        await Launcher(str(fake.path)).launch(["brakprogramu-ds"], login_shell=True)
+        await LinuxLauncher(systemd_run=str(fake.path)).launch(
+            ["brakprogramu-ds"], login_shell=True
+        )
     assert str(caught.value) == "Nie znaleziono programu brakprogramu-ds w PATH powłoki logowania"
 
 
@@ -445,13 +463,13 @@ async def test_exit_127_without_login_shell_keeps_the_generic_message(
     fake_run.write_text("#!/bin/sh\nexit 127\n", encoding="utf-8")
     fake_run.chmod(0o755)
     with pytest.raises(LaunchError) as caught:
-        await Launcher(str(fake_run)).launch(["prog"])
+        await LinuxLauncher(systemd_run=str(fake_run)).launch(["prog"])
     assert str(caught.value) == "Program prog zakończył się kodem 127 zaraz po uruchomieniu"
 
 
 async def test_without_login_shell_argv_is_unchanged(dry: FakeSystemdRun) -> None:
     argv = ["/usr/bin/google-chrome", "https://example.com/"]
-    await Launcher(str(dry.path)).launch(argv, login_shell=False)
+    await LinuxLauncher(systemd_run=str(dry.path)).launch(argv, login_shell=False)
     (call,) = dry.calls()
     assert call["argv"] == ["--user", "--scope", "--collect", dry.unit(), "--", *argv]
 

@@ -6,10 +6,10 @@ import pytest
 
 from tests.helpers.opener import RecordingOpener
 from zerknij.integrations.chrome import ChromeOpener, UrlOpener
-from zerknij.integrations.launcher import Launcher
+from zerknij.platform.linux.launcher import LinuxLauncher
 
 
-class RecordingLauncher(Launcher):
+class RecordingLauncher(LinuxLauncher):
     def __init__(self) -> None:
         super().__init__()
         self.calls: list[list[str]] = []

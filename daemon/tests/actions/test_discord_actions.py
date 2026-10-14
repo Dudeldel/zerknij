@@ -1,4 +1,4 @@
-"""Action `discord.open`: launching or raising the Discord window through `Launcher`."""
+"""Action `discord.open`: launching or raising the Discord window through the `AppLauncher`."""
 
 from collections.abc import Mapping, Sequence
 
@@ -7,7 +7,7 @@ import pytest
 from zerknij.actions.discord import DISABLED, register_discord_actions
 from zerknij.config import DiscordConfig
 from zerknij.core.actions import ActionError, ActionRegistry
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 
 class FakeLauncher:

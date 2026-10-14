@@ -405,6 +405,7 @@ async def test_opener_runs_configured_chrome_command_through_the_daemon_launcher
         claude=fake_claude(),
     )
     daemon = Daemon(config, token=TOKEN, db_path=tmp_path / "state.db")
+    assert daemon.launcher is daemon.platform.launcher
     launched: list[list[str]] = []
 
     async def record(argv: Sequence[str]) -> None:
@@ -456,6 +457,15 @@ def test_platform_without_microphone_is_startup_error(tmp_path: Path) -> None:
     db_path = tmp_path / "state.db"
     platform = fake_platform(session_lock=object(), media=object())
     with pytest.raises(StartupError, match="Brak Microphone na tej platformie"):
+        Daemon(config, token=TOKEN, db_path=db_path, platform=platform)
+    assert not db_path.exists()
+
+
+def test_platform_without_app_launcher_is_startup_error(tmp_path: Path) -> None:
+    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    db_path = tmp_path / "state.db"
+    platform = fake_platform(session_lock=object(), media=object(), microphone=object())
+    with pytest.raises(StartupError, match="Brak AppLauncher na tej platformie"):
         Daemon(config, token=TOKEN, db_path=db_path, platform=platform)
     assert not db_path.exists()
 

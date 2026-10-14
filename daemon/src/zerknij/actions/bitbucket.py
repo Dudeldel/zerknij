@@ -18,7 +18,7 @@ from zerknij.core.store import StateStore
 from zerknij.integrations.atlassian import ResourceNotFound
 from zerknij.integrations.bitbucket import BitbucketClient, new_pr_url, pr_url
 from zerknij.integrations.chrome import UrlOpener
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 TOPIC = "bitbucket"
 # pydantic's regex engine (Rust): `$` is only the end of the text (without a trailing `\n`), and

@@ -1,14 +1,15 @@
-"""ChromeOpener: URL validation and passing the command to the Launcher (no processes)."""
+"""ChromeOpener: URL validation and passing the command to the launcher (no processes)."""
 
 from collections.abc import Sequence
 
 import pytest
 
 from zerknij.integrations.chrome import ChromeOpener, UrlOpener
-from zerknij.integrations.launcher import Launcher, LaunchError
+from zerknij.platform.launcher import LaunchError
+from zerknij.platform.linux.launcher import LinuxLauncher
 
 
-class RecordingLauncher(Launcher):
+class RecordingLauncher(LinuxLauncher):
     def __init__(self) -> None:
         super().__init__()
         self.calls: list[list[str]] = []

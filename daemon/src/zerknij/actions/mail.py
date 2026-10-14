@@ -12,7 +12,7 @@ from zerknij.config import MailConfig
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.store import StateStore
 from zerknij.integrations.chrome import UrlOpener
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 from zerknij.sources.mail import MAIL_ID_MAX_CHARS
 
 NOT_FOUND = "mail.open: brak wiadomości o tym id w temacie mail"

@@ -3,6 +3,7 @@
 from typing import Any
 
 from zerknij.platform.base import Platform
+from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.platform.linux.session_lock import LinuxSessionLock
@@ -28,5 +29,6 @@ def linux_platform(
         ),
         "media": LinuxMediaControl(bus_address=session_bus_address),
         "microphone": LinuxMicrophone(),
+        "launcher": LinuxLauncher(),
     }
     return Platform(name="linux", **(capabilities | overrides))

@@ -14,7 +14,7 @@ import pytest
 
 from tests.helpers.fake_proc import add_process, add_tab, add_terminal_server
 from zerknij.config import TerminalTab
-from zerknij.integrations import procs
+from zerknij.integrations import terminal
 from zerknij.integrations.terminal import (
     GNOME_TERMINAL,
     MARKER_ENV,
@@ -215,10 +215,10 @@ def test_running_markers_other_uid_is_empty(proc_tree: Path) -> None:
     assert running_markers("startup/4/", proc=proc_tree, uid=os.getuid() + 1) == set()
 
 
-def test_running_markers_reads_procs_proc_at_call_time(
+def test_running_markers_reads_terminal_proc_at_call_time(
     proc_tree: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(procs, "PROC", proc_tree)
+    monkeypatch.setattr(terminal, "PROC", proc_tree)
     assert "startup/4/0" in running_markers("startup/4/")
 
 

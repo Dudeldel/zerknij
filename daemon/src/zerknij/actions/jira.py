@@ -25,7 +25,7 @@ from zerknij.integrations.jira import (
     JiraClient,
     issue_url,
 )
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 BRANCH_KEY = "@branch"
 MAX_KEY_LENGTH = 32

@@ -24,7 +24,7 @@ from zerknij.hubs.base import (
 )
 from zerknij.hubs.watch import TAB_GROUP_COLORS, default_match, watched_apps
 from zerknij.integrations.chrome import INVALID_URL_MESSAGE, UrlOpener, is_web_url
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 from zerknij.sources.reminders import CallLater, TimerHandle, loop_call_later
 
 log = structlog.get_logger(__name__)

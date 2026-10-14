@@ -17,7 +17,7 @@ from zerknij.config import BrowserConfig
 from zerknij.core.events import EventBus
 from zerknij.hubs import browser as browser_mod
 from zerknij.hubs.base import ExtensionUnavailable, to_action_error
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 SECRET = "ja@example.invalid"
 TABS: list[Mapping[str, str]] = [

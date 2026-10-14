@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar
 
+from zerknij.platform.launcher import AppLauncher
 from zerknij.platform.media import MediaControl
 from zerknij.platform.microphone import Microphone
 from zerknij.platform.session_lock import SessionLock
@@ -45,7 +46,7 @@ class Platform:
     session_lock: SessionLock | None = None
     media: MediaControl | None = None
     microphone: Microphone | None = None
-    launcher: object | None = None
+    launcher: AppLauncher | None = None
     terminal: object | None = None
     service: object | None = None
     stats: object | None = None

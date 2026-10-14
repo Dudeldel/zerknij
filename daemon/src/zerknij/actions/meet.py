@@ -15,7 +15,7 @@ from zerknij.core.store import StateStore
 from zerknij.hubs.base import ExtensionError, to_action_error
 from zerknij.hubs.browser import BrowserHub
 from zerknij.integrations.chrome import UrlOpener
-from zerknij.integrations.launcher import LaunchError
+from zerknij.platform.launcher import LaunchError
 
 MEET_HOST = "meet.google.com"
 NOT_FOUND = "meet.join: brak spotkania o tym id w temacie calendar"

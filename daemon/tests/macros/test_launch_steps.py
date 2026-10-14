@@ -1,4 +1,4 @@
-"""Steps `launch`, `browser.tab_group` (task 5), `browser.tabs`: pgrep, Launcher, hub stand-ins."""
+"""Steps `launch`, `browser.tab_group` (task 5), `browser.tabs`: launcher and hub stand-ins."""
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -9,8 +9,6 @@ import pytest
 from zerknij.config import BrowserTab, BrowserTabsStep, LaunchStep, TabGroupStep, WaitStep
 from zerknij.core.actions import ActionError
 from zerknij.hubs.base import ExtensionTimeout, ExtensionUnavailable
-from zerknij.integrations import procs
-from zerknij.integrations.launcher import LaunchError
 from zerknij.macros.steps import (
     StepContext,
     StepExecutor,
@@ -20,43 +18,42 @@ from zerknij.macros.steps import (
     tab_group_executor,
     wait_executor,
 )
+from zerknij.platform.launcher import LaunchError, ProcessCheckError
+from zerknij.platform.linux.launcher import LinuxLauncher
 
 CTX = StepContext(macro_id="startup", index=0, active=lambda: True)
 
-# `pgrep -x` stand-in: only the process named in `RUNNING` (last argument) runs; records the calls.
-PGREP_SCRIPT = """#!/bin/sh
-for last; do :; done
-printf '%s\\n' "$last" >> {record}
-case " {running} " in
-  *" $last "*) exit 0 ;;
-  *) exit 1 ;;
-esac
-"""
-
-
-@pytest.fixture
-def pgrep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Installs a `pgrep` stand-in under which only `Discord` runs; returns the calls file."""
-    return install_pgrep(tmp_path, monkeypatch, "Discord")
-
-
-def install_pgrep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, running: str) -> Path:
-    record = tmp_path / "pgrep-calls"
-    script = tmp_path / "fake-pgrep"
-    script.write_text(PGREP_SCRIPT.format(record=record, running=running), encoding="utf-8")
-    script.chmod(0o755)
-    monkeypatch.setattr(procs, "PGREP", str(script))
-    return record
-
-
-def pgrep_calls(record: Path) -> list[str]:
-    return record.read_text(encoding="utf-8").splitlines() if record.exists() else []
-
 
 class FakeLauncher:
-    def __init__(self, error: Exception | None = None) -> None:
+    """Records launches and process checks; only the processes in `running` run."""
+
+    def __init__(
+        self,
+        error: Exception | None = None,
+        *,
+        running: frozenset[str] = frozenset({"Discord"}),
+        check_error: ProcessCheckError | None = None,
+    ) -> None:
         self.calls: list[tuple[list[str], Mapping[str, str] | None, bool]] = []
+        self.checks: list[str] = []
         self.error = error
+        self.running = running
+        self.check_error = check_error
+
+    async def is_running(self, name: str) -> bool:
+        self.checks.append(name)
+        if self.check_error is not None:
+            raise self.check_error
+        return name in self.running
+
+    def process_names(self) -> set[str]:
+        return set(self.running)
+
+    async def service_path(self) -> str | None:
+        return None
+
+    async def program_problem(self, program: str, path: str) -> str | None:
+        return None
 
     async def launch(
         self,
@@ -70,58 +67,55 @@ class FakeLauncher:
             raise self.error
 
 
-async def test_running_program_is_skipped(pgrep: Path) -> None:
+async def test_running_program_is_skipped() -> None:
     launcher = FakeLauncher()
     step = LaunchStep(argv=["discord"], skip_if_running="Discord")
-    assert await launch_executor(launcher)(step, CTX) is True  # type: ignore[arg-type]
+    assert await launch_executor(launcher)(step, CTX) is True
     assert launcher.calls == []
-    assert pgrep_calls(pgrep) == ["Discord"]
+    assert launcher.checks == ["Discord"]
 
 
-async def test_not_running_program_is_launched_through_the_login_shell(pgrep: Path) -> None:
+async def test_not_running_program_is_launched_through_the_login_shell() -> None:
     launcher = FakeLauncher()
     step = LaunchStep(argv=["spotify", "--audio-api=pulseaudio"], skip_if_running="spotify")
-    assert await launch_executor(launcher)(step, CTX) is False  # type: ignore[arg-type]
+    assert await launch_executor(launcher)(step, CTX) is False
     assert launcher.calls == [(["spotify", "--audio-api=pulseaudio"], None, True)]
 
 
-async def test_env_is_passed_on(pgrep: Path) -> None:
+async def test_env_is_passed_on() -> None:
     launcher = FakeLauncher()
     step = LaunchStep(argv=["spotify"], env={"A": "1"})
-    await launch_executor(launcher)(step, CTX)  # type: ignore[arg-type]
+    await launch_executor(launcher)(step, CTX)
     assert launcher.calls == [(["spotify"], {"A": "1"}, True)]
 
 
-async def test_step_without_skip_if_running_does_not_call_pgrep(pgrep: Path) -> None:
+async def test_step_without_skip_if_running_does_not_check_processes() -> None:
     launcher = FakeLauncher()
-    assert await launch_executor(launcher)(LaunchStep(argv=["x"]), CTX) is False  # type: ignore[arg-type]
-    assert pgrep_calls(pgrep) == []
+    assert await launch_executor(launcher)(LaunchStep(argv=["x"]), CTX) is False
+    assert launcher.checks == []
     assert len(launcher.calls) == 1
 
 
-async def test_launch_error_becomes_a_failed_action_error(pgrep: Path) -> None:
+async def test_launch_error_becomes_a_failed_action_error() -> None:
     launcher = FakeLauncher(LaunchError("x"))
     with pytest.raises(ActionError) as caught:
-        await launch_executor(launcher)(LaunchStep(argv=["x"]), CTX)  # type: ignore[arg-type]
+        await launch_executor(launcher)(LaunchStep(argv=["x"]), CTX)
     assert (caught.value.code, caught.value.message) == ("failed", "x")
 
 
-async def test_pgrep_failure_becomes_a_failed_action_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(procs, "PGREP", str(tmp_path / "nie-ma"))
-    launcher = FakeLauncher()
+async def test_process_check_failure_becomes_a_failed_action_error() -> None:
+    launcher = FakeLauncher(check_error=ProcessCheckError("pgrep: brak programu"))
     step = LaunchStep(argv=["spotify"], skip_if_running="spotify")
     with pytest.raises(ActionError) as caught:
-        await launch_executor(launcher)(step, CTX)  # type: ignore[arg-type]
+        await launch_executor(launcher)(step, CTX)
     assert (caught.value.code, caught.value.message) == ("failed", "pgrep: brak programu")
     assert launcher.calls == []
 
 
-async def test_launcher_method_is_looked_up_on_every_call(pgrep: Path) -> None:
+async def test_launcher_method_is_looked_up_on_every_call() -> None:
     """Tests replace `launch` on the `Daemon.launcher` instance after the executor is built."""
     launcher = FakeLauncher()
-    executor = launch_executor(launcher)  # type: ignore[arg-type]
+    executor = launch_executor(launcher)
     replacement = FakeLauncher()
     launcher.launch = replacement.launch  # type: ignore[method-assign]
     await executor(LaunchStep(argv=["x"]), CTX)
@@ -226,10 +220,7 @@ async def test_browser_tabs_errors_map_to_action_errors(
     assert caught.value.message == (message or str(error))
 
 
-async def test_startup_like_macro_skips_the_running_program(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    install_pgrep(tmp_path, monkeypatch, "Discord")
+async def test_startup_like_macro_skips_the_running_program() -> None:
     launcher = FakeLauncher()
     hub = FakeHub()
     steps = [
@@ -241,7 +232,7 @@ async def test_startup_like_macro_skips_the_running_program(
     ]
     executors: dict[str, StepExecutor] = {
         "browser.tab_group": tab_group_executor(hub),  # type: ignore[arg-type]
-        "launch": launch_executor(launcher),  # type: ignore[arg-type]
+        "launch": launch_executor(launcher),
         "wait": wait_executor,
     }
     outcome = await StepsMacro("startup", "Startup", steps, executors, active=lambda: True).run()
@@ -259,14 +250,11 @@ async def test_startup_like_macro_skips_the_running_program(
     ]
 
 
-async def test_failure_messages_do_not_contain_process_output(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_failure_messages_do_not_contain_process_output(tmp_path: Path) -> None:
     script = tmp_path / "noisy-pgrep"
     script.write_text("#!/bin/sh\necho SEKRET >&2\nexit 2\n", encoding="utf-8")
     script.chmod(0o755)
-    monkeypatch.setattr(procs, "PGREP", str(script))
     step = LaunchStep(argv=["x"], skip_if_running="x")
     with pytest.raises(ActionError) as caught:
-        await launch_executor(FakeLauncher())(step, CTX)  # type: ignore[arg-type]
+        await launch_executor(LinuxLauncher(pgrep=str(script)))(step, CTX)
     assert "SEKRET" not in caught.value.message

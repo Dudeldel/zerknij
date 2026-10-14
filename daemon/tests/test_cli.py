@@ -11,6 +11,7 @@ import pytest
 import structlog
 
 from tests.helpers.fake_dbus import export_desktop
+from tests.helpers.platform import fake_platform
 from tests.helpers.wait import wait_until
 from tests.test_app import NO_BUS, TOKEN, make_daemon
 from zerknij import cli, paths
@@ -19,8 +20,9 @@ from zerknij.app import StartupError
 from zerknij.claude_hooks import HOOK_EVENTS
 from zerknij.cli import build_parser, main
 from zerknij.core.checks import Check
-from zerknij.integrations.launcher import Launcher, LaunchError
 from zerknij.logging_setup import SecretMasker
+from zerknij.platform.launcher import LaunchError
+from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE
 
 
@@ -313,7 +315,7 @@ def test_claude_hooks_with_bad_settings_exit_1(
 def ui_setup(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, with_index: bool = True
 ) -> list[list[str]]:
-    """Config with `ui.dir`, a 0600 token and a fake `Launcher.launch`; returns the saved argv."""
+    """Config with `ui.dir`, a 0600 token and a fake `LinuxLauncher.launch`; returns the saved argv."""
     use_daemon(monkeypatch, tmp_path, 8765)
     web_dir = tmp_path / "web"
     web_dir.mkdir()
@@ -326,10 +328,10 @@ def ui_setup(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     calls: list[list[str]] = []
 
-    async def fake_launch(self: Launcher, argv: Sequence[str], **kwargs: object) -> None:
+    async def fake_launch(self: LinuxLauncher, argv: Sequence[str], **kwargs: object) -> None:
         calls.append(list(argv))
 
-    monkeypatch.setattr(Launcher, "launch", fake_launch)
+    monkeypatch.setattr(LinuxLauncher, "launch", fake_launch)
     return calls
 
 
@@ -366,12 +368,23 @@ def test_ui_reports_launch_error(
 ) -> None:
     ui_setup(monkeypatch, tmp_path)
 
-    async def failing(self: Launcher, argv: Sequence[str], **kwargs: object) -> None:
+    async def failing(self: LinuxLauncher, argv: Sequence[str], **kwargs: object) -> None:
         raise LaunchError("Program google-chrome zakończył się kodem 1 zaraz po uruchomieniu")
 
-    monkeypatch.setattr(Launcher, "launch", failing)
+    monkeypatch.setattr(LinuxLauncher, "launch", failing)
     assert main(["ui"]) == 1
     assert "google-chrome zakończył się kodem 1" in capsys.readouterr().err
+
+
+def test_ui_without_app_launcher_exits_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = ui_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr("zerknij.platform.current_platform", fake_platform)
+    assert main(["ui"]) == 1
+    assert capsys.readouterr().err == "Brak AppLauncher na tej platformie\n"
+    assert calls == []
+    assert not (tmp_path / "state" / UI_START_FILE).exists()
 
 
 def test_ui_without_token_file_exits_1(

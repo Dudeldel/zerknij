@@ -1,12 +1,13 @@
 """M7 assembly: media, mic, the Startup macro with every kind of step, standup and lock.
 
 Fakes only (the test guard in conftest): a private bus with a player, fake `pactl` and `pgrep`,
-a record of `Launcher.launch` calls instead of `systemd-run`, a `/proc` tree in `tmp_path`,
+a record of `AppLauncher.launch` calls instead of `systemd-run`, a `/proc` tree in `tmp_path`,
 the Chrome extension over WS, Jira and Bitbucket through `respx`, a git repo in `tmp_path`.
 """
 
 import asyncio
 import contextlib
+import functools
 import re
 from collections.abc import AsyncIterator, Mapping, Sequence
 from pathlib import Path
@@ -38,9 +39,10 @@ from tests.macros.test_standup import NOW, make_work_repo
 from tests.test_app import AUTH, TOKEN, make_daemon, receive_until, snapshot_with_session
 from zerknij.app import Daemon
 from zerknij.config import MacroConfig, MediaConfig, StandupConfig, TerminalTab
-from zerknij.integrations import procs
+from zerknij.integrations import terminal
 from zerknij.integrations.bitbucket import API as BITBUCKET_API
 from zerknij.integrations.terminal import MARKER_ENV, terminal_argv
+from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.secrets import Secrets
 
 ALL_TOPICS = [
@@ -100,7 +102,7 @@ def startup_macro(tabs_dir: Path) -> MacroConfig:
 
 
 class Desktop:
-    """Fakes for `pgrep`, `/proc` and `Launcher.launch`: launched programs keep "running".
+    """Fakes for `pgrep`, `/proc` and `AppLauncher.launch`: launched programs keep "running".
 
     After launch, `spotify` goes into the `pgrep` list, and `gnome-terminal` tabs into the `/proc`
     tree as terminal-server shells with a marker, as in a real session.
@@ -112,11 +114,15 @@ class Desktop:
         script = tmp_path / "fake-pgrep"
         script.write_text(PGREP_SCRIPT.format(running=self.running), encoding="utf-8")
         script.chmod(0o755)
-        monkeypatch.setattr(procs, "PGREP", str(script))
+        # `make_daemon` builds the platform afterwards, so its launcher gets this `pgrep`.
+        monkeypatch.setattr(
+            "zerknij.platform.linux.LinuxLauncher",
+            functools.partial(LinuxLauncher, pgrep=str(script)),
+        )
         self.proc = tmp_path / "proc"
         self.proc.mkdir()
         add_terminal_server(self.proc)
-        monkeypatch.setattr(procs, "PROC", self.proc)
+        monkeypatch.setattr(terminal, "PROC", self.proc)
         self.calls: list[tuple[list[str], Mapping[str, str] | None, bool]] = []
         self._next_pid = 1000
 
