@@ -1,4 +1,4 @@
-"""Fake `/proc` and `/sys` trees for `integrations.sysstats` (never real files)."""
+"""Fake `/proc` and `/sys` trees for `platform.linux.stats` (never real files)."""
 
 from pathlib import Path
 

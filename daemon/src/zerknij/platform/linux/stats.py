@@ -1,8 +1,9 @@
-"""Computer statistics from `/proc` and `/sys` (the `system` topic): pure read/compute functions.
+"""Computer statistics from `/proc` and `/sys` (the `system` topic): read functions and
+`LinuxSystemStats`.
 
-No dependencies (no `psutil`). The tree roots are module constants read at call time, so tests
-substitute fake trees through `monkeypatch`. Error messages only from constants: process names
-and file contents never reach exceptions or logs.
+No dependencies (no `psutil`). The tree roots are constructor parameters, so tests read fake
+trees. Error messages only from constants: process names and file contents never reach exceptions
+or logs.
 
 The temperature sensor is exclusively the CPU package from the `coretemp`, `k10temp` and
 `zenpower` chips (or the `x86_pkg_temp` zone). From the other hwmon chips (among them
@@ -12,18 +13,22 @@ is read.
 "Round half up" roundings are done on integers wherever possible.
 """
 
-import math
 import os
 import re
-from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-# Read at call time (`sysstats.PROC`), so tests substitute trees through `monkeypatch`.
-PROC = Path("/proc")
-SYSFS = Path("/sys")
-DISK_PATH = Path("/")
+from zerknij.platform.stats import (
+    CpuTimes,
+    DiskUsage,
+    MemoryInfo,
+    ProcKey,
+    ProcSample,
+    StatsError,
+    StatsReading,
+    percent_half_up,
+)
 
 CPU_UNREADABLE = "Brak odczytu /proc/stat"
 MEMORY_UNREADABLE = "Brak odczytu /proc/meminfo"
@@ -41,53 +46,11 @@ _SENSOR_CHIPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 _THERMAL_ZONE_TYPE = "x86_pkg_temp"
 _TRAILING_NUMBER = re.compile(r"(\d+)$")
 
-ProcKey = tuple[int, int]  # (pid, starttime): a reused pid has a different starttime
-
-
-class SysStatsError(Exception):
-    """Failure to read `/proc/stat` or `/proc/meminfo`; the message is one of the module
-    constants."""
-
-
-@dataclass(frozen=True)
-class CpuTimes:
-    busy: int
-    total: int
-
-
-@dataclass(frozen=True)
-class MemoryInfo:
-    total_bytes: int
-    used_bytes: int
-    pct: int
-    swap_total_bytes: int
-    swap_used_bytes: int
-
 
 @dataclass(frozen=True)
 class TempSensor:
     input_path: Path
     description: str
-
-
-@dataclass(frozen=True)
-class DiskUsage:
-    path: str
-    used_bytes: int
-    total_bytes: int
-    pct: int
-
-
-@dataclass(frozen=True)
-class ProcSample:
-    name: str
-    ticks: int
-    memory_bytes: int
-
-
-def _percent_half_up(part: int, whole: int) -> int:
-    """`part / whole · 100` rounded half up, for `part >= 0` and `whole > 0`."""
-    return (200 * part + whole) // (2 * whole)
 
 
 def _read_text(path: Path) -> str:
@@ -110,7 +73,7 @@ def read_cpu_times(proc: Path) -> CpuTimes:
     try:
         text = _read_text(proc / "stat")
     except OSError:
-        raise SysStatsError(CPU_UNREADABLE) from None
+        raise StatsError(CPU_UNREADABLE) from None
     for line in text.splitlines():
         if not line.startswith("cpu "):
             continue
@@ -124,16 +87,7 @@ def read_cpu_times(proc: Path) -> CpuTimes:
         user, nice, system, idle, iowait, irq, softirq, steal = fields[:8]
         busy = user + nice + system + irq + softirq + steal
         return CpuTimes(busy=busy, total=busy + idle + iowait)
-    raise SysStatsError(CPU_UNREADABLE)
-
-
-def cpu_percent(prev: CpuTimes, cur: CpuTimes) -> int | None:
-    """Share of busy time between samples (0-100); `None` when `total` did not grow."""
-    total = cur.total - prev.total
-    if total <= 0:
-        return None
-    busy = min(max(cur.busy - prev.busy, 0), total)
-    return _percent_half_up(busy, total)
+    raise StatsError(CPU_UNREADABLE)
 
 
 # --- memory ---
@@ -144,7 +98,7 @@ def read_memory(proc: Path) -> MemoryInfo:
     try:
         text = _read_text(proc / "meminfo")
     except OSError:
-        raise SysStatsError(MEMORY_UNREADABLE) from None
+        raise StatsError(MEMORY_UNREADABLE) from None
     values: dict[str, int] = {}
     for line in text.splitlines():
         key, _, rest = line.partition(":")
@@ -156,7 +110,7 @@ def read_memory(proc: Path) -> MemoryInfo:
                 continue
     total_kb = values.get("MemTotal", 0)
     if total_kb <= 0 or "MemAvailable" not in values:
-        raise SysStatsError(MEMORY_UNREADABLE)
+        raise StatsError(MEMORY_UNREADABLE)
     total = total_kb * 1024
     used = max(0, total - values["MemAvailable"] * 1024)
     swap_total = max(0, values.get("SwapTotal", 0)) * 1024
@@ -164,7 +118,7 @@ def read_memory(proc: Path) -> MemoryInfo:
     return MemoryInfo(
         total_bytes=total,
         used_bytes=used,
-        pct=min(100, _percent_half_up(used, total)),
+        pct=min(100, percent_half_up(used, total)),
         swap_total_bytes=swap_total,
         swap_used_bytes=swap_used,
     )
@@ -264,25 +218,6 @@ def read_net_counters(sysfs: Path, ifaces: Sequence[str]) -> dict[str, tuple[int
     return counters
 
 
-def net_rates(
-    prev: Mapping[str, tuple[int, int]],
-    cur: Mapping[str, tuple[int, int]],
-    elapsed_s: float,
-) -> tuple[int, int] | None:
-    """(download, upload) in B/s from interfaces present in both samples; `None` without elapsed
-    time.
-    """
-    if not elapsed_s > 0:
-        return None
-    rx = tx = 0
-    for name, (cur_rx, cur_tx) in cur.items():
-        if name not in prev:
-            continue
-        rx += max(0, cur_rx - prev[name][0])
-        tx += max(0, cur_tx - prev[name][1])
-    return math.floor(rx / elapsed_s + 0.5), math.floor(tx / elapsed_s + 0.5)
-
-
 # --- disk ---
 
 
@@ -345,38 +280,63 @@ def read_processes(proc: Path, page_size: int) -> dict[ProcKey, ProcSample]:
     return result
 
 
-def top_cpu(
-    prev: Mapping[ProcKey, ProcSample],
-    cur: Mapping[ProcKey, ProcSample],
-    total_ticks: int,
-    n: int,
-) -> list[tuple[str, int]]:
-    """At most `n` groups (by name) by share of the whole machine's CPU (0-100)."""
-    if total_ticks <= 0 or not prev or n <= 0:
-        return []
-    newest = max(key[1] for key in prev)
-    sums: dict[str, int] = defaultdict(int)
-    for key, sample in cur.items():
-        before = prev.get(key)
-        if before is not None:
-            delta = max(0, sample.ticks - before.ticks)
-        elif key[1] > newest:
-            delta = sample.ticks  # process started after the previous sample
-        else:
-            delta = 0
-        sums[sample.name] += delta
-    ranked = sorted(((name, ticks) for name, ticks in sums.items() if ticks > 0), key=_by_size)
-    return [(name, min(100, _percent_half_up(ticks, total_ticks))) for name, ticks in ranked[:n]]
+# --- the capability ---
 
 
-def top_memory(cur: Mapping[ProcKey, ProcSample], n: int) -> list[tuple[str, int]]:
-    """At most `n` groups (by name) by private memory in bytes."""
-    sums: dict[str, int] = defaultdict(int)
-    for sample in cur.values():
-        sums[sample.name] += sample.memory_bytes
-    ranked = sorted(((name, size) for name, size in sums.items() if size > 0), key=_by_size)
-    return ranked[: max(0, n)]
+class LinuxSystemStats:
+    def __init__(
+        self,
+        *,
+        proc: Path = Path("/proc"),
+        sysfs: Path = Path("/sys"),
+        disk_path: Path = Path("/"),
+        page_size: int | None = None,
+    ) -> None:
+        """`page_size=None` is `os.sysconf("SC_PAGE_SIZE")`."""
+        self._proc = proc
+        self._sysfs = sysfs
+        self._disk_path = disk_path
+        self._page_size = os.sysconf("SC_PAGE_SIZE") if page_size is None else page_size
+        # Sensor to read in the next sample; `None` means: search anew.
+        self._sensor: TempSensor | None = None
+
+    def read(self) -> StatsReading:
+        cpu = read_cpu_times(self._proc)
+        memory = read_memory(self._proc)
+        sensor = self._sensor
+        if sensor is None:
+            sensor = _quietly(lambda: find_cpu_sensor(self._sysfs), None)
+        celsius = None if sensor is None else read_celsius(sensor)
+        # After a read with a `None` result the sensor is searched for anew in the next sample.
+        self._sensor = sensor if celsius is not None else None
+        net = _quietly(lambda: read_net_counters(self._sysfs, physical_interfaces(self._sysfs)), {})
+        return StatsReading(
+            cpu=cpu,
+            memory=memory,
+            celsius=celsius,
+            sensor=None if sensor is None else sensor.description,
+            net=net,
+            disk=_quietly(lambda: disk_usage(self._disk_path), None),
+            processes=_quietly(lambda: read_processes(self._proc, self._page_size), {}),
+        )
+
+    def describe(self) -> str:
+        read_cpu_times(self._proc)
+        read_memory(self._proc)
+        sensor = find_cpu_sensor(self._sysfs)
+        interfaces = physical_interfaces(self._sysfs)
+        disk = disk_usage(self._disk_path)
+        return (
+            f"temperatura CPU: {sensor.description if sensor else 'brak czujnika'}; "
+            f"sieć: {', '.join(interfaces) or 'brak interfejsów fizycznych'}; "
+            f"dysk {self._disk_path}: {f'{disk.pct}%' if disk else 'brak danych'}"
+        )
 
 
-def _by_size(item: tuple[str, int]) -> tuple[int, str]:
-    return (-item[1], item[0])
+def _quietly[T, D](read: Callable[[], T], default: D) -> T | D:
+    """Reading part of a sample: a filesystem error yields the default value, no exception, no
+    log."""
+    try:
+        return read()
+    except OSError:
+        return default

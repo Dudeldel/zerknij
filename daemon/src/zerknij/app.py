@@ -138,6 +138,8 @@ class Daemon:
             raise StartupError(f"Brak {Capability.Microphone} na tej platformie")
         if self.platform.launcher is None:
             raise StartupError(f"Brak {Capability.AppLauncher} na tej platformie")
+        if self.platform.stats is None:
+            raise StartupError(f"Brak {Capability.SystemStats} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
         # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
         # before `ApiServer` is created; the opener and actions only come into being further below.
@@ -317,7 +319,8 @@ class Daemon:
         register_session_actions(self.registry, self.session)
 
         # Computer stats: a volatile `system` topic every 2 s (always enabled, no config).
-        self.supervisor.add(SystemSource())
+        assert self.platform.stats is not None  # checked at the start of __init__
+        self.supervisor.add(SystemSource(self.platform.stats))
 
         # M7: the macros topic (engine below, after the actions, because built-in macros depend on
         # the registry).

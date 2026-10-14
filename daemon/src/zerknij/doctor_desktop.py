@@ -19,11 +19,10 @@ from zerknij.actions.branch import ticket_from_branch
 from zerknij.config import BUILTIN_MACRO_IDS, Config, LaunchStep, MacroConfig, TerminalStep
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
-from zerknij.integrations import git, sysstats
+from zerknij.integrations import git
 from zerknij.integrations.git import GitError
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient
-from zerknij.integrations.sysstats import SysStatsError
 from zerknij.macros.look import FAVORITES_MAX
 from zerknij.platform import Capability, Platform
 from zerknij.platform.launcher import AppLauncher, ProcessCheckError
@@ -37,6 +36,7 @@ from zerknij.platform.linux.dbus import (
 )
 from zerknij.platform.media import MediaControl, MediaError
 from zerknij.platform.microphone import Microphone, MicrophoneError
+from zerknij.platform.stats import StatsError, SystemStats
 from zerknij.platform.terminal import Terminal
 from zerknij.secrets import Secrets
 from zerknij.sources.discord import is_discord_pid, monitor_handler
@@ -118,29 +118,18 @@ async def check_mic(microphone: Microphone | None) -> Check:
     return Check("mic", True, f"{source}, wyciszony: {'tak' if muted else 'nie'}")
 
 
-def _system_stats_check() -> Check:
-    name = "statystyki komputera"
-    try:
-        sysstats.read_cpu_times(sysstats.PROC)
-        sysstats.read_memory(sysstats.PROC)
-    except SysStatsError as exc:
-        return Check(name, False, str(exc))
-    sensor = sysstats.find_cpu_sensor(sysstats.SYSFS)
-    interfaces = sysstats.physical_interfaces(sysstats.SYSFS)
-    disk = sysstats.disk_usage(sysstats.DISK_PATH)
-    detail = (
-        f"temperatura CPU: {sensor.description if sensor else 'brak czujnika'}; "
-        f"sieć: {', '.join(interfaces) or 'brak interfejsów fizycznych'}; "
-        f"dysk {sysstats.DISK_PATH}: {f'{disk.pct}%' if disk else 'brak danych'}"
-    )
-    return Check(name, True, detail)
-
-
-async def check_system_stats() -> Check:
+async def check_system_stats(stats: SystemStats | None) -> Check:
     """Temperature sensor, network interfaces and disk of the `system` topic (file reads in a
     thread).
     """
-    return await asyncio.to_thread(_system_stats_check)
+    name = "statystyki komputera"
+    if stats is None:
+        return Check(name, False, f"Brak {Capability.SystemStats} na tej platformie")
+    try:
+        detail = await asyncio.to_thread(stats.describe)
+    except StatsError as exc:
+        return Check(name, False, str(exc))
+    return Check(name, True, detail)
 
 
 def _candidates(name: str, argv0: str, names: set[str]) -> list[str]:
@@ -347,7 +336,7 @@ async def desktop_checks(
     checks = [
         await check_media(config, platform.media),
         await check_mic(platform.microphone),
-        await check_system_stats(),
+        await check_system_stats(platform.stats),
     ]
     if config.discord is not None:
         checks.append(await check_discord())

@@ -1,31 +1,22 @@
-"""Topic `system` (D2): `SystemSource` on fake `/proc` and `/sys` trees."""
+"""Topic `system` (D2): `SystemSource` on a fake `SystemStats` with scripted readings."""
 
 import json
-import shutil
-from dataclasses import dataclass
-from pathlib import Path
+from dataclasses import replace
 from typing import Any
 
 import pytest
 from structlog.testing import capture_logs
 
-from tests.helpers.fake_sysstats import (
-    add_hwmon,
-    add_net,
-    add_stat_process,
-    write_cpu,
-    write_meminfo,
-)
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations import sysstats
-from zerknij.integrations.sysstats import (
-    CPU_UNREADABLE,
+from zerknij.platform.stats import (
     CpuTimes,
-    cpu_percent,
-    net_rates,
-    read_processes,
-    top_cpu,
+    DiskUsage,
+    MemoryInfo,
+    ProcKey,
+    ProcSample,
+    StatsError,
+    StatsReading,
 )
 from zerknij.sources.system import (
     HISTORY_POINTS,
@@ -41,10 +32,36 @@ from zerknij.sources.system import (
     SystemTemperature,
     TopCpuProcess,
     TopMemoryProcess,
+    cpu_percent,
+    net_rates,
+    top_cpu,
 )
 
 PAGE = 4096
 SECRET_PROCESS = "tajny-proces-xyz"
+SENSOR = "coretemp: Package id 0"
+MEMORY = MemoryInfo(
+    total_bytes=1000 * 1024,
+    used_bytes=470 * 1024,
+    pct=47,
+    swap_total_bytes=200 * 1024,
+    swap_used_bytes=50 * 1024,
+)
+DISK = DiskUsage(path="/", used_bytes=300, total_bytes=1000, pct=30)
+PROCESSES: dict[ProcKey, ProcSample] = {
+    (100, 10): ProcSample("chrome", 50, 300 * PAGE),
+    (200, 5): ProcSample("gnome-shell", 20, 100 * PAGE),
+    (300, 20): ProcSample(SECRET_PROCESS, 5, 50 * PAGE),
+}
+FIRST = StatsReading(
+    cpu=CpuTimes(busy=100, total=1000),
+    memory=MEMORY,
+    celsius=55,
+    sensor=SENSOR,
+    net={"eth0": (1000, 500)},
+    disk=DISK,
+    processes=PROCESSES,
+)
 
 
 class FakeMonotonic:
@@ -55,55 +72,26 @@ class FakeMonotonic:
         return self.now
 
 
-@dataclass
-class Tree:
-    proc: Path
-    sysfs: Path
-    disk: Path
-    clock: FakeMonotonic
+class ScriptedStats:
+    """Hands out the readings (or raises the errors) in order, the last one forever."""
 
-    def source(self, *, disk: Path | None = None) -> SystemSource:
-        return SystemSource(
-            proc=self.proc,
-            sysfs=self.sysfs,
-            disk_path=self.disk if disk is None else disk,
-            monotonic=self.clock,
-            page_size=PAGE,
-        )
+    def __init__(self, *script: StatsReading | StatsError) -> None:
+        self.script = list(script)
 
-    def process(self, pid: int, comm: str, *, utime: int, starttime: int, rss: int = 0) -> None:
-        """A process with `rss` pages of private memory; an existing directory is replaced."""
-        shutil.rmtree(self.proc / str(pid), ignore_errors=True)
-        add_stat_process(
-            self.proc,
-            pid,
-            comm,
-            utime=utime,
-            starttime=starttime,
-            resident_pages=rss + 10,
-            shared_pages=10,
-        )
+    def read(self) -> StatsReading:
+        item = self.script.pop(0) if len(self.script) > 1 else self.script[0]
+        if isinstance(item, StatsError):
+            raise item
+        return item
+
+    def describe(self) -> str:
+        return "opis"
 
 
-@pytest.fixture
-def tree(tmp_path: Path) -> Tree:
-    proc = tmp_path / "proc"
-    sysfs = tmp_path / "sys"
-    disk = tmp_path / "disk"
-    disk.mkdir()
-    for name in ("hwmon", "thermal", "net"):
-        (sysfs / "class" / name).mkdir(parents=True)
-    write_cpu(proc, user=100, idle=900)
-    write_meminfo(proc, total_kb=1000, available_kb=530, swap_total_kb=200, swap_free_kb=150)
-    add_hwmon(sysfs, 0, "acpitz", {"temp1": 40000})
-    add_hwmon(sysfs, 1, "coretemp", {"Core 0": 50000, "Package id 0": 55000})
-    add_net(sysfs, "eth0", rx=1000, tx=500)
-    add_net(sysfs, "veth1", rx=10**9, tx=10**9, physical=False)
-    built = Tree(proc, sysfs, disk, FakeMonotonic())
-    built.process(100, "chrome", utime=50, starttime=10, rss=300)
-    built.process(200, "gnome-shell", utime=20, starttime=5, rss=100)
-    built.process(300, SECRET_PROCESS, utime=5, starttime=20, rss=50)
-    return built
+def source_of(
+    *script: StatsReading | StatsError, clock: FakeMonotonic | None = None
+) -> SystemSource:
+    return SystemSource(ScriptedStats(*script), monotonic=clock or FakeMonotonic())
 
 
 def dump(data: object) -> dict[str, Any]:
@@ -114,15 +102,15 @@ def dump(data: object) -> dict[str, Any]:
 
 
 def test_metadata() -> None:
-    source = SystemSource()
+    source = source_of(FIRST)
     assert source.topic == "system"
     assert source.volatile is True
     assert source.interval() == 2.0 == INTERVAL_S
     assert (HISTORY_POINTS, TOP_PROCESSES) == (60, 3)
 
 
-async def test_first_poll(tree: Tree) -> None:
-    data = dump(await tree.source().poll())
+async def test_first_poll() -> None:
+    data = dump(await source_of(FIRST).poll())
     assert data["cpu"] == {"pct": None, "history": [None]}
     assert data["memory"] == {
         "pct": 47,
@@ -139,11 +127,7 @@ async def test_first_poll(tree: Tree) -> None:
         "down_history": [None],
         "up_history": [None],
     }
-    expected_disk = sysstats.disk_usage(tree.disk)
-    assert expected_disk is not None
-    assert data["disk"]["path"] == str(tree.disk)
-    assert data["disk"]["total_bytes"] == expected_disk.total_bytes
-    assert 0 <= data["disk"]["pct"] <= 100
+    assert data["disk"] == {"path": "/", "pct": 30, "used_bytes": 300, "total_bytes": 1000}
     assert data["processes"]["top_cpu"] == []
     assert data["processes"]["top_memory"] == [
         {"name": "chrome", "memory_bytes": 300 * PAGE},
@@ -153,18 +137,22 @@ async def test_first_poll(tree: Tree) -> None:
     assert list(data) == ["cpu", "memory", "temperature", "network", "disk", "processes"]
 
 
-async def test_second_poll_uses_differences(tree: Tree) -> None:
-    source = tree.source()
-    before = read_processes(tree.proc, PAGE)
+async def test_second_poll_uses_differences() -> None:
+    after = {
+        **PROCESSES,
+        (100, 10): ProcSample("chrome", 90, 300 * PAGE),
+        (400, 99): ProcSample("krótki", 12, PAGE),  # started after the previous sample
+    }
+    second = replace(
+        FIRST,
+        cpu=CpuTimes(busy=150, total=1200),
+        net={"eth0": (5000, 1500), "wlan0": (7000, 7000)},  # wlan0 only in the second: skipped
+        processes=after,
+    )
+    clock = FakeMonotonic()
+    source = source_of(FIRST, second, clock=clock)
     await source.poll()
-    write_cpu(tree.proc, user=150, idle=1050)
-    add_net(tree.sysfs, "wlan0", rx=7000, tx=7000)  # only in the second sample: skipped
-    shutil.rmtree(tree.sysfs / "class" / "net" / "eth0")
-    add_net(tree.sysfs, "eth0", rx=5000, tx=1500)
-    tree.process(100, "chrome", utime=90, starttime=10, rss=300)
-    tree.process(400, "krótki", utime=12, starttime=99, rss=1)  # started after the previous sample
-    tree.clock.now += 2.0
-    after = read_processes(tree.proc, PAGE)
+    clock.now += 2.0
     data = dump(await source.poll())
     pct = cpu_percent(CpuTimes(busy=100, total=1000), CpuTimes(busy=150, total=1200))
     assert pct == 25
@@ -177,7 +165,7 @@ async def test_second_poll_uses_differences(tree: Tree) -> None:
         "down_history": [None, 2000],
         "up_history": [None, 500],
     }
-    expected = top_cpu(before, after, 200, TOP_PROCESSES)
+    expected = top_cpu(PROCESSES, after, 200, TOP_PROCESSES)
     assert expected == [("chrome", 20), ("krótki", 6)]
     assert data["processes"]["top_cpu"] == [
         {"name": name, "cpu_pct": cpu_pct} for name, cpu_pct in expected
@@ -186,12 +174,19 @@ async def test_second_poll_uses_differences(tree: Tree) -> None:
     assert data["temperature"]["history"] == [55, 55]
 
 
-async def test_history_keeps_last_60_points(tree: Tree) -> None:
-    source = tree.source()
-    for poll in range(1, 62):
-        write_meminfo(tree.proc, total_kb=100, available_kb=100 - poll)
-        write_cpu(tree.proc, user=100 + poll * 10, idle=900 + poll * 30)
-        tree.clock.now += 2.0
+async def test_history_keeps_last_60_points() -> None:
+    readings = [
+        replace(
+            FIRST,
+            cpu=CpuTimes(busy=100 + poll * 10, total=1000 + poll * 40),
+            memory=replace(MEMORY, pct=poll),
+        )
+        for poll in range(1, 62)
+    ]
+    clock = FakeMonotonic()
+    source = source_of(*readings, clock=clock)
+    for _ in readings:
+        clock.now += 2.0
         data = dump(await source.poll())
     assert data["memory"]["history"] == list(range(2, 62))
     for history in (
@@ -206,14 +201,12 @@ async def test_history_keeps_last_60_points(tree: Tree) -> None:
     assert data["network"]["down_history"][0] == 0
 
 
-async def test_sensor_appears_between_polls(tree: Tree) -> None:
-    shutil.rmtree(tree.sysfs / "class" / "hwmon")
-    (tree.sysfs / "class" / "hwmon").mkdir()
-    source = tree.source()
+async def test_sensor_appears_between_polls() -> None:
+    without = replace(FIRST, celsius=None, sensor=None)
+    source = source_of(without, without, FIRST, FIRST)
     with capture_logs() as logs:
         first = dump(await source.poll())
         second = dump(await source.poll())
-        add_hwmon(tree.sysfs, 3, "coretemp", {"Package id 0": 55000})
         third = dump(await source.poll())
         fourth = dump(await source.poll())
     assert first["temperature"] is None
@@ -221,63 +214,61 @@ async def test_sensor_appears_between_polls(tree: Tree) -> None:
     assert third["temperature"] == {"celsius": 55, "history": [None, None, 55]}
     assert fourth["temperature"] == {"celsius": 55, "history": [None, None, 55, 55]}
     sensor_logs = [entry for entry in logs if entry["event"] == "system_sensor"]
-    assert [entry["sensor"] for entry in sensor_logs] == ["none", "coretemp: Package id 0"]
+    assert [entry["sensor"] for entry in sensor_logs] == ["none", SENSOR]
 
 
-async def test_sensor_read_failure_and_recovery(tree: Tree) -> None:
-    source = tree.source()
+async def test_sensor_read_failure_and_recovery() -> None:
+    source = source_of(FIRST, replace(FIRST, celsius=None), replace(FIRST, celsius=61))
     first = dump(await source.poll())
     assert first["temperature"] == {"celsius": 55, "history": [55]}
-    package_input = tree.sysfs / "class" / "hwmon" / "hwmon1" / "temp2_input"
-    package_input.unlink()
     second = dump(await source.poll())
     # A sensor known from the previous read, the read failed.
     assert second["temperature"] == {"celsius": None, "history": [55, None]}
-    package_input.write_text("61000\n", encoding="utf-8")
     third = dump(await source.poll())
     assert third["temperature"] == {"celsius": 61, "history": [55, None, 61]}
 
 
-async def test_counter_reset_gives_zero_rate(tree: Tree) -> None:
-    source = tree.source()
+async def test_counter_reset_gives_zero_rate() -> None:
+    clock = FakeMonotonic()
+    source = source_of(FIRST, replace(FIRST, net={"eth0": (10, 900)}), clock=clock)
     await source.poll()
-    shutil.rmtree(tree.sysfs / "class" / "net" / "eth0")
-    add_net(tree.sysfs, "eth0", rx=10, tx=900)
-    tree.clock.now += 2.0
+    clock.now += 2.0
     data = dump(await source.poll())
     assert data["network"]["down_bytes_per_s"] == 0
     assert data["network"]["up_bytes_per_s"] == 200
 
 
-async def test_zero_elapsed_time_gives_no_rate(tree: Tree) -> None:
-    source = tree.source()
+async def test_zero_elapsed_time_gives_no_rate() -> None:
+    source = source_of(FIRST)
     await source.poll()
     data = dump(await source.poll())  # the clock stands still
     assert data["network"]["down_bytes_per_s"] is None
     assert data["network"]["down_history"] == [None, None]
-    assert data["cpu"]["pct"] is None  # `/proc/stat` unchanged
+    assert data["cpu"]["pct"] is None  # CPU times unchanged
 
 
-async def test_missing_disk_path_gives_null_disk(tree: Tree) -> None:
-    data = dump(await tree.source(disk=tree.disk / "nie-ma").poll())
+async def test_missing_disk_gives_null_disk() -> None:
+    data = dump(await source_of(replace(FIRST, disk=None)).poll())
     assert data["disk"] is None
 
 
-async def test_proc_stat_failure_keeps_history(tree: Tree) -> None:
-    source = tree.source()
+async def test_stats_error_keeps_history() -> None:
+    clock = FakeMonotonic()
+    source = source_of(
+        FIRST,
+        replace(FIRST, cpu=CpuTimes(busy=150, total=1200)),
+        StatsError("Brak odczytu /proc/stat"),
+        replace(FIRST, cpu=CpuTimes(busy=250, total=1400)),
+        clock=clock,
+    )
     await source.poll()
-    write_cpu(tree.proc, user=150, idle=1050)
-    tree.clock.now += 2.0
+    clock.now += 2.0
     before = dump(await source.poll())
-    stat = (tree.proc / "stat").read_text(encoding="utf-8")
-    (tree.proc / "stat").unlink()
     with pytest.raises(SourceFailure) as failure:
         await source.poll()
     assert failure.value.kind == ErrorKind.UNAVAILABLE
-    assert failure.value.message == CPU_UNREADABLE == "Brak odczytu /proc/stat"
-    (tree.proc / "stat").write_text(stat, encoding="utf-8")
-    write_cpu(tree.proc, user=250, idle=1150)
-    tree.clock.now += 4.0
+    assert failure.value.message == "Brak odczytu /proc/stat"
+    clock.now += 4.0
     after = dump(await source.poll())
     assert len(after["cpu"]["history"]) == len(before["cpu"]["history"]) + 1
     # The difference against the last successful sample (before the error).
@@ -285,50 +276,45 @@ async def test_proc_stat_failure_keeps_history(tree: Tree) -> None:
     assert after["memory"]["history"] == [47, 47, 47]
 
 
-async def test_meminfo_failure_is_unavailable(tree: Tree) -> None:
-    (tree.proc / "meminfo").unlink()
+async def test_first_read_error_is_unavailable() -> None:
     with pytest.raises(SourceFailure) as failure:
-        await tree.source().poll()
+        await source_of(StatsError("Brak odczytu /proc/meminfo")).poll()
     assert failure.value.kind == ErrorKind.UNAVAILABLE
     assert failure.value.message == "Brak odczytu /proc/meminfo"
 
 
-async def test_process_listing_failure_gives_empty_lists(
-    tree: Tree, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def broken(proc: Path, page_size: int) -> None:
-        raise PermissionError(13, "Brak dostępu", str(proc))
-
-    real = sysstats.read_processes
-    source = tree.source()
+async def test_no_processes_give_empty_lists() -> None:
+    source = source_of(
+        FIRST,
+        replace(FIRST, cpu=CpuTimes(busy=150, total=1200), processes={}),
+        replace(FIRST, cpu=CpuTimes(busy=200, total=1300)),
+    )
     await source.poll()
-    monkeypatch.setattr(sysstats, "read_processes", broken)
-    write_cpu(tree.proc, user=150, idle=1050)
-    tree.clock.now += 2.0
     data = dump(await source.poll())
     assert data["processes"] == {"top_cpu": [], "top_memory": []}
     assert data["cpu"]["pct"] == 25
-    monkeypatch.setattr(sysstats, "read_processes", real)
-    write_cpu(tree.proc, user=200, idle=1100)
-    tree.clock.now += 2.0
     data = dump(await source.poll())
+    assert data["processes"]["top_cpu"] == []  # no previous sample of processes
     assert data["processes"]["top_memory"]
 
 
-async def test_process_names_never_reach_logs(tree: Tree) -> None:
-    source = tree.source()
+async def test_process_names_never_reach_logs() -> None:
+    busy = {**PROCESSES, (300, 20): ProcSample(SECRET_PROCESS, 500, 50 * PAGE)}
+    clock = FakeMonotonic()
+    source = source_of(
+        FIRST,
+        replace(FIRST, cpu=CpuTimes(busy=600, total=1600), processes=busy),
+        StatsError("Brak odczytu /proc/stat"),
+        replace(FIRST, cpu=CpuTimes(busy=700, total=1800), celsius=None, sensor=None),
+        clock=clock,
+    )
     with capture_logs() as logs:
         await source.poll()
-        tree.process(300, SECRET_PROCESS, utime=500, starttime=20, rss=50)
-        write_cpu(tree.proc, user=600, idle=1000)
-        tree.clock.now += 2.0
+        clock.now += 2.0
         data = dump(await source.poll())
-        (tree.proc / "stat").unlink()
         with pytest.raises(SourceFailure):
             await source.poll()
-        shutil.rmtree(tree.sysfs / "class" / "hwmon")
-        write_cpu(tree.proc, user=700, idle=1100)
-        tree.clock.now += 2.0
+        clock.now += 2.0
         await source.poll()
     assert data["processes"]["top_cpu"][0]["name"] == SECRET_PROCESS
     assert logs  # a sensor change is logged

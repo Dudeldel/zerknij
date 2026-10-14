@@ -1,4 +1,4 @@
-"""`integrations.sysstats`: reads from `/proc` and `/sys` on fake trees (D1)."""
+"""`platform.linux.stats`: reads from `/proc` and `/sys` on fake trees (D1)."""
 
 import builtins
 import io
@@ -17,28 +17,23 @@ from tests.helpers.fake_sysstats import (
     write_cpu,
     write_meminfo,
 )
-from zerknij.integrations import sysstats
-from zerknij.integrations.sysstats import (
+from zerknij.platform.linux import linux_platform
+from zerknij.platform.linux.stats import (
     CPU_UNREADABLE,
     MEMORY_UNREADABLE,
-    CpuTimes,
-    ProcSample,
-    SysStatsError,
+    LinuxSystemStats,
     TempSensor,
-    cpu_percent,
     disk_usage,
     disk_usage_of,
     find_cpu_sensor,
-    net_rates,
     physical_interfaces,
     read_celsius,
     read_cpu_times,
     read_memory,
     read_net_counters,
     read_processes,
-    top_cpu,
-    top_memory,
 )
+from zerknij.platform.stats import CpuTimes, ProcSample, StatsError, StatsReading
 
 PAGE = 4096
 
@@ -66,7 +61,7 @@ def test_read_cpu_times_sums_busy_fields_without_guest(proc: Path) -> None:
 
 
 def test_read_cpu_times_without_file(proc: Path) -> None:
-    with pytest.raises(SysStatsError) as info:
+    with pytest.raises(StatsError) as info:
         read_cpu_times(proc)
     assert str(info.value) == CPU_UNREADABLE
 
@@ -75,7 +70,7 @@ def test_read_cpu_times_without_file(proc: Path) -> None:
 def test_read_cpu_times_bad_content(proc: Path, content: str) -> None:
     proc.mkdir()
     (proc / "stat").write_text(content)
-    with pytest.raises(SysStatsError) as info:
+    with pytest.raises(StatsError) as info:
         read_cpu_times(proc)
     assert str(info.value) == CPU_UNREADABLE
 
@@ -83,25 +78,6 @@ def test_read_cpu_times_bad_content(proc: Path, content: str) -> None:
 def test_read_cpu_times_from_helper(proc: Path) -> None:
     write_cpu(proc, user=5, nice=1, system=2, idle=10, iowait=3, irq=1, softirq=1, steal=1)
     assert read_cpu_times(proc) == CpuTimes(busy=11, total=24)
-
-
-def test_cpu_percent_half() -> None:
-    assert cpu_percent(CpuTimes(100, 1000), CpuTimes(150, 1100)) == 50
-
-
-@pytest.mark.parametrize("total_delta", [0, -5])
-def test_cpu_percent_without_time_passing(total_delta: int) -> None:
-    assert cpu_percent(CpuTimes(100, 1000), CpuTimes(110, 1000 + total_delta)) is None
-
-
-@pytest.mark.parametrize(("busy", "total", "expected"), [(1, 3, 33), (1, 200, 1), (199, 200, 100)])
-def test_cpu_percent_rounds_half_up(busy: int, total: int, expected: int) -> None:
-    assert cpu_percent(CpuTimes(0, 0), CpuTimes(busy, total)) == expected
-
-
-def test_cpu_percent_is_clamped() -> None:
-    assert cpu_percent(CpuTimes(0, 0), CpuTimes(500, 100)) == 100
-    assert cpu_percent(CpuTimes(500, 1000), CpuTimes(400, 1100)) == 0
 
 
 # --- memory ---
@@ -144,13 +120,13 @@ def test_read_memory_available_above_total(proc: Path) -> None:
 def test_read_memory_bad_content(proc: Path, content: str) -> None:
     proc.mkdir()
     (proc / "meminfo").write_text(content)
-    with pytest.raises(SysStatsError) as info:
+    with pytest.raises(StatsError) as info:
         read_memory(proc)
     assert str(info.value) == MEMORY_UNREADABLE
 
 
 def test_read_memory_without_file(proc: Path) -> None:
-    with pytest.raises(SysStatsError) as info:
+    with pytest.raises(StatsError) as info:
         read_memory(proc)
     assert str(info.value) == MEMORY_UNREADABLE
 
@@ -305,38 +281,6 @@ def test_read_net_counters_skips_unreadable_interface(sysfs: Path) -> None:
     assert read_net_counters(sysfs, ["eth0", "eth1", "eth2"]) == {"eth0": (10, 20)}
 
 
-def test_net_rates_single_interface() -> None:
-    assert net_rates({"eth": (1000, 500)}, {"eth": (3048, 1524)}, 2.0) == (1024, 512)
-
-
-def test_net_rates_counter_reset_counts_as_zero() -> None:
-    assert net_rates({"eth": (1000, 500)}, {"eth": (10, 1500)}, 1.0) == (0, 1000)
-
-
-def test_net_rates_ignores_interface_only_in_cur() -> None:
-    cur = {"eth": (100, 100), "usb0": (999999, 999999)}
-    assert net_rates({"eth": (0, 0)}, cur, 1.0) == (100, 100)
-
-
-def test_net_rates_sums_interfaces() -> None:
-    prev = {"a": (0, 0), "b": (0, 0)}
-    cur = {"a": (100, 10), "b": (50, 5)}
-    assert net_rates(prev, cur, 1.0) == (150, 15)
-
-
-def test_net_rates_rounds_half_up() -> None:
-    assert net_rates({"eth": (0, 0)}, {"eth": (3, 1)}, 2.0) == (2, 1)
-
-
-@pytest.mark.parametrize("elapsed", [0.0, -1.0])
-def test_net_rates_without_time_passing(elapsed: float) -> None:
-    assert net_rates({"eth": (0, 0)}, {"eth": (10, 10)}, elapsed) is None
-
-
-def test_net_rates_without_common_interfaces_is_zero() -> None:
-    assert net_rates({"a": (1, 1)}, {"b": (5, 5)}, 1.0) == (0, 0)
-
-
 # --- disk ---
 
 
@@ -417,82 +361,138 @@ def test_resident_below_shared_is_zero_memory(proc: Path) -> None:
     assert read_processes(proc, PAGE)[(1, 1)].memory_bytes == 0
 
 
-# --- top CPU ---
+# --- LinuxSystemStats ---
 
 
-def sample(name: str, ticks: int, memory: int = 0) -> ProcSample:
-    return ProcSample(name, ticks, memory)
+def tree_stats(root: Path, *, disk_path: Path | None = None) -> tuple[LinuxSystemStats, Path, Path]:
+    """`LinuxSystemStats` on a minimal tree: (stats, proc, sysfs)."""
+    proc, sysfs, disk = minimal_tree(root)
+    stats = LinuxSystemStats(
+        proc=proc, sysfs=sysfs, disk_path=disk if disk_path is None else disk_path, page_size=PAGE
+    )
+    return stats, proc, sysfs
 
 
-PREV = {
-    (1, 10): sample("chrome", 100),
-    (2, 11): sample("chrome", 50),
-    (3, 12): sample("gnome-shell", 30),
-}
+def test_read_whole_sample(tmp_path: Path) -> None:
+    stats, proc, sysfs = tree_stats(tmp_path)
+    write_meminfo(proc, total_kb=1000, available_kb=530, swap_total_kb=200, swap_free_kb=150)
+    add_hwmon(sysfs, 1, "coretemp", {"Package id 0": 55000})
+    add_net(sysfs, "eth0", rx=1000, tx=500)
+    add_net(sysfs, "veth1", rx=7, tx=7, physical=False)
+    add_stat_process(
+        proc, 100, "chrome", utime=50, starttime=10, resident_pages=310, shared_pages=10
+    )
+    reading = stats.read()
+    assert reading == StatsReading(
+        cpu=CpuTimes(busy=100, total=1000),
+        memory=read_memory(proc),
+        celsius=55,
+        sensor="coretemp: Package id 0",
+        net={"eth0": (1000, 500)},
+        disk=disk_usage(tmp_path / "disk"),
+        processes={(100, 10): ProcSample("chrome", 50, 300 * PAGE)},
+    )
 
 
-def test_top_cpu_groups_by_name_and_counts_new_process() -> None:
-    cur = {
-        (1, 10): sample("chrome", 130),
-        (2, 11): sample("chrome", 70),
-        (3, 12): sample("gnome-shell", 40),
-        (4, 20): sample("cc1", 25),
-    }
-    assert top_cpu(PREV, cur, 400, 3) == [("chrome", 13), ("cc1", 6), ("gnome-shell", 3)]
+def test_read_without_sensor_searches_again(tmp_path: Path) -> None:
+    stats, _, sysfs = tree_stats(tmp_path)
+    first = stats.read()
+    assert (first.sensor, first.celsius) == (None, None)
+    add_hwmon(sysfs, 3, "coretemp", {"Package id 0": 55000})
+    second = stats.read()
+    assert (second.sensor, second.celsius) == ("coretemp: Package id 0", 55)
 
 
-def test_top_cpu_ignores_old_key_missing_from_prev() -> None:
-    cur = {**PREV, (5, 5): sample("old", 999)}
-    assert top_cpu(PREV, cur, 400, 3) == []
+def test_known_sensor_is_not_searched_again(tmp_path: Path) -> None:
+    stats, _, sysfs = tree_stats(tmp_path)
+    add_hwmon(sysfs, 1, "coretemp", {"Package id 0": 55000})
+    stats.read()
+    add_hwmon(sysfs, 0, "k10temp", {"Tdie": 70000})  # would win a new search
+    assert stats.read().sensor == "coretemp: Package id 0"
 
 
-def test_top_cpu_reused_pid_counts_new_process_from_zero() -> None:
-    prev = {(7, 100): sample("a", 500)}
-    cur = {(7, 300): sample("b", 20)}
-    assert top_cpu(prev, cur, 100, 3) == [("b", 20)]
+def test_sensor_read_failure_keeps_sensor_then_searches_again(tmp_path: Path) -> None:
+    stats, _, sysfs = tree_stats(tmp_path)
+    package = add_hwmon(sysfs, 1, "coretemp", {"Package id 0": 55000}) / "temp1_input"
+    assert stats.read().celsius == 55
+    package.unlink()
+    failed = stats.read()
+    # A sensor known from the previous read, the read failed.
+    assert (failed.sensor, failed.celsius) == ("coretemp: Package id 0", None)
+    package.write_text("61000\n", encoding="utf-8")
+    assert (stats.read().sensor, stats.read().celsius) == ("coretemp: Package id 0", 61)
 
 
-def test_top_cpu_decreasing_ticks_give_no_entry() -> None:
-    assert top_cpu({(1, 10): sample("a", 100)}, {(1, 10): sample("a", 50)}, 100, 3) == []
+@pytest.mark.parametrize(
+    ("missing", "message"), [("stat", CPU_UNREADABLE), ("meminfo", MEMORY_UNREADABLE)]
+)
+def test_read_raises_stats_error(tmp_path: Path, missing: str, message: str) -> None:
+    stats, proc, _ = tree_stats(tmp_path)
+    (proc / missing).unlink()
+    with pytest.raises(StatsError) as error:
+        stats.read()
+    assert str(error.value) == message
 
 
-def test_top_cpu_ties_by_name_and_limit() -> None:
-    prev = {(1, 1): sample("b", 0), (2, 2): sample("a", 0), (3, 3): sample("c", 0)}
-    cur = {(1, 1): sample("b", 10), (2, 2): sample("a", 10), (3, 3): sample("c", 10)}
-    assert top_cpu(prev, cur, 100, 2) == [("a", 10), ("b", 10)]
-    assert top_cpu(prev, cur, 100, 0) == []
+def test_read_with_missing_disk_and_net(tmp_path: Path) -> None:
+    stats, _, sysfs = tree_stats(tmp_path, disk_path=tmp_path / "nie-ma")
+    (sysfs / "class" / "net").rmdir()
+    reading = stats.read()
+    assert (reading.disk, reading.net) == (None, {})
 
 
-def test_top_cpu_without_total_or_prev() -> None:
-    cur = {(1, 10): sample("chrome", 130)}
-    assert top_cpu(PREV, cur, 0, 3) == []
-    assert top_cpu(PREV, cur, -5, 3) == []
-    assert top_cpu({}, cur, 400, 3) == []
+def test_process_listing_failure_gives_no_processes(tmp_path: Path) -> None:
+    stats, proc, _ = tree_stats(tmp_path)
+    add_stat_process(proc, 100, "chrome", utime=50, starttime=10)
+    proc.chmod(0o300)  # listing fails, files stay readable
+    try:
+        reading = stats.read()
+    finally:
+        proc.chmod(0o700)
+    assert reading.processes == {}
 
 
-def test_top_cpu_group_above_hundred_percent_is_clamped() -> None:
-    prev = {(1, 1): sample("a", 0), (2, 2): sample("a", 0)}
-    cur = {(1, 1): sample("a", 80), (2, 2): sample("a", 80)}
-    assert top_cpu(prev, cur, 100, 3) == [("a", 100)]
+def test_page_size_defaults_to_sysconf(tmp_path: Path) -> None:
+    proc, sysfs, disk = minimal_tree(tmp_path)
+    add_stat_process(proc, 1, "p", utime=1, starttime=1, resident_pages=3, shared_pages=1)
+    stats = LinuxSystemStats(proc=proc, sysfs=sysfs, disk_path=disk)
+    assert stats.read().processes[(1, 1)].memory_bytes == 2 * os.sysconf("SC_PAGE_SIZE")
 
 
-# --- top RAM ---
+def test_describe(tmp_path: Path) -> None:
+    stats, _, sysfs = tree_stats(tmp_path)
+    usage = disk_usage(tmp_path / "disk")
+    assert usage is not None
+    assert stats.describe() == (
+        "temperatura CPU: brak czujnika; sieć: brak interfejsów fizycznych; "
+        f"dysk {tmp_path / 'disk'}: {usage.pct}%"
+    )
+    add_hwmon(sysfs, 0, "coretemp", {"Package id 0": 60000})
+    add_net(sysfs, "wlp0s20f3", rx=1, tx=1)
+    add_net(sysfs, "enp0s31f6", rx=1, tx=1)
+    add_net(sysfs, "docker0", rx=1, tx=1, physical=False)
+    assert stats.describe().startswith(
+        "temperatura CPU: coretemp: Package id 0; sieć: enp0s31f6, wlp0s20f3; dysk "
+    )
 
 
-def test_top_memory_sums_and_orders() -> None:
-    cur = {
-        (1, 1): sample("a", 0, 100),
-        (2, 2): sample("b", 0, 300),
-        (3, 3): sample("a", 0, 200),
-        (4, 4): sample("c", 0, 300),
-        (5, 5): sample("zero", 0, 0),
-    }
-    assert top_memory(cur, 3) == [("a", 300), ("b", 300), ("c", 300)]
-    assert top_memory(cur, 2) == [("a", 300), ("b", 300)]
-    assert top_memory(cur, 10) == [("a", 300), ("b", 300), ("c", 300)]
+def test_describe_without_disk_data(tmp_path: Path) -> None:
+    stats, _, _ = tree_stats(tmp_path, disk_path=Path("/nonexistent-zerknij"))
+    assert stats.describe().endswith("; dysk /nonexistent-zerknij: brak danych")
 
 
-# --- guard tree ---------
+@pytest.mark.parametrize(
+    ("missing", "message"), [("stat", CPU_UNREADABLE), ("meminfo", MEMORY_UNREADABLE)]
+)
+def test_describe_raises_stats_error(tmp_path: Path, missing: str, message: str) -> None:
+    stats, proc, _ = tree_stats(tmp_path)
+    (proc / missing).unlink()
+    with pytest.raises(StatsError) as error:
+        stats.describe()
+    assert str(error.value) == message
+
+
+# --- guard tree ---
 
 
 def test_guard_tree_is_readable(tmp_path: Path) -> None:
@@ -504,6 +504,11 @@ def test_guard_tree_is_readable(tmp_path: Path) -> None:
     assert disk_usage(disk) is not None
 
 
-def test_guard_points_module_constants_into_tmp(tmp_path: Path) -> None:
-    for path in (sysstats.PROC, sysstats.SYSFS, sysstats.DISK_PATH):
-        assert tmp_path in path.parents
+def test_default_platform_reads_the_guard_tree(tmp_path: Path) -> None:
+    """`linux_platform()` (also the one `make_daemon` uses) never reads the real `/proc`."""
+    stats = linux_platform().stats
+    assert isinstance(stats, LinuxSystemStats)
+    reading = stats.read()
+    assert reading.memory.total_bytes == 1000 * 1024  # the minimal tree, not this machine
+    assert reading.sensor is None and reading.net == {}
+    assert f"dysk {tmp_path / 'guard-sysstats' / 'disk'}: " in stats.describe()

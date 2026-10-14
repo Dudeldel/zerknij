@@ -1,4 +1,5 @@
 import fnmatch
+import functools
 import os
 import stat
 from collections.abc import Iterator
@@ -10,7 +11,8 @@ from tests.helpers.fake_dbus import private_bus
 from tests.helpers.fake_mpris import players
 from tests.helpers.fake_sysstats import minimal_tree
 from zerknij import doctor
-from zerknij.integrations import sysstats
+from zerknij.platform import linux as linux_platform_module
+from zerknij.platform.linux.stats import LinuxSystemStats
 from zerknij.usblink import port as usb_port
 from zerknij.usblink import scan as usb_scan
 
@@ -133,10 +135,13 @@ def modemmanager_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def sysstats_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """No test reads the real `/proc` or `/sys` (computer stats).
 
-    `sysstats.PROC`, `SYSFS` and `DISK_PATH` point to a minimal tree in `tmp_path`. A test that
-    needs a different one builds it via `tests/helpers/fake_sysstats.py` and swaps the constants.
+    `linux_platform()` (also the one `make_daemon` uses) builds `LinuxSystemStats` on a minimal
+    tree in `tmp_path`. A test that needs a different one builds it via
+    `tests/helpers/fake_sysstats.py` and passes the roots to `LinuxSystemStats`.
     """
     proc, sysfs, disk = minimal_tree(tmp_path / "guard-sysstats")
-    monkeypatch.setattr(sysstats, "PROC", proc)
-    monkeypatch.setattr(sysstats, "SYSFS", sysfs)
-    monkeypatch.setattr(sysstats, "DISK_PATH", disk)
+    monkeypatch.setattr(
+        linux_platform_module,
+        "LinuxSystemStats",
+        functools.partial(LinuxSystemStats, proc=proc, sysfs=sysfs, disk_path=disk),
+    )

@@ -15,7 +15,7 @@ from tests.helpers.fake_dbus import FakeDiscordApp, start_private_bus
 from tests.helpers.fake_mpris import ExportPlayer
 from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
 from tests.helpers.fake_proc import add_process
-from tests.helpers.fake_sysstats import add_hwmon, add_net
+from tests.helpers.fake_sysstats import add_hwmon, add_net, minimal_tree
 from tests.helpers.jira_fixtures import ALL_STATUSES, CREDENTIALS, SITE, jira_config, status_list
 from tests.helpers.wait import wait_until
 from zerknij import doctor_desktop
@@ -38,13 +38,14 @@ from zerknij.doctor_desktop import (
     check_system_stats,
     desktop_checks,
 )
-from zerknij.integrations import git, sysstats
+from zerknij.integrations import git
 from zerknij.integrations.git import GitError
 from zerknij.platform.linux import launcher as linux_launcher
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.platform.linux.microphone import LinuxMicrophone
+from zerknij.platform.linux.stats import LinuxSystemStats, disk_usage
 from zerknij.platform.linux.terminal import LinuxTerminal
 from zerknij.secrets import Secrets
 
@@ -515,33 +516,45 @@ async def test_standup_jira_error_is_a_problem(
 # --- computer stats ---------
 
 
-async def test_system_stats_on_guard_tree() -> None:
-    check = await check_system_stats()
-    pct = sysstats.disk_usage(sysstats.DISK_PATH)
+def tree_stats(tmp_path: Path, *, disk_path: Path | None = None) -> tuple[LinuxSystemStats, Path]:
+    """`LinuxSystemStats` on a minimal tree: (stats, sysfs)."""
+    proc, sysfs, disk = minimal_tree(tmp_path / "stats")
+    stats = LinuxSystemStats(
+        proc=proc, sysfs=sysfs, disk_path=disk if disk_path is None else disk_path
+    )
+    return stats, sysfs
+
+
+async def test_system_stats_on_minimal_tree(tmp_path: Path) -> None:
+    stats, _ = tree_stats(tmp_path)
+    check = await check_system_stats(stats)
+    disk = tmp_path / "stats" / "disk"
+    pct = disk_usage(disk)
     assert pct is not None
     assert check == Check(
         "statystyki komputera",
         True,
         "temperatura CPU: brak czujnika; sieć: brak interfejsów fizycznych; "
-        f"dysk {sysstats.DISK_PATH}: {pct.pct}%",
+        f"dysk {disk}: {pct.pct}%",
     )
 
 
-async def test_system_stats_with_sensor_and_interfaces() -> None:
-    add_hwmon(sysstats.SYSFS, 0, "coretemp", {"Package id 0": 60000})
-    add_net(sysstats.SYSFS, "wlp0s20f3", rx=1, tx=1)
-    add_net(sysstats.SYSFS, "enp0s31f6", rx=1, tx=1)
-    add_net(sysstats.SYSFS, "docker0", rx=1, tx=1, physical=False)
-    check = await check_system_stats()
+async def test_system_stats_with_sensor_and_interfaces(tmp_path: Path) -> None:
+    stats, sysfs = tree_stats(tmp_path)
+    add_hwmon(sysfs, 0, "coretemp", {"Package id 0": 60000})
+    add_net(sysfs, "wlp0s20f3", rx=1, tx=1)
+    add_net(sysfs, "enp0s31f6", rx=1, tx=1)
+    add_net(sysfs, "docker0", rx=1, tx=1, physical=False)
+    check = await check_system_stats(stats)
     assert check.ok
     assert check.detail.startswith(
         "temperatura CPU: coretemp: Package id 0; sieć: enp0s31f6, wlp0s20f3; dysk "
     )
 
 
-async def test_system_stats_without_disk_data(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sysstats, "DISK_PATH", Path("/nonexistent-zerknij"))
-    check = await check_system_stats()
+async def test_system_stats_without_disk_data(tmp_path: Path) -> None:
+    stats, _ = tree_stats(tmp_path, disk_path=Path("/nonexistent-zerknij"))
+    check = await check_system_stats(stats)
     assert check.ok
     assert check.detail.endswith("; dysk /nonexistent-zerknij: brak danych")
 
@@ -550,9 +563,16 @@ async def test_system_stats_without_disk_data(monkeypatch: pytest.MonkeyPatch) -
     ("missing", "message"),
     [("stat", "Brak odczytu /proc/stat"), ("meminfo", "Brak odczytu /proc/meminfo")],
 )
-async def test_system_stats_unreadable_proc(missing: str, message: str) -> None:
-    (sysstats.PROC / missing).unlink()
-    assert await check_system_stats() == Check("statystyki komputera", False, message)
+async def test_system_stats_unreadable_proc(tmp_path: Path, missing: str, message: str) -> None:
+    stats, _ = tree_stats(tmp_path)
+    (tmp_path / "stats" / "proc" / missing).unlink()
+    assert await check_system_stats(stats) == Check("statystyki komputera", False, message)
+
+
+async def test_system_stats_without_capability() -> None:
+    assert await check_system_stats(None) == Check(
+        "statystyki komputera", False, "Brak SystemStats na tej platformie"
+    )
 
 
 # --- desktop_checks ---

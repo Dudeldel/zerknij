@@ -9,6 +9,7 @@ from zerknij.platform.media import MediaControl
 from zerknij.platform.microphone import Microphone
 from zerknij.platform.service import ServiceInstaller
 from zerknij.platform.session_lock import SessionLock
+from zerknij.platform.stats import SystemStats
 from zerknij.platform.terminal import Terminal
 
 
@@ -51,7 +52,7 @@ class Platform:
     launcher: AppLauncher | None = None
     terminal: Terminal | None = None
     service: ServiceInstaller | None = None
-    stats: object | None = None
+    stats: SystemStats | None = None
     serial: object | None = None
     notifications: object | None = None
 

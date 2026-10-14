@@ -21,10 +21,8 @@ FORBIDDEN_COMMANDS = frozenset(
 ALLOWED: dict[str, set[str]] = {
     "doctor.py": {'"/dev/ttyACM\\d+"', '"systemctl"'},
     "doctor_desktop.py": {"import dbus_fast"},
-    "integrations/sysstats.py": {'"/proc"', "os.statvfs"},
     "sources/discord.py": {'"/proc"', "import dbus_fast"},
     "sources/discord_logic.py": {"import dbus_fast"},
-    "sources/system.py": {"os.sysconf"},
     "usblink/port.py": {"import fcntl", "import termios"},
 }
 
