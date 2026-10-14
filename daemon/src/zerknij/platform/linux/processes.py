@@ -14,7 +14,8 @@ def group_spawn_kwargs() -> dict[str, Any]:
 def kill_group(process: asyncio.subprocess.Process) -> None:
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(process.pid, signal.SIGKILL)
-    # Fallback for the leader itself when the group could not be signalled.
+    # Also signal the leader directly (covers a group that could not be signalled);
+    # harmless otherwise.
     if process.returncode is None:
         with contextlib.suppress(ProcessLookupError):
             process.kill()

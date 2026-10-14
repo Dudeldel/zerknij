@@ -24,15 +24,19 @@ async def test_kill_group_kills_child_and_grandchild() -> None:
         stdout=asyncio.subprocess.PIPE,
         **group_spawn_kwargs(),
     )
-    assert process.stdout is not None
-    grandchild = int(await process.stdout.readline())
-    assert not _gone(grandchild)
+    try:
+        assert process.stdout is not None
+        grandchild = int(await process.stdout.readline())
+        assert not _gone(grandchild)
 
-    kill_group(process)
-    await process.wait()
+        kill_group(process)
+        await process.wait()
 
-    assert _gone(process.pid)
-    await wait_until(lambda: _gone(grandchild), timeout=2.0)
+        assert _gone(process.pid)
+        await wait_until(lambda: _gone(grandchild), timeout=2.0)
+    finally:
+        kill_group(process)
+        await process.wait()
 
 
 async def test_kill_group_after_exit_is_harmless() -> None:
