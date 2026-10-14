@@ -7,6 +7,7 @@ from typing import ClassVar
 from zerknij.platform.launcher import AppLauncher
 from zerknij.platform.media import MediaControl
 from zerknij.platform.microphone import Microphone
+from zerknij.platform.serial import SerialPorts
 from zerknij.platform.service import ServiceInstaller
 from zerknij.platform.session_lock import SessionLock
 from zerknij.platform.stats import SystemStats
@@ -53,7 +54,7 @@ class Platform:
     terminal: Terminal | None = None
     service: ServiceInstaller | None = None
     stats: SystemStats | None = None
-    serial: object | None = None
+    serial: SerialPorts | None = None
     notifications: object | None = None
 
     def available(self) -> frozenset[Capability]:

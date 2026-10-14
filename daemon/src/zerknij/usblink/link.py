@@ -1,9 +1,9 @@
 """Link to the display board over USB: scanning, handshake, sessions (ESP display plan, D4).
 
 Who does what:
-- `UsbDisplayLink` reads sysfs every `scan_interval_s` (`scan.find_candidates`) and for every
-  new board port starts a port task: open, `_BoardPort.run`, close, retries according to
-  `probe_retry_s`.
+- `UsbDisplayLink` asks for board ports every `scan_interval_s` (`SerialPorts.candidates`) and
+  for every new board port starts a port task: open, `_BoardPort.run`, close, retries according
+  to `probe_retry_s`.
 - `_BoardPort` is the only reader of the port. Until the first valid `hello_device` it writes
   nothing (foreign `303a:1001` devices do not get a single byte), then it answers greetings
   and runs sessions (`UsbSession`). The port stays open between sessions.
@@ -27,6 +27,7 @@ from zerknij.api import server
 from zerknij.api.clients import ClientHub
 from zerknij.api.media_art import MediaArt
 from zerknij.core.clock import Clock, SystemClock
+from zerknij.platform.serial import PortCandidate, PortError, SerialPortHandle, SerialPorts
 from zerknij.sources.health import DisplayUsbHealth
 from zerknij.usblink import frames
 from zerknij.usblink.frames import (
@@ -43,8 +44,6 @@ from zerknij.usblink.frames import (
     Pong,
     encode_frame,
 )
-from zerknij.usblink.port import PortError, SerialPort
-from zerknij.usblink.scan import PortCandidate, find_candidates
 from zerknij.usblink.session import UsbSession, UsbTiming
 from zerknij.usblink.transport import OUT_BUFFER_MAX, OutBuffer
 
@@ -85,7 +84,9 @@ class _ProbeState:
 class _BoardPort:
     """Open board port: reader, handshake and sessions."""
 
-    def __init__(self, link: UsbDisplayLink, candidate: PortCandidate, port: SerialPort) -> None:
+    def __init__(
+        self, link: UsbDisplayLink, candidate: PortCandidate, port: SerialPortHandle
+    ) -> None:
         self.link = link
         self.candidate = candidate
         self.name = str(candidate.path)
@@ -265,18 +266,15 @@ class UsbDisplayLink:
         hub: ClientHub,
         art: MediaArt,
         *,
+        serial: SerialPorts,
         timing: UsbTiming = DEFAULT_TIMING,
-        sysfs_root: Path | None = None,
-        dev_root: Path | None = None,
         clock: Clock | None = None,
     ) -> None:
         self.hub = hub
         self.art = art
+        self.serial = serial
         self.timing = timing
         self.clock = clock or SystemClock()
-        # None: `scan.SYSFS_ROOT` and `scan.DEV_ROOT` at call time (test guard).
-        self._sysfs_root = sysfs_root
-        self._dev_root = dev_root
         self.owner: _BoardPort | None = None
         self.problem: Problem | None = None
         # Port affected by `problem = "permission"` (path and device key).
@@ -309,7 +307,7 @@ class UsbDisplayLink:
         for path, task in self._tasks.items():
             board = self._boards.get(path)
             if board is None:
-                task.cancel()  # still being opened: `SerialPort.open` closes the descriptor itself
+                task.cancel()  # still being opened: `SerialPorts.open` closes the descriptor itself
                 continue
             if board.session is not None:
                 board.session.stop()
@@ -363,7 +361,7 @@ class UsbDisplayLink:
             await asyncio.sleep(self.timing.scan_interval_s)
 
     def _scan_once(self) -> None:
-        candidates = find_candidates(self._sysfs_root, self._dev_root)
+        candidates = self.serial.candidates()
         keys = {candidate.device_key for candidate in candidates}
         for key in [key for key in self._probes if key not in keys]:
             del self._probes[key]
@@ -390,7 +388,7 @@ class UsbDisplayLink:
         name = str(candidate.path)
         key = candidate.device_key
         try:
-            port = await SerialPort.open(candidate.path)
+            port = await self.serial.open(candidate.path)
         except PortError as exc:
             # `permission`, `busy`, `gone`: the device was not opened in the kernel, next attempt at
             # the next scan. `io` happens after the kernel open (DTR and RTS toggled), so it counts
@@ -427,7 +425,7 @@ class UsbDisplayLink:
             self.problem = None
         self._permission_port = None
 
-    async def _close_port(self, port: SerialPort, outcome: _Outcome) -> None:
+    async def _close_port(self, port: SerialPortHandle, outcome: _Outcome) -> None:
         if outcome is _Outcome.PORT_ERROR:
             port.close()  # error or disconnect: no waiting
         elif outcome is _Outcome.STALLED:

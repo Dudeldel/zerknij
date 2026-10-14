@@ -13,9 +13,9 @@ from tests.helpers.usb_board import FakeBoard
 from tests.helpers.wait import wait_until
 from tests.usblink.conftest import FAST, SECRET, Mail, UsbRig
 from zerknij.api import clients, server
+from zerknij.platform.linux.serial import SerialPort
 from zerknij.usblink import transport
 from zerknij.usblink.frames import FrameType, HelloStatus, encode_frame
-from zerknij.usblink.port import SerialPort
 from zerknij.usblink.session import UsbSession
 
 

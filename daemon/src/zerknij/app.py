@@ -140,6 +140,8 @@ class Daemon:
             raise StartupError(f"Brak {Capability.AppLauncher} na tej platformie")
         if self.platform.stats is None:
             raise StartupError(f"Brak {Capability.SystemStats} na tej platformie")
+        if config.display_usb.enabled and self.platform.serial is None:
+            raise StartupError(f"Brak {Capability.SerialPorts} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
         # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
         # before `ApiServer` is created; the opener and actions only come into being further below.
@@ -390,11 +392,12 @@ class Daemon:
         # cover).
         self.media_art = MediaArt(self.new_http_client(), self._media_art_url)
         # USB display (ESP display plan, D4): a daemon task alongside the server, not a source.
-        self.usb_link: UsbDisplayLink | None = (
-            UsbDisplayLink(self.hub, self.media_art, clock=self.clock)
-            if config.display_usb.enabled
-            else None
-        )
+        self.usb_link: UsbDisplayLink | None = None
+        if config.display_usb.enabled:
+            assert self.platform.serial is not None  # checked at the start of __init__
+            self.usb_link = UsbDisplayLink(
+                self.hub, self.media_art, serial=self.platform.serial, clock=self.clock
+            )
         self.server = ApiServer(
             self.hub,
             host=config.api.host,

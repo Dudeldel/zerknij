@@ -6,6 +6,7 @@ from zerknij.platform.base import Platform
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.platform.linux.microphone import LinuxMicrophone
+from zerknij.platform.linux.serial import LinuxSerialPorts
 from zerknij.platform.linux.service import LinuxServiceInstaller
 from zerknij.platform.linux.session_lock import LinuxSessionLock
 from zerknij.platform.linux.stats import LinuxSystemStats
@@ -37,6 +38,7 @@ def linux_platform(
         "launcher": launcher,
         "terminal": None if launcher is None else LinuxTerminal(launcher, uid=uid),
         "service": LinuxServiceInstaller(),
+        "serial": LinuxSerialPorts(),
     }
     # Built only when not overridden: the default reads the real `/proc` and `/sys` trees.
     if "stats" not in overrides:

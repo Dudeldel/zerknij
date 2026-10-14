@@ -10,11 +10,9 @@ import pytest
 from tests.helpers.fake_dbus import private_bus
 from tests.helpers.fake_mpris import players
 from tests.helpers.fake_sysstats import minimal_tree
-from zerknij import doctor
 from zerknij.platform import linux as linux_platform_module
+from zerknij.platform.linux.serial import LinuxSerialPorts, SerialPort
 from zerknij.platform.linux.stats import LinuxSystemStats
-from zerknij.usblink import port as usb_port
-from zerknij.usblink import scan as usb_scan
 
 __all__ = ["players", "private_bus"]
 
@@ -85,12 +83,19 @@ def _is_real_serial_port(path: Path) -> bool:
     return stat.S_ISCHR(info.st_mode) and os.major(info.st_rdev) in _REAL_SERIAL_MAJORS
 
 
+def _replace_serial_defaults(monkeypatch: pytest.MonkeyPatch, **defaults: object) -> None:
+    """Replaces keyword defaults of `LinuxSerialPorts(...)`, also for `linux_platform()`."""
+    init = LinuxSerialPorts.__init__
+    monkeypatch.setattr(init, "__kwdefaults__", {**init.__kwdefaults__, **defaults})
+
+
 @pytest.fixture(autouse=True)
 def serial_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[list[str]]:
     """No test touches a real serial port or the real `/sys/class/tty`.
 
-    `scan.SYSFS_ROOT` and `scan.DEV_ROOT` point to empty directories in `tmp_path`, so
-    `find_candidates()` without arguments finds nothing. `SerialPort.open` on a path under
+    The default `sysfs_root` and `dev_root` of `LinuxSerialPorts` point to empty directories in
+    `tmp_path`, so `LinuxSerialPorts()` (also the one in `linux_platform()` and `make_daemon`)
+    finds nothing. `SerialPort.open` (which `LinuxSerialPorts.open` uses) on a path under
     `/dev/ttyACM*` or `/dev/ttyUSB*` (also through a symlink) or on a cdc_acm or usb-serial
     character device fails the test: right away through `pytest.fail` (which `except Exception`
     does not catch), or, if the open happened in a background task, at the end of the test.
@@ -101,19 +106,18 @@ def serial_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[li
     dev_root = tmp_path / "guard-dev"
     sysfs_root.mkdir()
     dev_root.mkdir()
-    monkeypatch.setattr(usb_scan, "SYSFS_ROOT", sysfs_root)
-    monkeypatch.setattr(usb_scan, "DEV_ROOT", dev_root)
+    _replace_serial_defaults(monkeypatch, sysfs_root=sysfs_root, dev_root=dev_root)
 
     violations: list[str] = []
-    original_open = usb_port.SerialPort.open.__func__
+    original_open = SerialPort.open.__func__
 
-    async def guarded_open(cls: type[usb_port.SerialPort], path: Path) -> usb_port.SerialPort:
+    async def guarded_open(cls: type[SerialPort], path: Path) -> SerialPort:
         if _is_real_serial_port(path):
             violations.append(str(path))
             pytest.fail(f"zerknij-test-guard: test opens a real port {path}")
         return await original_open(cls, path)
 
-    monkeypatch.setattr(usb_port.SerialPort, "open", classmethod(guarded_open))
+    monkeypatch.setattr(SerialPort, "open", classmethod(guarded_open))
     yield violations
     if violations:
         pytest.fail(f"zerknij-test-guard: test opened real ports: {violations}")
@@ -121,14 +125,18 @@ def serial_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[li
 
 @pytest.fixture(autouse=True)
 def modemmanager_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """`doctor` in tests does not ask the real `systemctl` about ModemManager or read udev rules.
+    """`LinuxSerialPorts.diagnose` in tests does not ask the real `systemctl` about ModemManager
+    or read the real udev rules.
 
-    A test that needs this supplies its own directories and command (parameters or constants).
+    A test that needs this passes its own directories and command to `LinuxSerialPorts`.
     """
     rules = tmp_path / "guard-udev-rules"
     rules.mkdir()
-    monkeypatch.setattr(doctor, "UDEV_RULE_DIRS", (rules,))
-    monkeypatch.setattr(doctor, "MODEMMANAGER_COMMAND", ("/nonexistent/zerknij-systemctl",))
+    _replace_serial_defaults(
+        monkeypatch,
+        rule_dirs=(rules,),
+        modemmanager_command=("/nonexistent/zerknij-systemctl",),
+    )
 
 
 @pytest.fixture(autouse=True)

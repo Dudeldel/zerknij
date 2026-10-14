@@ -13,7 +13,8 @@ import pytest
 
 from tests.helpers.serial import FakeSysfs, PtyPair, pty_pair
 from tests.helpers.wait import wait_until
-from zerknij.usblink.port import PortError, SerialPort
+from zerknij.platform.linux.serial import LinuxSerialPorts, SerialPort
+from zerknij.platform.serial import PortError, SerialPortHandle
 
 
 @pytest.fixture
@@ -547,3 +548,43 @@ async def test_wait_written_waits_for_reader_and_fails_on_close(pair: PtyPair) -
             await asyncio.wait_for(waiter, 1.0)
     finally:
         port.close()
+
+
+# --- LinuxSerialPorts ---------------------------------------------------------------------------
+
+
+async def test_serial_ports_open_gives_a_working_handle(tmp_path: Path, pair: PtyPair) -> None:
+    fake = FakeSysfs(tmp_path)
+    fake.add_device("ttyACM0", target=pair.path)
+    ports = LinuxSerialPorts(sysfs_root=fake.sysfs_root, dev_root=fake.dev_root)
+    (candidate,) = ports.candidates()
+    port: SerialPortHandle = await ports.open(candidate.path)
+    try:
+        assert isinstance(port, SerialPort)
+        port.write(b"abc")
+        assert await pair.read_exactly(3) == b"abc"
+    finally:
+        port.close()
+
+
+async def test_serial_ports_open_errors_are_port_errors(tmp_path: Path) -> None:
+    with pytest.raises(PortError) as info:
+        await LinuxSerialPorts().open(tmp_path / "ttyACM0")
+    assert info.value.kind == "gone"
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/dev/ttyACM0", True),
+        ("/dev/ttyACM12", True),
+        ("/dev/ttyACM", False),
+        ("/dev/ttyACM0/../x", False),
+        ("/dev/ttyUSB0", False),
+        ("x /dev/ttyACM0", False),
+        ("/dev/ttyACM0\n", False),
+        ("\x1b[31m", False),
+    ],
+)
+def test_looks_like_port(path: str, expected: bool) -> None:
+    assert LinuxSerialPorts().looks_like_port(path) is expected

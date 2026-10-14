@@ -34,6 +34,7 @@ from zerknij.config import (
     ChatConfig,
     ClaudeConfig,
     Config,
+    DisplayUsbConfig,
     GoogleAccountConfig,
     GoogleAccountName,
     GoogleConfig,
@@ -123,8 +124,11 @@ def make_daemon(
     )
 
 
-def private_bus_platform(private_bus: str) -> Platform:
-    """The Linux platform on the private bus, with lock detection polling every 0.2 s."""
+def private_bus_platform(private_bus: str, **overrides: Any) -> Platform:
+    """The Linux platform on the private bus, with lock detection polling every 0.2 s.
+
+    `overrides` replace further capabilities by field name (as in `linux_platform`).
+    """
     lock = LinuxSessionLock(
         uid=UID, system_bus_address=private_bus, session_bus_address=private_bus, poll_s=0.2
     )
@@ -132,7 +136,7 @@ def private_bus_platform(private_bus: str) -> Platform:
         uid=UID,
         system_bus_address=private_bus,
         session_bus_address=private_bus,
-        session_lock=lock,
+        **({"session_lock": lock} | overrides),
     )
 
 
@@ -480,6 +484,35 @@ def test_platform_without_system_stats_is_startup_error(tmp_path: Path) -> None:
     with pytest.raises(StartupError, match="Brak SystemStats na tej platformie"):
         Daemon(config, token=TOKEN, db_path=db_path, platform=platform)
     assert not db_path.exists()
+
+
+def test_platform_without_serial_ports_is_startup_error_with_display_usb(tmp_path: Path) -> None:
+    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    db_path = tmp_path / "state.db"
+    platform = fake_platform(
+        session_lock=object(),
+        media=object(),
+        microphone=object(),
+        launcher=object(),
+        stats=object(),
+    )
+    assert config.display_usb.enabled
+    with pytest.raises(StartupError, match="Brak SerialPorts na tej platformie"):
+        Daemon(config, token=TOKEN, db_path=db_path, platform=platform)
+    assert not db_path.exists()
+
+
+def test_platform_without_serial_ports_is_fine_without_display_usb(
+    private_bus: str, tmp_path: Path
+) -> None:
+    platform = private_bus_platform(private_bus, serial=None)
+    daemon = make_daemon(
+        private_bus,
+        tmp_path / "state.db",
+        display_usb=DisplayUsbConfig(enabled=False),
+        platform=platform,
+    )
+    assert daemon.usb_link is None
 
 
 async def test_second_start_is_refused(private_bus: str, tmp_path: Path) -> None:

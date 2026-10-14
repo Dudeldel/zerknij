@@ -2,9 +2,9 @@
 `api/transport.py`).
 
 Fail-closed contract like the WebSocket one: `send_text` encodes the frame and writes it into the
-port buffer (`SerialPort.write`, synchronously) before it first yields control to the loop. Only
-then does it wait until fewer than `SEND_WAIT_BELOW` bytes remain in the buffer (not counting the
-cover-art frame).
+port buffer (`SerialPortHandle.write`, synchronously) before it first yields control to the loop.
+Only then does it wait until fewer than `SEND_WAIT_BELOW` bytes remain in the buffer (not counting
+the cover-art frame).
 
 Ending the session (`UsbTransport.end`) is synchronous: the transport is closed at once
 (`ClientConnection.send` will send nothing more), the `end` frame goes into the port buffer without
@@ -22,8 +22,8 @@ from collections.abc import AsyncIterator, Callable
 
 import structlog
 
+from zerknij.platform.serial import PortError, SerialPortHandle
 from zerknij.usblink.frames import MAX_TEXT_BYTES, End, FrameType, encode_frame
-from zerknij.usblink.port import PortError, SerialPort
 
 log = structlog.get_logger(__name__)
 
@@ -70,7 +70,7 @@ class OutBuffer:
     the daemon with requests (cover art, greetings) and does not receive the replies.
     """
 
-    def __init__(self, port: SerialPort) -> None:
+    def __init__(self, port: SerialPortHandle) -> None:
         self.port = port
         self._art_end = 0
         # Text frame during `send_text`: start and end positions in the port stream.
@@ -88,7 +88,7 @@ class OutBuffer:
         return self.port.pending - self._art_unsent()
 
     def write(self, frame: bytes, *, text: bool = False) -> int:
-        """Frame with the buffer limit; returns the position of its end (`SerialPort.end_mark`).
+        """Frame with the buffer limit; returns the position of its end (the port's `end_mark`).
 
         `text=True`: a `send_text` frame, outside the limit until `release_text`.
         """

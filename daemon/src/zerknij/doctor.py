@@ -6,11 +6,8 @@ hook script.
 
 import asyncio
 import os
-import re
 import shutil
 import stat
-import subprocess
-from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -35,6 +32,7 @@ from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient, build_jql
 from zerknij.integrations.openmeteo import OpenMeteoClient
 from zerknij.platform import Capability, Platform, current_platform
+from zerknij.platform.serial import SerialPorts
 from zerknij.secrets import Secrets, SecretsError, load_secrets
 from zerknij.sources.claude_usage import UsageWindow, parse_usage
 from zerknij.sources.clock import WEEKDAYS_SHORT_PL
@@ -43,22 +41,12 @@ from zerknij.sources.jira import find_unknown_statuses, format_unknown_statuses
 from zerknij.sources.weather import parse_forecast
 from zerknij.usblink.link import safe_firmware
 
-# A hung bus, systemctl or daemon must not stop `doctor` from producing a result.
-SYSTEMCTL_TIMEOUT_S = 5.0
+# A hung daemon must not stop `doctor` from producing a result.
 API_TIMEOUT_S = 5.0
 DISCOVERY_NAME = "Bitbucket: repo z review (30 dni)"
 DISCOVERY_DAYS = 30
 DISCOVERY_CONCURRENCY = 4
 MISSING = "—"
-PORT_PATTERN = re.compile(r"/dev/ttyACM\d+")
-# ModemManager and udev rules (ESP display plan, D5); tests replace both constants.
-MODEMMANAGER_COMMAND = ("systemctl", "is-active", "ModemManager")
-UDEV_RULE_DIRS = (
-    Path("/etc/udev/rules.d"),
-    Path("/run/udev/rules.d"),
-    Path("/usr/lib/udev/rules.d"),
-    Path("/lib/udev/rules.d"),
-)
 HOOKS_HINT = "(zerknij claude-hooks install)"
 
 
@@ -384,29 +372,33 @@ async def check_extensions(api: ApiConfig, token: str) -> list[Check]:
         return []
 
 
-async def check_display_usb(api: ApiConfig, token: str) -> list[Check]:
+async def check_display_usb(
+    api: ApiConfig, token: str, *, serial: SerialPorts | None
+) -> list[Check]:
     """The "USB display" line from `health.display_usb` (ESP display plan, D5).
 
-    Empty list in the same cases as `check_extensions`.
+    Empty list in the same cases as `check_extensions`. Without `serial` no port is shown.
     """
     body = await _fetch_state(api, token)
     if body is None:
         return []
     try:
-        return [_display_usb_check(body)]
+        return [_display_usb_check(body, serial)]
     except (LookupError, TypeError, AttributeError, ValueError):
         return []
 
 
-def _display_usb_check(body: Any) -> Check:
+def _display_usb_check(body: Any, serial: SerialPorts | None) -> Check:
     health = body["topics"]["health"]
     if health["status"] != "ok":
         raise ValueError("health nieaktualny")
     entry = DisplayUsbHealth.model_validate(health["data"]["display_usb"])
     name = "ekran USB"
     # `port` and `firmware` come from the daemon's response and reach the terminal: only a known
-    # shape.
-    port = entry.port if entry.port and PORT_PATTERN.fullmatch(entry.port) else MISSING
+    # shape (without serial ports on the platform, none).
+    port = MISSING
+    if entry.port and serial is not None and serial.looks_like_port(entry.port):
+        port = entry.port
     if entry.problem == "permission":
         # With `connected` the `port` field is the port of the connected board, not the one without
         # access.
@@ -422,55 +414,6 @@ def _display_usb_check(body: Any) -> Check:
     if entry.since is not None:
         detail += f", od {entry.since.astimezone(TZ).strftime('%H:%M')}"
     return Check(name, True, detail)
-
-
-def modemmanager_active(command: Sequence[str] | None = None) -> bool:
-    """Whether `systemctl is-active ModemManager` says `active` (no program or an error: no)."""
-    argv = list(MODEMMANAGER_COMMAND if command is None else command)
-    try:
-        result = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=SYSTEMCTL_TIMEOUT_S,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return result.stdout.strip() == "active"
-
-
-def _has_ignore_rule(rule_dirs: Iterable[Path]) -> bool:
-    for directory in rule_dirs:
-        try:
-            files = sorted(directory.glob("*.rules"))
-        except OSError:
-            continue
-        for rules in files:
-            try:
-                lines = rules.read_text(encoding="utf-8", errors="replace").splitlines()
-            except OSError:
-                continue
-            for line in lines:
-                text = line.strip()
-                if not text.startswith("#") and "303a" in text and "ID_MM_DEVICE_IGNORE" in text:
-                    return True
-    return False
-
-
-def check_modemmanager(
-    rule_dirs: Iterable[Path] | None = None,
-    *,
-    is_active: Callable[[], bool] | None = None,
-) -> Check:
-    """ModemManager must not probe the board (303a): inactive or a udev rule skips it."""
-    name = "ekran USB: ModemManager"
-    active = modemmanager_active() if is_active is None else is_active()
-    if not active:
-        return Check(name, True, "nieaktywny")
-    if _has_ignore_rule(UDEV_RULE_DIRS if rule_dirs is None else rule_dirs):
-        return Check(name, True, "reguła udev obecna")
-    return Check(name, False, "ModemManager może sondować płytkę: brak reguły udev (docs/setup.md)")
 
 
 def _extension_checks(body: Any) -> list[Check]:
@@ -527,7 +470,12 @@ async def run_checks(
         checks.append(check_claude_hooks(config.api))
         checks.extend(await desktop_checks(config, secrets, platform))
         if config.display_usb.enabled:
-            checks.append(check_modemmanager())
+            if platform.serial is not None:
+                checks.extend(await platform.serial.diagnose())
+            else:
+                checks.append(
+                    Check("ekran USB", False, f"Brak {Capability.SerialPorts} na tej platformie")
+                )
     if platform.service is not None:
         checks.extend(await platform.service.diagnose())
     else:
@@ -538,7 +486,7 @@ async def run_checks(
         api = config.api if config else ApiConfig()
         checks.append(await check_daemon(api, token))
         checks.extend(await check_extensions(api, token))
-        checks.extend(await check_display_usb(api, token))
+        checks.extend(await check_display_usb(api, token, serial=platform.serial))
     if discover_repos:
         if config is None:
             checks.append(Check(DISCOVERY_NAME, False, "pominięto: błąd config.yaml"))

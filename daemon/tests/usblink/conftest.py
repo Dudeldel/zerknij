@@ -18,6 +18,7 @@ from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.store import StateStore
+from zerknij.platform.linux.serial import LinuxSerialPorts
 from zerknij.sources.session_logic import SessionData, SessionStateName
 from zerknij.usblink.link import UsbDisplayLink, UsbTiming
 
@@ -79,9 +80,8 @@ class UsbRig:
         link = UsbDisplayLink(
             self.hub,
             self.media_art,
+            serial=LinuxSerialPorts(sysfs_root=self.sysfs.sysfs_root, dev_root=self.sysfs.dev_root),
             timing=timing,
-            sysfs_root=self.sysfs.sysfs_root,
-            dev_root=self.sysfs.dev_root,
             clock=self.clock,
         )
         self.links.append(link)

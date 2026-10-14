@@ -19,11 +19,9 @@ FORBIDDEN_COMMANDS = frozenset(
 
 # {path relative to src/zerknij: violations as reported by `find_violations`}
 ALLOWED: dict[str, set[str]] = {
-    "doctor.py": {'"/dev/ttyACM\\d+"', '"systemctl"'},
     "doctor_desktop.py": {"import dbus_fast"},
     "sources/discord.py": {'"/proc"', "import dbus_fast"},
     "sources/discord_logic.py": {"import dbus_fast"},
-    "usblink/port.py": {"import fcntl", "import termios"},
 }
 
 

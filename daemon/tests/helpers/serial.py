@@ -1,7 +1,7 @@
 """USB link stand-ins: a pseudo-terminal pair instead of the board and a sysfs tree in `tmp_path`.
 
 The "board" side is the slave of the pseudo-terminal (path from `os.ttyname`, opened by
-`SerialPort`), and the test side is the master (non-blocking descriptor). The test writes
+`LinuxSerialPorts`), and the test side is the master (non-blocking descriptor). The test writes
 and reads on the master side just as the board would on the other end of the cable.
 """
 
@@ -22,7 +22,7 @@ _READ_CHUNK = 64 * 1024
 
 @dataclass
 class PtyPair:
-    """Pseudo-terminal pair: `path` for `SerialPort.open`, `fd` for the test."""
+    """Pseudo-terminal pair: `path` for `LinuxSerialPorts.open`, `fd` for the test."""
 
     path: Path
     fd: int

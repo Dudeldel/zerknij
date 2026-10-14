@@ -1,9 +1,14 @@
-"""Serial port of the display board: raw termios mode and I/O through the asyncio loop, no threads.
+"""Linux serial ports of the display board: sysfs scan, termios port, ModemManager check.
 
-DTR and RTS are never changed here: the kernel (cdc_acm) raises both with one request on open
-and drops both on close (`HUPCL`), which is why the ESP32-S3 (USB-Serial-JTAG) does not reset.
-Setting the lines one by one (`TIOCMBIS`, `TIOCMBIC`, `TIOCMSET`) could trigger the reset
-sequence, so those calls are absent.
+Finding the board: names in `/dev/serial/by-id/` carry no VID and PID, so sysfs is the source:
+from `class/tty/ttyACMn/device` the USB interface directory, and in the parent directory (the USB
+device) `idVendor`, `idProduct`, `busnum` and `devnum`.
+
+The port: raw termios mode and I/O through the asyncio loop, no threads. DTR and RTS are never
+changed here: the kernel (cdc_acm) raises both with one request on open and drops both on close
+(`HUPCL`), which is why the ESP32-S3 (USB-Serial-JTAG) does not reset. Setting the lines one by
+one (`TIOCMBIS`, `TIOCMBIC`, `TIOCMSET`) could trigger the reset sequence, so those calls are
+absent.
 
 `write` puts bytes into the buffer immediately, without `await`; the loop's writer sends them.
 The privacy gate of the USB session relies on this: a frame lands in the buffer under the same
@@ -21,15 +26,77 @@ import asyncio
 import errno
 import fcntl
 import os
+import re
 import struct
+import subprocess
 import termios
 import time
 import tty
 from collections import deque
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Literal
 
-PortErrorKind = Literal["permission", "busy", "gone", "io"]
+from zerknij.core.checks import Check
+from zerknij.platform.serial import PortCandidate, PortError, PortErrorKind
+
+USB_VID = "303a"
+USB_PID = "1001"
+# ModemManager and udev rules (ESP display plan, D5).
+MODEMMANAGER_COMMAND = ("systemctl", "is-active", "ModemManager")
+UDEV_RULE_DIRS = (
+    Path("/etc/udev/rules.d"),
+    Path("/run/udev/rules.d"),
+    Path("/usr/lib/udev/rules.d"),
+    Path("/lib/udev/rules.d"),
+)
+# A hung systemctl must not stop `doctor` from producing a result.
+SYSTEMCTL_TIMEOUT_S = 5.0
+
+_PORT_NAME = re.compile(r"ttyACM(\d+)")
+_PORT_PATH = re.compile(r"/dev/ttyACM\d+")
+
+
+def _find_candidates(sysfs: Path, dev: Path) -> list[PortCandidate]:
+    """Board ports in `ttyACM` number order; entries with missing files or broken links are
+    skipped."""
+    try:
+        entries = list((sysfs / "class" / "tty").iterdir())
+    except OSError:
+        return []
+    found: list[tuple[int, PortCandidate]] = []
+    for entry in entries:
+        match = _PORT_NAME.fullmatch(entry.name)
+        if match is None:
+            continue
+        key = _board_key(entry)
+        if key is not None:
+            found.append((int(match.group(1)), PortCandidate(dev / entry.name, key)))
+    found.sort(key=lambda item: item[0])
+    return [candidate for _, candidate in found]
+
+
+def _board_key(tty_entry: Path) -> str | None:
+    """Device key when the port belongs to the board, otherwise `None`."""
+    try:
+        interface = (tty_entry / "device").resolve(strict=True)
+        usb_device = interface.parent
+        vendor = _read(usb_device / "idVendor").lower()
+        product = _read(usb_device / "idProduct").lower()
+        if (vendor, product) != (USB_VID, USB_PID):
+            return None
+        busnum = _read(usb_device / "busnum")
+        devnum = _read(usb_device / "devnum")
+    except (OSError, RuntimeError, ValueError):
+        # RuntimeError: symlink loop in `resolve` (Python 3.12).
+        return None
+    if not busnum or not devnum:
+        return None
+    return f"{usb_device}#{busnum}:{devnum}"
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="ascii").strip()
+
 
 _OPEN_FLAGS = os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK | os.O_CLOEXEC
 _READ_CHUNK = 64 * 1024
@@ -43,15 +110,6 @@ _OPEN_KINDS: dict[int, PortErrorKind] = {
 }
 # Read and write errors after which the device is gone (unplugged, disconnected).
 _GONE_ERRNOS = frozenset({errno.EIO, errno.ENODEV, errno.ENXIO, errno.ENOENT})
-
-
-class PortError(Exception):
-    """Port error with a kind and (optionally) an `errno` code name; message from constants only."""
-
-    def __init__(self, kind: PortErrorKind, detail: str | None = None) -> None:
-        self.kind: PortErrorKind = kind
-        self.detail = detail
-        super().__init__(kind if detail is None else f"{kind} ({detail})")
 
 
 def _errno_name(code: int | None) -> str | None:
@@ -433,3 +491,76 @@ def _close_opened_fd(opening: asyncio.Future[int]) -> None:
     if opening.cancelled() or opening.exception() is not None:
         return
     _close_quietly(opening.result())
+
+
+def modemmanager_active(command: Sequence[str]) -> bool:
+    """Whether `systemctl is-active ModemManager` says `active` (no program or an error: no)."""
+    try:
+        result = subprocess.run(
+            list(command),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=SYSTEMCTL_TIMEOUT_S,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout.strip() == "active"
+
+
+def _has_ignore_rule(rule_dirs: Iterable[Path]) -> bool:
+    for directory in rule_dirs:
+        try:
+            files = sorted(directory.glob("*.rules"))
+        except OSError:
+            continue
+        for rules in files:
+            try:
+                lines = rules.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                text = line.strip()
+                if not text.startswith("#") and "303a" in text and "ID_MM_DEVICE_IGNORE" in text:
+                    return True
+    return False
+
+
+class LinuxSerialPorts:
+    """Board ports from sysfs, opened as `SerialPort`; ModemManager and udev rules for doctor."""
+
+    def __init__(
+        self,
+        *,
+        sysfs_root: Path = Path("/sys"),
+        dev_root: Path = Path("/dev"),
+        rule_dirs: Sequence[Path] = UDEV_RULE_DIRS,
+        modemmanager_command: Sequence[str] = MODEMMANAGER_COMMAND,
+    ) -> None:
+        self.sysfs_root = sysfs_root
+        self.dev_root = dev_root
+        self.rule_dirs = tuple(rule_dirs)
+        self.modemmanager_command = tuple(modemmanager_command)
+
+    def candidates(self) -> list[PortCandidate]:
+        return _find_candidates(self.sysfs_root, self.dev_root)
+
+    async def open(self, path: Path) -> SerialPort:
+        return await SerialPort.open(path)
+
+    def looks_like_port(self, path: str) -> bool:
+        return _PORT_PATH.fullmatch(path) is not None
+
+    async def diagnose(self) -> list[Check]:
+        return [self._check_modemmanager()]
+
+    def _check_modemmanager(self) -> Check:
+        """ModemManager must not probe the board (303a): inactive or a udev rule skips it."""
+        name = "ekran USB: ModemManager"
+        if not modemmanager_active(self.modemmanager_command):
+            return Check(name, True, "nieaktywny")
+        if _has_ignore_rule(self.rule_dirs):
+            return Check(name, True, "reguła udev obecna")
+        return Check(
+            name, False, "ModemManager może sondować płytkę: brak reguły udev (docs/setup.md)"
+        )

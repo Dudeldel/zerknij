@@ -4,19 +4,18 @@ import asyncio
 from pathlib import Path
 
 import aiohttp
-import pytest
 
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.serial import FakeSysfs, make_pty_pair
 from tests.helpers.usb_board import FakeBoard
-from tests.test_app import AUTH, make_daemon
+from tests.test_app import AUTH, make_daemon, private_bus_platform
 from tests.test_app_extensions import base_url
 from zerknij.app import SHUTDOWN_TIMEOUT_S
 from zerknij.config import DisplayUsbConfig
-from zerknij.usblink import link as usb_link_module
-from zerknij.usblink import scan
+from zerknij.core.checks import Check
+from zerknij.platform.linux.serial import LinuxSerialPorts
+from zerknij.platform.serial import PortCandidate, SerialPortHandle
 from zerknij.usblink.frames import FrameType
-from zerknij.usblink.scan import PortCandidate
 
 
 async def health_display_usb(daemon: object) -> dict[str, object]:
@@ -46,15 +45,15 @@ async def wait_health(daemon: object, state: str, timeout: float = 5.0) -> dict[
 
 
 async def test_board_connects_and_daemon_stop_ends_session(
-    private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    private_bus: str, tmp_path: Path
 ) -> None:
     fake = FakeSysfs(tmp_path / "usb")
-    monkeypatch.setattr(scan, "SYSFS_ROOT", fake.sysfs_root)
-    monkeypatch.setattr(scan, "DEV_ROOT", fake.dev_root)
     pair = make_pty_pair()
     fake.add_device("ttyACM0", target=pair.path)
     desktop = await export_desktop(private_bus)
-    daemon = make_daemon(private_bus, tmp_path / "state.db")
+    serial = LinuxSerialPorts(sysfs_root=fake.sysfs_root, dev_root=fake.dev_root)
+    platform = private_bus_platform(private_bus, serial=serial)
+    daemon = make_daemon(private_bus, tmp_path / "state.db", platform=platform)
     assert daemon.usb_link is not None
     await daemon.start()
     stopped = False
@@ -90,20 +89,37 @@ async def test_board_connects_and_daemon_stop_ends_session(
         desktop.bus.disconnect()
 
 
-async def test_disabled_link_never_touches_sysfs(
-    private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    calls: list[object] = []
+class RecordingSerial:
+    """`SerialPorts` that records every use."""
 
-    def recording(*args: object) -> list[PortCandidate]:
-        calls.append(args)
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def candidates(self) -> list[PortCandidate]:
+        self.calls.append("candidates")
         return []
 
-    monkeypatch.setattr(usb_link_module, "find_candidates", recording)
-    monkeypatch.setattr(scan, "find_candidates", recording)
+    async def open(self, path: Path) -> SerialPortHandle:
+        self.calls.append("open")
+        raise AssertionError("no port is opened")
+
+    def looks_like_port(self, path: str) -> bool:
+        self.calls.append("looks_like_port")
+        return False
+
+    async def diagnose(self) -> list[Check]:
+        self.calls.append("diagnose")
+        return []
+
+
+async def test_disabled_link_never_touches_sysfs(private_bus: str, tmp_path: Path) -> None:
+    serial = RecordingSerial()
     desktop = await export_desktop(private_bus)
     daemon = make_daemon(
-        private_bus, tmp_path / "state.db", display_usb=DisplayUsbConfig(enabled=False)
+        private_bus,
+        tmp_path / "state.db",
+        display_usb=DisplayUsbConfig(enabled=False),
+        platform=private_bus_platform(private_bus, serial=serial),
     )
     assert daemon.usb_link is None
     await daemon.start()
@@ -117,7 +133,7 @@ async def test_disabled_link_never_touches_sysfs(
             "problem": None,
         }
         await asyncio.sleep(0.1)
-        assert calls == []
+        assert serial.calls == []
     finally:
         await daemon.stop()
         desktop.bus.disconnect()

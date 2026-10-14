@@ -13,6 +13,8 @@ from tests.helpers.serial import PtyPair, pty_pair
 from tests.helpers.usb_board import FakeBoard
 from tests.helpers.wait import wait_until
 from tests.usblink.conftest import FAST, SECRET, Mail, UsbRig
+from zerknij.platform.linux.serial import SerialPort
+from zerknij.platform.serial import PortError
 from zerknij.sources.session_logic import SessionStateName
 from zerknij.usblink.frames import (
     DEVICE_MAX_PAYLOAD,
@@ -26,7 +28,6 @@ from zerknij.usblink.frames import (
     Ping,
     encode_frame,
 )
-from zerknij.usblink.port import PortError, SerialPort
 from zerknij.usblink.transport import OUT_BUFFER_MAX, SEND_WAIT_BELOW, OutBuffer, UsbTransport
 
 # --- UsbTransport on the port itself ---

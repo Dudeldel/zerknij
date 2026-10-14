@@ -1,17 +1,20 @@
-"""Board discovery in sysfs (a stand-in tree in `tmp_path`)."""
+"""Board discovery in sysfs (a stand-in tree in `tmp_path`): `LinuxSerialPorts.candidates`."""
 
 from pathlib import Path
 
-import pytest
-
 from tests.helpers.serial import FakeSysfs
-from zerknij.usblink import scan
-from zerknij.usblink.scan import PortCandidate, find_candidates
+from zerknij.platform.linux import serial
+from zerknij.platform.linux.serial import LinuxSerialPorts
+from zerknij.platform.serial import PortCandidate
+
+
+def find_candidates(sysfs_root: Path, dev_root: Path) -> list[PortCandidate]:
+    return LinuxSerialPorts(sysfs_root=sysfs_root, dev_root=dev_root).candidates()
 
 
 def test_constants() -> None:
-    assert scan.USB_VID == "303a"
-    assert scan.USB_PID == "1001"
+    assert serial.USB_VID == "303a"
+    assert serial.USB_PID == "1001"
 
 
 def test_only_the_board_is_found(tmp_path: Path) -> None:
@@ -78,16 +81,17 @@ def test_unreadable_vendor_file_is_skipped(tmp_path: Path) -> None:
     assert find_candidates(fake.sysfs_root, fake.dev_root) == []
 
 
-def test_defaults_read_module_roots_at_call_time(tmp_path: Path) -> None:
-    """The guard from `conftest.py` points `SYSFS_ROOT` and `DEV_ROOT` at empty directories."""
-    assert tmp_path in scan.SYSFS_ROOT.parents
-    assert tmp_path in scan.DEV_ROOT.parents
-    assert find_candidates() == []
+def test_default_roots_are_the_guarded_test_dirs(tmp_path: Path) -> None:
+    """The guard from `conftest.py` points the default roots at empty directories."""
+    ports = LinuxSerialPorts()
+    assert tmp_path in ports.sysfs_root.parents
+    assert tmp_path in ports.dev_root.parents
+    assert ports.candidates() == []
 
 
-def test_defaults_follow_patched_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_explicit_roots_override_the_defaults(tmp_path: Path) -> None:
     fake = FakeSysfs(tmp_path / "custom")
     fake.add_device("ttyACM0")
-    monkeypatch.setattr(scan, "SYSFS_ROOT", fake.sysfs_root)
-    monkeypatch.setattr(scan, "DEV_ROOT", fake.dev_root)
-    assert [c.path for c in find_candidates()] == [fake.dev_root / "ttyACM0"]
+    assert [c.path for c in find_candidates(fake.sysfs_root, fake.dev_root)] == [
+        fake.dev_root / "ttyACM0"
+    ]

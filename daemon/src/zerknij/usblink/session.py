@@ -24,6 +24,7 @@ import structlog
 from zerknij.api.clients import ClientHub
 from zerknij.api.media_art import ArtError, MediaArt
 from zerknij.api.protocol import SnapshotMsg
+from zerknij.platform.serial import PortError
 from zerknij.usblink.frames import (
     ArtReply,
     FrameType,
@@ -32,7 +33,6 @@ from zerknij.usblink.frames import (
     Ping,
     encode_frame,
 )
-from zerknij.usblink.port import PortError
 from zerknij.usblink.transport import (
     CODE_BAD_FRAMES,
     CODE_DEAD,
