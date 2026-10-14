@@ -22,15 +22,6 @@ from zerknij.config import BUILTIN_MACRO_IDS, Config, LaunchStep, MacroConfig, T
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
 from zerknij.integrations import git, pactl, procs, sysstats
-from zerknij.integrations.dbus_util import (
-    CALL_TIMEOUT_S,
-    DBusCallError,
-    become_monitor,
-    connect,
-    connection_pid,
-    list_names,
-    name_owner,
-)
 from zerknij.integrations.git import GitError
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient
@@ -40,6 +31,15 @@ from zerknij.integrations.procs import ProcessCheckError
 from zerknij.integrations.sysstats import SysStatsError
 from zerknij.integrations.terminal import GNOME_TERMINAL
 from zerknij.macros.look import FAVORITES_MAX
+from zerknij.platform.linux.dbus import (
+    CALL_TIMEOUT_S,
+    DBusCallError,
+    become_monitor,
+    connect,
+    connection_pid,
+    list_names,
+    name_owner,
+)
 from zerknij.platform.processes import group_spawn_kwargs, kill_group
 from zerknij.secrets import Secrets
 from zerknij.sources.discord import is_discord_pid, monitor_handler

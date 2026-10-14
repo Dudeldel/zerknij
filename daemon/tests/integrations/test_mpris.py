@@ -6,7 +6,6 @@ from dbus_fast.aio import MessageBus
 
 from tests.helpers.fake_mpris import PLAYER_NAME, ExportPlayer, track_metadata
 from zerknij.integrations import mpris
-from zerknij.integrations.dbus_util import DBusCallError
 from zerknij.integrations.mpris import (
     ART_URL_MAX,
     MPRIS_PATH,
@@ -18,6 +17,7 @@ from zerknij.integrations.mpris import (
     properties_changed_rule,
     read_player,
 )
+from zerknij.platform.linux.dbus import DBusCallError
 
 NONE_TRACK = Track(title=None, artist=None, album=None, art_url=None)
 

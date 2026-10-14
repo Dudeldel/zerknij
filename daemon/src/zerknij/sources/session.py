@@ -25,7 +25,7 @@ from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
 from zerknij.integrations import gnome_screensaver, logind
-from zerknij.integrations.dbus_util import (
+from zerknij.platform.linux.dbus import (
     CALL_TIMEOUT_S,
     PROPERTIES_IFACE,
     DBusCallError,

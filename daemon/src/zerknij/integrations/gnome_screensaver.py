@@ -2,7 +2,7 @@
 
 from dbus_fast.aio import MessageBus
 
-from zerknij.integrations.dbus_util import CALL_TIMEOUT_S, call
+from zerknij.platform.linux.dbus import CALL_TIMEOUT_S, call
 
 NAME = "org.gnome.ScreenSaver"
 PATH = "/org/gnome/ScreenSaver"

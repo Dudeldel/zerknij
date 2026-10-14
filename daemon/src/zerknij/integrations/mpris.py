@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from dbus_fast import Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 
-from zerknij.integrations.dbus_util import (
+from zerknij.platform.linux.dbus import (
     CALL_TIMEOUT_S,
     PROPERTIES_IFACE,
     call,

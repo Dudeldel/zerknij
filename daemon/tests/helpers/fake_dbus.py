@@ -30,7 +30,7 @@ from dbus_fast.annotations import (
 from dbus_fast.constants import PropertyAccess
 from dbus_fast.service import ServiceInterface, dbus_method, dbus_property, dbus_signal
 
-from zerknij.integrations.dbus_util import wait_disconnected
+from zerknij.platform.linux.dbus import wait_disconnected
 
 UID = 1000
 SESSION_PATH = "/org/freedesktop/login1/session/_32"

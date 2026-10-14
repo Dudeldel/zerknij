@@ -1,4 +1,4 @@
-"""Bus queries and monitor mode in `dbus_util` (Discord task D2), private bus."""
+"""Bus queries and monitor mode in `platform.linux.dbus` (Discord task D2), private bus."""
 
 import os
 
@@ -7,7 +7,7 @@ from dbus_fast.aio import MessageBus
 
 from tests.helpers.fake_dbus import start_private_bus
 from tests.helpers.wait import wait_until
-from zerknij.integrations.dbus_util import (
+from zerknij.platform.linux.dbus import (
     MONITORING_IFACE,
     DBusCallError,
     become_monitor,

@@ -33,11 +33,11 @@ from zerknij.integrations.anthropic_usage import AnthropicUsageClient
 from zerknij.integrations.bitbucket import BitbucketClient
 from zerknij.integrations.ccusage import CcusageClient
 from zerknij.integrations.claude_credentials import ensure_not_expired, read_credentials
-from zerknij.integrations.dbus_util import CALL_TIMEOUT_S, DBusCallError, connect
 from zerknij.integrations.git import GitError, current_branch, remote_url
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient, build_jql
 from zerknij.integrations.openmeteo import OpenMeteoClient
+from zerknij.platform.linux.dbus import CALL_TIMEOUT_S, DBusCallError, connect
 from zerknij.secrets import Secrets, SecretsError, load_secrets
 from zerknij.service_unit import UNIT_NAME
 from zerknij.sources.claude_usage import UsageWindow, parse_usage

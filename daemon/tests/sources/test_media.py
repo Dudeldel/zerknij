@@ -22,8 +22,8 @@ from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import SourceContext, Supervisor
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
-from zerknij.integrations.dbus_util import DBUS_NAME, DBUS_PATH, call
 from zerknij.integrations.mpris import MPRIS_PATH
+from zerknij.platform.linux.dbus import DBUS_NAME, DBUS_PATH, call
 from zerknij.sources import media as media_module
 from zerknij.sources.media import MediaSource, unavailable_data
 

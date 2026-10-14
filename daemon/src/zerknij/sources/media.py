@@ -19,7 +19,14 @@ from zerknij.core.actions import ActionError
 from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.dbus_util import (
+from zerknij.integrations.mpris import (
+    MediaStatus,
+    call_player,
+    is_player_change,
+    properties_changed_rule,
+    read_player,
+)
+from zerknij.platform.linux.dbus import (
     CALL_TIMEOUT_S,
     NAME_HAS_NO_OWNER,
     DBusCallError,
@@ -29,13 +36,6 @@ from zerknij.integrations.dbus_util import (
     name_owner_rule,
     owner_change,
     wait_disconnected,
-)
-from zerknij.integrations.mpris import (
-    MediaStatus,
-    call_player,
-    is_player_change,
-    properties_changed_rule,
-    read_player,
 )
 
 log = structlog.get_logger(__name__)

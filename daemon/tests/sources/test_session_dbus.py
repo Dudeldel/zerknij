@@ -28,7 +28,7 @@ from zerknij.core.privacy import is_active
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.core.topics import TopicStatus
-from zerknij.integrations.dbus_util import (
+from zerknij.platform.linux.dbus import (
     CALL_TIMEOUT_S,
     DBUS_NAME,
     DBUS_PATH,

@@ -22,7 +22,7 @@ from dbus_fast.aio import MessageBus
 from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.dbus_util import (
+from zerknij.platform.linux.dbus import (
     CALL_TIMEOUT_S,
     DBusCallError,
     become_monitor,
