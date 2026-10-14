@@ -213,6 +213,7 @@ class LinuxNotificationMonitor:
         self._bus_address = bus_address
         self._timeout_s = call_timeout_s
         self._proc = proc
+        self._watching = False
         self._monitor: MessageBus | None = None
         self._queries: MessageBus | None = None
 
@@ -222,6 +223,10 @@ class LinuxNotificationMonitor:
         *,
         ready: Callable[[], None] | None = None,
     ) -> None:
+        """One watch at a time: `process_name` uses the running watch's queries connection."""
+        if self._watching:
+            raise RuntimeError("LinuxNotificationMonitor.watch is already running")
+        self._watching = True
         queue: asyncio.Queue[Message] = asyncio.Queue()
         buses: list[MessageBus] = []
         tasks: list[asyncio.Task[None]] = []
@@ -241,6 +246,7 @@ class LinuxNotificationMonitor:
             for task in done:
                 task.result()
         finally:
+            self._watching = False
             self._monitor = self._queries = None
             for task in tasks:
                 task.cancel()
@@ -299,7 +305,9 @@ class LinuxNotificationMonitor:
             return await self._process_name(queries, sender)
         # Outside `watch`: a connection of its own for this one question.
         try:
-            queries = await connect(self._bus_address, BusType.SESSION)
+            queries = await asyncio.wait_for(
+                connect(self._bus_address, BusType.SESSION), self._timeout_s
+            )
         except Exception:
             raise _no_bus() from None
         try:

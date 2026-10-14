@@ -12,6 +12,7 @@ Written in Polish during development and kept as they are (`docs/superpowers/`);
 
 ## Project decisions
 
+- OS-specific code only in `platform/`; consumers depend on capability Protocols and get them through `Platform` (`tests/test_platform_boundary.py`).
 - Screen lock detection matters most: logind `LockedHint` is the primary source, `org.gnome.ScreenSaver.ActiveChanged` the fallback.
 - Bitbucket through the REST API per repo, not through the Atlassian Rovo MCP (agent cost).
 - `health` is visible while locked and passes every source's `error.message` unchanged. Every integration therefore builds error messages only from constants (service, HTTP status, exception class name), with a test that the response content is not in `error.message`.

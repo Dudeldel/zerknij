@@ -1,16 +1,21 @@
 """Bus queries and monitor mode in `platform.linux.dbus` (Discord task D2), private bus."""
 
+import asyncio
 import os
+from pathlib import Path
 
 import pytest
+from dbus_fast import BusType
 from dbus_fast.aio import MessageBus
 
 from tests.helpers.fake_dbus import start_private_bus
 from tests.helpers.wait import wait_until
+from zerknij.platform.linux import dbus as linux_dbus
 from zerknij.platform.linux.dbus import (
     MONITORING_IFACE,
     DBusCallError,
     become_monitor,
+    connect,
     connection_pid,
     list_names,
 )
@@ -66,3 +71,32 @@ async def test_become_monitor_on_disconnected_bus_is_disconnected(private_bus: s
     with pytest.raises(DBusCallError) as info:
         await become_monitor(bus, [])
     assert info.value.name == "Disconnected"
+
+
+async def test_cancelled_connect_disconnects_the_bus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disconnected: list[MessageBus] = []
+
+    class RecordingBus(MessageBus):
+        def disconnect(self) -> None:
+            disconnected.append(self)
+            super().disconnect()
+
+    monkeypatch.setattr(linux_dbus, "MessageBus", RecordingBus)
+
+    # A server that accepts the connection and never answers the authentication.
+    async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        while await reader.read(4096):
+            pass
+        writer.close()
+
+    path = tmp_path / "silent.sock"
+    server = await asyncio.start_unix_server(silent, path=str(path))
+    try:
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(connect(f"unix:path={path}", BusType.SESSION), 0.1)
+        assert len(disconnected) == 1
+    finally:
+        server.close()
+        await server.wait_closed()

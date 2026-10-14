@@ -23,10 +23,16 @@ class DBusCallError(Exception):
 
 
 async def connect(address: str | None, bus_type: BusType) -> MessageBus:
-    """Connects to the bus at the given address or to the default `bus_type` bus."""
-    if address is not None:
-        return await MessageBus(bus_address=address).connect()
-    return await MessageBus(bus_type=bus_type).connect()
+    """Connects to the bus at the given address or to the default `bus_type` bus.
+
+    A failed or cancelled connect (e.g. under `asyncio.wait_for`) disconnects the half-open bus.
+    """
+    bus = MessageBus(bus_address=address) if address is not None else MessageBus(bus_type=bus_type)
+    try:
+        return await bus.connect()
+    except BaseException:
+        bus.disconnect()
+        raise
 
 
 async def wait_disconnected(bus: MessageBus) -> None:

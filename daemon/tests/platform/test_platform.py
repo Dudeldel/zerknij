@@ -4,6 +4,7 @@ import pytest
 
 from tests.helpers.platform import fake_platform
 from zerknij.platform import Capability, Platform, current_platform
+from zerknij.platform import linux as linux_platform_module
 from zerknij.platform.linux import linux_platform
 
 
@@ -41,6 +42,19 @@ def test_linux_platform_override_replaces_capability() -> None:
     platform = linux_platform(media=fake)
     assert platform.name == "linux"
     assert platform.media is fake
+
+
+def test_linux_platform_builds_no_default_for_an_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(*args: object, **kwargs: object) -> object:
+        raise AssertionError("default built despite an override")
+
+    monkeypatch.setattr(linux_platform_module, "LinuxMediaControl", refuse)
+    monkeypatch.setattr(linux_platform_module, "LinuxSystemStats", refuse)
+    platform = linux_platform(media=None, stats=None)
+    assert platform.media is None
+    assert platform.stats is None
 
 
 def test_linux_platform_rejects_unknown_override() -> None:

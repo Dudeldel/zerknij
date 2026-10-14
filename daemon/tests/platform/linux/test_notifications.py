@@ -318,6 +318,25 @@ async def test_process_name_without_bus_is_no_bus() -> None:
     assert (info.value.kind, info.value.message) == (NO_BUS, "DBus: brak szyny sesji")
 
 
+async def test_process_name_connect_times_out_as_no_bus(tmp_path: Path) -> None:
+    # A server that accepts the connection and never answers the authentication.
+    async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        while await reader.read(4096):
+            pass
+        writer.close()
+
+    path = tmp_path / "silent.sock"
+    server = await asyncio.start_unix_server(silent, path=str(path))
+    try:
+        monitor = LinuxNotificationMonitor(bus_address=f"unix:path={path}", call_timeout_s=0.1)
+        with pytest.raises(NotificationMonitorError) as info:
+            await asyncio.wait_for(monitor.process_name(":1.1"), 2.0)
+        assert info.value.kind == NO_BUS
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
 # --- watch ---
 
 
@@ -363,6 +382,20 @@ async def test_watch_reports_ready_without_connections_to_report() -> None:
         async with watching(monitor) as (seen, _task):
             await wait_until(lambda: READY in seen, 2.0)
             assert seen.count(READY) == 1
+
+
+async def test_second_concurrent_watch_is_refused(bus: PrivateBus) -> None:
+    monitor = LinuxNotificationMonitor(bus_address=bus.address)
+    async with watching(monitor) as (seen, task):
+        await wait_until(lambda: READY in seen, 2.0)
+        with pytest.raises(RuntimeError):
+            await monitor.watch(lambda _item: None)
+        # The refused call leaves the running watch and its queries connection alone.
+        assert not task.done()
+        assert await monitor.process_name(":1.9999") is None
+    # After the first watch ends, a new one may start.
+    async with watching(monitor) as (seen, _task):
+        await wait_until(lambda: READY in seen, 2.0)
 
 
 async def test_watch_without_ready_callback(bus: PrivateBus) -> None:
