@@ -8,6 +8,7 @@ from zerknij.platform.launcher import AppLauncher
 from zerknij.platform.media import MediaControl
 from zerknij.platform.microphone import Microphone
 from zerknij.platform.session_lock import SessionLock
+from zerknij.platform.terminal import Terminal
 
 
 class Capability(StrEnum):
@@ -47,7 +48,7 @@ class Platform:
     media: MediaControl | None = None
     microphone: Microphone | None = None
     launcher: AppLauncher | None = None
-    terminal: object | None = None
+    terminal: Terminal | None = None
     service: object | None = None
     stats: object | None = None
     serial: object | None = None

@@ -103,6 +103,7 @@ def make_daemon(
     secrets: Secrets | None = None,
     extension_hubs: Sequence[ExtensionHub] = (),
     clock: Clock | None = None,
+    platform: Platform | None = None,
     **sections: Any,
 ) -> Daemon:
     # `sections`: any other Config fields passed by name, e.g. browser=BrowserConfig(...).
@@ -118,7 +119,7 @@ def make_daemon(
         http_factory=http_factory,
         extension_hubs=extension_hubs,
         session_bus_address=private_bus,
-        platform=private_bus_platform(private_bus),
+        platform=platform if platform is not None else private_bus_platform(private_bus),
     )
 
 

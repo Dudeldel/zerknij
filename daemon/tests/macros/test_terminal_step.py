@@ -1,6 +1,7 @@
 """`terminal` step: only the missing tabs in a new window (spec §10.1, decisions 1, 6, 8)."""
 
 import asyncio
+import dataclasses
 import shutil
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -13,12 +14,12 @@ from structlog.testing import capture_logs
 from tests.helpers.fake_proc import add_process, add_tab, add_terminal_server
 from zerknij.config import TerminalStep, TerminalTab
 from zerknij.core.actions import ActionError
-from zerknij.integrations import terminal
-from zerknij.integrations.terminal import terminal_argv
 from zerknij.macros import steps
-from zerknij.macros.steps import StepContext, StepsMacro, terminal_executor
+from zerknij.macros.steps import StepContext, StepsMacro, tab_marker, terminal_executor
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
+from zerknij.platform.linux.terminal import LinuxTerminal, terminal_argv
+from zerknij.platform.terminal import TerminalTabSpec
 
 
 class RecordingLauncher(LinuxLauncher):
@@ -58,10 +59,9 @@ def repo(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def proc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def proc(tmp_path: Path) -> Path:
     root = tmp_path / "proc"
     add_terminal_server(root)
-    monkeypatch.setattr(terminal, "PROC", root)
     return root
 
 
@@ -86,6 +86,10 @@ def tabs_appear(proc: Path, *markers: str) -> Callable[[list[str]], None]:
     return appear
 
 
+def spec(tab: TerminalTab) -> TerminalTabSpec:
+    return TerminalTabSpec(cwd=tab.cwd, command=tab.command)
+
+
 CTX = StepContext(macro_id="startup", index=4, active=lambda: True)
 
 
@@ -93,15 +97,19 @@ def events(logs: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
     return [entry for entry in logs if entry["event"] == name]
 
 
+def test_tab_marker() -> None:
+    assert tab_marker("startup", 4, 1) == "startup/4/1"
+
+
 async def test_no_markers_opens_all_tabs(repo: Path, proc: Path) -> None:
     add_tab(proc, 100, "other/4/0")
     launcher = RecordingLauncher(on_launch=tabs_appear(proc, "startup/4/0", "startup/4/1"))
     step = make_step(repo)
     with capture_logs() as logs:
-        skipped = await terminal_executor(launcher)(step, CTX)
+        skipped = await terminal_executor(LinuxTerminal(launcher, proc=proc))(step, CTX)
     assert skipped is False
     assert launcher.calls == [
-        terminal_argv([(step.tabs[0], "startup/4/0"), (step.tabs[1], "startup/4/1")])
+        terminal_argv([(spec(step.tabs[0]), "startup/4/0"), (spec(step.tabs[1]), "startup/4/1")])
     ]
     assert launcher.kwargs == [{"env": None, "login_shell": False}]
     assert events(logs, "terminal_tabs_unconfirmed") == []
@@ -111,7 +119,7 @@ async def test_all_markers_present_skips(repo: Path, proc: Path) -> None:
     add_tab(proc, 100, "startup/4/0", extra=b"A=1\0")
     add_tab(proc, 101, "startup/4/1")
     launcher = RecordingLauncher()
-    assert await terminal_executor(launcher)(make_step(repo), CTX) is True
+    assert await terminal_executor(LinuxTerminal(launcher, proc=proc))(make_step(repo), CTX) is True
     assert launcher.calls == []
 
 
@@ -119,8 +127,8 @@ async def test_only_missing_tab_opens_in_new_window(repo: Path, proc: Path) -> N
     add_tab(proc, 101, "startup/4/1")
     launcher = RecordingLauncher(on_launch=tabs_appear(proc, "startup/4/0"))
     step = make_step(repo)
-    assert await terminal_executor(launcher)(step, CTX) is False
-    assert launcher.calls == [terminal_argv([(step.tabs[0], "startup/4/0")])]
+    assert await terminal_executor(LinuxTerminal(launcher, proc=proc))(step, CTX) is False
+    assert launcher.calls == [terminal_argv([(spec(step.tabs[0]), "startup/4/0")])]
     assert launcher.calls[0][:2] == ["gnome-terminal", "--window"]
 
 
@@ -129,9 +137,9 @@ async def test_markers_of_other_step_do_not_count(repo: Path, proc: Path) -> Non
     add_tab(proc, 101, "startup/40/1")
     launcher = RecordingLauncher(on_launch=tabs_appear(proc, "startup/4/0", "startup/4/1"))
     step = make_step(repo)
-    assert await terminal_executor(launcher)(step, CTX) is False
+    assert await terminal_executor(LinuxTerminal(launcher, proc=proc))(step, CTX) is False
     assert launcher.calls == [
-        terminal_argv([(step.tabs[0], "startup/4/0"), (step.tabs[1], "startup/4/1")])
+        terminal_argv([(spec(step.tabs[0]), "startup/4/0"), (spec(step.tabs[1]), "startup/4/1")])
     ]
 
 
@@ -142,8 +150,8 @@ async def test_program_that_outlived_tab_does_not_block(repo: Path, proc: Path) 
     add_process(proc, 101, b"ZERKNIJ_TAB=startup/4/1\0", ppid=60, comm="claude")
     launcher = RecordingLauncher(on_launch=tabs_appear(proc, "startup/4/1"))
     step = make_step(repo)
-    assert await terminal_executor(launcher)(step, CTX) is False
-    assert launcher.calls == [terminal_argv([(step.tabs[1], "startup/4/1")])]
+    assert await terminal_executor(LinuxTerminal(launcher, proc=proc))(step, CTX) is False
+    assert launcher.calls == [terminal_argv([(spec(step.tabs[1]), "startup/4/1")])]
 
 
 async def test_missing_cwd_fails_before_launch(repo: Path, proc: Path) -> None:
@@ -152,7 +160,7 @@ async def test_missing_cwd_fails_before_launch(repo: Path, proc: Path) -> None:
         tabs=[TerminalTab(cwd=repo), TerminalTab(cwd=Path("/nie/ma/ds"), command="claude")]
     )
     with pytest.raises(ActionError) as caught:
-        await terminal_executor(launcher)(step, CTX)
+        await terminal_executor(LinuxTerminal(launcher, proc=proc))(step, CTX)
     assert (caught.value.code, caught.value.message) == (
         "failed",
         "terminal: brak katalogu /nie/ma/ds",
@@ -165,7 +173,9 @@ async def test_cwd_that_is_file_fails(tmp_path: Path, proc: Path) -> None:
     path.write_text("x", encoding="utf-8")
     launcher = RecordingLauncher()
     with pytest.raises(ActionError) as caught:
-        await terminal_executor(launcher)(TerminalStep(tabs=[TerminalTab(cwd=path)]), CTX)
+        await terminal_executor(LinuxTerminal(launcher, proc=proc))(
+            TerminalStep(tabs=[TerminalTab(cwd=path)]), CTX
+        )
     assert caught.value.message == f"terminal: brak katalogu {path}"
     assert launcher.calls == []
 
@@ -173,7 +183,7 @@ async def test_cwd_that_is_file_fails(tmp_path: Path, proc: Path) -> None:
 async def test_launch_error_is_failed(repo: Path, proc: Path) -> None:
     launcher = RecordingLauncher(LaunchError("Program gnome-terminal zakończył się kodem 1"))
     with pytest.raises(ActionError) as caught:
-        await terminal_executor(launcher)(make_step(repo), CTX)
+        await terminal_executor(LinuxTerminal(launcher, proc=proc))(make_step(repo), CTX)
     assert (caught.value.code, caught.value.message) == (
         "failed",
         "Program gnome-terminal zakończył się kodem 1",
@@ -185,7 +195,10 @@ async def test_environ_never_logged(repo: Path, proc: Path, quick_confirm: None)
     add_process(proc, 101, b"SEKRET=1\0HASLO=SEKRET\0")
     launcher = RecordingLauncher()
     with capture_logs() as logs:
-        assert await terminal_executor(launcher)(make_step(repo), CTX) is False
+        assert (
+            await terminal_executor(LinuxTerminal(launcher, proc=proc))(make_step(repo), CTX)
+            is False
+        )
     assert "SEKRET" not in repr(logs)
     assert events(logs, "terminal_tabs") == [
         {
@@ -211,7 +224,10 @@ async def test_waits_for_tabs_appearing_later(repo: Path, proc: Path) -> None:
     launcher = RecordingLauncher(on_launch=later)
     started = time.monotonic()
     with capture_logs() as logs:
-        assert await terminal_executor(launcher)(make_step(repo), CTX) is False
+        assert (
+            await terminal_executor(LinuxTerminal(launcher, proc=proc))(make_step(repo), CTX)
+            is False
+        )
     elapsed = time.monotonic() - started
     assert 0.45 <= elapsed < 2.0
     assert events(logs, "terminal_tabs_unconfirmed") == []
@@ -222,7 +238,10 @@ async def test_unconfirmed_tabs_warn_and_return_false(
 ) -> None:
     launcher = RecordingLauncher(on_launch=tabs_appear(proc, "startup/4/0"))
     with capture_logs() as logs:
-        assert await terminal_executor(launcher)(make_step(repo), CTX) is False
+        assert (
+            await terminal_executor(LinuxTerminal(launcher, proc=proc))(make_step(repo), CTX)
+            is False
+        )
     assert events(logs, "terminal_tabs_unconfirmed") == [
         {
             "event": "terminal_tabs_unconfirmed",
@@ -241,7 +260,7 @@ async def test_confirmation_limited_by_half_of_step_timeout(repo: Path, proc: Pa
         "startup",
         "Start",
         [make_step(repo, timeout_s=1)],
-        {"terminal": terminal_executor(launcher)},
+        {"terminal": terminal_executor(LinuxTerminal(launcher, proc=proc))},
         active=lambda: True,
     )
     started = time.monotonic()
@@ -264,7 +283,10 @@ async def test_scan_error_while_confirming_is_logged(
 
     launcher = RecordingLauncher(on_launch=remove_proc)
     with capture_logs() as logs:
-        assert await terminal_executor(launcher)(make_step(repo), CTX) is False
+        assert (
+            await terminal_executor(LinuxTerminal(launcher, proc=proc))(make_step(repo), CTX)
+            is False
+        )
     assert events(logs, "terminal_tabs_check_failed") == [
         {
             "event": "terminal_tabs_check_failed",
@@ -279,7 +301,9 @@ async def test_scan_error_while_confirming_is_logged(
 async def test_cancel_while_confirming_propagates(repo: Path, proc: Path) -> None:
     launched = asyncio.Event()
     launcher = RecordingLauncher(on_launch=lambda _argv: launched.set())
-    task = asyncio.create_task(terminal_executor(launcher)(make_step(repo), CTX))
+    task = asyncio.create_task(
+        terminal_executor(LinuxTerminal(launcher, proc=proc))(make_step(repo), CTX)
+    )
     await asyncio.wait_for(launched.wait(), 1)
     await asyncio.sleep(0.15)
     task.cancel()
@@ -292,7 +316,7 @@ async def test_outer_timeout_while_confirming_propagates(repo: Path, proc: Path)
     launcher = RecordingLauncher()
     with pytest.raises(TimeoutError):
         async with asyncio.timeout(0.15):
-            await terminal_executor(launcher)(make_step(repo), CTX)
+            await terminal_executor(LinuxTerminal(launcher, proc=proc))(make_step(repo), CTX)
     assert len(launcher.calls) == 1
 
 
@@ -306,7 +330,7 @@ async def test_steps_macro_reports_skip_and_failure(repo: Path, proc: Path) -> N
             TerminalStep(tabs=[TerminalTab(cwd=repo)]),
             TerminalStep(tabs=[TerminalTab(cwd=Path("/nie/ma/ds"))]),
         ],
-        {"terminal": terminal_executor(launcher)},
+        {"terminal": terminal_executor(LinuxTerminal(launcher, proc=proc))},
         active=lambda: True,
     )
     outcome = await macro.run()
@@ -333,3 +357,27 @@ async def test_daemon_registers_terminal_executor(tmp_path: Path) -> None:
         assert "terminal" in daemon.step_executors
     finally:
         await daemon.stop()
+
+
+async def test_daemon_without_terminal_has_no_terminal_step(tmp_path: Path) -> None:
+    """Without the capability a `terminal` step fails like any step without an executor."""
+    from tests.test_app import NO_BUS, make_daemon, private_bus_platform
+
+    platform = dataclasses.replace(private_bus_platform(NO_BUS), terminal=None)
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", platform=platform)
+    try:
+        assert "terminal" not in daemon.step_executors
+        step = TerminalStep(tabs=[TerminalTab(cwd=tmp_path)])
+        macro = StepsMacro("startup", "Start", [step], daemon.step_executors, active=lambda: True)
+        result = (await macro.run()).result
+    finally:
+        await daemon.stop()
+    assert result is not None
+    assert result["steps"] == [
+        {
+            "index": 0,
+            "ok": False,
+            "skipped": False,
+            "error": {"code": "failed", "message": "terminal: krok niedostępny"},
+        }
+    ]

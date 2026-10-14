@@ -13,19 +13,22 @@ from pathlib import Path
 import pytest
 
 from tests.helpers.fake_proc import add_process, add_tab, add_terminal_server
-from zerknij.config import TerminalTab
-from zerknij.integrations import terminal
-from zerknij.integrations.terminal import (
+from zerknij.platform.linux.launcher import LinuxLauncher
+from zerknij.platform.linux.terminal import (
     GNOME_TERMINAL,
     MARKER_ENV,
-    running_markers,
+    LinuxTerminal,
     tab_argv,
-    tab_marker,
     terminal_argv,
 )
+from zerknij.platform.terminal import TerminalTabSpec
 
 REPO = Path("/home/user/work/app")
 SYSTEM_PYTHON = "/usr/bin/python3"
+
+
+def running_markers(prefix: str, *, proc: Path = Path("/proc"), uid: int | None = None) -> set[str]:
+    return LinuxTerminal(LinuxLauncher(), proc=proc, uid=uid).running_markers(prefix)
 
 
 def command_values(argv: list[str]) -> list[str]:
@@ -37,12 +40,8 @@ def test_constants() -> None:
     assert MARKER_ENV == "ZERKNIJ_TAB"
 
 
-def test_tab_marker() -> None:
-    assert tab_marker("startup", 4, 1) == "startup/4/1"
-
-
 def test_tab_argv_with_command() -> None:
-    tab = TerminalTab(cwd=REPO, command="claude")
+    tab = TerminalTabSpec(cwd=REPO, command="claude")
     assert tab_argv(tab, "startup/4/1") == [
         "env",
         "ZERKNIJ_TAB=startup/4/1",
@@ -53,14 +52,14 @@ def test_tab_argv_with_command() -> None:
 
 
 def test_tab_argv_without_command() -> None:
-    tab = TerminalTab(cwd=REPO)
+    tab = TerminalTabSpec(cwd=REPO)
     assert tab_argv(tab, "startup/4/0") == ["env", "ZERKNIJ_TAB=startup/4/0", "bash"]
 
 
-def two_tabs() -> list[tuple[TerminalTab, str]]:
+def two_tabs() -> list[tuple[TerminalTabSpec, str]]:
     return [
-        (TerminalTab(cwd=REPO), "startup/4/0"),
-        (TerminalTab(cwd=REPO, command="claude"), "startup/4/1"),
+        (TerminalTabSpec(cwd=REPO), "startup/4/0"),
+        (TerminalTabSpec(cwd=REPO, command="claude"), "startup/4/1"),
     ]
 
 
@@ -83,7 +82,7 @@ def test_terminal_argv_two_tabs() -> None:
 
 
 def test_terminal_argv_single_tab_opens_window() -> None:
-    tab = TerminalTab(cwd=Path("/tmp"), command="htop")
+    tab = TerminalTabSpec(cwd=Path("/tmp"), command="htop")
     assert terminal_argv([(tab, "m/0/0")]) == [
         "gnome-terminal",
         "--window",
@@ -110,7 +109,7 @@ TRICKY_COMMANDS = [
 
 @pytest.mark.parametrize("command", TRICKY_COMMANDS)
 def test_command_survives_join_and_split(command: str) -> None:
-    tab = TerminalTab(cwd=REPO, command=command)
+    tab = TerminalTabSpec(cwd=REPO, command=command)
     argv = tab_argv(tab, "startup/4/1")
     assert argv[-1] == f"{command}\nexec bash"
     [value] = command_values(terminal_argv([(tab, "startup/4/1")]))
@@ -130,10 +129,10 @@ def test_command_survives_join_and_split(command: str) -> None:
 def test_command_matches_g_shell_parse_argv() -> None:
     """`gnome-terminal` splits `--command` with `g_shell_parse_argv`: the same result."""
     tabs = [
-        (TerminalTab(cwd=REPO, command=command), f"startup/4/{i}")
+        (TerminalTabSpec(cwd=REPO, command=command), f"startup/4/{i}")
         for i, command in enumerate(TRICKY_COMMANDS)
     ]
-    tabs.append((TerminalTab(cwd=REPO), "startup/4/9"))
+    tabs.append((TerminalTabSpec(cwd=REPO), "startup/4/9"))
     values = command_values(terminal_argv(tabs))
     script = (
         "import json, sys\n"
@@ -158,7 +157,7 @@ SHELL_ENDINGS = ["npm run dev &", "echo x;", "claude # notatka"]
 @pytest.mark.parametrize("command", SHELL_ENDINGS)
 def test_tab_script_syntax_is_valid(command: str) -> None:
     """`bash -n` only checks syntax, runs nothing."""
-    script = tab_argv(TerminalTab(cwd=REPO, command=command), "m/0/0")[-1]
+    script = tab_argv(TerminalTabSpec(cwd=REPO, command=command), "m/0/0")[-1]
     done = subprocess.run(
         ["bash", "-n", "-c", script], capture_output=True, text=True, check=False, timeout=10
     )
@@ -175,7 +174,7 @@ def test_tab_script_reaches_exec_bash(command: str, tmp_path: Path) -> None:
     fake_bash.chmod(0o755)
     real_bash = shutil.which("bash")
     assert real_bash is not None
-    script = tab_argv(TerminalTab(cwd=REPO, command=command), "m/0/0")[-1]
+    script = tab_argv(TerminalTabSpec(cwd=REPO, command=command), "m/0/0")[-1]
     done = subprocess.run(
         [real_bash, "-c", script],
         env={**os.environ, "PATH": os.pathsep.join([str(fake_bin), os.environ["PATH"]])},
@@ -215,11 +214,8 @@ def test_running_markers_other_uid_is_empty(proc_tree: Path) -> None:
     assert running_markers("startup/4/", proc=proc_tree, uid=os.getuid() + 1) == set()
 
 
-def test_running_markers_reads_terminal_proc_at_call_time(
-    proc_tree: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(terminal, "PROC", proc_tree)
-    assert "startup/4/0" in running_markers("startup/4/")
+def test_linux_terminal_defaults() -> None:
+    assert LinuxTerminal(LinuxLauncher()).program == GNOME_TERMINAL
 
 
 def test_running_markers_prefix_is_exact_step(tmp_path: Path) -> None:

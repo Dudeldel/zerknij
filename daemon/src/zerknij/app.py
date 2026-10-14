@@ -337,7 +337,7 @@ class Daemon:
         register_refresh(self.registry, self.supervisor)
 
         # M7: the macro engine after all actions (built-in macros are created from the registry).
-        # Task 6 adds the `terminal` step executor to `step_executors`.
+        # Without a terminal on the platform a `terminal` step has no executor ("krok niedostępny").
         self.step_executors: dict[str, StepExecutor] = {
             "action": action_executor(self.registry),
             "wait": wait_executor,
@@ -345,7 +345,8 @@ class Daemon:
             "browser.tab_group": tab_group_executor(self.browser_hub),
             "browser.tabs": browser_tabs_executor(self.browser_hub),
         }
-        self.step_executors["terminal"] = terminal_executor(self.launcher)
+        if self.platform.terminal is not None:
+            self.step_executors["terminal"] = terminal_executor(self.platform.terminal)
         self.macros = MacroEngine(
             publish=partial(self.store.publish, "macros"),
             events=self.events,

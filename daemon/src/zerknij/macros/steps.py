@@ -27,10 +27,10 @@ from zerknij.config import (
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.hubs.base import ExtensionError, to_action_error
 from zerknij.hubs.browser import BrowserHub
-from zerknij.integrations.terminal import running_markers, tab_marker, terminal_argv
 from zerknij.macros.look import BUILTIN_LOOKS
 from zerknij.macros.model import ErrorBody, MacroOutcome, MacroResult, StepResult
 from zerknij.platform.launcher import AppLauncher, LaunchError, ProcessCheckError
+from zerknij.platform.terminal import Terminal, TerminalTabSpec
 
 log = structlog.get_logger(__name__)
 
@@ -237,26 +237,33 @@ TERMINAL_CONFIRM_S = 5.0
 TERMINAL_POLL_S = 0.1
 
 
+def tab_marker(macro_id: str, step_index: int, tab_index: int) -> str:
+    """Marker of one tab of a `terminal` step: `<macro>/<step>/<tab>`."""
+    return f"{macro_id}/{step_index}/{tab_index}"
+
+
 def _missing_dirs(tabs: Sequence[TerminalTab]) -> list[Path]:
     return [tab.cwd for tab in tabs if not tab.cwd.is_dir()]
 
 
-async def _confirm_tabs(markers: set[str], prefix: str, limit_s: float) -> set[str]:
-    """Waits up to `limit_s` until all `markers` appear in `/proc`; returns the missing ones.
+async def _confirm_tabs(
+    terminal: Terminal, markers: set[str], prefix: str, limit_s: float
+) -> set[str]:
+    """Waits up to `limit_s` until all `markers` appear in the terminal; returns the missing ones.
 
     A search error (`OSError`) propagates; so do cancellation and the step limit.
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + limit_s
     while True:
-        missing = markers - await asyncio.to_thread(running_markers, prefix)
+        missing = markers - await asyncio.to_thread(terminal.running_markers, prefix)
         remaining = deadline - loop.time()
         if not missing or remaining <= 0:
             return missing
         await asyncio.sleep(min(TERMINAL_POLL_S, remaining))
 
 
-def terminal_executor(launcher: AppLauncher) -> StepExecutor:
+def terminal_executor(terminal: Terminal) -> StepExecutor:
     """`terminal` step: a new window only with the tabs whose markers are missing (decision 1).
 
     When all tabs of the step are alive, the step is skipped. After launching, the step waits for
@@ -270,10 +277,13 @@ def terminal_executor(launcher: AppLauncher) -> StepExecutor:
             raise ActionError("failed", f"terminal: brak katalogu {missing_dirs[0]}")
         prefix = f"{ctx.macro_id}/{ctx.index}/"
         tabs = [
-            (tab, tab_marker(ctx.macro_id, ctx.index, position))
+            (
+                TerminalTabSpec(cwd=tab.cwd, command=tab.command),
+                tab_marker(ctx.macro_id, ctx.index, position),
+            )
             for position, tab in enumerate(step.tabs)
         ]
-        present = await asyncio.to_thread(running_markers, prefix)
+        present = await asyncio.to_thread(terminal.running_markers, prefix)
         missing = [(tab, marker) for tab, marker in tabs if marker not in present]
         log.info(
             "terminal_tabs",
@@ -285,12 +295,14 @@ def terminal_executor(launcher: AppLauncher) -> StepExecutor:
         if not missing:
             return True
         try:
-            await launcher.launch(terminal_argv(missing))
+            await terminal.open_tabs(missing)
         except LaunchError as exc:
             raise ActionError("failed", str(exc)) from exc
         limit = min(TERMINAL_CONFIRM_S, step.effective_timeout_s / 2)
         try:
-            unconfirmed = await _confirm_tabs({marker for _, marker in missing}, prefix, limit)
+            unconfirmed = await _confirm_tabs(
+                terminal, {marker for _, marker in missing}, prefix, limit
+            )
         except OSError as exc:
             log.warning(
                 "terminal_tabs_check_failed",

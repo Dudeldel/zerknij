@@ -45,6 +45,7 @@ from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.platform.linux.microphone import LinuxMicrophone
+from zerknij.platform.linux.terminal import LinuxTerminal
 from zerknij.secrets import Secrets
 
 PLAYER = MediaConfig(player="testplayer")
@@ -265,14 +266,24 @@ async def test_mic_failure_has_no_stderr(tmp_path: Path, monkeypatch: pytest.Mon
 
 async def test_macro_without_the_capability() -> None:
     steps = ({"launch": {"argv": ["sh"]}}, {"wait": {"seconds": 1}})
-    check = await check_macro(macro(*steps), launcher=None)
+    check = await check_macro(macro(*steps), launcher=None, terminal=None)
     assert check == Check("makro startup", False, "Brak AppLauncher na tej platformie")
-    check = await check_macro(macro({"wait": {"seconds": 1}}), launcher=None)
+    check = await check_macro(macro({"wait": {"seconds": 1}}), launcher=None, terminal=None)
     assert check == Check("makro startup", True, "1 kroków")
 
 
+async def test_macro_terminal_without_the_capability(
+    tmp_path: Path, launcher: LinuxLauncher
+) -> None:
+    step = {"terminal": {"tabs": [{"cwd": str(tmp_path)}]}}
+    check = await check_macro(macro(step), launcher=launcher, terminal=None)
+    assert check == Check("makro startup", False, "Brak Terminal na tej platformie")
+
+
 async def test_macro_with_missing_program(launcher: LinuxLauncher) -> None:
-    check = await check_macro(macro({"launch": {"argv": ["brakprogramu-ds"]}}), launcher=launcher)
+    check = await check_macro(
+        macro({"launch": {"argv": ["brakprogramu-ds"]}}), launcher=launcher, terminal=None
+    )
     assert check.name == "makro startup"
     assert not check.ok
     assert "brakprogramu-ds: nie ma w PATH powłoki logowania" in check.detail
@@ -280,7 +291,9 @@ async def test_macro_with_missing_program(launcher: LinuxLauncher) -> None:
 
 async def test_macro_with_program_in_path(launcher: LinuxLauncher) -> None:
     check = await check_macro(
-        macro({"launch": {"argv": ["sh"]}}, {"wait": {"seconds": 1}}), launcher=launcher
+        macro({"launch": {"argv": ["sh"]}}, {"wait": {"seconds": 1}}),
+        launcher=launcher,
+        terminal=None,
     )
     assert check == Check("makro startup", True, "2 kroków")
 
@@ -288,7 +301,9 @@ async def test_macro_with_program_in_path(launcher: LinuxLauncher) -> None:
 async def test_macro_running_skip_name_is_a_note(tmp_path: Path, launcher: LinuxLauncher) -> None:
     install_pgrep(tmp_path, 0)
     check = await check_macro(
-        macro({"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}), launcher=launcher
+        macro({"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}),
+        launcher=launcher,
+        terminal=None,
     )
     assert check == Check("makro startup", True, "Discord: działa")
 
@@ -300,7 +315,7 @@ async def test_macro_wrong_skip_name_with_running_candidate(
     add_process(proc, 4242, comm="keepass2")
     add_process(proc, 4243, comm="bash")
     step = {"launch": {"argv": ["keepass2"], "skip_if_running": "KeePass"}}
-    check = await check_macro(macro(step), launcher=launcher)
+    check = await check_macro(macro(step), launcher=launcher, terminal=None)
     assert check.name == "makro startup"
     assert not check.ok
     assert "skip_if_running KeePass: działa keepass2, popraw nazwę" in check.detail
@@ -312,7 +327,7 @@ async def test_macro_short_skip_name_does_not_match_substrings(
     install_pgrep(tmp_path, 1)
     add_process(proc, 4242, comm="gsd-clipboard")
     step = {"launch": {"argv": ["true"], "skip_if_running": "cli"}}
-    check = await check_macro(macro(step), launcher=launcher)
+    check = await check_macro(macro(step), launcher=launcher, terminal=None)
     assert check == Check("makro startup", True, "cli: aplikacja nie działa, nazwy nie sprawdzono")
 
 
@@ -329,7 +344,7 @@ async def test_macro_keepass_as_cli_with_clipboard_process(
     (bin_dir / "keepass2").chmod(0o755)
     install_systemctl(tmp_path, f"{bin_dir}:{os.environ['PATH']}")
     report_step = {"launch": {"argv": ["keepass2"], "skip_if_running": "cli"}}
-    check = await check_macro(macro(report_step), launcher=launcher)
+    check = await check_macro(macro(report_step), launcher=launcher, terminal=None)
     assert "skip_if_running" not in check.detail
     assert "cli: aplikacja nie działa, nazwy nie sprawdzono" in check.detail
 
@@ -340,7 +355,7 @@ async def test_macro_short_argv_does_not_match_substrings(
     install_pgrep(tmp_path, 1)
     add_process(proc, 4243, comm="bash")
     step = {"launch": {"argv": ["sh"], "skip_if_running": "Zle"}}
-    check = await check_macro(macro(step), launcher=launcher)
+    check = await check_macro(macro(step), launcher=launcher, terminal=None)
     assert check == Check("makro startup", True, "Zle: aplikacja nie działa, nazwy nie sprawdzono")
 
 
@@ -350,7 +365,7 @@ async def test_macro_candidate_by_argv_basename(
     install_pgrep(tmp_path, 1)
     add_process(proc, 4242, comm="keepass2")
     step = {"launch": {"argv": ["/usr/bin/keepass2"], "skip_if_running": "Zle"}}
-    check = await check_macro(macro(step), launcher=launcher)
+    check = await check_macro(macro(step), launcher=launcher, terminal=None)
     assert not check.ok
     assert "skip_if_running Zle: działa keepass2, popraw nazwę" in check.detail
 
@@ -361,7 +376,7 @@ async def test_macro_app_not_running_is_a_note(
     install_pgrep(tmp_path, 1)
     add_process(proc, 4243, comm="bash")
     step = {"launch": {"argv": ["true"], "skip_if_running": "KeePass"}}
-    check = await check_macro(macro(step), launcher=launcher)
+    check = await check_macro(macro(step), launcher=launcher, terminal=None)
     assert check == Check(
         "makro startup", True, "KeePass: aplikacja nie działa, nazwy nie sprawdzono"
     )
@@ -372,7 +387,7 @@ async def test_macro_pgrep_failure_is_a_problem(proc: Path, tmp_path: Path) -> N
         pgrep=str(tmp_path / "brak-pgrep"), proc=proc, systemctl=str(tmp_path / "fake-systemctl")
     )
     step = {"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}
-    assert await check_macro(macro(step), launcher=launcher) == Check(
+    assert await check_macro(macro(step), launcher=launcher, terminal=None) == Check(
         "makro startup", False, "pgrep: brak programu"
     )
 
@@ -380,7 +395,7 @@ async def test_macro_pgrep_failure_is_a_problem(proc: Path, tmp_path: Path) -> N
 async def test_macro_terminal_with_missing_cwd(tmp_path: Path, launcher: LinuxLauncher) -> None:
     missing = tmp_path / "brak-katalogu"
     step = {"terminal": {"tabs": [{"cwd": str(tmp_path)}, {"cwd": str(missing)}]}}
-    check = await check_macro(macro(step), launcher=launcher)
+    check = await check_macro(macro(step), launcher=launcher, terminal=LinuxTerminal(launcher))
     assert not check.ok
     assert f"terminal: brak katalogu {missing}" in check.detail
 
@@ -388,9 +403,9 @@ async def test_macro_terminal_with_missing_cwd(tmp_path: Path, launcher: LinuxLa
 async def test_macro_terminal_ok(tmp_path: Path, launcher: LinuxLauncher) -> None:
     # The test guard puts `gnome-terminal` in PATH, so the login shell finds it.
     step = {"terminal": {"tabs": [{"cwd": str(tmp_path), "command": "claude"}]}}
-    assert await check_macro(macro(step), launcher=launcher) == Check(
-        "makro startup", True, "1 kroków"
-    )
+    assert await check_macro(
+        macro(step), launcher=launcher, terminal=LinuxTerminal(launcher)
+    ) == Check("makro startup", True, "1 kroków")
 
 
 async def test_macro_problems_are_joined_and_hide_notes(
@@ -405,6 +420,7 @@ async def test_macro_problems_are_joined_and_hide_notes(
             {"terminal": {"tabs": [{"cwd": str(missing)}]}},
         ),
         launcher=launcher,
+        terminal=LinuxTerminal(launcher),
     )
     assert check == Check(
         "makro startup",
@@ -675,7 +691,9 @@ async def test_program_only_in_terminal_path_is_a_problem(
 ) -> None:
     terminal_only_program(tmp_path, monkeypatch)
     install_systemctl(tmp_path, "/usr/bin:/bin")
-    check = await check_macro(macro({"launch": {"argv": ["ds-z-terminala"]}}), launcher=launcher)
+    check = await check_macro(
+        macro({"launch": {"argv": ["ds-z-terminala"]}}), launcher=launcher, terminal=None
+    )
     assert check == Check("makro startup", False, "ds-z-terminala: nie ma w PATH powłoki logowania")
 
 
@@ -684,7 +702,9 @@ async def test_program_in_service_path_is_ok(
 ) -> None:
     bin_dir = terminal_only_program(tmp_path, monkeypatch)
     install_systemctl(tmp_path, f"{bin_dir}:/usr/bin:/bin")
-    check = await check_macro(macro({"launch": {"argv": ["ds-z-terminala"]}}), launcher=launcher)
+    check = await check_macro(
+        macro({"launch": {"argv": ["ds-z-terminala"]}}), launcher=launcher, terminal=None
+    )
     assert check == Check("makro startup", True, "1 kroków")
 
 
@@ -696,6 +716,7 @@ async def test_without_systemctl_terminal_path_is_used_with_a_caveat(
     check = await check_macro(
         macro({"launch": {"argv": ["ds-z-terminala"]}}, {"launch": {"argv": ["brakprogramu-ds"]}}),
         launcher=launcher,
+        terminal=None,
     )
     assert check == Check(
         "makro startup",
@@ -711,7 +732,9 @@ async def test_hanging_login_shell_is_killed_with_its_group(
     hanging = ("sh", "-c", f"sleep 30 & echo $! > {shlex.quote(str(pid_file))}; wait", "sh")
     monkeypatch.setattr(linux_launcher, "_COMMAND_CHECK", hanging)
     monkeypatch.setattr(linux_launcher, "COMMAND_CHECK_TIMEOUT_S", 0.5)
-    check = await check_macro(macro({"launch": {"argv": ["cokolwiek"]}}), launcher=launcher)
+    check = await check_macro(
+        macro({"launch": {"argv": ["cokolwiek"]}}), launcher=launcher, terminal=None
+    )
     assert check == Check(
         "makro startup", False, "cokolwiek: powłoka logowania nie odpowiada w 0.5 s"
     )
@@ -726,7 +749,7 @@ async def test_generic_launcher_in_argv_does_not_give_candidates(
     add_process(proc, 4243, comm="bash")
     add_process(proc, 4244, comm="bashtop")
     step = {"launch": {"argv": ["bash", "-c", "true"], "skip_if_running": "Aplikacja"}}
-    check = await check_macro(macro(step), launcher=launcher)
+    check = await check_macro(macro(step), launcher=launcher, terminal=None)
     assert check == Check(
         "makro startup", True, "Aplikacja: aplikacja nie działa, nazwy nie sprawdzono"
     )

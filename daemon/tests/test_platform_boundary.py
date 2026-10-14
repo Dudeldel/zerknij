@@ -22,7 +22,6 @@ ALLOWED: dict[str, set[str]] = {
     "doctor.py": {'"/dev/ttyACM\\d+"', '"systemctl"'},
     "doctor_desktop.py": {"import dbus_fast"},
     "integrations/sysstats.py": {'"/proc"', "os.statvfs"},
-    "integrations/terminal.py": {'"/proc"', '"gnome-terminal"', "os.getuid"},
     "legacy.py": {'"systemctl"'},
     "service_unit.py": {'"systemctl"'},
     "sources/discord.py": {'"/proc"', "import dbus_fast"},

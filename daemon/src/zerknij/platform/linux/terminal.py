@@ -14,11 +14,10 @@ import shlex
 from collections.abc import Sequence
 from pathlib import Path
 
-from zerknij.config import TerminalTab
+from zerknij.platform.launcher import AppLauncher
+from zerknij.platform.terminal import TerminalTabSpec
 
 GNOME_TERMINAL = "gnome-terminal"
-# Read at call time (`terminal.PROC`), so tests substitute the tree through `monkeypatch`.
-PROC = Path("/proc")
 MARKER_ENV = "ZERKNIJ_TAB"
 # `comm` of the `gnome-terminal-server` process: the kernel truncates the name to 15 characters.
 TERMINAL_SERVER_COMM = b"gnome-terminal-"
@@ -27,11 +26,7 @@ _MARKER_ENTRY = f"{MARKER_ENV}=".encode()
 _READ_CHUNK = 64 * 1024
 
 
-def tab_marker(macro_id: str, step_index: int, tab_index: int) -> str:
-    return f"{macro_id}/{step_index}/{tab_index}"
-
-
-def tab_argv(tab: TerminalTab, marker: str) -> list[str]:
+def tab_argv(tab: TerminalTabSpec, marker: str) -> list[str]:
     """Tab command: a marker in the environment, then the shell.
 
     `bash -ic` reads `.bashrc` (nvm), and `exec bash` leaves a shell after the program closes.
@@ -44,7 +39,7 @@ def tab_argv(tab: TerminalTab, marker: str) -> list[str]:
     return [*prefix, "-ic", f"{tab.command}\nexec bash"]
 
 
-def terminal_argv(tabs: Sequence[tuple[TerminalTab, str]]) -> list[str]:
+def terminal_argv(tabs: Sequence[tuple[TerminalTabSpec, str]]) -> list[str]:
     """One new window with tabs in the given order (form confirmed in K2, GT 3.44).
 
     `--command` works per tab; GNOME Terminal splits the string through `g_shell_parse_argv`,
@@ -129,22 +124,20 @@ def _tab_shell_environ(
         os.close(dir_fd)
 
 
-def running_markers(prefix: str, *, proc: Path | None = None, uid: int | None = None) -> set[str]:
+def running_markers(prefix: str, *, proc: Path, uid: int) -> set[str]:
     """`ZERKNIJ_TAB` markers starting with `prefix` in the user's tab shells.
 
     Only processes of `uid` whose parent has `comm` `gnome-terminal-` count (decision 6).
     A read error of a single process (vanished, no permission, zombie) skips it. An error
     listing the process directory itself goes further: without it we cannot tell what is missing.
     """
-    root = PROC if proc is None else proc
-    owner = os.getuid() if uid is None else uid
     found: set[str] = set()
     parents: dict[str, bytes | None] = {}
-    with os.scandir(root) as entries:
+    with os.scandir(proc) as entries:
         names = [entry.name for entry in entries if entry.name.isascii() and entry.name.isdigit()]
     for name in names:
         try:
-            environ = _tab_shell_environ(name, root, owner, parents)
+            environ = _tab_shell_environ(name, proc, uid, parents)
         except OSError:  # FileNotFoundError, PermissionError, ProcessLookupError and the rest
             continue
         if environ is None:
@@ -156,3 +149,25 @@ def running_markers(prefix: str, *, proc: Path | None = None, uid: int | None = 
             if value.startswith(prefix):
                 found.add(value)
     return found
+
+
+class LinuxTerminal:
+    """`gnome-terminal` launched through `launcher`; tabs found in `proc` among `uid`'s processes
+    (`None`: the current user).
+    """
+
+    program = GNOME_TERMINAL
+
+    def __init__(
+        self, launcher: AppLauncher, *, proc: Path = Path("/proc"), uid: int | None = None
+    ) -> None:
+        self._launcher = launcher
+        self._proc = proc
+        self._uid = uid
+
+    async def open_tabs(self, tabs: Sequence[tuple[TerminalTabSpec, str]]) -> None:
+        await self._launcher.launch(terminal_argv(tabs))
+
+    def running_markers(self, prefix: str) -> set[str]:
+        uid = os.getuid() if self._uid is None else self._uid
+        return running_markers(prefix, proc=self._proc, uid=uid)

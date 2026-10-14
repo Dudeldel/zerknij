@@ -38,11 +38,11 @@ from tests.helpers.wait import wait_until
 from tests.macros.test_standup import NOW, make_work_repo
 from tests.test_app import AUTH, TOKEN, make_daemon, receive_until, snapshot_with_session
 from zerknij.app import Daemon
-from zerknij.config import MacroConfig, MediaConfig, StandupConfig, TerminalTab
-from zerknij.integrations import terminal
+from zerknij.config import MacroConfig, MediaConfig, StandupConfig
 from zerknij.integrations.bitbucket import API as BITBUCKET_API
-from zerknij.integrations.terminal import MARKER_ENV, terminal_argv
 from zerknij.platform.linux.launcher import LinuxLauncher
+from zerknij.platform.linux.terminal import MARKER_ENV, LinuxTerminal, terminal_argv
+from zerknij.platform.terminal import TerminalTabSpec
 from zerknij.secrets import Secrets
 
 ALL_TOPICS = [
@@ -122,7 +122,11 @@ class Desktop:
         self.proc = tmp_path / "proc"
         self.proc.mkdir()
         add_terminal_server(self.proc)
-        monkeypatch.setattr(terminal, "PROC", self.proc)
+        # The fake tree belongs to the test's user, not to the fake bus's `UID`.
+        monkeypatch.setattr(
+            "zerknij.platform.linux.LinuxTerminal",
+            lambda launcher, **_: LinuxTerminal(launcher, proc=self.proc),
+        )
         self.calls: list[tuple[list[str], Mapping[str, str] | None, bool]] = []
         self._next_pid = 1000
 
@@ -260,8 +264,11 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
                 tab_groups = [cmd for cmd in commands if cmd.get("name") == "tab_group"]
                 assert [cmd["params"]["urls"] for cmd in tab_groups] == [URLS]
                 tabs = [
-                    (TerminalTab(cwd=tabs_dir), f"startup/{TERMINAL_INDEX}/0"),
-                    (TerminalTab(cwd=tabs_dir, command="claude"), f"startup/{TERMINAL_INDEX}/1"),
+                    (TerminalTabSpec(cwd=tabs_dir), f"startup/{TERMINAL_INDEX}/0"),
+                    (
+                        TerminalTabSpec(cwd=tabs_dir, command="claude"),
+                        f"startup/{TERMINAL_INDEX}/1",
+                    ),
                 ]
                 assert fake.calls == [
                     (["spotify", "--audio-api=pulseaudio"], None, True),

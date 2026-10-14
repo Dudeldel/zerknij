@@ -24,7 +24,6 @@ from zerknij.integrations.git import GitError
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient
 from zerknij.integrations.sysstats import SysStatsError
-from zerknij.integrations.terminal import GNOME_TERMINAL
 from zerknij.macros.look import FAVORITES_MAX
 from zerknij.platform import Capability, Platform
 from zerknij.platform.launcher import AppLauncher, ProcessCheckError
@@ -38,6 +37,7 @@ from zerknij.platform.linux.dbus import (
 )
 from zerknij.platform.media import MediaControl, MediaError
 from zerknij.platform.microphone import Microphone, MicrophoneError
+from zerknij.platform.terminal import Terminal
 from zerknij.secrets import Secrets
 from zerknij.sources.discord import is_discord_pid, monitor_handler
 from zerknij.sources.discord_logic import MONITOR_RULES
@@ -58,6 +58,7 @@ _GENERIC_PROGRAMS = frozenset(
 BRANCH_EXAMPLES = 10
 NO_SESSION_BUS = "brak szyny sesji DBus"
 NO_LAUNCHER = f"Brak {Capability.AppLauncher} na tej platformie"
+NO_TERMINAL = f"Brak {Capability.Terminal} na tej platformie"
 
 
 async def check_media(config: Config, media: MediaControl | None) -> Check:
@@ -197,10 +198,11 @@ class _Report:
         if problem is not None:
             self.problem(problem)
 
-    def process_names(self, launcher: AppLauncher) -> set[str]:
+    def process_names(self) -> set[str]:
         if self._names is None:
+            assert self._launcher is not None  # checked by the caller
             try:
-                self._names = launcher.process_names()
+                self._names = self._launcher.process_names()
             except OSError:
                 self._names = set()
         return self._names
@@ -219,14 +221,16 @@ class _Report:
         if running:
             self.notes.append(f"{name}: działa")
             return
-        candidates = _candidates(name, step.argv[0], self.process_names(self._launcher))
+        candidates = _candidates(name, step.argv[0], self.process_names())
         if candidates:
             self.problem(f"skip_if_running {name}: działa {', '.join(candidates)}, popraw nazwę")
         else:
             self.notes.append(f"{name}: aplikacja nie działa, nazwy nie sprawdzono")
 
 
-async def check_macro(macro: MacroConfig, *, launcher: AppLauncher | None) -> Check:
+async def check_macro(
+    macro: MacroConfig, *, launcher: AppLauncher | None, terminal: Terminal | None
+) -> Check:
     """Step programs in the login shell's `PATH`, `skip_if_running` names and tab directories."""
     report = _Report(launcher)
     for step in macro.steps:
@@ -235,7 +239,10 @@ async def check_macro(macro: MacroConfig, *, launcher: AppLauncher | None) -> Ch
             if step.skip_if_running is not None:
                 await report.skip_if_running(step)
         elif isinstance(step, TerminalStep):
-            await report.program(GNOME_TERMINAL)
+            if terminal is None:
+                report.problem(NO_TERMINAL)
+            else:
+                await report.program(terminal.program)
             for tab in step.tabs:
                 if not tab.cwd.is_dir():
                     report.problem(f"terminal: brak katalogu {tab.cwd}")
@@ -345,7 +352,9 @@ async def desktop_checks(
     if config.discord is not None:
         checks.append(await check_discord())
     for macro in config.macros:
-        checks.append(await check_macro(macro, launcher=platform.launcher))
+        checks.append(
+            await check_macro(macro, launcher=platform.launcher, terminal=platform.terminal)
+        )
     checks.append(check_favorites(config))
     if config.standup is not None:
         checks.append(await check_standup(config, secrets))
