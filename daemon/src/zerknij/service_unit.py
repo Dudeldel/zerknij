@@ -1,9 +1,10 @@
 """The daemon's `systemd --user` unit (spec §4.5)."""
 
-import os
 import subprocess
 import sys
 from pathlib import Path
+
+from zerknij.platform import paths as platform_paths
 
 UNIT_NAME = "zerknij.service"
 
@@ -30,8 +31,7 @@ def render_unit(executable: Path) -> str:
 
 
 def unit_path() -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "systemd" / "user" / UNIT_NAME
+    return platform_paths.user_unit_dir() / UNIT_NAME
 
 
 def daemon_executable() -> Path:

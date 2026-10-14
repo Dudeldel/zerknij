@@ -10,7 +10,6 @@ rev-parse` and `for-each-ref`) and does no `git fetch`.
 import asyncio
 import contextlib
 import os
-import signal
 import subprocess
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -41,6 +40,7 @@ from zerknij.integrations.procs import ProcessCheckError
 from zerknij.integrations.sysstats import SysStatsError
 from zerknij.integrations.terminal import GNOME_TERMINAL
 from zerknij.macros.look import FAVORITES_MAX
+from zerknij.platform.processes import group_spawn_kwargs, kill_group
 from zerknij.secrets import Secrets
 from zerknij.sources.discord import is_discord_pid, monitor_handler
 from zerknij.sources.discord_logic import MONITOR_RULES
@@ -152,11 +152,6 @@ async def check_system_stats() -> Check:
     return await asyncio.to_thread(_system_stats_check)
 
 
-def _kill_group(process: asyncio.subprocess.Process) -> None:
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGKILL)
-
-
 async def _service_path() -> str | None:
     """Service `PATH` from `systemctl --user show-environment`; `None` when it cannot be read.
 
@@ -207,7 +202,7 @@ async def _login_shell_problem(program: str, path: str) -> str | None:
             stderr=subprocess.DEVNULL,
             env={**os.environ, "PATH": path},
             # Own group: on the limit, everything started by the profile files dies too.
-            start_new_session=True,
+            **group_spawn_kwargs(),
         )
     except OSError:
         return f"{_COMMAND_CHECK[0]}: brak programu"
@@ -218,7 +213,7 @@ async def _login_shell_problem(program: str, path: str) -> str | None:
         return f"{program}: powłoka logowania nie odpowiada w {COMMAND_CHECK_TIMEOUT_S:g} s"
     finally:
         if process.returncode is None:
-            _kill_group(process)
+            kill_group(process)
             await process.wait()
     if code != 0:
         return f"{program}: nie ma w PATH powłoki logowania"

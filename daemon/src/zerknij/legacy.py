@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from zerknij import claude_hooks, paths, service_unit
+from zerknij.platform import paths as platform_paths
 
 LEGACY_NAME = "deskstation"
 LEGACY_UNIT = f"{LEGACY_NAME}.service"
@@ -21,13 +22,11 @@ class LegacyError(Exception):
 
 
 def legacy_config_dir() -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / LEGACY_NAME
+    return platform_paths.config_home() / LEGACY_NAME
 
 
 def legacy_state_dir() -> Path:
-    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(base) / LEGACY_NAME
+    return platform_paths.state_home() / LEGACY_NAME
 
 
 def migrate_dirs() -> list[str]:

@@ -10,12 +10,9 @@ stderr go only to the log (stderr) or nowhere (stdout).
 """
 
 import asyncio
-import contextlib
 import json
 import math
-import os
 import re
-import signal
 from collections.abc import Sequence
 from datetime import date
 from typing import Any
@@ -26,6 +23,7 @@ from pydantic import BaseModel
 from zerknij.core.clock import TZ_NAME
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
+from zerknij.platform.processes import group_spawn_kwargs, kill_group
 
 log = structlog.get_logger(__name__)
 
@@ -128,16 +126,6 @@ async def _drain(stream: asyncio.StreamReader) -> None:
         pass
 
 
-def _kill_group(process: asyncio.subprocess.Process) -> None:
-    """SIGKILL for the whole group: `ccusage` is often a Node script that spawns further
-    processes."""
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(process.pid, signal.SIGKILL)
-    if process.returncode is None:
-        with contextlib.suppress(ProcessLookupError):
-            process.kill()
-
-
 class CcusageClient:
     def __init__(self, command: Sequence[str], *, timeout_s: float = CCUSAGE_TIMEOUT_S) -> None:
         self._command = list(command)
@@ -175,7 +163,8 @@ class CcusageClient:
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                start_new_session=True,
+                # Own group: `ccusage` is often a Node script that spawns further processes.
+                **group_spawn_kwargs(),
             )
         except OSError as exc:
             log.warning("ccusage_failed", reason="spawn", error=type(exc).__name__)
@@ -255,7 +244,7 @@ class CcusageClient:
         for task in tasks:
             task.cancel()
         if not finished:
-            _kill_group(process)
+            kill_group(process)
         await asyncio.gather(*tasks, return_exceptions=True)
         assert process.stdout is not None and process.stderr is not None
         # Reading to EOF closes the pipe transports (otherwise `__del__` raises ResourceWarning);

@@ -6,13 +6,14 @@ constants and the exit code; stderr (may carry paths and addresses) goes only to
 
 import asyncio
 import os
-import signal
 import subprocess
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
 import structlog
+
+from zerknij.platform.processes import group_spawn_kwargs, kill_group
 
 log = structlog.get_logger(__name__)
 
@@ -31,14 +32,6 @@ class GitError(Exception):
 
 class GitExitError(GitError):
     """`git` exited with a non-zero code (the program works, it refused the command)."""
-
-
-def _kill_group(process: asyncio.subprocess.Process) -> None:
-    """SIGKILL for the whole process group (`start_new_session`: pgid equal to pid)."""
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass  # the group no longer exists (the process exited on its own)
 
 
 async def _git(
@@ -62,7 +55,7 @@ async def _git(
             # Own session: without a controlling terminal `ssh` does not ask for a password via
             # /dev/tty, and on timeout or cancellation the whole group (with `git` descendants) can
             # be killed.
-            start_new_session=True,
+            **group_spawn_kwargs(),
             env=None if env is None else {**os.environ, **env},
         )
     except OSError as exc:
@@ -73,11 +66,11 @@ async def _git(
             stdout, stderr = await process.communicate()
     except TimeoutError as exc:
         # `communicate` interrupted by a timeout leaves the process alive: kill and reap.
-        _kill_group(process)
+        kill_group(process)
         await process.wait()
         raise GitError(f"git: brak odpowiedzi w {timeout_s:g} s") from exc
     except BaseException:  # action cancellation (action limit, daemon stop)
-        _kill_group(process)
+        kill_group(process)
         await process.wait()
         raise
     if process.returncode != 0:

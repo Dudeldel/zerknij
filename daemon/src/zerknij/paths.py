@@ -1,23 +1,24 @@
-"""Daemon file paths (XDG), overridable with environment variables in tests."""
+"""Daemon file paths under the platform base directories, overridable with environment variables
+in tests."""
 
 import os
 from pathlib import Path
+
+from zerknij.platform import paths as platform_paths
 
 
 def config_dir() -> Path:
     override = os.environ.get("ZERKNIJ_CONFIG_DIR")
     if override:
         return Path(override)
-    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "zerknij"
+    return platform_paths.config_home() / "zerknij"
 
 
 def state_dir() -> Path:
     override = os.environ.get("ZERKNIJ_STATE_DIR")
     if override:
         return Path(override)
-    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(base) / "zerknij"
+    return platform_paths.state_home() / "zerknij"
 
 
 def config_file() -> Path:
