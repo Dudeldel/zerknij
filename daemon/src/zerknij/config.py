@@ -9,8 +9,6 @@ from urllib.parse import urlsplit
 import yaml
 from pydantic import (
     AfterValidator,
-    BaseModel,
-    ConfigDict,
     Discriminator,
     Field,
     Tag,
@@ -20,6 +18,7 @@ from pydantic import (
 )
 
 from zerknij import paths
+from zerknij.core.model import Strict as _Strict
 from zerknij.hubs.watch import TAB_GROUP_COLORS, check_pattern
 from zerknij.integrations.chrome import is_web_url
 from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
@@ -50,10 +49,6 @@ def _split_listen(listen: str) -> tuple[str, int]:
     if match is None or int(match["port"]) > 65535:
         raise ValueError(f"api.listen musi mieć postać host:port, jest {listen!r}")
     return match["v6"] or match["host"], int(match["port"])
-
-
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class ApiConfig(_Strict):

@@ -1,0 +1,9 @@
+api:
+  listen: 127.0.0.1:8765   # adres inny niż lokalny wymaga allow_lan: true
+  allow_lan: false
+  max_items: 20
+
+weather:
+  latitude: 52.2297        # przykład: Warszawa; ustaw swoją lokalizację
+  longitude: 21.0122
+  interval_s: 900

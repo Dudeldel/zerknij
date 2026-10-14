@@ -16,7 +16,8 @@ import httpx
 import yaml
 from pydantic import SecretStr, ValidationError, field_validator
 
-from zerknij.config import Config, _Strict
+from zerknij.config import Config
+from zerknij.core.model import Strict as _Strict
 
 _NO_WHITESPACE_RE = re.compile(r"\S+")
 _UNKNOWN_KEY = "(nieznany klucz)"

@@ -1,0 +1,163 @@
+# Konfiguracja daemona Zerknij: skopiuj do ~/.config/zerknij/config.yaml.
+# Nieznane klucze są błędem (literówka nie przejdzie po cichu).
+
+api:
+  listen: 127.0.0.1:8765   # adres inny niż lokalny wymaga allow_lan: true
+  allow_lan: false
+  max_items: 20
+
+privacy:
+  show_counts: true        # przy blokadzie tematy z treścią pokazują tylko liczniki
+
+logging:
+  level: INFO              # DEBUG | INFO | WARNING | ERROR
+
+weather:
+  latitude: 52.2297        # przykład: Warszawa; ustaw swoją lokalizację
+  longitude: 21.0122
+  interval_s: 900
+
+browser:
+  chrome_command: [google-chrome]   # polecenie otwierające adres w Chrome
+  # Rozszerzenie Chrome (M4) raportuje tylko karty pasujące do tych wzorców.
+  watch:
+    messenger: ["https://www.facebook.com/messages/*"]
+    whatsapp: ["https://web.whatsapp.com/*"]
+  unread_regex: '\((\d+)\)'        # liczba nieprzeczytanych z tytułu karty (grupa 1)
+  meet: {microphone: false, camera: false}   # mikrofon i kamera przy auto-dołączaniu (meet.join)
+
+# Ekran (display): katalog ze zbudowanym index.html; daemon serwuje go pod /ui/, a
+# `uv run zerknij ui` otwiera okno Chrome 800x480 (token trafia do Chrome przez plik 0600).
+ui:
+  dir: ~/Desktop/zerknij/display/build-web
+
+# Ekran na płytce ESP32-S3 przez kabel USB: daemon co 2 s szuka portu /dev/ttyACM* płytki
+# (303a:1001) i łączy się bez tokenu (treść poza `active` i tak ukrywa bramka). Przy `false`
+# daemon nie dotyka portów szeregowych. Dostęp do portu: reguła udev z docs/setup.md.
+display_usb:
+  enabled: true
+
+# Jira i Bitbucket (M2): tokeny w ~/.config/zerknij/secrets.yaml (0600), instrukcja w docs/setup.md.
+jira:
+  site: https://demo.atlassian.net
+  api_base: https://demo.atlassian.net   # dla tokenu z zakresami: https://api.atlassian.com/ex/jira/<cloud-id>
+  statuses: ["Draft", "To Dev", "In Dev"]  # nazwy statusów dokładnie jak w Jirze
+  interval_s: 60
+  transitions_allowed: []                  # pusta lista = wszystkie dostępne przejścia
+
+bitbucket:
+  workspace: demo-ws
+  repos: [alpha, beta]                     # repo spoza listy: zerknij doctor --discover-repos
+  interval_s: 120
+
+# Odtwarzacz MPRIS dla tematu media (nazwa jak w org.mpris.MediaPlayer2.<nazwa>).
+media:
+  player: spotify
+
+dev_repo: /home/user/work/app             # repo robocze tej maszyny (akcje branch.*)
+
+branch:
+  ticket_regex: '^([A-Z][A-Z0-9]+-\d+)'    # klucz ticketu z nazwy gałęzi (grupa 1)
+
+# Google (M3): pliki klienta i tokenów w ~/.config/zerknij/google/ (0600), instrukcja w docs/setup.md.
+# Token konta: uv run zerknij auth google --account work
+google:
+  accounts:
+    work: {email: jan.kowalski@example.com}   # adres konta Google, na które logujesz się w auth google
+
+calendar:
+  account: work
+  remind_minutes: [5, 1]                   # zdarzenia meeting.soon na tyle minut przed spotkaniem
+
+chat:
+  account: work
+  interval_s: 60
+  lookback_days: 7                         # pierwszy odczyt: przestrzenie aktywne w tylu dniach
+  url_space: "https://chat.google.com/app/chat/{id}"
+  url_dm: "https://chat.google.com/app/chat/{id}"
+
+tasks:
+  account: work
+  lists: all                               # all albo tytuły list, np. ["Moje zadania"]
+  interval_s: 300
+
+# Discord (snap): powiadomienia i licznik z szyny sesji, instrukcja w docs/setup.md.
+discord:
+  command: [discord]                       # argv akcji discord.open, przez bash -lc jak kroki launch makr
+
+claude:
+  credentials_file: ~/.claude/.credentials.json   # poświadczenia Claude Code, tylko do odczytu
+  usage_interval_s: 120    # limity planu, nie częściej niż co 60 s
+  ccusage_command:         # ścieżki tej maszyny (node i ccusage); tu przykładowe wartości
+    - /home/user/.nvm/versions/node/v20.20.2/bin/node
+    - /home/user/.nvm/versions/node/v20.20.2/bin/ccusage
+  stats_interval_s: 600    # statystyki z ccusage (koszt to szacunek po cenach API)
+
+# Poczta (M5): konta w Thunderbirdzie z rozszerzeniem Zerknij, instrukcja w docs/setup.md.
+# Adres jak w Thunderbirdzie (wielkość liter bez znaczenia); webmail: gmail albo {url: …}.
+mail:
+  accounts:
+    - {email: jan.kowalski@example.com, label: Firma, webmail: gmail}
+    - {email: prywatny@example.invalid, label: Prywatny, webmail: gmail}            # ustaw swój adres
+    - {email: poczta@example.invalid, label: Poczta, webmail: {url: "https://poczta.example.org/"}}       # ustaw swój adres
+    - {email: outlook@example.invalid, label: Outlook, webmail: {url: "https://outlook.live.com/mail/0/"}}   # ustaw swój adres
+
+# Standup (M7): makro wbudowane składa listę z Jiry i z git log w repo poniżej.
+standup:
+  repos: [/home/user/work/app]
+  author_email: jan.kowalski@example.com
+  from_status: In Dev                      # nazwy statusów dokładnie jak w Jirze
+  to_status: To Test
+  exclude_branches: ["origin/HEAD", "origin/master", "origin/main", "origin/develop", "origin/stable*", "origin/release*"]
+  workdays: [mon, tue, wed, thu, fri]
+
+# Macro board na ekranie: ulubione makra (wiersze stanu na ekranie Makra, w tej kolejności). Najwyżej 3,
+# id z macros albo makro wbudowane (standup, branch.open_ticket; bez swojej sekcji jest pomijane).
+# Bez tej sekcji ulubione to pierwsze trzy makra; pusta lista (favorites: []) zostawia sam kafel „Wszystkie”.
+macro_board:
+  favorites: [startup, lock, standup]
+
+# Makra (M7): kroki idą po kolei; każdy krok to mapa z jednym kluczem (launch, browser.tab_group,
+# browser.tabs, terminal, action albo wait), a w niej pola kroku oraz opcjonalne continue_on_error
+# i timeout_s. Opcjonalne icon (nazwa z docs/setup.md, „Macro board”) i color (kolor grupy kart
+# Chrome: grey, blue, red, yellow, green, pink, purple, cyan, orange) ustawiają wygląd kafla na ekranie.
+macros:
+  - id: startup
+    label: Startup
+    icon: rocket_launch
+    color: orange
+    steps:
+      # Karty bez grupy: otwarte zostają, brakujące są dokładane. title to fragment tytułu karty
+      # (bez rozróżniania wielkości liter): karty dwóch kont Gmail różnią się adresem tylko /u/0/ i /u/1/.
+      - browser.tabs:
+          tabs:
+            - https://www.facebook.com/messages/
+            - {url: "https://mail.google.com/mail/u/?authuser=jan.kowalski@example.com", title: jan.kowalski@example.com}
+            - {url: "https://mail.google.com/mail/u/?authuser=jan.prywatny@example.org", title: jan.prywatny@example.org}
+            - https://poczta.example.org/
+            - https://web.whatsapp.com/
+            - https://outlook.cloud.microsoft/mail/
+            - https://tasks.google.com/?authuser=jan.kowalski@example.com
+      # argv idzie przez powłokę logowania (bash -lc), więc spotify ze snapa działa bez pełnej ścieżki.
+      # skip_if_running to nazwa procesu (pgrep -x, najwyżej 15 znaków); doctor sprawdza ją z działającą aplikacją.
+      - launch: {argv: [discord], skip_if_running: Discord}
+      - launch: {argv: [spotify, --audio-api=pulseaudio], skip_if_running: spotify}
+      - launch: {argv: [keepass2], skip_if_running: cli}   # KeePass2 działa pod Mono jako proces cli (K1)
+      - terminal:
+          tabs:
+            - {cwd: /home/user/work/app}
+            - {cwd: /home/user/work/app, command: claude}
+  - id: lock
+    label: Zablokuj
+    icon: lock
+    steps:
+      - action: {name: session.lock}
+  # Makro-link: jeden krok browser.tabs z jedną kartą.
+  - id: jira
+    label: Jira
+    icon: confirmation_number
+    color: blue
+    steps:
+      - browser.tabs:
+          tabs:
+            - https://demo.atlassian.net/jira/your-work
