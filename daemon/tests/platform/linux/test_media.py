@@ -1,29 +1,34 @@
-"""MPRIS parsing and player reading (M7, task 2)."""
+"""`LinuxMediaControl`: MPRIS parsing, player reading and the capability calls (M7, task 2).
+
+Watching on the private bus is covered through `MediaSource` in `tests/sources/test_media.py`.
+"""
 
 import pytest
 from dbus_fast import Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 
 from tests.helpers.fake_mpris import PLAYER_NAME, ExportPlayer, track_metadata
-from zerknij.integrations import mpris
-from zerknij.integrations.mpris import (
+from zerknij.platform.linux import linux_platform
+from zerknij.platform.linux import media as linux_media
+from zerknij.platform.linux.dbus import DBusCallError
+from zerknij.platform.linux.media import (
     ART_URL_MAX,
     MPRIS_PATH,
     PLAYER_IFACE,
-    Track,
+    LinuxMediaControl,
     is_player_change,
     parse_metadata,
     parse_status,
     properties_changed_rule,
     read_player,
 )
-from zerknij.platform.linux.dbus import DBusCallError
+from zerknij.platform.media import MediaControl, MediaError, Track
 
 NONE_TRACK = Track(title=None, artist=None, album=None, art_url=None)
 
 
 def test_constants() -> None:
-    assert mpris.MPRIS_PREFIX == "org.mpris.MediaPlayer2."
+    assert linux_media.MPRIS_PREFIX == "org.mpris.MediaPlayer2."
     assert MPRIS_PATH == "/org/mpris/MediaPlayer2"
     assert PLAYER_IFACE == "org.mpris.MediaPlayer2.Player"
     assert ART_URL_MAX == 2048
@@ -185,3 +190,64 @@ async def test_read_player_empty_reply_is_a_call_error() -> None:
     with pytest.raises(DBusCallError) as info:
         await read_player(EmptyReplyBus(), PLAYER_NAME)  # type: ignore[arg-type]
     assert info.value.name == "InvalidReply"
+
+
+NO_BUS = "unix:path=/nonexistent/zerknij-media-bus"
+
+
+def test_linux_platform_has_media_control() -> None:
+    media: MediaControl | None = linux_platform().media
+    assert isinstance(media, LinuxMediaControl)
+
+
+async def test_linux_platform_passes_the_session_bus_to_media(
+    private_bus: str, players: ExportPlayer
+) -> None:
+    await players()
+    media = linux_platform(session_bus_address=private_bus).media
+    assert media is not None
+    assert await media.player_running("testplayer")
+
+
+async def test_player_running(private_bus: str, players: ExportPlayer) -> None:
+    media = LinuxMediaControl(bus_address=private_bus)
+    assert not await media.player_running("testplayer")
+    await players()
+    assert await media.player_running("testplayer")
+    assert not await media.player_running("innyplayer")
+
+
+async def test_player_running_without_bus_is_media_error() -> None:
+    with pytest.raises(MediaError) as info:
+        await LinuxMediaControl(bus_address=NO_BUS).player_running("testplayer")
+    assert info.value.message == "DBus: brak szyny sesji"
+
+
+async def test_command_without_watch_uses_its_own_connection(
+    private_bus: str, players: ExportPlayer
+) -> None:
+    handle = await players(status="Playing")
+    await LinuxMediaControl(bus_address=private_bus).command("testplayer", "Next")
+    assert handle.player.calls == ["Next"]
+
+
+async def test_command_error_is_media_error_with_the_dbus_name(
+    private_bus: str, players: ExportPlayer
+) -> None:
+    handle = await players(status="Playing")
+    handle.player.fail_with = "org.example.Error.Broken"
+    with pytest.raises(MediaError) as info:
+        await LinuxMediaControl(bus_address=private_bus).command("testplayer", "PlayPause")
+    assert info.value.message == "org.example.Error.Broken"
+
+
+async def test_command_without_player_is_media_error(private_bus: str) -> None:
+    with pytest.raises(MediaError) as info:
+        await LinuxMediaControl(bus_address=private_bus).command("testplayer", "PlayPause")
+    assert info.value.message == "org.freedesktop.DBus.Error.ServiceUnknown"
+
+
+async def test_watch_without_bus_is_media_error() -> None:
+    with pytest.raises(MediaError) as info:
+        await LinuxMediaControl(bus_address=NO_BUS).watch("testplayer", lambda reading: None)
+    assert info.value.message == "DBus: brak szyny sesji"

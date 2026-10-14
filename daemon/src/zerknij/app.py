@@ -67,7 +67,7 @@ from zerknij.macros.steps import (
     terminal_executor,
     wait_executor,
 )
-from zerknij.platform import Platform, current_platform
+from zerknij.platform import Capability, Platform, current_platform
 from zerknij.secrets import Secrets
 from zerknij.sources.bitbucket import BitbucketSource
 from zerknij.sources.calendar import CalendarSource
@@ -132,6 +132,8 @@ class Daemon:
         if session_source is None and self.platform.session_lock is None:
             # Privacy depends on lock detection: no daemon without it.
             raise StartupError("Brak wykrywania blokady na tej platformie")
+        if self.platform.media is None:
+            raise StartupError(f"Brak {Capability.MediaControl} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
         # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
         # before `ApiServer` is created; the opener and actions only come into being further below.
@@ -297,8 +299,9 @@ class Daemon:
         else:
             self.store.register("mail", disabled_reason="Brak sekcji mail w config.yaml")
 
-        # M7 block: the media topic (MPRIS) and the media.* actions (always enabled).
-        self.media = MediaSource(config.media, bus_address=session_bus_address)
+        # M7 block: the media topic and the media.* actions (always enabled).
+        assert self.platform.media is not None  # checked at the start of __init__
+        self.media = MediaSource(config.media, self.platform.media)
         self.supervisor.add(self.media)
         register_media_actions(self.registry, self.media)
 

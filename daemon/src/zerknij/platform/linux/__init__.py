@@ -3,6 +3,7 @@
 from typing import Any
 
 from zerknij.platform.base import Platform
+from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.platform.linux.session_lock import LinuxSessionLock
 
 
@@ -24,5 +25,6 @@ def linux_platform(
             system_bus_address=system_bus_address,
             session_bus_address=session_bus_address,
         ),
+        "media": LinuxMediaControl(bus_address=session_bus_address),
     }
     return Platform(name="linux", **(capabilities | overrides))

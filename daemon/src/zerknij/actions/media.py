@@ -1,11 +1,12 @@
-"""`media.*` actions (spec §9): control of the MPRIS player from the config."""
+"""`media.*` actions (spec §9): control of the player from the config."""
 
 from typing import Any
 
 from zerknij.core.actions import ActionRegistry, NoParams
+from zerknij.platform.media import MediaCommand
 from zerknij.sources.media import MediaSource
 
-MEDIA_ACTIONS: dict[str, str] = {
+MEDIA_ACTIONS: dict[str, MediaCommand] = {
     "media.play_pause": "PlayPause",
     "media.next": "Next",
     "media.previous": "Previous",
@@ -13,10 +14,10 @@ MEDIA_ACTIONS: dict[str, str] = {
 
 
 def register_media_actions(registry: ActionRegistry, source: MediaSource) -> None:
-    for name, member in MEDIA_ACTIONS.items():
+    for name, command in MEDIA_ACTIONS.items():
 
-        async def handler(_params: NoParams, member: str = member) -> dict[str, Any]:
-            await source.command(member)
+        async def handler(_params: NoParams, command: MediaCommand = command) -> dict[str, Any]:
+            await source.command(command)
             return {}
 
         registry.register(name, NoParams, handler)

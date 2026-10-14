@@ -22,8 +22,8 @@ from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import SourceContext, Supervisor
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
-from zerknij.integrations.mpris import MPRIS_PATH
 from zerknij.platform.linux.dbus import DBUS_NAME, DBUS_PATH, call
+from zerknij.platform.linux.media import MPRIS_PATH, LinuxMediaControl
 from zerknij.sources import media as media_module
 from zerknij.sources.media import MediaSource, unavailable_data
 
@@ -53,6 +53,7 @@ class Running:
     store: StateStore
     source: MediaSource
     supervisor: Supervisor
+    control: LinuxMediaControl
 
     def state(self) -> TopicState | None:
         return self.store.get("media")
@@ -71,16 +72,23 @@ async def running(private_bus: str) -> AsyncIterator[Running]:
     clock = SystemClock()
     store = StateStore(Database(None), clock)
     supervisor = Supervisor(store, EventBus(clock), clock)
-    source = MediaSource(CONFIG, bus_address=private_bus)
+    control = LinuxMediaControl(bus_address=private_bus)
+    source = MediaSource(CONFIG, control)
     supervisor.add(source)
     supervisor.start()
-    yield Running(store, source, supervisor)
+    yield Running(store, source, supervisor, control)
     await supervisor.stop()
 
 
 def test_unavailable_data() -> None:
     assert unavailable_data("testplayer").model_dump() == UNAVAILABLE
-    assert MediaSource(CONFIG).player == "testplayer"
+    assert MediaSource(CONFIG, LinuxMediaControl()).player == "testplayer"
+
+
+def watch_bus(control: LinuxMediaControl) -> MessageBus | None:
+    """The connection of the running `watch` of the test player."""
+    watch = control._watches.get("testplayer")
+    return None if watch is None else watch.bus
 
 
 async def name_has_owner(bus: MessageBus, name: str) -> bool:
@@ -132,7 +140,7 @@ async def test_signal_from_another_connection_is_ignored(
     handle = await players(status="Playing", metadata=track_metadata())
     await wait_until(lambda: running.has(PLAYING), timeout=1.0)
     reads = handle.player.reads
-    bus = running.source._bus
+    bus = watch_bus(running.control)
     assert bus is not None and bus.unique_name is not None
     spoof = await MessageBus(bus_address=private_bus).connect()
     try:
@@ -227,7 +235,7 @@ async def test_killed_bus_ends_run_with_source_failure() -> None:
         clock = SystemClock()
         store = StateStore(Database(None), clock)
         supervisor = Supervisor(store, EventBus(clock), clock)
-        source = MediaSource(CONFIG, bus_address=bus.address)
+        source = MediaSource(CONFIG, LinuxMediaControl(bus_address=bus.address))
         supervisor.add(source)
         task = asyncio.create_task(source.run(SourceContext(supervisor, "media")))
         handle = await export_player(bus.address, status="Playing", metadata=track_metadata())
@@ -253,7 +261,9 @@ async def test_missing_bus_socket_is_source_failure() -> None:
     clock = SystemClock()
     store = StateStore(Database(None), clock)
     supervisor = Supervisor(store, EventBus(clock), clock)
-    source = MediaSource(CONFIG, bus_address="unix:path=/nonexistent/zerknij-media-bus")
+    source = MediaSource(
+        CONFIG, LinuxMediaControl(bus_address="unix:path=/nonexistent/zerknij-media-bus")
+    )
     supervisor.add(source)
     with pytest.raises(SourceFailure) as info:
         await asyncio.wait_for(source.run(SourceContext(supervisor, "media")), 2.0)
@@ -265,12 +275,14 @@ async def test_cancel_closes_the_connection(private_bus: str) -> None:
     clock = SystemClock()
     store = StateStore(Database(None), clock)
     supervisor = Supervisor(store, EventBus(clock), clock)
-    source = MediaSource(CONFIG, bus_address=private_bus)
+    control = LinuxMediaControl(bus_address=private_bus)
+    source = MediaSource(CONFIG, control)
     supervisor.add(source)
     task = asyncio.create_task(source.run(SourceContext(supervisor, "media")))
     await wait_until(lambda: (s := store.get("media")) is not None and s.data is not None, 1.0)
-    assert source._bus is not None
-    unique_name = source._bus.unique_name
+    bus = watch_bus(control)
+    assert bus is not None
+    unique_name = bus.unique_name
     assert unique_name is not None
     observer = await MessageBus(bus_address=private_bus).connect()
     try:

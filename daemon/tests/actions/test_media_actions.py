@@ -14,6 +14,7 @@ from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
+from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.sources.media import MediaSource
 
 
@@ -32,7 +33,9 @@ async def media(private_bus: str) -> AsyncIterator[tuple[MediaSource, StateStore
     clock = SystemClock()
     store = StateStore(Database(None), clock)
     supervisor = Supervisor(store, EventBus(clock), clock)
-    source = MediaSource(MediaConfig(player="testplayer"), bus_address=private_bus)
+    source = MediaSource(
+        MediaConfig(player="testplayer"), LinuxMediaControl(bus_address=private_bus)
+    )
     supervisor.add(source)
     registry = ActionRegistry()
     register_media_actions(registry, source)

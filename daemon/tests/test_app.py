@@ -442,6 +442,15 @@ def test_platform_without_lock_detection_is_startup_error(tmp_path: Path) -> Non
     assert not db_path.exists()
 
 
+def test_platform_without_media_control_is_startup_error(tmp_path: Path) -> None:
+    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    db_path = tmp_path / "state.db"
+    platform = fake_platform(session_lock=object())
+    with pytest.raises(StartupError, match="Brak MediaControl na tej platformie"):
+        Daemon(config, token=TOKEN, db_path=db_path, platform=platform)
+    assert not db_path.exists()
+
+
 async def test_second_start_is_refused(private_bus: str, tmp_path: Path) -> None:
     await export_desktop(private_bus)
     daemon = make_daemon(private_bus, tmp_path / "state.db")

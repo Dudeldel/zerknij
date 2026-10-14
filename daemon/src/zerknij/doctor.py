@@ -551,7 +551,7 @@ async def run_checks(
         checks.append(await check_claude_usage(config))
         checks.append(await check_ccusage(config))
         checks.append(check_claude_hooks(config.api))
-        checks.extend(await desktop_checks(config, secrets))
+        checks.extend(await desktop_checks(config, secrets, platform))
         if config.display_usb.enabled:
             checks.append(check_modemmanager())
     checks.append(check_service())

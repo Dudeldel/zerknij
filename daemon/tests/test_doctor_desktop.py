@@ -39,6 +39,8 @@ from zerknij.doctor_desktop import (
 )
 from zerknij.integrations import git, procs, sysstats
 from zerknij.integrations.git import GitError
+from zerknij.platform.linux import linux_platform
+from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.secrets import Secrets
 
 PLAYER = MediaConfig(player="testplayer")
@@ -165,21 +167,29 @@ async def test_media_with_player_running(
 ) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
     await players()
-    assert await check_media(Config(media=PLAYER)) == Check(
+    assert await check_media(Config(media=PLAYER), LinuxMediaControl()) == Check(
         "media (testplayer)", True, "odtwarzacz działa"
     )
 
 
 async def test_media_without_player(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
-    assert await check_media(Config(media=PLAYER)) == Check(
+    assert await check_media(Config(media=PLAYER), LinuxMediaControl()) == Check(
         "media (testplayer)", True, "odtwarzacz nie działa (temat media: available false)"
     )
 
 
 async def test_media_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
-    assert await check_media(Config()) == Check("media (spotify)", False, "brak szyny sesji DBus")
+    assert await check_media(Config(), LinuxMediaControl()) == Check(
+        "media (spotify)", False, "brak szyny sesji DBus"
+    )
+
+
+async def test_media_without_media_control() -> None:
+    assert await check_media(Config(), None) == Check(
+        "media (spotify)", False, "Brak MediaControl na tej platformie"
+    )
 
 
 # --- Discord ---
@@ -515,7 +525,7 @@ async def test_desktop_checks_order(
         standup=standup([repo]),
         discord=DiscordConfig(),
     )
-    names = [check.name for check in await desktop_checks(config, None)]
+    names = [check.name for check in await desktop_checks(config, None, linux_platform())]
     assert names == [
         "media (spotify)",
         "mic",
@@ -533,7 +543,7 @@ async def test_desktop_checks_without_macros_and_standup(
 ) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     install_fake_pactl(tmp_path, monkeypatch)
-    names = [check.name for check in await desktop_checks(Config(), None)]
+    names = [check.name for check in await desktop_checks(Config(), None, linux_platform())]
     assert names == ["media (spotify)", "mic", "statystyki komputera", "ulubione makra"]
 
 

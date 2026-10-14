@@ -13,8 +13,8 @@ from dbus_fast.annotations import DBusSignature, DBusStr
 from dbus_fast.constants import PropertyAccess
 from dbus_fast.service import ServiceInterface, dbus_method, dbus_property
 
-from zerknij.integrations.mpris import MPRIS_PATH, PLAYER_IFACE
 from zerknij.platform.linux.dbus import wait_disconnected
+from zerknij.platform.linux.media import MPRIS_PATH, PLAYER_IFACE
 
 PLAYER_NAME = "org.mpris.MediaPlayer2.testplayer"
 MetadataMap = Annotated[dict[str, Variant], DBusSignature("a{sv}")]

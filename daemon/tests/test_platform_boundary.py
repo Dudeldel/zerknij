@@ -22,7 +22,6 @@ ALLOWED: dict[str, set[str]] = {
     "doctor.py": {'"/dev/ttyACM\\d+"', '"systemctl"'},
     "doctor_desktop.py": {'"systemctl"', "import dbus_fast"},
     "integrations/launcher.py": {'"systemd-run"', "import ctypes"},
-    "integrations/mpris.py": {"import dbus_fast"},
     "integrations/pactl.py": {'"pactl"'},
     "integrations/procs.py": {'"/proc"', '"pgrep"', "os.getuid"},
     "integrations/sysstats.py": {'"/proc"', "os.statvfs"},
@@ -31,7 +30,6 @@ ALLOWED: dict[str, set[str]] = {
     "service_unit.py": {'"systemctl"'},
     "sources/discord.py": {'"/proc"', "import dbus_fast"},
     "sources/discord_logic.py": {"import dbus_fast"},
-    "sources/media.py": {"import dbus_fast"},
     "sources/system.py": {"os.sysconf"},
     "usblink/port.py": {"import fcntl", "import termios"},
 }

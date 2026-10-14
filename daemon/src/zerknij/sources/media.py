@@ -1,17 +1,13 @@
-"""`media` topic (spec §7.13): the MPRIS player from the config, Spotify by default.
+"""`media` topic (spec §7.13): the player from the config, Spotify by default.
 
-The source has its own session bus connection. It tracks the owner of the name
-`org.mpris.MediaPlayer2.<player>` (`NameOwnerChanged`) and its `PropertiesChanged`, and after
-every change reads the player state.
+The platform's `MediaControl` watches the player; this source publishes its readings, turns a
+failed read into a topic error and, when no reading follows the error, starts the watch again.
 Titles, artists and albums are content (§6): they do not reach the logs or error messages.
 """
 
 import asyncio
-import contextlib
 
 import structlog
-from dbus_fast import BusType, Message
-from dbus_fast.aio import MessageBus
 from pydantic import BaseModel
 
 from zerknij.config import MediaConfig
@@ -19,31 +15,12 @@ from zerknij.core.actions import ActionError
 from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.mpris import (
-    MediaStatus,
-    call_player,
-    is_player_change,
-    properties_changed_rule,
-    read_player,
-)
-from zerknij.platform.linux.dbus import (
-    CALL_TIMEOUT_S,
-    NAME_HAS_NO_OWNER,
-    DBusCallError,
-    add_match,
-    connect,
-    name_owner,
-    name_owner_rule,
-    owner_change,
-    wait_disconnected,
-)
+from zerknij.platform.media import MediaCommand, MediaControl, MediaError, MediaReading, MediaStatus
 
 log = structlog.get_logger(__name__)
 
-SERVICE_UNKNOWN = "org.freedesktop.DBus.Error.ServiceUnknown"
 # After a read error (e.g. a timeout) the player may not send any more signals.
 RETRY_AFTER_ERROR_S = 5.0
-DISCONNECTED = "DBus: rozłączono szynę sesji"
 
 
 class MediaData(BaseModel):
@@ -71,21 +48,13 @@ def unavailable_data(player: str) -> MediaData:
 class MediaSource(EventSource):
     topic = "media"
 
-    def __init__(
-        self,
-        config: MediaConfig,
-        *,
-        bus_address: str | None = None,
-        call_timeout_s: float = CALL_TIMEOUT_S,
-    ) -> None:
+    def __init__(self, config: MediaConfig, media: MediaControl) -> None:
         self._player = config.player
-        self._bus_name = config.bus_name
-        self._bus_address = bus_address
-        self._timeout_s = call_timeout_s
-        self._bus: MessageBus | None = None
-        self._owner: str | None = None
-        self._owner_changes = 0
-        self._wake = asyncio.Event()
+        self._media = media
+        self._watching = False
+        self._player_running = False
+        self._restart = asyncio.Event()
+        self._retry: asyncio.TimerHandle | None = None
         self._last: MediaData | None = None
         self._failed = False
         self._announced: bool | None = None
@@ -95,113 +64,77 @@ class MediaSource(EventSource):
         return self._player
 
     async def run(self, ctx: SourceContext) -> None:
-        self._owner = None
-        self._owner_changes = 0
-        self._wake = asyncio.Event()
         self._last = None
         self._failed = False
         self._announced = None
-        try:
-            bus = await connect(self._bus_address, BusType.SESSION)
-        except Exception:
-            raise SourceFailure(ErrorKind.UNAVAILABLE, "DBus: brak szyny sesji") from None
-        self._bus = bus
-        tasks: list[asyncio.Task[None]] = []
-        try:
-            # Handler before `AddMatch` and `GetNameOwner`, so as not to lose a signal.
-            bus.add_message_handler(self._on_message)
-            await self._subscribe(bus)
-            tasks.append(asyncio.create_task(self._watch_disconnect(bus)))
-            tasks.append(asyncio.create_task(self._loop(ctx, bus)))
-            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for task in done:
-                task.result()
-            raise SourceFailure(ErrorKind.INTERNAL, "Obserwacja odtwarzacza zakończyła się")
-        finally:
-            self._bus = None
-            self._owner = None
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-            bus.disconnect()
+        while True:
+            self._restart = asyncio.Event()
+            self._player_running = False
+            watch = asyncio.create_task(
+                self._media.watch(self._player, lambda reading: self._on_reading(ctx, reading))
+            )
+            restart = asyncio.create_task(self._restart.wait())
+            self._watching = True
+            try:
+                done, _ = await asyncio.wait({watch, restart}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                self._watching = False
+                self._cancel_retry()
+                for task in (watch, restart):
+                    task.cancel()
+                await asyncio.gather(watch, restart, return_exceptions=True)
+            if watch in done:
+                try:
+                    watch.result()
+                except MediaError as exc:
+                    raise SourceFailure(ErrorKind.UNAVAILABLE, exc.message) from exc
+                raise SourceFailure(ErrorKind.INTERNAL, "Obserwacja odtwarzacza zakończyła się")
+            # No reading since the error: a new watch reads the player again.
 
-    async def command(self, member: str) -> None:
-        """Command for the current owner of the player name (`media.*` actions)."""
-        bus = self._bus
-        if bus is None or self._owner is None or not bus.connected:
+    async def command(self, command: MediaCommand) -> None:
+        """Command for the running player (`media.*` actions)."""
+        if not (self._watching and self._player_running):
             raise ActionError("unavailable", f"Odtwarzacz {self._player} nie działa")
         try:
-            await call_player(bus, self._bus_name, member, timeout_s=self._timeout_s)
-        except DBusCallError as exc:
-            raise ActionError("failed", f"media: {exc.name}") from exc
+            await self._media.command(self._player, command)
+        except MediaError as exc:
+            raise ActionError("failed", f"media: {exc.message}") from exc
 
-    async def _subscribe(self, bus: MessageBus) -> None:
-        try:
-            for rule in (name_owner_rule(self._bus_name), properties_changed_rule(self._bus_name)):
-                await add_match(bus, rule, timeout_s=self._timeout_s)
-            before = self._owner_changes
-            owner = await name_owner(bus, self._bus_name, timeout_s=self._timeout_s)
-        except DBusCallError as exc:
-            raise self._failure(exc) from exc
-        if self._owner_changes == before:
-            self._owner = owner
-        self._wake.set()  # first read (or publishing the absence of a player)
+    def _on_reading(self, ctx: SourceContext, reading: MediaReading | MediaError) -> None:
+        if isinstance(reading, MediaError):
+            # The player still holds its name, only the read failed.
+            self._player_running = True
+            self._failed = True
+            ctx.fail(ErrorKind.UNAVAILABLE, reading.message)
+            self._cancel_retry()
+            self._retry = asyncio.get_running_loop().call_later(
+                RETRY_AFTER_ERROR_S, self._restart.set
+            )
+            return
+        self._cancel_retry()
+        if reading is None:
+            self._player_running = False
+            self._publish(ctx, unavailable_data(self._player))
+            return
+        self._player_running = True
+        status, track = reading
+        self._publish(
+            ctx,
+            MediaData(
+                available=True,
+                player=self._player,
+                status=status,
+                title=track.title,
+                artist=track.artist,
+                album=track.album,
+                art_url=track.art_url,
+            ),
+        )
 
-    def _on_message(self, msg: Message) -> None:
-        is_change, owner = owner_change(msg, self._bus_name)
-        if is_change:
-            self._owner_changes += 1
-            self._owner = owner
-            self._wake.set()
-        elif is_player_change(msg, self._owner):
-            self._wake.set()
-
-    @staticmethod
-    def _failure(exc: DBusCallError) -> SourceFailure:
-        if exc.name == "Disconnected":
-            return SourceFailure(ErrorKind.UNAVAILABLE, DISCONNECTED)
-        return SourceFailure(ErrorKind.UNAVAILABLE, f"MPRIS: {exc.name}")
-
-    async def _watch_disconnect(self, bus: MessageBus) -> None:
-        await wait_disconnected(bus)
-        raise SourceFailure(ErrorKind.UNAVAILABLE, DISCONNECTED)
-
-    async def _loop(self, ctx: SourceContext, bus: MessageBus) -> None:
-        """Reads one after another; signals arriving during a read give one further read."""
-        while True:
-            timeout = RETRY_AFTER_ERROR_S if self._failed else None
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._wake.wait(), timeout)
-            self._wake.clear()
-            await self._refresh(ctx, bus)
-
-    async def _refresh(self, ctx: SourceContext, bus: MessageBus) -> None:
-        data: MediaData
-        if self._owner is None:
-            data = unavailable_data(self._player)
-        else:
-            try:
-                status, track = await read_player(bus, self._bus_name, timeout_s=self._timeout_s)
-            except DBusCallError as exc:
-                if exc.name in (SERVICE_UNKNOWN, NAME_HAS_NO_OWNER):
-                    data = unavailable_data(self._player)
-                elif exc.name == "Disconnected":
-                    raise self._failure(exc) from exc
-                else:
-                    self._failed = True
-                    ctx.fail(ErrorKind.UNAVAILABLE, f"MPRIS: {exc.name}")
-                    return
-            else:
-                data = MediaData(
-                    available=True,
-                    player=self._player,
-                    status=status,
-                    title=track.title,
-                    artist=track.artist,
-                    album=track.album,
-                    art_url=track.art_url,
-                )
-        self._publish(ctx, data)
+    def _cancel_retry(self) -> None:
+        if self._retry is not None:
+            self._retry.cancel()
+            self._retry = None
 
     def _publish(self, ctx: SourceContext, data: MediaData) -> None:
         if data == self._last and not self._failed:

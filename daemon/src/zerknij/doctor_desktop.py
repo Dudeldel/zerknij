@@ -31,6 +31,7 @@ from zerknij.integrations.procs import ProcessCheckError
 from zerknij.integrations.sysstats import SysStatsError
 from zerknij.integrations.terminal import GNOME_TERMINAL
 from zerknij.macros.look import FAVORITES_MAX
+from zerknij.platform import Capability, Platform
 from zerknij.platform.linux.dbus import (
     CALL_TIMEOUT_S,
     DBusCallError,
@@ -38,8 +39,8 @@ from zerknij.platform.linux.dbus import (
     connect,
     connection_pid,
     list_names,
-    name_owner,
 )
+from zerknij.platform.media import MediaControl, MediaError
 from zerknij.platform.processes import group_spawn_kwargs, kill_group
 from zerknij.secrets import Secrets
 from zerknij.sources.discord import is_discord_pid, monitor_handler
@@ -68,20 +69,16 @@ BRANCH_EXAMPLES = 10
 NO_SESSION_BUS = "brak szyny sesji DBus"
 
 
-async def check_media(config: Config) -> Check:
-    """Whether the player from `media.player` has its name on the session bus (2 s limit)."""
+async def check_media(config: Config, media: MediaControl | None) -> Check:
+    """Whether the player from `media.player` is running (2 s limit)."""
     name = f"media ({config.media.player})"
+    if media is None:
+        return Check(name, False, f"Brak {Capability.MediaControl} na tej platformie")
     try:
-        bus = await asyncio.wait_for(connect(None, BusType.SESSION), CALL_TIMEOUT_S)
-    except Exception:
+        running = await media.player_running(config.media.player)
+    except MediaError:
         return Check(name, False, NO_SESSION_BUS)
-    try:
-        owner = await name_owner(bus, config.media.bus_name)
-    except DBusCallError:
-        return Check(name, False, NO_SESSION_BUS)
-    finally:
-        bus.disconnect()
-    if owner is None:
+    if not running:
         return Check(name, True, "odtwarzacz nie działa (temat media: available false)")
     return Check(name, True, "odtwarzacz działa")
 
@@ -402,10 +399,16 @@ def check_favorites(config: Config) -> Check:
     return Check("ulubione makra", True, detail)
 
 
-async def desktop_checks(config: Config, secrets: Secrets | None) -> list[Check]:
+async def desktop_checks(
+    config: Config, secrets: Secrets | None, platform: Platform
+) -> list[Check]:
     """`media`, `mic`, computer stats, Discord (with its section), config macros, favorites and
     `standup` (with its section)."""
-    checks = [await check_media(config), await check_mic(), await check_system_stats()]
+    checks = [
+        await check_media(config, platform.media),
+        await check_mic(),
+        await check_system_stats(),
+    ]
     if config.discord is not None:
         checks.append(await check_discord())
     for macro in config.macros:
