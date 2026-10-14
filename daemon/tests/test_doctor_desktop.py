@@ -41,6 +41,7 @@ from zerknij.integrations import git, procs, sysstats
 from zerknij.integrations.git import GitError
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.media import LinuxMediaControl
+from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.secrets import Secrets
 
 PLAYER = MediaConfig(player="testplayer")
@@ -227,21 +228,29 @@ async def test_discord_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> N
 
 async def test_mic_with_fake_pactl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = install_fake_pactl(tmp_path, monkeypatch)
-    assert await check_mic() == Check("mic", True, "alsa_input.test, wyciszony: nie")
+    assert await check_mic(fake.microphone()) == Check(
+        "mic", True, "alsa_input.test, wyciszony: nie"
+    )
     fake.set_state(muted=True)
-    assert await check_mic() == Check("mic", True, "alsa_input.test, wyciszony: tak")
+    assert await check_mic(fake.microphone()) == Check(
+        "mic", True, "alsa_input.test, wyciszony: tak"
+    )
     assert all(call["LC_ALL"] == "C" for call in fake.calls())
 
 
-async def test_mic_without_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("zerknij.integrations.pactl.PACTL", str(tmp_path / "brak-pactl"))
-    assert await check_mic() == Check("mic", False, "pactl: brak programu")
+async def test_mic_without_program(tmp_path: Path) -> None:
+    microphone = LinuxMicrophone(pactl=str(tmp_path / "brak-pactl"))
+    assert await check_mic(microphone) == Check("mic", False, "pactl: brak programu")
+
+
+async def test_mic_without_the_capability() -> None:
+    assert await check_mic(None) == Check("mic", False, "Brak Microphone na tej platformie")
 
 
 async def test_mic_failure_has_no_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = install_fake_pactl(tmp_path, monkeypatch)
     fake.set_state(mode="fail")
-    assert await check_mic() == Check("mic", False, "pactl: kod wyjścia 1")
+    assert await check_mic(fake.microphone()) == Check("mic", False, "pactl: kod wyjścia 1")
 
 
 # --- macro ---

@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, StrictBool
 
 from zerknij.core.actions import ActionError, ActionRegistry, NoParams
-from zerknij.integrations.pactl import PactlError
+from zerknij.platform.microphone import MicrophoneError
 from zerknij.sources.mic import MicSource
 
 
@@ -19,7 +19,7 @@ def register_mic_actions(registry: ActionRegistry, source: MicSource) -> None:
     async def mute(value: bool | Literal["toggle"]) -> dict[str, bool]:
         try:
             return {"muted": await source.set_mute(value)}
-        except PactlError as exc:
+        except MicrophoneError as exc:
             raise ActionError("unavailable" if exc.missing else "failed", exc.message) from exc
 
     async def toggle_mute(_params: NoParams) -> dict[str, bool]:

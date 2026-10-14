@@ -21,12 +21,11 @@ from zerknij.actions.branch import ticket_from_branch
 from zerknij.config import BUILTIN_MACRO_IDS, Config, LaunchStep, MacroConfig, TerminalStep
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
-from zerknij.integrations import git, pactl, procs, sysstats
+from zerknij.integrations import git, procs, sysstats
 from zerknij.integrations.git import GitError
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient
 from zerknij.integrations.launcher import LOGIN_SHELL_PREFIX
-from zerknij.integrations.pactl import PactlError
 from zerknij.integrations.procs import ProcessCheckError
 from zerknij.integrations.sysstats import SysStatsError
 from zerknij.integrations.terminal import GNOME_TERMINAL
@@ -41,6 +40,7 @@ from zerknij.platform.linux.dbus import (
     list_names,
 )
 from zerknij.platform.media import MediaControl, MediaError
+from zerknij.platform.microphone import Microphone, MicrophoneError
 from zerknij.platform.processes import group_spawn_kwargs, kill_group
 from zerknij.secrets import Secrets
 from zerknij.sources.discord import is_discord_pid, monitor_handler
@@ -115,11 +115,13 @@ async def check_discord() -> Check:
             bus.disconnect()
 
 
-async def check_mic() -> Check:
+async def check_mic(microphone: Microphone | None) -> Check:
+    if microphone is None:
+        return Check("mic", False, f"Brak {Capability.Microphone} na tej platformie")
     try:
-        source = await pactl.get_default_source()
-        muted = await pactl.get_source_mute()
-    except PactlError as exc:
+        source = await microphone.default_source()
+        muted = await microphone.is_muted()
+    except MicrophoneError as exc:
         return Check("mic", False, exc.message)
     return Check("mic", True, f"{source}, wyciszony: {'tak' if muted else 'nie'}")
 
@@ -406,7 +408,7 @@ async def desktop_checks(
     `standup` (with its section)."""
     checks = [
         await check_media(config, platform.media),
-        await check_mic(),
+        await check_mic(platform.microphone),
         await check_system_stats(),
     ]
     if config.discord is not None:

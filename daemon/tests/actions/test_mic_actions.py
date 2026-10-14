@@ -8,7 +8,7 @@ import pytest
 from tests.helpers.fake_pactl import SECRET, FakePactl, install_fake_pactl
 from zerknij.actions.mic import register_mic_actions
 from zerknij.core.actions import ActionError, ActionRegistry
-from zerknij.integrations import pactl
+from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.sources.mic import MicSource
 
 
@@ -17,11 +17,15 @@ def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakePactl:
     return install_fake_pactl(tmp_path, monkeypatch)
 
 
-@pytest.fixture
-def registry() -> ActionRegistry:
+def make_registry(microphone: LinuxMicrophone) -> ActionRegistry:
     registry = ActionRegistry()
-    register_mic_actions(registry, MicSource())
+    register_mic_actions(registry, MicSource(microphone))
     return registry
+
+
+@pytest.fixture
+def registry(fake: FakePactl) -> ActionRegistry:
+    return make_registry(fake.microphone())
 
 
 async def invoke(
@@ -71,10 +75,8 @@ async def test_toggle_mute_rejects_params(registry: ActionRegistry) -> None:
     assert (await error_of(registry, "mic.toggle_mute", {"x": 1})).code == "invalid_params"
 
 
-async def test_missing_program_is_unavailable(
-    registry: ActionRegistry, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setattr(pactl, "PACTL", str(tmp_path / "nie-ma"))
+async def test_missing_program_is_unavailable(tmp_path: Path) -> None:
+    registry = make_registry(LinuxMicrophone(pactl=str(tmp_path / "nie-ma")))
     for name, params in (("mic.toggle_mute", {}), ("mic.set_mute", {"muted": True})):
         error = await error_of(registry, name, params)
         assert (error.code, error.message) == ("unavailable", "pactl: brak programu")

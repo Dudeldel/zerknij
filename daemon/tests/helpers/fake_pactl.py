@@ -1,11 +1,14 @@
 """`pactl` stand-in for tests (M7): a Python script with state in files, never the real program.
 
-The stand-in replaces `zerknij.integrations.pactl.PACTL`. Each call appends JSON
+`FakePactl.microphone()` is a `LinuxMicrophone` running the stand-in; `install_fake_pactl` also
+makes `linux_platform()` build such a microphone (for tests of the whole daemon and `doctor`).
+Each call appends JSON
 `{argv, LC_ALL}` to `calls.jsonl`. Failure modes (`mode`): `fail` (code 1, `SEKRET` on stderr),
 `garbage` (prints `Wyciszenie: tak`), `sleep` (sleeps 30 s); they apply to all commands except
 `subscribe`.
 """
 
+import functools
 import json
 import os
 import sys
@@ -13,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from zerknij.platform.linux.microphone import LinuxMicrophone
 
 SECRET = "SEKRET"
 
@@ -84,6 +89,9 @@ class FakePactl:
         self.state_dir = state_dir
         self.path = path
 
+    def microphone(self, *, timeout_s: float = 5.0) -> LinuxMicrophone:
+        return LinuxMicrophone(pactl=str(self.path), timeout_s=timeout_s)
+
     def _write(self, name: str, text: str) -> None:
         tmp = self.state_dir / f"{name}.tmp"
         tmp.write_text(text, encoding="utf-8")
@@ -139,7 +147,10 @@ def install_fake_pactl(
         encoding="utf-8",
     )
     path.chmod(0o755)
-    monkeypatch.setattr("zerknij.integrations.pactl.PACTL", str(path))
+    monkeypatch.setattr(
+        "zerknij.platform.linux.LinuxMicrophone",
+        functools.partial(LinuxMicrophone, pactl=str(path)),
+    )
     fake = FakePactl(state_dir, path)
     fake.set_state(muted=muted, source=source, mode="ok")
     return fake

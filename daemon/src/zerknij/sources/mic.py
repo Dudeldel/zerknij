@@ -1,8 +1,8 @@
-"""`mic` topic (spec §7.14): mute state of the default microphone from `pactl`.
+"""`mic` topic (spec §7.14): mute state of the default microphone.
 
-The source holds `pactl subscribe` and, after `source` and `server` events, reads the state
-through `pactl`. No events for `CHECK_INTERVAL_S` forces a check read. Error messages come
-from `PactlError` (constants only), so they may reach `health` while locked.
+The source watches the platform `Microphone` for changes and, after each one, reads the state.
+No changes for `CHECK_INTERVAL_S` forces a check read. Error messages come from
+`MicrophoneError` (constants only), so they may reach `health` while locked.
 """
 
 import asyncio
@@ -14,14 +14,7 @@ from pydantic import BaseModel
 from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.pactl import (
-    PactlError,
-    PactlSubscription,
-    get_default_source,
-    get_source_mute,
-    is_relevant_event,
-    set_source_mute,
-)
+from zerknij.platform.microphone import Microphone, MicrophoneError
 
 log = structlog.get_logger(__name__)
 
@@ -36,7 +29,10 @@ class MicData(BaseModel):
 class MicSource(EventSource):
     topic = "mic"
 
-    def __init__(self, *, check_interval_s: float = CHECK_INTERVAL_S) -> None:
+    def __init__(
+        self, microphone: Microphone, *, check_interval_s: float = CHECK_INTERVAL_S
+    ) -> None:
+        self._microphone = microphone
         self._check_interval_s = check_interval_s
         self._ctx: SourceContext | None = None
         # Reads and publications go one after another: a later read must not be replaced by an older
@@ -46,8 +42,8 @@ class MicSource(EventSource):
         self._failed = False
 
     async def _read(self) -> MicData:
-        source = await get_default_source()
-        muted = await get_source_mute()
+        source = await self._microphone.default_source()
+        muted = await self._microphone.is_muted()
         return MicData(muted=muted, source=source)
 
     def _publish(self, data: MicData) -> None:
@@ -61,8 +57,8 @@ class MicSource(EventSource):
         async with self._lock:
             try:
                 data = await self._read()
-            except PactlError as exc:
-                # The next event or check tries again.
+            except MicrophoneError as exc:
+                # The next change or check tries again.
                 ctx.fail(ErrorKind.UNAVAILABLE, exc.message)
                 self._failed = True
                 return
@@ -73,36 +69,24 @@ class MicSource(EventSource):
         self._last = None
         self._failed = False
         try:
-            # Subscription first, then the first read: a change after the subscription starts is not
-            # lost. The only gap is the start of the `subscribe` process (not yet connected to the
-            # server), and the periodic check closes it.
-            async with PactlSubscription() as subscription:
+            # Watch first, then the first read: a change after the watch starts is not lost. The
+            # only gap is the start of the watcher (not yet connected to the server), and the
+            # periodic check closes it.
+            async with self._microphone.changes() as changes:
                 loop = asyncio.get_running_loop()
                 await self._refresh(ctx)
                 deadline = loop.time() + self._check_interval_s
                 while True:
                     try:
                         async with asyncio.timeout_at(deadline):
-                            line = await subscription.readline()
+                            await anext(changes)
                     except TimeoutError:
-                        line = ""  # no events: check read
-                        relevant = True
-                    else:
-                        if line is None:
-                            code = subscription.returncode
-                            detail = "brak kodu wyjścia" if code is None else f"kod {code}"
-                            raise SourceFailure(
-                                ErrorKind.UNAVAILABLE, f"pactl subscribe zakończył się ({detail})"
-                            )
-                        relevant = is_relevant_event(line)
-                        if relevant:
-                            # A burst of events is one read: the rest of the buffer is already
-                            # redundant.
-                            await subscription.drain_ready()
-                    if relevant:
-                        await self._refresh(ctx)
-                        deadline = loop.time() + self._check_interval_s
-        except PactlError as exc:  # only a missing program at subscription start
+                        pass  # no changes: check read
+                    except StopAsyncIteration:
+                        break  # the watcher ended: leaving `changes` raises MicrophoneError
+                    await self._refresh(ctx)
+                    deadline = loop.time() + self._check_interval_s
+        except MicrophoneError as exc:
             raise SourceFailure(ErrorKind.UNAVAILABLE, exc.message) from exc
         finally:
             self._ctx = None
@@ -112,7 +96,7 @@ class MicSource(EventSource):
         returns `muted`.
         """
         async with self._lock:
-            await set_source_mute(value)
+            await self._microphone.set_muted(value)
             data = await self._read()
             self._publish(data)
         return data.muted

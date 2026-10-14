@@ -7,6 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from zerknij.platform.linux import linux_platform
+from zerknij.platform.microphone import MicrophoneError
+
 GUARDED = ("systemd-run", "gnome-terminal", "pactl", "pgrep")
 
 
@@ -22,6 +25,14 @@ def test_guard_program_fails_with_97_and_message(program: str) -> None:
     assert result.returncode == 97
     assert "zerknij-test-guard" in result.stderr
     assert result.stdout == ""
+
+
+async def test_platform_microphone_runs_the_guard() -> None:
+    microphone = linux_platform().microphone
+    assert microphone is not None
+    with pytest.raises(MicrophoneError) as excinfo:
+        await microphone.is_muted()
+    assert excinfo.value.message == "pactl: kod wyjścia 97"
 
 
 def test_pgrep_guard_exit_code() -> None:

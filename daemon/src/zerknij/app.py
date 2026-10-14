@@ -134,6 +134,8 @@ class Daemon:
             raise StartupError("Brak wykrywania blokady na tej platformie")
         if self.platform.media is None:
             raise StartupError(f"Brak {Capability.MediaControl} na tej platformie")
+        if self.platform.microphone is None:
+            raise StartupError(f"Brak {Capability.Microphone} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
         # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
         # before `ApiServer` is created; the opener and actions only come into being further below.
@@ -305,8 +307,9 @@ class Daemon:
         self.supervisor.add(self.media)
         register_media_actions(self.registry, self.media)
 
-        # M7: the mic topic from pactl (always enabled) and the mic.* actions.
-        self.mic = MicSource()
+        # M7: the mic topic (always enabled) and the mic.* actions.
+        assert self.platform.microphone is not None  # checked at the start of __init__
+        self.mic = MicSource(self.platform.microphone)
         self.supervisor.add(self.mic)
         register_mic_actions(self.registry, self.mic)
         register_session_actions(self.registry, self.session)

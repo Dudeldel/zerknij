@@ -1,8 +1,13 @@
-"""`mic` source (M7, spec §7.14): `pactl` subscription, periodic check, `set_mute`."""
+"""`mic` source (M7, spec §7.14): change watch, periodic check, `set_mute`.
+
+Most tests run `LinuxMicrophone` with the `pactl` stand-in, so the behaviour stays end to end.
+"""
 
 import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from structlog.testing import capture_logs
@@ -16,9 +21,8 @@ from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import SourceContext, Supervisor
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
-from zerknij.integrations import pactl
-from zerknij.integrations.pactl import PactlError, PactlSubscription
-from zerknij.sources import mic
+from zerknij.platform.linux.microphone import LinuxMicrophone
+from zerknij.platform.microphone import Microphone, MicrophoneError
 from zerknij.sources.mic import CHECK_INTERVAL_S, MicSource
 
 Env = tuple[StateStore, MicSource, FakePactl]
@@ -38,7 +42,7 @@ def clock() -> FakeClock:
 async def env(fake: FakePactl, clock: FakeClock) -> AsyncIterator[Env]:
     store = StateStore(Database(None), clock)
     supervisor = Supervisor(store, EventBus(clock), clock)
-    source = MicSource(check_interval_s=0.2)
+    source = MicSource(fake.microphone(), check_interval_s=0.2)
     supervisor.add(source)
     supervisor.start()
     yield store, source, fake
@@ -67,36 +71,47 @@ async def test_publishes_initial_state(env: Env) -> None:
     assert state(store).data == {"muted": False, "source": "alsa_input.test"}
 
 
-async def test_subscribes_before_first_read(
-    fake: FakePactl, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    order: list[str] = []
-    enter = PactlSubscription.__aenter__
-    read_source = mic.get_default_source
+class OrderMicrophone:
+    """Records the order of watching and reading; no changes arrive."""
 
-    async def spy_enter(self: PactlSubscription) -> PactlSubscription:
-        result = await enter(self)
-        order.append("subscribe")
-        return result
+    def __init__(self) -> None:
+        self.order: list[str] = []
 
-    async def spy_read() -> str:
-        order.append("read")
-        return await read_source()
+    async def default_source(self) -> str:
+        self.order.append("read")
+        return "alsa_input.test"
 
-    monkeypatch.setattr(PactlSubscription, "__aenter__", spy_enter)
-    monkeypatch.setattr(mic, "get_default_source", spy_read)
-    source = MicSource(check_interval_s=60)
+    async def is_muted(self) -> bool:
+        return False
+
+    async def set_muted(self, value: bool | Literal["toggle"]) -> None:
+        raise AssertionError("not used")
+
+    @contextlib.asynccontextmanager
+    async def changes(self) -> AsyncIterator[AsyncIterator[None]]:
+        self.order.append("subscribe")
+        yield self._never()
+
+    async def _never(self) -> AsyncIterator[None]:
+        await asyncio.Event().wait()
+        yield
+
+
+async def test_subscribes_before_first_read() -> None:
+    microphone = OrderMicrophone()
+    fake_mic: Microphone = microphone
+    source = MicSource(fake_mic, check_interval_s=60)
     supervisor = Supervisor(
         StateStore(Database(None), FakeClock()), EventBus(FakeClock()), FakeClock()
     )
     supervisor.add(source)
     task = asyncio.create_task(source.run(SourceContext(supervisor, "mic")))
     try:
-        await wait_until(lambda: "read" in order, timeout=2)
+        await wait_until(lambda: "read" in microphone.order, timeout=2)
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-    assert order[:2] == ["subscribe", "read"]
+    assert microphone.order[:2] == ["subscribe", "read"]
 
 
 async def test_source_event_triggers_read(env: Env) -> None:
@@ -189,7 +204,7 @@ async def test_cancel_run_kills_subscribe_process(fake: FakePactl) -> None:
     clock = FakeClock()
     store = StateStore(Database(None), clock)
     supervisor = Supervisor(store, EventBus(clock), clock)
-    source = MicSource(check_interval_s=0.2)
+    source = MicSource(fake.microphone(), check_interval_s=0.2)
     supervisor.add(source)
     ctx = SourceContext(supervisor, "mic")
     task = asyncio.create_task(source.run(ctx))
@@ -201,34 +216,6 @@ async def test_cancel_run_kills_subscribe_process(fake: FakePactl) -> None:
     await wait_until(lambda: pid_gone(pid), timeout=1)
 
 
-async def test_eof_without_exit_code_has_constant_message(
-    monkeypatch: pytest.MonkeyPatch, fake: FakePactl
-) -> None:
-    class Stub:
-        returncode = None
-
-        async def __aenter__(self) -> "Stub":
-            return self
-
-        async def __aexit__(self, *_exc: object) -> None:
-            return None
-
-        async def readline(self) -> str | None:
-            return None
-
-        async def drain_ready(self) -> list[str]:
-            return []
-
-    monkeypatch.setattr(mic, "PactlSubscription", Stub)
-    clock = FakeClock()
-    supervisor = Supervisor(StateStore(Database(None), clock), EventBus(clock), clock)
-    source = MicSource()
-    supervisor.add(source)
-    with pytest.raises(SourceFailure) as excinfo:
-        await source.run(SourceContext(supervisor, "mic"))
-    assert excinfo.value.message == "pactl subscribe zakończył się (brak kodu wyjścia)"
-
-
 async def test_overlong_line_does_not_break_source(env: Env) -> None:
     store, _source, fake = env
     await wait_until(lambda: state(store).status == TopicStatus.OK, timeout=1)
@@ -238,14 +225,11 @@ async def test_overlong_line_does_not_break_source(env: Env) -> None:
     await wait_until(lambda: is_muted(store, True), timeout=1)
 
 
-async def test_missing_program_is_source_failure(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setattr(pactl, "PACTL", str(tmp_path / "nie-ma"))
+async def test_missing_program_is_source_failure(tmp_path: Path) -> None:
     clock = FakeClock()
     store = StateStore(Database(None), clock)
     supervisor = Supervisor(store, EventBus(clock), clock)
-    source = MicSource()
+    source = MicSource(LinuxMicrophone(pactl=str(tmp_path / "nie-ma")))
     supervisor.add(source)
     with pytest.raises(SourceFailure) as excinfo:
         await source.run(SourceContext(supervisor, "mic"))
@@ -280,14 +264,14 @@ async def test_set_mute_publishes_immediately(env: Env) -> None:
 
 
 async def test_set_mute_without_run_returns_state(fake: FakePactl) -> None:
-    source = MicSource()
+    source = MicSource(fake.microphone())
     assert await source.set_mute(True) is True
     assert await source.set_mute("toggle") is False
 
 
-async def test_set_mute_propagates_pactl_error(fake: FakePactl) -> None:
-    source = MicSource()
+async def test_set_mute_propagates_microphone_error(fake: FakePactl) -> None:
+    source = MicSource(fake.microphone())
     fake.set_state(mode="fail")
-    with pytest.raises(PactlError) as excinfo:
+    with pytest.raises(MicrophoneError) as excinfo:
         await source.set_mute(True)
     assert excinfo.value.message == "pactl: kod wyjścia 1"
