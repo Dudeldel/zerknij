@@ -51,6 +51,10 @@ def find_violations(source: str) -> set[str]:
                 )
             elif _is_linux_module(node.module):
                 found.add(f"from {node.module} import")
+            elif node.module == "zerknij.platform" and any(
+                alias.name == "linux" for alias in node.names
+            ):
+                found.add("from zerknij.platform import linux")
             elif node.module == "os":
                 found.update(
                     f"os.{alias.name}" for alias in node.names if alias.name in FORBIDDEN_OS_ATTRS
@@ -144,10 +148,12 @@ def test_checker_finds_linux_implementation_imports() -> None:
         "from zerknij.platform.linux.media import LinuxMediaControl\n"
         "import zerknij.platform.linux.dbus\n"
         "import zerknij.platform.linux\n"
+        "from zerknij.platform import Platform, linux\n"
     )
     assert find_violations(source) == {
         "from zerknij.platform.linux import LinuxLauncher",
         "from zerknij.platform.linux.media import",
         "import zerknij.platform.linux.dbus",
         "import zerknij.platform.linux",
+        "from zerknij.platform import linux",
     }

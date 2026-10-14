@@ -25,7 +25,8 @@ class DBusCallError(Exception):
 async def connect(address: str | None, bus_type: BusType) -> MessageBus:
     """Connects to the bus at the given address or to the default `bus_type` bus.
 
-    A failed or cancelled connect (e.g. under `asyncio.wait_for`) disconnects the half-open bus.
+    A failed or cancelled connect (e.g. under `asyncio.wait_for`) also disconnects the half-open
+    bus here, defensively: dbus-fast already cleans up its socket on failure.
     """
     bus = MessageBus(bus_address=address) if address is not None else MessageBus(bus_type=bus_type)
     try:
