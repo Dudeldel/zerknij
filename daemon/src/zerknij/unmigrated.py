@@ -18,7 +18,6 @@ from zerknij.sources.messengers import MessengersData
 from zerknij.sources.mic import MicData
 from zerknij.sources.system import SystemData
 from zerknij.sources.tasks import TasksData
-from zerknij.sources.weather import WeatherData
 
 
 def _messengers_count(data: dict[str, Any]) -> int:
@@ -34,7 +33,6 @@ def _messengers_count(data: dict[str, Any]) -> int:
 # A counter computes N for `data: {count: N}` outside the `active` state (spec §6). A topic that is
 # neither visible nor a counter is hidden entirely (fail-closed).
 UNMIGRATED_TOPICS: tuple[TopicSpec, ...] = (
-    TopicSpec("weather", WeatherData, lock="visible"),
     # Number of all tickets (sum of `counts`), not the length of the trimmed `issues` list.
     TopicSpec("jira", JiraData, lock="counter", count=lambda data: sum(data["counts"].values())),
     # Number of PRs in the topic (across all repos from the config).

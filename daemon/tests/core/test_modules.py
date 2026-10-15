@@ -61,7 +61,7 @@ def test_valid_module_constructs() -> None:
     )
     assert module.id == "sample"
     assert module.topics[0].lock == "visible"
-    assert BUILTIN_MODULES == ()
+    assert all(isinstance(builtin, Module) for builtin in BUILTIN_MODULES)
 
 
 @pytest.mark.parametrize(

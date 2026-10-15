@@ -6,12 +6,12 @@ from typing import Any
 import structlog
 from pydantic import BaseModel
 
-from zerknij.config import WeatherConfig
 from zerknij.core.clock import TZ, Clock
 from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import PollingSource
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.openmeteo import OpenMeteoClient
+from zerknij.modules.weather.client import OpenMeteoClient
+from zerknij.modules.weather.config import WeatherConfig
 
 log = structlog.get_logger(__name__)
 

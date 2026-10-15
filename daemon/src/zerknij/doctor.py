@@ -23,7 +23,6 @@ from zerknij.api.auth import TokenFileError, read_api_token
 from zerknij.config import (
     ATLASSIAN_SECTION,
     CLAUDE_SECTION,
-    WEATHER_SECTION,
     ApiConfig,
     AtlassianSection,
     ClaudeConfig,
@@ -57,7 +56,6 @@ from zerknij.integrations.bitbucket import BitbucketClient
 from zerknij.integrations.ccusage import CcusageClient
 from zerknij.integrations.claude_credentials import ensure_not_expired, read_credentials
 from zerknij.integrations.jira import JiraClient, build_jql
-from zerknij.integrations.openmeteo import OpenMeteoClient
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability, Platform, current_platform
@@ -66,7 +64,6 @@ from zerknij.secrets import AtlassianSecrets, Secrets, SecretsError, load_secret
 from zerknij.sources.claude_usage import UsageWindow, parse_usage
 from zerknij.sources.health import DisplayUsbHealth
 from zerknij.sources.jira import find_unknown_statuses, format_unknown_statuses
-from zerknij.sources.weather import parse_forecast
 from zerknij.usblink.link import safe_firmware
 
 # A hung daemon must not stop `doctor` from producing a result.
@@ -145,19 +142,6 @@ def _claude(config: Config) -> ClaudeConfig:
     claude = config.section(CLAUDE_SECTION)
     assert claude is not None  # enabled by default
     return claude
-
-
-async def check_weather(config: Config) -> Check:
-    weather = config.section(WEATHER_SECTION)
-    if weather is None:
-        return Check("pogoda", True, "wyłączona (brak sekcji weather)")
-    async with make_http_client() as http:
-        try:
-            raw = await OpenMeteoClient(http).forecast(weather.latitude, weather.longitude)
-            data = parse_forecast(raw, SystemClock().now())
-        except SourceFailure as exc:
-            return Check("pogoda", False, exc.message)
-    return Check("pogoda", True, f"{data.temp_c:.1f} °C, {data.description}")
 
 
 async def check_jira(config: Config, secrets: Secrets | None) -> list[Check]:
@@ -653,7 +637,11 @@ async def run_checks(
     else:
         checks.append(Check("blokada", False, "Brak wykrywania blokady na tej platformie"))
     if config is not None:
-        checks.append(await check_weather(config))
+        # Module checks (registry order, `weather` first) right after lock detection, then the
+        # hand-wired checks.
+        options = [DISCOVER_REPOS_OPTION] if discover_repos else []
+        regular, optional = await module_checks(config, secrets, platform, modules, options=options)
+        checks.extend(regular)
         checks.extend(await check_jira(config, secrets))
         checks.append(await check_dev_repo(config))
         checks.extend(await check_bitbucket(config, secrets))
@@ -662,9 +650,6 @@ async def run_checks(
         checks.append(await check_ccusage(config))
         checks.append(check_claude_hooks(config.api))
         checks.extend(await desktop_checks(config, secrets, platform))
-        options = [DISCOVER_REPOS_OPTION] if discover_repos else []
-        regular, optional = await module_checks(config, secrets, platform, modules, options=options)
-        checks.extend(regular)
         if config.display_usb.enabled:
             if platform.serial is not None:
                 checks.extend(await platform.serial.diagnose())

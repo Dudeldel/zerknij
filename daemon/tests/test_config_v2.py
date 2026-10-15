@@ -18,7 +18,6 @@ from zerknij.config import (
     MAIL_SECTION,
     MEDIA_SECTION,
     UNMIGRATED_SECTIONS,
-    WEATHER_SECTION,
     AtlassianSection,
     BranchConfig,
     ClaudeConfig,
@@ -34,6 +33,7 @@ from zerknij.config import (
 from zerknij.config_migration import migrate_config_1_to_2
 from zerknij.core.model import Strict
 from zerknij.core.sections import SectionSpec
+from zerknij.modules.weather.config import WEATHER_SECTION
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -179,10 +179,9 @@ def test_known_sections_add_the_builtin_modules(monkeypatch: pytest.MonkeyPatch)
     assert known_sections() == (*UNMIGRATED_SECTIONS, module.section)
 
 
-def test_known_sections_are_the_unmigrated_ones() -> None:
-    assert known_sections() == UNMIGRATED_SECTIONS
+def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
+    assert known_sections() == (*UNMIGRATED_SECTIONS, WEATHER_SECTION)
     assert [spec.id for spec in UNMIGRATED_SECTIONS] == [
-        "weather",
         "atlassian",
         "google",
         "claude",
@@ -298,7 +297,7 @@ def test_null_optional_section_is_absent() -> None:
 def test_sections_hold_models() -> None:
     config = config_from_raw(raw(V2_TEXT), source="cfg.yaml")
     assert all(isinstance(model, BaseModel) for model in config.sections.values())
-    assert set(config.sections) == {spec.id for spec in UNMIGRATED_SECTIONS}
+    assert set(config.sections) == {spec.id for spec in known_sections()}
 
 
 def test_null_v1_google_is_absent() -> None:
@@ -357,13 +356,20 @@ def test_switched_off_section_keeps_its_settings_unvalidated() -> None:
     "text",
     [
         *(f"version: 2\n{spec.id}: {{enabled: false}}\n" for spec in UNMIGRATED_SECTIONS),
-        "version: 2\nweather: {enabled: false, latitude: 52.2, longitude: 21.0}\n",
+        "version: 2\nmedia: {enabled: false, player: spotify}\n",
     ],
-    ids=[*(spec.id for spec in UNMIGRATED_SECTIONS), "weather-with-settings"],
+    ids=[*(spec.id for spec in UNMIGRATED_SECTIONS), "media-with-settings"],
 )
 def test_enabled_false_is_rejected_for_unmigrated_sections(text: str) -> None:
     section = next(iter(raw(text).keys() - {"version"}))
     assert f"  - {section}.enabled: wyłączanie tej sekcji jeszcze nieobsługiwane" in error(text)
+
+
+def test_migrated_weather_can_be_switched_off() -> None:
+    text = "version: 2\nweather: {enabled: false, latitude: 52.2, longitude: 21.0}\n"
+    config = config_from_raw(raw(text), source="cfg.yaml")
+    assert config.switched_off == frozenset({"weather"})
+    assert config.section(WEATHER_SECTION) is None
 
 
 def test_enabled_true_is_a_no_op() -> None:

@@ -524,7 +524,7 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
         "sekrety",
         "blokada: logind",
         "blokada: GNOME ScreenSaver",
-        "pogoda",
+        "moduł weather",
         "Jira",
         "dev_repo",
         "Bitbucket",

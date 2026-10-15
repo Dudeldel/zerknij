@@ -3,17 +3,12 @@
 import shutil
 from pathlib import Path
 
-import httpx
 import pytest
-import respx
 
 from tests.helpers.config import make_config
-from tests.sources.test_weather import forecast
 from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
-from zerknij import __version__
-from zerknij.config import ATLASSIAN_SECTION, Config, JiraConfig, WeatherConfig
-from zerknij.doctor import check_secrets, check_weather, run_checks
-from zerknij.integrations.openmeteo import FORECAST_URL
+from zerknij.config import ATLASSIAN_SECTION, Config, JiraConfig
+from zerknij.doctor import check_secrets, run_checks
 from zerknij.secrets import Secrets
 
 EMAIL = "ktos@example.invalid"
@@ -106,11 +101,3 @@ async def test_run_checks_lists_secrets_after_token(
     names = [check.name for check in checks]
     assert names[:3] == ["config", "token API", "sekrety"]
     assert checks[2].ok
-
-
-async def test_check_weather_uses_integration_http_client(respx_mock: respx.MockRouter) -> None:
-    """Weather in `doctor` goes through `make_http_client` (daemon User-Agent, timeouts)."""
-    route = respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
-    check = await check_weather(make_config(weather=WeatherConfig(latitude=52.23, longitude=21.01)))
-    assert check.ok
-    assert route.calls.last.request.headers["User-Agent"] == f"zerknij/{__version__}"

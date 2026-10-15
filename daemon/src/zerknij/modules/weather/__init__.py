@@ -1,0 +1,27 @@
+"""Weather from Open-Meteo (the reference module: later modules follow its layout)."""
+
+from functools import partial
+
+from zerknij.core.modules import Module, ModuleContext, ModuleParts, TopicSpec
+from zerknij.core.sections import SecretsModel
+from zerknij.modules.weather.checks import check_weather
+from zerknij.modules.weather.client import OpenMeteoClient
+from zerknij.modules.weather.config import WEATHER_SECTION, WeatherConfig
+from zerknij.modules.weather.source import WeatherData, WeatherSource
+
+
+def _build(ctx: ModuleContext[WeatherConfig, SecretsModel]) -> ModuleParts:
+    client = OpenMeteoClient(ctx.http())
+    return ModuleParts(
+        sources=[WeatherSource(client, ctx.config, ctx.clock)],
+        checks=[partial(check_weather, client, ctx.config, ctx.clock)],
+    )
+
+
+MODULE: Module[WeatherConfig, SecretsModel] = Module(
+    id="weather",
+    name="Pogoda",
+    section=WEATHER_SECTION,
+    build=_build,
+    topics=(TopicSpec("weather", WeatherData, lock="visible"),),
+)

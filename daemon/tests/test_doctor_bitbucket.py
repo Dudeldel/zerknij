@@ -95,5 +95,5 @@ async def test_run_checks_runs_bitbucket_after_dev_repo(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)
     names = [check.name for check in await run_checks()]
-    weather = names.index("pogoda")
-    assert names[weather:][:5] == ["pogoda", "Jira", "dev_repo", "Bitbucket", "google"]
+    weather = names.index("moduł weather")
+    assert names[weather:][:5] == ["moduł weather", "Jira", "dev_repo", "Bitbucket", "google"]

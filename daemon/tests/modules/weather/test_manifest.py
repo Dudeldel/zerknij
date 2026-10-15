@@ -1,0 +1,29 @@
+"""Manifest of the weather module, asserted field by field."""
+
+from zerknij.core.modules import TopicSpec
+from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules.weather import MODULE
+from zerknij.modules.weather.config import WEATHER_SECTION, WeatherConfig
+from zerknij.modules.weather.source import WeatherData
+
+
+def test_manifest() -> None:
+    assert MODULE.id == "weather"
+    assert MODULE.name == "Pogoda"
+    assert MODULE.section is WEATHER_SECTION
+    assert WEATHER_SECTION.id == "weather"
+    assert WEATHER_SECTION.model is WeatherConfig
+    assert WEATHER_SECTION.default_enabled is False
+    assert WEATHER_SECTION.secrets_model is None
+    assert MODULE.topics == (TopicSpec("weather", WeatherData, lock="visible"),)
+    assert MODULE.events == ()
+    assert MODULE.requires_platform == frozenset()
+    assert MODULE.optional_platform == frozenset()
+    assert MODULE.provides == ()
+    assert MODULE.requires == ()
+    assert MODULE.optional_requires == ()
+    assert MODULE.commands == ()
+
+
+def test_registered_first() -> None:
+    assert BUILTIN_MODULES[0] is MODULE

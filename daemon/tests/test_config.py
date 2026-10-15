@@ -7,13 +7,13 @@ from zerknij.config import (
     BROWSER_SECTION,
     CLAUDE_SECTION,
     GOOGLE_SECTION,
-    WEATHER_SECTION,
     ApiConfig,
     ConfigError,
     config_from_raw,
     load_config,
 )
 from zerknij.config_migration import migrate_config_1_to_2
+from zerknij.modules.weather.config import WEATHER_SECTION
 
 EXAMPLE_CCUSAGE = [
     "/home/user/.nvm/versions/node/v20.20.2/bin/node",

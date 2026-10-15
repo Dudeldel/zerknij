@@ -28,6 +28,8 @@ from zerknij.doctor import run_checks
 from zerknij.platform import Capability
 
 SERVICE = Check("usługa systemd", True, "fake")
+# Module lines start right after lock detection (one line on the fake platform).
+FIRST_MODULE_LINE = 4
 
 
 class FixedService:
@@ -50,6 +52,10 @@ def use_config(
     monkeypatch.setattr(doctor, "check_config", lambda: (Check("config", True, "test"), config))
 
 
+def module_lines(checks: list[Check], count: int) -> list[Check]:
+    return checks[FIRST_MODULE_LINE : FIRST_MODULE_LINE + count]
+
+
 def checks_build(*checks: Check) -> Any:
     def build(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
         async def run() -> list[Check]:
@@ -60,7 +66,7 @@ def checks_build(*checks: Check) -> Any:
     return build
 
 
-async def test_module_checks_come_after_core_checks_and_before_the_service(
+async def test_module_checks_come_after_lock_detection_and_before_jira(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     first = Check("sample: a", True, "a")
@@ -69,9 +75,17 @@ async def test_module_checks_come_after_core_checks_and_before_the_service(
     use_config(monkeypatch, tmp_path, [module], "sample")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
     names = [check.name for check in checks]
-    assert names[:4] == ["config", "token API", "sekrety", "blokada"]
-    service = checks.index(SERVICE)
-    assert checks[service - 2 : service] == [first, second]
+    # The place of today's weather line: the first module's lines follow lock detection.
+    assert names[:7] == [
+        "config",
+        "token API",
+        "sekrety",
+        "blokada",
+        "sample: a",
+        "sample: b",
+        "Jira",
+    ]
+    assert module_lines(checks, 2) == [first, second]
 
 
 async def test_without_modules_the_output_is_unchanged(
@@ -98,8 +112,7 @@ async def test_disabled_modules_give_one_line_each(
     checks = await run_checks(
         platform=fake_platform(service=FixedService()), modules=[unused, blocked]
     )
-    service = checks.index(SERVICE)
-    assert checks[service - 2 : service] == [
+    assert module_lines(checks, 2) == [
         Check("moduł unused", True, "Brak sekcji unused w config.yaml"),
         Check("moduł blocked", False, "Wymaga Terminal, niedostępne na tej platformie"),
     ]
@@ -122,8 +135,7 @@ async def test_raising_check_becomes_an_error_line_and_the_rest_still_run(
     module = sample_module("sample", build=build)
     use_config(monkeypatch, tmp_path, [module], "sample")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
-    service = checks.index(SERVICE)
-    assert checks[service - 2 : service] == [
+    assert module_lines(checks, 2) == [
         Check("moduł sample", False, "błąd kontroli: KeyError"),
         after,
     ]
@@ -151,8 +163,7 @@ async def test_checks_run_in_registry_order_after_building_in_service_order(
     use_config(monkeypatch, tmp_path, modules, "consumer", "provider")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=modules)
     assert built == ["provider", "consumer"]
-    service = checks.index(SERVICE)
-    assert checks[service - 2 : service] == [
+    assert module_lines(checks, 2) == [
         Check("consumer", True, "w"),
         Check("provider", True, "p"),
     ]
@@ -228,8 +239,7 @@ async def test_module_config_error_is_a_line_for_that_module(
     module = sample_module("sample", build=broken)
     use_config(monkeypatch, tmp_path, [module], "sample")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
-    service = checks.index(SERVICE)
-    assert checks[service - 1] == Check("moduł sample", False, "Zły adres w sekcji sample")
+    assert module_lines(checks, 1) == [Check("moduł sample", False, "Zły adres w sekcji sample")]
 
 
 async def test_build_failure_checks_and_closes_the_modules_built_before_it(
@@ -256,8 +266,7 @@ async def test_build_failure_checks_and_closes_the_modules_built_before_it(
     ]
     use_config(monkeypatch, tmp_path, modules, "built", "broken", "later")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=modules)
-    service = checks.index(SERVICE)
-    assert checks[service - 3 : service] == [
+    assert module_lines(checks, 3) == [
         Check("built", True, "ok"),
         Check("moduł broken", False, "Zły adres w sekcji broken"),
         Check("moduł later", False, "pominięto: błąd modułu broken"),
@@ -277,10 +286,9 @@ async def test_switched_off_module_gives_its_reason_with_ok(
     )
     monkeypatch.setattr(doctor, "check_config", lambda: (Check("config", True, "test"), switched))
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
-    service = checks.index(SERVICE)
-    assert checks[service - 1] == Check(
-        "moduł sample", True, "Wyłączony w config.yaml (enabled: false)"
-    )
+    assert module_lines(checks, 1) == [
+        Check("moduł sample", True, "Wyłączony w config.yaml (enabled: false)")
+    ]
 
 
 def optional_build(regular: Check, *optional: Check) -> Any:

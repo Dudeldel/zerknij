@@ -5,7 +5,7 @@ import httpx
 from zerknij import __version__
 from zerknij.core import http
 from zerknij.core.http import TIMEOUT, TOTAL_TIMEOUT_S, make_http_client
-from zerknij.integrations import openmeteo
+from zerknij.modules.weather import client as openmeteo
 
 
 async def test_client_has_user_agent_and_timeout() -> None:

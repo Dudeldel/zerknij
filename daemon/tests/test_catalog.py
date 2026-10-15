@@ -51,8 +51,8 @@ def test_duplicate_event_across_groups_raises() -> None:
 
 
 def test_module_topic_with_core_name_raises() -> None:
-    module = sample_module(TopicSpec("weather", SampleTopic))
-    with pytest.raises(ValueError, match="weather"):
+    module = sample_module(TopicSpec("clock", SampleTopic))
+    with pytest.raises(ValueError, match="clock"):
         full_catalog((module,))
 
 

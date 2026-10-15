@@ -25,8 +25,8 @@ from tests.helpers.google import token_info
 from tests.helpers.platform import fake_platform
 from tests.helpers.tasks import task, task_list
 from tests.helpers.wait import wait_until
-from tests.sources.test_weather import forecast
-from zerknij import __version__, app
+from tests.modules.weather.test_source import forecast
+from zerknij import app
 from zerknij.app import SHUTDOWN_TIMEOUT_S, Daemon, StartupError, run_daemon
 from zerknij.config import (
     BROWSER_SECTION,
@@ -40,14 +40,12 @@ from zerknij.config import (
     GoogleAccountConfig,
     GoogleAccountName,
     TasksConfig,
-    WeatherConfig,
     known_sections,
 )
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.http import make_http_client
 from zerknij.core.modules import Module
-from zerknij.core.store import RESTORED
 from zerknij.core.topics import ErrorKind, TopicStatus
 from zerknij.hubs.base import ExtensionHub
 from zerknij.hubs.browser import ExtensionUrlOpener
@@ -62,8 +60,9 @@ from zerknij.integrations.google_auth import (
 )
 from zerknij.integrations.google_calendar import EVENTS_URL
 from zerknij.integrations.google_tasks import API as TASKS_API
-from zerknij.integrations.openmeteo import FORECAST_URL
 from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules.weather.client import FORECAST_URL
+from zerknij.modules.weather.config import WeatherConfig
 from zerknij.platform import Platform
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.session_lock import LinuxSessionLock
@@ -103,7 +102,7 @@ def make_daemon(
     db_path: Path,
     *,
     listen: str = "127.0.0.1:0",
-    weather: WeatherConfig | None = None,
+    weather: WeatherConfig | dict[str, Any] | None = None,
     http_factory: Callable[[], httpx.AsyncClient] = make_http_client,
     secrets: Secrets | None = None,
     extension_hubs: Sequence[ExtensionHub] = (),
@@ -338,42 +337,6 @@ async def test_restart_restores_last_good_state(private_bus: str, tmp_path: Path
     assert restored.data is not None and "weekday" in restored.data
     second.db.close()
     desktop.bus.disconnect()
-
-
-async def test_first_client_gets_restored_weather(
-    private_bus: str, tmp_path: Path, respx_mock: respx.MockRouter
-) -> None:
-    """The `weather` section enables the source on its own HTTP client; after a restart the first
-    client gets the last good state as `stale` before the source reads a new one (spec §11)."""
-    await export_desktop(private_bus)
-    route = respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
-    first = make_daemon(private_bus, tmp_path / "state.db", weather=WEATHER)
-    await first.start()
-    try:
-        await wait_until(lambda: status(first, "weather") == TopicStatus.OK, timeout=3)
-    finally:
-        await first.stop()
-    assert route.calls.last.request.headers["User-Agent"] == f"zerknij/{__version__}"
-    fresh = first.store.get("weather")
-    assert fresh is not None
-
-    async def no_answer(_request: httpx.Request) -> httpx.Response:
-        await asyncio.Event().wait()  # Open-Meteo does not answer; `stop()` cancels it
-        raise AssertionError("unreachable")
-
-    route.mock(side_effect=no_answer)
-    second = make_daemon(private_bus, tmp_path / "state.db", weather=WEATHER)
-    await second.start()
-    try:
-        url = f"http://127.0.0.1:{second.server.bound_port}/api/v1/state"
-        async with aiohttp.ClientSession(headers=AUTH) as http, http.get(url) as response:
-            body = await response.json()
-    finally:
-        await second.stop()
-    weather = body["topics"]["weather"]
-    assert weather["status"] == "stale"
-    assert weather["data"] == fresh.data
-    assert weather["error"]["message"] == RESTORED
 
 
 def corrupt_copies(directory: Path) -> list[bytes]:

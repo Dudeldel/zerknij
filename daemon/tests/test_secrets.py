@@ -112,7 +112,7 @@ def test_unsupported_version(tmp_path: Path, version: str) -> None:
 
 
 def test_section_without_secrets_model_is_none() -> None:
-    from zerknij.config import WEATHER_SECTION
+    from zerknij.modules.weather.config import WEATHER_SECTION
 
     secrets = make_secrets(jira=credentials())
     assert secrets.section(WEATHER_SECTION) is None

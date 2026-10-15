@@ -105,12 +105,6 @@ class LoggingConfig(_Strict):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
-class WeatherConfig(_Strict):
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
-    interval_s: float = Field(default=900, ge=60)
-
-
 # Name of a messenger in `watch` and in the `messengers` topic (M4).
 MessengerApp = Literal["messenger", "whatsapp"]
 
@@ -938,11 +932,6 @@ class MacrosSection(_Strict):
         return self
 
 
-WEATHER_SECTION: SectionSpec[WeatherConfig, SecretsModel] = SectionSpec(
-    id="weather", model=WeatherConfig
-)
-
-
 def _atlassian_required_secrets(section: AtlassianSection) -> tuple[str, ...]:
     return tuple(
         name
@@ -978,7 +967,6 @@ MACROS_SECTION: SectionSpec[MacrosSection, SecretsModel] = SectionSpec(
 )
 # Sections not owned by a module yet; plan 2 moves them into modules one by one.
 UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = (
-    WEATHER_SECTION,
     ATLASSIAN_SECTION,
     GOOGLE_SECTION,
     CLAUDE_SECTION,

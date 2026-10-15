@@ -111,9 +111,9 @@ async def test_run_checks_runs_jira_after_weather(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)
     names = [check.name for check in await run_checks()]
-    weather = names.index("pogoda")
+    weather = names.index("moduł weather")
     assert names[weather : weather + 6] == [
-        "pogoda",
+        "moduł weather",
         "Jira: statusy",
         "Jira",
         "dev_repo",

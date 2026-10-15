@@ -43,7 +43,6 @@ from zerknij.config import (
     MACROS_SECTION,
     MAIL_SECTION,
     MEDIA_SECTION,
-    WEATHER_SECTION,
     AtlassianSection,
     Config,
     GoogleAccountName,
@@ -72,7 +71,6 @@ from zerknij.integrations.google_calendar import CalendarClient
 from zerknij.integrations.google_chat import ChatClient
 from zerknij.integrations.google_tasks import TasksClient
 from zerknij.integrations.jira import JiraClient
-from zerknij.integrations.openmeteo import OpenMeteoClient
 from zerknij.macros.engine import MacroEngine
 from zerknij.macros.standup import StandupMacro
 from zerknij.macros.steps import (
@@ -112,7 +110,6 @@ from zerknij.sources.mic import MicSource
 from zerknij.sources.session import SessionSource
 from zerknij.sources.system import SystemSource
 from zerknij.sources.tasks import TasksSource
-from zerknij.sources.weather import WeatherSource
 from zerknij.usblink.link import UsbDisplayLink
 
 log = structlog.get_logger(__name__)
@@ -197,6 +194,13 @@ class Daemon:
         self._http_clients: list[httpx.AsyncClient] = []
         self._module_routes: list[web.RouteDef] = []
         self._built_so_far: list[BuiltModule] = []  # what `_release_now` closes on a failure
+        if session_source is None:
+            assert self.platform.session_lock is not None  # checked at the start of __init__
+            session_source = SessionSource(self.clock, self.platform.session_lock)
+        self.session = session_source
+        # Core topics first: the store keeps registration order (the `hello` topic list).
+        self.supervisor.add(self.session)
+        self.supervisor.add(ClockSource(self.clock))
         try:
             self._add_modules(modules)
         except ModuleConfigError as exc:
@@ -220,19 +224,6 @@ class Daemon:
         )
         self.extensions[self.browser_hub.name] = self.browser_hub
         self.opener: UrlOpener = ExtensionUrlOpener(self.browser_hub, fallback)
-        if session_source is None:
-            assert self.platform.session_lock is not None  # checked at the start of __init__
-            session_source = SessionSource(self.clock, self.platform.session_lock)
-        self.session = session_source
-
-        self.supervisor.add(self.session)
-        self.supervisor.add(ClockSource(self.clock))
-        weather = config.section(WEATHER_SECTION)
-        if weather is not None:
-            client = OpenMeteoClient(self.new_http_client())
-            self.supervisor.add(WeatherSource(client, weather, self.clock))
-        else:
-            self.store.register("weather", disabled_reason="Brak sekcji weather w config.yaml")
         self.jira_client: JiraClient | None = None
         if atlassian.jira is not None:
             assert jira_credentials is not None  # checked at the start of __init__
