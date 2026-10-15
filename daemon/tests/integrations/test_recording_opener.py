@@ -1,7 +1,7 @@
 import pytest
 
 from tests.helpers.opener import RecordingOpener
-from zerknij.integrations.chrome import UrlOpener
+from zerknij.contracts.browser import UrlOpener
 from zerknij.platform.launcher import LaunchError
 
 

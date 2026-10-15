@@ -33,7 +33,8 @@ from zerknij.config import (
     WaitStep,
     load_config,
 )
-from zerknij.hubs import browser, watch
+from zerknij.contracts import browser as contracts_browser
+from zerknij.hubs import browser
 from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 
 REPO = Path(__file__).parents[1]
@@ -369,8 +370,8 @@ def test_tab_group_with_20_urls_passes(tmp_path: Path) -> None:
 
 
 def test_tab_group_colors_are_shared_with_browser_hub() -> None:
-    assert browser.TAB_GROUP_COLORS is watch.TAB_GROUP_COLORS
-    assert watch.TAB_GROUP_COLORS == (
+    assert browser.TAB_GROUP_COLORS is contracts_browser.TAB_GROUP_COLORS
+    assert contracts_browser.TAB_GROUP_COLORS == (
         "grey",
         "blue",
         "red",

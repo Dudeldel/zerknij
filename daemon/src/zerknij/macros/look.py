@@ -4,7 +4,7 @@ The lists are a closed vocabulary. The display knows the same names from
 `protocol/macro_icons.json`, and treats a name outside the list as absent (`null`).
 """
 
-from zerknij.hubs.watch import TAB_GROUP_COLORS
+from zerknij.contracts.browser import TAB_GROUP_COLORS
 
 # The order matters only for `protocol/macro_icons.json` and the list in the documentation (the
 # display maps by name).

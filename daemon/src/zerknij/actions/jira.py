@@ -14,11 +14,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from zerknij.actions.branch import TICKET_KEY_PATTERN, branch_ticket
 from zerknij.config import BranchConfig, JiraConfig
+from zerknij.contracts.browser import UrlOpener
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import Supervisor
 from zerknij.integrations.atlassian import ResourceNotFound, shape_failure
-from zerknij.integrations.chrome import UrlOpener
 from zerknij.integrations.jira import (
     PARSE_ERROR_EVENT,
     SERVICE,

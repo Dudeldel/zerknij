@@ -5,8 +5,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from zerknij.config import MessengerApp
+from zerknij.contracts.browser import UrlOpener
 from zerknij.core.actions import ActionError, ActionRegistry
-from zerknij.integrations.chrome import UrlOpener
 from zerknij.platform.launcher import LaunchError
 
 # Messenger at facebook.com/messages (decision 19); the address is also `match` for `open_or_focus`.

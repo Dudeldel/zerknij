@@ -5,7 +5,8 @@ from collections.abc import Sequence
 import pytest
 
 from tests.helpers.opener import RecordingOpener
-from zerknij.integrations.chrome import ChromeOpener, UrlOpener
+from zerknij.contracts.browser import UrlOpener
+from zerknij.integrations.chrome import ChromeOpener
 from zerknij.platform.linux.launcher import LinuxLauncher
 
 

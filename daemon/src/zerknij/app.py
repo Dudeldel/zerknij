@@ -48,6 +48,7 @@ from zerknij.config import (
     Config,
     GoogleAccountName,
 )
+from zerknij.contracts.browser import UrlOpener
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
@@ -65,7 +66,7 @@ from zerknij.hubs.mail import MailHub
 from zerknij.integrations.anthropic_usage import AnthropicUsageClient
 from zerknij.integrations.bitbucket import BitbucketClient
 from zerknij.integrations.ccusage import CcusageClient
-from zerknij.integrations.chrome import ChromeOpener, UrlOpener
+from zerknij.integrations.chrome import ChromeOpener
 from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_calendar import CalendarClient
 from zerknij.integrations.google_chat import ChatClient

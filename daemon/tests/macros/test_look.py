@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from zerknij.hubs.watch import TAB_GROUP_COLORS
+from zerknij.contracts.browser import TAB_GROUP_COLORS
 from zerknij.macros.look import BUILTIN_LOOKS, FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 
 ICONS_FILE = Path(__file__).resolve().parents[2] / "protocol" / "macro_icons.json"

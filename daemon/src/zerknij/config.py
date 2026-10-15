@@ -24,10 +24,11 @@ from pydantic import (
 from pydantic_core import InitErrorDetails, PydanticCustomError
 
 from zerknij import paths
+from zerknij.contracts.browser import TAB_GROUP_COLORS
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.sections import C, SecretsModel, SectionSpec
 from zerknij.core.urls import is_web_url
-from zerknij.hubs.watch import TAB_GROUP_COLORS, check_pattern
+from zerknij.hubs.watch import check_pattern
 from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.secrets import AtlassianSecrets

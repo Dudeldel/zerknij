@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from zerknij.config import JiraConfig
+from zerknij.contracts.atlassian import JiraIssue
 from zerknij.core.clock import TZ
 from zerknij.core.errors import SourceFailure
 from zerknij.core.events import EventBus
@@ -26,17 +27,6 @@ from zerknij.integrations.jira import (
 )
 
 MAX_SUGGESTIONS = 3
-
-
-class JiraIssue(BaseModel):
-    key: str
-    summary: str
-    status: str
-    type: str
-    priority: str | None
-    project: str
-    url: str
-    updated_at: datetime
 
 
 class JiraData(BaseModel):

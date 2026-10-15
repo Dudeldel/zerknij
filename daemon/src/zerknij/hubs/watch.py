@@ -17,19 +17,6 @@ WATCH_PATTERN_RE = re.compile(r"^https://(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+/[^\s#]
 
 _HTTPS_PREFIX = "https://"
 
-# Chrome tab group colors (`chrome.tabGroups`); used by `BrowserHub.tab_group` and the macro config.
-TAB_GROUP_COLORS: tuple[str, ...] = (
-    "grey",
-    "blue",
-    "red",
-    "yellow",
-    "green",
-    "pink",
-    "purple",
-    "cyan",
-    "orange",
-)
-
 
 def check_pattern(pattern: str) -> str:
     """Returns the pattern when it matches `WATCH_PATTERN_RE`; otherwise `ValueError`."""

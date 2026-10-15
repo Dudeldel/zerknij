@@ -1,20 +1,9 @@
 """Opening URLs in Chrome (spec §9, §12)."""
 
 from collections.abc import Sequence
-from typing import Protocol
 
 from zerknij.core.urls import INVALID_URL_MESSAGE, is_web_url
 from zerknij.platform.launcher import AppLauncher, LaunchError
-
-
-class UrlOpener(Protocol):
-    """Opens a URL in the browser (ChromeOpener: a command; M4 will add an extension variant).
-
-    `match` is the beginning of the URL of the tab the extension looks for (M4); `None` means the
-    default rule from §8.1 (origin + path). An opener without the extension ignores `match`.
-    """
-
-    async def open(self, url: str, *, match: str | None = None) -> None: ...
 
 
 class ChromeOpener:

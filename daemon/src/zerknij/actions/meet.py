@@ -10,11 +10,11 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from zerknij.contracts.browser import UrlOpener
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.store import StateStore
 from zerknij.hubs.base import ExtensionError, to_action_error
 from zerknij.hubs.browser import BrowserHub
-from zerknij.integrations.chrome import UrlOpener
 from zerknij.platform.launcher import LaunchError
 
 MEET_HOST = "meet.google.com"

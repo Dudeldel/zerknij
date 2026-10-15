@@ -12,12 +12,12 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from zerknij.actions.branch import dev_branch, dev_remote
+from zerknij.contracts.browser import UrlOpener
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.errors import SourceFailure
 from zerknij.core.store import StateStore
 from zerknij.integrations.atlassian import ResourceNotFound
 from zerknij.integrations.bitbucket import BitbucketClient, new_pr_url, pr_url
-from zerknij.integrations.chrome import UrlOpener
 from zerknij.platform.launcher import LaunchError
 
 TOPIC = "bitbucket"

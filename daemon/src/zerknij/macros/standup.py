@@ -16,11 +16,12 @@ from pydantic import BaseModel
 
 from zerknij.actions.branch import ticket_from_branch
 from zerknij.config import WEEKDAY_INDEX, StandupConfig, Weekday
+from zerknij.contracts.atlassian import quote_jql
 from zerknij.core.clock import TZ, WEEKDAYS_SHORT_PL, Clock
 from zerknij.core.errors import SourceFailure
 from zerknij.core.git import FIELD_SEP, GitError, fetch, pushes_log
 from zerknij.core.preview import preview
-from zerknij.integrations.jira import JiraClient, quote_jql
+from zerknij.integrations.jira import JiraClient
 from zerknij.macros.look import BUILTIN_LOOKS
 from zerknij.macros.model import MacroOutcome
 from zerknij.sources.jira import parse_issues

@@ -9,9 +9,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from zerknij.config import MailConfig
+from zerknij.contracts.browser import UrlOpener
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.store import StateStore
-from zerknij.integrations.chrome import UrlOpener
 from zerknij.platform.launcher import LaunchError
 from zerknij.sources.mail import MAIL_ID_MAX_CHARS
 

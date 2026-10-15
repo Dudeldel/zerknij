@@ -1,0 +1,78 @@
+"""Service contracts shared between modules: names, moved symbols and structural conformance."""
+
+import re
+
+from zerknij.contracts.atlassian import (
+    BRANCH_INFO,
+    JIRA_SEARCH,
+    BranchInfo,
+    JiraIssue,
+    JiraSearch,
+    quote_jql,
+)
+from zerknij.contracts.browser import (
+    BROWSER_TABS,
+    MEET_JOIN,
+    TAB_GROUP_COLORS,
+    URL_OPENER,
+    BrowserTabs,
+    MeetJoin,
+    UrlOpener,
+)
+from zerknij.hubs.browser import BrowserHub, ExtensionUrlOpener
+
+
+def test_service_key_names() -> None:
+    assert URL_OPENER.name == "UrlOpener"
+    assert BROWSER_TABS.name == "BrowserTabs"
+    assert MEET_JOIN.name == "MeetJoin"
+    assert JIRA_SEARCH.name == "JiraSearch"
+    assert BRANCH_INFO.name == "BranchInfo"
+
+
+def test_browser_hub_and_opener_satisfy_the_protocols() -> None:
+    # Checked by mypy: the assignments only type-check when the structures match.
+    def check(hub: BrowserHub, opener: ExtensionUrlOpener) -> None:
+        tabs: BrowserTabs = hub
+        meet: MeetJoin = hub
+        url_opener: UrlOpener = opener
+        assert tabs is not None and meet is not None and url_opener is not None
+
+    assert callable(check)
+
+
+def test_atlassian_protocols_are_structural() -> None:
+    class Search:
+        available = True
+        site: str | None = "https://x.atlassian.net"
+
+        async def search(self, jql: str) -> list[JiraIssue]:
+            return []
+
+    class Branch:
+        pattern = re.compile(r"(?P<ticket>[A-Z]+-\d+)")
+
+        def ticket_from_branch(self, branch: str) -> str | None:
+            return None
+
+        def branch_actions(self) -> frozenset[str]:
+            return frozenset({"branch.open_ticket"})
+
+    search: JiraSearch = Search()
+    branch: BranchInfo = Branch()
+    assert search.available and branch.branch_actions() == {"branch.open_ticket"}
+
+
+def test_moved_helpers_unchanged() -> None:
+    assert quote_jql('a"b\\c') == '"a\\"b\\\\c"'
+    assert "orange" in TAB_GROUP_COLORS and len(TAB_GROUP_COLORS) == 9
+    assert set(JiraIssue.model_fields) == {
+        "key",
+        "summary",
+        "status",
+        "type",
+        "priority",
+        "project",
+        "url",
+        "updated_at",
+    }

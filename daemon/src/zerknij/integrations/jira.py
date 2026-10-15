@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 import structlog
 
+from zerknij.contracts.atlassian import quote_jql
 from zerknij.integrations.atlassian import request_json, shape_failure
 from zerknij.secrets import AtlassianCredentials
 
@@ -26,12 +27,6 @@ PAGE_SIZE = 50
 PARSE_ERROR_EVENT = "jira_parse_error"
 # Guard against a token loop: 20 pages of 50 is 1000 tickets assigned to one person.
 MAX_PAGES = 20
-
-
-def quote_jql(value: str) -> str:
-    """Value as a quoted JQL string (quote and backslash escaped)."""
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{escaped}"'
 
 
 def build_jql(statuses: Sequence[str]) -> str:
