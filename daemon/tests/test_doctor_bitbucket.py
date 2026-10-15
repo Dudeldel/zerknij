@@ -14,14 +14,14 @@ from tests.helpers.bitbucket_fixtures import (
     pull_request,
     user_body,
 )
-from tests.helpers.config import make_config
+from tests.helpers.config import make_config, make_secrets
 from zerknij.config import Config
 from zerknij.core.checks import Check
 from zerknij.doctor import check_bitbucket, run_checks
 from zerknij.integrations.bitbucket import API
 from zerknij.secrets import Secrets
 
-SECRETS = Secrets(bitbucket=CREDENTIALS)
+SECRETS = make_secrets(bitbucket=CREDENTIALS)
 ALPHA = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"
 BETA = f"{API}/repositories/{WORKSPACE}/beta/pullrequests"
 

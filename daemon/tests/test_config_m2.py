@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
+from tests.helpers.config import make_secrets
 from tests.test_app import NO_BUS, make_daemon
 from zerknij.config import (
     ATLASSIAN_SECTION,
@@ -14,7 +15,7 @@ from zerknij.config import (
     JiraConfig,
     load_config,
 )
-from zerknij.secrets import AtlassianCredentials, Secrets
+from zerknij.secrets import AtlassianCredentials
 
 REPO = Path(__file__).parents[1]
 SITE = "https://demo.atlassian.net"
@@ -192,7 +193,7 @@ def test_example_config_has_m2_sections() -> None:
 
 def test_make_daemon_passes_jira_section(tmp_path: Path) -> None:
     jira = JiraConfig(site=SITE, statuses=["Draft"])
-    secrets = Secrets(
+    secrets = make_secrets(
         jira=AtlassianCredentials(
             email="ktos@example.invalid", api_token=SecretStr("test-token-abcdef123")
         )
@@ -201,7 +202,8 @@ def test_make_daemon_passes_jira_section(tmp_path: Path) -> None:
     try:
         atlassian = daemon.config.section(ATLASSIAN_SECTION)
         assert atlassian is not None and atlassian.jira == jira
-        assert daemon.secrets.jira is not None
-        assert daemon.secrets.jira.email == "ktos@example.invalid"
+        credentials = daemon.secrets.section(ATLASSIAN_SECTION)
+        assert credentials is not None and credentials.jira is not None
+        assert credentials.jira.email == "ktos@example.invalid"
     finally:
         daemon.db.close()

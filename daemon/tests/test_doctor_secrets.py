@@ -11,9 +11,10 @@ from tests.helpers.config import make_config
 from tests.sources.test_weather import forecast
 from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
 from zerknij import __version__
-from zerknij.config import Config, JiraConfig, WeatherConfig
+from zerknij.config import ATLASSIAN_SECTION, Config, JiraConfig, WeatherConfig
 from zerknij.doctor import check_secrets, check_weather, run_checks
 from zerknij.integrations.openmeteo import FORECAST_URL
+from zerknij.secrets import Secrets
 
 EMAIL = "ktos@example.invalid"
 SECRET = "test-token-SEKRET"
@@ -43,16 +44,18 @@ def test_valid_file(config_dir: Path) -> None:
     path = write_secrets(config_dir, text)
     check, secrets = check_secrets(JIRA)
     assert (check.name, check.ok) == ("sekrety", True)
-    assert check.detail == f"{path} (0600, sekcje: jira, bitbucket)"
-    assert secrets is not None and secrets.bitbucket is not None
+    assert check.detail == f"{path} (0600, sekcje: atlassian.jira, atlassian.bitbucket)"
+    assert secrets is not None
+    atlassian = secrets.section(ATLASSIAN_SECTION)
+    assert atlassian is not None and atlassian.bitbucket is not None
 
 
 def test_missing_file_not_needed(config_dir: Path) -> None:
     check, secrets = check_secrets(Config())
     path = config_dir / "secrets.yaml"
     assert check.ok
-    assert check.detail == f"brak {path} (niepotrzebny: brak sekcji jira i bitbucket)"
-    assert secrets is not None and secrets.jira is None
+    assert check.detail == f"brak {path} (niepotrzebny: żadna sekcja config.yaml go nie wymaga)"
+    assert secrets == Secrets()
     assert not path.exists()
 
 
@@ -67,7 +70,7 @@ def test_group_readable_file(config_dir: Path) -> None:
 def test_missing_file_with_jira(config_dir: Path) -> None:
     check, _ = check_secrets(JIRA)
     assert not check.ok
-    assert "wymaga go sekcja jira" in check.detail
+    assert "wymaga go sekcja atlassian.jira w config.yaml" in check.detail
 
 
 def test_broken_config_skips_check(config_dir: Path) -> None:

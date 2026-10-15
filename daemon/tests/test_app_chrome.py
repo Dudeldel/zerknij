@@ -9,6 +9,7 @@ import httpx
 import pytest
 import respx
 
+from tests.helpers.config import make_secrets
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.jira_fixtures import ALL_STATUSES, SITE, jira_config, status_list
@@ -19,7 +20,6 @@ from tests.test_app import AUTH, TOKEN, RecordingFactory, make_daemon
 from zerknij import app
 from zerknij.hubs import browser as browser_mod
 from zerknij.hubs.browser import ExtensionUrlOpener
-from zerknij.secrets import Secrets
 
 ISSUE_URL = f"{SITE}/browse/DEMO-101"
 
@@ -42,7 +42,7 @@ def build(
         private_bus,
         tmp_path / "state.db",
         jira=jira_config(),
-        secrets=Secrets(jira=JIRA_CREDENTIALS),
+        secrets=make_secrets(jira=JIRA_CREDENTIALS),
         http_factory=RecordingFactory(),
     )
     return daemon, opener

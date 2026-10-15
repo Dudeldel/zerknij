@@ -81,7 +81,7 @@ from zerknij.macros.steps import (
 )
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.launcher import AppLauncher
-from zerknij.secrets import Secrets
+from zerknij.secrets import AtlassianSecrets, Secrets
 from zerknij.sources.bitbucket import BitbucketSource
 from zerknij.sources.calendar import CalendarSource
 from zerknij.sources.chat import ChatSource
@@ -138,12 +138,13 @@ class Daemon:
         # An absent atlassian section reads as one without jira, bitbucket and dev_repo.
         atlassian = config.section(ATLASSIAN_SECTION) or AtlassianSection()
         discord = config.section(DISCORD_SECTION)
-        jira_credentials = self.secrets.jira
-        bitbucket_credentials = self.secrets.bitbucket
+        credentials = self.secrets.section(ATLASSIAN_SECTION) or AtlassianSecrets()
+        jira_credentials = credentials.jira
+        bitbucket_credentials = credentials.bitbucket
         if atlassian.jira is not None and jira_credentials is None:
-            raise StartupError("Brak sekcji jira w secrets.yaml")
+            raise StartupError("Brak sekcji atlassian.jira w secrets.yaml")
         if atlassian.bitbucket is not None and bitbucket_credentials is None:
-            raise StartupError("Brak sekcji bitbucket w secrets.yaml")
+            raise StartupError("Brak sekcji atlassian.bitbucket w secrets.yaml")
         if session_source is None and self.platform.session_lock is None:
             # Privacy depends on lock detection: no daemon without it.
             raise StartupError("Brak wykrywania blokady na tej platformie")

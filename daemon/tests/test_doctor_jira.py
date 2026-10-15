@@ -6,7 +6,7 @@ import httpx
 import pytest
 import respx
 
-from tests.helpers.config import make_config
+from tests.helpers.config import make_config, make_secrets
 from tests.helpers.jira_fixtures import (
     ALL_STATUSES,
     CREDENTIALS,
@@ -22,7 +22,7 @@ from zerknij.core.checks import Check
 from zerknij.doctor import check_jira, run_checks
 from zerknij.secrets import Secrets
 
-SECRETS = Secrets(jira=CREDENTIALS)
+SECRETS = make_secrets(jira=CREDENTIALS)
 
 
 def mock_ok(respx_mock: respx.MockRouter, base: str = SITE, tickets: int = 2) -> None:

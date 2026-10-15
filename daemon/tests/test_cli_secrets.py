@@ -1,11 +1,13 @@
 """`zerknij run` with `secrets.yaml`: exit code 2 on error, secrets to the daemon and masking."""
 
+import base64
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from zerknij.cli import main
+from zerknij.config import ATLASSIAN_SECTION
 from zerknij.logging_setup import MASK, SecretMasker
 
 EMAIL = "ktos@example.invalid"
@@ -65,7 +67,7 @@ def test_missing_secrets_with_jira_exit_2(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert main(["run"]) == 2
-    assert "wymaga go sekcja jira" in capsys.readouterr().err
+    assert "wymaga go sekcja atlassian.jira w config.yaml" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -97,10 +99,12 @@ def test_valid_secrets_go_to_daemon_and_masker(
     assert main(["run"]) == 0
     calls, local = fake_run
     [kwargs] = calls
-    secrets = kwargs["secrets"]
-    assert secrets.jira is not None
-    assert secrets.jira.email == EMAIL
-    assert secrets.jira.api_token.get_secret_value() == JIRA_TOKEN
+    atlassian = kwargs["secrets"].section(ATLASSIAN_SECTION)
+    assert atlassian is not None and atlassian.jira is not None
+    assert atlassian.jira.email == EMAIL
+    assert atlassian.jira.api_token.get_secret_value() == JIRA_TOKEN
     assert local.mask_text(JIRA_TOKEN) == MASK
+    assert local.mask_text(EMAIL) == MASK
+    assert local.mask_text(base64.b64encode(f"{EMAIL}:{JIRA_TOKEN}".encode()).decode()) == MASK
     assert local.mask_text(kwargs["token"]) == MASK
     assert set(kwargs) == {"token", "secrets", "db_path"}

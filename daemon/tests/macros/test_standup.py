@@ -15,6 +15,7 @@ import respx
 from structlog.testing import capture_logs
 
 from tests.helpers.clock import PinnedClock
+from tests.helpers.config import make_secrets
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.jira_fixtures import CREDENTIALS, SITE, issue, jira_config, search_page
 from tests.helpers.wait import wait_until
@@ -36,7 +37,6 @@ from zerknij.macros.standup import (
     standup_since,
     standup_text,
 )
-from zerknij.secrets import Secrets
 
 REGEX = BranchConfig().pattern
 SEARCH = SITE + "/rest/api/3/search/jql"
@@ -429,7 +429,7 @@ def standup_daemon(private_bus: str, tmp_path: Path, repos: list[Path]) -> Daemo
         jira=jira_config(),
         standup=StandupConfig(repos=repos, author_email="ja@example.invalid"),
         macros=[OTHER],
-        secrets=Secrets(jira=CREDENTIALS),
+        secrets=make_secrets(jira=CREDENTIALS),
         clock=PinnedClock(NOW),
     )
 

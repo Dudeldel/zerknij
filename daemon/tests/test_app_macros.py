@@ -8,6 +8,7 @@ import aiohttp
 import pytest
 
 from tests.helpers import bitbucket_fixtures, jira_fixtures
+from tests.helpers.config import make_secrets
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.wait import wait_until
@@ -17,7 +18,6 @@ from zerknij.app import Daemon
 from zerknij.config import MacroBoardConfig, MacroConfig
 from zerknij.core.actions import ActionError
 from zerknij.macros.model import MacrosData
-from zerknij.secrets import Secrets
 
 DEMO = MacroConfig.model_validate(
     {
@@ -186,7 +186,9 @@ async def test_builtin_branch_macros_follow_config_macros(tmp_path: Path) -> Non
         macros=[DEMO],
         jira=jira_fixtures.jira_config(),
         bitbucket=bitbucket_fixtures.bitbucket_config(),
-        secrets=Secrets(jira=jira_fixtures.CREDENTIALS, bitbucket=bitbucket_fixtures.CREDENTIALS),
+        secrets=make_secrets(
+            jira=jira_fixtures.CREDENTIALS, bitbucket=bitbucket_fixtures.CREDENTIALS
+        ),
     )
     try:
         assert daemon.macros.ids() == ["demo", "branch.open_ticket"]

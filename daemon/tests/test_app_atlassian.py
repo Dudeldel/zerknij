@@ -19,6 +19,7 @@ from tests.helpers.bitbucket_fixtures import (
     pull_request,
     user_body,
 )
+from tests.helpers.config import make_secrets
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.jira_fixtures import (
     ALL_STATUSES,
@@ -34,7 +35,6 @@ from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, RecordingFactory, make_daemon, status
 from zerknij import app
 from zerknij.core.topics import TopicStatus
-from zerknij.secrets import Secrets
 
 BITBUCKET_API = "https://api.bitbucket.org/2.0"
 LEAK_MARKER = "SEKRET"
@@ -103,7 +103,7 @@ async def test_daemon_with_jira_and_bitbucket_hides_content_when_locked(
         tmp_path / "state.db",
         jira=jira_config(),
         bitbucket=bitbucket_config(),
-        secrets=Secrets(jira=JIRA_CREDENTIALS, bitbucket=BITBUCKET_CREDENTIALS),
+        secrets=make_secrets(jira=JIRA_CREDENTIALS, bitbucket=BITBUCKET_CREDENTIALS),
         http_factory=factory,
     )
     assert len(factory.clients) == 4  # Jira, Bitbucket, Claude limits and cover art, no weather

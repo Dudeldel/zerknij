@@ -17,7 +17,7 @@ from tests.helpers.bitbucket_fixtures import (
     repo_page,
     user_body,
 )
-from tests.helpers.config import make_config
+from tests.helpers.config import make_config, make_secrets
 from zerknij import cli, doctor
 from zerknij.cli import build_parser, main
 from zerknij.config import Config
@@ -28,7 +28,7 @@ from zerknij.integrations.bitbucket import API, BitbucketClient
 from zerknij.secrets import Secrets
 
 REPOS = f"{API}/repositories/{WORKSPACE}"
-SECRETS = Secrets(bitbucket=CREDENTIALS)
+SECRETS = make_secrets(bitbucket=CREDENTIALS)
 NOW = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
 NAME = "Bitbucket: repo z review (30 dni)"
 HIT = httpx.Response(200, json=pr_page([pull_request(1)]))

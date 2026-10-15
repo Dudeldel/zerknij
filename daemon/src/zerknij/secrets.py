@@ -10,14 +10,19 @@ becomes the key name).
 import base64
 import re
 import stat
+from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 import yaml
-from pydantic import SecretStr, ValidationError, field_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator
 
-from zerknij.config import ATLASSIAN_SECTION, Config
 from zerknij.core.model import Strict as _Strict
+from zerknij.core.sections import S, SecretsModel, SectionSpec
+
+if TYPE_CHECKING:
+    from zerknij.config import Config
 
 _NO_WHITESPACE_RE = re.compile(r"\S+")
 _UNKNOWN_KEY = "(nieznany klucz)"
@@ -54,15 +59,12 @@ class AtlassianCredentials(_Strict):
         return base64.b64encode(userpass).decode("ascii")
 
 
-class Secrets(_Strict):
+class AtlassianSecrets(SecretsModel):
     jira: AtlassianCredentials | None = None
     bitbucket: AtlassianCredentials | None = None
 
-    def sections(self) -> list[str]:
-        return [name for name in ("jira", "bitbucket") if getattr(self, name) is not None]
-
     def mask_values(self) -> list[str]:
-        """Values for `logging_setup.masker`: e-mail, token and their Basic form."""
+        """E-mail, token and their Basic form for each credential."""
         values: list[str] = []
         for creds in (self.jira, self.bitbucket):
             if creds is not None:
@@ -70,35 +72,74 @@ class Secrets(_Strict):
         return values
 
 
-_KNOWN_KEYS = frozenset(Secrets.model_fields) | frozenset(AtlassianCredentials.model_fields)
+class Secrets(_Strict):
+    """Secrets by section id, each validated with the section's `secrets_model`."""
+
+    version: Literal[2] = 2
+    sections: dict[str, SecretsModel] = Field(default_factory=dict)
+
+    def section(self, spec: SectionSpec[Any, S]) -> S | None:
+        """The section's secrets, or None when the file has none (or the section has no secrets)."""
+        model = self.sections.get(spec.id)
+        if model is None or spec.secrets_model is None:
+            return None
+        if not isinstance(model, spec.secrets_model):
+            raise TypeError(
+                f"sekrety sekcji {spec.id} to {type(model).__name__}, "
+                f"oczekiwano {spec.secrets_model.__name__}"
+            )
+        return model
+
+    def mask_values(self) -> list[str]:
+        """Values for `logging_setup.masker` from every section."""
+        return [value for model in self.sections.values() for value in model.mask_values()]
 
 
-def _required_sections(config: Config) -> list[str]:
-    atlassian = config.section(ATLASSIAN_SECTION)
-    if atlassian is None:
-        return []
-    return [
-        name
-        for name, section in (("jira", atlassian.jira), ("bitbucket", atlassian.bitbucket))
-        if section is not None
-    ]
+def _secrets_specs() -> list[SectionSpec[Any, Any]]:
+    # Imported here: config imports the secrets models from this module.
+    from zerknij.config import known_sections
+
+    return [spec for spec in known_sections() if spec.secrets_model is not None]
 
 
-def _location(loc: tuple[int | str, ...]) -> str:
-    parts = [str(part) if part in _KNOWN_KEYS else _UNKNOWN_KEY for part in loc]
+def _known_keys(specs: list[SectionSpec[Any, Any]]) -> frozenset[str]:
+    keys = {"version", *AtlassianCredentials.model_fields}
+    for spec in specs:
+        assert spec.secrets_model is not None
+        keys |= {spec.id, *spec.secrets_model.model_fields}
+    return frozenset(keys)
+
+
+def _required(config: "Config", specs: list[SectionSpec[Any, Any]]) -> list[tuple[str, str]]:
+    """(section id, field) pairs that the enabled config sections need in the secrets."""
+    required: list[tuple[str, str]] = []
+    for spec in specs:
+        section_config = config.section(spec)
+        if section_config is not None:
+            required += [(spec.id, name) for name in spec.required_secrets(section_config)]
+    return required
+
+
+def _location(loc: tuple[int | str, ...], known: frozenset[str]) -> str:
+    parts = [str(part) if part in known else _UNKNOWN_KEY for part in loc]
     return ".".join(parts) or "(całość)"
 
 
-def load_secrets(path: Path, config: Config) -> Secrets:
-    """Loads the secrets; sections required by the config must be present. Error: SecretsError."""
-    required = _required_sections(config)
+def load_secrets(path: Path, config: "Config") -> Secrets:
+    """Loads the secrets; sections required by the config must be present. Error: SecretsError.
+
+    A v1 file is migrated in memory only (the file is not rewritten).
+    """
+    specs = _secrets_specs()
+    required = _required(config, specs)
+    names = [f"{section}.{name}" for section, name in required]
     try:
         mode = stat.S_IMODE(path.stat().st_mode)
     except FileNotFoundError:
         if not required:
             return Secrets()
         raise SecretsError(
-            f"Brak pliku {path} z tokenami Atlassian (wymaga go sekcja {' i '.join(required)} "
+            f"Brak pliku {path} z tokenami (wymaga go sekcja {' i '.join(names)} "
             "w config.yaml; instrukcja w docs/setup.md)"
         ) from None
     except OSError as exc:
@@ -111,14 +152,18 @@ def load_secrets(path: Path, config: Config) -> Secrets:
         raise SecretsError(f"{path}: nie można odczytać pliku ({exc.strerror})") from None
     except UnicodeDecodeError:
         raise SecretsError(f"{path}: nie można odczytać pliku (kodowanie inne niż UTF-8)") from None
-    secrets = _parse(path, text)
-    missing = [name for name in required if getattr(secrets, name) is None]
+    secrets = _parse(path, text, specs)
+    missing = [
+        f"{section}.{name}"
+        for section, name in required
+        if getattr(secrets.sections.get(section), name, None) is None
+    ]
     if missing:
         raise SecretsError(f"{path}: brak sekcji {' i '.join(missing)} (wymaga jej config.yaml)")
     return secrets
 
 
-def _parse(path: Path, text: str) -> Secrets:
+def _parse(path: Path, text: str, specs: list[SectionSpec[Any, Any]]) -> Secrets:
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
@@ -133,11 +178,50 @@ def _parse(path: Path, text: str) -> Secrets:
         raw = {}
     if not isinstance(raw, dict):
         raise SecretsError(f"{path}: oczekiwano mapy na najwyższym poziomie")
-    try:
-        return Secrets.model_validate(raw)
-    except ValidationError as exc:
-        lines = [f"{path}: błędy w pliku sekretów:"]
-        for err in exc.errors(include_input=False, include_context=False, include_url=False):
-            msg = err["msg"].removeprefix("Value error, ")
-            lines.append(f"  - {_location(err['loc'])}: {msg}")
-        raise SecretsError("\n".join(lines)) from None
+    return secrets_from_raw(raw, source=str(path), specs=specs)
+
+
+def secrets_from_raw(
+    raw: Mapping[str, Any],
+    *,
+    source: str,
+    specs: list[SectionSpec[Any, Any]] | None = None,
+) -> Secrets:
+    """Validate a raw secrets mapping (v1 is migrated in memory); every error in one SecretsError.
+
+    `source` names the file in errors; `specs` are the sections with secrets (default: every
+    known section that has a `secrets_model`).
+    """
+    # Imported here: config_migration imports config, which imports this module.
+    from zerknij.config_migration import migrate_secrets_1_to_2
+
+    if specs is None:
+        specs = _secrets_specs()
+    version = raw.get("version", 1)
+    if isinstance(version, bool) or version not in (1, 2):
+        # Without the value: it is file content.
+        raise SecretsError(f"{source}: nieobsługiwana wersja pliku sekretów (obsługiwane: 1, 2)")
+    if version == 1:
+        raw = migrate_secrets_1_to_2(raw)
+    by_id = {spec.id: spec for spec in specs}
+    known = _known_keys(specs)
+    lines: list[str] = []
+    sections: dict[str, SecretsModel] = {}
+    for key, value in raw.items():
+        if key == "version":
+            continue
+        spec = by_id.get(key)
+        if spec is None or spec.secrets_model is None:
+            lines.append(f"  - {_location((key,), known)}: Extra inputs are not permitted")
+            continue
+        if value is None:
+            continue  # an empty section is an absent one
+        try:
+            sections[key] = spec.secrets_model.model_validate(value)
+        except ValidationError as exc:
+            for err in exc.errors(include_input=False, include_context=False, include_url=False):
+                msg = err["msg"].removeprefix("Value error, ")
+                lines.append(f"  - {_location((key, *err['loc']), known)}: {msg}")
+    if lines:
+        raise SecretsError("\n".join([f"{source}: błędy w pliku sekretów:", *lines]))
+    return Secrets(sections=sections)

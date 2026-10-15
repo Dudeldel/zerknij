@@ -3,8 +3,8 @@
 from pathlib import Path
 
 from tests.helpers.bitbucket_fixtures import CREDENTIALS, bitbucket_config
+from tests.helpers.config import make_secrets
 from tests.test_app import NO_BUS, make_daemon
-from zerknij.secrets import Secrets
 
 BITBUCKET_ACTIONS = ["bitbucket.open", "branch.open_pr"]
 
@@ -14,7 +14,7 @@ async def test_bitbucket_section_registers_actions(tmp_path: Path) -> None:
         NO_BUS,
         tmp_path / "state.db",
         bitbucket=bitbucket_config(),
-        secrets=Secrets(bitbucket=CREDENTIALS),
+        secrets=make_secrets(bitbucket=CREDENTIALS),
     )
     try:
         names = daemon.registry.names()

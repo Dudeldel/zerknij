@@ -27,6 +27,7 @@ from zerknij.core.sections import C, SecretsModel, SectionSpec
 from zerknij.hubs.watch import TAB_GROUP_COLORS, check_pattern
 from zerknij.integrations.chrome import is_web_url
 from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
+from zerknij.secrets import AtlassianSecrets
 
 _LISTEN_RE = re.compile(
     r"(?:\[(?P<v6>[0-9A-Fa-f:.]+)\]|(?P<host>[^:\[\]]+)):(?P<port>\d{1,5})", re.ASCII
@@ -936,8 +937,21 @@ class MacrosSection(_Strict):
 WEATHER_SECTION: SectionSpec[WeatherConfig, SecretsModel] = SectionSpec(
     id="weather", model=WeatherConfig
 )
-ATLASSIAN_SECTION: SectionSpec[AtlassianSection, SecretsModel] = SectionSpec(
-    id="atlassian", model=AtlassianSection
+
+
+def _atlassian_required_secrets(section: AtlassianSection) -> tuple[str, ...]:
+    return tuple(
+        name
+        for name, value in (("jira", section.jira), ("bitbucket", section.bitbucket))
+        if value is not None
+    )
+
+
+ATLASSIAN_SECTION: SectionSpec[AtlassianSection, AtlassianSecrets] = SectionSpec(
+    id="atlassian",
+    model=AtlassianSection,
+    secrets_model=AtlassianSecrets,
+    required_secrets=_atlassian_required_secrets,
 )
 GOOGLE_SECTION: SectionSpec[GoogleSection, SecretsModel] = SectionSpec(
     id="google", model=GoogleSection

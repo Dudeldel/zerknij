@@ -20,6 +20,7 @@ import respx
 
 from tests.helpers import bitbucket_fixtures
 from tests.helpers.clock import PinnedClock
+from tests.helpers.config import make_secrets
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.fake_mpris import ExportPlayer, track_metadata
@@ -43,7 +44,6 @@ from zerknij.integrations.bitbucket import API as BITBUCKET_API
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import MARKER_ENV, LinuxTerminal, terminal_argv
 from zerknij.platform.terminal import TerminalTabSpec
-from zerknij.secrets import Secrets
 
 ALL_TOPICS = [
     "session",
@@ -194,7 +194,7 @@ async def m7(
         bitbucket=bitbucket_fixtures.bitbucket_config(),
         standup=StandupConfig(repos=[work], author_email="ja@example.invalid"),
         macros=[startup_macro(tabs_dir)],
-        secrets=Secrets(jira=CREDENTIALS, bitbucket=bitbucket_fixtures.CREDENTIALS),
+        secrets=make_secrets(jira=CREDENTIALS, bitbucket=bitbucket_fixtures.CREDENTIALS),
         # The test repo's commits have fixed dates: standup computes `since` from the daemon clock.
         clock=PinnedClock(NOW),
     )

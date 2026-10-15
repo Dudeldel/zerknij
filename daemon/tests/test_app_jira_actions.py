@@ -2,16 +2,16 @@
 
 from pathlib import Path
 
+from tests.helpers.config import make_secrets
 from tests.helpers.jira_fixtures import CREDENTIALS, jira_config
 from tests.test_app import NO_BUS, make_daemon
-from zerknij.secrets import Secrets
 
 JIRA_ACTIONS = ["branch.open_ticket", "jira.open", "jira.transition", "jira.transitions"]
 
 
 async def test_jira_section_registers_four_actions(tmp_path: Path) -> None:
     daemon = make_daemon(
-        NO_BUS, tmp_path / "state.db", jira=jira_config(), secrets=Secrets(jira=CREDENTIALS)
+        NO_BUS, tmp_path / "state.db", jira=jira_config(), secrets=make_secrets(jira=CREDENTIALS)
     )
     try:
         names = daemon.registry.names()

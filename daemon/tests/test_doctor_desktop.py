@@ -11,7 +11,7 @@ import httpx
 import pytest
 import respx
 
-from tests.helpers.config import make_config
+from tests.helpers.config import make_config, make_secrets
 from tests.helpers.fake_dbus import FakeDiscordApp, start_private_bus
 from tests.helpers.fake_mpris import ExportPlayer
 from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
@@ -49,7 +49,6 @@ from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.platform.linux.notifications import LinuxNotificationMonitor
 from zerknij.platform.linux.stats import LinuxSystemStats, disk_usage
 from zerknij.platform.linux.terminal import LinuxTerminal
-from zerknij.secrets import Secrets
 
 PLAYER = MediaConfig(player="testplayer")
 NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
@@ -497,7 +496,7 @@ async def test_standup_unknown_statuses_from_jira(
         return_value=httpx.Response(200, json=status_list(without_to_test))
     )
     config = make_config(standup=standup([repo]), jira=jira_config())
-    check = await check_standup(config, Secrets(jira=CREDENTIALS))
+    check = await check_standup(config, make_secrets(jira=CREDENTIALS))
     assert not check.ok
     assert 'Jira: nieznane nazwy statusów: "To Test"' in check.detail
     assert "SEKRET" not in check.detail
@@ -509,7 +508,7 @@ async def test_standup_known_statuses(tmp_path: Path, respx_mock: respx.MockRout
         return_value=httpx.Response(200, json=status_list(ALL_STATUSES))
     )
     config = make_config(standup=standup([repo]), jira=jira_config())
-    check = await check_standup(config, Secrets(jira=CREDENTIALS))
+    check = await check_standup(config, make_secrets(jira=CREDENTIALS))
     assert check.ok
 
 
@@ -521,7 +520,7 @@ async def test_standup_jira_error_is_a_problem(
         return_value=httpx.Response(503, text="SEKRET")
     )
     config = make_config(standup=standup([repo]), jira=jira_config())
-    check = await check_standup(config, Secrets(jira=CREDENTIALS))
+    check = await check_standup(config, make_secrets(jira=CREDENTIALS))
     assert not check.ok
     assert "503" in check.detail
     assert "SEKRET" not in check.detail

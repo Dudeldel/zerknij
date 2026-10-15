@@ -286,9 +286,11 @@ async def check_standup(config: Config, secrets: Secrets | None) -> Check:
     for repo in standup.repos:
         await _check_standup_repo(repo, standup.exclude_branches, config, report)
     jira = _atlassian(config).jira
-    if jira is not None and secrets is not None and secrets.jira is not None:
+    atlassian_secrets = secrets.section(ATLASSIAN_SECTION) if secrets is not None else None
+    credentials = atlassian_secrets.jira if atlassian_secrets is not None else None
+    if jira is not None and credentials is not None:
         async with make_http_client() as http:
-            client = JiraClient(http, api_url=jira.api_url, credentials=secrets.jira)
+            client = JiraClient(http, api_url=jira.api_url, credentials=credentials)
             try:
                 known = await client.status_names()
             except SourceFailure as exc:

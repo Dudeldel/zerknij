@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers.config import make_secrets
 from tests.helpers.jira_fixtures import CREDENTIALS, jira_config
 from tests.test_app import NO_BUS, RecordingFactory, make_daemon
 from zerknij.app import StartupError
@@ -18,7 +19,7 @@ async def test_jira_section_creates_client_and_topic(tmp_path: Path) -> None:
         NO_BUS,
         tmp_path / "state.db",
         jira=jira_config(),
-        secrets=Secrets(jira=CREDENTIALS),
+        secrets=make_secrets(jira=CREDENTIALS),
         http_factory=factory,
     )
     try:
@@ -48,5 +49,5 @@ async def test_without_jira_section_topic_is_disabled(tmp_path: Path) -> None:
 
 
 def test_jira_section_without_secrets_is_startup_error(tmp_path: Path) -> None:
-    with pytest.raises(StartupError, match=r"Brak sekcji jira w secrets\.yaml"):
+    with pytest.raises(StartupError, match=r"Brak sekcji atlassian\.jira w secrets\.yaml"):
         make_daemon(NO_BUS, tmp_path / "state.db", jira=jira_config(), secrets=Secrets())

@@ -1,4 +1,4 @@
-"""`make_config`: a `Config` from v1-style keyword arguments, through the real loader."""
+"""`make_config` and `make_secrets`: from v1-style keyword arguments, through the real loaders."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -6,8 +6,9 @@ from typing import Any
 from pydantic import BaseModel
 
 from zerknij.config import Config, config_from_raw
-from zerknij.config_migration import migrate_config_1_to_2
+from zerknij.config_migration import migrate_config_1_to_2, migrate_secrets_1_to_2
 from zerknij.core.sections import SectionSpec
+from zerknij.secrets import Secrets, secrets_from_raw
 
 
 def _plain(value: Any) -> Any:
@@ -25,3 +26,8 @@ def make_config(
     """v1 keywords (`jira=`, `macros=`, `macro_board=`, …) with model instances or plain values."""
     raw = {key: _plain(value) for key, value in kwargs.items()}
     return config_from_raw(migrate_config_1_to_2(raw), source="test", sections=sections)
+
+
+def make_secrets(**kwargs: Any) -> Secrets:
+    """v1 keywords (`jira=`, `bitbucket=`) with `AtlassianCredentials` or plain mappings."""
+    return secrets_from_raw(migrate_secrets_1_to_2(kwargs), source="test")

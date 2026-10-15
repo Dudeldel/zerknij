@@ -43,7 +43,7 @@ from zerknij.integrations.jira import JiraClient, build_jql
 from zerknij.integrations.openmeteo import OpenMeteoClient
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.serial import SerialPorts
-from zerknij.secrets import Secrets, SecretsError, load_secrets
+from zerknij.secrets import AtlassianSecrets, Secrets, SecretsError, load_secrets
 from zerknij.sources.claude_usage import UsageWindow, parse_usage
 from zerknij.sources.clock import WEEKDAYS_SHORT_PL
 from zerknij.sources.health import DisplayUsbHealth
@@ -92,12 +92,28 @@ def check_secrets(config: Config | None) -> tuple[Check, Secrets | None]:
     except SecretsError as exc:
         return Check(name, False, str(exc)), None
     except FileNotFoundError:
-        detail = f"brak {path} (niepotrzebny: brak sekcji jira i bitbucket)"
+        detail = f"brak {path} (niepotrzebny: żadna sekcja config.yaml go nie wymaga)"
         return Check(name, True, detail), secrets
     except OSError as exc:
         return Check(name, False, f"{path}: nie można odczytać pliku ({exc.strerror})"), None
-    sections = ", ".join(secrets.sections()) or "brak"
+    sections = ", ".join(_present_secrets(secrets)) or "brak"
     return Check(name, True, f"{path} ({mode:04o}, sekcje: {sections})"), secrets
+
+
+def _present_secrets(secrets: Secrets) -> list[str]:
+    """`section.field` of every secret present in the file."""
+    return [
+        f"{section_id}.{field}"
+        for section_id, model in secrets.sections.items()
+        for field in type(model).model_fields
+        if getattr(model, field) is not None
+    ]
+
+
+def _credentials(secrets: Secrets | None) -> AtlassianSecrets:
+    # No secrets (or no atlassian section in them) reads as one without credentials.
+    section = secrets.section(ATLASSIAN_SECTION) if secrets is not None else None
+    return section or AtlassianSecrets()
 
 
 def _atlassian(config: Config) -> AtlassianSection:
@@ -129,10 +145,11 @@ async def check_jira(config: Config, secrets: Secrets | None) -> list[Check]:
     jira = _atlassian(config).jira
     if jira is None:
         return [Check("Jira", True, "wyłączona (brak sekcji jira)")]
-    if secrets is None or secrets.jira is None:
+    credentials = _credentials(secrets).jira
+    if credentials is None:
         return [Check("Jira", False, "pominięto: brak poświadczeń z secrets.yaml")]
     async with make_http_client() as http:
-        client = JiraClient(http, api_url=jira.api_url, credentials=secrets.jira)
+        client = JiraClient(http, api_url=jira.api_url, credentials=credentials)
         try:
             unknown = find_unknown_statuses(jira.statuses, await client.status_names())
         except SourceFailure as exc:
@@ -185,10 +202,11 @@ async def check_bitbucket(config: Config, secrets: Secrets | None) -> list[Check
     bitbucket = _atlassian(config).bitbucket
     if bitbucket is None:
         return [Check("Bitbucket", True, "wyłączony (brak sekcji bitbucket)")]
-    if secrets is None or secrets.bitbucket is None:
+    credentials = _credentials(secrets).bitbucket
+    if credentials is None:
         return [Check("Bitbucket", False, "pominięto: brak poświadczeń z secrets.yaml")]
     async with make_http_client() as http:
-        client = BitbucketClient(http, credentials=secrets.bitbucket)
+        client = BitbucketClient(http, credentials=credentials)
         try:
             uuid = await client.user_uuid()
             count = 0
@@ -207,12 +225,13 @@ async def check_repo_discovery(
     bitbucket = _atlassian(config).bitbucket
     if bitbucket is None:
         return Check(name, False, "pominięto: brak sekcji bitbucket w config.yaml")
-    if secrets is None or secrets.bitbucket is None:
+    credentials = _credentials(secrets).bitbucket
+    if credentials is None:
         return Check(name, False, "pominięto: brak poświadczeń z secrets.yaml")
     since = (now or datetime.now(UTC)).astimezone(UTC) - timedelta(days=DISCOVERY_DAYS)
     limit = asyncio.Semaphore(DISCOVERY_CONCURRENCY)
     async with make_http_client() as http:
-        client = BitbucketClient(http, credentials=secrets.bitbucket)
+        client = BitbucketClient(http, credentials=credentials)
 
         async def reviewed(repo: str, uuid: str) -> bool:
             async with limit:
