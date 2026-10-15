@@ -6,13 +6,13 @@ from typing import Any
 import httpx
 import pytest
 import respx
-from zerknij.modules.weather.config import WeatherConfig
 
 from tests.helpers.clock import FakeClock
 from zerknij.core.clock import TZ
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
 from zerknij.modules.weather.client import FORECAST_URL, OpenMeteoClient
+from zerknij.modules.weather.config import WeatherConfig
 from zerknij.modules.weather.source import WeatherSource, parse_forecast
 
 NOW = datetime(2026, 9, 29, 10, 45, tzinfo=TZ)
