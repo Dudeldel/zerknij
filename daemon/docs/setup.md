@@ -24,7 +24,7 @@ The examples assume the repo is cloned to `~/zerknij`; adjust the paths to your 
    ```
    `cp -n` does not overwrite an existing file. If `~/.config/zerknij/` already holds files of another version (e.g. v1), move them elsewhere first.
    In `config.yaml` set `weather.latitude` and `weather.longitude` to your location.
-   The example config has the `jira` and `bitbucket` sections enabled, so without `~/.config/zerknij/secrets.yaml` step 3 fails with "Brak pliku … secrets.yaml" (file missing). Before step 3 create `secrets.yaml` and fill in those sections following steps 1–3 of [Atlassian (M2)](#atlassian-m2) or, to start without Jira and Bitbucket, remove the `jira` and `bitbucket` sections from `config.yaml`.
+   The example config has `atlassian.jira` and `atlassian.bitbucket` enabled, so without `~/.config/zerknij/secrets.yaml` step 3 fails with "Brak pliku … secrets.yaml" (file missing). Before step 3 create `secrets.yaml` and fill it in following steps 1–3 of [Atlassian (M2)](#atlassian-m2) or, to start without Jira and Bitbucket, remove the `atlassian` section from `config.yaml`.
 3. Trial run in the foreground (Ctrl+C stops it):
    ```bash
    uv run zerknij run
@@ -42,6 +42,23 @@ The examples assume the repo is cloned to `~/zerknij`; adjust the paths to your 
    ```bash
    uv run zerknij doctor          # every item with ✔
    ```
+
+## Config version 2
+
+`config.yaml` and `secrets.yaml` start with `version: 2`. The core keys (`api`, `privacy`, `logging`, `ui`, `display_usb`) stay at the top level; every other key is a section owned by one module (`weather`, `atlassian`, `google`, `claude`, `browser`, `mail`, `media`, `discord`, `macros`). Compared to version 1 (files without `version`):
+
+- `jira`, `bitbucket`, `dev_repo` and `branch` moved under `atlassian`;
+- `calendar`, `chat` and `tasks` moved under `google`, next to `accounts`;
+- the macro list moved to `macros.items`, `macro_board` to `macros.board` and `standup` to `macros.standup`;
+- in `secrets.yaml` the `jira` and `bitbucket` credentials moved under `atlassian`.
+
+`uv run zerknij run` (so also the service) and `uv run zerknij doctor` rewrite version 1 files to version 2 by themselves and print what they did, e.g. "Konfiguracja przepisana do wersji 2: … (kopia: …; komentarze zostały tylko w kopii)" (config rewritten to version 2; copy: …; comments kept only in the copy). Both files are checked before anything is written, so an invalid file leaves both untouched. Details:
+
+- **Backups:** before the rewrite the original goes to `config.yaml.bak-v1` and `secrets.yaml.bak-v1` next to it; when that name is taken, to `.bak-v1.2`, `.bak-v1.3` and so on (an existing backup is never overwritten). A backup keeps the original's mode; the secrets backup is 0600.
+- **Comments:** the rewritten file is plain YAML without comments; your comments are kept only in the backup. Copy the ones you need back by hand.
+- **Going back to older code** (e.g. checking out a commit from before version 2): older code rejects the version 2 layout, so first restore the backups, e.g. `cp ~/.config/zerknij/config.yaml.bak-v1 ~/.config/zerknij/config.yaml` (and the same for `secrets.yaml`, keeping mode 0600).
+- **Symlinked files:** a version 1 `config.yaml` or `secrets.yaml` that is a symbolic link is not rewritten; `run` and `doctor` stop with "… jest dowiązaniem symbolicznym, więc nie zostanie przepisany do wersji 2" (is a symbolic link, so it will not be rewritten to version 2). Replace the link with a regular file (e.g. `cp --remove-destination "$(readlink -f config.yaml)" config.yaml` in `~/.config/zerknij`) and run again, or rewrite the target file by hand to version 2 following `config.example.yaml`.
+- Other commands that read the config (e.g. `state`, `watch`, `auth google`) understand a version 1 file in memory and never write it.
 
 ## Migrating from deskstation
 
@@ -70,15 +87,17 @@ Topics `jira` (my tickets) and `bitbucket` (PRs awaiting my review) plus the act
    ```
    Content:
    ```yaml
-   jira:
-     email: <Atlassian account address>
-     api_token: <Jira token>
-   bitbucket:
-     email: <Atlassian account address>
-     api_token: <Bitbucket token with scopes>
+   version: 2
+   atlassian:
+     jira:
+       email: <Atlassian account address>
+       api_token: <Jira token>
+     bitbucket:
+       email: <Atlassian account address>
+       api_token: <Bitbucket token with scopes>
    ```
-   The `jira` section is required when `config.yaml` has a `jira` section, and `bitbucket` when it has a `bitbucket` section. Tokens and their Basic form are masked in logs.
-3. **`config.yaml`:** add the `jira`, `bitbucket`, `dev_repo` (path of this machine's working repo) and `branch` sections from `config.example.yaml`. `jira.statuses` are status names exactly as in Jira (case and spaces). With a scoped Jira token set `jira.api_base: https://api.atlassian.com/ex/jira/<cloudId>` (the `api.atlassian.com` gateway; the cloud ID is returned by `https://<site>.atlassian.net/_edge/tenant_info`); `jira.site` stays the address used for links.
+   `atlassian.jira` is required when `config.yaml` has `atlassian.jira`, and `atlassian.bitbucket` when it has `atlassian.bitbucket`. Tokens and their Basic form are masked in logs.
+3. **`config.yaml`:** add the `atlassian` section from `config.example.yaml` (`jira`, `bitbucket`, `dev_repo` with the path of this machine's working repo, and `branch`). `atlassian.jira.statuses` are status names exactly as in Jira (case and spaces). With a scoped Jira token set `atlassian.jira.api_base: https://api.atlassian.com/ex/jira/<cloudId>` (the `api.atlassian.com` gateway; the cloud ID is returned by `https://<site>.atlassian.net/_edge/tenant_info`); `atlassian.jira.site` stays the address used for links.
 4. **Restart and check:**
    ```bash
    systemctl --user restart zerknij
@@ -104,7 +123,7 @@ Topics `calendar` (meetings with Meet, `meeting.soon` events), `chat` (unread in
    install -d -m 700 ~/.config/zerknij/google
    install -m 600 ~/Downloads/client_secret_<client-id>.json ~/.config/zerknij/google/client-work.json
    ```
-3. **`config.yaml`:** add the `google`, `calendar`, `chat` and `tasks` sections from `config.example.yaml`. `google.accounts.work.email` is the address of the account you log in with. `tasks.lists` is `all` or list titles exactly as in Google Tasks.
+3. **`config.yaml`:** add the `google` section from `config.example.yaml` (`accounts`, `calendar`, `chat` and `tasks`). `google.accounts.work.email` is the address of the account you log in with. `google.tasks.lists` is `all` or list titles exactly as in Google Tasks.
 4. **Login** (on every machine, after step 3, because the command reads the address from the config):
    ```bash
    uv run zerknij auth google --account work
@@ -175,7 +194,7 @@ Topic `mail` (unread from the Inbox of each configured account in Thunderbird, `
 
 ## Desktop (M7)
 
-Topics `media` (player) and `mic` (microphone), actions `media.*`, `mic.*`, `session.lock` (screen lock like Super+L) and `macro.run`, the `macros` topic with macros from the config and built-in ones (`standup` labelled "Podsumowanie wczoraj", `branch.open_ticket`; the `branch.open_pr` action has no macro) and the `macro.finished` event. Each machine has its own `standup` and `macros` sections in `config.yaml`. Add them only once the service runs M7 code (`uv run zerknij install-service`): older code rejects unknown keys, and the service stays `failed`.
+Topics `media` (player) and `mic` (microphone), actions `media.*`, `mic.*`, `session.lock` (screen lock like Super+L) and `macro.run`, the `macros` topic with macros from the config and built-in ones (`standup` labelled "Podsumowanie wczoraj", `branch.open_ticket`; the `branch.open_pr` action has no macro) and the `macro.finished` event. Each machine has its own `macros` section (with `items`, `board` and `standup`) in `config.yaml`. Add them only once the service runs M7 code (`uv run zerknij install-service`): older code rejects unknown keys, and the service stays `failed`.
 
 ### Media
 
@@ -198,25 +217,26 @@ A macro from the config is a list of steps executed in order. Each step is a map
 
 ```yaml
 macros:
-  - id: startup
-    label: Startup
-    steps:
-      - browser.tabs:
-          tabs:
-            - https://www.facebook.com/messages/
-            - {url: "https://mail.google.com/mail/u/?authuser=jan.kowalski@example.com", title: jan.kowalski@example.com}
-            - {url: "https://mail.google.com/mail/u/?authuser=jan.prywatny@example.org", title: jan.prywatny@example.org}
-            - https://poczta.example.org/
-            - https://web.whatsapp.com/
-            - https://outlook.cloud.microsoft/mail/
-            - https://tasks.google.com/?authuser=jan.kowalski@example.com
-      - launch: {argv: [discord], skip_if_running: Discord}
-      - launch: {argv: [spotify, --audio-api=pulseaudio], skip_if_running: spotify}
-      - launch: {argv: [keepass2], skip_if_running: cli}
-      - terminal:
-          tabs:
-            - {cwd: /home/user/work/app}
-            - {cwd: /home/user/work/app, command: claude}
+  items:
+    - id: startup
+      label: Startup
+      steps:
+        - browser.tabs:
+            tabs:
+              - https://www.facebook.com/messages/
+              - {url: "https://mail.google.com/mail/u/?authuser=jan.kowalski@example.com", title: jan.kowalski@example.com}
+              - {url: "https://mail.google.com/mail/u/?authuser=jan.prywatny@example.org", title: jan.prywatny@example.org}
+              - https://poczta.example.org/
+              - https://web.whatsapp.com/
+              - https://outlook.cloud.microsoft/mail/
+              - https://tasks.google.com/?authuser=jan.kowalski@example.com
+        - launch: {argv: [discord], skip_if_running: Discord}
+        - launch: {argv: [spotify, --audio-api=pulseaudio], skip_if_running: spotify}
+        - launch: {argv: [keepass2], skip_if_running: cli}
+        - terminal:
+            tabs:
+              - {cwd: /home/user/work/app}
+              - {cwd: /home/user/work/app, command: claude}
 ```
 
 - **`browser.tab_group`:** a tab group in Chrome via the M4 extension. Tabs that are already open join the group without duplicates. Without a connected extension the daemon starts Chrome and waits for the connection.
@@ -235,7 +255,7 @@ The Macros screen shows three favourite macros as status rows and the "Wszystkie
 
 - **`icon`:** optional icon name of a macro from the config, one of the 53 names listed below (glyphs from https://fonts.google.com/icons). A name outside the list is a config error.
 - **`color`:** optional macro color, the same set as Chrome tab group colors: `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`.
-- **`macro_board.favorites`:** list of macro ids shown as favourites, at most 3, in the given order. An id is a macro id from `macros` or a built-in macro (`standup`, `branch.open_ticket`). A repeated or unknown id is a config error. A built-in macro without its section (`standup` without a `standup` section, `branch.open_ticket` without a `jira` section) is simply skipped, so one list works on several machines. Without a `macro_board` section the favourites are the first three macros (in order: macros from the config, `standup`, `branch.open_ticket`). An explicit empty list (`favorites: []`) leaves only the "Wszystkie" tile.
+- **`macros.board.favorites`:** list of macro ids shown as favourites, at most 3, in the given order. An id is a macro id from `macros.items` or a built-in macro (`standup`, `branch.open_ticket`). A repeated or unknown id is a config error. A built-in macro without its section (`standup` without `macros.standup`, `branch.open_ticket` without `atlassian.jira`) is simply skipped, so one list works on several machines. Without `macros.board` the favourites are the first three macros (in order: macros from the config, `standup`, `branch.open_ticket`). An explicit empty list (`favorites: []`) leaves only the "Wszystkie" tile.
 - Built-in macros have a fixed look: `standup` (`record_voice_over`, `purple`) and `branch.open_ticket` (`confirmation_number`, `blue`).
 
 Icons (53): `mail`, `chat`, `forum`, `sms`, `event`, `schedule`, `videocam`, `music_note`, `mic`, `lock`, `task_alt`, `refresh`, `open_in_new`, `bolt`, `rocket_launch`, `record_voice_over`, `confirmation_number`, `merge`, `smart_toy`, `sync`, `history`, `apps`, `language`, `link`, `home`, `work`, `code`, `terminal`, `folder`, `description`, `bug_report`, `build`, `settings`, `search`, `cloud`, `database`, `dns`, `shopping_cart`, `payments`, `receipt_long`, `account_balance`, `school`, `star`, `favorite`, `bookmark`, `calendar_month`, `call`, `groups`, `person`, `photo_camera`, `monitoring`, `dashboard`, `map`.
@@ -243,37 +263,39 @@ Icons (53): `mail`, `chat`, `forum`, `sms`, `event`, `schedule`, `videocam`, `mu
 A macro link is an ordinary macro with a single `browser.tabs` step (the tab is switched to or, when missing, opened):
 
 ```yaml
-macro_board:
-  favorites: [startup, lock, standup]
 macros:
-  - id: jira
-    label: Jira
-    icon: confirmation_number
-    color: blue
-    steps:
-      - browser.tabs:
-          tabs:
-            - https://demo.atlassian.net/jira/your-work
+  board:
+    favorites: [startup, lock, standup]
+  items:
+    - id: jira
+      label: Jira
+      icon: confirmation_number
+      color: blue
+      steps:
+        - browser.tabs:
+            tabs:
+              - https://demo.atlassian.net/jira/your-work
 ```
 
 `doctor` (item `ulubione makra`, favourite macros) lists which favourites the daemon will publish and which it skipped (e.g. `pominięte: standup (brak sekcji standup)`).
 
 ### Standup
 
-The built-in `standup` macro compiles a standup list: "Zrobione" (done: your tickets, assigned to you now or earlier, moved from `from_status` to `to_status` since the start of the previous working day from `workdays`), "W toku" (in progress: your tickets in `from_status`) and "Pushe" (pushes: your commits on remote branches of the repos in `repos`, after `git fetch`). The `standup` section from `config.example.yaml`:
+The built-in `standup` macro compiles a standup list: "Zrobione" (done: your tickets, assigned to you now or earlier, moved from `from_status` to `to_status` since the start of the previous working day from `workdays`), "W toku" (in progress: your tickets in `from_status`) and "Pushe" (pushes: your commits on remote branches of the repos in `repos`, after `git fetch`). `macros.standup` from `config.example.yaml`:
 
 ```yaml
-standup:
-  repos: [/home/user/work/app]
-  author_email: jan.kowalski@example.com
-  from_status: In Dev
-  to_status: To Test
-  exclude_branches: ["origin/HEAD", "origin/master", "origin/main", "origin/develop", "origin/stable*", "origin/release*"]
-  workdays: [mon, tue, wed, thu, fri]
+macros:
+  standup:
+    repos: [/home/user/work/app]
+    author_email: jan.kowalski@example.com
+    from_status: In Dev
+    to_status: To Test
+    exclude_branches: ["origin/HEAD", "origin/master", "origin/main", "origin/develop", "origin/stable*", "origin/release*"]
+    workdays: [mon, tue, wed, thu, fri]
 ```
 
 - `author_email` is the commit author address (`git config user.email` in the repo).
-- Status names exactly as in Jira. Without a `jira` section the Jira sections are empty, and the result carries a warning.
+- Status names exactly as in Jira. Without `atlassian.jira` the Jira sections are empty, and the result carries a warning.
 - `exclude_branches` are remote branch patterns (as in `git log --exclude`) whose commits do not go into "Pushe".
 - A Jira or `git fetch` error does not abort the standup: the result is partial, and the message goes into `warnings` and into the "Uwagi:" (notes) section at the end of the text.
 
@@ -427,9 +449,9 @@ The "ekran USB" line is one of: disabled, no board connected, connected (port, f
 | state dump | `uv run zerknij state` or `uv run zerknij state weather` |
 | refresh a topic | `uv run zerknij action source.refresh '{"topic": "weather"}'` |
 | restart after a config change | `systemctl --user restart zerknij` |
-| repos with reviews outside `bitbucket.repos` | `uv run zerknij doctor --discover-repos` |
+| repos with reviews outside `atlassian.bitbucket.repos` | `uv run zerknij doctor --discover-repos` |
 | open a ticket in Chrome | `uv run zerknij action jira.open '{"key": "DEMO-101"}'` |
-| ticket from the current `dev_repo` branch | `uv run zerknij action branch.open_ticket` |
+| ticket from the current `atlassian.dev_repo` branch | `uv run zerknij action branch.open_ticket` |
 | messenger counters | `uv run zerknij state messengers` |
 | Messenger or WhatsApp tab | `uv run zerknij action messengers.open '{"app": "messenger"}'` |
 | join a meeting | `uv run zerknij action meet.join '{"event_id": "<id from state calendar>"}'` |
@@ -451,6 +473,7 @@ The "ekran USB" line is one of: disabled, no board connected, connected (port, f
 | `~/.config/zerknij/config.yaml` | configuration (template: `config.example.yaml`) | 0644 |
 | `~/.config/zerknij/api_token` | API token, generated on first start | 0600 |
 | `~/.config/zerknij/secrets.yaml` | Atlassian tokens (Jira, Bitbucket), created by hand | 0600 |
+| `~/.config/zerknij/{config,secrets}.yaml.bak-v1[.N]` | version 1 originals, written by the rewrite to version 2 ("Config version 2") | mode of the original, secrets 0600 |
 | `~/.config/zerknij/google/client-{work,private}.json` | OAuth client file (Desktop app) from the Google Cloud console, created by hand | 0600 |
 | `~/.config/zerknij/google/token-{work,private}.json` | Google account token (with refresh token), written by `zerknij auth google` | 0600 |
 | `~/.local/state/zerknij/state.db` | SQLite: last good state of topics, sets of seen IDs | 0600 |
@@ -469,9 +492,9 @@ The "ekran USB" line is one of: disabled, no board connected, connected (port, f
 - **Configuration error at startup:** the message points at the key, e.g. `weather.latitude: Input should be less than or equal to 90`. Unknown keys are errors on purpose, so that a typo does not pass silently. After such an error (and after a token file error) the service is not retried and stays `failed`. After fixing: `systemctl --user restart zerknij`.
 - **`state_db_corrupt` in the log:** the corrupt state database was moved aside as `~/.local/state/zerknij/state.db.corrupt-<time>` and created anew. The daemon keeps running. Old copies are not cleaned up; you can delete them by hand.
 - **`secrets.yaml ma uprawnienia 644`:** `chmod 600 ~/.config/zerknij/secrets.yaml`, then `systemctl --user restart zerknij`. Until then the service stays `failed` (a secrets error, like a config error, is not retried).
-- **Unknown Jira status names (`error.kind = "config"` in the `jira` topic, ✘ `Jira: statusy` in `doctor`):** `jira.statuses` must contain names exactly as in Jira, with spaces and case. The message lists unknown names and the closest existing ones, e.g. `"ToDev" (najbliższe: "To Dev")`. After fixing, `systemctl --user restart zerknij`.
-- **`HTTP 401` from Jira with a scoped token:** a scoped token works only through the gateway; set `jira.api_base: https://api.atlassian.com/ex/jira/<cloudId>` (cloud ID from `https://<site>.atlassian.net/_edge/tenant_info`) and restart the service.
-- **PRs from a repo not in `bitbucket.repos` are not visible:** `uv run zerknij doctor --discover-repos` prints repos with your reviews from the last 30 days outside the config; add them to `bitbucket.repos` and restart the service.
+- **Unknown Jira status names (`error.kind = "config"` in the `jira` topic, ✘ `Jira: statusy` in `doctor`):** `atlassian.jira.statuses` must contain names exactly as in Jira, with spaces and case. The message lists unknown names and the closest existing ones, e.g. `"ToDev" (najbliższe: "To Dev")`. After fixing, `systemctl --user restart zerknij`.
+- **`HTTP 401` from Jira with a scoped token:** a scoped token works only through the gateway; set `atlassian.jira.api_base: https://api.atlassian.com/ex/jira/<cloudId>` (cloud ID from `https://<site>.atlassian.net/_edge/tenant_info`) and restart the service.
+- **PRs from a repo not in `atlassian.bitbucket.repos` are not visible:** `uv run zerknij doctor --discover-repos` prints repos with your reviews from the last 30 days outside the config; add them to `atlassian.bitbucket.repos` and restart the service.
 - **`invalid_grant` or "token unieważniony" (token revoked) in a Google topic:** Google rejected the refresh token (e.g. access removed at https://myaccount.google.com/permissions or a password change). Run `uv run zerknij auth google --account work`. In an External project in "Testing" mode the token expires after 7 days; then publish the app (https://console.cloud.google.com/auth/audience → "Publish app") and log in again.
 - **`Google Chat: HTTP 404 (brak konfiguracji Chat App …)`:** configure the Chat App (step 1 in "Google (M3)"). This error (`error.kind = "config"`) stops the `chat` topic until a restart, so afterwards `systemctl --user restart zerknij`.
 - **Google rejects the `chat.users.spacesettings` scope during `auth google`:** add it on the project's OAuth consent screen (https://console.cloud.google.com/auth/scopes → "Add or remove scopes", enter `https://www.googleapis.com/auth/chat.users.spacesettings`), save and log in again.
@@ -493,7 +516,7 @@ The "ekran USB" line is one of: disabled, no board connected, connected (port, f
 - **An account is missing from `state mail`:** the address in `mail.accounts` differs from Thunderbird's, or Thunderbird does not have that account's Inbox folder yet (first synchronisation).
 - **`mail.open` opens another account's Gmail or an empty search result:** the account from `authuser` must be logged in to this Chrome profile.
 - **`Nie znaleziono programu … w PATH powłoki logowania`** (program not found in the login shell PATH; `launch` step, also ✘ `… nie ma w PATH powłoki logowania` for `makro <id>` in `doctor`): the program is not on the login shell's `PATH`. `doctor` checks the program with the service `PATH`, the same way `launch` will start it. The same in a terminal: `env PATH="$(systemctl --user show-environment | sed -n 's/^PATH=//p')" bash -lc 'command -v -- "$1"' bash <program>`. Give a program available only from `.bashrc` (e.g. from nvm) with its full path.
-- **`nieznana ikona …; dozwolone: …` (unknown icon; allowed: …) at startup (config error):** the macro's `icon` is not in the icon list (section "Macro board"). The message lists the allowed names. Likewise `nieznany kolor …` (unknown color), and for `macro_board.favorites` the errors `id … powtarza się` (repeated), `nieznane makro …` (unknown macro) and more than 3 favourites. After fixing, `systemctl --user restart zerknij`.
+- **`nieznana ikona …; dozwolone: …` (unknown icon; allowed: …) at startup (config error):** the macro's `icon` is not in the icon list (section "Macro board"). The message lists the allowed names. Likewise `nieznany kolor …` (unknown color), and for `macros.board.favorites` the errors `id … powtarza się` (repeated), `nieznane makro …` (unknown macro) and more than 3 favourites. After fixing, `systemctl --user restart zerknij`.
 - **A `launch` step starts a second copy of a running application:** `skip_if_running` does not match the process name. With the application running, `uv run zerknij doctor` suggests the name (✘ `skip_if_running <name>: działa <candidates>, popraw nazwę`); fix it in `config.yaml` and restart the service.
 - **Terminal tabs get duplicated:** only tabs opened by the macro count (marker `ZERKNIJ_TAB`). A tab opened by hand, or before the order of steps or tabs in the macro changed, lacks the right marker; close it, and the next Startup opens a tab with the marker.
 - **Standup warnings** (`warnings`, "Uwagi:" in the text): `git fetch <repo>: git: kod wyjścia N` (exit code N) usually means the service has no SSH agent with the key (`SSH_AUTH_SOCK` in `systemctl --user show-environment`). `git fetch` from the service does not ask for a passphrase, so the key must be in the agent (e.g. in the GNOME keyring after login). Details in `journalctl --user -u zerknij` (entry `git_failed`). The warning `Jira: …` is a Jira error as in the `jira` topic: the Jira sections are then empty, and the rest works.

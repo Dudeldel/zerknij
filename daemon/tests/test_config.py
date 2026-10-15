@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import yaml
 
 from zerknij.config import (
     BROWSER_SECTION,
@@ -9,8 +10,10 @@ from zerknij.config import (
     WEATHER_SECTION,
     ApiConfig,
     ConfigError,
+    config_from_raw,
     load_config,
 )
+from zerknij.config_migration import migrate_config_1_to_2
 
 EXAMPLE_CCUSAGE = [
     "/home/user/.nvm/versions/node/v20.20.2/bin/node",
@@ -185,6 +188,16 @@ def test_example_config_is_valid() -> None:
     browser = config.section(BROWSER_SECTION)
     assert weather is not None
     assert browser.chrome_command == ["google-chrome"]
+
+
+def test_example_config_is_v2_and_matches_the_migrated_v1_fixture() -> None:
+    text = (REPO / "config.example.yaml").read_text(encoding="utf-8")
+    assert yaml.safe_load(text)["version"] == 2
+    v1 = yaml.safe_load(
+        (REPO / "tests" / "fixtures" / "config_v1_full.yaml").read_text(encoding="utf-8")
+    )
+    migrated = config_from_raw(migrate_config_1_to_2(v1), source="v1.yaml")
+    assert load_config(REPO / "config.example.yaml") == migrated
 
 
 def test_example_config_has_google_sections_on_work_account() -> None:
