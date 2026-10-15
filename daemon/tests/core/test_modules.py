@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from zerknij.core.model import Strict
 from zerknij.core.modules import (
+    CommandSpec,
     EventSpec,
     Module,
     ModuleContext,
@@ -19,7 +20,7 @@ from zerknij.platform.base import Capability
 
 
 class SampleConfig(Strict):
-    enabled: bool = True
+    level: int = 1
 
 
 class SampleTopic(BaseModel):
@@ -99,3 +100,20 @@ def test_service_lookup() -> None:
     assert ctx.optional_service(OTHER) is None
     with pytest.raises(KeyError):
         ctx.service(OTHER)
+
+
+def test_parts_and_command_extensions_default_to_nothing() -> None:
+    parts = ModuleParts()
+    assert (parts.disabled_topics, parts.on_stop, parts.optional_checks) == ({}, (), {})
+    command = CommandSpec("login", "zaloguj", lambda _parser: None, lambda _args: 0)
+    assert command.parent is None
+    assert CommandSpec(
+        "login", "zaloguj", command.configure, command.run, parent="auth"
+    ).parent == ("auth")
+
+
+def test_context_has_mask_and_unmask() -> None:
+    removed: list[str] = []
+    ctx = dataclasses.replace(_context({}), unmask=removed.append)
+    ctx.unmask("s3cret")
+    assert removed == ["s3cret"]

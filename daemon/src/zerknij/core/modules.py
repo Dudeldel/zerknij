@@ -59,6 +59,7 @@ class CommandSpec:
     help: str
     configure: Callable[[argparse.ArgumentParser], None]
     run: Callable[[argparse.Namespace], int]
+    parent: str | None = None  # a command group, e.g. "auth" -> `zerknij auth <name>`
 
 
 DoctorCheck = Callable[[], Awaitable[Sequence["Check"]]]
@@ -71,7 +72,14 @@ class ModuleParts:
     routes: Sequence[web.RouteDef] = ()
     hubs: Sequence[ExtensionHub] = ()
     checks: Sequence[DoctorCheck] = ()
+    # Run by `doctor` only when it gets the named option (e.g. "discover-repos").
+    optional_checks: Mapping[str, DoctorCheck] = field(default_factory=dict)
+    # Declared topics without a source because an optional subsection is missing -> reason.
+    disabled_topics: Mapping[str, str] = field(default_factory=dict)
     on_start: Sequence[Callable[[], None]] = ()
+    # Awaited in parallel with the API server stop, before the supervisor stops; an exception is
+    # logged by its class name.
+    on_stop: Sequence[Callable[[], Awaitable[None]]] = ()
     # Run in reverse order on stop.
     closers: Sequence[Callable[[], Awaitable[None] | None]] = ()
 
@@ -91,6 +99,7 @@ class ModuleContext(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shar
     platform: Platform
     http: Callable[[], httpx.AsyncClient]  # tracked; closed by the daemon
     mask: Callable[[str], None]  # adds a runtime secret to the log masker
+    unmask: Callable[[str], None]  # removes a runtime secret from the log masker
     services: Mapping[ServiceKey[Any], object]  # only the declared requires/optional_requires
 
     def service(self, key: ServiceKey[T]) -> T:

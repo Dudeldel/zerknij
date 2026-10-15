@@ -14,7 +14,9 @@ from pydantic import (
     ConfigDict,
     Discriminator,
     Field,
+    StrictBool,
     Tag,
+    TypeAdapter,
     ValidationError,
     field_validator,
     model_validator,
@@ -1005,9 +1007,16 @@ class Config(_Strict):
     display_usb: DisplayUsbConfig = Field(default_factory=DisplayUsbConfig)
     # Validated section models by section id (internal; not a YAML key).
     sections: dict[str, BaseModel] = Field(default_factory=dict)
+    # Ids of sections with `enabled: false` (internal; not a YAML key).
+    switched_off: frozenset[str] = frozenset()
 
     def section(self, spec: SectionSpec[C, Any]) -> C | None:
-        """The section's model; its defaults when absent and enabled by default, else None."""
+        """The section's model; its defaults when absent and enabled by default, else None.
+
+        Also None for a section switched off with `enabled: false`.
+        """
+        if spec.id in self.switched_off:
+            return None
         model = self.sections.get(spec.id)
         if model is None:
             return spec.model() if spec.default_enabled else None
@@ -1018,7 +1027,8 @@ class Config(_Strict):
         return model
 
 
-_CORE_KEYS = frozenset(Config.model_fields) - {"sections"}
+_CORE_KEYS = frozenset(Config.model_fields) - {"sections", "switched_off"}
+_ENABLED = TypeAdapter(StrictBool)
 
 
 def _error_lines(exc: ValidationError, prefix: tuple[str, ...] = ()) -> list[str]:
@@ -1062,6 +1072,7 @@ def config_from_raw(
     except ValidationError as exc:
         lines += _error_lines(exc)
     models: dict[str, BaseModel] = {}
+    switched_off: set[str] = set()
     for key, value in raw.items():
         if key in _CORE_KEYS:
             continue
@@ -1069,6 +1080,19 @@ def config_from_raw(
         if spec is None:
             lines.append(f"  - {key}: nieznany klucz")
             continue
+        if isinstance(value, Mapping) and "enabled" in value:
+            # The switch belongs to every section, not to its model; a switched-off section's
+            # other keys are kept in the file but not validated.
+            switch = value["enabled"]
+            value = {k: v for k, v in value.items() if k != "enabled"}
+            try:
+                enabled = _ENABLED.validate_python(switch)
+            except ValidationError as exc:
+                lines += _error_lines(exc, (key, "enabled"))
+            else:
+                if not enabled:
+                    switched_off.add(key)
+                    continue
         if value is None and not spec.default_enabled:
             continue  # an empty optional section is an absent one
         try:
@@ -1077,7 +1101,7 @@ def config_from_raw(
             lines += _error_lines(exc, (key,))
     if lines or config is None:
         raise ConfigError("\n".join([f"{source}: błędy konfiguracji:", *lines]))
-    return config.model_copy(update={"sections": models})
+    return config.model_copy(update={"sections": models, "switched_off": frozenset(switched_off)})
 
 
 def load_config(path: Path) -> Config:

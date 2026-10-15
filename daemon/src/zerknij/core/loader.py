@@ -36,7 +36,12 @@ def _providers(modules: Sequence[Module[Any, Any]]) -> dict[ServiceKey[Any], Mod
     return providers
 
 
+SWITCHED_OFF_REASON = "Wyłączony w config.yaml (enabled: false)"
+
+
 def _static_reason(module: Module[Any, Any], config: Config, platform: Platform) -> Disabled | None:
+    if module.section.id in config.switched_off:
+        return Disabled(module, SWITCHED_OFF_REASON, ok=True)
     if config.section(module.section) is None:
         return Disabled(module, f"Brak sekcji {module.section.id} w config.yaml", ok=True)
     available = platform.available()
@@ -127,6 +132,12 @@ def _check_parts(module: Module[Any, Any], parts: ModuleParts) -> None:
             fail(f"source topic {source.topic!r} is not declared")
         elif topic.volatile != source.volatile:
             fail(f"source topic {source.topic!r} differs from its declaration in volatile")
+    with_source = {source.topic for source in parts.sources}
+    for name in parts.disabled_topics:
+        if name not in topics:
+            fail(f"disabled topic {name!r} is not declared")
+        elif name in with_source:
+            fail(f"disabled topic {name!r} has a source")
 
 
 def build_modules(

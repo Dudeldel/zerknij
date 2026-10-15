@@ -11,7 +11,7 @@ from zerknij.platform.base import Capability
 
 
 class SampleConfig(Strict):
-    enabled: bool = True
+    level: int = 1
 
 
 def _build(_ctx: Any) -> ModuleParts:

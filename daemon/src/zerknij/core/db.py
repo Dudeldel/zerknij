@@ -125,6 +125,15 @@ class Database:
             log.error("state_db_corrupt", path=str(path), moved_to=str(moved), error=str(exc))
             self._conn = _open_file(path)
 
+    @property
+    def connection(self) -> sqlite3.Connection:
+        """The connection, for tables a module owns (it creates them and commits its writes).
+
+        Same rules as the rest of this class: used only from the event loop's thread, and a
+        locked database waits at most the short connect timeout.
+        """
+        return self._conn
+
     def close(self) -> None:
         self._conn.close()
 

@@ -1,11 +1,14 @@
 from typing import Any, cast
 
 import pytest
+from pydantic import BaseModel
 
 from tests.helpers.platform import fake_platform
 from tests.helpers.sample_modules import sample_config, sample_module
+from zerknij.config import config_from_raw
 from zerknij.core.loader import BuiltModule, Disabled, Resolution, build_modules, resolve
-from zerknij.core.modules import Module, ModuleParts, ServiceKey
+from zerknij.core.modules import Module, ModuleParts, ServiceKey, TopicSpec
+from zerknij.core.supervisor import PollingSource
 from zerknij.platform.base import Capability
 
 OPENER: ServiceKey[object] = ServiceKey("UrlOpener")
@@ -181,3 +184,55 @@ def test_build_returns_what_it_built_and_fills_the_sink() -> None:
     built = build_modules(resolution, lambda _module, _services: cast(Any, None), into=into)
     assert built == tuple(into)
     assert [item.module.id for item in built] == ["a", "b"]
+
+
+@pytest.mark.parametrize("default_enabled", [False, True])
+def test_switched_off_module_is_disabled_with_ok(default_enabled: bool) -> None:
+    module = sample_module(
+        "alpha", default_enabled=default_enabled, requires_platform={Capability.Terminal}
+    )
+    other = sample_module("beta")
+    config = config_from_raw(
+        {"version": 2, "alpha": {"enabled": False}, "beta": {"enabled": True}},
+        source="test",
+        sections=[module.section, other.section],
+    )
+    resolution = resolve([module, other], config, fake_platform())
+    assert resolution.disabled == (
+        Disabled(module, "Wyłączony w config.yaml (enabled: false)", True),
+    )
+    assert resolution.enabled == (other,)
+
+
+class _Data(BaseModel):
+    n: int = 0
+
+
+class _Source(PollingSource):
+    topic = "alpha"
+
+    async def poll(self) -> BaseModel:
+        return _Data()
+
+    def interval(self) -> float:
+        return 60.0
+
+
+@pytest.mark.parametrize(
+    ("topics", "parts", "problem"),
+    [
+        ((), ModuleParts(disabled_topics={"alpha": "x"}), "'alpha' is not declared"),
+        (
+            (TopicSpec("alpha", _Data),),
+            ModuleParts(sources=[_Source()], disabled_topics={"alpha": "x"}),
+            "'alpha' has a source",
+        ),
+    ],
+    ids=["undeclared", "with-source"],
+)
+def test_disabled_topics_must_be_declared_and_without_a_source(
+    topics: tuple[TopicSpec, ...], parts: ModuleParts, problem: str
+) -> None:
+    module = sample_module("alpha", build=lambda _ctx: parts, topics=topics)
+    with pytest.raises(ValueError, match=problem):
+        build_modules(_resolve([module]), lambda _module, _services: cast(Any, None))

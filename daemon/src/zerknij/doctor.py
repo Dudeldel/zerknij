@@ -9,7 +9,7 @@ import inspect
 import os
 import shutil
 import stat
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -40,7 +40,13 @@ from zerknij.core.events import EventBus
 from zerknij.core.git import GitError, current_branch, remote_url
 from zerknij.core.http import make_http_client
 from zerknij.core.loader import BuiltModule, build_modules, resolve
-from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ServiceKey
+from zerknij.core.modules import (
+    DoctorCheck,
+    Module,
+    ModuleConfigError,
+    ModuleContext,
+    ServiceKey,
+)
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
@@ -66,6 +72,8 @@ from zerknij.usblink.link import safe_firmware
 # A hung daemon must not stop `doctor` from producing a result.
 API_TIMEOUT_S = 5.0
 DISCOVERY_NAME = "Bitbucket: repo z review (30 dni)"
+# The key of a module's `optional_checks` run by `--discover-repos`.
+DISCOVER_REPOS_OPTION = "discover-repos"
 DISCOVERY_DAYS = 30
 DISCOVERY_CONCURRENCY = 4
 MISSING = "—"
@@ -505,19 +513,36 @@ def _module_line(module: Module[Any, Any]) -> str:
     return f"moduł {module.id}"
 
 
+async def _run_module_checks(
+    module: Module[Any, Any], checks: Iterable[DoctorCheck]
+) -> list[Check]:
+    results: list[Check] = []
+    for check in checks:
+        try:
+            results.extend(await check())
+        except Exception as exc:
+            results.append(
+                Check(_module_line(module), False, f"błąd kontroli: {type(exc).__name__}")
+            )
+    return results
+
+
 async def module_checks(
     config: Config,
     secrets: Secrets | None,
     platform: Platform,
     modules: Sequence[Module[Any, Any]],
-) -> list[Check]:
+    *,
+    options: Collection[str] = (),
+) -> tuple[list[Check], list[Check]]:
     """Checks of the modules in registry order; a module that does not run gives one line.
 
-    Enabled modules are built as in the daemon, on an in-memory database and core objects that
-    never start; their resources are closed afterwards.
+    Returns the regular checks and, separately, the `optional_checks` named in `options` (in
+    registry order, then option order). Enabled modules are built as in the daemon, on an
+    in-memory database and core objects that never start; their resources are closed afterwards.
     """
     if not modules:
-        return []
+        return [], []
     resolution = resolve(modules, config, platform)
     clock = SystemClock()
     db = Database(None)
@@ -554,6 +579,7 @@ async def module_checks(
             platform=platform,
             http=http,
             mask=masker.add,
+            unmask=masker.remove,
             services=services,
         )
 
@@ -561,6 +587,7 @@ async def module_checks(
         disabled.module.id: [Check(_module_line(disabled.module), disabled.ok, disabled.reason)]
         for disabled in resolution.disabled
     }
+    optional: dict[str, list[Check]] = {}
     built: list[BuiltModule] = []  # also what got built before a failure, to check and close
     try:
         try:
@@ -580,17 +607,14 @@ async def module_checks(
                         Check(_module_line(module), False, f"pominięto: błąd modułu {failed.id}")
                     ]
         for item in built:
-            results: list[Check] = []
-            for check in item.parts.checks:
-                try:
-                    results.extend(await check())
-                except Exception as exc:
-                    results.append(
-                        Check(
-                            _module_line(item.module), False, f"błąd kontroli: {type(exc).__name__}"
-                        )
-                    )
-            lines[item.module.id] = results
+            lines[item.module.id] = await _run_module_checks(item.module, item.parts.checks)
+        for item in built:
+            wanted = [
+                item.parts.optional_checks[option]
+                for option in options
+                if option in item.parts.optional_checks
+            ]
+            optional[item.module.id] = await _run_module_checks(item.module, wanted)
     finally:
         for item in reversed(built):
             for closer in reversed(item.parts.closers):
@@ -606,7 +630,10 @@ async def module_checks(
             except Exception:
                 pass
         db.close()
-    return [check for module in modules for check in lines.get(module.id, [])]
+    return (
+        [check for module in modules for check in lines.get(module.id, [])],
+        [check for module in modules for check in optional.get(module.id, [])],
+    )
 
 
 async def run_checks(
@@ -620,6 +647,7 @@ async def run_checks(
     token_check, token = check_token()
     secrets_check, secrets = check_secrets(config)
     checks = [config_check, token_check, secrets_check]
+    optional: list[Check] = []
     if platform.session_lock is not None:
         checks.extend(await platform.session_lock.diagnose())
     else:
@@ -634,7 +662,9 @@ async def run_checks(
         checks.append(await check_ccusage(config))
         checks.append(check_claude_hooks(config.api))
         checks.extend(await desktop_checks(config, secrets, platform))
-        checks.extend(await module_checks(config, secrets, platform, modules))
+        options = [DISCOVER_REPOS_OPTION] if discover_repos else []
+        regular, optional = await module_checks(config, secrets, platform, modules, options=options)
+        checks.extend(regular)
         if config.display_usb.enabled:
             if platform.serial is not None:
                 checks.extend(await platform.serial.diagnose())
@@ -658,6 +688,7 @@ async def run_checks(
             checks.append(Check(DISCOVERY_NAME, False, "pominięto: błąd config.yaml"))
         else:
             checks.append(await check_repo_discovery(config, secrets))
+    checks.extend(optional)  # the modules' checks for `--discover-repos`
     return checks
 
 

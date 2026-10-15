@@ -85,6 +85,51 @@ def test_module_command_name_clash_raises(name: str) -> None:
         build_parser(modules=[first, second])
 
 
+def test_module_command_with_parent_goes_under_that_group() -> None:
+    runs: list[argparse.Namespace] = []
+    login = dataclasses.replace(greet_command(runs), name="sample", parent="auth")
+    module = module_with_commands("sample", login)
+    parser = build_parser(modules=[module])
+    args = parser.parse_args(["auth", "sample", "Ala"])
+    assert (args.command, args.who) == ("auth", "Ala")
+    assert main(["auth", "sample", "Ola"], modules=[module]) == 3
+    assert [run.who for run in runs] == ["Ola"]
+    with pytest.raises(SystemExit):
+        parser.parse_args(["sample", "Ala"])
+    google = parser.parse_args(["auth", "google", "--account", "work"])
+    assert google.account == "work"
+
+
+def test_parent_group_is_created_on_demand_with_the_auth_help(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    login = dataclasses.replace(greet_command([]), name="sample", parent="auth")
+    parser = argparse.ArgumentParser(prog="zerknij")
+    sub = parser.add_subparsers(dest="command", required=True)
+    groups: dict[str, Any] = {}
+    cli.add_module_commands(sub, groups, [module_with_commands("sample", login)])
+    assert parser.parse_args(["auth", "sample", "Ala"]).who == "Ala"
+    parser.print_help()
+    assert "logowanie do usług zewnętrznych" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("name", "parent"), [("google", "auth"), ("x", "doctor"), ("x", "nowhere")]
+)
+def test_module_command_parent_clash_or_unknown_raises(name: str, parent: str) -> None:
+    command = dataclasses.replace(greet_command([]), name=name, parent=parent)
+    with pytest.raises(ValueError, match=name if parent == "auth" else parent):
+        build_parser(modules=[module_with_commands("sample", command)])
+
+
+def test_two_modules_under_one_parent_clash() -> None:
+    command = dataclasses.replace(greet_command([]), parent="auth")
+    with pytest.raises(ValueError, match="greet"):
+        build_parser(
+            modules=[module_with_commands("a", command), module_with_commands("b", command)]
+        )
+
+
 def test_schema_command_prints_json(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["schema"]) == 0
     assert '"title": "Zerknij protocol"' in capsys.readouterr().out

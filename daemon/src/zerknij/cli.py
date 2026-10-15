@@ -26,6 +26,11 @@ from zerknij.secrets import SecretsError, load_secrets
 STATE_TIMEOUT_S = 10.0
 HTTP_UNAUTHORIZED = 401
 
+type _Subparsers = argparse._SubParsersAction[argparse.ArgumentParser]
+
+# Command groups a module command may name as its `parent`, with their help.
+_GROUP_HELP = {"auth": "logowanie do usług zewnętrznych"}
+
 
 def build_parser(
     modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
@@ -48,23 +53,45 @@ def build_parser(
         help="wypisz repo Bitbucketa z moim review w 30 dniach, których nie ma w bitbucket.repos",
     )
     sub.add_parser("install-service", help="zainstaluj i uruchom unit systemd --user")
-    auth = sub.add_parser("auth", help="logowanie do usług zewnętrznych")
-    auth_sub = auth.add_subparsers(dest="provider", required=True)
-    google = auth_sub.add_parser("google", help="zgoda OAuth konta Google i zapis tokenu")
+    groups: dict[str, _Subparsers] = {}
+    google = _group(sub, groups, "auth").add_parser(
+        "google", help="zgoda OAuth konta Google i zapis tokenu"
+    )
     google.add_argument("--account", required=True, choices=["work", "private"])
     sub.add_parser("ui", help="otwórz ekran (klient display) w oknie Chrome 800x480")
     hooks = sub.add_parser("claude-hooks", help="dodaj lub usuń hooki Claude Code (§7.12)")
     hooks.add_argument("operation", choices=["install", "uninstall"])
+    add_module_commands(sub, groups, modules)
+    return parser
+
+
+def _group(sub: _Subparsers, groups: dict[str, _Subparsers], name: str) -> _Subparsers:
+    """The subcommands of group `name`, created on first use; `ValueError` when it cannot be."""
+    if name not in groups:
+        if name not in _GROUP_HELP or name in sub.choices:
+            raise ValueError(f"{name!r} is not a command group")
+        group = sub.add_parser(name, help=_GROUP_HELP[name])
+        groups[name] = group.add_subparsers(dest="provider", required=True)
+    return groups[name]
+
+
+def add_module_commands(
+    sub: _Subparsers, groups: dict[str, _Subparsers], modules: Sequence[Module[Any, Any]]
+) -> None:
+    """Module commands at the top level or under their `parent` group; a clash is `ValueError`."""
     for module in modules:
         for command in module.commands:
-            if command.name in sub.choices:
+            try:
+                target = sub if command.parent is None else _group(sub, groups, command.parent)
+            except ValueError as exc:
+                raise ValueError(f"module {module.id!r}: command {command.name!r}: {exc}") from exc
+            if command.name in target.choices:
                 raise ValueError(
                     f"module {module.id!r}: command {command.name!r} is already defined"
                 )
-            sub_parser = sub.add_parser(command.name, help=command.help)
+            sub_parser = target.add_parser(command.name, help=command.help)
             command.configure(sub_parser)
             sub_parser.set_defaults(module_command=command.run)
-    return parser
 
 
 def _run() -> int:

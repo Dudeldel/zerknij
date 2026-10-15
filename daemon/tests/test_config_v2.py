@@ -320,3 +320,68 @@ def test_v1_calendar_without_google_still_fails_the_account_check() -> None:
 def test_empty_google_section_needs_accounts() -> None:
     assert error("google: {}\n").endswith("\n  - google.accounts: Field required")
     assert error("version: 2\ngoogle: {}\n").endswith("\n  - google.accounts: Field required")
+
+
+@pytest.mark.parametrize("section", ["claude", "browser", "media", "macros", "weather", "mail"])
+def test_enabled_false_switches_a_section_off(section: str) -> None:
+    spec = next(spec for spec in UNMIGRATED_SECTIONS if spec.id == section)
+    config = config_from_raw({"version": 2, section: {"enabled": False}}, source="cfg.yaml")
+    assert config.switched_off == frozenset({section})
+    assert config.section(spec) is None
+    assert section not in config.sections
+
+
+def test_switched_off_section_keeps_its_settings_unvalidated() -> None:
+    text = "version: 2\nweather: {enabled: false, latitude: 100}\nmedia: {enabled: false, x: 1}\n"
+    config = config_from_raw(raw(text), source="cfg.yaml")
+    assert config.switched_off == frozenset({"weather", "media"})
+    assert config.section(WEATHER_SECTION) is None
+    assert config.section(MEDIA_SECTION) is None
+
+
+def test_enabled_true_is_a_no_op() -> None:
+    text = "version: 2\nweather: {enabled: true, latitude: 52.2, longitude: 21.0}\n"
+    config = config_from_raw(raw(text), source="cfg.yaml")
+    plain = config_from_raw(
+        raw("version: 2\nweather: {latitude: 52.2, longitude: 21.0}\n"), source="cfg.yaml"
+    )
+    assert config == plain
+    assert config.switched_off == frozenset()
+    assert (
+        config_from_raw({"claude": {"enabled": True}}, source="t").section(CLAUDE_SECTION)
+        == ClaudeConfig()
+    )
+
+
+@pytest.mark.parametrize("value", ["no", 0, 1, "false", None, [False]])
+def test_non_boolean_enabled_is_an_error_at_its_location(value: object) -> None:
+    with pytest.raises(ConfigError) as info:
+        config_from_raw({"version": 2, "media": {"enabled": value}}, source="cfg.yaml")
+    assert "\n  - media.enabled: " in str(info.value)
+
+
+def test_enabled_error_is_collected_with_the_section_errors() -> None:
+    message = error("version: 2\nweather: {enabled: x, latitude: 100, longitude: 0}\n")
+    assert "  - weather.enabled: " in message
+    assert "  - weather.latitude: " in message
+
+
+def test_enabled_switch_works_for_sections_passed_explicitly() -> None:
+    config = config_from_raw(
+        {"extra": {"enabled": False, "level": "x"}}, source="t", sections=[_EXTRA_SECTION]
+    )
+    assert config.switched_off == frozenset({"extra"})
+    assert config.section(_EXTRA_SECTION) is None
+
+
+def test_v1_migration_adds_no_enabled_key() -> None:
+    v1 = raw((FIXTURES / "config_v1_full.yaml").read_text(encoding="utf-8"))
+    migrated = migrate_config_1_to_2(v1)
+    section_ids = {spec.id for spec in UNMIGRATED_SECTIONS}
+    sections = {key: value for key, value in migrated.items() if key in section_ids}
+    assert sections and all("enabled" not in value for value in sections.values())
+    assert config_from_raw(v1, source="v1.yaml").switched_off == frozenset()
+
+
+def test_switched_off_is_not_a_yaml_key() -> None:
+    assert "  - switched_off: nieznany klucz" in error("switched_off: [weather]\n")

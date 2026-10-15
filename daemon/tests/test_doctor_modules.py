@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from tests.helpers.platform import fake_platform
 from tests.helpers.sample_modules import sample_config, sample_module
 from zerknij import doctor
+from zerknij.config import config_from_raw
 from zerknij.core.checks import Check
 from zerknij.core.db import Database
 from zerknij.core.modules import (
@@ -262,3 +263,68 @@ async def test_build_failure_checks_and_closes_the_modules_built_before_it(
         Check("moduł later", False, "pominięto: błąd modułu broken"),
     ]
     assert calls == ["close.b", "close.a"]
+
+
+async def test_switched_off_module_gives_its_reason_with_ok(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = sample_module("sample", build=checks_build(Check("sample: a", True, "a")))
+    use_config(monkeypatch, tmp_path, [module])
+    switched = config_from_raw(
+        {"version": 2, "display_usb": {"enabled": False}, "sample": {"enabled": False}},
+        source="test",
+        sections=[module.section],
+    )
+    monkeypatch.setattr(doctor, "check_config", lambda: (Check("config", True, "test"), switched))
+    checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
+    service = checks.index(SERVICE)
+    assert checks[service - 1] == Check(
+        "moduł sample", True, "Wyłączony w config.yaml (enabled: false)"
+    )
+
+
+def optional_build(regular: Check, *optional: Check) -> Any:
+    def build(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        async def run() -> list[Check]:
+            return [regular]
+
+        async def discover() -> list[Check]:
+            return list(optional)
+
+        async def other() -> list[Check]:
+            return [Check("other option", True, "never")]
+
+        return ModuleParts(
+            checks=[run], optional_checks={"discover-repos": discover, "other": other}
+        )
+
+    return build
+
+
+async def test_optional_checks_run_only_with_discover_repos_after_the_regular_checks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def broken() -> list[Check]:
+        raise KeyError("x")
+
+    first = sample_module(
+        "first", build=optional_build(Check("first", True, "r"), Check("first: d", True, "d"))
+    )
+    second = sample_module(
+        "second",
+        build=lambda _ctx: ModuleParts(optional_checks={"discover-repos": broken}),
+    )
+    modules = [first, second]
+    use_config(monkeypatch, tmp_path, modules, "first", "second")
+    platform = fake_platform(service=FixedService())
+    plain = await run_checks(platform=platform, modules=modules)
+    assert [c.name for c in plain if c.name in {"first: d", "other option"}] == []
+    assert doctor.DISCOVERY_NAME not in [c.name for c in plain]
+    discovering = await run_checks(discover_repos=True, platform=platform, modules=modules)
+    assert discovering[: len(plain)] == plain
+    assert [c.name for c in discovering[len(plain) :]] == [
+        doctor.DISCOVERY_NAME,
+        "first: d",
+        "moduł second",
+    ]
+    assert discovering[-1] == Check("moduł second", False, "błąd kontroli: KeyError")

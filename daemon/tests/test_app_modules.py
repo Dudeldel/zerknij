@@ -6,7 +6,7 @@ import sqlite3
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import aiohttp
 import pytest
@@ -28,7 +28,7 @@ from tests.test_app import (
     snapshot_with_session,
     status,
 )
-from zerknij import app
+from zerknij import app, logging_setup
 from zerknij.app import Daemon, ModuleStartupError, StartupError
 from zerknij.core.actions import NoParams
 from zerknij.core.db import Database
@@ -633,3 +633,164 @@ async def test_context_carries_section_secrets_and_core_objects(
         assert daemon.module("sample") is daemon.built[0].parts
     finally:
         await daemon._release()
+
+
+async def test_switched_off_module_has_disabled_topic(private_bus: str, tmp_path: Path) -> None:
+    module = sample_module("sample", build=full_build, topics=[SAMPLE_TOPIC])
+    daemon = make_daemon(
+        private_bus, tmp_path / "state.db", modules=[module], sample={"enabled": False}
+    )
+    try:
+        assert daemon.resolution.enabled == ()
+        state = daemon.store.get("sample")
+        assert state is not None and state.error is not None
+        assert state.status == TopicStatus.DISABLED
+        assert state.error.message == "Wyłączony w config.yaml (enabled: false)"
+        assert "sample.ping" not in daemon.registry.names()
+    finally:
+        daemon.db.close()
+
+
+def test_disabled_topics_are_registered_with_their_reason(private_bus: str, tmp_path: Path) -> None:
+    quiet = TopicSpec("sample_quiet", SampleData, volatile=True)
+    plain = TopicSpec("sample_plain", SampleData)
+    module = sample_module(
+        "sample",
+        build=lambda _ctx: ModuleParts(
+            sources=[SampleSource()],
+            disabled_topics={"sample_quiet": "Brak sekcji sample.quiet w config.yaml"},
+        ),
+        topics=[SAMPLE_TOPIC, quiet, plain],
+    )
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+    try:
+        state = daemon.store.get("sample_quiet")
+        assert state is not None and state.error is not None
+        assert state.status == TopicStatus.DISABLED
+        assert state.error.message == "Brak sekcji sample.quiet w config.yaml"
+        assert daemon.store.is_volatile("sample_quiet")
+        assert status(daemon, "sample_plain") == TopicStatus.ERROR
+    finally:
+        daemon.db.close()
+
+
+def test_disabled_topic_with_a_source_fails_construction(private_bus: str, tmp_path: Path) -> None:
+    module = sample_module(
+        "sample",
+        build=lambda _ctx: ModuleParts(
+            sources=[SampleSource()], disabled_topics={"sample": "Brak sekcji"}
+        ),
+        topics=[SAMPLE_TOPIC],
+    )
+    with pytest.raises(ValueError, match="sample"):
+        make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+
+
+STOPPED: ServiceKey[int] = ServiceKey("Stopped")
+
+
+def test_services_hold_what_built_modules_provide(private_bus: str, tmp_path: Path) -> None:
+    provided: list[str] = []
+    other = object()
+    modules = [
+        sample_module(
+            "provider", build=lambda _ctx: ModuleParts(services={URLS: provided}), provides=[URLS]
+        ),
+        sample_module(
+            "other", build=lambda _ctx: ModuleParts(services={OTHER: other}), provides=[OTHER]
+        ),
+        sample_module(
+            "off", build=lambda _ctx: ModuleParts(services={STOPPED: 1}), provides=[STOPPED]
+        ),
+    ]
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=modules, provider={}, other={})
+    try:
+        assert daemon.services == {URLS: provided, OTHER: other}
+    finally:
+        daemon.db.close()
+
+
+async def test_on_stop_runs_with_the_server_stop_and_before_the_supervisor(
+    private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    server_stopping = asyncio.Event()
+    hook_running = asyncio.Event()
+
+    async def hook() -> None:
+        hook_running.set()
+        await server_stopping.wait()  # deadlocks unless the hook runs alongside the server stop
+        calls.append("hook")
+
+    async def failing_hook() -> None:
+        raise RuntimeError("boom")
+
+    module = sample_module(
+        "sample",
+        build=lambda _ctx: ModuleParts(
+            on_stop=[hook, failing_hook], closers=[lambda: calls.append("closer")]
+        ),
+    )
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+    await daemon.start()
+    real_server_stop, real_supervisor_stop = daemon.server.stop, daemon.supervisor.stop
+
+    async def server_stop() -> None:
+        calls.append("server.stop")
+        server_stopping.set()
+        await hook_running.wait()
+        await real_server_stop()
+
+    async def supervisor_stop() -> None:
+        calls.append("supervisor.stop")
+        await real_supervisor_stop()
+
+    monkeypatch.setattr(daemon.server, "stop", server_stop)
+    monkeypatch.setattr(daemon.supervisor, "stop", supervisor_stop)
+    with capture_logs() as logs:
+        await asyncio.wait_for(daemon.stop(), timeout=5)
+    assert calls == ["server.stop", "hook", "supervisor.stop", "closer"]
+    failures = [entry for entry in logs if entry["event"] == "module_stop_failed"]
+    assert [(f["module"], f["error"]) for f in failures] == [("sample", "RuntimeError")]
+
+
+def test_context_unmask_removes_a_runtime_secret(private_bus: str, tmp_path: Path) -> None:
+    secret = "runtime-secret-e2"
+
+    def build(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        ctx.mask(secret)
+        assert logging_setup.masker.mask_text(secret) != secret
+        ctx.unmask(secret)
+        return ModuleParts()
+
+    module = sample_module("sample", build=build)
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+    try:
+        assert logging_setup.masker.mask_text(secret) == secret
+    finally:
+        logging_setup.masker.remove(secret)
+        daemon.db.close()
+
+
+async def test_module_table_through_the_database_connection(
+    private_bus: str, tmp_path: Path
+) -> None:
+    def build(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        conn = ctx.db.connection
+        conn.execute("CREATE TABLE IF NOT EXISTS sample_rows (id TEXT PRIMARY KEY)")
+        conn.execute("INSERT OR IGNORE INTO sample_rows(id) VALUES ('a')")
+        conn.commit()
+        return ModuleParts()
+
+    db_path = tmp_path / "state.db"
+    module = sample_module("sample", build=build)
+    daemon = make_daemon(private_bus, db_path, modules=[module], sample={})
+    await daemon._release()
+    again = Database(db_path)
+    try:
+        rows = again.connection.execute("SELECT id FROM sample_rows").fetchall()
+        assert rows == [("a",)]
+    finally:
+        again.close()
+    with pytest.raises(AttributeError):
+        cast(Any, again).connection = None

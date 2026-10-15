@@ -4,7 +4,7 @@ import asyncio
 import inspect
 import signal
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -470,14 +470,23 @@ class Daemon:
         self.built: tuple[BuiltModule, ...] = build_modules(
             self.resolution, self._module_context, into=self._built_so_far
         )
+        # What the remaining hand wiring may need from the modules.
+        self.services: Mapping[ServiceKey[Any], object] = {
+            key: service for built in self.built for key, service in built.parts.services.items()
+        }
         for built in self.built:
             parts = built.parts
             for source in parts.sources:
                 self.supervisor.add(source)
             with_source = {source.topic for source in parts.sources}
             for topic in built.module.topics:
-                if topic.name not in with_source:
-                    self.store.register(topic.name, volatile=topic.volatile)
+                if topic.name in with_source:
+                    continue
+                self.store.register(
+                    topic.name,
+                    disabled_reason=parts.disabled_topics.get(topic.name),
+                    volatile=topic.volatile,
+                )
             for hub in parts.hubs:
                 self._add_extension(hub)
             self._module_routes.extend(parts.routes)
@@ -501,6 +510,7 @@ class Daemon:
             platform=self.platform,
             http=self.new_http_client,
             mask=logging_setup.masker.add,
+            unmask=logging_setup.masker.remove,
             services=services,
         )
 
@@ -659,15 +669,20 @@ class Daemon:
         # Macros also in parallel (≤ CLOSE_TIMEOUT_S), before the sources: the §11 budget is
         # unchanged. The USB link in parallel (≤ server.STOP_MAX_S): the board gets a snapshot
         # without content and `end(4001)` from `close_all` or from the link itself when `close_all`
-        # is waiting for the board.
+        # is waiting for the board. Module `on_stop` hooks run like the macros, in parallel and
+        # before the sources.
+        hooks = [(built.module.id, hook) for built in self.built for hook in built.parts.on_stop]
+        hubs = list(self.extensions.values())
         results = await asyncio.gather(
             server_stop,
             self.macros.close(),
             self._close_usb_link(),
-            *(hub.close() for hub in self.extensions.values()),
+            *(hub.close() for hub in hubs),
+            *(_await_hook(hook) for _, hook in hooks),
             return_exceptions=True,
         )
-        server_result, macros_result, usb_result, *hub_results = results
+        server_result, macros_result, usb_result, *rest = results
+        hub_results, hook_results = rest[: len(hubs)], rest[len(hubs) :]
         if isinstance(usb_result, Exception):
             log.warning("usb_display_close_failed", error=type(usb_result).__name__)
         if isinstance(macros_result, Exception):
@@ -675,6 +690,9 @@ class Daemon:
         for result in hub_results:
             if isinstance(result, Exception):
                 log.warning("extension_close_failed", error=type(result).__name__)
+        for (module_id, _), result in zip(hooks, hook_results, strict=True):
+            if isinstance(result, Exception):
+                log.warning("module_stop_failed", module=module_id, error=type(result).__name__)
         if isinstance(server_result, BaseException):
             raise server_result  # as before: a server error interrupts the stop
         await self.supervisor.stop()
@@ -718,6 +736,11 @@ class Daemon:
         if not task.done():
             _pending_closes.add(task)
             task.add_done_callback(_pending_closes.discard)
+
+
+async def _await_hook(hook: Callable[[], Awaitable[None]]) -> None:
+    """Calls the hook inside the coroutine, so that a synchronous raise is gathered too."""
+    await hook()
 
 
 # Strong references to closes that did not finish eagerly (a bare task may be garbage collected).
