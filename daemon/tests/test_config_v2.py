@@ -7,6 +7,7 @@ import pytest
 import yaml
 from pydantic import BaseModel
 
+from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
     ATLASSIAN_SECTION,
     BROWSER_SECTION,
@@ -170,6 +171,12 @@ def test_config_has_no_v1_section_attributes(name: str) -> None:
     # Sections are read only through `Config.section`.
     assert not hasattr(Config, name)
     assert not hasattr(Config(), name)
+
+
+def test_known_sections_add_the_builtin_modules(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = sample_module("sample")
+    monkeypatch.setattr("zerknij.config.BUILTIN_MODULES", (module,))
+    assert known_sections() == (*UNMIGRATED_SECTIONS, module.section)
 
 
 def test_known_sections_are_the_unmigrated_ones() -> None:

@@ -6,8 +6,8 @@ from typing import Any
 import httpx
 
 from zerknij.core.clock import TZ_NAME
-from zerknij.integrations.http_client import TIMEOUT, TOTAL_TIMEOUT_S
-from zerknij.integrations.http_errors import check_response, json_body, transport_failure
+from zerknij.core.http import TIMEOUT, TOTAL_TIMEOUT_S
+from zerknij.core.http_errors import check_response, json_body, transport_failure
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 SERVICE = "Open-Meteo"

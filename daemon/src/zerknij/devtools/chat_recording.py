@@ -31,11 +31,11 @@ import httpx
 from zerknij import paths
 from zerknij.config import GOOGLE_SECTION, Config, ConfigError, load_config
 from zerknij.core.errors import SourceFailure
+from zerknij.core.http import make_http_client
+from zerknij.core.http_errors import json_body
 from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_auth import SCOPES_CHAT
 from zerknij.integrations.google_http import error_reasons, google_request
-from zerknij.integrations.http_client import make_http_client
-from zerknij.integrations.http_errors import json_body
 from zerknij.logging_setup import configure_logging
 
 CHAT_API = "https://chat.googleapis.com/v1"

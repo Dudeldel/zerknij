@@ -28,7 +28,9 @@ from zerknij.config import (
     MediaConfig,
     StandupConfig,
 )
+from zerknij.core import git
 from zerknij.core.checks import Check
+from zerknij.core.git import GitError
 from zerknij.doctor_desktop import (
     check_discord,
     check_favorites,
@@ -39,8 +41,6 @@ from zerknij.doctor_desktop import (
     check_system_stats,
     desktop_checks,
 )
-from zerknij.integrations import git
-from zerknij.integrations.git import GitError
 from zerknij.platform.linux import launcher as linux_launcher
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher

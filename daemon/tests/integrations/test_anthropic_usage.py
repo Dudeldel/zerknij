@@ -11,9 +11,10 @@ import pytest
 import respx
 import structlog
 
+from zerknij.core import http_errors
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations import anthropic_usage, http_errors
+from zerknij.integrations import anthropic_usage
 from zerknij.integrations.anthropic_usage import (
     ANTHROPIC_BETA,
     SERVICE,

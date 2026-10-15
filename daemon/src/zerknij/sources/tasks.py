@@ -12,11 +12,11 @@ from zerknij.config import TasksConfig
 from zerknij.core.actions import ActionError
 from zerknij.core.clock import Clock
 from zerknij.core.errors import SourceFailure
+from zerknij.core.preview import preview
 from zerknij.core.supervisor import PollingSource
 from zerknij.core.topics import ErrorKind
 from zerknij.integrations.google_http import check_google_response
 from zerknij.integrations.google_tasks import SERVICE, TasksClient
-from zerknij.sources.preview import preview
 
 log = structlog.get_logger(__name__)
 

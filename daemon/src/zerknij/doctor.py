@@ -33,10 +33,12 @@ from zerknij.config import (
 )
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.checks import Check
-from zerknij.core.clock import TZ, SystemClock
+from zerknij.core.clock import TZ, WEEKDAYS_SHORT_PL, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.errors import SourceFailure
 from zerknij.core.events import EventBus
+from zerknij.core.git import GitError, current_branch, remote_url
+from zerknij.core.http import make_http_client
 from zerknij.core.loader import BuiltModule, build_modules, resolve
 from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ServiceKey
 from zerknij.core.seen import SeenStore
@@ -48,8 +50,6 @@ from zerknij.integrations.anthropic_usage import AnthropicUsageClient
 from zerknij.integrations.bitbucket import BitbucketClient
 from zerknij.integrations.ccusage import CcusageClient
 from zerknij.integrations.claude_credentials import ensure_not_expired, read_credentials
-from zerknij.integrations.git import GitError, current_branch, remote_url
-from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient, build_jql
 from zerknij.integrations.openmeteo import OpenMeteoClient
 from zerknij.logging_setup import masker
@@ -58,7 +58,6 @@ from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.serial import SerialPorts
 from zerknij.secrets import AtlassianSecrets, Secrets, SecretsError, load_secrets
 from zerknij.sources.claude_usage import UsageWindow, parse_usage
-from zerknij.sources.clock import WEEKDAYS_SHORT_PL
 from zerknij.sources.health import DisplayUsbHealth
 from zerknij.sources.jira import find_unknown_statuses, format_unknown_statuses
 from zerknij.sources.weather import parse_forecast

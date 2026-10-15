@@ -3,8 +3,9 @@
 import httpx
 
 from zerknij import __version__
-from zerknij.integrations import http_client, openmeteo
-from zerknij.integrations.http_client import TIMEOUT, TOTAL_TIMEOUT_S, make_http_client
+from zerknij.core import http
+from zerknij.core.http import TIMEOUT, TOTAL_TIMEOUT_S, make_http_client
+from zerknij.integrations import openmeteo
 
 
 async def test_client_has_user_agent_and_timeout() -> None:
@@ -16,5 +17,5 @@ async def test_client_has_user_agent_and_timeout() -> None:
 
 
 def test_openmeteo_uses_shared_limits() -> None:
-    assert openmeteo.TIMEOUT is http_client.TIMEOUT
-    assert openmeteo.TOTAL_TIMEOUT_S == http_client.TOTAL_TIMEOUT_S
+    assert openmeteo.TIMEOUT is http.TIMEOUT
+    assert openmeteo.TOTAL_TIMEOUT_S == http.TOTAL_TIMEOUT_S

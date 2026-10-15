@@ -114,10 +114,20 @@ def test_full_catalog_has_no_duplicates() -> None:
         assert {topic.name for topic in module.topics} <= catalog.topics.keys()
 
 
-# Imports a module's files may make: the core, the shared contracts, neutral platform modules and
-# their own package. Imports from outside `zerknij` (stdlib, third-party) are not restricted.
-ALLOWED_PACKAGES = ("zerknij.core", "zerknij.contracts", "zerknij.platform")
+# Imports a module's files may make (migration checklist, item 2): the core, the API framework,
+# the extension hub framework, the shared contracts, neutral platform modules, paths and their own
+# package. Imports from outside `zerknij` (stdlib, third-party) are not restricted.
+ALLOWED_PACKAGES = (
+    "zerknij.core",
+    "zerknij.api",
+    "zerknij.hubs.base",
+    "zerknij.hubs.protocol",
+    "zerknij.contracts",
+    "zerknij.platform",
+    "zerknij.paths",
+)
 LINUX_PACKAGE = "zerknij.platform.linux"
+CONFIG_MODULE = "zerknij.config"
 # What `from zerknij.platform import …` may name: the types and the neutral submodules.
 PLATFORM_NEUTRAL_NAMES = frozenset({"Capability", "Platform"}) | {
     path.stem for path in (MODULES_DIR.parent / "platform").glob("*.py") if path.stem != "__init__"
@@ -128,17 +138,48 @@ def _is_under(name: str, package: str) -> bool:
     return name == package or name.startswith(f"{package}.")
 
 
+def _is_allowed(name: str) -> bool:
+    return any(_is_under(name, allowed) for allowed in ALLOWED_PACKAGES)
+
+
+def _imports(source: str, package: str) -> list[tuple[str, list[str]]]:
+    """Every import of one file as (absolute module, imported names); relative imports are
+    resolved against `package`, the file's own package. A relative import above the top-level
+    package is returned as written (dots and all).
+    """
+    found: list[tuple[str, list[str]]] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found.extend((alias.name, []) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            names = [alias.name for alias in node.names]
+            if node.level == 0:
+                found.append((node.module or "", names))
+                continue
+            parts = package.split(".")
+            if node.level - 1 >= len(parts):
+                found.append(("." * node.level + (node.module or ""), []))
+                continue
+            base = ".".join(parts[: len(parts) - (node.level - 1)])
+            if node.module is None:
+                found.extend((f"{base}.{name}", []) for name in names)
+            else:
+                found.append((f"{base}.{node.module}", names))
+    return found
+
+
 def import_violations(source: str, package: str) -> set[str]:
     """Forbidden imports in one file of a module; `package` is the file's own package
     (`zerknij.modules.<id>` or a subpackage of it).
     """
     own = ".".join(package.split(".")[:3])  # zerknij.modules.<id>
     found: set[str] = set()
-
-    def check(name: str, imported: list[str]) -> None:
-        if not _is_under(name, "zerknij") or _is_under(name, own):
-            return
-        if _is_under(name, LINUX_PACKAGE) or (name == "zerknij.platform" and "linux" in imported):
+    for name, imported in _imports(source, package):
+        if name.startswith("."):
+            found.add(name)
+        elif not _is_under(name, "zerknij") or _is_under(name, own):
+            continue
+        elif _is_under(name, LINUX_PACKAGE) or (name == "zerknij.platform" and "linux" in imported):
             found.add(LINUX_PACKAGE)
         elif name == "zerknij.platform":
             # The package also exports the Linux factories; a module gets its platform from
@@ -146,30 +187,65 @@ def import_violations(source: str, package: str) -> set[str]:
             found.update(
                 f"{name}.{item}" for item in imported if item not in PLATFORM_NEUTRAL_NAMES
             )
-        elif not any(_is_under(name, allowed) for allowed in ALLOWED_PACKAGES):
+        elif imported and any(allowed.startswith(f"{name}.") for allowed in ALLOWED_PACKAGES):
+            # `from zerknij import paths`, `from zerknij.hubs import base`: each name on its own.
+            found.update(f"{name}.{item}" for item in imported if not _is_allowed(f"{name}.{item}"))
+        elif not _is_allowed(name):
             found.add(name)
-
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                check(alias.name, [])
-        elif isinstance(node, ast.ImportFrom):
-            names = [alias.name for alias in node.names]
-            if node.level == 0:
-                check(node.module or "", names)
-                continue
-            parts = package.split(".")
-            if node.level - 1 >= len(parts):
-                found.add("." * node.level + (node.module or ""))
-                continue
-            base = parts[: len(parts) - (node.level - 1)]
-            name = ".".join(base + ([node.module] if node.module else []))
-            if node.module is None:
-                for alias in node.names:
-                    check(f"{name}.{alias.name}", [])
-            else:
-                check(name, names)
     return found
+
+
+def _source_file(name: str, src_root: Path) -> Path | None:
+    path = src_root.joinpath(*name.split("."))
+    for candidate in (path.with_suffix(".py"), path / "__init__.py"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def config_chains(modules_dir: Path, src_root: Path) -> dict[str, list[str]]:
+    """Import chains from a module's file to `zerknij.config`, per file of a module.
+
+    Starting from the file's imports, only `zerknij.*` imports through the allowed packages are
+    followed (with the packages each import loads on the way), so `config.py` can import the
+    registry without a cycle. `src_root` holds the `zerknij` package.
+    """
+    chains: dict[str, list[str]] = {}
+    for path in sorted(modules_dir.rglob("*.py")):
+        relative = path.relative_to(modules_dir)
+        if len(relative.parts) < 2:
+            continue  # the registry itself (`modules/__init__.py`)
+        package = ".".join(("zerknij", "modules", *relative.parts[:-1]))
+        start = [*_imported_modules(path.read_text(), package)]
+        parents: dict[str, list[str]] = {name: [name] for name in start}
+        queue = list(start)
+        while queue:
+            name = queue.pop(0)
+            if _is_under(name, CONFIG_MODULE):
+                chains[str(relative)] = parents[name]
+                break
+            if not _is_allowed(name) or (file := _source_file(name, src_root)) is None:
+                continue
+            file_package = name if file.name == "__init__.py" else name.rpartition(".")[0]
+            for imported in _imported_modules(file.read_text(), file_package):
+                if imported not in parents:
+                    parents[imported] = [*parents[name], imported]
+                    queue.append(imported)
+    return chains
+
+
+def _imported_modules(source: str, package: str) -> list[str]:
+    """The `zerknij.*` modules an import of this file loads: the module, its parent packages
+    and, for `from x import y`, `x.y` (which is not a file when `y` is an attribute).
+    """
+    found: list[str] = []
+    for name, imported in _imports(source, package):
+        if not _is_under(name, "zerknij"):
+            continue
+        parts = name.split(".")
+        found.extend(".".join(parts[:i]) for i in range(1, len(parts) + 1))
+        found.extend(f"{name}.{item}" for item in imported)
+    return list(dict.fromkeys(found))
 
 
 def test_modules_import_only_core_contracts_platform_and_themselves() -> None:
@@ -194,6 +270,15 @@ def test_modules_import_only_core_contracts_platform_and_themselves() -> None:
         "from zerknij.platform import Capability",
         "from zerknij.platform.media import MediaControl",
         "from zerknij.platform import Platform, session_lock",
+        "from zerknij.core.http import make_http_client",
+        "from zerknij.api.protocol import Hello",
+        "import zerknij.api",
+        "from zerknij.hubs.base import ExtensionHub",
+        "from zerknij.hubs.protocol import Message",
+        "from zerknij.hubs import base, protocol",
+        "from zerknij.paths import config_dir",
+        "from zerknij import paths",
+        "import zerknij.paths",
         "from zerknij.modules.jira import client",
         "from zerknij.modules.jira.client import JiraClient",
         "from . import client",
@@ -225,7 +310,82 @@ def test_allowed_imports(source: str) -> None:
         ("from zerknij.sources.jira import JiraData", "zerknij.sources.jira"),
         ("import zerknij", "zerknij"),
         ("from zerknij.core_topics import CORE_TOPICS", "zerknij.core_topics"),
+        ("from zerknij import config", "zerknij.config"),
+        ("from zerknij import __version__", "zerknij.__version__"),
+        ("from zerknij.hubs.browser import BrowserHub", "zerknij.hubs.browser"),
+        ("from zerknij.hubs import mail", "zerknij.hubs.mail"),
+        ("import zerknij.hubs", "zerknij.hubs"),
+        ("from zerknij.integrations.jira import JiraClient", "zerknij.integrations.jira"),
+        ("from zerknij.app import Daemon", "zerknij.app"),
     ],
 )
 def test_forbidden_imports(source: str, violation: str) -> None:
     assert import_violations(source, "zerknij.modules.jira.sources") == {violation}
+
+
+def test_modules_do_not_reach_config() -> None:
+    assert config_chains(MODULES_DIR, MODULES_DIR.parents[1]) == {}
+
+
+def _write_tree(root: Path, files: dict[str, str]) -> Path:
+    for name, source in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+    return root / "zerknij" / "modules"
+
+
+def test_config_reached_through_an_allowed_package(tmp_path: Path) -> None:
+    modules_dir = _write_tree(
+        tmp_path,
+        {
+            "zerknij/__init__.py": "",
+            "zerknij/config.py": "",
+            "zerknij/core/__init__.py": "",
+            "zerknij/core/helper.py": "from zerknij.core.inner import thing\n",
+            "zerknij/core/inner.py": "from zerknij import config\n",
+            "zerknij/modules/__init__.py": "",
+            "zerknij/modules/sample/__init__.py": "from .client import Client\n",
+            "zerknij/modules/sample/client.py": "from zerknij.core import helper\n",
+        },
+    )
+    assert config_chains(modules_dir, tmp_path) == {
+        "sample/client.py": [
+            "zerknij.core.helper",
+            "zerknij.core.inner",
+            "zerknij.config",
+        ]
+    }
+
+
+def test_config_reached_through_a_package_init(tmp_path: Path) -> None:
+    modules_dir = _write_tree(
+        tmp_path,
+        {
+            "zerknij/__init__.py": "",
+            "zerknij/config.py": "",
+            "zerknij/api/__init__.py": "import zerknij.config\n",
+            "zerknij/api/protocol.py": "",
+            "zerknij/modules/__init__.py": "",
+            "zerknij/modules/sample/__init__.py": "from zerknij.api.protocol import Hello\n",
+        },
+    )
+    assert config_chains(modules_dir, tmp_path) == {
+        "sample/__init__.py": ["zerknij.api", "zerknij.config"]
+    }
+
+
+def test_config_not_reached(tmp_path: Path) -> None:
+    modules_dir = _write_tree(
+        tmp_path,
+        {
+            "zerknij/__init__.py": "",
+            "zerknij/config.py": "",
+            "zerknij/core/__init__.py": "",
+            "zerknij/core/helper.py": "import json\nfrom zerknij.core import inner\n",
+            "zerknij/core/inner.py": "",
+            "zerknij/modules/__init__.py": "",
+            "zerknij/modules/sample/__init__.py": "from zerknij.core.helper import thing\n",
+        },
+    )
+    assert config_chains(modules_dir, tmp_path) == {}

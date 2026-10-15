@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from zerknij.config import BitbucketConfig
 from zerknij.core.clock import TZ
 from zerknij.core.events import EventBus
+from zerknij.core.new_items import announce_new_items
 from zerknij.core.seen import SeenStore
 from zerknij.core.supervisor import PollingSource
 from zerknij.integrations.atlassian import shape_failure
@@ -17,7 +18,6 @@ from zerknij.integrations.bitbucket import (
     BitbucketClient,
     pr_url,
 )
-from zerknij.sources.new_items import announce_new_items
 
 MyState = Literal["none", "approved", "changes_requested"]
 

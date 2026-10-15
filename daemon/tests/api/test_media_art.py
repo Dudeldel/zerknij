@@ -26,9 +26,9 @@ from zerknij.catalog import full_catalog
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
+from zerknij.core.http import make_http_client
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.store import StateStore
-from zerknij.integrations.http_client import make_http_client
 from zerknij.sources.media import MediaData
 from zerknij.sources.session_logic import SessionData, SessionStateName
 

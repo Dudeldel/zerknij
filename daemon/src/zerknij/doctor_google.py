@@ -15,12 +15,12 @@ from zerknij.config import GOOGLE_SECTION, Config, GoogleAccountName
 from zerknij.core.checks import Check
 from zerknij.core.clock import SystemClock
 from zerknij.core.errors import SourceFailure
+from zerknij.core.http import make_http_client
 from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_auth import required_scopes, topics_using
 from zerknij.integrations.google_calendar import CalendarClient
 from zerknij.integrations.google_chat import ChatClient
 from zerknij.integrations.google_tasks import TasksClient
-from zerknij.integrations.http_client import make_http_client
 from zerknij.sources.calendar import LOOKAHEAD, LOOKBACK, parse_events
 
 AccountFactory = Callable[[GoogleAccountName], GoogleAccount]

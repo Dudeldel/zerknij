@@ -1,7 +1,7 @@
 """The `announce` parameter in `announce_new_items` (M5, task 2)."""
 
-from tests.sources.test_new_items import delivered, fixture
-from zerknij.sources.new_items import announce_new_items
+from tests.core.test_new_items import delivered, fixture
+from zerknij.core.new_items import announce_new_items
 
 
 async def test_announce_filters_events_but_remembers_ids() -> None:

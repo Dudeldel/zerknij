@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from dbus_fast import BusType, Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 
+from zerknij.core.preview import preview
 from zerknij.platform.linux.dbus import (
     CALL_TIMEOUT_S,
     NAME_HAS_NO_OWNER,
@@ -36,7 +37,6 @@ from zerknij.platform.media import (
     MediaStatus,
     Track,
 )
-from zerknij.sources.preview import preview
 
 MPRIS_PREFIX = "org.mpris.MediaPlayer2."
 MPRIS_PATH = "/org/mpris/MediaPlayer2"

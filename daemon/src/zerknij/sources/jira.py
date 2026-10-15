@@ -12,6 +12,7 @@ from zerknij.config import JiraConfig
 from zerknij.core.clock import TZ
 from zerknij.core.errors import SourceFailure
 from zerknij.core.events import EventBus
+from zerknij.core.new_items import announce_new_items
 from zerknij.core.seen import SeenStore
 from zerknij.core.supervisor import PollingSource
 from zerknij.core.topics import ErrorKind
@@ -23,7 +24,6 @@ from zerknij.integrations.jira import (
     build_jql,
     issue_url,
 )
-from zerknij.sources.new_items import announce_new_items
 
 MAX_SUGGESTIONS = 3
 

@@ -21,9 +21,9 @@ from google.oauth2.credentials import Credentials
 
 from zerknij.config import GoogleAccountName
 from zerknij.core.errors import SourceFailure
+from zerknij.core.http import TOTAL_TIMEOUT_S
 from zerknij.core.topics import ErrorKind
 from zerknij.integrations.google_auth import GoogleTokenError, read_token_file
-from zerknij.integrations.http_client import TOTAL_TIMEOUT_S
 from zerknij.logging_setup import masker
 
 log = structlog.get_logger(__name__)

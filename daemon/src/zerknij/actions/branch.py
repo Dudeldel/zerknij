@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from zerknij.core.actions import ActionError
-from zerknij.integrations.git import GitError, current_branch, remote_url
+from zerknij.core.git import GitError, current_branch, remote_url
 
 # `[0-9]`, not `\d`: `\d` matches Unicode digits (e.g. Arabic-Indic ones), and the key ends up in a
 # URL.

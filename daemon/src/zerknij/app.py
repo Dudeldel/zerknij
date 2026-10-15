@@ -51,6 +51,7 @@ from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
+from zerknij.core.http import make_http_client
 from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
 from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ModuleParts, ServiceKey
 from zerknij.core.privacy import PrivacyGate, is_active
@@ -68,7 +69,6 @@ from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_calendar import CalendarClient
 from zerknij.integrations.google_chat import ChatClient
 from zerknij.integrations.google_tasks import TasksClient
-from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient
 from zerknij.integrations.openmeteo import OpenMeteoClient
 from zerknij.macros.engine import MacroEngine

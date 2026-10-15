@@ -11,8 +11,8 @@ from typing import Any
 
 import httpx
 
-from zerknij.integrations.http_client import TIMEOUT, TOTAL_TIMEOUT_S
-from zerknij.integrations.http_errors import check_response, json_body, transport_failure
+from zerknij.core.http import TIMEOUT, TOTAL_TIMEOUT_S
+from zerknij.core.http_errors import check_response, json_body, transport_failure
 
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 ANTHROPIC_BETA = "oauth-2025-04-20"

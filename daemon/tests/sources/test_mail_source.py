@@ -13,6 +13,7 @@ import pytest
 import structlog
 from aiohttp.test_utils import TestClient
 
+from tests.core.test_new_items import delivered
 from tests.helpers.clock import FakeClock
 from tests.helpers.extension import connect_extension
 from tests.helpers.mail import (
@@ -24,7 +25,6 @@ from tests.helpers.mail import (
     tb_message,
 )
 from tests.helpers.wait import wait_until
-from tests.sources.test_new_items import delivered
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.seen import SeenStore

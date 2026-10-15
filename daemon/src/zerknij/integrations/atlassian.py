@@ -14,9 +14,9 @@ import httpx
 import structlog
 
 from zerknij.core.errors import SourceFailure
+from zerknij.core.http import TIMEOUT, TOTAL_TIMEOUT_S
+from zerknij.core.http_errors import check_response, json_body, transport_failure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.http_client import TIMEOUT, TOTAL_TIMEOUT_S
-from zerknij.integrations.http_errors import check_response, json_body, transport_failure
 
 log = structlog.get_logger(__name__)
 

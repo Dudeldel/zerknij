@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from zerknij.core.preview import preview
 from zerknij.platform.notifications import (
     CloseCall,
     LauncherUpdate,
@@ -22,7 +23,6 @@ from zerknij.platform.notifications import (
     NotifyCall,
     NotifyReply,
 )
-from zerknij.sources.preview import preview
 
 TOPIC = "discord"
 DISCORD_COMM = "Discord"

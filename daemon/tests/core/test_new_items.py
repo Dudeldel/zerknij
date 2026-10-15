@@ -6,8 +6,8 @@ import structlog
 from tests.helpers.clock import FakeClock
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus, EventSubscription
+from zerknij.core.new_items import announce_new_items
 from zerknij.core.seen import BULK_THRESHOLD, SeenStore
-from zerknij.sources.new_items import announce_new_items
 
 END = "test.end"
 

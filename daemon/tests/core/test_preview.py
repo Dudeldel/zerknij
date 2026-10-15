@@ -1,4 +1,4 @@
-from zerknij.sources.preview import PREVIEW_CHARS, preview
+from zerknij.core.preview import PREVIEW_CHARS, preview
 
 
 def test_preview_limit_is_140() -> None:

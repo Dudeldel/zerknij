@@ -14,6 +14,7 @@ import httpx
 import structlog
 
 from zerknij.core.errors import SourceFailure
+from zerknij.core.http_errors import json_body
 from zerknij.core.topics import ErrorKind
 from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_auth import SCOPES_CHAT
@@ -24,7 +25,6 @@ from zerknij.integrations.google_http import (
     error_reasons,
     google_request,
 )
-from zerknij.integrations.http_errors import json_body
 
 log = structlog.get_logger(__name__)
 

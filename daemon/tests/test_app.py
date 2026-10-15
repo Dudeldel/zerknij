@@ -45,6 +45,7 @@ from zerknij.config import (
 )
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
+from zerknij.core.http import make_http_client
 from zerknij.core.modules import Module
 from zerknij.core.store import RESTORED
 from zerknij.core.topics import ErrorKind, TopicStatus
@@ -61,7 +62,6 @@ from zerknij.integrations.google_auth import (
 )
 from zerknij.integrations.google_calendar import EVENTS_URL
 from zerknij.integrations.google_tasks import API as TASKS_API
-from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.openmeteo import FORECAST_URL
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Platform

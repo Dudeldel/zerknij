@@ -26,11 +26,11 @@ from zerknij.config import (
     MacrosSection,
     TerminalStep,
 )
+from zerknij.core import git
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
-from zerknij.integrations import git
-from zerknij.integrations.git import GitError
-from zerknij.integrations.http_client import make_http_client
+from zerknij.core.git import GitError
+from zerknij.core.http import make_http_client
 from zerknij.integrations.jira import JiraClient
 from zerknij.macros.look import FAVORITES_MAX
 from zerknij.platform import Capability, Platform

@@ -17,8 +17,8 @@ from aiohttp import web
 
 from zerknij.api.server import error_response
 from zerknij.core.errors import SourceFailure
-from zerknij.integrations.http_client import TOTAL_TIMEOUT_S
-from zerknij.integrations.http_errors import check_response, transport_failure
+from zerknij.core.http import TOTAL_TIMEOUT_S
+from zerknij.core.http_errors import check_response, transport_failure
 
 log = structlog.get_logger(__name__)
 

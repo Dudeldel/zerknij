@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 TZ_NAME = "Europe/Warsaw"
 TZ = ZoneInfo(TZ_NAME)
 
+WEEKDAYS_SHORT_PL = ("pn", "wt", "śr", "cz", "pt", "sb", "nd")
+
 
 class Clock(Protocol):
     def now(self) -> datetime: ...

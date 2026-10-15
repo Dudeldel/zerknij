@@ -21,11 +21,11 @@ from pydantic import BaseModel
 from zerknij.config import ChatConfig
 from zerknij.core.clock import TZ, Clock
 from zerknij.core.events import EventBus
+from zerknij.core.new_items import announce_new_items
+from zerknij.core.preview import preview
 from zerknij.core.seen import SeenStore
 from zerknij.core.supervisor import PollingSource
 from zerknij.integrations.google_chat import ChatClient, shape_failure
-from zerknij.sources.new_items import announce_new_items
-from zerknij.sources.preview import preview
 
 log = structlog.get_logger(__name__)
 

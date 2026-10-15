@@ -11,11 +11,12 @@ from zerknij.config import CalendarConfig
 from zerknij.core.clock import TZ, Clock
 from zerknij.core.errors import SourceFailure
 from zerknij.core.events import EventBus
+from zerknij.core.preview import preview
 from zerknij.core.supervisor import PollingSource
+from zerknij.core.timers import CallLater
 from zerknij.core.topics import ErrorKind
 from zerknij.integrations.google_calendar import SERVICE, CalendarClient
-from zerknij.sources.preview import preview
-from zerknij.sources.reminders import CallLater, ReminderScheduler
+from zerknij.sources.reminders import ReminderScheduler
 
 log = structlog.get_logger(__name__)
 

@@ -23,7 +23,7 @@ from tests.test_app import AUTH, NO_BUS, make_daemon, receive_until, snapshot_wi
 from zerknij.app import Daemon
 from zerknij.config import BranchConfig, MacroConfig, StandupConfig, Weekday
 from zerknij.core.clock import TZ
-from zerknij.integrations.git import FIELD_SEP
+from zerknij.core.git import FIELD_SEP
 from zerknij.integrations.jira import JiraClient
 from zerknij.macros.standup import (
     StandupCommit,

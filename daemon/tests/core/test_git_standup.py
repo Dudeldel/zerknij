@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 
 from zerknij.config import DEFAULT_EXCLUDE_BRANCHES, BranchConfig
+from zerknij.core import git
 from zerknij.core.clock import TZ
-from zerknij.integrations import git
-from zerknij.integrations.git import FIELD_SEP, GitError, fetch, pushes_log
+from zerknij.core.git import FIELD_SEP, GitError, fetch, pushes_log
 from zerknij.macros.standup import parse_pushes
 
 ME = "ja@example.invalid"

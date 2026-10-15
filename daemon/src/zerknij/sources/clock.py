@@ -8,7 +8,6 @@ from zerknij.core.clock import TZ_NAME, Clock
 from zerknij.core.supervisor import PollingSource
 
 WEEKDAYS_PL = ("poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela")
-WEEKDAYS_SHORT_PL = ("pn", "wt", "śr", "cz", "pt", "sb", "nd")
 
 # +50 ms: the timer fires just after the full minute, so now() in poll() is already in the new
 # minute.

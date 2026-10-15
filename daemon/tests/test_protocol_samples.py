@@ -15,6 +15,7 @@ from zerknij.api.protocol import ServerMessage, server_message_adapter
 from zerknij.api.schema import TOPIC_MODELS
 from zerknij.catalog import full_catalog
 from zerknij.core.events import Event
+from zerknij.core.preview import preview
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.topics import TopicState
 from zerknij.macros.look import MACRO_COLORS, MACRO_ICONS
@@ -24,7 +25,6 @@ from zerknij.macros.standup import (
     StandupPush,
     standup_text,
 )
-from zerknij.sources.preview import preview
 
 SAMPLES = Path(__file__).resolve().parents[1] / "protocol" / "samples"
 FILES = sorted(SAMPLES.glob("*.json"))

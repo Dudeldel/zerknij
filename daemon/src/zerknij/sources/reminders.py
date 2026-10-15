@@ -6,18 +6,18 @@ holds the set of sent pairs (in memory only) and the timers, and after every cal
 plans everything anew.
 """
 
-import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 
 import structlog
 
 from zerknij.core.clock import Clock
 from zerknij.core.events import EventBus
+from zerknij.core.timers import CallLater, TimerHandle, loop_call_later
 
 if TYPE_CHECKING:
     from zerknij.sources.calendar import CalendarEvent
@@ -26,17 +26,6 @@ log = structlog.get_logger(__name__)
 
 # (event id, ISO `start`, threshold in minutes): a rescheduled meeting gets new keys.
 ReminderKey = tuple[str, str, int]
-
-
-class TimerHandle(Protocol):
-    def cancel(self) -> None: ...
-
-
-CallLater = Callable[[float, Callable[[], None]], TimerHandle]
-
-
-def loop_call_later(delay: float, callback: Callable[[], None]) -> TimerHandle:
-    return asyncio.get_running_loop().call_later(delay, callback)
 
 
 @dataclass

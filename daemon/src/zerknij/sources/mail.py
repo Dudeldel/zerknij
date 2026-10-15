@@ -16,12 +16,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from zerknij.config import MailAccountConfig, MailConfig
 from zerknij.core.clock import TZ
 from zerknij.core.events import EventBus
+from zerknij.core.new_items import announce_new_items
+from zerknij.core.preview import preview
 from zerknij.core.seen import SeenStore
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
 from zerknij.hubs.mail import MAX_STATE_MESSAGES, MailHub, MailState
-from zerknij.sources.new_items import announce_new_items
-from zerknij.sources.preview import preview
 
 TOPIC = "mail"
 NOT_CONNECTED = "Thunderbird niepołączony"

@@ -24,9 +24,10 @@ from pydantic_core import InitErrorDetails, PydanticCustomError
 from zerknij import paths
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.sections import C, SecretsModel, SectionSpec
+from zerknij.core.urls import is_web_url
 from zerknij.hubs.watch import TAB_GROUP_COLORS, check_pattern
-from zerknij.integrations.chrome import is_web_url
 from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.secrets import AtlassianSecrets
 
 _LISTEN_RE = re.compile(
@@ -987,8 +988,8 @@ UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = (
 
 
 def known_sections() -> tuple[SectionSpec[Any, Any], ...]:
-    """Every section a config may have."""
-    return UNMIGRATED_SECTIONS
+    """Every section a config may have: the unmigrated ones, then the built-in modules'."""
+    return UNMIGRATED_SECTIONS + tuple(m.section for m in BUILTIN_MODULES)
 
 
 class Config(_Strict):

@@ -13,15 +13,15 @@ import structlog
 
 from zerknij.config import GoogleAccountName
 from zerknij.core.errors import SourceFailure
-from zerknij.core.topics import ErrorKind
-from zerknij.integrations.google_account import GoogleAccount
-from zerknij.integrations.http_client import TIMEOUT, TOTAL_TIMEOUT_S
-from zerknij.integrations.http_errors import (
+from zerknij.core.http import TIMEOUT, TOTAL_TIMEOUT_S
+from zerknij.core.http_errors import (
     check_response,
     json_body,
     retry_after,
     transport_failure,
 )
+from zerknij.core.topics import ErrorKind
+from zerknij.integrations.google_account import GoogleAccount
 
 log = structlog.get_logger(__name__)
 

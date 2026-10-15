@@ -1,17 +1,10 @@
 """Opening URLs in Chrome (spec §9, §12)."""
 
-import re
 from collections.abc import Sequence
 from typing import Protocol
-from urllib.parse import urlsplit
 
+from zerknij.core.urls import INVALID_URL_MESSAGE, is_web_url
 from zerknij.platform.launcher import AppLauncher, LaunchError
-
-_WEB_SCHEME = re.compile(r"https?://", re.IGNORECASE)
-
-# The URL content does not reach the error message (spec §12); a constant shared by the M4
-# openers.
-INVALID_URL_MESSAGE = "Można otworzyć tylko adres http lub https z nazwą hosta"
 
 
 class UrlOpener(Protocol):
@@ -22,16 +15,6 @@ class UrlOpener(Protocol):
     """
 
     async def open(self, url: str, *, match: str | None = None) -> None: ...
-
-
-def is_web_url(url: str) -> bool:
-    """http(s) with a non-empty host, no control characters and nothing before the scheme."""
-    if not url.isprintable() or _WEB_SCHEME.match(url) is None:
-        return False
-    try:
-        return bool(urlsplit(url).hostname)
-    except ValueError:  # e.g. an unclosed IPv6 address bracket
-        return False
 
 
 class ChromeOpener:
