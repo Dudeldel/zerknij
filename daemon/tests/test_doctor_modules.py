@@ -1,0 +1,231 @@
+"""`doctor` runs the checks of enabled modules and names the modules that do not run."""
+
+import sqlite3
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from pydantic import BaseModel
+
+from tests.helpers.platform import fake_platform
+from tests.helpers.sample_modules import sample_config, sample_module
+from zerknij import doctor
+from zerknij.core.checks import Check
+from zerknij.core.db import Database
+from zerknij.core.modules import (
+    Module,
+    ModuleConfigError,
+    ModuleContext,
+    ModuleParts,
+    ServiceKey,
+    TopicSpec,
+)
+from zerknij.core.supervisor import PollingSource
+from zerknij.doctor import run_checks
+from zerknij.platform import Capability
+
+SERVICE = Check("usługa systemd", True, "fake")
+
+
+class FixedService:
+    async def diagnose(self) -> list[Check]:
+        return [SERVICE]
+
+
+def use_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, modules: Sequence[Module[Any, Any]], *ids: str
+) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    config = sample_config(modules, sections=ids)
+    # Without the USB display its ModemManager line stays out: module lines end before the service.
+    config = config.model_copy(
+        update={"display_usb": config.display_usb.model_copy(update={"enabled": False})}
+    )
+    monkeypatch.setattr(doctor, "check_config", lambda: (Check("config", True, "test"), config))
+
+
+def checks_build(*checks: Check) -> Any:
+    def build(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        async def run() -> list[Check]:
+            return list(checks)
+
+        return ModuleParts(checks=[run])
+
+    return build
+
+
+async def test_module_checks_come_after_core_checks_and_before_the_service(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    first = Check("sample: a", True, "a")
+    second = Check("sample: b", False, "b")
+    module = sample_module("sample", build=checks_build(first, second))
+    use_config(monkeypatch, tmp_path, [module], "sample")
+    checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
+    names = [check.name for check in checks]
+    assert names[:4] == ["config", "token API", "sekrety", "blokada"]
+    service = checks.index(SERVICE)
+    assert checks[service - 2 : service] == [first, second]
+
+
+async def test_without_modules_the_output_is_unchanged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = sample_module("sample", build=checks_build(Check("sample: a", True, "a")))
+    use_config(monkeypatch, tmp_path, [module], "sample")
+    platform = fake_platform(service=FixedService())
+    with_module = await run_checks(platform=platform, modules=[module])
+    without = await run_checks(platform=platform, modules=())
+    assert [c for c in with_module if c.name != "sample: a"] == without
+
+
+async def test_disabled_modules_give_one_line_each(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    unused = sample_module("unused", build=checks_build(Check("unused: x", True, "x")))
+    blocked = sample_module(
+        "blocked",
+        build=checks_build(Check("blocked: x", True, "x")),
+        requires_platform=[Capability.Terminal],
+    )
+    use_config(monkeypatch, tmp_path, [unused, blocked], "blocked")
+    checks = await run_checks(
+        platform=fake_platform(service=FixedService()), modules=[unused, blocked]
+    )
+    service = checks.index(SERVICE)
+    assert checks[service - 2 : service] == [
+        Check("moduł unused", True, "Brak sekcji unused w config.yaml"),
+        Check("moduł blocked", False, "Wymaga Terminal, niedostępne na tej platformie"),
+    ]
+
+
+async def test_raising_check_becomes_an_error_line_and_the_rest_still_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    after = Check("sample: after", True, "ok")
+
+    def build(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        async def broken() -> list[Check]:
+            raise KeyError("x")
+
+        async def fine() -> list[Check]:
+            return [after]
+
+        return ModuleParts(checks=[broken, fine])
+
+    module = sample_module("sample", build=build)
+    use_config(monkeypatch, tmp_path, [module], "sample")
+    checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
+    service = checks.index(SERVICE)
+    assert checks[service - 2 : service] == [
+        Check("moduł sample", False, "błąd kontroli: KeyError"),
+        after,
+    ]
+
+
+async def test_checks_run_in_registry_order_after_building_in_service_order(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    key: ServiceKey[str] = ServiceKey("Word")
+    built: list[str] = []
+
+    def consumer(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        built.append("consumer")
+        return checks_build(Check("consumer", True, ctx.service(key)))(ctx)
+
+    def provider(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        built.append("provider")
+        parts = checks_build(Check("provider", True, "p"))(ctx)
+        return ModuleParts(services={key: "w"}, checks=parts.checks)
+
+    modules = [
+        sample_module("consumer", build=consumer, requires=[key]),
+        sample_module("provider", build=provider, provides=[key]),
+    ]
+    use_config(monkeypatch, tmp_path, modules, "consumer", "provider")
+    checks = await run_checks(platform=fake_platform(service=FixedService()), modules=modules)
+    assert built == ["provider", "consumer"]
+    service = checks.index(SERVICE)
+    assert checks[service - 2 : service] == [
+        Check("consumer", True, "w"),
+        Check("provider", True, "p"),
+    ]
+
+
+class SampleData(BaseModel):
+    items: list[str]
+
+
+class RecordingSource(PollingSource):
+    topic = "sample"
+
+    def __init__(self, calls: list[str]) -> None:
+        self.calls = calls
+
+    async def poll(self) -> BaseModel:
+        self.calls.append("poll")
+        return SampleData(items=[])
+
+    def interval(self) -> float:
+        return 0.0
+
+
+async def test_module_resources_are_closed_and_sources_never_start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+    opened: list[tuple[Path | None, Database]] = []
+    clients: list[httpx.AsyncClient] = []
+
+    class TrackedDatabase(Database):
+        def __init__(self, path: Path | None) -> None:
+            super().__init__(path)
+            opened.append((path, self))
+
+    monkeypatch.setattr(doctor, "Database", TrackedDatabase)
+
+    def build(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        clients.append(ctx.http())
+
+        async def check() -> list[Check]:
+            calls.append("check")
+            return []
+
+        async def async_closer() -> None:
+            calls.append("close.b")
+
+        return ModuleParts(
+            sources=[RecordingSource(calls)],
+            checks=[check],
+            on_start=[lambda: calls.append("on_start")],
+            closers=[lambda: calls.append("close.a"), async_closer],
+        )
+
+    module = sample_module("sample", build=build, topics=[TopicSpec("sample", SampleData)])
+    use_config(monkeypatch, tmp_path, [module], "sample")
+    await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
+    assert calls == ["check", "close.b", "close.a"]
+    ((path, db),) = opened
+    assert path is None
+    with pytest.raises(sqlite3.ProgrammingError):
+        db.load_topics()
+    assert all(client.is_closed for client in clients) and clients
+    assert not (tmp_path / "state").exists()
+
+
+async def test_module_config_error_is_a_line_for_that_module(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def broken(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        raise ModuleConfigError("Zły adres w sekcji sample")
+
+    module = sample_module("sample", build=broken)
+    use_config(monkeypatch, tmp_path, [module], "sample")
+    checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
+    service = checks.index(SERVICE)
+    assert checks[service - 1] == Check("moduł sample", False, "Zły adres w sekcji sample")

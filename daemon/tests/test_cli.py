@@ -1,4 +1,6 @@
+import argparse
 import asyncio
+import dataclasses
 import json
 import shlex
 import socket
@@ -12,6 +14,7 @@ import structlog
 
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.platform import fake_platform
+from tests.helpers.sample_modules import sample_module
 from tests.helpers.wait import wait_until
 from tests.test_app import NO_BUS, TOKEN, make_daemon
 from zerknij import cli, paths
@@ -20,6 +23,7 @@ from zerknij.app import ModuleStartupError, StartupError
 from zerknij.claude_hooks import HOOK_EVENTS
 from zerknij.cli import build_parser, main
 from zerknij.core.checks import Check
+from zerknij.core.modules import CommandSpec, Module
 from zerknij.logging_setup import SecretMasker
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
@@ -38,6 +42,47 @@ def test_parser_knows_all_commands() -> None:
         assert (hooks.command, hooks.operation) == ("claude-hooks", operation)
     with pytest.raises(SystemExit):
         parser.parse_args(["claude-hooks"])
+
+
+def module_with_commands(id: str, *commands: CommandSpec) -> Module[Any, Any]:
+    return dataclasses.replace(sample_module(id), commands=commands)
+
+
+def greet_command(runs: list[argparse.Namespace]) -> CommandSpec:
+    def configure(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("who")
+        parser.add_argument("--loud", action="store_true")
+
+    def run(args: argparse.Namespace) -> int:
+        runs.append(args)
+        return 3
+
+    return CommandSpec("greet", "przywitaj się", configure, run)
+
+
+def test_module_command_is_parsed_and_dispatched() -> None:
+    runs: list[argparse.Namespace] = []
+    module = module_with_commands("sample", greet_command(runs))
+    args = build_parser(modules=[module]).parse_args(["greet", "Ala", "--loud"])
+    assert (args.command, args.who, args.loud) == ("greet", "Ala", True)
+    assert main(["greet", "Ola"], modules=[module]) == 3
+    (dispatched,) = runs
+    assert (dispatched.who, dispatched.loud) == ("Ola", False)
+
+
+def test_module_command_without_its_arguments_is_a_usage_error() -> None:
+    module = module_with_commands("sample", greet_command([]))
+    with pytest.raises(SystemExit):
+        build_parser(modules=[module]).parse_args(["greet"])
+
+
+@pytest.mark.parametrize("name", ["doctor", "claude-hooks", "greet"])
+def test_module_command_name_clash_raises(name: str) -> None:
+    clashing = dataclasses.replace(greet_command([]), name=name)
+    first = module_with_commands("first", greet_command([]))
+    second = module_with_commands("second", clashing)
+    with pytest.raises(ValueError, match=name):
+        build_parser(modules=[first, second])
 
 
 def test_schema_command_prints_json(capsys: pytest.CaptureFixture[str]) -> None:

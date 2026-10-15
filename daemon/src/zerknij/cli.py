@@ -4,8 +4,10 @@ import argparse
 import asyncio
 import json
 import sys
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import aiohttp
 
@@ -14,7 +16,9 @@ from zerknij.api.auth import TokenFileError, ensure_api_token, read_api_token
 from zerknij.api.schema import schema_json
 from zerknij.config import ApiConfig, ConfigError, load_config
 from zerknij.config_migration import migrate_files
+from zerknij.core.modules import Module
 from zerknij.logging_setup import configure_logging, masker
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.secrets import SecretsError, load_secrets
 
 # `state` reads from the daemon's memory; a longer wait means the daemon hangs. `action` keeps
@@ -23,7 +27,9 @@ STATE_TIMEOUT_S = 10.0
 HTTP_UNAUTHORIZED = 401
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(
+    modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
+) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="zerknij", description="Zerknij daemon")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("run", help="uruchom daemona na pierwszym planie")
@@ -49,6 +55,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("ui", help="otwórz ekran (klient display) w oknie Chrome 800x480")
     hooks = sub.add_parser("claude-hooks", help="dodaj lub usuń hooki Claude Code (§7.12)")
     hooks.add_argument("operation", choices=["install", "uninstall"])
+    for module in modules:
+        for command in module.commands:
+            if command.name in sub.choices:
+                raise ValueError(
+                    f"module {module.id!r}: command {command.name!r} is already defined"
+                )
+            sub_parser = sub.add_parser(command.name, help=command.help)
+            command.configure(sub_parser)
+            sub_parser.set_defaults(module_command=command.run)
     return parser
 
 
@@ -274,8 +289,14 @@ def _rejected(status: int) -> str:
     return f"Daemon odrzucił żądanie: HTTP {status}"
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+def main(
+    argv: list[str] | None = None, *, modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES
+) -> int:
+    args = build_parser(modules).parse_args(argv)
+    module_command = getattr(args, "module_command", None)
+    if module_command is not None:
+        result: int = module_command(args)
+        return result
     if args.command == "run":
         return _run()
     if args.command == "schema":

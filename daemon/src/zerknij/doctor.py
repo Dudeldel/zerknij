@@ -5,14 +5,17 @@ hook script.
 """
 
 import asyncio
+import inspect
 import os
 import shutil
 import stat
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import aiohttp
+import httpx
 
 from zerknij import claude_hooks, paths
 from zerknij.actions.branch import parse_bitbucket_remote, ticket_from_branch
@@ -28,9 +31,17 @@ from zerknij.config import (
     ConfigError,
     load_config,
 )
+from zerknij.core.actions import ActionRegistry
 from zerknij.core.checks import Check
 from zerknij.core.clock import TZ, SystemClock
+from zerknij.core.db import Database
 from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus
+from zerknij.core.loader import BuiltModule, build_modules, resolve
+from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ServiceKey
+from zerknij.core.seen import SeenStore
+from zerknij.core.store import StateStore
+from zerknij.core.supervisor import Supervisor
 from zerknij.doctor_desktop import desktop_checks
 from zerknij.doctor_google import google_checks
 from zerknij.integrations.anthropic_usage import AnthropicUsageClient
@@ -41,6 +52,8 @@ from zerknij.integrations.git import GitError, current_branch, remote_url
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.jira import JiraClient, build_jql
 from zerknij.integrations.openmeteo import OpenMeteoClient
+from zerknij.logging_setup import masker
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.serial import SerialPorts
 from zerknij.secrets import AtlassianSecrets, Secrets, SecretsError, load_secrets
@@ -489,8 +502,118 @@ def _session_and_detection(body: Any) -> tuple[str, dict[str, str]]:
     return str(session.get("state", "?")), {str(k): str(v) for k, v in detection.items()}
 
 
+def _module_line(module: Module[Any, Any]) -> str:
+    return f"moduł {module.id}"
+
+
+async def module_checks(
+    config: Config,
+    secrets: Secrets | None,
+    platform: Platform,
+    modules: Sequence[Module[Any, Any]],
+) -> list[Check]:
+    """Checks of the modules in registry order; a module that does not run gives one line.
+
+    Enabled modules are built as in the daemon, on an in-memory database and core objects that
+    never start; their resources are closed afterwards.
+    """
+    if not modules:
+        return []
+    resolution = resolve(modules, config, platform)
+    clock = SystemClock()
+    db = Database(None)
+    store = StateStore(db, clock)
+    events = EventBus(clock)
+    seen = SeenStore(db)
+    supervisor = Supervisor(store, events, clock)
+    registry = ActionRegistry()
+    clients: list[httpx.AsyncClient] = []
+    building: list[Module[Any, Any]] = []
+
+    def http() -> httpx.AsyncClient:
+        client = make_http_client()
+        clients.append(client)
+        return client
+
+    def context(
+        module: Module[Any, Any], services: Mapping[ServiceKey[Any], object]
+    ) -> ModuleContext[Any, Any]:
+        building.append(module)
+        section = config.section(module.section)
+        assert section is not None  # `resolve` disables a module without its section
+        return ModuleContext(
+            config=section,
+            secrets=None if secrets is None else secrets.section(module.section),
+            max_items=config.api.max_items,
+            clock=clock,
+            store=store,
+            events=events,
+            seen=seen,
+            registry=registry,
+            supervisor=supervisor,
+            db=db,
+            platform=platform,
+            http=http,
+            mask=masker.add,
+            services=services,
+        )
+
+    lines: dict[str, list[Check]] = {
+        disabled.module.id: [Check(_module_line(disabled.module), disabled.ok, disabled.reason)]
+        for disabled in resolution.disabled
+    }
+    built: tuple[BuiltModule, ...] = ()
+    try:
+        try:
+            built = build_modules(resolution, context)
+        except Exception as exc:
+            failed = building[-1]
+            detail = (
+                str(exc)
+                if isinstance(exc, ModuleConfigError)
+                else f"błąd budowy: {type(exc).__name__}"
+            )
+            lines[failed.id] = [Check(_module_line(failed), False, detail)]
+            for module in resolution.enabled:
+                if module.id not in lines:
+                    lines[module.id] = [
+                        Check(_module_line(module), False, f"pominięto: błąd modułu {failed.id}")
+                    ]
+        for item in built:
+            results: list[Check] = []
+            for check in item.parts.checks:
+                try:
+                    results.extend(await check())
+                except Exception as exc:
+                    results.append(
+                        Check(
+                            _module_line(item.module), False, f"błąd kontroli: {type(exc).__name__}"
+                        )
+                    )
+            lines[item.module.id] = results
+    finally:
+        for item in reversed(built):
+            for closer in reversed(item.parts.closers):
+                try:
+                    result = closer()
+                    if inspect.isawaitable(result):
+                        await result
+                except Exception:
+                    pass  # doctor reports checks, not cleanup
+        for client in clients:
+            try:
+                await client.aclose()
+            except Exception:
+                pass
+        db.close()
+    return [check for module in modules for check in lines.get(module.id, [])]
+
+
 async def run_checks(
-    *, discover_repos: bool = False, platform: Platform | None = None
+    *,
+    discover_repos: bool = False,
+    platform: Platform | None = None,
+    modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
 ) -> list[Check]:
     platform = platform if platform is not None else current_platform()
     config_check, config = check_config()
@@ -511,6 +634,7 @@ async def run_checks(
         checks.append(await check_ccusage(config))
         checks.append(check_claude_hooks(config.api))
         checks.extend(await desktop_checks(config, secrets, platform))
+        checks.extend(await module_checks(config, secrets, platform, modules))
         if config.display_usb.enabled:
             if platform.serial is not None:
                 checks.extend(await platform.serial.diagnose())
