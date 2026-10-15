@@ -197,10 +197,10 @@ class Daemon:
         try:
             self._add_modules(modules)
         except ModuleConfigError as exc:
-            self.db.close()
+            self._release_now()
             raise ModuleStartupError(str(exc)) from exc
         except BaseException:
-            self.db.close()
+            self._release_now()
             raise
         self.launcher: AppLauncher = self.platform.launcher
         # M4 block: the Chrome hub and the opener with the extension. The name `ChromeOpener` from
@@ -618,13 +618,19 @@ class Daemon:
             raise RuntimeError("Daemon.start() można wywołać tylko raz")
         self._started = True
         self.store.restore()
-        for built in self.built:
-            for hook in built.parts.on_start:
-                hook()
+        try:
+            for built in self.built:
+                for hook in built.parts.on_start:
+                    hook()
+        except BaseException:
+            await self._close_modules()
+            await self._release()
+            raise
         self.macros.start()
         try:
             await self.server.start()
         except OSError as exc:
+            await self._close_modules()
             await self._release()
             listen = self.config.api.listen
             raise StartupError(
@@ -696,12 +702,41 @@ class Daemon:
         """Closes the integration HTTP clients and SQLite; an error of one client does not hold
         up the rest.
         """
-        for client in self._http_clients:
-            try:
-                await client.aclose()
-            except Exception:
-                log.warning("http_client_close_failed", exc_info=True)
+        await _close_http_clients(self._http_clients)
         self.db.close()
+
+    def _release_now(self) -> None:
+        """`_release` for a failed construction, which cannot await.
+
+        Inside a running loop each close starts eagerly (an unused client closes without
+        suspending); without a loop they run in a fresh one.
+        """
+        clients, self._http_clients = self._http_clients, []
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        if loop is None:
+            if clients:
+                asyncio.run(_close_http_clients(clients))
+        else:
+            task = asyncio.Task(_close_http_clients(clients), loop=loop, eager_start=True)
+            if not task.done():
+                _pending_closes.add(task)
+                task.add_done_callback(_pending_closes.discard)
+        self.db.close()
+
+
+# Strong references to closes that did not finish eagerly (a bare task may be garbage collected).
+_pending_closes: set[asyncio.Task[None]] = set()
+
+
+async def _close_http_clients(clients: Sequence[httpx.AsyncClient]) -> None:
+    for client in clients:
+        try:
+            await client.aclose()
+        except Exception:
+            log.warning("http_client_close_failed", exc_info=True)
 
 
 async def run_daemon(config: Config, *, token: str, secrets: Secrets, db_path: Path) -> None:

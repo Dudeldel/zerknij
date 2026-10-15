@@ -1,6 +1,7 @@
 """The daemon builds modules: sources, actions, routes, hubs, services and lifecycle hooks."""
 
 import asyncio
+import socket
 import sqlite3
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -19,6 +20,8 @@ from tests.helpers.sample_modules import sample_module
 from tests.helpers.wait import wait_until
 from tests.test_app import (
     AUTH,
+    NO_BUS,
+    RecordingFactory,
     make_daemon,
     private_bus_platform,
     receive_until,
@@ -129,6 +132,36 @@ async def test_enabled_module_runs_source_action_route_hub_and_lock_policy(
             locked = await receive_until(ws, snapshot_with_session("locked"))
             assert locked["topics"]["sample"]["status"] == "redacted"
             assert locked["topics"]["sample"]["data"] == {"count": 2}
+    finally:
+        await daemon.stop()
+        desktop.bus.disconnect()
+
+
+async def test_module_topic_without_lock_policy_has_no_content_while_locked(
+    private_bus: str, tmp_path: Path
+) -> None:
+    desktop = await export_desktop(private_bus)
+    assert desktop.session is not None
+    hidden = TopicSpec("sample", SampleData)  # default lock policy: hidden
+    module = sample_module(
+        "sample", build=lambda _ctx: ModuleParts(sources=[SampleSource()]), topics=[hidden]
+    )
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+    await daemon.start()
+    try:
+        await wait_until(lambda: status(daemon, "sample") == TopicStatus.OK, timeout=3)
+        async with (
+            aiohttp.ClientSession(headers=AUTH) as http,
+            http.ws_connect(f"{base_url(daemon)}/api/v1/ws") as ws,
+        ):
+            active = await receive_until(ws, snapshot_with_session("active"))
+            assert active["topics"]["sample"]["data"] == {"items": ["a", "b"]}
+            desktop.session.set_locked(True)
+            locked = await receive_until(ws, snapshot_with_session("locked"))
+            # Hidden: the topic stays in the snapshot, but without any of its content.
+            assert locked["topics"]["sample"]["status"] == "redacted"
+            assert locked["topics"]["sample"]["data"] is None
+            assert locked["topics"]["sample"]["error"] is None
     finally:
         await daemon.stop()
         desktop.bus.disconnect()
@@ -252,6 +285,54 @@ def test_declared_topics_keep_their_volatile_flag(private_bus: str, tmp_path: Pa
         daemon.db.close()
 
 
+def http_module(id: str) -> Module[Any, Any]:
+    def build(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        ctx.http()
+        return ModuleParts()
+
+    return sample_module(id, build=build)
+
+
+def test_failed_build_closes_http_clients_of_built_modules(
+    private_bus: str, tmp_path: Path
+) -> None:
+    def broken(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        raise ModuleConfigError("Zły adres w sekcji broken")
+
+    factory = RecordingFactory()
+    modules = [http_module("first"), sample_module("broken", build=broken)]
+    with pytest.raises(ModuleStartupError):
+        make_daemon(
+            private_bus,
+            tmp_path / "state.db",
+            modules=modules,
+            http_factory=factory,
+            first={},
+            broken={},
+        )
+    (client,) = factory.clients
+    assert client.is_closed
+
+
+async def test_failed_build_inside_event_loop_closes_http_clients(
+    private_bus: str, tmp_path: Path
+) -> None:
+    factory = RecordingFactory()
+    modules = [http_module("first"), sample_module("provider", provides=[URLS])]
+    with pytest.raises(ValueError, match="Urls"):
+        make_daemon(
+            private_bus,
+            tmp_path / "state.db",
+            modules=modules,
+            http_factory=factory,
+            first={},
+            provider={},
+        )
+    await asyncio.sleep(0)
+    (client,) = factory.clients
+    assert client.is_closed
+
+
 def test_module_config_error_is_startup_error_and_closes_database(
     private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -351,6 +432,63 @@ async def test_on_start_before_supervisor_and_closers_in_reverse_on_stop(
     assert [(f["module"], f["error"]) for f in failures] == [("second", "RuntimeError")]
     with pytest.raises(sqlite3.ProgrammingError):
         daemon.db.load_topics()
+
+
+async def test_bind_failure_runs_module_closers_and_releases(tmp_path: Path) -> None:
+    calls: list[str] = []
+    factory = RecordingFactory()
+    module = recording_module("first", calls, closers=[lambda: calls.append("first.close")])
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        listen = f"127.0.0.1:{busy.getsockname()[1]}"
+        daemon = make_daemon(
+            NO_BUS,
+            tmp_path / "state.db",
+            listen=listen,
+            modules=[module],
+            http_factory=factory,
+            first={},
+        )
+        with pytest.raises(StartupError, match="Nie można uruchomić API"):
+            await daemon.start()
+    assert calls == ["first.on_start", "first.close"]
+    assert factory.clients and all(client.is_closed for client in factory.clients)
+    with pytest.raises(sqlite3.ProgrammingError):
+        daemon.db.load_topics()
+
+
+async def test_failing_on_start_hook_closes_modules_releases_and_reraises(
+    private_bus: str, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+    factory = RecordingFactory()
+
+    def failing_hook() -> None:
+        raise RuntimeError("boom")
+
+    first = recording_module("first", calls, closers=[lambda: calls.append("first.close")])
+    second = sample_module(
+        "second",
+        build=lambda _ctx: ModuleParts(
+            on_start=[failing_hook], closers=[lambda: calls.append("second.close")]
+        ),
+    )
+    daemon = make_daemon(
+        private_bus,
+        tmp_path / "state.db",
+        modules=[first, second],
+        http_factory=factory,
+        first={},
+        second={},
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        await daemon.start()
+    assert calls == ["first.on_start", "second.close", "first.close"]
+    assert factory.clients and all(client.is_closed for client in factory.clients)
+    with pytest.raises(sqlite3.ProgrammingError):
+        daemon.db.load_topics()
+    assert daemon.server._runner.server is None
 
 
 async def test_context_carries_section_secrets_and_core_objects(
