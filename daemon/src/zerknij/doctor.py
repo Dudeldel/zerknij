@@ -17,7 +17,17 @@ import aiohttp
 from zerknij import claude_hooks, paths
 from zerknij.actions.branch import parse_bitbucket_remote, ticket_from_branch
 from zerknij.api.auth import TokenFileError, read_api_token
-from zerknij.config import ApiConfig, Config, ConfigError, load_config
+from zerknij.config import (
+    ATLASSIAN_SECTION,
+    CLAUDE_SECTION,
+    WEATHER_SECTION,
+    ApiConfig,
+    AtlassianSection,
+    ClaudeConfig,
+    Config,
+    ConfigError,
+    load_config,
+)
 from zerknij.core.checks import Check
 from zerknij.core.clock import TZ, SystemClock
 from zerknij.core.errors import SourceFailure
@@ -90,14 +100,24 @@ def check_secrets(config: Config | None) -> tuple[Check, Secrets | None]:
     return Check(name, True, f"{path} ({mode:04o}, sekcje: {sections})"), secrets
 
 
+def _atlassian(config: Config) -> AtlassianSection:
+    # An absent section reads as one without jira, bitbucket and dev_repo.
+    return config.section(ATLASSIAN_SECTION) or AtlassianSection()
+
+
+def _claude(config: Config) -> ClaudeConfig:
+    claude = config.section(CLAUDE_SECTION)
+    assert claude is not None  # enabled by default
+    return claude
+
+
 async def check_weather(config: Config) -> Check:
-    if config.weather is None:
+    weather = config.section(WEATHER_SECTION)
+    if weather is None:
         return Check("pogoda", True, "wyłączona (brak sekcji weather)")
     async with make_http_client() as http:
         try:
-            raw = await OpenMeteoClient(http).forecast(
-                config.weather.latitude, config.weather.longitude
-            )
+            raw = await OpenMeteoClient(http).forecast(weather.latitude, weather.longitude)
             data = parse_forecast(raw, SystemClock().now())
         except SourceFailure as exc:
             return Check("pogoda", False, exc.message)
@@ -106,11 +126,11 @@ async def check_weather(config: Config) -> Check:
 
 async def check_jira(config: Config, secrets: Secrets | None) -> list[Check]:
     """Status names from `jira.statuses` and one search (spec §7.4)."""
-    if config.jira is None:
+    jira = _atlassian(config).jira
+    if jira is None:
         return [Check("Jira", True, "wyłączona (brak sekcji jira)")]
     if secrets is None or secrets.jira is None:
         return [Check("Jira", False, "pominięto: brak poświadczeń z secrets.yaml")]
-    jira = config.jira
     async with make_http_client() as http:
         client = JiraClient(http, api_url=jira.api_url, credentials=secrets.jira)
         try:
@@ -137,35 +157,36 @@ async def check_dev_repo(config: Config) -> Check:
     `"@branch"`).
     """
     name = "dev_repo"
-    if config.dev_repo is None:
+    atlassian = _atlassian(config)
+    if atlassian.dev_repo is None:
         return Check(
             name, True, 'brak dev_repo w config.yaml (akcje branch.* i "@branch" niedostępne)'
         )
     try:
-        branch = await current_branch(config.dev_repo)
+        branch = await current_branch(atlassian.dev_repo)
     except GitError as exc:
         return Check(name, False, str(exc))
-    ticket = ticket_from_branch(branch, config.branch.pattern) if branch else None
+    ticket = ticket_from_branch(branch, atlassian.branch.pattern) if branch else None
     try:
-        remote = parse_bitbucket_remote(await remote_url(config.dev_repo))
+        remote = parse_bitbucket_remote(await remote_url(atlassian.dev_repo))
     except GitError:  # no origin
         remote = None
     detail = f"{f'gałąź {branch}' if branch else 'odłączony HEAD'}, ticket {ticket or 'brak'}, "
     if remote is not None:
         return Check(name, True, f"{detail}origin: {remote.workspace}/{remote.repo}")
     detail += "origin poza Bitbucketem"
-    if config.bitbucket is not None:
+    if atlassian.bitbucket is not None:
         return Check(name, False, f"{detail}; branch.open_pr nie zadziała")
     return Check(name, True, detail)
 
 
 async def check_bitbucket(config: Config, secrets: Secrets | None) -> list[Check]:
     """One query for PRs to review in every repo from `bitbucket.repos` (spec §7.5)."""
-    if config.bitbucket is None:
+    bitbucket = _atlassian(config).bitbucket
+    if bitbucket is None:
         return [Check("Bitbucket", True, "wyłączony (brak sekcji bitbucket)")]
     if secrets is None or secrets.bitbucket is None:
         return [Check("Bitbucket", False, "pominięto: brak poświadczeń z secrets.yaml")]
-    bitbucket = config.bitbucket
     async with make_http_client() as http:
         client = BitbucketClient(http, credentials=secrets.bitbucket)
         try:
@@ -183,11 +204,11 @@ async def check_repo_discovery(
 ) -> Check:
     """Workspace repos with my review in the last 30 days that are not in `bitbucket.repos`."""
     name = DISCOVERY_NAME
-    if config.bitbucket is None:
+    bitbucket = _atlassian(config).bitbucket
+    if bitbucket is None:
         return Check(name, False, "pominięto: brak sekcji bitbucket w config.yaml")
     if secrets is None or secrets.bitbucket is None:
         return Check(name, False, "pominięto: brak poświadczeń z secrets.yaml")
-    bitbucket = config.bitbucket
     since = (now or datetime.now(UTC)).astimezone(UTC) - timedelta(days=DISCOVERY_DAYS)
     limit = asyncio.Semaphore(DISCOVERY_CONCURRENCY)
     async with make_http_client() as http:
@@ -245,7 +266,7 @@ async def check_claude_usage(config: Config) -> Check:
     """One limits query; the detail consists of numbers and times, never of the token."""
     name = "claude: limity"
     try:
-        credentials = read_credentials(config.claude.credentials_file)
+        credentials = read_credentials(_claude(config).credentials_file)
         ensure_not_expired(credentials, SystemClock().now())
         async with make_http_client() as http:
             raw = await AnthropicUsageClient(http).fetch(credentials.access_token)
@@ -264,7 +285,9 @@ async def check_claude_usage(config: Config) -> Check:
 async def check_ccusage(config: Config) -> Check:
     name = "claude: ccusage"
     try:
-        stats = await CcusageClient(config.claude.ccusage_command).stats(SystemClock().now().date())
+        stats = await CcusageClient(_claude(config).ccusage_command).stats(
+            SystemClock().now().date()
+        )
     except SourceFailure as exc:
         return Check(name, False, exc.message)
     tokens = f"{stats.today.tokens:,}".replace(",", " ")

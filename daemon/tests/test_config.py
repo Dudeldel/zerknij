@@ -2,7 +2,15 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.config import ApiConfig, ConfigError, load_config
+from zerknij.config import (
+    BROWSER_SECTION,
+    CLAUDE_SECTION,
+    GOOGLE_SECTION,
+    WEATHER_SECTION,
+    ApiConfig,
+    ConfigError,
+    load_config,
+)
 
 EXAMPLE_CCUSAGE = [
     "/home/user/.nvm/versions/node/v20.20.2/bin/node",
@@ -20,25 +28,29 @@ def write(tmp_path: Path, text: str) -> Path:
 
 def test_empty_file_gives_defaults(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, ""))
+    weather = config.section(WEATHER_SECTION)
+    browser = config.section(BROWSER_SECTION)
     assert config.api.listen == "127.0.0.1:8765"
     assert config.api.host == "127.0.0.1"
     assert config.api.port == 8765
     assert config.privacy.show_counts is True
     assert config.logging.level == "INFO"
-    assert config.weather is None
-    assert config.browser.chrome_command == ["google-chrome"]
+    assert weather is None
+    assert browser.chrome_command == ["google-chrome"]
 
 
 def test_weather_section(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, "weather:\n  latitude: 52.2\n  longitude: 21.0\n"))
-    assert config.weather is not None
-    assert config.weather.interval_s == 900
+    weather = config.section(WEATHER_SECTION)
+    assert weather is not None
+    assert weather.interval_s == 900
 
 
 def test_browser_chrome_command(tmp_path: Path) -> None:
     text = "browser:\n  chrome_command: [/opt/chrome/chrome, --profile-directory=Work]\n"
     config = load_config(write(tmp_path, text))
-    assert config.browser.chrome_command == ["/opt/chrome/chrome", "--profile-directory=Work"]
+    browser = config.section(BROWSER_SECTION)
+    assert browser.chrome_command == ["/opt/chrome/chrome", "--profile-directory=Work"]
 
 
 @pytest.mark.parametrize("value", ["[]", "['']", "[google-chrome, '']", "''", "google-chrome"])
@@ -169,20 +181,23 @@ def test_missing_file(tmp_path: Path) -> None:
 
 def test_example_config_is_valid() -> None:
     config = load_config(REPO / "config.example.yaml")
-    assert config.weather is not None
-    assert config.browser.chrome_command == ["google-chrome"]
+    weather = config.section(WEATHER_SECTION)
+    browser = config.section(BROWSER_SECTION)
+    assert weather is not None
+    assert browser.chrome_command == ["google-chrome"]
 
 
 def test_example_config_has_google_sections_on_work_account() -> None:
     config = load_config(REPO / "config.example.yaml")
-    assert config.google is not None
-    assert list(config.google.accounts) == ["work"]
-    assert config.calendar is not None and config.calendar.account == "work"
-    assert config.calendar.remind_minutes == [5, 1]
-    assert config.chat is not None and config.chat.account == "work"
-    assert config.chat.url_space == "https://chat.google.com/app/chat/{id}"
-    assert config.tasks is not None
-    assert (config.tasks.account, config.tasks.lists, config.tasks.interval_s) == (
+    google = config.section(GOOGLE_SECTION)
+    assert google is not None
+    assert list(google.accounts) == ["work"]
+    assert google.calendar is not None and google.calendar.account == "work"
+    assert google.calendar.remind_minutes == [5, 1]
+    assert google.chat is not None and google.chat.account == "work"
+    assert google.chat.url_space == "https://chat.google.com/app/chat/{id}"
+    assert google.tasks is not None
+    assert (google.tasks.account, google.tasks.lists, google.tasks.interval_s) == (
         "work",
         "all",
         300,
@@ -216,25 +231,27 @@ GOOGLE_BOTH = (
 
 def test_google_sections_from_spec(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, GOOGLE_SECTIONS))
-    assert config.google is not None
-    assert config.google.accounts["work"].email == "jan.kowalski@example.com"
-    assert config.google.accounts["private"].email == "jan@example.org"
-    assert config.calendar is not None and config.calendar.remind_minutes == [5, 1]
-    assert config.chat is not None and config.chat.url_dm == "https://chat.google.com/app/chat/{id}"
-    assert config.tasks is not None and config.tasks.lists == "all"
+    google = config.section(GOOGLE_SECTION)
+    assert google is not None
+    assert google.accounts["work"].email == "jan.kowalski@example.com"
+    assert google.accounts["private"].email == "jan@example.org"
+    assert google.calendar is not None and google.calendar.remind_minutes == [5, 1]
+    assert google.chat is not None and google.chat.url_dm == "https://chat.google.com/app/chat/{id}"
+    assert google.tasks is not None and google.tasks.lists == "all"
 
 
 def test_google_sections_defaults(tmp_path: Path) -> None:
     text = GOOGLE_BOTH + "calendar: {}\nchat: {}\ntasks: {}\n"
     config = load_config(write(tmp_path, text))
-    assert config.calendar is not None and config.chat is not None and config.tasks is not None
-    assert (config.calendar.account, config.calendar.remind_minutes) == ("work", [5, 1])
-    assert config.chat.account == "work"
-    assert config.chat.interval_s == 60
-    assert config.chat.lookback_days == 7
-    assert config.chat.url_space == "https://chat.google.com/app/chat/{id}"
-    assert config.chat.url_dm == "https://chat.google.com/app/chat/{id}"
-    assert (config.tasks.account, config.tasks.lists, config.tasks.interval_s) == (
+    google = config.section(GOOGLE_SECTION)
+    assert google.calendar is not None and google.chat is not None and google.tasks is not None
+    assert (google.calendar.account, google.calendar.remind_minutes) == ("work", [5, 1])
+    assert google.chat.account == "work"
+    assert google.chat.interval_s == 60
+    assert google.chat.lookback_days == 7
+    assert google.chat.url_space == "https://chat.google.com/app/chat/{id}"
+    assert google.chat.url_dm == "https://chat.google.com/app/chat/{id}"
+    assert (google.tasks.account, google.tasks.lists, google.tasks.interval_s) == (
         "private",
         "all",
         300,
@@ -243,7 +260,7 @@ def test_google_sections_defaults(tmp_path: Path) -> None:
 
 def test_google_sections_absent_by_default(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, ""))
-    assert (config.google, config.calendar, config.chat, config.tasks) == (None, None, None, None)
+    assert config.section(GOOGLE_SECTION) is None
 
 
 def test_chat_without_google_section_names_the_key(tmp_path: Path) -> None:
@@ -264,7 +281,8 @@ def test_calendar_on_private_account(tmp_path: Path) -> None:
         "google:\n  accounts:\n    private: {email: b@example.com}\ncalendar:\n  account: private\n"
     )
     config = load_config(write(tmp_path, text))
-    assert config.calendar is not None and config.calendar.account == "private"
+    google = config.section(GOOGLE_SECTION)
+    assert google.calendar is not None and google.calendar.account == "private"
 
 
 @pytest.mark.parametrize("value", ["[5, 5]", "[0]", "[1441]", "[-1]", "[1.5]"])
@@ -275,7 +293,8 @@ def test_invalid_remind_minutes(tmp_path: Path, value: str) -> None:
 
 def test_empty_remind_minutes_is_ok(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, GOOGLE_BOTH + "calendar:\n  remind_minutes: []\n"))
-    assert config.calendar is not None and config.calendar.remind_minutes == []
+    google = config.section(GOOGLE_SECTION)
+    assert google.calendar is not None and google.calendar.remind_minutes == []
 
 
 @pytest.mark.parametrize("key", ["url_dm", "url_space"])
@@ -307,7 +326,8 @@ def test_invalid_task_lists(tmp_path: Path, value: str) -> None:
 
 def test_task_lists_by_title(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, GOOGLE_BOTH + "tasks:\n  lists: [Praca, Dom]\n"))
-    assert config.tasks is not None and config.tasks.lists == ["Praca", "Dom"]
+    google = config.section(GOOGLE_SECTION)
+    assert google.tasks is not None and google.tasks.lists == ["Praca", "Dom"]
 
 
 @pytest.mark.parametrize("email", ["bez-małpy", "", "a@b@c", "a b@example.com", "@example.com"])
@@ -343,7 +363,7 @@ def test_unknown_key_in_google_section(tmp_path: Path) -> None:
 
 
 def test_claude_defaults(tmp_path: Path) -> None:
-    claude = load_config(write(tmp_path, "")).claude
+    claude = load_config(write(tmp_path, "")).section(CLAUDE_SECTION)
     # `CLAUDE_CONFIG_DIR` is set by the autouse `isolated_home` in conftest.py.
     assert claude.credentials_file == tmp_path / "claude" / ".credentials.json"
     assert claude.usage_interval_s == 120
@@ -360,7 +380,7 @@ def test_claude_section(tmp_path: Path) -> None:
         "  ccusage_command: [/usr/bin/node, /usr/bin/ccusage]\n"
         "  stats_interval_s: 900\n"
     )
-    claude = load_config(write(tmp_path, text)).claude
+    claude = load_config(write(tmp_path, text)).section(CLAUDE_SECTION)
     assert claude.credentials_file == Path("/srv/c.json")
     assert claude.usage_interval_s == 60
     assert claude.ccusage_command == ["/usr/bin/node", "/usr/bin/ccusage"]
@@ -368,7 +388,9 @@ def test_claude_section(tmp_path: Path) -> None:
 
 
 def test_claude_credentials_file_expands_home(tmp_path: Path) -> None:
-    claude = load_config(write(tmp_path, "claude:\n  credentials_file: ~/x\n")).claude
+    claude = load_config(write(tmp_path, "claude:\n  credentials_file: ~/x\n")).section(
+        CLAUDE_SECTION
+    )
     assert claude.credentials_file == tmp_path / "home" / "x"
 
 
@@ -396,7 +418,7 @@ def test_empty_ccusage_command_message_is_readable(tmp_path: Path) -> None:
 
 
 def test_example_config_has_claude_section() -> None:
-    claude = load_config(REPO / "config.example.yaml").claude
+    claude = load_config(REPO / "config.example.yaml").section(CLAUDE_SECTION)
     assert claude.credentials_file == Path.home() / ".claude" / ".credentials.json"
     assert claude.usage_interval_s == 120
     assert claude.ccusage_command == EXAMPLE_CCUSAGE

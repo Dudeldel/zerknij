@@ -29,6 +29,7 @@ from tests.sources.test_weather import forecast
 from zerknij import __version__, app
 from zerknij.app import SHUTDOWN_TIMEOUT_S, Daemon, StartupError, run_daemon
 from zerknij.config import (
+    BROWSER_SECTION,
     ApiConfig,
     BrowserConfig,
     CalendarConfig,
@@ -38,7 +39,6 @@ from zerknij.config import (
     DisplayUsbConfig,
     GoogleAccountConfig,
     GoogleAccountName,
-    GoogleConfig,
     TasksConfig,
     WeatherConfig,
 )
@@ -428,7 +428,8 @@ async def test_opener_runs_configured_chrome_command_through_the_daemon_launcher
 def test_make_daemon_passes_extra_sections_to_config(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db", browser=BrowserConfig(chrome_command=["x"]))
     try:
-        assert daemon.config.browser.chrome_command == ["x"]
+        browser = daemon.config.section(BROWSER_SECTION)
+        assert browser is not None and browser.chrome_command == ["x"]
     finally:
         daemon.db.close()
 
@@ -681,7 +682,7 @@ def google_sections(*, tasks_account: GoogleAccountName = "work") -> dict[str, A
     if tasks_account == "private":
         accounts["private"] = GoogleAccountConfig(email=PRIVATE_EMAIL)
     return {
-        "google": GoogleConfig(accounts=accounts),
+        "google": {"accounts": accounts},
         "calendar": CalendarConfig(),
         "chat": ChatConfig(),
         "tasks": TasksConfig(account=tasks_account),

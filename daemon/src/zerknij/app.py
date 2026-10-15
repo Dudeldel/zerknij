@@ -30,7 +30,20 @@ from zerknij.api.hooks import claude_hook_routes
 from zerknij.api.media_art import MediaArt, media_art_routes
 from zerknij.api.server import ApiServer
 from zerknij.api.ui import ui_routes
-from zerknij.config import Config, GoogleAccountName
+from zerknij.config import (
+    ATLASSIAN_SECTION,
+    BROWSER_SECTION,
+    CLAUDE_SECTION,
+    DISCORD_SECTION,
+    GOOGLE_SECTION,
+    MACROS_SECTION,
+    MAIL_SECTION,
+    MEDIA_SECTION,
+    WEATHER_SECTION,
+    AtlassianSection,
+    Config,
+    GoogleAccountName,
+)
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
@@ -122,11 +135,14 @@ class Daemon:
         self.secrets = secrets or Secrets()
         # Consistency of secrets with the config before opening the database and creating HTTP
         # clients: StartupError leaves nothing behind to clean up.
+        # An absent atlassian section reads as one without jira, bitbucket and dev_repo.
+        atlassian = config.section(ATLASSIAN_SECTION) or AtlassianSection()
+        discord = config.section(DISCORD_SECTION)
         jira_credentials = self.secrets.jira
         bitbucket_credentials = self.secrets.bitbucket
-        if config.jira is not None and jira_credentials is None:
+        if atlassian.jira is not None and jira_credentials is None:
             raise StartupError("Brak sekcji jira w secrets.yaml")
-        if config.bitbucket is not None and bitbucket_credentials is None:
+        if atlassian.bitbucket is not None and bitbucket_credentials is None:
             raise StartupError("Brak sekcji bitbucket w secrets.yaml")
         if session_source is None and self.platform.session_lock is None:
             # Privacy depends on lock detection: no daemon without it.
@@ -141,7 +157,7 @@ class Daemon:
             raise StartupError(f"Brak {Capability.SystemStats} na tej platformie")
         if config.display_usb.enabled and self.platform.serial is None:
             raise StartupError(f"Brak {Capability.SerialPorts} na tej platformie")
-        if config.discord is not None and self.platform.notifications is None:
+        if discord is not None and self.platform.notifications is None:
             raise StartupError(f"Brak {Capability.NotificationMonitor} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
         # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
@@ -167,11 +183,13 @@ class Daemon:
         self.launcher: AppLauncher = self.platform.launcher
         # M4 block: the Chrome hub and the opener with the extension. The name `ChromeOpener` from
         # the `app` module stays as a fallback (substitution in tests still works).
-        fallback = ChromeOpener(self.launcher, config.browser.chrome_command)
+        browser = config.section(BROWSER_SECTION)
+        assert browser is not None  # enabled by default
+        fallback = ChromeOpener(self.launcher, browser.chrome_command)
         # `launch_browser`: Chrome starts with the first address of the group as when opening (M7).
         self.browser_hub = BrowserHub(
             clock=self.clock,
-            browser=config.browser,
+            browser=browser,
             events=self.events,
             launch_browser=fallback.open,
         )
@@ -184,21 +202,22 @@ class Daemon:
 
         self.supervisor.add(self.session)
         self.supervisor.add(ClockSource(self.clock))
-        if config.weather is not None:
+        weather = config.section(WEATHER_SECTION)
+        if weather is not None:
             client = OpenMeteoClient(self.new_http_client())
-            self.supervisor.add(WeatherSource(client, config.weather, self.clock))
+            self.supervisor.add(WeatherSource(client, weather, self.clock))
         else:
             self.store.register("weather", disabled_reason="Brak sekcji weather w config.yaml")
         self.jira_client: JiraClient | None = None
-        if config.jira is not None:
+        if atlassian.jira is not None:
             assert jira_credentials is not None  # checked at the start of __init__
             self.jira_client = JiraClient(
-                self.new_http_client(), api_url=config.jira.api_url, credentials=jira_credentials
+                self.new_http_client(), api_url=atlassian.jira.api_url, credentials=jira_credentials
             )
             self.supervisor.add(
                 JiraSource(
                     self.jira_client,
-                    config.jira,
+                    atlassian.jira,
                     max_items=config.api.max_items,
                     seen=self.seen,
                     events=self.events,
@@ -207,16 +226,16 @@ class Daemon:
             register_jira_actions(
                 self.registry,
                 client=self.jira_client,
-                config=config.jira,
-                branch=config.branch,
-                dev_repo=config.dev_repo,
+                config=atlassian.jira,
+                branch=atlassian.branch,
+                dev_repo=atlassian.dev_repo,
                 opener=self.opener,
                 supervisor=self.supervisor,
             )
         else:
             self.store.register("jira", disabled_reason="Brak sekcji jira w config.yaml")
         self.bitbucket_client: BitbucketClient | None = None
-        if config.bitbucket is not None:
+        if atlassian.bitbucket is not None:
             assert bitbucket_credentials is not None  # checked at the start of __init__
             self.bitbucket_client = BitbucketClient(
                 self.new_http_client(), credentials=bitbucket_credentials
@@ -224,7 +243,7 @@ class Daemon:
             self.supervisor.add(
                 BitbucketSource(
                     self.bitbucket_client,
-                    config.bitbucket,
+                    atlassian.bitbucket,
                     max_items=config.api.max_items,
                     seen=self.seen,
                     events=self.events,
@@ -234,7 +253,7 @@ class Daemon:
                 self.registry,
                 client=self.bitbucket_client,
                 store=self.store,
-                dev_repo=config.dev_repo,
+                dev_repo=atlassian.dev_repo,
                 opener=self.opener,
             )
         else:
@@ -245,73 +264,73 @@ class Daemon:
             self.store, self.events, self.db, self.clock, max_items=config.api.max_items
         )
         self.supervisor.add(self.claude_sessions)
+        claude = config.section(CLAUDE_SECTION)
+        assert claude is not None  # enabled by default
         self.supervisor.add(
             ClaudeUsageSource(
                 AnthropicUsageClient(self.new_http_client()),
-                config.claude,
+                claude,
                 self.clock,
-                stats=CcusageClient(config.claude.ccusage_command),
+                stats=CcusageClient(claude.ccusage_command),
             )
         )
         # M4 block: the meet.join action requires the calendar topic and the `work` account (address
         # for authuser, §9).
-        if (
-            config.calendar is not None
-            and config.google is not None
-            and "work" in config.google.accounts
-        ):
+        google = config.section(GOOGLE_SECTION)
+        if google is not None and google.calendar is not None and "work" in google.accounts:
             register_meet_actions(
                 self.registry,
                 store=self.store,
                 hub=self.browser_hub,
                 opener=self.opener,
-                email=config.google.accounts["work"].email,
+                email=google.accounts["work"].email,
             )
 
         # M4 block: the messengers topic from Chrome tabs and the messengers.open action (always
         # enabled).
         self.supervisor.add(
             MessengersSource(
-                self.browser_hub, config.browser, initial=partial(self._topic_data, "messengers")
+                self.browser_hub, browser, initial=partial(self._topic_data, "messengers")
             )
         )
         register_messengers_actions(self.registry, self.opener)
 
         # Discord: a volatile topic from the session bus monitor; the discord.open action is always
         # registered.
-        if config.discord is not None:
+        if discord is not None:
             assert self.platform.notifications is not None  # checked at the start of __init__
             self.supervisor.add(
                 DiscordSource(max_items=config.api.max_items, monitor=self.platform.notifications)
             )
         else:
             self.store.register("discord", disabled_reason="Brak sekcji discord w config.yaml")
-        register_discord_actions(self.registry, self.launcher, config.discord)
+        register_discord_actions(self.registry, self.launcher, discord)
 
         # M5 (Thunderbird): hub, source and action, or a `disabled` topic (pattern of Jira and
         # Bitbucket).
         self.mail_hub: MailHub | None = None
-        if config.mail is not None:
+        mail = config.section(MAIL_SECTION)
+        if mail is not None:
             self.mail_hub = MailHub(self.clock)
             self.extensions[self.mail_hub.name] = self.mail_hub
             self.supervisor.add(
                 MailSource(
                     self.mail_hub,
-                    config.mail,
+                    mail,
                     seen=self.seen,
                     events=self.events,
                     max_items=config.api.max_items,
                 )
             )
-            register_mail_actions(
-                self.registry, store=self.store, opener=self.opener, config=config.mail
-            )
+            register_mail_actions(self.registry, store=self.store, opener=self.opener, config=mail)
         else:
             self.store.register("mail", disabled_reason="Brak sekcji mail w config.yaml")
 
         # M7 block: the media topic and the media.* actions (always enabled).
         assert self.platform.media is not None  # checked at the start of __init__
-        self.media = MediaSource(config.media, self.platform.media)
+        media = config.section(MEDIA_SECTION)
+        assert media is not None  # enabled by default
+        self.media = MediaSource(media, self.platform.media)
         self.supervisor.add(self.media)
         register_media_actions(self.registry, self.media)
 
@@ -354,14 +373,16 @@ class Daemon:
         }
         if self.platform.terminal is not None:
             self.step_executors["terminal"] = terminal_executor(self.platform.terminal)
+        macros = config.section(MACROS_SECTION)
+        assert macros is not None  # enabled by default
         self.macros = MacroEngine(
             publish=partial(self.store.publish, "macros"),
             events=self.events,
             clock=self.clock,
             initial=partial(self._topic_data, "macros"),
-            favorites=config.macro_board.favorites if config.macro_board is not None else None,
+            favorites=macros.board.favorites if macros.board is not None else None,
         )
-        for macro in config.macros:
+        for macro in macros.items:
             self.macros.add(
                 StepsMacro(
                     macro.id,
@@ -373,13 +394,13 @@ class Daemon:
                     color=macro.color,
                 )
             )
-        if config.standup is not None:
+        if macros.standup is not None:
             self.macros.add(
                 StandupMacro(
-                    config.standup,
+                    macros.standup,
                     jira=self.jira_client,
-                    site=config.jira.site if config.jira else None,
-                    ticket_regex=config.branch.pattern,
+                    site=atlassian.jira.site if atlassian.jira else None,
+                    ticket_regex=atlassian.branch.pattern,
                     clock=self.clock,
                 )
             )
@@ -422,31 +443,35 @@ class Daemon:
         hint, and a token saved later by `zerknij auth google` works without a restart.
         """
         config = self.config
+        google = config.section(GOOGLE_SECTION)
         accounts: dict[GoogleAccountName, GoogleAccount] = {}
 
         def account(name: GoogleAccountName) -> GoogleAccount:
             if name not in accounts:
                 # The config checks that the account of every topic has an entry in google.accounts.
-                assert config.google is not None
-                email = config.google.accounts[name].email
+                assert google is not None
+                email = google.accounts[name].email
                 accounts[name] = GoogleAccount(name, email, paths.google_token_file(name))
             return accounts[name]
 
         max_items = config.api.max_items
-        if config.calendar is not None:
-            client = CalendarClient(self.new_http_client(), account(config.calendar.account))
+        calendar = google.calendar if google is not None else None
+        chat = google.chat if google is not None else None
+        tasks_config = google.tasks if google is not None else None
+        if calendar is not None:
+            client = CalendarClient(self.new_http_client(), account(calendar.account))
             self.calendar = CalendarSource(
-                client, config.calendar, self.clock, events=self.events, max_items=max_items
+                client, calendar, self.clock, events=self.events, max_items=max_items
             )
             self.supervisor.add(self.calendar)
         else:
             self.store.register("calendar", disabled_reason="Brak sekcji calendar w config.yaml")
-        if config.chat is not None:
-            chat_client = ChatClient(self.new_http_client(), account(config.chat.account))
+        if chat is not None:
+            chat_client = ChatClient(self.new_http_client(), account(chat.account))
             self.supervisor.add(
                 ChatSource(
                     chat_client,
-                    config.chat,
+                    chat,
                     self.clock,
                     seen=self.seen,
                     events=self.events,
@@ -456,11 +481,11 @@ class Daemon:
             register_chat_actions(self.registry, self.store, self.opener)
         else:
             self.store.register("chat", disabled_reason="Brak sekcji chat w config.yaml")
-        if config.tasks is not None:
-            tasks_client = TasksClient(self.new_http_client(), account(config.tasks.account))
+        if tasks_config is not None:
+            tasks_client = TasksClient(self.new_http_client(), account(tasks_config.account))
             tasks = TasksSource(
                 tasks_client,
-                config.tasks,
+                tasks_config,
                 self.clock,
                 publish=partial(self.store.publish, "tasks"),
                 max_items=max_items,

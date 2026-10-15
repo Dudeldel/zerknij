@@ -29,7 +29,7 @@ from urllib.parse import quote
 import httpx
 
 from zerknij import paths
-from zerknij.config import Config, ConfigError, load_config
+from zerknij.config import GOOGLE_SECTION, Config, ConfigError, load_config
 from zerknij.core.errors import SourceFailure
 from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_auth import SCOPES_CHAT
@@ -380,7 +380,8 @@ def _prepare_record(out: Path, project_root: Path | None) -> tuple[Path, Config]
     except ConfigError as exc:
         _err(str(exc))
         return EXIT_USAGE
-    if config.chat is None:
+    google = config.section(GOOGLE_SECTION)
+    if google is None or google.chat is None:
         _err("Brak sekcji chat w configu (chat.account wskazuje konto Google).")
         return EXIT_USAGE
     return target, config
@@ -407,11 +408,13 @@ async def record(
     if isinstance(prepared, int):
         return prepared
     target, config = prepared
-    assert config.chat is not None
+    google = config.section(GOOGLE_SECTION)
+    assert google is not None
+    chat = google.chat
+    assert chat is not None
     if account is None:
-        name = config.chat.account
-        assert config.google is not None  # checked by config validation
-        email = config.google.accounts[name].email
+        name = chat.account
+        email = google.accounts[name].email  # checked by config validation
         account = GoogleAccount(name, email, paths.google_token_file(name))
     try:
         await account.access_token(SCOPES_CHAT)
@@ -428,7 +431,7 @@ async def record(
     client = http if http is not None else make_http_client()
     try:
         files, order_by_ok = await _fetch(
-            client, account, spaces, lookback_days=config.chat.lookback_days, now=now()
+            client, account, spaces, lookback_days=chat.lookback_days, now=now()
         )
     except SourceFailure as exc:
         _err(exc.message)

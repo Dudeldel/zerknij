@@ -257,10 +257,6 @@ class GoogleAccountConfig(_Strict):
         return value
 
 
-class GoogleConfig(_Strict):
-    accounts: dict[GoogleAccountName, GoogleAccountConfig] = Field(min_length=1)
-
-
 class CalendarConfig(_Strict):
     account: GoogleAccountName = "work"
     remind_minutes: list[Annotated[int, Field(ge=1, le=1440)]] = Field(
@@ -1005,91 +1001,6 @@ class Config(_Strict):
                 f"section {spec.id} holds {type(model).__name__}, not {spec.model.__name__}"
             )
         return model
-
-    def _enabled(self, spec: SectionSpec[C, Any]) -> C:
-        model = self.section(spec)
-        assert model is not None  # enabled by default
-        return model
-
-    # Read-only views of the v1 layout, kept while the callers move to `section()`.
-
-    @property
-    def weather(self) -> WeatherConfig | None:
-        return self.section(WEATHER_SECTION)
-
-    @property
-    def jira(self) -> JiraConfig | None:
-        atlassian = self.section(ATLASSIAN_SECTION)
-        return None if atlassian is None else atlassian.jira
-
-    @property
-    def bitbucket(self) -> BitbucketConfig | None:
-        atlassian = self.section(ATLASSIAN_SECTION)
-        return None if atlassian is None else atlassian.bitbucket
-
-    @property
-    def dev_repo(self) -> Path | None:
-        atlassian = self.section(ATLASSIAN_SECTION)
-        return None if atlassian is None else atlassian.dev_repo
-
-    @property
-    def branch(self) -> BranchConfig:
-        atlassian = self.section(ATLASSIAN_SECTION)
-        return BranchConfig() if atlassian is None else atlassian.branch
-
-    @property
-    def google(self) -> GoogleConfig | None:
-        google = self.section(GOOGLE_SECTION)
-        if google is None or not google.accounts:
-            return None
-        return GoogleConfig(accounts=google.accounts)
-
-    @property
-    def calendar(self) -> CalendarConfig | None:
-        google = self.section(GOOGLE_SECTION)
-        return None if google is None else google.calendar
-
-    @property
-    def chat(self) -> ChatConfig | None:
-        google = self.section(GOOGLE_SECTION)
-        return None if google is None else google.chat
-
-    @property
-    def tasks(self) -> TasksConfig | None:
-        google = self.section(GOOGLE_SECTION)
-        return None if google is None else google.tasks
-
-    @property
-    def claude(self) -> ClaudeConfig:
-        return self._enabled(CLAUDE_SECTION)
-
-    @property
-    def browser(self) -> BrowserConfig:
-        return self._enabled(BROWSER_SECTION)
-
-    @property
-    def mail(self) -> MailConfig | None:
-        return self.section(MAIL_SECTION)
-
-    @property
-    def media(self) -> MediaConfig:
-        return self._enabled(MEDIA_SECTION)
-
-    @property
-    def discord(self) -> DiscordConfig | None:
-        return self.section(DISCORD_SECTION)
-
-    @property
-    def macros(self) -> list[MacroConfig]:
-        return self._enabled(MACROS_SECTION).items
-
-    @property
-    def macro_board(self) -> MacroBoardConfig | None:
-        return self._enabled(MACROS_SECTION).board
-
-    @property
-    def standup(self) -> StandupConfig | None:
-        return self._enabled(MACROS_SECTION).standup
 
 
 _CORE_KEYS = frozenset(Config.model_fields) - {"sections"}

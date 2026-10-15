@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.config import Config, ConfigError, load_config
+from zerknij.config import DISCORD_SECTION, Config, ConfigError, load_config
 
 REPO = Path(__file__).parents[1]
 MESSAGE = "discord.command musi być niepustą listą niepustych napisów bez znaku NUL"
@@ -17,14 +17,15 @@ def write(tmp_path: Path, text: str) -> Path:
 
 
 def test_without_section_discord_is_none(tmp_path: Path) -> None:
-    assert Config().discord is None
-    assert load_config(write(tmp_path, "")).discord is None
+    assert Config().section(DISCORD_SECTION) is None
+    assert load_config(write(tmp_path, "")).section(DISCORD_SECTION) is None
 
 
 def test_empty_section_gives_default_command(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, "discord: {}\n"))
-    assert config.discord is not None
-    assert config.discord.command == ["discord"]
+    discord = config.section(DISCORD_SECTION)
+    assert discord is not None
+    assert discord.command == ["discord"]
 
 
 @pytest.mark.parametrize("command", ["[]", '[""]', '["dis\\u0000cord"]'])
@@ -40,5 +41,6 @@ def test_unknown_key_is_rejected(tmp_path: Path) -> None:
 
 def test_example_config_has_discord_section() -> None:
     config = load_config(REPO / "config.example.yaml")
-    assert config.discord is not None
-    assert config.discord.command == ["discord"]
+    discord = config.section(DISCORD_SECTION)
+    assert discord is not None
+    assert discord.command == ["discord"]

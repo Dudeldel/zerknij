@@ -144,6 +144,34 @@ def test_absent_sections_default_enabled_or_none() -> None:
     assert config.section(GOOGLE_SECTION) is None
 
 
+V1_SECTION_NAMES = (
+    "weather",
+    "jira",
+    "bitbucket",
+    "dev_repo",
+    "branch",
+    "google",
+    "calendar",
+    "chat",
+    "tasks",
+    "claude",
+    "browser",
+    "mail",
+    "media",
+    "discord",
+    "macros",
+    "macro_board",
+    "standup",
+)
+
+
+@pytest.mark.parametrize("name", V1_SECTION_NAMES)
+def test_config_has_no_v1_section_attributes(name: str) -> None:
+    # Sections are read only through `Config.section`.
+    assert not hasattr(Config, name)
+    assert not hasattr(Config(), name)
+
+
 def test_known_sections_are_the_unmigrated_ones() -> None:
     assert known_sections() == UNMIGRATED_SECTIONS
     assert [spec.id for spec in UNMIGRATED_SECTIONS] == [

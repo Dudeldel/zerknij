@@ -11,7 +11,9 @@ from zerknij.config import (
     BUILTIN_MACRO_IDS,
     DEFAULT_EXCLUDE_BRANCHES,
     DEFAULT_STEP_TIMEOUT_S,
+    MACROS_SECTION,
     MAX_STEP_TIMEOUT_S,
+    MEDIA_SECTION,
     STEP_KINDS,
     WAIT_TIMEOUT_MARGIN_S,
     WEEKDAY_INDEX,
@@ -22,6 +24,7 @@ from zerknij.config import (
     ConfigError,
     LaunchStep,
     MacroBoardConfig,
+    MacrosSection,
     MediaConfig,
     StandupConfig,
     TabGroupStep,
@@ -62,6 +65,12 @@ def config_error(tmp_path: Path, text: str) -> str:
     return str(info.value)
 
 
+def macros_of(config: Config) -> MacrosSection:
+    macros = config.section(MACROS_SECTION)
+    assert macros is not None  # enabled by default
+    return macros
+
+
 def macro_yaml(*steps: str, macro_id: str = "m", label: str = "M") -> str:
     lines = ["macros:", f"  - id: {macro_id}", f"    label: {label}", "    steps:"]
     lines += [f"      - {step}" for step in steps]
@@ -73,7 +82,7 @@ def step_error(tmp_path: Path, step: str) -> str:
 
 
 def load_step(tmp_path: Path, step: str) -> Any:
-    return load_config(write(tmp_path, macro_yaml(step))).macros[0].steps[0]
+    return macros_of(load_config(write(tmp_path, macro_yaml(step)))).items[0].steps[0]
 
 
 # --- example from §10.2 ---
@@ -81,7 +90,8 @@ def load_step(tmp_path: Path, step: str) -> Any:
 
 def test_example_steps_have_kinds_and_timeouts(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, EXAMPLE))
-    steps = config.macros[0].steps
+    macros = config.section(MACROS_SECTION)
+    steps = macros.items[0].steps
     assert [type(step) for step in steps] == [
         TabGroupStep,
         LaunchStep,
@@ -144,12 +154,13 @@ def test_tilde_in_cwd_and_repos_expands_under_home(tmp_path: Path) -> None:
         "standup:\n  repos: [~/repo]\n  author_email: a@example.invalid\n"
     )
     config = load_config(write(tmp_path, text))
+    macros = config.section(MACROS_SECTION)
     home = tmp_path / "home"
-    step = config.macros[0].steps[0]
+    step = macros.items[0].steps[0]
     assert isinstance(step, TerminalStep)
     assert step.tabs[0].cwd == home / "repo"
-    assert config.standup is not None
-    assert config.standup.repos == [home / "repo"]
+    assert macros.standup is not None
+    assert macros.standup.repos == [home / "repo"]
 
 
 # --- step shape ------
@@ -204,7 +215,8 @@ def test_bad_macro_id(tmp_path: Path, macro_id: str) -> None:
 @pytest.mark.parametrize("macro_id", ["a", "my-macro_1", "a.b.c", "a" * 64])
 def test_good_macro_id(tmp_path: Path, macro_id: str) -> None:
     config = load_config(write(tmp_path, macro_yaml("wait: {seconds: 1}", macro_id=macro_id)))
-    assert config.macros[0].id == macro_id
+    macros = config.section(MACROS_SECTION)
+    assert macros.items[0].id == macro_id
 
 
 @pytest.mark.parametrize("macro_id", ["standup", "branch.open_ticket"])
@@ -230,7 +242,8 @@ def test_bad_label(tmp_path: Path, label: str) -> None:
 def test_label_is_trimmed_and_64_chars_pass(tmp_path: Path) -> None:
     label = "a" * 64
     config = load_config(write(tmp_path, macro_yaml("wait: {seconds: 1}", label=f'" {label} "')))
-    assert config.macros[0].label == label
+    macros = config.section(MACROS_SECTION)
+    assert macros.items[0].label == label
 
 
 def test_steps_count_bounds(tmp_path: Path) -> None:
@@ -238,7 +251,7 @@ def test_steps_count_bounds(tmp_path: Path) -> None:
         tmp_path, "macros:\n  - {id: m, label: M, steps: []}\n"
     )
     fifty = macro_yaml(*["wait: {seconds: 1}"] * 50)
-    assert len(load_config(write(tmp_path, fifty)).macros[0].steps) == 50
+    assert len(macros_of(load_config(write(tmp_path, fifty))).items[0].steps) == 50
     assert "macros.items.0.steps" in config_error(
         tmp_path, macro_yaml(*["wait: {seconds: 1}"] * 51)
     )
@@ -553,7 +566,8 @@ def test_bad_player(tmp_path: Path, player: str) -> None:
 @pytest.mark.parametrize("player", ["spotify", "vlc", "chromium.instance123", "_x-y", "a" * 200])
 def test_good_player(tmp_path: Path, player: str) -> None:
     config = load_config(write(tmp_path, f"media:\n  player: {player}\n"))
-    assert config.media.bus_name == "org.mpris.MediaPlayer2." + player
+    media = config.section(MEDIA_SECTION)
+    assert media.bus_name == "org.mpris.MediaPlayer2." + player
 
 
 # --- standup ---
@@ -598,8 +612,9 @@ def test_bad_exclude_branches(tmp_path: Path, branches: str) -> None:
 
 def test_empty_exclude_branches_is_allowed(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, standup(exclude_branches="[]")))
-    assert config.standup is not None
-    assert config.standup.exclude_branches == []
+    macros = config.section(MACROS_SECTION)
+    assert macros.standup is not None
+    assert macros.standup.exclude_branches == []
 
 
 @pytest.mark.parametrize("days", ["[]", "[mon, mon]"])
@@ -622,10 +637,12 @@ def test_standup_extra_key_is_an_error(tmp_path: Path) -> None:
 
 def test_config_without_m7_sections() -> None:
     config = Config()
-    assert config.media.player == "spotify"
-    assert config.media.bus_name == "org.mpris.MediaPlayer2.spotify"
-    assert config.standup is None
-    assert config.macros == []
+    media = config.section(MEDIA_SECTION)
+    macros = config.section(MACROS_SECTION)
+    assert media.player == "spotify"
+    assert media.bus_name == "org.mpris.MediaPlayer2.spotify"
+    assert macros.standup is None
+    assert macros.items == []
 
 
 def test_standup_defaults() -> None:
@@ -660,12 +677,14 @@ def test_steps_can_be_built_directly() -> None:
 
 def test_example_config_has_m7_sections() -> None:
     config = load_config(REPO / "config.example.yaml")
-    assert config.media.player == "spotify"
-    assert config.standup is not None
-    assert config.standup.repos == [Path("/home/user/work/app")]
-    assert config.standup.author_email == "jan.kowalski@example.com"
-    assert [macro.id for macro in config.macros] == ["startup", "lock", "jira"]
-    startup, lock, jira = config.macros
+    media = config.section(MEDIA_SECTION)
+    macros = config.section(MACROS_SECTION)
+    assert media.player == "spotify"
+    assert macros.standup is not None
+    assert macros.standup.repos == [Path("/home/user/work/app")]
+    assert macros.standup.author_email == "jan.kowalski@example.com"
+    assert [macro.id for macro in macros.items] == ["startup", "lock", "jira"]
+    startup, lock, jira = macros.items
     assert startup.label == "Startup"
     assert [step.KIND for step in startup.steps] == [
         "browser.tabs",
@@ -705,7 +724,7 @@ def test_example_config_has_m7_sections() -> None:
     assert [(tab.url, tab.title) for tab in jira_tabs.tabs] == [
         ("https://demo.atlassian.net/jira/your-work", None)
     ]
-    assert config.macro_board == MacroBoardConfig(favorites=["startup", "lock", "standup"])
+    assert macros.board == MacroBoardConfig(favorites=["startup", "lock", "standup"])
 
 
 # --- macro board: icons, colors, favorites ---
@@ -743,14 +762,15 @@ def test_bad_color_lists_allowed_names(tmp_path: Path) -> None:
 def test_every_icon_and_color_passes(tmp_path: Path) -> None:
     for icon in MACRO_ICONS:
         config = load_config(write(tmp_path, look_yaml(f"icon: {icon}")))
-        assert config.macros[0].icon == icon
+        macros = config.section(MACROS_SECTION)
+        assert macros.items[0].icon == icon
     for color in MACRO_COLORS:
         config = load_config(write(tmp_path, look_yaml(f"color: {color}")))
-        assert config.macros[0].color == color
+        assert macros_of(config).items[0].color == color
 
 
 def test_look_defaults_to_none(tmp_path: Path) -> None:
-    macro = load_config(write(tmp_path, macro_yaml("wait: {seconds: 1}"))).macros[0]
+    macro = macros_of(load_config(write(tmp_path, macro_yaml("wait: {seconds: 1}")))).items[0]
     assert (macro.icon, macro.color) == (None, None)
 
 
@@ -772,22 +792,26 @@ def test_unknown_favorite(tmp_path: Path) -> None:
 
 def test_builtin_favorite_needs_no_section(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, board_yaml("[standup, startup]")))
-    assert config.macro_board == MacroBoardConfig(favorites=["standup", "startup"])
+    macros = config.section(MACROS_SECTION)
+    assert macros.board == MacroBoardConfig(favorites=["standup", "startup"])
 
 
 def test_builtin_favorite_branch_open_ticket(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, board_yaml("[branch.open_ticket]", macros=())))
-    assert config.macro_board is not None
-    assert config.macro_board.favorites == ["branch.open_ticket"]
+    macros = config.section(MACROS_SECTION)
+    assert macros.board is not None
+    assert macros.board.favorites == ["branch.open_ticket"]
 
 
 def test_empty_favorites_pass(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, board_yaml("[]", macros=())))
-    assert config.macro_board == MacroBoardConfig(favorites=[])
+    macros = config.section(MACROS_SECTION)
+    assert macros.board == MacroBoardConfig(favorites=[])
 
 
 def test_macro_board_defaults(tmp_path: Path) -> None:
-    assert load_config(write(tmp_path, "")).macro_board is None
+    assert macros_of(load_config(write(tmp_path, ""))).board is None
     assert MacroBoardConfig().favorites == []
     config = load_config(write(tmp_path, "macro_board: {}\n"))
-    assert config.macro_board == MacroBoardConfig()
+    macros = config.section(MACROS_SECTION)
+    assert macros.board == MacroBoardConfig()

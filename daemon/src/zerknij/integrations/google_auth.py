@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal, TypeGuard
 
-from zerknij.config import Config, GoogleAccountName
+from zerknij.config import GOOGLE_SECTION, Config, GoogleAccountName
 
 SCOPE_CALENDAR = "https://www.googleapis.com/auth/calendar.readonly"
 SCOPES_CHAT = (
@@ -60,7 +60,10 @@ class GoogleTokenError(Exception):
 
 def topics_using(config: Config, account: GoogleAccountName) -> list[str]:
     """Enabled Google topics on this account, in the order `calendar`, `chat`, `tasks`."""
-    sections = {"calendar": config.calendar, "chat": config.chat, "tasks": config.tasks}
+    google = config.section(GOOGLE_SECTION)
+    if google is None:
+        return []
+    sections = {"calendar": google.calendar, "chat": google.chat, "tasks": google.tasks}
     return [
         name
         for name, section in sections.items()

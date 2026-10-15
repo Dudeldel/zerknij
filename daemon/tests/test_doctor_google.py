@@ -16,12 +16,12 @@ from tests.helpers.tasks import task_list
 from tests.test_app import RecordingFactory, meet_event
 from zerknij import doctor, paths
 from zerknij.config import (
+    GOOGLE_SECTION,
     CalendarConfig,
     ChatConfig,
     Config,
     GoogleAccountConfig,
     GoogleAccountName,
-    GoogleConfig,
     TasksConfig,
 )
 from zerknij.core.checks import Check
@@ -66,7 +66,7 @@ def make_config(
     if tasks_account == "private":
         accounts["private"] = GoogleAccountConfig(email=PRIVATE_EMAIL)
     return config_helper.make_config(
-        google=GoogleConfig(accounts=accounts),
+        google={"accounts": accounts},
         calendar=CalendarConfig() if calendar else None,
         chat=ChatConfig() if chat else None,
         tasks=TasksConfig(account=tasks_account, lists=lists) if tasks else None,
@@ -94,8 +94,9 @@ def fake_accounts(config: Config) -> Callable[[GoogleAccountName], GoogleAccount
     """Accounts with a fake refresh (no token server)."""
 
     def factory(name: GoogleAccountName) -> GoogleAccount:
-        assert config.google is not None
-        email = config.google.accounts[name].email
+        google = config.section(GOOGLE_SECTION)
+        assert google is not None
+        email = google.accounts[name].email
         return GoogleAccount(name, email, paths.google_token_file(name), refresh=FakeRefresh())
 
     return factory

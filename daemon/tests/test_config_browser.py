@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.config import ConfigError, MeetConfig, load_config
+from zerknij.config import BROWSER_SECTION, ConfigError, MeetConfig, load_config
 
 REPO = Path(__file__).parents[1]
 
@@ -17,21 +17,24 @@ def write(tmp_path: Path, text: str) -> Path:
 
 def test_browser_defaults(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, ""))
-    assert config.browser.watch.messenger == ["https://www.facebook.com/messages/*"]
-    assert config.browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
-    assert config.browser.meet == MeetConfig(microphone=False, camera=False)
-    assert config.browser.unread_pattern.search("(3) Messenger").group(1) == "3"  # type: ignore[union-attr]
+    browser = config.section(BROWSER_SECTION)
+    assert browser.watch.messenger == ["https://www.facebook.com/messages/*"]
+    assert browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
+    assert browser.meet == MeetConfig(microphone=False, camera=False)
+    assert browser.unread_pattern.search("(3) Messenger").group(1) == "3"  # type: ignore[union-attr]
 
 
 def test_empty_watch_lists_are_allowed(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, "browser:\n  watch:\n    messenger: []\n"))
-    assert config.browser.watch.messenger == []
-    assert config.browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
+    browser = config.section(BROWSER_SECTION)
+    assert browser.watch.messenger == []
+    assert browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
 
 
 def test_meet_partial_override(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, "browser:\n  meet: {microphone: true}\n"))
-    assert config.browser.meet == MeetConfig(microphone=True, camera=False)
+    browser = config.section(BROWSER_SECTION)
+    assert browser.meet == MeetConfig(microphone=True, camera=False)
 
 
 def test_invalid_watch_pattern_names_the_field(tmp_path: Path) -> None:
@@ -57,6 +60,7 @@ def test_unread_regex_without_group_is_rejected(tmp_path: Path) -> None:
 
 def test_example_config_still_loads() -> None:
     config = load_config(REPO / "config.example.yaml")
-    assert config.browser.watch.messenger == ["https://www.facebook.com/messages/*"]
-    assert config.browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
-    assert config.browser.meet == MeetConfig(microphone=False, camera=False)
+    browser = config.section(BROWSER_SECTION)
+    assert browser.watch.messenger == ["https://www.facebook.com/messages/*"]
+    assert browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
+    assert browser.meet == MeetConfig(microphone=False, camera=False)

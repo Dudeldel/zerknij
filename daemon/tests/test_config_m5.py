@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.config import ConfigError, WebmailUrlConfig, load_config
+from zerknij.config import MAIL_SECTION, ConfigError, WebmailUrlConfig, load_config
 
 REPO = Path(__file__).parents[1]
 
@@ -30,8 +30,9 @@ def config_error(tmp_path: Path, text: str) -> str:
 
 def test_valid_mail_section(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, VALID))
-    assert config.mail is not None
-    first, second = config.mail.accounts
+    mail = config.section(MAIL_SECTION)
+    assert mail is not None
+    first, second = mail.accounts
     assert first.email == "praca@example.invalid"
     assert first.label == "Firma"
     assert first.webmail == "gmail"
@@ -41,7 +42,7 @@ def test_valid_mail_section(tmp_path: Path) -> None:
 
 
 def test_no_mail_section(tmp_path: Path) -> None:
-    assert load_config(write(tmp_path, "")).mail is None
+    assert load_config(write(tmp_path, "")).section(MAIL_SECTION) is None
 
 
 def test_empty_accounts(tmp_path: Path) -> None:
@@ -94,16 +95,18 @@ def test_unknown_key_in_account(tmp_path: Path) -> None:
 
 def test_account_for(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, VALID))
-    assert config.mail is not None
-    account = config.mail.account_for("PRACA@example.invalid")
+    mail = config.section(MAIL_SECTION)
+    assert mail is not None
+    account = mail.account_for("PRACA@example.invalid")
     assert account is not None and account.email == "praca@example.invalid"
-    assert config.mail.account_for("nieznany@example.invalid") is None
+    assert mail.account_for("nieznany@example.invalid") is None
 
 
 def test_example_config_mail() -> None:
     config = load_config(REPO / "config.example.yaml")
-    assert config.mail is not None
-    assert [account.label for account in config.mail.accounts] == [
+    mail = config.section(MAIL_SECTION)
+    assert mail is not None
+    assert [account.label for account in mail.accounts] == [
         "Firma",
         "Prywatny",
         "Poczta",

@@ -6,7 +6,14 @@ import pytest
 from pydantic import SecretStr
 
 from tests.test_app import NO_BUS, make_daemon
-from zerknij.config import BranchConfig, ConfigError, JiraConfig, load_config
+from zerknij.config import (
+    ATLASSIAN_SECTION,
+    AtlassianSection,
+    BranchConfig,
+    ConfigError,
+    JiraConfig,
+    load_config,
+)
 from zerknij.secrets import AtlassianCredentials, Secrets
 
 REPO = Path(__file__).parents[1]
@@ -30,31 +37,33 @@ def config_error(tmp_path: Path, text: str) -> str:
 
 def test_defaults_without_m2_sections(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, ""))
-    assert config.jira is None
-    assert config.bitbucket is None
-    assert config.dev_repo is None
-    assert config.branch.ticket_regex == r"^([A-Z][A-Z0-9]+-\d+)"
-    match = config.branch.pattern.match("DEMO-101-opis")
+    assert config.section(ATLASSIAN_SECTION) is None
+    # An absent section reads as the defaults of the atlassian section.
+    branch = AtlassianSection().branch
+    assert branch.ticket_regex == r"^([A-Z][A-Z0-9]+-\d+)"
+    match = branch.pattern.match("DEMO-101-opis")
     assert match is not None and match.group(1) == "DEMO-101"
 
 
 def test_jira_without_api_base_uses_site(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, JIRA))
-    assert config.jira is not None
-    assert config.jira.site == SITE
-    assert config.jira.api_base is None
-    assert config.jira.api_url == SITE
-    assert config.jira.statuses == ["Draft", "To Dev"]
-    assert config.jira.interval_s == 60
-    assert config.jira.transitions_allowed == []
+    atlassian = config.section(ATLASSIAN_SECTION)
+    assert atlassian.jira is not None
+    assert atlassian.jira.site == SITE
+    assert atlassian.jira.api_base is None
+    assert atlassian.jira.api_url == SITE
+    assert atlassian.jira.statuses == ["Draft", "To Dev"]
+    assert atlassian.jira.interval_s == 60
+    assert atlassian.jira.transitions_allowed == []
 
 
 def test_jira_trailing_slashes_are_stripped(tmp_path: Path) -> None:
     text = f"jira:\n  site: {SITE}/\n  api_base: {GATEWAY}/\n  statuses: [Draft]\n"
     config = load_config(write(tmp_path, text))
-    assert config.jira is not None
-    assert config.jira.site == SITE
-    assert config.jira.api_url == GATEWAY
+    atlassian = config.section(ATLASSIAN_SECTION)
+    assert atlassian.jira is not None
+    assert atlassian.jira.site == SITE
+    assert atlassian.jira.api_url == GATEWAY
 
 
 @pytest.mark.parametrize(
@@ -97,16 +106,18 @@ def test_jira_unknown_key_is_error(tmp_path: Path) -> None:
 
 def test_jira_transitions_allowed(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, JIRA + "  transitions_allowed: [Do testów]\n"))
-    assert config.jira is not None
-    assert config.jira.transitions_allowed == ["Do testów"]
+    atlassian = config.section(ATLASSIAN_SECTION)
+    assert atlassian.jira is not None
+    assert atlassian.jira.transitions_allowed == ["Do testów"]
 
 
 def test_bitbucket_section(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, BITBUCKET))
-    assert config.bitbucket is not None
-    assert config.bitbucket.workspace == "demo-ws"
-    assert config.bitbucket.repos == ["alpha", "beta"]
-    assert config.bitbucket.interval_s == 120
+    atlassian = config.section(ATLASSIAN_SECTION)
+    assert atlassian.bitbucket is not None
+    assert atlassian.bitbucket.workspace == "demo-ws"
+    assert atlassian.bitbucket.repos == ["alpha", "beta"]
+    assert atlassian.bitbucket.interval_s == 120
 
 
 @pytest.mark.parametrize(
@@ -143,33 +154,40 @@ def test_branch_ticket_regex_must_compile_with_group(tmp_path: Path, regex: str)
 
 def test_branch_custom_regex(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, "branch:\n  ticket_regex: 'feature/([A-Z]+-\\d+)'\n"))
-    match = config.branch.pattern.match("feature/DEMO-101")
+    atlassian = config.section(ATLASSIAN_SECTION)
+    match = atlassian.branch.pattern.match("feature/DEMO-101")
     assert match is not None and match.group(1) == "DEMO-101"
 
 
 def test_dev_repo_expands_home(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, "dev_repo: ~/repo\n"))
-    assert config.dev_repo == Path.home() / "repo"
-    assert "~" not in str(config.dev_repo)
+    atlassian = config.section(ATLASSIAN_SECTION)
+    assert atlassian.dev_repo == Path.home() / "repo"
+    assert "~" not in str(atlassian.dev_repo)
 
 
 def test_dev_repo_existence_is_not_checked(tmp_path: Path) -> None:
     config = load_config(write(tmp_path, f"dev_repo: {tmp_path / 'nie-ma'}\n"))
-    assert config.dev_repo == tmp_path / "nie-ma"
+    atlassian = config.section(ATLASSIAN_SECTION)
+    assert atlassian.dev_repo == tmp_path / "nie-ma"
 
 
 def test_example_config_has_m2_sections() -> None:
     config = load_config(REPO / "config.example.yaml")
-    assert config.jira is not None
-    assert config.jira.site == "https://demo.atlassian.net"
-    assert config.jira.statuses == ["Draft", "To Dev", "In Dev"]
-    assert config.jira.interval_s == 60
-    assert config.jira.transitions_allowed == []
-    assert config.bitbucket is not None
-    assert (config.bitbucket.workspace, config.bitbucket.repos) == ("demo-ws", ["alpha", "beta"])
-    assert config.bitbucket.interval_s == 120
-    assert config.dev_repo == Path("/home/user/work/app")
-    assert config.branch == BranchConfig()
+    atlassian = config.section(ATLASSIAN_SECTION)
+    assert atlassian.jira is not None
+    assert atlassian.jira.site == "https://demo.atlassian.net"
+    assert atlassian.jira.statuses == ["Draft", "To Dev", "In Dev"]
+    assert atlassian.jira.interval_s == 60
+    assert atlassian.jira.transitions_allowed == []
+    assert atlassian.bitbucket is not None
+    assert (atlassian.bitbucket.workspace, atlassian.bitbucket.repos) == (
+        "demo-ws",
+        ["alpha", "beta"],
+    )
+    assert atlassian.bitbucket.interval_s == 120
+    assert atlassian.dev_repo == Path("/home/user/work/app")
+    assert atlassian.branch == BranchConfig()
 
 
 def test_make_daemon_passes_jira_section(tmp_path: Path) -> None:
@@ -181,7 +199,8 @@ def test_make_daemon_passes_jira_section(tmp_path: Path) -> None:
     )
     daemon = make_daemon(NO_BUS, tmp_path / "state.db", jira=jira, secrets=secrets)
     try:
-        assert daemon.config.jira == jira
+        atlassian = daemon.config.section(ATLASSIAN_SECTION)
+        assert atlassian is not None and atlassian.jira == jira
         assert daemon.secrets.jira is not None
         assert daemon.secrets.jira.email == "ktos@example.invalid"
     finally:

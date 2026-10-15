@@ -13,7 +13,19 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from zerknij.actions.branch import ticket_from_branch
-from zerknij.config import BUILTIN_MACRO_IDS, Config, LaunchStep, MacroConfig, TerminalStep
+from zerknij.config import (
+    ATLASSIAN_SECTION,
+    BUILTIN_MACRO_IDS,
+    DISCORD_SECTION,
+    MACROS_SECTION,
+    MEDIA_SECTION,
+    AtlassianSection,
+    Config,
+    LaunchStep,
+    MacroConfig,
+    MacrosSection,
+    TerminalStep,
+)
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
 from zerknij.integrations import git
@@ -50,13 +62,26 @@ NO_LAUNCHER = f"Brak {Capability.AppLauncher} na tej platformie"
 NO_TERMINAL = f"Brak {Capability.Terminal} na tej platformie"
 
 
+def _atlassian(config: Config) -> AtlassianSection:
+    # An absent section reads as one without jira, bitbucket and dev_repo.
+    return config.section(ATLASSIAN_SECTION) or AtlassianSection()
+
+
+def _macros(config: Config) -> MacrosSection:
+    macros = config.section(MACROS_SECTION)
+    assert macros is not None  # enabled by default
+    return macros
+
+
 async def check_media(config: Config, media: MediaControl | None) -> Check:
     """Whether the player from `media.player` is running (2 s limit)."""
-    name = f"media ({config.media.player})"
+    media_config = config.section(MEDIA_SECTION)
+    assert media_config is not None  # enabled by default
+    name = f"media ({media_config.player})"
     if media is None:
         return Check(name, False, f"Brak {Capability.MediaControl} na tej platformie")
     try:
-        running = await media.player_running(config.media.player)
+        running = await media.player_running(media_config.player)
     except MediaError:
         return Check(name, False, NO_SESSION_BUS)
     if not running:
@@ -235,7 +260,7 @@ async def _check_standup_repo(
         report.problem(f"{repo.name}: wzorce bez gałęzi: {', '.join(unmatched)}")
     # Branches "that look like main" (§13): outside the patterns, without a ticket key after
     # `origin/`.
-    regex = config.branch.pattern
+    regex = _atlassian(config).branch.pattern
     mains = [
         ref.partition("/")[2]
         for ref in refs
@@ -255,14 +280,15 @@ async def check_standup(config: Config, secrets: Secrets | None) -> Check:
     """Repositories, `exclude_branches` patterns and Jira statuses of the `standup` macro (no
     `git fetch`).
     """
-    standup = config.standup
+    standup = _macros(config).standup
     assert standup is not None
     report = _Report()
     for repo in standup.repos:
         await _check_standup_repo(repo, standup.exclude_branches, config, report)
-    if config.jira is not None and secrets is not None and secrets.jira is not None:
+    jira = _atlassian(config).jira
+    if jira is not None and secrets is not None and secrets.jira is not None:
         async with make_http_client() as http:
-            client = JiraClient(http, api_url=config.jira.api_url, credentials=secrets.jira)
+            client = JiraClient(http, api_url=jira.api_url, credentials=secrets.jira)
             try:
                 known = await client.status_names()
             except SourceFailure as exc:
@@ -279,18 +305,19 @@ async def check_standup(config: Config, secrets: Secrets | None) -> Check:
 def check_favorites(config: Config) -> Check:
     """Favorite macros the daemon will publish in the `macros` topic (no I/O)."""
     # Macros available as in the daemon: from the config, then `standup`, then `branch.open_ticket`.
-    available = [macro.id for macro in config.macros]
+    macros = _macros(config)
+    available = [macro.id for macro in macros.items]
     missing_section = {
-        "standup": "standup" if config.standup is None else None,
-        "branch.open_ticket": "jira" if config.jira is None else None,
+        "standup": "standup" if macros.standup is None else None,
+        "branch.open_ticket": "jira" if _atlassian(config).jira is None else None,
     }
     available += [macro_id for macro_id in BUILTIN_MACRO_IDS if missing_section[macro_id] is None]
     skipped: list[str] = []
-    if config.macro_board is None:
+    if macros.board is None:
         published = available[:FAVORITES_MAX]
     else:
         published = []
-        for macro_id in config.macro_board.favorites:
+        for macro_id in macros.board.favorites:
             if macro_id in available:
                 published.append(macro_id)
             else:
@@ -311,13 +338,14 @@ async def desktop_checks(
         await check_mic(platform.microphone),
         await check_system_stats(platform.stats),
     ]
-    if config.discord is not None:
+    macros = _macros(config)
+    if config.section(DISCORD_SECTION) is not None:
         checks.append(await check_discord(platform.notifications))
-    for macro in config.macros:
+    for macro in macros.items:
         checks.append(
             await check_macro(macro, launcher=platform.launcher, terminal=platform.terminal)
         )
     checks.append(check_favorites(config))
-    if config.standup is not None:
+    if macros.standup is not None:
         checks.append(await check_standup(config, secrets))
     return checks

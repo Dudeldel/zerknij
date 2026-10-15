@@ -16,7 +16,7 @@ import httpx
 import yaml
 from pydantic import SecretStr, ValidationError, field_validator
 
-from zerknij.config import Config
+from zerknij.config import ATLASSIAN_SECTION, Config
 from zerknij.core.model import Strict as _Strict
 
 _NO_WHITESPACE_RE = re.compile(r"\S+")
@@ -74,9 +74,12 @@ _KNOWN_KEYS = frozenset(Secrets.model_fields) | frozenset(AtlassianCredentials.m
 
 
 def _required_sections(config: Config) -> list[str]:
+    atlassian = config.section(ATLASSIAN_SECTION)
+    if atlassian is None:
+        return []
     return [
         name
-        for name, section in (("jira", config.jira), ("bitbucket", config.bitbucket))
+        for name, section in (("jira", atlassian.jira), ("bitbucket", atlassian.bitbucket))
         if section is not None
     ]
 

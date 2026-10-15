@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 import httpx
 
 from zerknij import paths
-from zerknij.config import Config, GoogleAccountName
+from zerknij.config import GOOGLE_SECTION, Config, GoogleAccountName
 from zerknij.core.checks import Check
 from zerknij.core.clock import SystemClock
 from zerknij.core.errors import SourceFailure
@@ -33,8 +33,9 @@ CHECK_NAMES = {"calendar": "kalendarz", "chat": "chat", "tasks": "tasks"}
 def _default_accounts(config: Config) -> AccountFactory:
     def factory(name: GoogleAccountName) -> GoogleAccount:
         # The config checks that the account of every topic has an entry in google.accounts.
-        assert config.google is not None
-        email = config.google.accounts[name].email
+        google = config.section(GOOGLE_SECTION)
+        assert google is not None
+        email = google.accounts[name].email
         return GoogleAccount(name, email, paths.google_token_file(name))
 
     return factory
@@ -43,7 +44,10 @@ def _default_accounts(config: Config) -> AccountFactory:
 def _used_accounts(config: Config) -> list[GoogleAccountName]:
     """Accounts of enabled topics, in order of first use (`calendar`, `chat`, `tasks`)."""
     used: list[GoogleAccountName] = []
-    for section in (config.calendar, config.chat, config.tasks):
+    google = config.section(GOOGLE_SECTION)
+    if google is None:
+        return used
+    for section in (google.calendar, google.chat, google.tasks):
         if section is not None and section.account not in used:
             used.append(section.account)
     return used
@@ -71,8 +75,9 @@ async def _check_account(config: Config, name: GoogleAccountName, account: Googl
         await account.access_token(required_scopes(config, name))
     except SourceFailure as exc:
         return Check(check_name, False, exc.message)
-    assert config.google is not None
-    return Check(check_name, True, f"{config.google.accounts[name].email}, uprawnienia: OK")
+    google = config.section(GOOGLE_SECTION)
+    assert google is not None
+    return Check(check_name, True, f"{google.accounts[name].email}, uprawnienia: OK")
 
 
 async def _check_calendar(config: Config, http: httpx.AsyncClient, account: GoogleAccount) -> Check:
@@ -89,13 +94,15 @@ async def _check_chat(config: Config, http: httpx.AsyncClient, account: GoogleAc
 
 
 async def _check_tasks(config: Config, http: httpx.AsyncClient, account: GoogleAccount) -> Check:
-    assert config.tasks is not None
+    google = config.section(GOOGLE_SECTION)
+    tasks = google.tasks if google is not None else None
+    assert tasks is not None
     lists = await TasksClient(http, account).task_lists()
     titles = [
         raw["title"] for raw in lists if isinstance(raw, dict) and isinstance(raw.get("title"), str)
     ]
-    if config.tasks.lists != "all":
-        unknown = [title for title in config.tasks.lists if title not in titles]
+    if tasks.lists != "all":
+        unknown = [title for title in tasks.lists if title not in titles]
         if unknown:
             detail = f"nieznane listy: {', '.join(unknown)}; dostępne: {', '.join(titles)}"
             return Check(CHECK_NAMES["tasks"], False, detail)
@@ -146,8 +153,10 @@ async def google_checks(
         if check.ok:
             for topic in topics_using(config, name):
                 working[topic] = account
+    google = config.section(GOOGLE_SECTION)
+    assert google is not None  # an account is in use
     for topic, check_name in CHECK_NAMES.items():
-        if getattr(config, topic) is None:
+        if getattr(google, topic) is None:
             checks.append(Check(check_name, True, f"wyłączony (brak sekcji {topic})"))
         elif topic in working:
             checks.append(await _check_topic(config, topic, working[topic], http_factory))

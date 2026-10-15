@@ -19,7 +19,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow, WSGITimeoutError
 from oauthlib.oauth2 import AccessDeniedError, OAuth2Error
 
 from zerknij import paths
-from zerknij.config import ConfigError, GoogleAccountName, load_config
+from zerknij.config import GOOGLE_SECTION, ConfigError, GoogleAccountName, load_config
 from zerknij.integrations.google_auth import (
     required_scopes,
     topics_using,
@@ -97,7 +97,8 @@ def auth_google(
         config = load_config(config_file)
     except ConfigError as exc:
         return _fail(str(exc), 2)
-    if config.google is None or account not in config.google.accounts:
+    google = config.section(GOOGLE_SECTION)
+    if google is None or account not in google.accounts:
         return _fail(f"{config_file}: brak google.accounts.{account} (wzór: docs/setup.md)", 2)
     topics = topics_using(config, account)
     if not topics:
@@ -106,7 +107,7 @@ def auth_google(
             f"dodaj sekcję z account: {account}",
             2,
         )
-    expected_email = config.google.accounts[account].email
+    expected_email = google.accounts[account].email
 
     client_file = paths.google_client_file(account)
     try:
