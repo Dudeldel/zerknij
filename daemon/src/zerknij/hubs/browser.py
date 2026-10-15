@@ -7,14 +7,14 @@ Tab content (titles, addresses) is carried by the `tabs` frame; it does not reac
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from zerknij.config import BrowserConfig
-from zerknij.contracts.browser import TAB_GROUP_COLORS, UrlOpener
+from zerknij.contracts.browser import TAB_GROUP_COLORS, BrowserTabs, MeetJoin, UrlOpener
 from zerknij.core.clock import Clock
 from zerknij.core.events import EventBus
 from zerknij.core.timers import CallLater, TimerHandle, loop_call_later
@@ -303,3 +303,11 @@ class ExtensionUrlOpener:
             await self._hub.open_or_focus(url, match if match is not None else default_match(url))
         except ExtensionError as exc:
             raise to_action_error(exc) from exc
+
+
+if TYPE_CHECKING:
+    # Enforced by `mypy src`: the hub and the opener must satisfy the shared contracts.
+    def _conforms(hub: BrowserHub, opener: ExtensionUrlOpener) -> None:
+        _tabs: BrowserTabs = hub
+        _meet: MeetJoin = hub
+        _opener: UrlOpener = opener
