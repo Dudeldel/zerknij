@@ -53,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _run() -> int:
-    from zerknij.app import StartupError, run_daemon
+    from zerknij.app import ModuleStartupError, StartupError, run_daemon
     from zerknij.platform import current_platform
 
     service = current_platform().service
@@ -79,6 +79,9 @@ def _run() -> int:
     masker.add(token, *secrets.mask_values())
     try:
         asyncio.run(run_daemon(config, token=token, secrets=secrets, db_path=paths.state_db_file()))
+    except ModuleStartupError as exc:
+        print(exc, file=sys.stderr)
+        return 2  # a configuration problem, as for ConfigError
     except StartupError as exc:
         print(exc, file=sys.stderr)
         return 1

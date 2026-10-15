@@ -1,0 +1,387 @@
+"""The daemon builds modules: sources, actions, routes, hubs, services and lifecycle hooks."""
+
+import asyncio
+import sqlite3
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import aiohttp
+import pytest
+from aiohttp import web
+from pydantic import BaseModel
+from structlog.testing import capture_logs
+
+from tests.helpers.extension import RecordingHub
+from tests.helpers.fake_dbus import export_desktop
+from tests.helpers.sample_modules import sample_module
+from tests.helpers.wait import wait_until
+from tests.test_app import (
+    AUTH,
+    make_daemon,
+    private_bus_platform,
+    receive_until,
+    snapshot_with_session,
+    status,
+)
+from zerknij import app
+from zerknij.app import Daemon, ModuleStartupError, StartupError
+from zerknij.core.actions import NoParams
+from zerknij.core.db import Database
+from zerknij.core.modules import (
+    Module,
+    ModuleConfigError,
+    ModuleContext,
+    ModuleParts,
+    ServiceKey,
+    TopicSpec,
+)
+from zerknij.core.supervisor import PollingSource
+from zerknij.core.topics import TopicStatus
+from zerknij.platform import Capability
+
+
+class SampleData(BaseModel):
+    items: list[str]
+
+
+SAMPLE_TOPIC = TopicSpec(
+    "sample", SampleData, lock="counter", count=lambda data: len(data["items"])
+)
+
+
+class SampleSource(PollingSource):
+    def __init__(self, topic: str = "sample", *, volatile: bool = False) -> None:
+        self.topic = topic
+        self.volatile = volatile
+        self.polls = 0
+
+    async def poll(self) -> BaseModel:
+        self.polls += 1
+        return SampleData(items=["a", "b"])
+
+    def interval(self) -> float:
+        return 60.0
+
+
+def base_url(daemon: Daemon) -> str:
+    return f"http://127.0.0.1:{daemon.server.bound_port}"
+
+
+def full_build(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+    async def ping(_params: NoParams) -> dict[str, Any]:
+        return {"pong": True}
+
+    async def route(_request: web.Request) -> web.Response:
+        return web.json_response({"max_items": ctx.max_items})
+
+    ctx.registry.register("sample.ping", NoParams, ping)
+    return ModuleParts(
+        sources=[SampleSource()],
+        routes=[web.get("/sample/info", route)],
+        hubs=[RecordingHub(ctx.clock, name="sample", label="Sample")],
+    )
+
+
+async def test_enabled_module_runs_source_action_route_hub_and_lock_policy(
+    private_bus: str, tmp_path: Path
+) -> None:
+    desktop = await export_desktop(private_bus)
+    assert desktop.session is not None
+    module = sample_module("sample", build=full_build, topics=[SAMPLE_TOPIC])
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+    assert daemon.resolution.enabled == (module,)
+    assert list(daemon.module("sample").hubs) == [daemon.extensions["sample"]]
+    await daemon.start()
+    try:
+        await wait_until(lambda: status(daemon, "sample") == TopicStatus.OK, timeout=3)
+        base = base_url(daemon)
+        async with (
+            aiohttp.ClientSession(headers=AUTH) as http,
+            http.ws_connect(f"{base}/api/v1/ws") as ws,
+        ):
+            await receive_until(ws, snapshot_with_session("active"))
+            await ws.send_json(
+                {"v": 1, "type": "action", "id": "a1", "name": "sample.ping", "params": {}}
+            )
+            result = await receive_until(ws, lambda m: m["type"] == "action_result")
+            assert (result["id"], result["ok"], result["result"]) == ("a1", True, {"pong": True})
+
+            async with aiohttp.ClientSession() as anonymous:
+                refused = await anonymous.get(f"{base}/sample/info")
+                assert refused.status == 401
+            response = await http.get(f"{base}/sample/info")
+            assert response.status == 200
+            assert await response.json() == {"max_items": daemon.config.api.max_items}
+
+            async def health_extensions() -> dict[str, Any]:
+                async with http.get(f"{base}/api/v1/state") as state:
+                    extensions: dict[str, Any] = (await state.json())["topics"]["health"]["data"][
+                        "extensions"
+                    ]
+                    return extensions
+
+            await wait_until(lambda: status(daemon, "health") == TopicStatus.OK, timeout=3)
+            assert "sample" in await health_extensions()
+
+            desktop.session.set_locked(True)
+            locked = await receive_until(ws, snapshot_with_session("locked"))
+            assert locked["topics"]["sample"]["status"] == "redacted"
+            assert locked["topics"]["sample"]["data"] == {"count": 2}
+    finally:
+        await daemon.stop()
+        desktop.bus.disconnect()
+
+
+async def test_module_without_section_has_disabled_topic(private_bus: str, tmp_path: Path) -> None:
+    module = sample_module("sample", build=full_build, topics=[SAMPLE_TOPIC])
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module])
+    try:
+        assert daemon.resolution.enabled == ()
+        state = daemon.store.get("sample")
+        assert state is not None and state.error is not None
+        assert state.status == TopicStatus.DISABLED
+        assert state.error.message == "Brak sekcji sample w config.yaml"
+        assert "sample.ping" not in daemon.registry.names()
+        assert "sample" not in daemon.extensions
+        with pytest.raises(KeyError):
+            daemon.module("sample")
+    finally:
+        daemon.db.close()
+
+
+async def test_module_requiring_missing_capability_is_disabled_and_daemon_starts(
+    private_bus: str, tmp_path: Path
+) -> None:
+    module = sample_module(
+        "sample",
+        build=full_build,
+        topics=[SAMPLE_TOPIC],
+        requires_platform=[Capability.Terminal],
+    )
+    platform = private_bus_platform(private_bus, terminal=None)
+    daemon = make_daemon(
+        private_bus, tmp_path / "state.db", modules=[module], platform=platform, sample={}
+    )
+    await daemon.start()
+    try:
+        state = daemon.store.get("sample")
+        assert state is not None and state.error is not None
+        assert state.status == TopicStatus.DISABLED
+        assert state.error.message == "Wymaga Terminal, niedostępne na tej platformie"
+    finally:
+        await daemon.stop()
+
+
+URLS: ServiceKey[list[str]] = ServiceKey("Urls")
+OTHER: ServiceKey[object] = ServiceKey("Other")
+
+
+def test_service_from_one_module_reaches_the_module_that_requires_it(
+    private_bus: str, tmp_path: Path
+) -> None:
+    provided: list[str] = []
+    received: list[object] = []
+
+    def consumer(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        received.append(ctx.service(URLS))
+        received.append(dict(ctx.services))
+        return ModuleParts()
+
+    # The consumer is listed first: the build order follows the services.
+    modules = [
+        sample_module("consumer", build=consumer, requires=[URLS]),
+        sample_module(
+            "provider", build=lambda _ctx: ModuleParts(services={URLS: provided}), provides=[URLS]
+        ),
+        sample_module(
+            "other", build=lambda _ctx: ModuleParts(services={OTHER: object()}), provides=[OTHER]
+        ),
+    ]
+    daemon = make_daemon(
+        private_bus, tmp_path / "state.db", modules=modules, consumer={}, provider={}, other={}
+    )
+    try:
+        assert received == [provided, {URLS: provided}]
+        assert [built.module.id for built in daemon.built] == ["provider", "consumer", "other"]
+    finally:
+        daemon.db.close()
+
+
+def test_module_not_returning_its_declared_service_fails_construction(
+    private_bus: str, tmp_path: Path
+) -> None:
+    module = sample_module("provider", provides=[URLS])
+    with pytest.raises(ValueError, match="Urls"):
+        make_daemon(private_bus, tmp_path / "state.db", modules=[module], provider={})
+
+
+@pytest.mark.parametrize(
+    ("topics", "source"),
+    [
+        ((), SampleSource()),
+        ((SAMPLE_TOPIC,), SampleSource(volatile=True)),
+    ],
+    ids=["undeclared", "volatile-differs"],
+)
+def test_source_topic_must_match_the_declaration(
+    private_bus: str, tmp_path: Path, topics: tuple[TopicSpec, ...], source: SampleSource
+) -> None:
+    module = sample_module(
+        "sample", build=lambda _ctx: ModuleParts(sources=[source]), topics=topics
+    )
+    with pytest.raises(ValueError, match="sample"):
+        make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+
+
+def test_declared_topics_keep_their_volatile_flag(private_bus: str, tmp_path: Path) -> None:
+    volatile = TopicSpec("sample", SampleData, volatile=True)
+    quiet = TopicSpec("sample_quiet", SampleData, volatile=True)
+    module = sample_module(
+        "sample",
+        build=lambda _ctx: ModuleParts(sources=[SampleSource(volatile=True)]),
+        topics=[volatile, quiet],
+    )
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+    try:
+        assert daemon.store.is_volatile("sample")
+        assert daemon.store.is_volatile("sample_quiet")
+        assert status(daemon, "sample_quiet") == TopicStatus.ERROR
+    finally:
+        daemon.db.close()
+
+
+def test_module_config_error_is_startup_error_and_closes_database(
+    private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[Database] = []
+
+    class TrackedDatabase(Database):
+        def __init__(self, path: Path | None) -> None:
+            super().__init__(path)
+            opened.append(self)
+
+    monkeypatch.setattr(app, "Database", TrackedDatabase)
+
+    def broken(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        raise ModuleConfigError("Zły adres w sekcji sample")
+
+    db_path = tmp_path / "state.db"
+    module = sample_module("sample", build=broken)
+    with pytest.raises(ModuleStartupError, match="Zły adres w sekcji sample") as caught:
+        make_daemon(private_bus, db_path, modules=[module], sample={})
+    assert isinstance(caught.value, StartupError)
+    (db,) = opened
+    with pytest.raises(sqlite3.ProgrammingError):
+        db.load_topics()
+    again = Database(db_path)
+    try:
+        again.save_topic("x", {}, datetime.now(UTC))
+    finally:
+        again.close()
+
+
+def recording_module(
+    id: str,
+    calls: list[str],
+    *,
+    closers: list[Callable[[], Awaitable[None] | None]],
+) -> Module[Any, Any]:
+    return sample_module(
+        id,
+        build=lambda _ctx: ModuleParts(
+            on_start=[lambda: calls.append(f"{id}.on_start")], closers=closers
+        ),
+    )
+
+
+async def test_on_start_before_supervisor_and_closers_in_reverse_on_stop(
+    private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    async def async_closer(name: str) -> None:
+        await asyncio.sleep(0)
+        calls.append(name)
+
+    def failing_closer() -> None:
+        calls.append("second.fail")
+        raise RuntimeError("boom")
+
+    first = recording_module(
+        "first",
+        calls,
+        closers=[lambda: calls.append("first.a"), lambda: async_closer("first.b")],
+    )
+    second = recording_module(
+        "second", calls, closers=[lambda: async_closer("second.a"), failing_closer]
+    )
+    daemon = make_daemon(
+        private_bus, tmp_path / "state.db", modules=[first, second], first={}, second={}
+    )
+    real_start, real_stop, real_restore = (
+        daemon.supervisor.start,
+        daemon.supervisor.stop,
+        daemon.store.restore,
+    )
+
+    def restore() -> None:
+        calls.append("restore")
+        real_restore()
+
+    def start() -> None:
+        calls.append("supervisor.start")
+        real_start()
+
+    async def stop() -> None:
+        await real_stop()
+        calls.append("supervisor.stop")
+
+    monkeypatch.setattr(daemon.store, "restore", restore)
+    monkeypatch.setattr(daemon.supervisor, "start", start)
+    monkeypatch.setattr(daemon.supervisor, "stop", stop)
+    await daemon.start()
+    assert calls == ["restore", "first.on_start", "second.on_start", "supervisor.start"]
+    calls.clear()
+    with capture_logs() as logs:
+        await daemon.stop()
+    assert calls == ["supervisor.stop", "second.fail", "second.a", "first.b", "first.a"]
+    failures = [entry for entry in logs if entry["event"] == "module_close_failed"]
+    assert [(f["module"], f["error"]) for f in failures] == [("second", "RuntimeError")]
+    with pytest.raises(sqlite3.ProgrammingError):
+        daemon.db.load_topics()
+
+
+async def test_context_carries_section_secrets_and_core_objects(
+    private_bus: str, tmp_path: Path
+) -> None:
+    seen: list[ModuleContext[Any, Any]] = []
+
+    def build(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        seen.append(ctx)
+        return ModuleParts()
+
+    module = sample_module("sample", build=build)
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+    try:
+        (ctx,) = seen
+        assert ctx.config == daemon.config.section(module.section)
+        assert ctx.config is not None
+        assert ctx.secrets is None
+        assert ctx.max_items == daemon.config.api.max_items
+        assert (ctx.store, ctx.events, ctx.seen, ctx.registry, ctx.supervisor, ctx.db) == (
+            daemon.store,
+            daemon.events,
+            daemon.seen,
+            daemon.registry,
+            daemon.supervisor,
+            daemon.db,
+        )
+        assert (ctx.clock, ctx.platform) == (daemon.clock, daemon.platform)
+        assert ctx.services == {}
+        client = ctx.http()
+        assert client in daemon._http_clients
+        assert daemon.module("sample") is daemon.built[0].parts
+    finally:
+        await daemon._release()

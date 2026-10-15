@@ -16,7 +16,7 @@ from tests.helpers.wait import wait_until
 from tests.test_app import NO_BUS, TOKEN, make_daemon
 from zerknij import cli, paths
 from zerknij.api.hooks import HOOK_PATH
-from zerknij.app import StartupError
+from zerknij.app import ModuleStartupError, StartupError
 from zerknij.claude_hooks import HOOK_EVENTS
 from zerknij.cli import build_parser, main
 from zerknij.core.checks import Check
@@ -94,6 +94,26 @@ def test_run_reports_startup_error_and_exits_1(
     monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
     monkeypatch.setattr("zerknij.cli.masker", SecretMasker())
     assert main(["run"]) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_run_reports_module_config_error_and_exits_2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "config.yaml").write_text("api:\n  listen: 127.0.0.1:8765\n", encoding="utf-8")
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    message = "Zły adres w sekcji sample"
+
+    async def failing_run_daemon(*args: object, **kwargs: object) -> None:
+        raise ModuleStartupError(message)
+
+    monkeypatch.setattr("zerknij.app.run_daemon", failing_run_daemon)
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.masker", SecretMasker())
+    assert main(["run"]) == 2
     assert message in capsys.readouterr().err
 
 

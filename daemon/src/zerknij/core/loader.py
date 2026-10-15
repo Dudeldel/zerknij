@@ -2,12 +2,12 @@
 order they are built.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from zerknij.config import Config
-from zerknij.core.modules import Module, ServiceKey
+from zerknij.core.modules import Module, ModuleContext, ModuleParts, ServiceKey
 from zerknij.platform.base import Platform
 
 
@@ -102,3 +102,51 @@ def resolve(modules: Sequence[Module[Any, Any]], config: Config, platform: Platf
         enabled=_build_order(enabled, providers),
         disabled=tuple(disabled[m.id] for m in modules if m.id in disabled),
     )
+
+
+@dataclass(frozen=True)
+class BuiltModule:
+    module: Module[Any, Any]
+    parts: ModuleParts
+
+
+def _check_parts(module: Module[Any, Any], parts: ModuleParts) -> None:
+    def fail(problem: str) -> None:
+        raise ValueError(f"module {module.id!r}: {problem}")
+
+    provided = set(parts.services)
+    declared = set(module.provides)
+    if provided != declared:
+        missing = ", ".join(sorted(key.name for key in declared - provided))
+        extra = ", ".join(sorted(key.name for key in provided - declared))
+        fail(f"services differ from provides (missing: {missing or '-'}; extra: {extra or '-'})")
+    topics = {topic.name: topic for topic in module.topics}
+    for source in parts.sources:
+        topic = topics.get(source.topic)
+        if topic is None:
+            fail(f"source topic {source.topic!r} is not declared")
+        elif topic.volatile != source.volatile:
+            fail(f"source topic {source.topic!r} differs from its declaration in volatile")
+
+
+def build_modules(
+    resolution: Resolution,
+    context: Callable[
+        [Module[Any, Any], Mapping[ServiceKey[Any], object]], ModuleContext[Any, Any]
+    ],
+) -> tuple[BuiltModule, ...]:
+    """Builds the enabled modules in order; each gets only the services it declares.
+
+    Exceptions from `build` (e.g. `ModuleConfigError`) go to the caller.
+    """
+    services: dict[ServiceKey[Any], object] = {}
+    built: list[BuiltModule] = []
+    for module in resolution.enabled:
+        wanted = (*module.requires, *module.optional_requires)
+        parts = module.build(
+            context(module, {key: services[key] for key in wanted if key in services})
+        )
+        _check_parts(module, parts)
+        services.update(parts.services)
+        built.append(BuiltModule(module, parts))
+    return tuple(built)

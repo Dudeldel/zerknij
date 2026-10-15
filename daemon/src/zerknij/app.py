@@ -1,17 +1,19 @@
 """Assembling the daemon and its lifecycle (spec §4, §11)."""
 
 import asyncio
+import inspect
 import signal
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 import httpx
 import structlog
+from aiohttp import web
 
-from zerknij import __version__, paths
+from zerknij import __version__, logging_setup, paths
 from zerknij.actions.bitbucket import register_bitbucket_actions
 from zerknij.actions.chat import register_chat_actions
 from zerknij.actions.discord import register_discord_actions
@@ -49,6 +51,8 @@ from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
+from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
+from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ModuleParts, ServiceKey
 from zerknij.core.privacy import PrivacyGate, is_active
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
@@ -80,6 +84,7 @@ from zerknij.macros.steps import (
     terminal_executor,
     wait_executor,
 )
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.launcher import AppLauncher
 from zerknij.secrets import AtlassianSecrets, Secrets
@@ -117,6 +122,10 @@ class StartupError(Exception):
     """The daemon cannot start (e.g. the port is taken); message readable by a human."""
 
 
+class ModuleStartupError(StartupError):
+    """A module's configuration or secrets are wrong (`ModuleConfigError`); exit code 2."""
+
+
 class Daemon:
     def __init__(
         self,
@@ -129,6 +138,7 @@ class Daemon:
         session_source: SessionSource | None = None,
         http_factory: Callable[[], httpx.AsyncClient] = make_http_client,
         extension_hubs: Sequence[ExtensionHub] = (),
+        modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
         platform: Platform | None = None,
     ) -> None:
         self.config = config
@@ -166,9 +176,7 @@ class Daemon:
         # before `ApiServer` is created; the opener and actions only come into being further below.
         self.extensions: dict[str, ExtensionHub] = {}
         for hub in extension_hubs:
-            if hub.name in self.extensions:
-                raise ValueError(f"Powtórzona nazwa huba rozszerzenia: {hub.name}")
-            self.extensions[hub.name] = hub
+            self._add_extension(hub)
         self.clock = clock or SystemClock()
         try:
             self.db = Database(db_path)
@@ -179,12 +187,21 @@ class Daemon:
         self.seen = SeenStore(self.db)
         self.supervisor = Supervisor(self.store, self.events, self.clock)
         self.registry = ActionRegistry()
-        self.catalog = full_catalog()
+        self.catalog = full_catalog(modules)
         self.gate = PrivacyGate(
             show_counts=config.privacy.show_counts, policy=self.catalog.privacy()
         )
         self._http_factory = http_factory
         self._http_clients: list[httpx.AsyncClient] = []
+        self._module_routes: list[web.RouteDef] = []
+        try:
+            self._add_modules(modules)
+        except ModuleConfigError as exc:
+            self.db.close()
+            raise ModuleStartupError(str(exc)) from exc
+        except BaseException:
+            self.db.close()
+            raise
         self.launcher: AppLauncher = self.platform.launcher
         # M4 block: the Chrome hub and the opener with the extension. The name `ChromeOpener` from
         # the `app` module stays as a fallback (substitution in tests still works).
@@ -436,9 +453,65 @@ class Daemon:
                 *(route for hub in self.extensions.values() for route in hub.routes()),
                 *ui_routes(config.ui.dir / "index.html" if config.ui.dir else None),
                 *media_art_routes(self.media_art, self.hub.active),
+                *self._module_routes,
             ],
         )
         self._started = False
+
+    def _add_modules(self, modules: Sequence[Module[Any, Any]]) -> None:
+        """Resolves and builds the modules, then wires what they returned (spec: loader)."""
+        self.resolution: Resolution = resolve(modules, self.config, self.platform)
+        for disabled in self.resolution.disabled:
+            for topic in disabled.module.topics:
+                self.store.register(
+                    topic.name, disabled_reason=disabled.reason, volatile=topic.volatile
+                )
+        self.built: tuple[BuiltModule, ...] = build_modules(self.resolution, self._module_context)
+        for built in self.built:
+            parts = built.parts
+            for source in parts.sources:
+                self.supervisor.add(source)
+            with_source = {source.topic for source in parts.sources}
+            for topic in built.module.topics:
+                if topic.name not in with_source:
+                    self.store.register(topic.name, volatile=topic.volatile)
+            for hub in parts.hubs:
+                self._add_extension(hub)
+            self._module_routes.extend(parts.routes)
+
+    def _module_context(
+        self, module: Module[Any, Any], services: Mapping[ServiceKey[Any], object]
+    ) -> ModuleContext[Any, Any]:
+        section = self.config.section(module.section)
+        assert section is not None  # `resolve` disables a module without its section
+        return ModuleContext(
+            config=section,
+            secrets=self.secrets.section(module.section),
+            max_items=self.config.api.max_items,
+            clock=self.clock,
+            store=self.store,
+            events=self.events,
+            seen=self.seen,
+            registry=self.registry,
+            supervisor=self.supervisor,
+            db=self.db,
+            platform=self.platform,
+            http=self.new_http_client,
+            mask=logging_setup.masker.add,
+            services=services,
+        )
+
+    def _add_extension(self, hub: ExtensionHub) -> None:
+        if hub.name in self.extensions:
+            raise ValueError(f"Powtórzona nazwa huba rozszerzenia: {hub.name}")
+        self.extensions[hub.name] = hub
+
+    def module(self, module_id: str) -> ModuleParts:
+        """Parts of a built module; `KeyError` when it is not built (disabled or unknown)."""
+        for built in self.built:
+            if built.module.id == module_id:
+                return built.parts
+        raise KeyError(module_id)
 
     def _add_google(self) -> None:
         """Google topics (spec §7.7–§7.9): an account once per name, a separate HTTP client per
@@ -545,6 +618,9 @@ class Daemon:
             raise RuntimeError("Daemon.start() można wywołać tylko raz")
         self._started = True
         self.store.restore()
+        for built in self.built:
+            for hook in built.parts.on_start:
+                hook()
         self.macros.start()
         try:
             await self.server.start()
@@ -595,8 +671,22 @@ class Daemon:
         await self.supervisor.stop()
         if self.calendar is not None:
             self.calendar.close()
+        await self._close_modules()
         await self._release()
         log.info("daemon_stopped")
+
+    async def _close_modules(self) -> None:
+        """Module closers in reverse build order; a failing one does not hold up the rest."""
+        for built in reversed(self.built):
+            for closer in reversed(built.parts.closers):
+                try:
+                    result = closer()
+                    if inspect.isawaitable(result):
+                        await result
+                except Exception as exc:
+                    log.warning(
+                        "module_close_failed", module=built.module.id, error=type(exc).__name__
+                    )
 
     async def _close_usb_link(self) -> None:
         if self.usb_link is not None:

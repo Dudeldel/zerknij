@@ -1,11 +1,11 @@
 """Small sample modules and a config for them, for tests of the module machinery."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from zerknij.config import Config, config_from_raw
 from zerknij.core.model import Strict
-from zerknij.core.modules import Module, ModuleParts, ServiceKey
+from zerknij.core.modules import Module, ModuleContext, ModuleParts, ServiceKey, TopicSpec
 from zerknij.core.sections import SectionSpec
 from zerknij.platform.base import Capability
 
@@ -21,6 +21,8 @@ def _build(_ctx: Any) -> ModuleParts:
 def sample_module(
     id: str,
     *,
+    build: Callable[[ModuleContext[Any, Any]], ModuleParts] = _build,
+    topics: Sequence[TopicSpec] = (),
     default_enabled: bool = False,
     requires_platform: Iterable[Capability] = (),
     provides: Sequence[ServiceKey[Any]] = (),
@@ -31,7 +33,8 @@ def sample_module(
         id=id,
         name=id.capitalize(),
         section=SectionSpec(id, SampleConfig, default_enabled=default_enabled),
-        build=_build,
+        build=build,
+        topics=tuple(topics),
         requires_platform=frozenset(requires_platform),
         provides=tuple(provides),
         requires=tuple(requires),

@@ -41,9 +41,11 @@ from zerknij.config import (
     GoogleAccountName,
     TasksConfig,
     WeatherConfig,
+    known_sections,
 )
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
+from zerknij.core.modules import Module
 from zerknij.core.store import RESTORED
 from zerknij.core.topics import ErrorKind, TopicStatus
 from zerknij.hubs.base import ExtensionHub
@@ -61,6 +63,7 @@ from zerknij.integrations.google_calendar import EVENTS_URL
 from zerknij.integrations.google_tasks import API as TASKS_API
 from zerknij.integrations.http_client import make_http_client
 from zerknij.integrations.openmeteo import FORECAST_URL
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Platform
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.session_lock import LinuxSessionLock
@@ -106,11 +109,19 @@ def make_daemon(
     extension_hubs: Sequence[ExtensionHub] = (),
     clock: Clock | None = None,
     platform: Platform | None = None,
+    modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
     **sections: Any,
 ) -> Daemon:
-    # `sections`: any other Config fields passed by name, e.g. browser=BrowserConfig(...).
+    # `sections`: any other Config fields passed by name, e.g. browser=BrowserConfig(...); a
+    # module's section by its id, e.g. sample={...}.
     sections.setdefault("claude", fake_claude())
-    config = make_config(api=ApiConfig(listen=listen), weather=weather, **sections)
+    known = known_sections()
+    config = make_config(
+        sections=known + tuple(m.section for m in modules if m.section not in known),
+        api=ApiConfig(listen=listen),
+        weather=weather,
+        **sections,
+    )
     clock = clock or SystemClock()
     return Daemon(
         config,
@@ -120,6 +131,7 @@ def make_daemon(
         clock=clock,
         http_factory=http_factory,
         extension_hubs=extension_hubs,
+        modules=modules,
         platform=platform if platform is not None else private_bus_platform(private_bus),
     )
 
