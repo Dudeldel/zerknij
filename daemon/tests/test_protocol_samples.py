@@ -13,8 +13,9 @@ from tests.test_app import NO_BUS, make_daemon
 from zerknij import __version__
 from zerknij.api.protocol import ServerMessage, server_message_adapter
 from zerknij.api.schema import TOPIC_MODELS
+from zerknij.catalog import full_catalog
 from zerknij.core.events import Event
-from zerknij.core.privacy import EVENT_FIELDS_WHEN_LOCKED, PrivacyGate
+from zerknij.core.privacy import PrivacyGate
 from zerknij.core.topics import TopicState
 from zerknij.macros.look import MACRO_COLORS, MACRO_ICONS
 from zerknij.macros.standup import (
@@ -32,7 +33,7 @@ PREVIEW_CHARS = 140
 # The samples' `clock`: Tuesday 2026-10-06 09:41 (+02:00).
 EPOCH = 1791272460
 
-REQUIRED_EVENT_KINDS = set(EVENT_FIELDS_WHEN_LOCKED) | {
+REQUIRED_EVENT_KINDS = set(full_catalog().privacy().event_fields) | {
     "meet.autojoin_failed",
     "claude.finished",
     "claude.needs_input",
@@ -158,7 +159,7 @@ def test_snapshot_locked_matches_privacy_gate_projection() -> None:
     active = load("snapshot_active.json")
     locked = load("snapshot_locked.json")
     assert list(locked["topics"]) == list(active["topics"])
-    gate = PrivacyGate(show_counts=True)
+    gate = PrivacyGate(show_counts=True, policy=full_catalog().privacy())
     for name, raw in active["topics"].items():
         if name == "session":
             continue
@@ -254,7 +255,9 @@ def test_event_values_are_consistent_with_topics() -> None:
 def test_locked_event_matches_privacy_gate(full: str, locked: str | None) -> None:
     raw = load(full)
     event = Event(kind=raw["kind"], at=datetime.fromisoformat(raw["at"]), data=raw["data"])
-    projected = PrivacyGate(show_counts=True).project_event(event, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_event(
+        event, active=False
+    )
     if locked is None:
         # No locked sample: only checking that the gate strips the content.
         assert "title" not in projected.data and "session_id" not in projected.data
@@ -482,6 +485,8 @@ def test_discord_redacted_sample_matches_privacy_gate() -> None:
         "name": "discord",
     }
     state = TopicState.model_validate(full["state"])
-    projected = PrivacyGate(show_counts=True).project_topic("discord", state, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_topic(
+        "discord", state, active=False
+    )
     assert redacted["state"] == projected.model_dump(mode="json")
     assert redacted["state"]["data"] == {"count": 5}

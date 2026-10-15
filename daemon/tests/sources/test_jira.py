@@ -23,6 +23,7 @@ from tests.helpers.jira_fixtures import (
     status_list,
 )
 from tests.helpers.wait import wait_until
+from zerknij.catalog import full_catalog
 from zerknij.core.clock import TZ
 from zerknij.core.db import Database
 from zerknij.core.errors import SourceFailure
@@ -199,17 +200,26 @@ def test_locked_count_is_the_sum_of_counts_not_the_trimmed_list() -> None:
     data = build_jira_data(parse_issues(twenty_five(), SITE), STATUSES, 20)
     state = topic_state(data)
     assert len(state.data["issues"]) == 20  # type: ignore[index]
-    shown = PrivacyGate(show_counts=True).project_topic("jira", state, active=False)
+    shown = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_topic(
+        "jira", state, active=False
+    )
     assert shown.status == TopicStatus.REDACTED
     assert shown.data == {"count": 25}
-    hidden = PrivacyGate(show_counts=False).project_topic("jira", state, active=False)
+    hidden = PrivacyGate(show_counts=False, policy=full_catalog().privacy()).project_topic(
+        "jira", state, active=False
+    )
     assert hidden.status == TopicStatus.REDACTED
     assert hidden.data is None
 
 
 def test_active_state_passes_through() -> None:
     state = topic_state(build_jira_data(parse_issues(twenty_five(), SITE), STATUSES, 20))
-    assert PrivacyGate(show_counts=True).project_topic("jira", state, active=True) is state
+    assert (
+        PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_topic(
+            "jira", state, active=True
+        )
+        is state
+    )
 
 
 def test_redacted_state_carries_no_content() -> None:
@@ -220,7 +230,9 @@ def test_redacted_state_carries_no_content() -> None:
     state = topic_state(data)
     assert secret in state.model_dump_json()
     for show_counts in (True, False):
-        projected = PrivacyGate(show_counts=show_counts).project_topic("jira", state, active=False)
+        projected = PrivacyGate(
+            show_counts=show_counts, policy=full_catalog().privacy()
+        ).project_topic("jira", state, active=False)
         assert secret not in projected.model_dump_json()
         assert set(projected.model_dump()) == {"status", "updated_at", "error", "data"}
         assert projected.data in ({"count": 1}, None)
@@ -430,7 +442,9 @@ async def test_new_item_event_loses_content_when_locked(
     rig.events.emit("test.end", {})
     event = await rig.subscription.next()
     assert event.kind == "new_item"
-    projected = PrivacyGate(show_counts=True).project_event(event, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_event(
+        event, active=False
+    )
     assert projected.data == {"topic": "jira", "count": 1}
 
 

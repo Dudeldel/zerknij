@@ -21,6 +21,7 @@ from tests.helpers.bitbucket_fixtures import (
     user_body,
 )
 from tests.helpers.clock import FakeClock
+from zerknij.catalog import full_catalog
 from zerknij.core.clock import TZ
 from zerknij.core.db import Database
 from zerknij.core.errors import SourceFailure
@@ -231,7 +232,9 @@ def secret_data() -> BitbucketData:
 def test_locked_state_has_only_the_count() -> None:
     state = topic_state(secret_data())
     assert "SEKRET" in state.model_dump_json()
-    shown = PrivacyGate(show_counts=True).project_topic("bitbucket", state, active=False)
+    shown = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_topic(
+        "bitbucket", state, active=False
+    )
     assert shown.status == TopicStatus.REDACTED
     assert shown.data == {"count": 3}
     assert "SEKRET" not in shown.model_dump_json()
@@ -239,7 +242,9 @@ def test_locked_state_has_only_the_count() -> None:
 
 def test_locked_state_without_counts_has_no_data() -> None:
     state = topic_state(secret_data())
-    hidden = PrivacyGate(show_counts=False).project_topic("bitbucket", state, active=False)
+    hidden = PrivacyGate(show_counts=False, policy=full_catalog().privacy()).project_topic(
+        "bitbucket", state, active=False
+    )
     assert hidden.status == TopicStatus.REDACTED
     assert hidden.data is None
     assert "SEKRET" not in hidden.model_dump_json()
@@ -247,7 +252,12 @@ def test_locked_state_without_counts_has_no_data() -> None:
 
 def test_active_state_passes_through() -> None:
     state = topic_state(secret_data())
-    assert PrivacyGate(show_counts=True).project_topic("bitbucket", state, active=True) is state
+    assert (
+        PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_topic(
+            "bitbucket", state, active=True
+        )
+        is state
+    )
 
 
 # --- source ------------------------------------------------------------------------------

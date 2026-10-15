@@ -23,6 +23,7 @@ from tests.helpers.chat import (
 )
 from tests.helpers.clock import FakeClock
 from tests.helpers.google import FakeRefresh, token_info
+from zerknij.catalog import full_catalog
 from zerknij.config import ChatConfig
 from zerknij.core.clock import TZ
 from zerknij.core.db import Database
@@ -1016,7 +1017,9 @@ async def test_locked_projection_hides_content(make: Make) -> None:
     env = make(api)
     data = await env.source.poll()
     state = TopicState(status=TopicStatus.OK, updated_at=NOW, data=data.model_dump(mode="json"))
-    projected = PrivacyGate(show_counts=True).project_topic("chat", state, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_topic(
+        "chat", state, active=False
+    )
     assert projected.status is TopicStatus.REDACTED
     assert projected.data == {"count": data.unread_total}
     dumped = json.dumps(projected.model_dump(mode="json"), ensure_ascii=False)
@@ -1033,5 +1036,7 @@ async def test_locked_new_item_is_count_only(make: Make) -> None:
     api.messages["B"].append(message("B", "NEW", ago(minutes=1)))
     await env.source.poll()
     event = await events.next()
-    projected = PrivacyGate(show_counts=True).project_event(event, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_event(
+        event, active=False
+    )
     assert projected.data == {"topic": "chat", "count": 1}

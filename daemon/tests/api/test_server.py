@@ -22,6 +22,7 @@ from zerknij.api.clients import (
 )
 from zerknij.api.server import STOP_MAX_S, ApiServer, build_app
 from zerknij.api.transport import WsTransport
+from zerknij.catalog import full_catalog
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
@@ -68,7 +69,13 @@ def harness() -> Harness:
     events = EventBus(clock)
     registry = ActionRegistry()
     registry.register("echo", EchoParams, echo)
-    hub = ClientHub(store, events, PrivacyGate(show_counts=True), registry, version="test")
+    hub = ClientHub(
+        store,
+        events,
+        PrivacyGate(show_counts=True, policy=full_catalog().privacy()),
+        registry,
+        version="test",
+    )
     return Harness(clock, store, events, hub)
 
 

@@ -8,6 +8,7 @@ import pytest
 
 from tests.helpers.clock import FakeClock
 from tests.helpers.wait import wait_until
+from zerknij.catalog import full_catalog
 from zerknij.config import ActionStep, WaitStep
 from zerknij.core.actions import ActionError
 from zerknij.core.events import Event, EventBus, EventSubscription
@@ -530,7 +531,9 @@ async def test_finished_event_carries_run_result_and_is_cut_when_locked() -> Non
     event = await env.next_event()
     assert set(event.data) == {"id", "ok", "result"}
     assert event.data["result"] == result
-    projected = PrivacyGate(show_counts=True).project_event(event, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_event(
+        event, active=False
+    )
     assert projected.data == {"id": "startup", "ok": True}
 
 
@@ -543,6 +546,8 @@ async def test_macros_topic_is_redacted_when_locked() -> None:
         updated_at=env.clock.now(),
         data=env.published[-1].model_dump(mode="json"),
     )
-    projected = PrivacyGate(show_counts=True).project_topic(TOPIC, state, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_topic(
+        TOPIC, state, active=False
+    )
     assert projected.status == TopicStatus.REDACTED
     assert projected.data is None

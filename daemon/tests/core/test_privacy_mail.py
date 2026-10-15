@@ -3,6 +3,7 @@
 from typing import Any
 
 from tests.helpers.clock import FakeClock
+from zerknij.catalog import full_catalog
 from zerknij.core.events import Event
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.topics import TopicState, TopicStatus
@@ -38,7 +39,7 @@ def mail_data(unread_total: Any) -> dict[str, Any]:
 
 
 def test_mail_redacted_to_count_when_locked() -> None:
-    gate = PrivacyGate(show_counts=True)
+    gate = PrivacyGate(show_counts=True, policy=full_catalog().privacy())
     state = TopicState(status=TopicStatus.OK, updated_at=FakeClock().now(), data=mail_data(37))
     projected = gate.project_topic("mail", state, active=False)
     assert projected.status == TopicStatus.REDACTED
@@ -47,19 +48,19 @@ def test_mail_redacted_to_count_when_locked() -> None:
 
 
 def test_mail_hidden_without_counts() -> None:
-    gate = PrivacyGate(show_counts=False)
+    gate = PrivacyGate(show_counts=False, policy=full_catalog().privacy())
     state = TopicState(status=TopicStatus.OK, data=mail_data(37))
     assert gate.project_topic("mail", state, active=False).data is None
 
 
 def test_mail_invalid_count_is_hidden() -> None:
-    gate = PrivacyGate(show_counts=True)
+    gate = PrivacyGate(show_counts=True, policy=full_catalog().privacy())
     state = TopicState(status=TopicStatus.OK, data=mail_data("7"))
     assert gate.project_topic("mail", state, active=False).data is None
 
 
 def test_new_item_event_keeps_only_topic_and_count() -> None:
-    gate = PrivacyGate(show_counts=True)
+    gate = PrivacyGate(show_counts=True, policy=full_catalog().privacy())
     event = Event(
         kind="new_item",
         at=FakeClock().now(),

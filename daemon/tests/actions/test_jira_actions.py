@@ -26,6 +26,7 @@ from tests.helpers.wait import wait_until
 from zerknij.actions.jira import register_jira_actions
 from zerknij.api.clients import ClientHub
 from zerknij.api.server import build_app
+from zerknij.catalog import full_catalog
 from zerknij.config import BranchConfig
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.db import Database
@@ -407,7 +408,11 @@ async def test_http_branch_without_key_is_404_no_ticket(
     store.register("session")
     store.publish("session", SessionData(state=SessionStateName.ACTIVE, since=clock.now()))
     hub = ClientHub(
-        store, EventBus(clock), PrivacyGate(show_counts=True), env.registry, version="t"
+        store,
+        EventBus(clock),
+        PrivacyGate(show_counts=True, policy=full_catalog().privacy()),
+        env.registry,
+        version="t",
     )
     client = await aiohttp_client(build_app(hub, "t" * 40))
     response = await client.post("/api/v1/actions/branch.open_ticket", headers=AUTH)

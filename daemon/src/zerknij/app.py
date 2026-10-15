@@ -30,6 +30,7 @@ from zerknij.api.hooks import claude_hook_routes
 from zerknij.api.media_art import MediaArt, media_art_routes
 from zerknij.api.server import ApiServer
 from zerknij.api.ui import ui_routes
+from zerknij.catalog import full_catalog
 from zerknij.config import (
     ATLASSIAN_SECTION,
     BROWSER_SECTION,
@@ -178,7 +179,10 @@ class Daemon:
         self.seen = SeenStore(self.db)
         self.supervisor = Supervisor(self.store, self.events, self.clock)
         self.registry = ActionRegistry()
-        self.gate = PrivacyGate(show_counts=config.privacy.show_counts)
+        self.catalog = full_catalog()
+        self.gate = PrivacyGate(
+            show_counts=config.privacy.show_counts, policy=self.catalog.privacy()
+        )
         self._http_factory = http_factory
         self._http_clients: list[httpx.AsyncClient] = []
         self.launcher: AppLauncher = self.platform.launcher

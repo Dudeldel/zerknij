@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from tests.helpers.tasks import SECRET, FakeClient, make_source, simple_client, task, task_list
+from zerknij.catalog import full_catalog
 from zerknij.core.actions import ActionError
 from zerknij.core.errors import SourceFailure
 from zerknij.core.privacy import PrivacyGate
@@ -447,7 +448,9 @@ async def test_privacy_projection_hides_titles_and_notes() -> None:
     source, _ = make_source(client)
     data = await source.poll()
     state = TopicState(status=TopicStatus.OK, data=data.model_dump(mode="json"))
-    projected = PrivacyGate(show_counts=True).project_topic("tasks", state, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_topic(
+        "tasks", state, active=False
+    )
     assert projected.status == TopicStatus.REDACTED
     assert projected.data == {"count": 2}
     dumped = json.dumps(projected.model_dump(mode="json"))

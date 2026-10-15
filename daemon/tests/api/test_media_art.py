@@ -22,6 +22,7 @@ from tests.test_app import make_daemon
 from zerknij.api.clients import ClientHub
 from zerknij.api.media_art import ART_MAX_BYTES, MediaArt, media_art_routes
 from zerknij.api.server import build_app
+from zerknij.catalog import full_catalog
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
@@ -73,7 +74,11 @@ def rig(tmp_path: Path) -> Iterator[Rig]:
     store.register("session")
     store.register("media")
     hub = ClientHub(
-        store, EventBus(clock), PrivacyGate(show_counts=True), ActionRegistry(), version="t"
+        store,
+        EventBus(clock),
+        PrivacyGate(show_counts=True, policy=full_catalog().privacy()),
+        ActionRegistry(),
+        version="t",
     )
     yield Rig(clock, store, hub)
     db.close()

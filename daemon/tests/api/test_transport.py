@@ -23,6 +23,7 @@ from tests.helpers.wait import wait_until
 from zerknij.api.clients import SESSION_ENDED_CODE, ClientHub
 from zerknij.api.server import build_app
 from zerknij.api.transport import WsTransport
+from zerknij.catalog import full_catalog
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
@@ -168,7 +169,13 @@ def harness(monkeypatch: pytest.MonkeyPatch) -> Harness:
     events = EventBus(clock)
     registry = ActionRegistry()
     registry.register("echo", EchoParams, echo)
-    hub = ClientHub(store, events, PrivacyGate(show_counts=True), registry, version="test")
+    hub = ClientHub(
+        store,
+        events,
+        PrivacyGate(show_counts=True, policy=full_catalog().privacy()),
+        registry,
+        version="test",
+    )
     return Harness(clock, store, events, hub, StepProbe(hub, monkeypatch))
 
 

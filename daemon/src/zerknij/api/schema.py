@@ -8,52 +8,10 @@ from pydantic.json_schema import GenerateJsonSchema
 from pydantic_core import core_schema
 
 from zerknij.api.protocol import PROTOCOL_VERSION, ClientMessage, ServerMessage
-from zerknij.macros.model import MacrosData
-from zerknij.sources.bitbucket import BitbucketData
-from zerknij.sources.calendar import CalendarData
-from zerknij.sources.chat import ChatData
-from zerknij.sources.claude_sessions_logic import ClaudeSessionsData
-from zerknij.sources.claude_usage import ClaudeUsageData
-from zerknij.sources.clock import ClockData
-from zerknij.sources.discord_logic import DiscordData
-from zerknij.sources.health import HealthData
-from zerknij.sources.jira import JiraData
-from zerknij.sources.mail import MailData
-from zerknij.sources.media import MediaData
-from zerknij.sources.messengers import MessengersData
-from zerknij.sources.mic import MicData
-from zerknij.sources.session_logic import SessionData
-from zerknij.sources.system import SystemData
-from zerknij.sources.tasks import TasksData
-from zerknij.sources.weather import WeatherData
+from zerknij.catalog import full_catalog
 
-# Topic -> model of its `data`. Every stage adds its topics here.
-TOPIC_MODELS: dict[str, type[BaseModel]] = {
-    "claude_sessions": ClaudeSessionsData,
-    "claude_usage": ClaudeUsageData,
-    "clock": ClockData,
-    "health": HealthData,
-    "jira": JiraData,
-    "bitbucket": BitbucketData,
-    "session": SessionData,
-    "weather": WeatherData,
-    # M3 (Google)
-    "calendar": CalendarData,
-    "chat": ChatData,
-    "tasks": TasksData,
-    # M4 (Chrome)
-    "messengers": MessengersData,
-    # Discord (session bus)
-    "discord": DiscordData,
-    # M5 (Thunderbird)
-    "mail": MailData,
-    # M7 (desktop)
-    "media": MediaData,
-    "mic": MicData,
-    "macros": MacrosData,
-    # Computer stats
-    "system": SystemData,
-}
+# Topic -> model of its `data`, from the topic catalog.
+TOPIC_MODELS: dict[str, type[BaseModel]] = full_catalog().models()
 
 
 class WireSchema(GenerateJsonSchema):

@@ -16,6 +16,7 @@ from tests.test_app import AUTH, TOKEN, make_daemon
 from zerknij.api.clients import ClientHub
 from zerknij.api.server import build_app
 from zerknij.api.ui import MISSING_UI_MESSAGE, ui_routes
+from zerknij.catalog import full_catalog
 from zerknij.config import Config, UiConfig
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.db import Database
@@ -33,7 +34,11 @@ def make_hub() -> ClientHub:
     clock = FakeClock()
     store = StateStore(Database(None), clock)
     return ClientHub(
-        store, EventBus(clock), PrivacyGate(show_counts=True), ActionRegistry(), version="test"
+        store,
+        EventBus(clock),
+        PrivacyGate(show_counts=True, policy=full_catalog().privacy()),
+        ActionRegistry(),
+        version="test",
     )
 
 

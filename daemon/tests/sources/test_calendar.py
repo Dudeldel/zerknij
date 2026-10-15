@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from tests.helpers.clock import FakeClock
+from zerknij.catalog import full_catalog
 from zerknij.config import CalendarConfig
 from zerknij.core.clock import TZ
 from zerknij.core.errors import SourceFailure
@@ -394,7 +395,9 @@ async def test_meeting_soon_is_redacted_to_starts_in_s_when_locked() -> None:
     sub = bus.subscribe()
     await source.poll()
     event = await asyncio.wait_for(sub.next(), 0.1)
-    projected = PrivacyGate(show_counts=True).project_event(event, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_event(
+        event, active=False
+    )
     assert projected.data == {"starts_in_s": 180}
 
 
@@ -402,7 +405,9 @@ async def test_topic_is_redacted_to_count_when_locked() -> None:
     source, *_ = make_source(response(item("a", 30, 60), item("b", 40, 60)))
     data = await source.poll()
     state = TopicState(status=TopicStatus.OK, updated_at=NOW, data=data.model_dump(mode="json"))
-    projected = PrivacyGate(show_counts=True).project_topic("calendar", state, active=False)
+    projected = PrivacyGate(show_counts=True, policy=full_catalog().privacy()).project_topic(
+        "calendar", state, active=False
+    )
     assert projected.status is TopicStatus.REDACTED
     assert projected.data == {"count": 2}
     dumped = json.dumps(projected.model_dump(mode="json"))

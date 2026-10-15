@@ -13,6 +13,7 @@ from tests.helpers.clock import FakeClock
 from tests.helpers.serial import FakeSysfs, PtyPair, make_pty_pair
 from zerknij.api.clients import ClientHub
 from zerknij.api.media_art import MediaArt
+from zerknij.catalog import full_catalog
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
@@ -101,7 +102,11 @@ async def rig(tmp_path: Path) -> AsyncIterator[UsbRig]:
     for name in ("session", "clock", "mail"):
         store.register(name)
     hub = ClientHub(
-        store, EventBus(clock), PrivacyGate(show_counts=True), ActionRegistry(), version="test"
+        store,
+        EventBus(clock),
+        PrivacyGate(show_counts=True, policy=full_catalog().privacy()),
+        ActionRegistry(),
+        version="test",
     )
     art = ArtSource()
     http = httpx.AsyncClient(transport=httpx.MockTransport(art.handler))

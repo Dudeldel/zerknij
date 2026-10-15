@@ -27,6 +27,7 @@ from zerknij.api.hooks import (
     parse_hook,
 )
 from zerknij.api.server import build_app
+from zerknij.catalog import full_catalog
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus, EventSubscription
@@ -77,7 +78,13 @@ def rig(tmp_path: Path) -> Iterator[Rig]:
     supervisor = Supervisor(store, events, clock)
     source = ClaudeSessionsSource(store, events, db, clock, max_items=20)
     supervisor.add(source)
-    hub = ClientHub(store, events, PrivacyGate(show_counts=True), ActionRegistry(), version="t")
+    hub = ClientHub(
+        store,
+        events,
+        PrivacyGate(show_counts=True, policy=full_catalog().privacy()),
+        ActionRegistry(),
+        version="t",
+    )
     yield Rig(clock, db_path, db, store, events, source, hub)
     db.close()
 
