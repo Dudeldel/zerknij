@@ -1,0 +1,144 @@
+"""The module contract: what a module declares and what the daemon hands it."""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar
+
+from pydantic import BaseModel
+
+from zerknij.core.sections import C, S, SectionSpec
+
+if TYPE_CHECKING:
+    import httpx
+    from aiohttp import web
+
+    from zerknij.core.actions import ActionRegistry
+    from zerknij.core.checks import Check
+    from zerknij.core.clock import Clock
+    from zerknij.core.db import Database
+    from zerknij.core.events import EventBus
+    from zerknij.core.seen import SeenStore
+    from zerknij.core.store import StateStore
+    from zerknij.core.supervisor import EventSource, PollingSource, Supervisor
+    from zerknij.hubs.base import ExtensionHub
+    from zerknij.platform.base import Capability, Platform
+
+T = TypeVar("T")
+
+LockPolicy = Literal["visible", "counter", "hidden"]
+
+
+@dataclass(frozen=True)
+class TopicSpec:
+    name: str
+    model: type[BaseModel]
+    lock: LockPolicy = "hidden"
+    count: Callable[[dict[str, Any]], int] | None = None  # required iff lock == "counter"
+    volatile: bool = False
+
+
+@dataclass(frozen=True)
+class EventSpec:
+    kind: str
+    locked_fields: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class ServiceKey(Generic[T]):  # noqa: UP046 - T is shared with the module-level helpers
+    """Typed key of a service one module provides to others."""
+
+    name: str  # e.g. "UrlOpener"
+
+
+@dataclass(frozen=True)
+class CommandSpec:
+    name: str
+    help: str
+    configure: Callable[[argparse.ArgumentParser], None]
+    run: Callable[[argparse.Namespace], int]
+
+
+DoctorCheck = Callable[[], Awaitable[Sequence["Check"]]]
+
+
+@dataclass(frozen=True)
+class ModuleParts:
+    sources: Sequence[PollingSource | EventSource] = ()
+    services: Mapping[ServiceKey[Any], object] = field(default_factory=dict)
+    routes: Sequence[web.RouteDef] = ()
+    hubs: Sequence[ExtensionHub] = ()
+    checks: Sequence[DoctorCheck] = ()
+    on_start: Sequence[Callable[[], None]] = ()
+    # Run in reverse order on stop.
+    closers: Sequence[Callable[[], Awaitable[None] | None]] = ()
+
+
+@dataclass(frozen=True)
+class ModuleContext(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shared with the module
+    config: C
+    secrets: S | None
+    max_items: int
+    clock: Clock
+    store: StateStore
+    events: EventBus
+    seen: SeenStore
+    registry: ActionRegistry
+    supervisor: Supervisor
+    db: Database
+    platform: Platform
+    http: Callable[[], httpx.AsyncClient]  # tracked; closed by the daemon
+    mask: Callable[[str], None]  # adds a runtime secret to the log masker
+    services: Mapping[ServiceKey[Any], object]  # only the declared requires/optional_requires
+
+    def service(self, key: ServiceKey[T]) -> T:
+        """A declared service; `KeyError` for an undeclared or missing required key."""
+        return self.services[key]  # type: ignore[return-value]
+
+    def optional_service(self, key: ServiceKey[T]) -> T | None:
+        return self.services.get(key)  # type: ignore[return-value]
+
+
+class ModuleConfigError(Exception):
+    """Human-readable problem with a module's configuration; becomes a `StartupError` (exit 2)."""
+
+
+@dataclass(frozen=True)
+class Module(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shared with the module
+    id: str
+    name: str
+    section: SectionSpec[C, S]
+    build: Callable[[ModuleContext[C, S]], ModuleParts]
+    topics: tuple[TopicSpec, ...] = ()
+    events: tuple[EventSpec, ...] = ()
+    requires_platform: frozenset[Capability] = frozenset()
+    optional_platform: frozenset[Capability] = frozenset()
+    provides: tuple[ServiceKey[Any], ...] = ()
+    requires: tuple[ServiceKey[Any], ...] = ()
+    optional_requires: tuple[ServiceKey[Any], ...] = ()
+    commands: tuple[CommandSpec, ...] = ()
+    setup: None = None  # reserved for the settings panel (M2, #49)
+
+    def __post_init__(self) -> None:
+        def fail(problem: str) -> None:
+            raise ValueError(f"module {self.id!r}: {problem}")
+
+        if self.id != self.section.id:
+            fail(f"id differs from the section id {self.section.id!r}")
+        names = [t.name for t in self.topics]
+        if len(set(names)) != len(names):
+            fail("duplicate topic names")
+        kinds = [e.kind for e in self.events]
+        if len(set(kinds)) != len(kinds):
+            fail("duplicate event kinds")
+        for topic in self.topics:
+            if topic.lock == "counter" and topic.count is None:
+                fail(f"counter topic {topic.name!r} has no count")
+            if topic.lock != "counter" and topic.count is not None:
+                fail(f"topic {topic.name!r} has count but is not a counter")
+        if set(self.provides) & (set(self.requires) | set(self.optional_requires)):
+            fail("a service is both provided and required")
+        if self.requires_platform & self.optional_platform:
+            fail("requires_platform and optional_platform overlap")
