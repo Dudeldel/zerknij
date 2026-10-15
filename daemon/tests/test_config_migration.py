@@ -96,3 +96,29 @@ def test_config_version() -> None:
     assert config_version({"version": 2}) == 2
     with pytest.raises(ConfigError):
         config_version({"version": "x"})
+
+
+def test_result_does_not_share_values_with_input() -> None:
+    v1 = _load("config_v1_full.yaml")
+    before = yaml.safe_dump(v1)
+    v2 = migrate_config_1_to_2(v1)
+    v2["google"]["accounts"]["work"]["email"] = "changed"
+    v2["macros"]["items"].clear()
+    v2["api"]["listen"] = "changed"
+    assert yaml.safe_dump(v1) == before
+    secrets = {"jira": {"a": 1}}
+    out = migrate_secrets_1_to_2(secrets)
+    out["atlassian"]["jira"]["a"] = 2
+    assert secrets == {"jira": {"a": 1}}
+
+
+@pytest.mark.parametrize("order", [("atlassian", "jira"), ("jira", "atlassian")])
+def test_colliding_unknown_atlassian_key_is_merged_without_mutating_input(
+    order: tuple[str, str],
+) -> None:
+    values = {"atlassian": {"x": 1}, "jira": {"site": "s"}}
+    v1 = {k: values[k] for k in order}
+    v2 = migrate_config_1_to_2(v1)
+    assert v2["atlassian"] == {"x": 1, "jira": {"site": "s"}}
+    assert v1 == {k: values[k] for k in order}
+    assert values["atlassian"] == {"x": 1}

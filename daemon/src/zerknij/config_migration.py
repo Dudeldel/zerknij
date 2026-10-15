@@ -1,5 +1,6 @@
 """Migration of the raw (plain dict) config and secrets from layout v1 to v2."""
 
+import copy
 from collections.abc import Mapping
 from typing import Any
 
@@ -35,6 +36,7 @@ def config_version(raw: Mapping[str, Any]) -> int:
 
 def migrate_config_1_to_2(raw: Mapping[str, Any]) -> dict[str, Any]:
     """Move v1 keys to their v2 sections; unknown keys stay for validation to report."""
+    raw = copy.deepcopy(dict(raw))  # the result never shares nested values with the input
     result: dict[str, Any] = {"version": 2}
     for key in _CORE_KEYS:
         if key in raw:
@@ -49,6 +51,9 @@ def migrate_config_1_to_2(raw: Mapping[str, Any]) -> dict[str, Any]:
         elif key in _MOVES:
             section, name = _MOVES[key]
             result.setdefault(section, {})[name] = value
+        elif isinstance(result.get(key), dict) and isinstance(value, Mapping):
+            # An unknown key colliding with a v2 section: merge, so nothing is lost silently.
+            result[key] = {**value, **result[key]}
         else:
             result[key] = value
     return result
@@ -56,6 +61,7 @@ def migrate_config_1_to_2(raw: Mapping[str, Any]) -> dict[str, Any]:
 
 def migrate_secrets_1_to_2(raw: Mapping[str, Any]) -> dict[str, Any]:
     """Move v1 secrets (`jira`, `bitbucket`) under `atlassian`."""
+    raw = copy.deepcopy(dict(raw))
     result: dict[str, Any] = {"version": 2}
     atlassian: dict[str, Any] = {}
     for key, value in raw.items():
