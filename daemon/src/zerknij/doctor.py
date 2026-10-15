@@ -562,10 +562,10 @@ async def module_checks(
         disabled.module.id: [Check(_module_line(disabled.module), disabled.ok, disabled.reason)]
         for disabled in resolution.disabled
     }
-    built: tuple[BuiltModule, ...] = ()
+    built: list[BuiltModule] = []  # also what got built before a failure, to check and close
     try:
         try:
-            built = build_modules(resolution, context)
+            build_modules(resolution, context, into=built)
         except Exception as exc:
             failed = building[-1]
             detail = (
@@ -574,8 +574,9 @@ async def module_checks(
                 else f"błąd budowy: {type(exc).__name__}"
             )
             lines[failed.id] = [Check(_module_line(failed), False, detail)]
+            done = {item.module.id for item in built}
             for module in resolution.enabled:
-                if module.id not in lines:
+                if module.id not in lines and module.id not in done:
                     lines[module.id] = [
                         Check(_module_line(module), False, f"pominięto: błąd modułu {failed.id}")
                     ]

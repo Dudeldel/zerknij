@@ -134,13 +134,20 @@ def build_modules(
     context: Callable[
         [Module[Any, Any], Mapping[ServiceKey[Any], object]], ModuleContext[Any, Any]
     ],
+    *,
+    into: list[BuiltModule] | None = None,
 ) -> tuple[BuiltModule, ...]:
     """Builds the enabled modules in order; each gets only the services it declares.
 
-    Exceptions from `build` (e.g. `ModuleConfigError`) go to the caller.
+    Exceptions from `build` (e.g. `ModuleConfigError`) go to the caller. The modules built
+    before the failure are then lost with the return value, so a caller that has to close
+    them passes `into`: each module is appended to it as soon as it is built and its parts
+    match its declaration, and on an exception the caller runs the closers of what `into`
+    holds.
     """
     services: dict[ServiceKey[Any], object] = {}
-    built: list[BuiltModule] = []
+    built: list[BuiltModule] = [] if into is None else into
+    start = len(built)
     for module in resolution.enabled:
         wanted = (*module.requires, *module.optional_requires)
         parts = module.build(
@@ -149,4 +156,4 @@ def build_modules(
         _check_parts(module, parts)
         services.update(parts.services)
         built.append(BuiltModule(module, parts))
-    return tuple(built)
+    return tuple(built[start:])

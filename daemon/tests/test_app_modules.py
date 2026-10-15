@@ -333,6 +333,76 @@ async def test_failed_build_inside_event_loop_closes_http_clients(
     assert client.is_closed
 
 
+def closing_modules(calls: list[str]) -> list[Module[Any, Any]]:
+    """Two modules with a sync, an async and a failing closer, then one whose build fails."""
+
+    async def async_closer(name: str) -> None:
+        await asyncio.sleep(0)
+        calls.append(name)
+
+    def failing_closer() -> None:
+        raise RuntimeError("boom")
+
+    def broken(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        raise ModuleConfigError("Zły adres w sekcji broken")
+
+    return [
+        sample_module(
+            "first",
+            build=lambda _ctx: ModuleParts(
+                closers=[lambda: calls.append("first.a"), lambda: async_closer("first.b")]
+            ),
+        ),
+        sample_module(
+            "second",
+            build=lambda _ctx: ModuleParts(
+                closers=[lambda: async_closer("second.a"), failing_closer]
+            ),
+        ),
+        sample_module("broken", build=broken),
+    ]
+
+
+def test_failed_build_runs_closers_of_built_modules(private_bus: str, tmp_path: Path) -> None:
+    calls: list[str] = []
+    with capture_logs() as logs, pytest.raises(ModuleStartupError):
+        make_daemon(
+            private_bus,
+            tmp_path / "state.db",
+            modules=closing_modules(calls),
+            first={},
+            second={},
+            broken={},
+        )
+    assert calls == ["first.a", "second.a", "first.b"]
+    failures = [entry for entry in logs if entry["event"] == "module_close_failed"]
+    assert [(f["module"], f["error"]) for f in failures] == [("second", "RuntimeError")]
+
+
+async def test_failed_build_inside_event_loop_runs_closers_of_built_modules(
+    private_bus: str, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+    factory = RecordingFactory()
+    modules = [http_module("http"), *closing_modules(calls)]
+    with pytest.raises(ModuleStartupError):
+        make_daemon(
+            private_bus,
+            tmp_path / "state.db",
+            modules=modules,
+            http_factory=factory,
+            http={},
+            first={},
+            second={},
+            broken={},
+        )
+    assert calls == ["first.a"]  # sync closers run at once, the async ones in a task
+    await wait_until(lambda: len(calls) == 3)
+    assert calls == ["first.a", "second.a", "first.b"]
+    await wait_until(lambda: all(client.is_closed for client in factory.clients))
+    assert factory.clients
+
+
 def test_module_config_error_is_startup_error_and_closes_database(
     private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

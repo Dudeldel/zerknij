@@ -1,11 +1,11 @@
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from tests.helpers.platform import fake_platform
 from tests.helpers.sample_modules import sample_config, sample_module
-from zerknij.core.loader import Disabled, Resolution, resolve
-from zerknij.core.modules import Module, ServiceKey
+from zerknij.core.loader import BuiltModule, Disabled, Resolution, build_modules, resolve
+from zerknij.core.modules import Module, ModuleParts, ServiceKey
 from zerknij.platform.base import Capability
 
 OPENER: ServiceKey[object] = ServiceKey("UrlOpener")
@@ -160,3 +160,24 @@ def test_missing_section_wins_over_missing_capability() -> None:
     modules = [sample_module("alpha", requires_platform={Capability.Terminal})]
     resolution = resolve(modules, sample_config(modules, sections=[]), fake_platform())
     assert _reasons(resolution) == {"alpha": ("Brak sekcji alpha w config.yaml", True)}
+
+
+def test_build_collects_built_modules_into_the_sink_until_a_failure() -> None:
+    def broken(_ctx: Any) -> ModuleParts:
+        raise RuntimeError("boom")
+
+    modules = [sample_module("a"), sample_module("b", build=broken), sample_module("c")]
+    resolution = _resolve(modules)
+    into: list[BuiltModule] = []
+    with pytest.raises(RuntimeError, match="boom"):
+        build_modules(resolution, lambda _module, _services: cast(Any, None), into=into)
+    assert [item.module.id for item in into] == ["a"]
+
+
+def test_build_returns_what_it_built_and_fills_the_sink() -> None:
+    modules = [sample_module("a"), sample_module("b")]
+    resolution = _resolve(modules)
+    into: list[BuiltModule] = []
+    built = build_modules(resolution, lambda _module, _services: cast(Any, None), into=into)
+    assert built == tuple(into)
+    assert [item.module.id for item in built] == ["a", "b"]

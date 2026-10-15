@@ -229,3 +229,36 @@ async def test_module_config_error_is_a_line_for_that_module(
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
     service = checks.index(SERVICE)
     assert checks[service - 1] == Check("moduł sample", False, "Zły adres w sekcji sample")
+
+
+async def test_build_failure_checks_and_closes_the_modules_built_before_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+
+    def built(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        async def check() -> list[Check]:
+            return [Check("built", True, "ok")]
+
+        async def async_closer() -> None:
+            calls.append("close.b")
+
+        return ModuleParts(checks=[check], closers=[lambda: calls.append("close.a"), async_closer])
+
+    def broken(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        raise ModuleConfigError("Zły adres w sekcji broken")
+
+    modules = [
+        sample_module("built", build=built),
+        sample_module("broken", build=broken),
+        sample_module("later", build=checks_build(Check("later", True, "ok"))),
+    ]
+    use_config(monkeypatch, tmp_path, modules, "built", "broken", "later")
+    checks = await run_checks(platform=fake_platform(service=FixedService()), modules=modules)
+    service = checks.index(SERVICE)
+    assert checks[service - 3 : service] == [
+        Check("built", True, "ok"),
+        Check("moduł broken", False, "Zły adres w sekcji broken"),
+        Check("moduł later", False, "pominięto: błąd modułu broken"),
+    ]
+    assert calls == ["close.b", "close.a"]

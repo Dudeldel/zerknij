@@ -4,7 +4,7 @@ import asyncio
 import inspect
 import signal
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -194,6 +194,7 @@ class Daemon:
         self._http_factory = http_factory
         self._http_clients: list[httpx.AsyncClient] = []
         self._module_routes: list[web.RouteDef] = []
+        self._built_so_far: list[BuiltModule] = []  # what `_release_now` closes on a failure
         try:
             self._add_modules(modules)
         except ModuleConfigError as exc:
@@ -466,7 +467,9 @@ class Daemon:
                 self.store.register(
                     topic.name, disabled_reason=disabled.reason, volatile=topic.volatile
                 )
-        self.built: tuple[BuiltModule, ...] = build_modules(self.resolution, self._module_context)
+        self.built: tuple[BuiltModule, ...] = build_modules(
+            self.resolution, self._module_context, into=self._built_so_far
+        )
         for built in self.built:
             parts = built.parts
             for source in parts.sources:
@@ -706,21 +709,36 @@ class Daemon:
         self.db.close()
 
     def _release_now(self) -> None:
-        """`_release` for a failed construction, which cannot await.
+        """`_close_modules` and `_release` for a failed construction, which cannot await.
 
-        Inside a running loop each close starts eagerly (an unused client closes without
-        suspending); without a loop they run in a fresh one.
+        Closers of the modules built so far run in reverse build order; a sync one runs here,
+        an awaitable result is awaited together with the HTTP client closes. Inside a running
+        loop that starts eagerly (an unused client closes without suspending); without a loop
+        it runs in a fresh one.
         """
+        pending: list[tuple[str, Awaitable[None]]] = []
+        built, self._built_so_far = self._built_so_far, []
+        for item in reversed(built):
+            for closer in reversed(item.parts.closers):
+                try:
+                    result = closer()
+                except Exception as exc:
+                    log.warning(
+                        "module_close_failed", module=item.module.id, error=type(exc).__name__
+                    )
+                    continue
+                if inspect.isawaitable(result):
+                    pending.append((item.module.id, result))
         clients, self._http_clients = self._http_clients, []
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             loop = None
         if loop is None:
-            if clients:
-                asyncio.run(_close_http_clients(clients))
+            if clients or pending:
+                asyncio.run(_finish_release(pending, clients))
         else:
-            task = asyncio.Task(_close_http_clients(clients), loop=loop, eager_start=True)
+            task = asyncio.Task(_finish_release(pending, clients), loop=loop, eager_start=True)
             if not task.done():
                 _pending_closes.add(task)
                 task.add_done_callback(_pending_closes.discard)
@@ -729,6 +747,18 @@ class Daemon:
 
 # Strong references to closes that did not finish eagerly (a bare task may be garbage collected).
 _pending_closes: set[asyncio.Task[None]] = set()
+
+
+async def _finish_release(
+    closes: Sequence[tuple[str, Awaitable[None]]], clients: Sequence[httpx.AsyncClient]
+) -> None:
+    """The awaitable module closes of `_release_now` (in order), then the HTTP clients."""
+    for module, close in closes:
+        try:
+            await close
+        except Exception as exc:
+            log.warning("module_close_failed", module=module, error=type(exc).__name__)
+    await _close_http_clients(clients)
 
 
 async def _close_http_clients(clients: Sequence[httpx.AsyncClient]) -> None:
