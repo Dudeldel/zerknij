@@ -322,21 +322,48 @@ def test_empty_google_section_needs_accounts() -> None:
     assert error("version: 2\ngoogle: {}\n").endswith("\n  - google.accounts: Field required")
 
 
-@pytest.mark.parametrize("section", ["claude", "browser", "media", "macros", "weather", "mail"])
-def test_enabled_false_switches_a_section_off(section: str) -> None:
-    spec = next(spec for spec in UNMIGRATED_SECTIONS if spec.id == section)
-    config = config_from_raw({"version": 2, section: {"enabled": False}}, source="cfg.yaml")
-    assert config.switched_off == frozenset({section})
+class _Required(Strict):
+    level: int
+
+
+_ON_SECTION: SectionSpec[_Extra, Any] = SectionSpec(
+    id="on_by_default", model=_Extra, default_enabled=True
+)
+_OPTIONAL_SECTION: SectionSpec[_Required, Any] = SectionSpec(id="optional", model=_Required)
+_SWITCHABLE = [_ON_SECTION, _OPTIONAL_SECTION]
+
+
+@pytest.mark.parametrize("spec", _SWITCHABLE, ids=lambda spec: spec.id)
+def test_enabled_false_switches_a_section_off(spec: SectionSpec[Any, Any]) -> None:
+    config = config_from_raw(
+        {"version": 2, spec.id: {"enabled": False}}, source="cfg.yaml", sections=_SWITCHABLE
+    )
+    assert config.switched_off == frozenset({spec.id})
     assert config.section(spec) is None
-    assert section not in config.sections
+    assert spec.id not in config.sections
 
 
 def test_switched_off_section_keeps_its_settings_unvalidated() -> None:
-    text = "version: 2\nweather: {enabled: false, latitude: 100}\nmedia: {enabled: false, x: 1}\n"
-    config = config_from_raw(raw(text), source="cfg.yaml")
-    assert config.switched_off == frozenset({"weather", "media"})
-    assert config.section(WEATHER_SECTION) is None
-    assert config.section(MEDIA_SECTION) is None
+    text = (
+        "version: 2\noptional: {enabled: false, level: x}\non_by_default: {enabled: false, x: 1}\n"
+    )
+    config = config_from_raw(raw(text), source="cfg.yaml", sections=_SWITCHABLE)
+    assert config.switched_off == frozenset({"optional", "on_by_default"})
+    assert config.section(_OPTIONAL_SECTION) is None
+    assert config.section(_ON_SECTION) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *(f"version: 2\n{spec.id}: {{enabled: false}}\n" for spec in UNMIGRATED_SECTIONS),
+        "version: 2\nweather: {enabled: false, latitude: 52.2, longitude: 21.0}\n",
+    ],
+    ids=[*(spec.id for spec in UNMIGRATED_SECTIONS), "weather-with-settings"],
+)
+def test_enabled_false_is_rejected_for_unmigrated_sections(text: str) -> None:
+    section = next(iter(raw(text).keys() - {"version"}))
+    assert f"  - {section}.enabled: wyłączanie tej sekcji jeszcze nieobsługiwane" in error(text)
 
 
 def test_enabled_true_is_a_no_op() -> None:

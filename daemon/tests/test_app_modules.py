@@ -725,10 +725,13 @@ async def test_on_stop_runs_with_the_server_stop_and_before_the_supervisor(
     async def failing_hook() -> None:
         raise RuntimeError("boom")
 
+    def raising_hook() -> Awaitable[None]:
+        raise LookupError("sync")
+
     module = sample_module(
         "sample",
         build=lambda _ctx: ModuleParts(
-            on_stop=[hook, failing_hook], closers=[lambda: calls.append("closer")]
+            on_stop=[hook, failing_hook, raising_hook], closers=[lambda: calls.append("closer")]
         ),
     )
     daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
@@ -751,7 +754,39 @@ async def test_on_stop_runs_with_the_server_stop_and_before_the_supervisor(
         await asyncio.wait_for(daemon.stop(), timeout=5)
     assert calls == ["server.stop", "hook", "supervisor.stop", "closer"]
     failures = [entry for entry in logs if entry["event"] == "module_stop_failed"]
-    assert [(f["module"], f["error"]) for f in failures] == [("sample", "RuntimeError")]
+    assert [(f["module"], f["error"]) for f in failures] == [
+        ("sample", "RuntimeError"),
+        ("sample", "LookupError"),
+    ]
+
+
+async def test_hanging_on_stop_hook_is_cut_off_and_the_stop_goes_on(
+    private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    async def hanging() -> None:
+        await asyncio.Event().wait()
+
+    module = sample_module(
+        "sample",
+        build=lambda _ctx: ModuleParts(on_stop=[hanging], closers=[lambda: calls.append("closer")]),
+    )
+    daemon = make_daemon(private_bus, tmp_path / "state.db", modules=[module], sample={})
+    await daemon.start()
+    real_supervisor_stop = daemon.supervisor.stop
+
+    async def supervisor_stop() -> None:
+        calls.append("supervisor.stop")
+        await real_supervisor_stop()
+
+    monkeypatch.setattr(daemon.supervisor, "stop", supervisor_stop)
+    monkeypatch.setattr("zerknij.api.server.STOP_MAX_S", 0.05)
+    with capture_logs() as logs:
+        await asyncio.wait_for(daemon.stop(), timeout=5)
+    assert calls == ["supervisor.stop", "closer"]
+    failures = [entry for entry in logs if entry["event"] == "module_stop_failed"]
+    assert [(f["module"], f["error"]) for f in failures] == [("sample", "TimeoutError")]
 
 
 def test_context_unmask_removes_a_runtime_secret(private_bus: str, tmp_path: Path) -> None:

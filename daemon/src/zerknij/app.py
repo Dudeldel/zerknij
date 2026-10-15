@@ -27,6 +27,7 @@ from zerknij.actions.mic import register_mic_actions
 from zerknij.actions.refresh import register_refresh
 from zerknij.actions.session import register_session_actions
 from zerknij.actions.tasks import register_tasks_actions
+from zerknij.api import server as api_server
 from zerknij.api.clients import ClientHub
 from zerknij.api.hooks import claude_hook_routes
 from zerknij.api.media_art import MediaArt, media_art_routes
@@ -739,8 +740,12 @@ class Daemon:
 
 
 async def _await_hook(hook: Callable[[], Awaitable[None]]) -> None:
-    """Calls the hook inside the coroutine, so that a synchronous raise is gathered too."""
-    await hook()
+    """Calls the hook inside the coroutine, so that a synchronous raise is gathered too.
+
+    Bounded by the server's own limit, so a hanging hook does not stretch the §11 budget.
+    """
+    async with asyncio.timeout(api_server.STOP_MAX_S):
+        await hook()
 
 
 # Strong references to closes that did not finish eagerly (a bare task may be garbage collected).

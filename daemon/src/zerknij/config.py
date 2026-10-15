@@ -1029,6 +1029,7 @@ class Config(_Strict):
 
 _CORE_KEYS = frozenset(Config.model_fields) - {"sections", "switched_off"}
 _ENABLED = TypeAdapter(StrictBool)
+_UNMIGRATED_IDS = frozenset(spec.id for spec in UNMIGRATED_SECTIONS)
 
 
 def _error_lines(exc: ValidationError, prefix: tuple[str, ...] = ()) -> list[str]:
@@ -1090,6 +1091,10 @@ def config_from_raw(
             except ValidationError as exc:
                 lines += _error_lines(exc, (key, "enabled"))
             else:
+                if not enabled and key in _UNMIGRATED_IDS:
+                    # Hand-wired code still expects these sections; lifts as each one moves.
+                    lines.append(f"  - {key}.enabled: wyłączanie tej sekcji jeszcze nieobsługiwane")
+                    continue
                 if not enabled:
                     switched_off.add(key)
                     continue

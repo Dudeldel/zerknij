@@ -77,8 +77,8 @@ class ModuleParts:
     # Declared topics without a source because an optional subsection is missing -> reason.
     disabled_topics: Mapping[str, str] = field(default_factory=dict)
     on_start: Sequence[Callable[[], None]] = ()
-    # Awaited in parallel with the API server stop, before the supervisor stops; an exception is
-    # logged by its class name.
+    # Awaited in parallel with the API server stop, before the supervisor stops, each for at most
+    # the server's `STOP_MAX_S`; an exception (also the timeout) is logged by its class name.
     on_stop: Sequence[Callable[[], Awaitable[None]]] = ()
     # Run in reverse order on stop.
     closers: Sequence[Callable[[], Awaitable[None] | None]] = ()
@@ -99,7 +99,9 @@ class ModuleContext(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shar
     platform: Platform
     http: Callable[[], httpx.AsyncClient]  # tracked; closed by the daemon
     mask: Callable[[str], None]  # adds a runtime secret to the log masker
-    unmask: Callable[[str], None]  # removes a runtime secret from the log masker
+    # Removes a runtime secret from the log masker; not reference counted (one call removes it
+    # even when another module also added it).
+    unmask: Callable[[str], None]
     services: Mapping[ServiceKey[Any], object]  # only the declared requires/optional_requires
 
     def service(self, key: ServiceKey[T]) -> T:

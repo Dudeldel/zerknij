@@ -107,9 +107,10 @@ def test_parts_and_command_extensions_default_to_nothing() -> None:
     assert (parts.disabled_topics, parts.on_stop, parts.optional_checks) == ({}, (), {})
     command = CommandSpec("login", "zaloguj", lambda _parser: None, lambda _args: 0)
     assert command.parent is None
-    assert CommandSpec(
-        "login", "zaloguj", command.configure, command.run, parent="auth"
-    ).parent == ("auth")
+    assert (
+        CommandSpec("login", "zaloguj", command.configure, command.run, parent="auth").parent
+        == "auth"
+    )
 
 
 def test_context_has_mask_and_unmask() -> None:
