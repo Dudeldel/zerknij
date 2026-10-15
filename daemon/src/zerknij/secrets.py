@@ -144,7 +144,8 @@ def load_secrets(path: Path, config: "Config") -> Secrets:
         ) from None
     except OSError as exc:
         raise SecretsError(f"{path}: nie można odczytać pliku ({exc.strerror})") from None
-    check_secrets_mode(path, mode)
+    if mode & 0o077:
+        raise SecretsError(f"{path} ma uprawnienia {mode:o}; wymagane 600 (chmod 600 {path})")
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -160,12 +161,6 @@ def load_secrets(path: Path, config: "Config") -> Secrets:
     if missing:
         raise SecretsError(f"{path}: brak sekcji {' i '.join(missing)} (wymaga jej config.yaml)")
     return secrets
-
-
-def check_secrets_mode(path: Path, mode: int) -> None:
-    """Secrets readable or writable by anyone but the owner are an error."""
-    if mode & 0o077:
-        raise SecretsError(f"{path} ma uprawnienia {mode:o}; wymagane 600 (chmod 600 {path})")
 
 
 def _parse(path: Path, text: str, specs: list[SectionSpec[Any, Any]]) -> Secrets:

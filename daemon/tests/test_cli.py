@@ -650,3 +650,31 @@ def test_doctor_reports_failed_migration_and_still_checks(
     assert ran == [True]
     assert config.read_text(encoding="utf-8") == text
     assert "unknown_key: nieznany klucz" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("text", "mode"),
+    [
+        ("version: 2\napi: {}\n", 0),  # unreadable
+        ("version: 2\napi: [unclosed\n", 0o600),  # not YAML
+        ("api: [unclosed\n", 0o600),  # no version, not YAML
+    ],
+)
+def test_run_reports_unloadable_config_as_load_config_does(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    text: str,
+    mode: int,
+) -> None:
+    from zerknij.config import ConfigError, load_config
+
+    config = _v1_config_dir(monkeypatch, tmp_path, text)
+    config.chmod(mode)
+    with pytest.raises(ConfigError) as info:
+        load_config(config)
+
+    assert main(["run"]) == 2
+
+    assert capsys.readouterr().err == f"{info.value}\n"
+    assert sorted(p.name for p in config.parent.iterdir()) == ["config.yaml"]

@@ -15,7 +15,6 @@ import yaml
 from zerknij.config import ConfigError, config_from_raw, parse_config_text
 from zerknij.secrets import (
     SecretsError,
-    check_secrets_mode,
     parse_secrets_text,
     secrets_from_raw,
 )
@@ -147,18 +146,19 @@ def migrate_files(config_path: Path, secrets_path: Path) -> list[str]:
 
 
 def _config_rewrite(path: Path) -> _Rewrite | None:
-    original = _read(path, ConfigError)
-    if original is None:
+    loaded = _load_raw(path, parse_config_text)
+    if loaded is None:
         return None
-    raw = parse_config_text(path, _decode(path, original, ConfigError))
+    original, raw = loaded
     try:
         if config_version(raw) != 1:
             return None
     except ConfigError:
         return None  # a bad version is load_config's to report
-    data = _dump(path, migrate_config_1_to_2(raw), ConfigError)
+    migrated = migrate_config_1_to_2(raw)
+    data = _dump(path, migrated, ConfigError)
     # What will be on disk must load: validate the dumped text, not the in-memory dict.
-    config_from_raw(parse_config_text(path, data.decode("utf-8")), source=str(path))
+    config_from_raw(_read_back(path, data, migrated, ConfigError), source=str(path))
     _refuse_symlink(path, ConfigError)
     mode = stat.S_IMODE(path.stat().st_mode)
     return _Rewrite(
@@ -176,17 +176,23 @@ def _config_rewrite(path: Path) -> _Rewrite | None:
 
 
 def _secrets_rewrite(path: Path) -> _Rewrite | None:
-    original = _read(path, SecretsError)
-    if original is None:
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+    except OSError:
         return None
-    raw = parse_secrets_text(path, _decode(path, original, SecretsError))
+    if mode & 0o077:
+        # load_secrets reports it; a rewrite must not quietly fix the mode of exposed tokens.
+        return None
+    loaded = _load_raw(path, parse_secrets_text)
+    if loaded is None:
+        return None
+    original, raw = loaded
     version = raw.get("version", 1)
     if type(version) is not int or version != 1:
         return None  # v2, or a bad version for load_secrets to report
-    # A file others can read is load_secrets' error too; we do not quietly fix it with a rewrite.
-    check_secrets_mode(path, stat.S_IMODE(path.stat().st_mode))
-    data = _dump(path, migrate_secrets_1_to_2(raw), SecretsError)
-    secrets_from_raw(parse_secrets_text(path, data.decode("utf-8")), source=str(path))
+    migrated = migrate_secrets_1_to_2(raw)
+    data = _dump(path, migrated, SecretsError)
+    secrets_from_raw(_read_back(path, data, migrated, SecretsError), source=str(path))
     _refuse_symlink(path, SecretsError)
     return _Rewrite(
         path,
@@ -199,33 +205,66 @@ def _secrets_rewrite(path: Path) -> _Rewrite | None:
     )
 
 
-def _read(path: Path, error: type[ConfigError] | type[SecretsError]) -> bytes | None:
-    """The file's bytes (through a symlink); a missing file is None."""
+def _load_raw(
+    path: Path, parse: Callable[[Path, str], dict[str, Any]]
+) -> tuple[bytes, dict[str, Any]] | None:
+    """The file's bytes (through a symlink) and raw mapping; None when missing or unreadable.
+
+    A file that cannot be read or parsed is left for the loader, which reports it in its own words.
+    """
     try:
         if not stat.S_ISREG(path.stat().st_mode):
-            raise error(f"{path}: nie można odczytać pliku (to nie jest zwykły plik)")
-        return path.read_bytes()
-    except FileNotFoundError:
+            return None
+        original = path.read_bytes()
+        return original, parse(path, original.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ConfigError, SecretsError):
         return None
-    except OSError as exc:
-        raise error(f"{path}: nie można odczytać pliku ({_reason(exc)})") from None
 
 
-def _decode(path: Path, data: bytes, error: type[ConfigError] | type[SecretsError]) -> str:
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
-        raise error(f"{path}: nie można odczytać pliku (kodowanie inne niż UTF-8)") from None
+class _Dumper(yaml.SafeDumper):
+    """Safe YAML with readable Unicode, except for the line breaks that do not survive in plain
+    or single-quoted scalars (NEL, LS, PS) and BOM: strings with them are double-quoted, escaped.
+    """
+
+
+_ESCAPED = frozenset("\x85\u2028\u2029\ufeff")
+
+
+def _represent_str(dumper: yaml.SafeDumper, value: str) -> yaml.ScalarNode:
+    style = '"' if _ESCAPED.intersection(value) else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
+
+
+_Dumper.add_representer(str, _represent_str)
 
 
 def _dump(path: Path, data: dict[str, Any], error: type[ConfigError] | type[SecretsError]) -> bytes:
     try:
-        return yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode("utf-8")
+        text = yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True)
+        return text.encode("utf-8")
     except (yaml.YAMLError, UnicodeEncodeError):
         # Without the exception text: it may quote secrets.
-        raise error(
-            f"{path}: nie można zapisać treści w wersji 2; plik nie został zmieniony"
-        ) from None
+        raise error(_dump_failed(path)) from None
+
+
+def _read_back(
+    path: Path,
+    data: bytes,
+    migrated: dict[str, Any],
+    error: type[ConfigError] | type[SecretsError],
+) -> dict[str, Any]:
+    """The dumped text parsed again; it must give exactly the migrated data."""
+    try:
+        parsed = yaml.safe_load(data.decode("utf-8"))
+    except (yaml.YAMLError, ValueError):
+        raise error(_dump_failed(path)) from None
+    if parsed != migrated:
+        raise error(_dump_failed(path))
+    return dict(parsed)
+
+
+def _dump_failed(path: Path) -> str:
+    return f"{path}: nie można zapisać treści w wersji 2; plik nie został zmieniony"
 
 
 def _refuse_symlink(path: Path, error: type[ConfigError] | type[SecretsError]) -> None:

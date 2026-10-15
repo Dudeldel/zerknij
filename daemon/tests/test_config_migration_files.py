@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+from zerknij import config_migration
 from zerknij.config import ConfigError, config_from_raw, load_config
 from zerknij.config_migration import migrate_files
-from zerknij.secrets import SecretsError, secrets_from_raw
+from zerknij.secrets import SecretsError, load_secrets, secrets_from_raw
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TOKEN = "ATATT3xFfGF0-secret-token-value"
@@ -145,20 +146,62 @@ def test_missing_files_give_no_report(files: tuple[Path, Path]) -> None:
     assert list(config.parent.iterdir()) == []
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "api:\n  listen: 127.0.0.1:8765\nunknown_key: 1\n",  # does not validate
-        "api: [unclosed\n",  # not YAML
-        "- a list\n",  # not a mapping
-    ],
-)
-def test_invalid_v1_config_is_not_rewritten(files: tuple[Path, Path], text: str) -> None:
+def test_invalid_v1_config_is_not_rewritten(files: tuple[Path, Path]) -> None:
     config, secrets = files
-    _write(config, text, 0o600)
+    _write(config, "api:\n  listen: 127.0.0.1:8765\nunknown_key: 1\n", 0o600)
     before = _snapshot(config.parent)
 
-    with pytest.raises(ConfigError, match=str(config)):
+    with pytest.raises(ConfigError, match=f"{config}: błędy konfiguracji"):
+        migrate_files(config, secrets)
+    assert _snapshot(config.parent) == before
+
+
+ARGV_V1 = (
+    "macros:\n"
+    "- id: echo\n"
+    "  label: Echo\n"
+    "  steps:\n"
+    '  - launch: {argv: [echo, "x y\\u0085z", "p\\u2028q", "r\\u2029s", "zażółć"]}\n'
+)
+
+
+def test_line_break_characters_survive_the_rewrite(files: tuple[Path, Path]) -> None:
+    config, secrets = files
+    _write(config, ARGV_V1, 0o600)
+    reference = config.with_name("reference.yaml")
+    reference.write_text(ARGV_V1, encoding="utf-8")
+
+    assert len(migrate_files(config, secrets)) == 1
+
+    assert load_config(config) == load_config(reference)
+    argv = yaml.safe_load(config.read_text(encoding="utf-8"))["macros"]["items"][0]["steps"][0]
+    assert argv["launch"]["argv"] == ["echo", "x y\u0085z", "p\u2028q", "r\u2029s", "zażółć"]
+    assert "zażółć" in config.read_text(encoding="utf-8")  # Unicode stays readable
+
+
+def test_plain_safe_dump_would_change_the_text(files: tuple[Path, Path]) -> None:
+    # Why the dumper escapes them: PyYAML writes these raw and they come back changed.
+    data = yaml.safe_load(ARGV_V1)
+    assert yaml.safe_load(yaml.safe_dump(data, allow_unicode=True)) != data
+
+
+@pytest.mark.parametrize(("name", "text"), [("config.yaml", ARGV_V1), ("secrets.yaml", SECRETS_V1)])
+def test_text_that_does_not_round_trip_is_not_written(
+    files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, name: str, text: str
+) -> None:
+    monkeypatch.setattr(config_migration, "_Dumper", yaml.SafeDumper)
+    if name == "secrets.yaml":
+        # A dump that loses a key (still valid YAML and a valid v2 file).
+        monkeypatch.setattr(config_migration.yaml, "dump", lambda *a, **k: "version: 2\n")
+    config, secrets = files
+    path = config.with_name(name)
+    _write(path, text, 0o600)
+    before = _snapshot(config.parent)
+
+    error = ConfigError if name == "config.yaml" else SecretsError
+    with pytest.raises(
+        error, match="nie można zapisać treści w wersji 2; plik nie został zmieniony"
+    ):
         migrate_files(config, secrets)
     assert _snapshot(config.parent) == before
 
@@ -212,12 +255,9 @@ def test_v2_secrets_are_untouched(files: tuple[Path, Path]) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        f"jira:\n  email: jan@example.com\n  api_token: {TOKEN}: x\n",  # YAML error on that line
-        f"jira:\n  email: jan@example.com\n  api_token:{TOKEN}\n",  # the token becomes a key
         f"{TOKEN}:\n  email: jan@example.com\n",  # the token as an unknown section
         f"jira:\n  email: jan@example.com\n  api_token: {TOKEN} with spaces\n",  # bad value
         f"jira: 2026-13-45{TOKEN}\n",
-        f"- {TOKEN}\n",  # not a mapping
     ],
 )
 def test_invalid_v1_secrets_keep_the_token_out_of_errors(
@@ -243,26 +283,40 @@ def test_invalid_v1_secrets_keep_the_token_out_of_errors(
         ("secrets.yaml", "version: 3\n"),
         ("secrets.yaml", f"version: {TOKEN}\n"),
         ("secrets.yaml", "version: true\njira: null\n"),
+        ("config.yaml", "api: [unclosed\n"),  # not YAML
+        ("config.yaml", "- a list\n"),  # not a mapping
+        ("config.yaml", "api: \xff\n"),  # not UTF-8 once encoded as latin-1 below
+        ("secrets.yaml", f"jira:\n  email: a@b.c\n  api_token: {TOKEN}: x\n"),  # YAML error
+        ("secrets.yaml", f"- {TOKEN}\n"),  # not a mapping
+        ("secrets.yaml", f"jira:\n  email: a@b.c\n  api_token:{TOKEN}\n"),  # no space: YAML error
+        ("secrets.yaml", "jira: \xff\n"),
     ],
 )
-def test_unknown_versions_are_left_for_the_loaders(
+def test_unknown_versions_and_broken_files_are_left_for_the_loaders(
     files: tuple[Path, Path], name: str, text: str
 ) -> None:
     config, secrets = files
-    _write(config.with_name(name), text, 0o600)
+    path = config.with_name(name)
+    path.write_bytes(text.encode("latin-1" if "\xff" in text else "utf-8"))
+    path.chmod(0o600)
     before = _snapshot(config.parent)
     assert migrate_files(config, secrets) == []
     assert _snapshot(config.parent) == before
 
 
-def test_v1_secrets_readable_by_others_are_not_rewritten(files: tuple[Path, Path]) -> None:
+@pytest.mark.parametrize("text", [SECRETS_V1, "jira: [unclosed\n"])
+def test_secrets_readable_by_others_are_left_for_the_loader(
+    files: tuple[Path, Path], text: str
+) -> None:
     config, secrets = files
-    _write(secrets, SECRETS_V1, 0o644)
+    _write(secrets, text, 0o644)
     before = _snapshot(secrets.parent)
 
-    with pytest.raises(SecretsError, match="chmod 600"):
-        migrate_files(config, secrets)
+    assert migrate_files(config, secrets) == []
     assert _snapshot(secrets.parent) == before
+    # load_secrets reports the mode first, before the YAML, as before the migration existed.
+    with pytest.raises(SecretsError, match="chmod 600"):
+        load_secrets(secrets, config_from_raw({}, source="test"))
 
 
 def test_invalid_secrets_stop_the_config_rewrite_too(files: tuple[Path, Path]) -> None:
@@ -326,11 +380,16 @@ def test_symlinked_v2_config_is_fine(files: tuple[Path, Path], tmp_path: Path) -
     assert config.is_symlink() and target.read_text() == CONFIG_V2
 
 
-def test_unreadable_config_is_an_error(files: tuple[Path, Path]) -> None:
+@pytest.mark.parametrize("name", ["config.yaml", "secrets.yaml"])
+def test_unreadable_files_are_left_for_the_loaders(files: tuple[Path, Path], name: str) -> None:
     config, secrets = files
-    config.mkdir()
-    with pytest.raises(ConfigError, match="nie można odczytać"):
-        migrate_files(config, secrets)
+    config.with_name(name).mkdir()
+    unreadable = config.with_name("other.yaml")
+    assert migrate_files(config, secrets) == []
+    unreadable.write_text("api: {}\n", encoding="utf-8")
+    unreadable.chmod(0)
+    assert migrate_files(unreadable, secrets) == []
+    assert migrate_files(config.with_name("missing.yaml"), unreadable) == []
 
 
 @pytest.mark.parametrize("which", ["config", "secrets"])
@@ -406,9 +465,3 @@ def test_read_only_directory_leaves_original(files: tuple[Path, Path]) -> None:
     finally:
         config.parent.chmod(0o700)
     assert _snapshot(config.parent) == before
-
-
-def test_v2_secrets_readable_by_others_are_left_for_the_loader(files: tuple[Path, Path]) -> None:
-    config, secrets = files
-    _write(secrets, "version: 2\n", 0o644)
-    assert migrate_files(config, secrets) == []
