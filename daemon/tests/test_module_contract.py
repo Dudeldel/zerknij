@@ -203,12 +203,32 @@ def _source_file(name: str, src_root: Path) -> Path | None:
     return None
 
 
-def config_chains(modules_dir: Path, src_root: Path) -> dict[str, list[str]]:
-    """Import chains from a module's file to `zerknij.config`, per file of a module.
+def chain_to_config(start: list[str], src_root: Path) -> list[str] | None:
+    """The first import chain from the modules in `start` to `zerknij.config`, if any.
 
-    Starting from the file's imports, only `zerknij.*` imports through the allowed packages are
-    followed (with the packages each import loads on the way), so `config.py` can import the
-    registry without a cycle. `src_root` holds the `zerknij` package.
+    Every `zerknij.*` import is followed, in any package and also inside functions or
+    `TYPE_CHECKING` blocks, with the packages each import loads on the way: an import cycle can
+    go through any package. `src_root` holds the `zerknij` package.
+    """
+    parents: dict[str, list[str]] = {name: [name] for name in start}
+    queue = list(start)
+    while queue:
+        name = queue.pop(0)
+        if _is_under(name, CONFIG_MODULE):
+            return parents[name]
+        if (file := _source_file(name, src_root)) is None:
+            continue
+        file_package = name if file.name == "__init__.py" else name.rpartition(".")[0]
+        for imported in _imported_modules(file.read_text(), file_package):
+            if imported not in parents:
+                parents[imported] = [*parents[name], imported]
+                queue.append(imported)
+    return None
+
+
+def config_chains(modules_dir: Path, src_root: Path) -> dict[str, list[str]]:
+    """Import chains from a module's file to `zerknij.config`, per file of a module, so
+    `config.py` can import the registry without a cycle.
     """
     chains: dict[str, list[str]] = {}
     for path in sorted(modules_dir.rglob("*.py")):
@@ -216,21 +236,9 @@ def config_chains(modules_dir: Path, src_root: Path) -> dict[str, list[str]]:
         if len(relative.parts) < 2:
             continue  # the registry itself (`modules/__init__.py`)
         package = ".".join(("zerknij", "modules", *relative.parts[:-1]))
-        start = [*_imported_modules(path.read_text(), package)]
-        parents: dict[str, list[str]] = {name: [name] for name in start}
-        queue = list(start)
-        while queue:
-            name = queue.pop(0)
-            if _is_under(name, CONFIG_MODULE):
-                chains[str(relative)] = parents[name]
-                break
-            if not _is_allowed(name) or (file := _source_file(name, src_root)) is None:
-                continue
-            file_package = name if file.name == "__init__.py" else name.rpartition(".")[0]
-            for imported in _imported_modules(file.read_text(), file_package):
-                if imported not in parents:
-                    parents[imported] = [*parents[name], imported]
-                    queue.append(imported)
+        chain = chain_to_config(_imported_modules(path.read_text(), package), src_root)
+        if chain is not None:
+            chains[str(relative)] = chain
     return chains
 
 
@@ -323,8 +331,45 @@ def test_forbidden_imports(source: str, violation: str) -> None:
     assert import_violations(source, "zerknij.modules.jira.sources") == {violation}
 
 
+SRC_ROOT = MODULES_DIR.parents[1]
+
+# Allowed modules that reach `zerknij.config` today, left for a decision; a module importing one
+# of them fails `test_modules_do_not_reach_config`.
+KNOWN_CONFIG_REACHERS = {
+    # Loads the config itself.
+    "zerknij.core.loader": ["zerknij.core.loader", "zerknij.config"],
+    # The schema is built from the full catalog, which still holds the unmigrated sources.
+    "zerknij.api.schema": [
+        "zerknij.api.schema",
+        "zerknij.catalog",
+        "zerknij.unmigrated",
+        "zerknij.sources.bitbucket",
+        "zerknij.config",
+    ],
+}
+
+
 def test_modules_do_not_reach_config() -> None:
-    assert config_chains(MODULES_DIR, MODULES_DIR.parents[1]) == {}
+    assert config_chains(MODULES_DIR, SRC_ROOT) == {}
+
+
+def _allowed_modules() -> list[str]:
+    names = []
+    for path in sorted((SRC_ROOT / "zerknij").rglob("*.py")):
+        parts = path.relative_to(SRC_ROOT).with_suffix("").parts
+        name = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+        if _is_allowed(name) and not _is_under(name, LINUX_PACKAGE):
+            names.append(name)
+    return names
+
+
+def test_allowed_packages_do_not_reach_config() -> None:
+    reaching = {}
+    for name in _allowed_modules():
+        chain = chain_to_config([name], SRC_ROOT)
+        if chain is not None:
+            reaching[name] = chain
+    assert reaching == KNOWN_CONFIG_REACHERS
 
 
 def _write_tree(root: Path, files: dict[str, str]) -> Path:
@@ -350,11 +395,17 @@ def test_config_reached_through_an_allowed_package(tmp_path: Path) -> None:
         },
     )
     assert config_chains(modules_dir, tmp_path) == {
+        "sample/__init__.py": [
+            "zerknij.modules.sample.client",
+            "zerknij.core.helper",
+            "zerknij.core.inner",
+            "zerknij.config",
+        ],
         "sample/client.py": [
             "zerknij.core.helper",
             "zerknij.core.inner",
             "zerknij.config",
-        ]
+        ],
     }
 
 
@@ -372,6 +423,29 @@ def test_config_reached_through_a_package_init(tmp_path: Path) -> None:
     )
     assert config_chains(modules_dir, tmp_path) == {
         "sample/__init__.py": ["zerknij.api", "zerknij.config"]
+    }
+
+
+def test_config_reached_through_any_package(tmp_path: Path) -> None:
+    modules_dir = _write_tree(
+        tmp_path,
+        {
+            "zerknij/__init__.py": "",
+            "zerknij/config.py": "",
+            "zerknij/core/__init__.py": "",
+            "zerknij/core/helper.py": "def f() -> None:\n    from zerknij.sources import x\n",
+            "zerknij/sources/__init__.py": "",
+            "zerknij/sources/x.py": "from zerknij.config import Config\n",
+            "zerknij/modules/__init__.py": "",
+            "zerknij/modules/sample/__init__.py": "from zerknij.core.helper import f\n",
+        },
+    )
+    assert config_chains(modules_dir, tmp_path) == {
+        "sample/__init__.py": [
+            "zerknij.core.helper",
+            "zerknij.sources.x",
+            "zerknij.config",
+        ]
     }
 
 
