@@ -38,7 +38,9 @@ def test_constants() -> None:
     assert WEB == "https://bitbucket.org"
     assert SERVICE == "Bitbucket"
     assert REVIEW_FIELDS == "+values.participants,+values.reviewers"
-    assert "secrets.yaml" in AUTH_HINT
+    assert (
+        AUTH_HINT == "sprawdź atlassian.bitbucket w secrets.yaml (token API z zakresami Bitbucketa)"
+    )
 
 
 def test_bbql_string_quotes_and_escapes() -> None:

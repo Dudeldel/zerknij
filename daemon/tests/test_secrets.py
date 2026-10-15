@@ -103,7 +103,7 @@ def test_null_v2_section_is_absent(tmp_path: Path) -> None:
     assert load_secrets(write(tmp_path, "version: 2\natlassian:\n"), NONE) == Secrets()
 
 
-@pytest.mark.parametrize("version", ["3", "0", "true", "'2'", SECRET])
+@pytest.mark.parametrize("version", ["3", "0", "true", "'2'", "2.0", "1.0", SECRET])
 def test_unsupported_version(tmp_path: Path, version: str) -> None:
     path = write(tmp_path, f"version: {version}\n")
     message = secrets_error(path, NONE)

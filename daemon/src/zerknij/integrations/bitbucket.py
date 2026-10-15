@@ -21,7 +21,7 @@ log = structlog.get_logger(__name__)
 API = "https://api.bitbucket.org/2.0"
 WEB = "https://bitbucket.org"
 SERVICE = "Bitbucket"
-AUTH_HINT = "sprawdź bitbucket w secrets.yaml (token API z zakresami Bitbucketa)"
+AUTH_HINT = "sprawdź atlassian.bitbucket w secrets.yaml (token API z zakresami Bitbucketa)"
 # `+` before a field name adds it to the default response; without it `participants` does not
 # come back.
 REVIEW_FIELDS = "+values.participants,+values.reviewers"

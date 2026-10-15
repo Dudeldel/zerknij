@@ -157,8 +157,8 @@ async def test_unauthorized_is_auth_with_hint_and_no_body(respx_mock: respx.Mock
         await search()
     assert info.value.kind == ErrorKind.AUTH
     assert info.value.message == (
-        "Jira: HTTP 401, sprawdź jira w secrets.yaml; "
-        "token z zakresami wymaga jira.api_base z api.atlassian.com"
+        "Jira: HTTP 401, sprawdź atlassian.jira w secrets.yaml; "
+        "token z zakresami wymaga atlassian.jira.api_base z api.atlassian.com"
     )
     assert info.value.message.endswith(AUTH_HINT)
     assert "SEKRET" not in info.value.message

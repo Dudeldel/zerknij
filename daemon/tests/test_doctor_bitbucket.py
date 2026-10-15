@@ -67,7 +67,9 @@ async def test_unauthorized_has_hint_and_no_body(respx_mock: respx.MockRouter) -
     respx_mock.get(f"{API}/user").mock(return_value=httpx.Response(401, text="SEKRET"))
     (check,) = await check_bitbucket(make_config(bitbucket=bitbucket_config()), SECRETS)
     assert not check.ok
-    assert check.detail.startswith("Bitbucket: HTTP 401, sprawdź bitbucket w secrets.yaml")
+    assert check.detail.startswith(
+        "Bitbucket: HTTP 401, sprawdź atlassian.bitbucket w secrets.yaml"
+    )
     assert "SEKRET" not in check.detail
 
 

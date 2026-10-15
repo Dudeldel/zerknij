@@ -133,3 +133,28 @@ def test_null_v1_sections_are_skipped() -> None:
 
 def test_null_v1_secrets_are_skipped() -> None:
     assert migrate_secrets_1_to_2({"jira": None, "bitbucket": None}) == {"version": 2}
+
+
+def test_v1_secrets_merge_into_an_existing_atlassian_mapping() -> None:
+    """No credential is lost; a moved key wins over the same key under `atlassian`."""
+    raw = {
+        "atlassian": {"jira": "stary", "inne": "X"},
+        "jira": "J",
+        "bitbucket": "B",
+    }
+    assert migrate_secrets_1_to_2(raw) == {
+        "version": 2,
+        "atlassian": {"jira": "J", "inne": "X", "bitbucket": "B"},
+    }
+    moved_first = {"bitbucket": "B", "atlassian": {"jira": "J"}}
+    assert migrate_secrets_1_to_2(moved_first) == {
+        "version": 2,
+        "atlassian": {"jira": "J", "bitbucket": "B"},
+    }
+
+
+def test_v1_secrets_keep_a_non_mapping_atlassian_for_validation() -> None:
+    assert migrate_secrets_1_to_2({"atlassian": "zle", "jira": "J"}) == {
+        "version": 2,
+        "atlassian": "zle",
+    }

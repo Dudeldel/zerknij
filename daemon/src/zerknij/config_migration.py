@@ -75,5 +75,11 @@ def migrate_secrets_1_to_2(raw: Mapping[str, Any]) -> dict[str, Any]:
         else:
             result[key] = value
     if atlassian:
-        result["atlassian"] = atlassian
+        existing = result.get("atlassian")
+        if isinstance(existing, Mapping):
+            # An `atlassian` key next to v1 keys: merge, so no credential is lost silently.
+            result["atlassian"] = {**existing, **atlassian}
+        elif existing is None:
+            result["atlassian"] = atlassian
+        # Otherwise the existing non-mapping stays for validation to report.
     return result

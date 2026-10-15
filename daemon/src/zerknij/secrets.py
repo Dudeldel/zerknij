@@ -198,7 +198,7 @@ def secrets_from_raw(
     if specs is None:
         specs = _secrets_specs()
     version = raw.get("version", 1)
-    if isinstance(version, bool) or version not in (1, 2):
+    if isinstance(version, bool) or not isinstance(version, int) or version not in (1, 2):
         # Without the value: it is file content.
         raise SecretsError(f"{source}: nieobsługiwana wersja pliku sekretów (obsługiwane: 1, 2)")
     if version == 1:

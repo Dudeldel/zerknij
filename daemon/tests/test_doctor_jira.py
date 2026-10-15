@@ -86,7 +86,7 @@ async def test_unauthorized_fails_both_with_auth_message(respx_mock: respx.MockR
     assert [check.name for check in checks] == ["Jira: statusy", "Jira"]
     for check in checks:
         assert not check.ok
-        assert check.detail.startswith("Jira: HTTP 401, sprawdź jira w secrets.yaml")
+        assert check.detail.startswith("Jira: HTTP 401, sprawdź atlassian.jira w secrets.yaml")
         assert "SEKRET" not in check.detail
 
 

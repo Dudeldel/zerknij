@@ -18,7 +18,8 @@ log = structlog.get_logger(__name__)
 
 SERVICE = "Jira"
 AUTH_HINT = (
-    "sprawdź jira w secrets.yaml; token z zakresami wymaga jira.api_base z api.atlassian.com"
+    "sprawdź atlassian.jira w secrets.yaml; token z zakresami wymaga atlassian.jira.api_base"
+    " z api.atlassian.com"
 )
 SEARCH_FIELDS = ["summary", "status", "issuetype", "priority", "project", "updated"]
 PAGE_SIZE = 50
