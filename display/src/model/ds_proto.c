@@ -16,7 +16,7 @@
 #include "model/ds_text.h"
 #include "model/ds_time.h"
 
-/* Topics visible outside active (VISIBLE_TOPICS in the daemon's gate). */
+/* Topics visible outside active (TopicSpec.lock="visible" in the daemon's catalog.py). */
 #define VISIBLE_MASK (DS_TOPIC_BIT(DS_T_CLOCK) | DS_TOPIC_BIT(DS_T_SESSION) | \
                       DS_TOPIC_BIT(DS_T_WEATHER) | DS_TOPIC_BIT(DS_T_HEALTH))
 
@@ -912,7 +912,7 @@ static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, uint32_t *cha
         break;
     }
 
-    /* Outside active only the fields that the daemon's gate lets through (EVENT_FIELDS_WHEN_LOCKED). */
+    /* Outside active only the fields that the daemon's gate lets through (EventSpec.locked_fields). */
     if (!ds_model_active(m)) {
         ev->id[0] = '\0';
         ev->title[0] = '\0';

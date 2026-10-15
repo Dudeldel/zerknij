@@ -8,11 +8,13 @@ Written in Polish during development and kept as they are (`docs/superpowers/`);
 
 - Spec: `docs/superpowers/specs/2026-09-29-deskstation-daemon-design.md` (stages M1–M7 in §16).
 - Stage plans in `docs/superpowers/plans/`: M1 core and lock (`2026-09-29-m1-rdzen-i-blokada.md`), M2 Atlassian, M3 Google, M6 Claude (`2026-10-01-*`), extension foundation, M4 Chrome, M5 Thunderbird (`2026-10-02-*`), M7 desktop (`2026-10-05-m7-pulpit.md`), computer stats (`2026-10-07-staty-komputera.md`), rename to zerknij (`2026-10-12-zerknij-rename.md`).
+- Modules (road to public, M1): spec `specs/2026-10-12-modules-design.md`, plans `plans/2026-10-12-m1-platform-config-modules.md` (platform layer, config v2, module core), `plans/2026-10-12-m1-modules-migration.md` (integrations into modules), `plans/2026-10-12-m1-module-guide.md`.
 - Display: web (`specs/2026-10-06-display-web-design.md`, `plans/2026-10-06-display-web.md`), ESP32-S3 over USB (`specs/2026-10-06-display-esp-design.md`, `plans/2026-10-06-display-esp.md`, link contract and "Uwagi wobec specu" in the plan), macro board (`specs/2026-10-06-macro-board-design.md`, `plans/2026-10-06-macro-board.md`), Discord (`specs/2026-10-07-discord-design.md`, `plans/2026-10-07-discord.md`).
 
 ## Project decisions
 
 - OS-specific code only in `platform/`; consumers depend on capability Protocols and get them through `Platform` (`tests/test_platform_boundary.py`).
+- Modules talk only through core contracts (topics, actions, events) and services (`provides`/`requires`); no imports between modules and none of `zerknij.config` (`tests/test_module_contract.py`). The lock policy lives in the topic and event declarations (`TopicSpec.lock`, `EventSpec.locked_fields`), and `tests/core/test_privacy.py` pins the non-hidden topics and locked event fields of the whole catalog.
 - Screen lock detection matters most: logind `LockedHint` is the primary source, `org.gnome.ScreenSaver.ActiveChanged` the fallback.
 - Bitbucket through the REST API per repo, not through the Atlassian Rovo MCP (agent cost).
 - `health` is visible while locked and passes every source's `error.message` unchanged. Every integration therefore builds error messages only from constants (service, HTTP status, exception class name), with a test that the response content is not in `error.message`.
