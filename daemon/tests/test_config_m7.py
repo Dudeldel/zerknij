@@ -173,22 +173,22 @@ STEP_SHAPE = (
 def test_bad_step_shape(tmp_path: Path, step: str) -> None:
     message = step_error(tmp_path, step)
     assert STEP_SHAPE in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_bad_step_location_has_its_index(tmp_path: Path) -> None:
     text = macro_yaml("wait: {seconds: 1}", "launch")
-    assert "macros.0.steps.1" in config_error(tmp_path, text)
+    assert "macros.items.0.steps.1" in config_error(tmp_path, text)
 
 
 def test_unknown_step_field_is_an_error(tmp_path: Path) -> None:
     message = step_error(tmp_path, "wait: {seconds: 1, nope: 1}")
     assert "nope" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_step_with_null_body_is_an_error(tmp_path: Path) -> None:
-    assert "macros.0.steps.0" in step_error(tmp_path, "wait:")
+    assert "macros.items.0.steps.0" in step_error(tmp_path, "wait:")
 
 
 # --- validation table: id, label, steps ---
@@ -198,7 +198,7 @@ def test_step_with_null_body_is_an_error(tmp_path: Path) -> None:
 def test_bad_macro_id(tmp_path: Path, macro_id: str) -> None:
     message = config_error(tmp_path, macro_yaml("wait: {seconds: 1}", macro_id=macro_id))
     assert "niepoprawne id makra" in message
-    assert "macros.0.id" in message
+    assert "macros.items.0.id" in message
 
 
 @pytest.mark.parametrize("macro_id", ["a", "my-macro_1", "a.b.c", "a" * 64])
@@ -224,7 +224,7 @@ def test_duplicate_macro_id(tmp_path: Path) -> None:
 def test_bad_label(tmp_path: Path, label: str) -> None:
     message = config_error(tmp_path, macro_yaml("wait: {seconds: 1}", label=label))
     assert "label nie może być pusty ani dłuższy niż 64 znaki" in message
-    assert "macros.0.label" in message
+    assert "macros.items.0.label" in message
 
 
 def test_label_is_trimmed_and_64_chars_pass(tmp_path: Path) -> None:
@@ -234,16 +234,20 @@ def test_label_is_trimmed_and_64_chars_pass(tmp_path: Path) -> None:
 
 
 def test_steps_count_bounds(tmp_path: Path) -> None:
-    assert "macros.0.steps" in config_error(tmp_path, "macros:\n  - {id: m, label: M, steps: []}\n")
+    assert "macros.items.0.steps" in config_error(
+        tmp_path, "macros:\n  - {id: m, label: M, steps: []}\n"
+    )
     fifty = macro_yaml(*["wait: {seconds: 1}"] * 50)
     assert len(load_config(write(tmp_path, fifty)).macros[0].steps) == 50
-    assert "macros.0.steps" in config_error(tmp_path, macro_yaml(*["wait: {seconds: 1}"] * 51))
+    assert "macros.items.0.steps" in config_error(
+        tmp_path, macro_yaml(*["wait: {seconds: 1}"] * 51)
+    )
 
 
 @pytest.mark.parametrize("timeout", ["0", "-1", "600.5"])
 def test_bad_timeout(tmp_path: Path, timeout: str) -> None:
     message = step_error(tmp_path, f"launch: {{argv: [x], timeout_s: {timeout}}}")
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
     assert "timeout_s" in message
 
 
@@ -257,7 +261,7 @@ def test_max_timeout_passes(tmp_path: Path) -> None:
 @pytest.mark.parametrize("argv", ["[]", '[""]', '[x, ""]', '["a\\0b"]', "[1]"])
 def test_bad_argv(tmp_path: Path, argv: str) -> None:
     message = step_error(tmp_path, f"launch: {{argv: {argv}}}")
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
     assert "argv" in message
 
 
@@ -278,7 +282,7 @@ def test_bad_skip_if_running(tmp_path: Path, name: str) -> None:
         "skip_if_running: najwyżej 15 znaków (pgrep -x porównuje nazwę procesu "
         "obciętą przez jądro do 15 znaków)" in message
     )
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_skip_if_running_with_15_chars_passes(tmp_path: Path) -> None:
@@ -290,7 +294,7 @@ def test_skip_if_running_with_15_chars_passes(tmp_path: Path) -> None:
 def test_bad_env(tmp_path: Path, env: str) -> None:
     message = step_error(tmp_path, f"launch: {{argv: [x], env: {env}}}")
     assert "niepoprawna nazwa zmiennej środowiskowej" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_good_env_and_defaults(tmp_path: Path) -> None:
@@ -313,7 +317,7 @@ def tab_group(**fields: str) -> str:
 def test_bad_tab_group_title(tmp_path: Path, title: str) -> None:
     message = step_error(tmp_path, tab_group(title=title))
     assert "title: 1–64 drukowalne znaki" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_tab_group_title_with_64_chars_passes(tmp_path: Path) -> None:
@@ -322,7 +326,7 @@ def test_tab_group_title_with_64_chars_passes(tmp_path: Path) -> None:
 
 def test_bad_tab_group_color(tmp_path: Path) -> None:
     message = step_error(tmp_path, tab_group(color="magenta"))
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
     assert (
         "nieznany kolor magenta; dozwolone: grey, blue, red, yellow, green, pink, purple, "
         "cyan, orange" in message
@@ -343,7 +347,7 @@ def test_bad_tab_group_color(tmp_path: Path) -> None:
 def test_bad_tab_group_urls(tmp_path: Path, urls: str) -> None:
     message = step_error(tmp_path, tab_group(urls=urls))
     assert "urls: oczekiwano 1–20 adresów http(s)" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_tab_group_with_20_urls_passes(tmp_path: Path) -> None:
@@ -408,7 +412,7 @@ def test_browser_tabs_default_timeout(tmp_path: Path) -> None:
 def test_bad_browser_tabs_count(tmp_path: Path, tabs: str) -> None:
     message = step_error(tmp_path, browser_tabs(tabs))
     assert "tabs: oczekiwano 1–20 kart" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_browser_tabs_with_20_tabs_passes(tmp_path: Path) -> None:
@@ -424,7 +428,7 @@ def test_bad_browser_tabs_url(tmp_path: Path, url: str, as_map: bool) -> None:
     item = f"{{url: {url}}}" if as_map else url
     message = step_error(tmp_path, browser_tabs(f"[https://a.example.invalid/, {item}]"))
     assert "url: oczekiwano adresu http(s)" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
     assert "tabs.1" in message
 
 
@@ -434,7 +438,7 @@ def test_bad_browser_tabs_title(tmp_path: Path, title: str) -> None:
         tmp_path, browser_tabs(f"[{{url: https://a.example.invalid/, title: {title}}}]")
     )
     assert "title: 1–200 drukowalne znaki" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_browser_tabs_title_with_200_chars_passes(tmp_path: Path) -> None:
@@ -456,39 +460,39 @@ def test_browser_tabs_title_with_200_chars_passes(tmp_path: Path) -> None:
     ],
 )
 def test_bad_browser_tabs_shape(tmp_path: Path, tabs: str) -> None:
-    assert "macros.0.steps.0" in step_error(tmp_path, browser_tabs(tabs))
+    assert "macros.items.0.steps.0" in step_error(tmp_path, browser_tabs(tabs))
 
 
 def test_browser_tabs_unknown_step_field_is_an_error(tmp_path: Path) -> None:
     message = step_error(tmp_path, browser_tabs("[https://a.example.invalid/]", ", urls: []"))
     assert "urls" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 # --- terminal ---
 
 
 def test_terminal_tabs_bounds(tmp_path: Path) -> None:
-    assert "macros.0.steps.0" in step_error(tmp_path, "terminal: {tabs: []}")
+    assert "macros.items.0.steps.0" in step_error(tmp_path, "terminal: {tabs: []}")
     ten = ", ".join(["{cwd: /r}"] * 10)
     step = load_step(tmp_path, f"terminal: {{tabs: [{ten}]}}")
     assert len(step.tabs) == 10
     eleven = ", ".join(["{cwd: /r}"] * 11)
-    assert "macros.0.steps.0" in step_error(tmp_path, f"terminal: {{tabs: [{eleven}]}}")
+    assert "macros.items.0.steps.0" in step_error(tmp_path, f"terminal: {{tabs: [{eleven}]}}")
 
 
 @pytest.mark.parametrize("cwd", ["relative/dir", '""', ".", '"/r\\0x"', '"/r\\nx"', '"/r\\u001bx"'])
 def test_bad_cwd(tmp_path: Path, cwd: str) -> None:
     message = step_error(tmp_path, f"terminal: {{tabs: [{{cwd: {cwd}}}]}}")
     assert "cwd musi być ścieżką bezwzględną" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 @pytest.mark.parametrize("command", ['""', '"   "', '"a\\nb"', '"a\\rb"', '"a\\0b"'])
 def test_bad_tab_command(tmp_path: Path, command: str) -> None:
     message = step_error(tmp_path, f"terminal: {{tabs: [{{cwd: /r, command: {command}}}]}}")
     assert "command: jedna niepusta linia" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_tab_command_is_optional() -> None:
@@ -504,7 +508,7 @@ def test_tab_command_is_optional() -> None:
 def test_bad_action_name(tmp_path: Path, name: str) -> None:
     message = step_error(tmp_path, f'action: {{name: "{name}"}}')
     assert "niepoprawna nazwa akcji" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 def test_good_action_names(tmp_path: Path) -> None:
@@ -519,7 +523,7 @@ def test_good_action_names(tmp_path: Path) -> None:
 @pytest.mark.parametrize("seconds", ["0", "-1", "300.5"])
 def test_bad_wait_seconds(tmp_path: Path, seconds: str) -> None:
     message = step_error(tmp_path, f"wait: {{seconds: {seconds}}}")
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
     assert "seconds" in message
 
 
@@ -531,7 +535,7 @@ def test_wait_300_passes_and_gets_margin(tmp_path: Path) -> None:
 def test_wait_timeout_must_exceed_seconds(tmp_path: Path, timeout: str) -> None:
     message = step_error(tmp_path, f"wait: {{seconds: 2, timeout_s: {timeout}}}")
     assert "timeout_s musi być większy niż seconds" in message
-    assert "macros.0.steps.0" in message
+    assert "macros.items.0.steps.0" in message
 
 
 # --- media ---
@@ -727,13 +731,13 @@ def look_error(tmp_path: Path, line: str) -> str:
 def test_bad_icon_lists_allowed_names(tmp_path: Path) -> None:
     message = look_error(tmp_path, "icon: banana")
     assert f"nieznana ikona banana; dozwolone: {', '.join(MACRO_ICONS)}" in message
-    assert "macros.0.icon" in message
+    assert "macros.items.0.icon" in message
 
 
 def test_bad_color_lists_allowed_names(tmp_path: Path) -> None:
     message = look_error(tmp_path, "color: navy")
     assert f"nieznany kolor navy; dozwolone: {', '.join(MACRO_COLORS)}" in message
-    assert "macros.0.color" in message
+    assert "macros.items.0.color" in message
 
 
 def test_every_icon_and_color_passes(tmp_path: Path) -> None:
@@ -752,18 +756,18 @@ def test_look_defaults_to_none(tmp_path: Path) -> None:
 
 def test_too_many_favorites(tmp_path: Path) -> None:
     message = config_error(tmp_path, board_yaml("[a, b, c, d]", macros=("a", "b", "c", "d")))
-    assert "macro_board.favorites" in message
+    assert "macros.board.favorites" in message
     assert f"at most {FAVORITES_MAX} items" in message
 
 
 def test_duplicate_favorite(tmp_path: Path) -> None:
     message = config_error(tmp_path, board_yaml("[startup, startup]"))
-    assert "macro_board.favorites: id startup powtarza się" in message
+    assert "macros.board.favorites: id startup powtarza się" in message
 
 
 def test_unknown_favorite(tmp_path: Path) -> None:
     message = config_error(tmp_path, board_yaml("[startup, nie-ma]"))
-    assert "macro_board.favorites: nieznane makro nie-ma" in message
+    assert "macros.board.favorites: nieznane makro nie-ma" in message
 
 
 def test_builtin_favorite_needs_no_section(tmp_path: Path) -> None:

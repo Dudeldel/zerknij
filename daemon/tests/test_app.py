@@ -19,6 +19,7 @@ import structlog
 from tests.helpers.chat import FakeChatApi, iso, membership
 from tests.helpers.chat import message as chat_message
 from tests.helpers.chat import space as chat_space
+from tests.helpers.config import make_config
 from tests.helpers.fake_dbus import UID, export_desktop
 from tests.helpers.google import token_info
 from tests.helpers.platform import fake_platform
@@ -33,7 +34,6 @@ from zerknij.config import (
     CalendarConfig,
     ChatConfig,
     ClaudeConfig,
-    Config,
     DiscordConfig,
     DisplayUsbConfig,
     GoogleAccountConfig,
@@ -110,7 +110,7 @@ def make_daemon(
 ) -> Daemon:
     # `sections`: any other Config fields passed by name, e.g. browser=BrowserConfig(...).
     sections.setdefault("claude", fake_claude())
-    config = Config(api=ApiConfig(listen=listen), weather=weather, **sections)
+    config = make_config(api=ApiConfig(listen=listen), weather=weather, **sections)
     clock = clock or SystemClock()
     return Daemon(
         config,
@@ -404,7 +404,7 @@ async def test_busy_port_is_readable_startup_error_without_leaks(tmp_path: Path)
 async def test_opener_runs_configured_chrome_command_through_the_daemon_launcher(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    config = Config(
+    config = make_config(
         api=ApiConfig(listen="127.0.0.1:0"),
         browser=BrowserConfig(chrome_command=["my-chrome", "--incognito"]),
         claude=fake_claude(),
@@ -441,7 +441,7 @@ def test_unusable_state_db_path_is_startup_error(tmp_path: Path) -> None:
 
 def test_platform_without_lock_detection_is_startup_error(tmp_path: Path) -> None:
     """Privacy depends on lock detection, so the daemon does not start without it."""
-    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
     db_path = tmp_path / "state.db"
     with pytest.raises(StartupError, match="Brak wykrywania blokady na tej platformie"):
         Daemon(config, token=TOKEN, db_path=db_path, platform=fake_platform())
@@ -449,7 +449,7 @@ def test_platform_without_lock_detection_is_startup_error(tmp_path: Path) -> Non
 
 
 def test_platform_without_media_control_is_startup_error(tmp_path: Path) -> None:
-    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
     db_path = tmp_path / "state.db"
     platform = fake_platform(session_lock=object())
     with pytest.raises(StartupError, match="Brak MediaControl na tej platformie"):
@@ -458,7 +458,7 @@ def test_platform_without_media_control_is_startup_error(tmp_path: Path) -> None
 
 
 def test_platform_without_microphone_is_startup_error(tmp_path: Path) -> None:
-    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
     db_path = tmp_path / "state.db"
     platform = fake_platform(session_lock=object(), media=object())
     with pytest.raises(StartupError, match="Brak Microphone na tej platformie"):
@@ -467,7 +467,7 @@ def test_platform_without_microphone_is_startup_error(tmp_path: Path) -> None:
 
 
 def test_platform_without_app_launcher_is_startup_error(tmp_path: Path) -> None:
-    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
     db_path = tmp_path / "state.db"
     platform = fake_platform(session_lock=object(), media=object(), microphone=object())
     with pytest.raises(StartupError, match="Brak AppLauncher na tej platformie"):
@@ -476,7 +476,7 @@ def test_platform_without_app_launcher_is_startup_error(tmp_path: Path) -> None:
 
 
 def test_platform_without_system_stats_is_startup_error(tmp_path: Path) -> None:
-    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
     db_path = tmp_path / "state.db"
     platform = fake_platform(
         session_lock=object(), media=object(), microphone=object(), launcher=object()
@@ -487,7 +487,7 @@ def test_platform_without_system_stats_is_startup_error(tmp_path: Path) -> None:
 
 
 def test_platform_without_serial_ports_is_startup_error_with_display_usb(tmp_path: Path) -> None:
-    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
     db_path = tmp_path / "state.db"
     platform = fake_platform(
         session_lock=object(),
@@ -518,7 +518,7 @@ def test_platform_without_serial_ports_is_fine_without_display_usb(
 def test_platform_without_notification_monitor_is_startup_error_with_discord(
     tmp_path: Path,
 ) -> None:
-    config = Config(
+    config = make_config(
         api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude(), discord=DiscordConfig()
     )
     db_path = tmp_path / "state.db"
@@ -644,7 +644,7 @@ async def test_run_daemon_stops_gracefully_on_signal(
 
     monkeypatch.setattr(app, "current_platform", lambda: private_bus_platform(private_bus))
     monkeypatch.setattr(app, "Daemon", RecordedDaemon)
-    config = Config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
+    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
     db_path = tmp_path / "state.db"
     task = asyncio.create_task(run_daemon(config, token=TOKEN, secrets=Secrets(), db_path=db_path))
     try:

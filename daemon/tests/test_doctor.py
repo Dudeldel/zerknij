@@ -15,6 +15,7 @@ from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
 from tests.helpers.clock import FakeClock
+from tests.helpers.config import make_config
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.platform import fake_platform
 from tests.helpers.wait import wait_until
@@ -317,7 +318,7 @@ def fake_ccusage(directory: Path, body: str) -> list[str]:
 
 
 def claude_config(credentials: Path, command: list[str] | None = None) -> Config:
-    return Config(
+    return make_config(
         claude=ClaudeConfig(
             credentials_file=credentials, ccusage_command=command or ["/nonexistent/ccusage"]
         )

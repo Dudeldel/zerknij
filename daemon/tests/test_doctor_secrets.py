@@ -7,6 +7,7 @@ import httpx
 import pytest
 import respx
 
+from tests.helpers.config import make_config
 from tests.sources.test_weather import forecast
 from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
 from zerknij import __version__
@@ -16,7 +17,7 @@ from zerknij.integrations.openmeteo import FORECAST_URL
 
 EMAIL = "ktos@example.invalid"
 SECRET = "test-token-SEKRET"
-JIRA = Config(jira=JiraConfig(site="https://demo.atlassian.net", statuses=["Draft"]))
+JIRA = make_config(jira=JiraConfig(site="https://demo.atlassian.net", statuses=["Draft"]))
 
 
 @pytest.fixture
@@ -107,6 +108,6 @@ async def test_run_checks_lists_secrets_after_token(
 async def test_check_weather_uses_integration_http_client(respx_mock: respx.MockRouter) -> None:
     """Weather in `doctor` goes through `make_http_client` (daemon User-Agent, timeouts)."""
     route = respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
-    check = await check_weather(Config(weather=WeatherConfig(latitude=52.23, longitude=21.01)))
+    check = await check_weather(make_config(weather=WeatherConfig(latitude=52.23, longitude=21.01)))
     assert check.ok
     assert route.calls.last.request.headers["User-Agent"] == f"zerknij/{__version__}"

@@ -1,0 +1,266 @@
+"""Config v2: core keys at the top level, every other key a section owned by a module id."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from pydantic import BaseModel
+
+from zerknij.config import (
+    ATLASSIAN_SECTION,
+    BROWSER_SECTION,
+    CLAUDE_SECTION,
+    DISCORD_SECTION,
+    GOOGLE_SECTION,
+    MACROS_SECTION,
+    MAIL_SECTION,
+    MEDIA_SECTION,
+    UNMIGRATED_SECTIONS,
+    WEATHER_SECTION,
+    AtlassianSection,
+    BranchConfig,
+    ClaudeConfig,
+    Config,
+    ConfigError,
+    GoogleSection,
+    MacrosSection,
+    MediaConfig,
+    config_from_raw,
+    known_sections,
+    load_config,
+)
+from zerknij.config_migration import migrate_config_1_to_2
+from zerknij.core.model import Strict
+from zerknij.core.sections import SectionSpec
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+V2_TEXT = """\
+version: 2
+api: {listen: "127.0.0.1:9999"}
+logging: {level: DEBUG}
+weather: {latitude: 52.2, longitude: 21.0}
+atlassian:
+  jira: {site: "https://demo.atlassian.net", statuses: [Draft, ToDev]}
+  bitbucket: {workspace: demo, repos: [app]}
+  dev_repo: ~/repo
+  branch: {ticket_regex: '^([A-Z]+-\\d+)'}
+google:
+  accounts:
+    work: {email: jan@example.com}
+  calendar: {account: work, remind_minutes: [10]}
+  chat: {account: work}
+  tasks: {account: work, lists: [Moje]}
+claude: {usage_interval_s: 300}
+browser: {chrome_command: [chromium]}
+mail:
+  accounts: [{email: a@example.com, label: A, webmail: gmail}]
+media: {player: vlc}
+discord: {command: [discord-ptb]}
+macros:
+  items:
+    - {id: m, label: M, steps: [{wait: {seconds: 1}}]}
+  board: {favorites: [m, standup]}
+  standup: {repos: [/tmp/repo], author_email: jan@example.com}
+"""
+
+
+def raw(text: str) -> dict[str, Any]:
+    data = yaml.safe_load(text)
+    assert isinstance(data, dict)
+    return data
+
+
+def error(text: str, **kwargs: Any) -> str:
+    with pytest.raises(ConfigError) as info:
+        config_from_raw(raw(text), source="cfg.yaml", **kwargs)
+    return str(info.value)
+
+
+def test_v2_with_every_section_loads() -> None:
+    config = config_from_raw(raw(V2_TEXT), source="cfg.yaml")
+    assert config.version == 2
+    assert config.api.listen == "127.0.0.1:9999"
+    assert config.logging.level == "DEBUG"
+    weather = config.section(WEATHER_SECTION)
+    assert weather is not None and weather.latitude == 52.2
+    atlassian = config.section(ATLASSIAN_SECTION)
+    assert isinstance(atlassian, AtlassianSection)
+    assert atlassian.jira is not None and atlassian.jira.site == "https://demo.atlassian.net"
+    assert atlassian.bitbucket is not None and atlassian.bitbucket.repos == ["app"]
+    assert atlassian.dev_repo == Path.home() / "repo"
+    assert atlassian.branch == BranchConfig(ticket_regex=r"^([A-Z]+-\d+)")
+    google = config.section(GOOGLE_SECTION)
+    assert isinstance(google, GoogleSection)
+    assert google.accounts["work"].email == "jan@example.com"
+    assert google.calendar is not None and google.calendar.remind_minutes == [10]
+    assert google.chat is not None and google.chat.account == "work"
+    assert google.tasks is not None and google.tasks.lists == ["Moje"]
+    claude = config.section(CLAUDE_SECTION)
+    assert claude is not None and claude.usage_interval_s == 300
+    browser = config.section(BROWSER_SECTION)
+    assert browser is not None and browser.chrome_command == ["chromium"]
+    mail = config.section(MAIL_SECTION)
+    assert mail is not None and mail.accounts[0].label == "A"
+    assert config.section(MEDIA_SECTION) == MediaConfig(player="vlc")
+    discord = config.section(DISCORD_SECTION)
+    assert discord is not None and discord.command == ["discord-ptb"]
+    macros = config.section(MACROS_SECTION)
+    assert isinstance(macros, MacrosSection)
+    assert [item.id for item in macros.items] == ["m"]
+    assert macros.board is not None and macros.board.favorites == ["m", "standup"]
+    assert macros.standup is not None and macros.standup.author_email == "jan@example.com"
+
+
+def test_v1_full_fixture_and_its_migration_load_equal() -> None:
+    v1 = raw((FIXTURES / "config_v1_full.yaml").read_text(encoding="utf-8"))
+    from_v1 = config_from_raw(v1, source="v1.yaml")
+    from_v2 = config_from_raw(migrate_config_1_to_2(v1), source="v2.yaml")
+    assert from_v1 == from_v2
+    atlassian = from_v1.section(ATLASSIAN_SECTION)
+    assert atlassian is not None and atlassian.jira is not None
+    assert atlassian.jira.site == v1["jira"]["site"]
+
+
+def test_load_config_migrates_v1_in_memory_and_never_writes(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    text = (FIXTURES / "config_v1_minimal.yaml").read_text(encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
+    config = load_config(path)
+    assert config.version == 2
+    weather = config.section(WEATHER_SECTION)
+    assert weather is not None and weather.latitude == 52.2297
+    assert path.read_text(encoding="utf-8") == text
+
+
+def test_absent_sections_default_enabled_or_none() -> None:
+    config = config_from_raw({}, source="cfg.yaml")
+    assert config.section(CLAUDE_SECTION) == ClaudeConfig()
+    assert config.section(MACROS_SECTION) == MacrosSection()
+    assert config.section(MEDIA_SECTION) == MediaConfig()
+    assert config.section(WEATHER_SECTION) is None
+    assert config.section(ATLASSIAN_SECTION) is None
+    assert config.section(GOOGLE_SECTION) is None
+
+
+def test_known_sections_are_the_unmigrated_ones() -> None:
+    assert known_sections() == UNMIGRATED_SECTIONS
+    assert [spec.id for spec in UNMIGRATED_SECTIONS] == [
+        "weather",
+        "atlassian",
+        "google",
+        "claude",
+        "browser",
+        "mail",
+        "media",
+        "discord",
+        "macros",
+    ]
+    assert {spec.id for spec in UNMIGRATED_SECTIONS if spec.default_enabled} == {
+        "claude",
+        "browser",
+        "media",
+        "macros",
+    }
+
+
+def test_unknown_top_level_key() -> None:
+    message = error("version: 2\nfoo: 1\n")
+    assert message.startswith("cfg.yaml: błędy konfiguracji:\n")
+    assert "  - foo: nieznany klucz" in message
+
+
+def test_sections_is_not_a_yaml_key() -> None:
+    assert "  - sections: nieznany klucz" in error("sections: {}\n")
+
+
+def test_unsupported_version() -> None:
+    message = error("version: 3\n")
+    assert message == "cfg.yaml: nieobsługiwana wersja konfiguracji 3 (obsługiwana: 2)"
+
+
+def test_non_integer_version_names_the_source() -> None:
+    assert error("version: x\n").startswith("cfg.yaml: ")
+
+
+def test_section_error_is_located_under_its_id() -> None:
+    message = error(
+        'version: 2\natlassian:\n  jira: {site: "http://demo.atlassian.net", statuses: [A]}\n'
+    )
+    assert "  - atlassian.jira.site: " in message
+
+
+def test_errors_from_core_and_sections_are_collected() -> None:
+    message = error("api: {max_items: 0}\nweather: {latitude: 100, longitude: 0}\nfoo: 1\n")
+    assert "  - api.max_items: " in message
+    assert "  - weather.latitude: " in message
+    assert "  - foo: nieznany klucz" in message
+
+
+def test_v1_input_errors_use_v2_locations() -> None:
+    message = error('jira: {site: "http://demo.atlassian.net", statuses: [A]}\n')
+    assert "  - atlassian.jira.site: " in message
+
+
+def test_google_account_check_is_located_under_google() -> None:
+    text = (
+        "version: 2\n"
+        "google:\n  accounts:\n    work: {email: a@example.com}\n  calendar: {account: private}\n"
+    )
+    assert "  - google: calendar.account: konto private nie ma wpisu w google.accounts" in error(
+        text
+    )
+
+
+def test_macro_unique_ids_located_at_items() -> None:
+    step = "steps: [{wait: {seconds: 1}}]"
+    text = (
+        "version: 2\n"
+        f"macros:\n  items:\n    - {{id: a, label: A, {step}}}\n    - {{id: a, label: B, {step}}}\n"
+    )
+    assert "  - macros.items: id makra a powtarza się" in error(text)
+
+
+def test_macro_unknown_favorite_located_at_board_favorites() -> None:
+    text = "version: 2\nmacros:\n  board: {favorites: [standup, nie-ma]}\n"
+    assert "  - macros.board.favorites: nieznane makro nie-ma" in error(text)
+
+
+def test_dev_repo_is_expanded_in_atlassian() -> None:
+    config = config_from_raw({"atlassian": {"dev_repo": "~/repo"}}, source="cfg.yaml")
+    atlassian = config.section(ATLASSIAN_SECTION)
+    assert atlassian is not None and atlassian.dev_repo == Path.home() / "repo"
+
+
+class _Extra(Strict):
+    level: int = 1
+
+
+_EXTRA_SECTION: SectionSpec[_Extra, Any] = SectionSpec(id="extra", model=_Extra)
+
+
+def test_sections_outside_the_registry_can_be_passed() -> None:
+    config = config_from_raw({"extra": {"level": 3}}, source="t", sections=[_EXTRA_SECTION])
+    assert config.section(_EXTRA_SECTION) == _Extra(level=3)
+    assert "  - extra.level: " in error("extra: {level: x}\n", sections=[_EXTRA_SECTION])
+    assert "  - weather: nieznany klucz" in error(
+        "weather: {latitude: 1, longitude: 1}\n", sections=[_EXTRA_SECTION]
+    )
+
+
+def test_section_with_a_foreign_model_is_a_type_error() -> None:
+    config = Config(sections={"weather": _Extra()})
+    with pytest.raises(TypeError):
+        config.section(WEATHER_SECTION)
+
+
+def test_null_optional_section_is_absent() -> None:
+    config = config_from_raw({"weather": None}, source="cfg.yaml")
+    assert config.section(WEATHER_SECTION) is None
+
+
+def test_sections_hold_models() -> None:
+    config = config_from_raw(raw(V2_TEXT), source="cfg.yaml")
+    assert all(isinstance(model, BaseModel) for model in config.sections.values())
+    assert set(config.sections) == {spec.id for spec in UNMIGRATED_SECTIONS}

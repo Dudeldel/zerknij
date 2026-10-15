@@ -11,6 +11,7 @@ import httpx
 import pytest
 import respx
 
+from tests.helpers.config import make_config
 from tests.helpers.fake_dbus import FakeDiscordApp, start_private_bus
 from tests.helpers.fake_mpris import ExportPlayer
 from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
@@ -178,14 +179,14 @@ async def test_media_with_player_running(
 ) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
     await players()
-    assert await check_media(Config(media=PLAYER), LinuxMediaControl()) == Check(
+    assert await check_media(make_config(media=PLAYER), LinuxMediaControl()) == Check(
         "media (testplayer)", True, "odtwarzacz działa"
     )
 
 
 async def test_media_without_player(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
-    assert await check_media(Config(media=PLAYER), LinuxMediaControl()) == Check(
+    assert await check_media(make_config(media=PLAYER), LinuxMediaControl()) == Check(
         "media (testplayer)", True, "odtwarzacz nie działa (temat media: available false)"
     )
 
@@ -452,7 +453,7 @@ def standup(repos: list[Path]) -> StandupConfig:
 
 async def test_standup_patterns_and_branches_without_ticket(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, REFS)
-    check = await check_standup(Config(standup=standup([repo])), None)
+    check = await check_standup(make_config(standup=standup([repo])), None)
     assert check.name == "standup"
     assert not check.ok
     assert "wzorce bez gałęzi: origin/HEAD, origin/main, origin/release*" in check.detail
@@ -461,7 +462,7 @@ async def test_standup_patterns_and_branches_without_ticket(tmp_path: Path) -> N
 
 async def test_standup_note_lists_branches_without_ticket(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
-    check = await check_standup(Config(standup=standup([repo])), None)
+    check = await check_standup(make_config(standup=standup([repo])), None)
     assert check == Check(
         "standup",
         True,
@@ -472,7 +473,7 @@ async def test_standup_note_lists_branches_without_ticket(tmp_path: Path) -> Non
 async def test_standup_note_has_at_most_ten_examples(tmp_path: Path) -> None:
     extra = [f"origin/x{n:02d}" for n in range(12)]
     repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1", *extra])
-    check = await check_standup(Config(standup=standup([repo])), None)
+    check = await check_standup(make_config(standup=standup([repo])), None)
     assert check.ok
     examples = ", ".join(["hotfix-abc", *(f"x{n:02d}" for n in range(9))])
     assert check.detail == (
@@ -483,7 +484,7 @@ async def test_standup_note_has_at_most_ten_examples(tmp_path: Path) -> None:
 async def test_standup_repo_that_is_not_git(tmp_path: Path) -> None:
     plain = tmp_path / "zwykly"
     plain.mkdir()
-    check = await check_standup(Config(standup=standup([plain])), None)
+    check = await check_standup(make_config(standup=standup([plain])), None)
     assert check == Check("standup", False, f"{plain}: to nie jest repozytorium git")
 
 
@@ -495,7 +496,7 @@ async def test_standup_unknown_statuses_from_jira(
     respx_mock.get(f"{SITE}/rest/api/3/status").mock(
         return_value=httpx.Response(200, json=status_list(without_to_test))
     )
-    config = Config(standup=standup([repo]), jira=jira_config())
+    config = make_config(standup=standup([repo]), jira=jira_config())
     check = await check_standup(config, Secrets(jira=CREDENTIALS))
     assert not check.ok
     assert 'Jira: nieznane nazwy statusów: "To Test"' in check.detail
@@ -507,7 +508,7 @@ async def test_standup_known_statuses(tmp_path: Path, respx_mock: respx.MockRout
     respx_mock.get(f"{SITE}/rest/api/3/status").mock(
         return_value=httpx.Response(200, json=status_list(ALL_STATUSES))
     )
-    config = Config(standup=standup([repo]), jira=jira_config())
+    config = make_config(standup=standup([repo]), jira=jira_config())
     check = await check_standup(config, Secrets(jira=CREDENTIALS))
     assert check.ok
 
@@ -519,7 +520,7 @@ async def test_standup_jira_error_is_a_problem(
     respx_mock.get(f"{SITE}/rest/api/3/status").mock(
         return_value=httpx.Response(503, text="SEKRET")
     )
-    config = Config(standup=standup([repo]), jira=jira_config())
+    config = make_config(standup=standup([repo]), jira=jira_config())
     check = await check_standup(config, Secrets(jira=CREDENTIALS))
     assert not check.ok
     assert "503" in check.detail
@@ -595,7 +596,7 @@ async def test_desktop_checks_order(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     install_fake_pactl(tmp_path, monkeypatch)
     repo = make_repo(tmp_path, REFS)
-    config = Config(
+    config = make_config(
         macros=[
             macro({"wait": {"seconds": 1}}),
             macro({"wait": {"seconds": 1}}, macro_id="drugie"),
@@ -633,7 +634,7 @@ def wait_macros(*ids: str) -> list[MacroConfig]:
 
 
 def test_favorites_from_config() -> None:
-    config = Config(
+    config = make_config(
         macros=wait_macros("startup", "lock", "jira"),
         macro_board=MacroBoardConfig(favorites=["jira", "startup"]),
     )
@@ -641,12 +642,12 @@ def test_favorites_from_config() -> None:
 
 
 def test_favorites_without_board_are_first_three_available() -> None:
-    config = Config(macros=wait_macros("a", "b", "c", "d"))
+    config = make_config(macros=wait_macros("a", "b", "c", "d"))
     assert check_favorites(config) == Check("ulubione makra", True, "a, b, c")
 
 
 def test_favorites_default_counts_builtin_after_config_macros() -> None:
-    config = Config(
+    config = make_config(
         macros=wait_macros("a", "b"),
         standup=standup([Path("/r")]),
         jira=jira_config(),
@@ -655,12 +656,12 @@ def test_favorites_default_counts_builtin_after_config_macros() -> None:
 
 
 def test_favorites_default_with_jira_only_ends_with_open_ticket() -> None:
-    config = Config(macros=wait_macros("a"), jira=jira_config())
+    config = make_config(macros=wait_macros("a"), jira=jira_config())
     assert check_favorites(config) == Check("ulubione makra", True, "a, branch.open_ticket")
 
 
 def test_favorites_skip_standup_without_section() -> None:
-    config = Config(
+    config = make_config(
         macros=wait_macros("demo"),
         macro_board=MacroBoardConfig(favorites=["standup", "demo"]),
     )
@@ -670,7 +671,7 @@ def test_favorites_skip_standup_without_section() -> None:
 
 
 def test_favorites_skip_open_ticket_without_jira() -> None:
-    config = Config(
+    config = make_config(
         macros=wait_macros("demo"),
         macro_board=MacroBoardConfig(favorites=["demo", "branch.open_ticket"]),
     )
@@ -680,7 +681,7 @@ def test_favorites_skip_open_ticket_without_jira() -> None:
 
 
 def test_favorites_builtin_with_its_section_is_kept() -> None:
-    config = Config(
+    config = make_config(
         standup=standup([Path("/r")]),
         macro_board=MacroBoardConfig(favorites=["standup"]),
     )
@@ -688,12 +689,12 @@ def test_favorites_builtin_with_its_section_is_kept() -> None:
 
 
 def test_favorites_empty_list() -> None:
-    config = Config(macros=wait_macros("a"), macro_board=MacroBoardConfig(favorites=[]))
+    config = make_config(macros=wait_macros("a"), macro_board=MacroBoardConfig(favorites=[]))
     assert check_favorites(config) == Check("ulubione makra", True, "brak (tylko „Wszystkie”)")
 
 
 def test_favorites_all_skipped_has_no_published_ids() -> None:
-    config = Config(macro_board=MacroBoardConfig(favorites=["standup"]))
+    config = make_config(macro_board=MacroBoardConfig(favorites=["standup"]))
     assert check_favorites(config) == Check(
         "ulubione makra",
         True,

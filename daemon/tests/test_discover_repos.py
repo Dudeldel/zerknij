@@ -17,6 +17,7 @@ from tests.helpers.bitbucket_fixtures import (
     repo_page,
     user_body,
 )
+from tests.helpers.config import make_config
 from zerknij import cli, doctor
 from zerknij.cli import build_parser, main
 from zerknij.config import Config
@@ -180,7 +181,7 @@ async def test_discovery_without_section() -> None:
 
 
 async def test_discovery_without_credentials() -> None:
-    config = Config(bitbucket=bitbucket_config())
+    config = make_config(bitbucket=bitbucket_config())
     expected = Check(NAME, False, "pominięto: brak poświadczeń z secrets.yaml")
     assert await check_repo_discovery(config, None, now=NOW) == expected
     assert await check_repo_discovery(config, Secrets(), now=NOW) == expected
@@ -191,7 +192,7 @@ async def test_discovery_reports_repo_missing_from_config(respx_mock: respx.Mock
     alpha = respx_mock.get(pulls("alpha")).mock(return_value=HIT)
     respx_mock.get(pulls("beta")).mock(return_value=MISS)
     respx_mock.get(pulls("gamma")).mock(return_value=HIT)
-    check = await check_repo_discovery(Config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
+    check = await check_repo_discovery(make_config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
     assert check == Check(NAME, False, "repo z review: alpha, gamma; brak w bitbucket.repos: gamma")
     params = alpha.calls.last.request.url.params
     assert params["q"].endswith("updated_on > 2026-09-01T12:00:00+00:00")
@@ -203,7 +204,7 @@ async def test_discovery_all_hits_configured(respx_mock: respx.MockRouter) -> No
     respx_mock.get(pulls("alpha")).mock(return_value=HIT)
     respx_mock.get(pulls("beta")).mock(return_value=HIT)
     respx_mock.get(pulls("gamma")).mock(return_value=MISS)
-    check = await check_repo_discovery(Config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
+    check = await check_repo_discovery(make_config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
     assert check == Check(NAME, True, "repo z review: alpha, beta; wszystkie w bitbucket.repos")
 
 
@@ -211,7 +212,7 @@ async def test_discovery_no_hits(respx_mock: respx.MockRouter) -> None:
     mock_workspace(respx_mock, ["alpha", "beta"])
     respx_mock.get(pulls("alpha")).mock(return_value=MISS)
     respx_mock.get(pulls("beta")).mock(return_value=MISS)
-    check = await check_repo_discovery(Config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
+    check = await check_repo_discovery(make_config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
     assert check == Check(NAME, True, "brak repo z review w 30 dniach")
 
 
@@ -221,7 +222,7 @@ async def test_discovery_error_has_no_partial_list(respx_mock: respx.MockRouter)
     respx_mock.get(pulls("beta")).mock(
         return_value=httpx.Response(429, headers={"Retry-After": "5"}, text="SEKRET")
     )
-    check = await check_repo_discovery(Config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
+    check = await check_repo_discovery(make_config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
     assert not check.ok
     assert check.name == NAME
     assert "429" in check.detail
@@ -231,7 +232,7 @@ async def test_discovery_error_has_no_partial_list(respx_mock: respx.MockRouter)
 
 async def test_discovery_workspace_failure(respx_mock: respx.MockRouter) -> None:
     respx_mock.get(f"{API}/user").mock(return_value=httpx.Response(401, text="SEKRET"))
-    check = await check_repo_discovery(Config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
+    check = await check_repo_discovery(make_config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
     assert not check.ok
     assert check.detail.startswith("Bitbucket: HTTP 401")
     assert "SEKRET" not in check.detail
@@ -255,7 +256,7 @@ async def test_discovery_runs_at_most_four_requests_at_once(
         return MISS
 
     respx_mock.get(url__regex=rf"{REPOS}/r\d+/pullrequests").mock(side_effect=slow)
-    check = await check_repo_discovery(Config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
+    check = await check_repo_discovery(make_config(bitbucket=bitbucket_config()), SECRETS, now=NOW)
     assert check.ok
     assert peak == 4
 
@@ -263,7 +264,7 @@ async def test_discovery_runs_at_most_four_requests_at_once(
 async def test_discovery_uses_current_time_by_default(respx_mock: respx.MockRouter) -> None:
     mock_workspace(respx_mock, ["alpha"])
     route = respx_mock.get(pulls("alpha")).mock(return_value=MISS)
-    await check_repo_discovery(Config(bitbucket=bitbucket_config()), SECRETS)
+    await check_repo_discovery(make_config(bitbucket=bitbucket_config()), SECRETS)
     assert "updated_on > 20" in route.calls.last.request.url.params["q"]
 
 

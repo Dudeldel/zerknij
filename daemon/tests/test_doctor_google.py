@@ -10,6 +10,7 @@ import httpx
 import pytest
 import respx
 
+from tests.helpers import config as config_helper
 from tests.helpers.google import EMAIL, FakeRefresh, token_info
 from tests.helpers.tasks import task_list
 from tests.test_app import RecordingFactory, meet_event
@@ -64,7 +65,7 @@ def make_config(
     accounts = {"work": GoogleAccountConfig(email=EMAIL)}
     if tasks_account == "private":
         accounts["private"] = GoogleAccountConfig(email=PRIVATE_EMAIL)
-    return Config(
+    return config_helper.make_config(
         google=GoogleConfig(accounts=accounts),
         calendar=CalendarConfig() if calendar else None,
         chat=ChatConfig() if chat else None,

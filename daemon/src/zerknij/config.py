@@ -2,6 +2,7 @@
 
 import ipaddress
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal
 from urllib.parse import urlsplit
@@ -9,6 +10,8 @@ from urllib.parse import urlsplit
 import yaml
 from pydantic import (
     AfterValidator,
+    BaseModel,
+    ConfigDict,
     Discriminator,
     Field,
     Tag,
@@ -16,9 +19,11 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import InitErrorDetails, PydanticCustomError
 
 from zerknij import paths
 from zerknij.core.model import Strict as _Strict
+from zerknij.core.sections import C, SecretsModel, SectionSpec
 from zerknij.hubs.watch import TAB_GROUP_COLORS, check_pattern
 from zerknij.integrations.chrome import is_web_url
 from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
@@ -841,12 +846,9 @@ class DisplayUsbConfig(_Strict):
     enabled: bool = True
 
 
-class Config(_Strict):
-    api: ApiConfig = Field(default_factory=ApiConfig)
-    privacy: PrivacyConfig = Field(default_factory=PrivacyConfig)
-    logging: LoggingConfig = Field(default_factory=LoggingConfig)
-    weather: WeatherConfig | None = None
-    browser: BrowserConfig = Field(default_factory=BrowserConfig)
+class AtlassianSection(_Strict):
+    """Jira, Bitbucket and the working repo of this machine (`branch.*` actions)."""
+
     jira: JiraConfig | None = None
     bitbucket: BitbucketConfig | None = None
     dev_repo: Path | None = None
@@ -857,21 +859,51 @@ class Config(_Strict):
     def _expand_dev_repo(cls, value: Path | None) -> Path | None:
         return None if value is None else value.expanduser()
 
-    claude: ClaudeConfig = Field(default_factory=ClaudeConfig)
-    google: GoogleConfig | None = None
+
+class GoogleSection(_Strict):
+    """Google accounts and the calendar, chat and tasks read from them."""
+
+    # Absent is allowed (the account check below names what is missing); an explicit
+    # mapping needs at least one account.
+    accounts: dict[GoogleAccountName, GoogleAccountConfig] = Field(
+        default_factory=dict, min_length=1
+    )
     calendar: CalendarConfig | None = None
     chat: ChatConfig | None = None
     tasks: TasksConfig | None = None
-    discord: DiscordConfig | None = None
-    mail: MailConfig | None = None
-    media: MediaConfig = Field(default_factory=MediaConfig)
-    standup: StandupConfig | None = None
-    macro_board: MacroBoardConfig | None = None
-    macros: list[MacroConfig] = Field(default_factory=list)
-    ui: UiConfig = Field(default_factory=UiConfig)
-    display_usb: DisplayUsbConfig = Field(default_factory=DisplayUsbConfig)
 
-    @field_validator("macros")
+    @model_validator(mode="after")
+    def _check_google_accounts(self) -> "GoogleSection":
+        missing = [
+            f"{name}.account: konto {section.account} nie ma wpisu w google.accounts"
+            for name, section in (
+                ("calendar", self.calendar),
+                ("chat", self.chat),
+                ("tasks", self.tasks),
+            )
+            if section is not None and section.account not in self.accounts
+        ]
+        if missing:
+            raise ValueError("; ".join(missing))
+        return self
+
+
+def _located_error(model: str, loc: tuple[str, ...], message: str) -> ValidationError:
+    """A validation error at `loc` inside the model (a model validator has no location)."""
+    error = PydanticCustomError("value_error", "{message}", {"message": message})
+    return ValidationError.from_exception_data(
+        model, [InitErrorDetails(type=error, loc=loc, input=None)]
+    )
+
+
+class MacrosSection(_Strict):
+    """Macros, the macro board on the display and the built-in standup macro."""
+
+    items: list[MacroConfig] = Field(default_factory=list)
+    board: MacroBoardConfig | None = None
+    standup: StandupConfig | None = None
+
+    @field_validator("items")
     @classmethod
     def _check_unique_macro_ids(cls, value: list[MacroConfig]) -> list[MacroConfig]:
         seen: set[str] = set()
@@ -882,34 +914,235 @@ class Config(_Strict):
         return value
 
     @model_validator(mode="after")
-    def _check_google_accounts(self) -> "Config":
-        accounts = self.google.accounts if self.google is not None else {}
-        missing = [
-            f"{name}.account: konto {section.account} nie ma wpisu w google.accounts"
-            for name, section in (
-                ("calendar", self.calendar),
-                ("chat", self.chat),
-                ("tasks", self.tasks),
-            )
-            if section is not None and section.account not in accounts
-        ]
-        if missing:
-            raise ValueError("; ".join(missing))
-        return self
-
-    @model_validator(mode="after")
-    def _check_favorites_exist(self) -> "Config":
-        if self.macro_board is None:
+    def _check_favorites_exist(self) -> "MacrosSection":
+        if self.board is None:
             return self
-        known = {macro.id for macro in self.macros} | set(BUILTIN_MACRO_IDS)
+        known = {macro.id for macro in self.items} | set(BUILTIN_MACRO_IDS)
         unknown = [
-            f"macro_board.favorites: nieznane makro {macro_id}"
-            for macro_id in self.macro_board.favorites
+            f"nieznane makro {macro_id}"
+            for macro_id in self.board.favorites
             if macro_id not in known
         ]
         if unknown:
-            raise ValueError("; ".join(unknown))
+            raise _located_error(type(self).__name__, ("board", "favorites"), "; ".join(unknown))
         return self
+
+
+WEATHER_SECTION: SectionSpec[WeatherConfig, SecretsModel] = SectionSpec(
+    id="weather", model=WeatherConfig
+)
+ATLASSIAN_SECTION: SectionSpec[AtlassianSection, SecretsModel] = SectionSpec(
+    id="atlassian", model=AtlassianSection
+)
+GOOGLE_SECTION: SectionSpec[GoogleSection, SecretsModel] = SectionSpec(
+    id="google", model=GoogleSection
+)
+CLAUDE_SECTION: SectionSpec[ClaudeConfig, SecretsModel] = SectionSpec(
+    id="claude", model=ClaudeConfig, default_enabled=True
+)
+BROWSER_SECTION: SectionSpec[BrowserConfig, SecretsModel] = SectionSpec(
+    id="browser", model=BrowserConfig, default_enabled=True
+)
+MAIL_SECTION: SectionSpec[MailConfig, SecretsModel] = SectionSpec(id="mail", model=MailConfig)
+MEDIA_SECTION: SectionSpec[MediaConfig, SecretsModel] = SectionSpec(
+    id="media", model=MediaConfig, default_enabled=True
+)
+DISCORD_SECTION: SectionSpec[DiscordConfig, SecretsModel] = SectionSpec(
+    id="discord", model=DiscordConfig
+)
+MACROS_SECTION: SectionSpec[MacrosSection, SecretsModel] = SectionSpec(
+    id="macros", model=MacrosSection, default_enabled=True
+)
+# Sections not owned by a module yet; plan 2 moves them into modules one by one.
+UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = (
+    WEATHER_SECTION,
+    ATLASSIAN_SECTION,
+    GOOGLE_SECTION,
+    CLAUDE_SECTION,
+    BROWSER_SECTION,
+    MAIL_SECTION,
+    MEDIA_SECTION,
+    DISCORD_SECTION,
+    MACROS_SECTION,
+)
+
+
+def known_sections() -> tuple[SectionSpec[Any, Any], ...]:
+    """Every section a config may have."""
+    return UNMIGRATED_SECTIONS
+
+
+class Config(_Strict):
+    """Core keys as fields; every other top-level key is a section (`config_from_raw`)."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    version: Literal[2] = 2
+    api: ApiConfig = Field(default_factory=ApiConfig)
+    privacy: PrivacyConfig = Field(default_factory=PrivacyConfig)
+    logging: LoggingConfig = Field(default_factory=LoggingConfig)
+    ui: UiConfig = Field(default_factory=UiConfig)
+    display_usb: DisplayUsbConfig = Field(default_factory=DisplayUsbConfig)
+    # Validated section models by section id (internal; not a YAML key).
+    sections: dict[str, BaseModel] = Field(default_factory=dict)
+
+    def section(self, spec: SectionSpec[C, Any]) -> C | None:
+        """The section's model; its defaults when absent and enabled by default, else None."""
+        model = self.sections.get(spec.id)
+        if model is None:
+            return spec.model() if spec.default_enabled else None
+        if not isinstance(model, spec.model):
+            raise TypeError(
+                f"section {spec.id} holds {type(model).__name__}, not {spec.model.__name__}"
+            )
+        return model
+
+    def _enabled(self, spec: SectionSpec[C, Any]) -> C:
+        model = self.section(spec)
+        assert model is not None  # enabled by default
+        return model
+
+    # Read-only views of the v1 layout, kept while the callers move to `section()`.
+
+    @property
+    def weather(self) -> WeatherConfig | None:
+        return self.section(WEATHER_SECTION)
+
+    @property
+    def jira(self) -> JiraConfig | None:
+        atlassian = self.section(ATLASSIAN_SECTION)
+        return None if atlassian is None else atlassian.jira
+
+    @property
+    def bitbucket(self) -> BitbucketConfig | None:
+        atlassian = self.section(ATLASSIAN_SECTION)
+        return None if atlassian is None else atlassian.bitbucket
+
+    @property
+    def dev_repo(self) -> Path | None:
+        atlassian = self.section(ATLASSIAN_SECTION)
+        return None if atlassian is None else atlassian.dev_repo
+
+    @property
+    def branch(self) -> BranchConfig:
+        atlassian = self.section(ATLASSIAN_SECTION)
+        return BranchConfig() if atlassian is None else atlassian.branch
+
+    @property
+    def google(self) -> GoogleConfig | None:
+        google = self.section(GOOGLE_SECTION)
+        if google is None or not google.accounts:
+            return None
+        return GoogleConfig(accounts=google.accounts)
+
+    @property
+    def calendar(self) -> CalendarConfig | None:
+        google = self.section(GOOGLE_SECTION)
+        return None if google is None else google.calendar
+
+    @property
+    def chat(self) -> ChatConfig | None:
+        google = self.section(GOOGLE_SECTION)
+        return None if google is None else google.chat
+
+    @property
+    def tasks(self) -> TasksConfig | None:
+        google = self.section(GOOGLE_SECTION)
+        return None if google is None else google.tasks
+
+    @property
+    def claude(self) -> ClaudeConfig:
+        return self._enabled(CLAUDE_SECTION)
+
+    @property
+    def browser(self) -> BrowserConfig:
+        return self._enabled(BROWSER_SECTION)
+
+    @property
+    def mail(self) -> MailConfig | None:
+        return self.section(MAIL_SECTION)
+
+    @property
+    def media(self) -> MediaConfig:
+        return self._enabled(MEDIA_SECTION)
+
+    @property
+    def discord(self) -> DiscordConfig | None:
+        return self.section(DISCORD_SECTION)
+
+    @property
+    def macros(self) -> list[MacroConfig]:
+        return self._enabled(MACROS_SECTION).items
+
+    @property
+    def macro_board(self) -> MacroBoardConfig | None:
+        return self._enabled(MACROS_SECTION).board
+
+    @property
+    def standup(self) -> StandupConfig | None:
+        return self._enabled(MACROS_SECTION).standup
+
+
+_CORE_KEYS = frozenset(Config.model_fields) - {"sections"}
+
+
+def _error_lines(exc: ValidationError, prefix: tuple[str, ...] = ()) -> list[str]:
+    lines = []
+    for err in exc.errors():
+        loc = ".".join(str(part) for part in (*prefix, *err["loc"])) or "(całość)"
+        lines.append(f"  - {loc}: {err['msg'].removeprefix('Value error, ')}")
+    return lines
+
+
+def config_from_raw(
+    raw: Mapping[str, Any],
+    *,
+    source: str,
+    sections: Sequence[SectionSpec[Any, Any]] | None = None,
+) -> Config:
+    """Validate a raw config (v1 is migrated in memory); every error in one ConfigError.
+
+    `source` names the config in errors; `sections` are the known sections
+    (default `known_sections()`).
+    """
+    # Imported here: config_migration imports ConfigError from this module.
+    from zerknij.config_migration import CONFIG_VERSION, config_version, migrate_config_1_to_2
+
+    try:
+        version = config_version(raw)
+    except ConfigError as exc:
+        raise ConfigError(f"{source}: {exc}") from exc
+    if version == 1:
+        raw = migrate_config_1_to_2(raw)
+    elif version != CONFIG_VERSION:
+        raise ConfigError(
+            f"{source}: nieobsługiwana wersja konfiguracji {version} "
+            f"(obsługiwana: {CONFIG_VERSION})"
+        )
+    specs = {spec.id: spec for spec in (known_sections() if sections is None else sections)}
+    lines: list[str] = []
+    config: Config | None = None
+    try:
+        config = Config.model_validate({k: v for k, v in raw.items() if k in _CORE_KEYS})
+    except ValidationError as exc:
+        lines += _error_lines(exc)
+    models: dict[str, BaseModel] = {}
+    for key, value in raw.items():
+        if key in _CORE_KEYS:
+            continue
+        spec = specs.get(key)
+        if spec is None:
+            lines.append(f"  - {key}: nieznany klucz")
+            continue
+        if value is None and not spec.default_enabled:
+            continue  # an empty optional section is an absent one
+        try:
+            models[key] = spec.model.model_validate(value)
+        except ValidationError as exc:
+            lines += _error_lines(exc, (key,))
+    if lines or config is None:
+        raise ConfigError("\n".join([f"{source}: błędy konfiguracji:", *lines]))
+    return config.model_copy(update={"sections": models})
 
 
 def load_config(path: Path) -> Config:
@@ -927,11 +1160,4 @@ def load_config(path: Path) -> Config:
         raw = {}
     if not isinstance(raw, dict):
         raise ConfigError(f"{path}: oczekiwano mapy na najwyższym poziomie")
-    try:
-        return Config.model_validate(raw)
-    except ValidationError as exc:
-        lines = [f"{path}: błędy konfiguracji:"]
-        for err in exc.errors():
-            loc = ".".join(str(part) for part in err["loc"]) or "(całość)"
-            lines.append(f"  - {loc}: {err['msg'].removeprefix('Value error, ')}")
-        raise ConfigError("\n".join(lines)) from exc
+    return config_from_raw(raw, source=str(path))

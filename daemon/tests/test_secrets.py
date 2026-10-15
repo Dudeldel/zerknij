@@ -12,6 +12,7 @@ import pytest
 import structlog
 from pydantic import SecretStr
 
+from tests.helpers.config import make_config
 from tests.test_app import TOKEN
 from zerknij.app import Daemon
 from zerknij.config import ApiConfig, BitbucketConfig, Config, JiraConfig
@@ -24,7 +25,7 @@ BB_TOKEN = "test-token-bitbucket456"
 SECRET = "test-token-SEKRET"
 JIRA = JiraConfig(site="https://demo.atlassian.net", statuses=["Draft"])
 BITBUCKET = BitbucketConfig(workspace="demo-ws", repos=["alpha"])
-BOTH = Config(jira=JIRA, bitbucket=BITBUCKET)
+BOTH = make_config(jira=JIRA, bitbucket=BITBUCKET)
 NONE = Config()
 VALID = (
     f"jira:\n  email: {EMAIL}\n  api_token: {JIRA_TOKEN}\n"
@@ -77,8 +78,8 @@ def test_mode_is_checked_before_content(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("config", "name"),
     [
-        (Config(jira=JIRA), "jira"),
-        (Config(bitbucket=BITBUCKET), "bitbucket"),
+        (make_config(jira=JIRA), "jira"),
+        (make_config(bitbucket=BITBUCKET), "bitbucket"),
         (BOTH, "jira i bitbucket"),
     ],
 )
@@ -96,7 +97,7 @@ def test_missing_file_without_sections_is_fine(tmp_path: Path) -> None:
 
 def test_missing_bitbucket_section(tmp_path: Path) -> None:
     path = write(tmp_path, f"jira:\n  email: {EMAIL}\n  api_token: {JIRA_TOKEN}\n")
-    config = Config(bitbucket=BITBUCKET)
+    config = make_config(bitbucket=BITBUCKET)
     assert secrets_error(path, config) == (
         f"{path}: brak sekcji bitbucket (wymaga jej config.yaml)"
     )
@@ -104,7 +105,7 @@ def test_missing_bitbucket_section(tmp_path: Path) -> None:
 
 def test_empty_file_with_jira_section(tmp_path: Path) -> None:
     path = write(tmp_path, "")
-    assert secrets_error(path, Config(jira=JIRA)) == (
+    assert secrets_error(path, make_config(jira=JIRA)) == (
         f"{path}: brak sekcji jira (wymaga jej config.yaml)"
     )
 
@@ -140,7 +141,7 @@ def test_non_utf8_file(tmp_path: Path) -> None:
 
 def test_yaml_error_has_line_number_and_no_secret(tmp_path: Path) -> None:
     path = write(tmp_path, f"jira:\n  email: {EMAIL}\n  api_token: {SECRET}: [\n")
-    message = secrets_error(path, Config(jira=JIRA))
+    message = secrets_error(path, make_config(jira=JIRA))
     assert message == f"{path}: niepoprawny YAML (linia 3)"
     assert SECRET not in message
 
@@ -150,7 +151,7 @@ def test_invalid_date_value_is_yaml_error_without_value(tmp_path: Path, value: s
     """PyYAML raises a plain ValueError for a value that looks like a bad date."""
     path = write(tmp_path, f"jira:\n  email: {EMAIL}\n  api_token: {value}\n")
     with pytest.raises(SecretsError) as info:
-        load_secrets(path, Config(jira=JIRA))
+        load_secrets(path, make_config(jira=JIRA))
     message = str(info.value)
     assert message == f"{path}: niepoprawny YAML"
     for fragment in ("2026", "13", "45", "month", "day"):
@@ -170,7 +171,7 @@ def test_yaml_error_does_not_chain_original(tmp_path: Path) -> None:
 def test_validation_error_has_location_and_no_secret(tmp_path: Path) -> None:
     path = write(tmp_path, f"jira:\n  email: {EMAIL}\n  api_token: [{SECRET}]\n")
     with pytest.raises(SecretsError) as info:
-        load_secrets(path, Config(jira=JIRA))
+        load_secrets(path, make_config(jira=JIRA))
     message = str(info.value)
     assert message.startswith(f"{path}: błędy w pliku sekretów:\n  - jira.api_token: ")
     assert SECRET not in message

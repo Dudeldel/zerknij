@@ -11,6 +11,7 @@ from urllib.parse import unquote
 
 import pytest
 
+from tests.helpers import config as config_helper
 from zerknij.config import ApiConfig, Config, UiConfig
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
@@ -51,7 +52,9 @@ def make_config(tmp_path: Path, *, with_index: bool = True, **browser: object) -
     web_dir.mkdir()
     if with_index:
         (web_dir / "index.html").write_text("<p>ekran</p>", encoding="utf-8")
-    return Config(ui=UiConfig(dir=web_dir), **({"browser": browser} if browser else {}))
+    return config_helper.make_config(
+        ui=UiConfig(dir=web_dir), **({"browser": browser} if browser else {})
+    )
 
 
 async def test_launches_chrome_app_window_without_token_in_argv(

@@ -6,6 +6,7 @@ import httpx
 import pytest
 import respx
 
+from tests.helpers.config import make_config
 from tests.helpers.jira_fixtures import (
     ALL_STATUSES,
     CREDENTIALS,
@@ -42,7 +43,7 @@ async def test_without_section_is_disabled() -> None:
 
 
 async def test_without_credentials_is_skipped() -> None:
-    config = Config(jira=jira_config())
+    config = make_config(jira=jira_config())
     expected = [Check("Jira", False, "pominięto: brak poświadczeń z secrets.yaml")]
     assert await check_jira(config, None) == expected
     assert await check_jira(config, Secrets()) == expected
@@ -50,7 +51,7 @@ async def test_without_credentials_is_skipped() -> None:
 
 async def test_valid_statuses_and_results(respx_mock: respx.MockRouter) -> None:
     mock_ok(respx_mock)
-    checks = await check_jira(Config(jira=jira_config()), SECRETS)
+    checks = await check_jira(make_config(jira=jira_config()), SECRETS)
     assert checks == [
         Check("Jira: statusy", True, "3 nazw z jira.statuses istnieje"),
         Check("Jira", True, f"2 ticketów, API: {SITE}"),
@@ -59,7 +60,7 @@ async def test_valid_statuses_and_results(respx_mock: respx.MockRouter) -> None:
 
 async def test_gateway_api_is_shown_and_used(respx_mock: respx.MockRouter) -> None:
     mock_ok(respx_mock, GATEWAY)
-    checks = await check_jira(Config(jira=jira_config(api_base=GATEWAY)), SECRETS)
+    checks = await check_jira(make_config(jira=jira_config(api_base=GATEWAY)), SECRETS)
     assert checks[1] == Check("Jira", True, f"2 ticketów, API: {GATEWAY}")
 
 
@@ -67,7 +68,7 @@ async def test_unknown_status_name_is_reported_with_suggestion(
     respx_mock: respx.MockRouter,
 ) -> None:
     mock_ok(respx_mock)
-    checks = await check_jira(Config(jira=jira_config(statuses=["Draft", "ToDev"])), SECRETS)
+    checks = await check_jira(make_config(jira=jira_config(statuses=["Draft", "ToDev"])), SECRETS)
     assert checks[0].name == "Jira: statusy"
     assert not checks[0].ok
     assert checks[0].detail == 'Jira: nieznane nazwy statusów: "ToDev" (najbliższe: "To Dev")'
@@ -81,7 +82,7 @@ async def test_unauthorized_fails_both_with_auth_message(respx_mock: respx.MockR
     respx_mock.post(SITE + "/rest/api/3/search/jql").mock(
         return_value=httpx.Response(401, text="SEKRET")
     )
-    checks = await check_jira(Config(jira=jira_config()), SECRETS)
+    checks = await check_jira(make_config(jira=jira_config()), SECRETS)
     assert [check.name for check in checks] == ["Jira: statusy", "Jira"]
     for check in checks:
         assert not check.ok
