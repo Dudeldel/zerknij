@@ -141,3 +141,22 @@ def test_cycle_raises() -> None:
     with pytest.raises(ValueError, match=r"one.*two") as info:
         _resolve(modules)
     assert "three" not in str(info.value)
+
+
+def test_cascade_reaches_fixpoint_against_input_order() -> None:
+    top = sample_module("top", requires=[PLAYER])
+    middle = sample_module("middle", provides=[PLAYER], requires=[OPENER])
+    bottom = sample_module("bottom", provides=[OPENER], requires_platform={Capability.Terminal})
+    resolution = _resolve([top, middle, bottom])
+    assert resolution.enabled == ()
+    assert _reasons(resolution) == {
+        "top": ("Wymaga Player z modułu middle, który jest wyłączony", False),
+        "middle": ("Wymaga UrlOpener z modułu bottom, który jest wyłączony", False),
+        "bottom": ("Wymaga Terminal, niedostępne na tej platformie", False),
+    }
+
+
+def test_missing_section_wins_over_missing_capability() -> None:
+    modules = [sample_module("alpha", requires_platform={Capability.Terminal})]
+    resolution = resolve(modules, sample_config(modules, sections=[]), fake_platform())
+    assert _reasons(resolution) == {"alpha": ("Brak sekcji alpha w config.yaml", True)}
