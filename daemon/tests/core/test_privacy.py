@@ -485,6 +485,9 @@ def test_pinned_policy_of_full_catalog() -> None:
     snapshot = json.loads((SAMPLES / "snapshot_active.json").read_text(encoding="utf-8"))
     for name, count in PINNED_COUNTS.items():
         assert policy.counters[name](snapshot["topics"][name]["data"]) == count, name
+    # The snapshot has WhatsApp's `unread` at 0; both parts non-zero pin the sum.
+    messengers = {"messenger": {"unread": 2}, "whatsapp": {"unread": 5}}
+    assert policy.counters["messengers"](messengers) == 7
 
 
 @pytest.mark.parametrize("unread", [-1, "3", True, None])

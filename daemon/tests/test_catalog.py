@@ -113,6 +113,20 @@ def test_module_topic_without_lock_is_hidden() -> None:
         assert SECRET not in projected.model_dump_json()
 
 
+def test_counter_topic_without_count_is_hidden() -> None:
+    # `Module` rejects this spec, so the catalog is built from the spec directly.
+    catalog = TopicCatalog.build((TopicSpec("sample", SampleTopic, lock="counter", count=None),))
+    policy = catalog.privacy()
+    assert "sample" not in policy.visible
+    assert "sample" not in policy.counters
+    state = TopicState(status=TopicStatus.OK, data={"n": 4, "title": SECRET})
+    for show_counts in (True, False):
+        gate = PrivacyGate(show_counts=show_counts, policy=policy)
+        projected = gate.project_topic("sample", state, active=False)
+        assert projected.data is None
+        assert SECRET not in projected.model_dump_json()
+
+
 def test_module_event_without_locked_fields_loses_all_fields() -> None:
     catalog = full_catalog((sample_module(events=(EventSpec("sample.ping"),)),))
     policy = catalog.privacy()
