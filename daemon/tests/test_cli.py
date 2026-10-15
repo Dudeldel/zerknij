@@ -546,3 +546,107 @@ def test_install_service_stops_when_old_unit_cannot_be_retired(
     assert not (tmp_path / "config" / "zerknij").exists()
     assert not (tmp_path / "config" / "systemd" / "user" / "zerknij.service").exists()
     assert "deskstation.service" in capsys.readouterr().err
+
+
+V1_CONFIG = "api:\n  listen: 127.0.0.1:8765\nweather:\n  latitude: 52.2\n  longitude: 21.0\n"
+
+
+def _v1_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str = V1_CONFIG) -> Path:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "config.yaml").write_text(text, encoding="utf-8")
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    return config_dir / "config.yaml"
+
+
+def test_run_migrates_config_file_before_the_daemon_starts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _v1_config_dir(monkeypatch, tmp_path)
+    seen: list[str] = []
+
+    async def fake_run_daemon(*args: object, **kwargs: object) -> None:
+        seen.append(config.read_text(encoding="utf-8"))
+
+    monkeypatch.setattr("zerknij.app.run_daemon", fake_run_daemon)
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.masker", SecretMasker())
+
+    assert main(["run"]) == 0
+
+    assert len(seen) == 1 and seen[0].startswith("version: 2\n")
+    backup = config.with_name("config.yaml.bak-v1")
+    assert backup.read_text(encoding="utf-8") == V1_CONFIG
+    assert (
+        f"Konfiguracja przepisana do wersji 2: {config} (kopia: {backup}; "
+        "komentarze zostały tylko w kopii)" in capsys.readouterr().err
+    )
+
+
+def test_run_stops_with_2_when_file_migration_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import os
+
+    config = _v1_config_dir(monkeypatch, tmp_path)
+    started: list[bool] = []
+
+    async def fake_run_daemon(*args: object, **kwargs: object) -> None:
+        started.append(True)
+
+    def failing_replace(src: object, dst: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("zerknij.app.run_daemon", fake_run_daemon)
+    monkeypatch.setattr(os, "replace", failing_replace)
+
+    assert main(["run"]) == 2
+
+    assert started == []
+    assert config.read_text(encoding="utf-8") == V1_CONFIG
+    assert "No space left on device" in capsys.readouterr().err
+
+
+def test_doctor_migrates_files_and_prints_the_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from zerknij import doctor
+
+    config = _v1_config_dir(monkeypatch, tmp_path)
+    seen: list[str] = []
+
+    async def no_checks(**_: object) -> list[Check]:
+        seen.append(config.read_text(encoding="utf-8"))
+        return []
+
+    monkeypatch.setattr(doctor, "run_checks", no_checks)
+    monkeypatch.setattr(cli, "configure_logging", lambda level: None)
+
+    assert main(["doctor"]) == 0
+
+    assert len(seen) == 1 and seen[0].startswith("version: 2\n")
+    assert "Konfiguracja przepisana do wersji 2" in capsys.readouterr().err
+
+
+def test_doctor_reports_failed_migration_and_still_checks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from zerknij import doctor
+
+    text = V1_CONFIG + "unknown_key: 1\n"
+    config = _v1_config_dir(monkeypatch, tmp_path, text)
+    ran: list[bool] = []
+
+    async def no_checks(**_: object) -> list[Check]:
+        ran.append(True)
+        return []
+
+    monkeypatch.setattr(doctor, "run_checks", no_checks)
+    monkeypatch.setattr(cli, "configure_logging", lambda level: None)
+
+    assert main(["doctor"]) == 0
+
+    assert ran == [True]
+    assert config.read_text(encoding="utf-8") == text
+    assert "unknown_key: nieznany klucz" in capsys.readouterr().err

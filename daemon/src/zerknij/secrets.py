@@ -144,8 +144,7 @@ def load_secrets(path: Path, config: "Config") -> Secrets:
         ) from None
     except OSError as exc:
         raise SecretsError(f"{path}: nie można odczytać pliku ({exc.strerror})") from None
-    if mode & 0o077:
-        raise SecretsError(f"{path} ma uprawnienia {mode:o}; wymagane 600 (chmod 600 {path})")
+    check_secrets_mode(path, mode)
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -163,7 +162,20 @@ def load_secrets(path: Path, config: "Config") -> Secrets:
     return secrets
 
 
+def check_secrets_mode(path: Path, mode: int) -> None:
+    """Secrets readable or writable by anyone but the owner are an error."""
+    if mode & 0o077:
+        raise SecretsError(f"{path} ma uprawnienia {mode:o}; wymagane 600 (chmod 600 {path})")
+
+
 def _parse(path: Path, text: str, specs: list[SectionSpec[Any, Any]]) -> Secrets:
+    return secrets_from_raw(parse_secrets_text(path, text), source=str(path), specs=specs)
+
+
+def parse_secrets_text(path: Path, text: str) -> dict[str, Any]:
+    """The raw top-level mapping of a secrets file's text (empty file: `{}`). Error: SecretsError
+    without the file content.
+    """
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
@@ -178,7 +190,7 @@ def _parse(path: Path, text: str, specs: list[SectionSpec[Any, Any]]) -> Secrets
         raw = {}
     if not isinstance(raw, dict):
         raise SecretsError(f"{path}: oczekiwano mapy na najwyższym poziomie")
-    return secrets_from_raw(raw, source=str(path), specs=specs)
+    return raw
 
 
 def secrets_from_raw(

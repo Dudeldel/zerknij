@@ -1,10 +1,24 @@
-"""Migration of the raw (plain dict) config and secrets from layout v1 to v2."""
+"""Migration of the config and secrets from layout v1 to v2: raw (plain dict) and on disk."""
 
 import copy
-from collections.abc import Mapping
+import os
+import stat
+import tempfile
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from itertools import count
+from pathlib import Path
 from typing import Any
 
-from zerknij.config import ConfigError
+import yaml
+
+from zerknij.config import ConfigError, config_from_raw, parse_config_text
+from zerknij.secrets import (
+    SecretsError,
+    check_secrets_mode,
+    parse_secrets_text,
+    secrets_from_raw,
+)
 
 CONFIG_VERSION = 2
 
@@ -83,3 +97,231 @@ def migrate_secrets_1_to_2(raw: Mapping[str, Any]) -> dict[str, Any]:
             result["atlassian"] = atlassian
         # Otherwise the existing non-mapping stays for validation to report.
     return result
+
+
+# --- files ---
+
+SECRETS_MODE = 0o600
+_BACKUP_SUFFIX = ".bak-v1"
+
+
+@dataclass(frozen=True)
+class _Rewrite:
+    """A validated v2 replacement for a v1 file, not written yet."""
+
+    path: Path
+    original: bytes
+    data: bytes
+    mode: int  # of the new file
+    backup_mode: int
+    error: type[ConfigError] | type[SecretsError]
+    report: Callable[[Path], str]
+
+
+def migrate_files(config_path: Path, secrets_path: Path) -> list[str]:
+    """Rewrite v1 config and secrets files to v2; returns report lines. Error: ConfigError or
+    SecretsError (secrets errors never contain the file content).
+
+    Both files are read, migrated and validated before anything is written, so an invalid file
+    leaves both untouched. Each rewrite first copies the original bytes to a new backup
+    (`<name>.bak-v1`, then `.bak-v1.2`, ...; never overwritten), then replaces the file atomically.
+    Files other than v1 (v2, unknown version, missing) are left for the loaders. A symlinked v1
+    file is refused: rewriting would either replace the link with a plain file or write outside
+    the config directory.
+    """
+    rewrites = [
+        rewrite
+        for rewrite in (_config_rewrite(config_path), _secrets_rewrite(secrets_path))
+        if rewrite is not None
+    ]
+    done: list[str] = []
+    for rewrite in rewrites:
+        try:
+            done.append(_apply(rewrite))
+        except (ConfigError, SecretsError) as exc:
+            if not done:
+                raise
+            # The config is already rewritten: say so together with the secrets error.
+            raise rewrite.error("\n".join([*done, str(exc)])) from None
+    return done
+
+
+def _config_rewrite(path: Path) -> _Rewrite | None:
+    original = _read(path, ConfigError)
+    if original is None:
+        return None
+    raw = parse_config_text(path, _decode(path, original, ConfigError))
+    try:
+        if config_version(raw) != 1:
+            return None
+    except ConfigError:
+        return None  # a bad version is load_config's to report
+    data = _dump(path, migrate_config_1_to_2(raw), ConfigError)
+    # What will be on disk must load: validate the dumped text, not the in-memory dict.
+    config_from_raw(parse_config_text(path, data.decode("utf-8")), source=str(path))
+    _refuse_symlink(path, ConfigError)
+    mode = stat.S_IMODE(path.stat().st_mode)
+    return _Rewrite(
+        path,
+        original,
+        data,
+        mode,
+        mode,
+        ConfigError,
+        lambda backup: (
+            f"Konfiguracja przepisana do wersji 2: {path} "
+            f"(kopia: {backup}; komentarze zostały tylko w kopii)"
+        ),
+    )
+
+
+def _secrets_rewrite(path: Path) -> _Rewrite | None:
+    original = _read(path, SecretsError)
+    if original is None:
+        return None
+    raw = parse_secrets_text(path, _decode(path, original, SecretsError))
+    version = raw.get("version", 1)
+    if type(version) is not int or version != 1:
+        return None  # v2, or a bad version for load_secrets to report
+    # A file others can read is load_secrets' error too; we do not quietly fix it with a rewrite.
+    check_secrets_mode(path, stat.S_IMODE(path.stat().st_mode))
+    data = _dump(path, migrate_secrets_1_to_2(raw), SecretsError)
+    secrets_from_raw(parse_secrets_text(path, data.decode("utf-8")), source=str(path))
+    _refuse_symlink(path, SecretsError)
+    return _Rewrite(
+        path,
+        original,
+        data,
+        SECRETS_MODE,
+        SECRETS_MODE,
+        SecretsError,
+        lambda backup: f"Sekrety przepisane do wersji 2: {path} (kopia: {backup})",
+    )
+
+
+def _read(path: Path, error: type[ConfigError] | type[SecretsError]) -> bytes | None:
+    """The file's bytes (through a symlink); a missing file is None."""
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            raise error(f"{path}: nie można odczytać pliku (to nie jest zwykły plik)")
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise error(f"{path}: nie można odczytać pliku ({_reason(exc)})") from None
+
+
+def _decode(path: Path, data: bytes, error: type[ConfigError] | type[SecretsError]) -> str:
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise error(f"{path}: nie można odczytać pliku (kodowanie inne niż UTF-8)") from None
+
+
+def _dump(path: Path, data: dict[str, Any], error: type[ConfigError] | type[SecretsError]) -> bytes:
+    try:
+        return yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode("utf-8")
+    except (yaml.YAMLError, UnicodeEncodeError):
+        # Without the exception text: it may quote secrets.
+        raise error(
+            f"{path}: nie można zapisać treści w wersji 2; plik nie został zmieniony"
+        ) from None
+
+
+def _refuse_symlink(path: Path, error: type[ConfigError] | type[SecretsError]) -> None:
+    if path.is_symlink():
+        raise error(
+            f"{path} jest dowiązaniem symbolicznym, więc nie zostanie przepisany do wersji 2; "
+            "zastąp go zwykłym plikiem albo przepisz plik docelowy ręcznie (docs/setup.md)"
+        )
+
+
+def _apply(rewrite: _Rewrite) -> str:
+    path = rewrite.path
+    backup = _write_backup(rewrite)
+    try:
+        temp = _write_new(path.parent, path.name, rewrite.data, rewrite.mode)
+        try:
+            os.replace(temp, path)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    except OSError as exc:
+        _remove_quietly(backup)  # the original is untouched, so its copy is not needed
+        raise rewrite.error(
+            f"{path}: nie można zapisać pliku w wersji 2 ({_reason(exc)}); "
+            "plik nie został zmieniony"
+        ) from None
+    _sync_dir(path.parent)
+    return rewrite.report(backup)
+
+
+def _write_backup(rewrite: _Rewrite) -> Path:
+    """Original bytes to the first free `<name>.bak-v1[.N]`; an existing entry is never touched."""
+    path = rewrite.path
+    for number in count(1):
+        suffix = _BACKUP_SUFFIX if number == 1 else f"{_BACKUP_SUFFIX}.{number}"
+        backup = path.with_name(path.name + suffix)
+        try:
+            # O_EXCL: an existing file or symlink (even a dangling one) is never followed.
+            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, SECRETS_MODE)
+        except FileExistsError:
+            continue
+        except OSError as exc:
+            raise rewrite.error(_backup_failed(path, backup, exc)) from None
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                os.fchmod(handle.fileno(), rewrite.backup_mode)
+                handle.write(rewrite.original)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except OSError as exc:
+            _remove_quietly(backup)
+            raise rewrite.error(_backup_failed(path, backup, exc)) from None
+        _sync_dir(path.parent)
+        return backup
+    raise AssertionError("unreachable")
+
+
+def _backup_failed(path: Path, backup: Path, exc: OSError) -> str:
+    return f"{path}: nie można zapisać kopii {backup} ({_reason(exc)}); plik nie został zmieniony"
+
+
+def _write_new(directory: Path, name: str, data: bytes, mode: int) -> Path:
+    """Temporary file next to the target (same filesystem for `os.replace`), synced to disk."""
+    fd, temp = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".tmp")  # mode 0600
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            os.fchmod(handle.fileno(), mode)
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+    return Path(temp)
+
+
+def _sync_dir(directory: Path) -> None:
+    """Make a new or renamed entry durable; best effort, the file operation itself succeeded."""
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _remove_quietly(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _reason(exc: OSError) -> str:
+    return exc.strerror or type(exc).__name__

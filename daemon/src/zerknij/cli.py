@@ -13,6 +13,7 @@ from zerknij import claude_hooks, paths
 from zerknij.api.auth import TokenFileError, ensure_api_token, read_api_token
 from zerknij.api.schema import schema_json
 from zerknij.config import ApiConfig, ConfigError, load_config
+from zerknij.config_migration import migrate_files
 from zerknij.logging_setup import configure_logging, masker
 from zerknij.secrets import SecretsError, load_secrets
 
@@ -67,6 +68,7 @@ def _run() -> int:
     else:
         _migrate_legacy()
     try:
+        _migrate_files()
         config = load_config(paths.config_file())
         secrets = load_secrets(paths.secrets_file(), config)
         token = ensure_api_token(paths.api_token_file())
@@ -150,6 +152,12 @@ def _migrate_legacy() -> None:
         lambda: f"{_client_api().client_url}{claude_hooks.HOOK_URL_PATH}", now=datetime.now()
     )
     for line in report:
+        print(line, file=sys.stderr)
+
+
+def _migrate_files() -> None:
+    """Config and secrets files from layout v1 to v2. Error: ConfigError or SecretsError."""
+    for line in migrate_files(paths.config_file(), paths.secrets_file()):
         print(line, file=sys.stderr)
 
 
@@ -285,6 +293,10 @@ def main(argv: list[str] | None = None) -> int:
 
         # Integration logs (masked) only from WARNING, so that they do not mix with the results.
         configure_logging("WARNING")
+        try:
+            _migrate_files()
+        except (ConfigError, SecretsError) as exc:
+            print(exc, file=sys.stderr)  # the config and secrets checks show it again
         return print_checks(asyncio.run(run_checks(discover_repos=args.discover_repos)))
     try:
         if args.command == "state":

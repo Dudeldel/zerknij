@@ -1086,6 +1086,11 @@ def load_config(path: Path) -> Config:
         raise ConfigError(f"Brak pliku konfiguracji {path} (wzór: config.example.yaml)") from exc
     except (OSError, UnicodeDecodeError) as exc:
         raise ConfigError(f"{path}: nie można odczytać pliku: {exc}") from exc
+    return config_from_raw(parse_config_text(path, text), source=str(path))
+
+
+def parse_config_text(path: Path, text: str) -> dict[str, Any]:
+    """The raw top-level mapping of a config file's text (empty file: `{}`). Error: ConfigError."""
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
@@ -1094,4 +1099,4 @@ def load_config(path: Path) -> Config:
         raw = {}
     if not isinstance(raw, dict):
         raise ConfigError(f"{path}: oczekiwano mapy na najwyższym poziomie")
-    return config_from_raw(raw, source=str(path))
+    return raw
