@@ -863,8 +863,8 @@ class AtlassianSection(_Strict):
 class GoogleSection(_Strict):
     """Google accounts and the calendar, chat and tasks read from them."""
 
-    # Absent is allowed (the account check below names what is missing); an explicit
-    # mapping needs at least one account.
+    # Absent next to calendar, chat or tasks is reported by the account check below (it
+    # names the missing account); an explicit mapping needs at least one account.
     accounts: dict[GoogleAccountName, GoogleAccountConfig] = Field(
         default_factory=dict, min_length=1
     )
@@ -885,12 +885,19 @@ class GoogleSection(_Strict):
         ]
         if missing:
             raise ValueError("; ".join(missing))
+        if not self.accounts and (self.calendar, self.chat, self.tasks) == (None, None, None):
+            # An empty section: the same error as a required field.
+            missing_error = PydanticCustomError("missing", "Field required")
+            raise _located_error(type(self).__name__, ("accounts",), missing_error)
         return self
 
 
-def _located_error(model: str, loc: tuple[str, ...], message: str) -> ValidationError:
+def _value_error(message: str) -> PydanticCustomError:
+    return PydanticCustomError("value_error", "{message}", {"message": message})
+
+
+def _located_error(model: str, loc: tuple[str, ...], error: PydanticCustomError) -> ValidationError:
     """A validation error at `loc` inside the model (a model validator has no location)."""
-    error = PydanticCustomError("value_error", "{message}", {"message": message})
     return ValidationError.from_exception_data(
         model, [InitErrorDetails(type=error, loc=loc, input=None)]
     )
@@ -924,7 +931,9 @@ class MacrosSection(_Strict):
             if macro_id not in known
         ]
         if unknown:
-            raise _located_error(type(self).__name__, ("board", "favorites"), "; ".join(unknown))
+            raise _located_error(
+                type(self).__name__, ("board", "favorites"), _value_error("; ".join(unknown))
+            )
         return self
 
 

@@ -44,6 +44,8 @@ def migrate_config_1_to_2(raw: Mapping[str, Any]) -> dict[str, Any]:
     for key, value in raw.items():
         if key == "version" or key in _CORE_KEYS:
             continue
+        if value is None and (key == "google" or key in _MOVES):
+            continue  # a null v1 section (e.g. its lines commented out) is an absent one
         if key == "google":
             # v1 `google` holds `accounts`; a non-mapping is left for validation to report.
             content = dict(value) if isinstance(value, Mapping) else {"accounts": value}
@@ -68,7 +70,8 @@ def migrate_secrets_1_to_2(raw: Mapping[str, Any]) -> dict[str, Any]:
         if key == "version":
             continue
         if key in ("jira", "bitbucket"):
-            atlassian[key] = value
+            if value is not None:  # a null v1 entry is an absent one
+                atlassian[key] = value
         else:
             result[key] = value
     if atlassian:

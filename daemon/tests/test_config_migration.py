@@ -122,3 +122,14 @@ def test_colliding_unknown_atlassian_key_is_merged_without_mutating_input(
     assert v2["atlassian"] == {"x": 1, "jira": {"site": "s"}}
     assert v1 == {k: values[k] for k in order}
     assert values["atlassian"] == {"x": 1}
+
+
+def test_null_v1_sections_are_skipped() -> None:
+    raw = {"google": None, "jira": None, "macro_board": None, "standup": None, "calendar": None}
+    assert migrate_config_1_to_2(raw) == {"version": 2}
+    v2 = migrate_config_1_to_2({"jira": None, "bitbucket": {"workspace": "w"}})
+    assert v2 == {"version": 2, "atlassian": {"bitbucket": {"workspace": "w"}}}
+
+
+def test_null_v1_secrets_are_skipped() -> None:
+    assert migrate_secrets_1_to_2({"jira": None, "bitbucket": None}) == {"version": 2}

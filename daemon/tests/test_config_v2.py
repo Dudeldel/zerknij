@@ -264,3 +264,24 @@ def test_sections_hold_models() -> None:
     config = config_from_raw(raw(V2_TEXT), source="cfg.yaml")
     assert all(isinstance(model, BaseModel) for model in config.sections.values())
     assert set(config.sections) == {spec.id for spec in UNMIGRATED_SECTIONS}
+
+
+def test_null_v1_google_is_absent() -> None:
+    config = config_from_raw({"google": None}, source="cfg.yaml")
+    assert config.section(GOOGLE_SECTION) is None
+
+
+def test_null_v1_jira_creates_no_atlassian_section() -> None:
+    config = config_from_raw({"jira": None}, source="cfg.yaml")
+    assert config.section(ATLASSIAN_SECTION) is None
+    assert "atlassian" not in config.sections
+
+
+def test_v1_calendar_without_google_still_fails_the_account_check() -> None:
+    message = error("calendar: {account: work}\n")
+    assert "  - google: calendar.account: konto work nie ma wpisu w google.accounts" in message
+
+
+def test_empty_google_section_needs_accounts() -> None:
+    assert error("google: {}\n").endswith("\n  - google.accounts: Field required")
+    assert error("version: 2\ngoogle: {}\n").endswith("\n  - google.accounts: Field required")
