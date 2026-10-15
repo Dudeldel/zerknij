@@ -333,12 +333,14 @@ async def test_failed_build_inside_event_loop_closes_http_clients(
     assert client.is_closed
 
 
-def closing_modules(calls: list[str]) -> list[Module[Any, Any]]:
-    """Two modules with a sync, an async and a failing closer, then one whose build fails."""
+def closing_modules(calls: list[str], opened: list[Database]) -> list[Module[Any, Any]]:
+    """Two modules with sync, async and failing closers, then one whose build fails. An async
+    closer records whether the database was still open when it finished.
+    """
 
     async def async_closer(name: str) -> None:
         await asyncio.sleep(0)
-        calls.append(name)
+        calls.append(f"{name}:{'open' if _is_open(opened[0]) else 'closed'}")
 
     def failing_closer() -> None:
         raise RuntimeError("boom")
@@ -356,36 +358,61 @@ def closing_modules(calls: list[str]) -> list[Module[Any, Any]]:
         sample_module(
             "second",
             build=lambda _ctx: ModuleParts(
-                closers=[lambda: async_closer("second.a"), failing_closer]
+                closers=[
+                    lambda: async_closer("second.a"),
+                    failing_closer,
+                    lambda: calls.append("second.b"),
+                ]
             ),
         ),
         sample_module("broken", build=broken),
     ]
 
 
-def test_failed_build_runs_closers_of_built_modules(private_bus: str, tmp_path: Path) -> None:
+# Strict reverse build order, every async closer done while the database is still open.
+CLOSE_ORDER = ["second.b", "second.a:open", "first.b:open", "first.a"]
+
+
+@pytest.fixture
+def opened(monkeypatch: pytest.MonkeyPatch) -> list[Database]:
+    databases: list[Database] = []
+
+    class TrackedDatabase(Database):
+        def __init__(self, path: Path | None) -> None:
+            super().__init__(path)
+            databases.append(self)
+
+    monkeypatch.setattr(app, "Database", TrackedDatabase)
+    return databases
+
+
+def test_failed_build_runs_closers_of_built_modules(
+    private_bus: str, tmp_path: Path, opened: list[Database]
+) -> None:
     calls: list[str] = []
     with capture_logs() as logs, pytest.raises(ModuleStartupError):
         make_daemon(
             private_bus,
             tmp_path / "state.db",
-            modules=closing_modules(calls),
+            modules=closing_modules(calls, opened),
             first={},
             second={},
             broken={},
         )
-    assert calls == ["first.a", "second.a", "first.b"]
+    assert calls == CLOSE_ORDER
     failures = [entry for entry in logs if entry["event"] == "module_close_failed"]
     assert [(f["module"], f["error"]) for f in failures] == [("second", "RuntimeError")]
+    with pytest.raises(sqlite3.ProgrammingError):
+        opened[0].load_topics()
 
 
 async def test_failed_build_inside_event_loop_runs_closers_of_built_modules(
-    private_bus: str, tmp_path: Path
+    private_bus: str, tmp_path: Path, opened: list[Database]
 ) -> None:
     calls: list[str] = []
     factory = RecordingFactory()
-    modules = [http_module("http"), *closing_modules(calls)]
-    with pytest.raises(ModuleStartupError):
+    modules = [http_module("http"), *closing_modules(calls, opened)]
+    with capture_logs() as logs, pytest.raises(ModuleStartupError):
         make_daemon(
             private_bus,
             tmp_path / "state.db",
@@ -396,11 +423,24 @@ async def test_failed_build_inside_event_loop_runs_closers_of_built_modules(
             second={},
             broken={},
         )
-    assert calls == ["first.a"]  # sync closers run at once, the async ones in a task
-    await wait_until(lambda: len(calls) == 3)
-    assert calls == ["first.a", "second.a", "first.b"]
+    # Eager start: the closers up to the first suspension have run already.
+    assert calls == ["second.b"]
+    assert [entry["module"] for entry in logs if entry["event"] == "module_close_failed"] == [
+        "second"
+    ]
+    await wait_until(lambda: len(calls) == len(CLOSE_ORDER))
+    assert calls == CLOSE_ORDER
     await wait_until(lambda: all(client.is_closed for client in factory.clients))
     assert factory.clients
+    await wait_until(lambda: not _is_open(opened[0]))
+
+
+def _is_open(db: Database) -> bool:
+    try:
+        db.load_topics()
+    except sqlite3.ProgrammingError:
+        return False
+    return True
 
 
 def test_module_config_error_is_startup_error_and_closes_database(

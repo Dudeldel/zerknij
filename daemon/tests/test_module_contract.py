@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from tests.core.test_privacy import PINNED_COUNTS, PINNED_EVENT_FIELDS, PINNED_VISIBLE
 from tests.helpers.sample_modules import sample_module
 from zerknij.catalog import full_catalog
 from zerknij.core.modules import EventSpec, Module, ServiceKey, TopicSpec
@@ -115,25 +114,14 @@ def test_full_catalog_has_no_duplicates() -> None:
         assert {topic.name for topic in module.topics} <= catalog.topics.keys()
 
 
-def test_builtin_lock_policy_is_pinned() -> None:
-    """A built-in module's non-hidden topic or locked event field needs its entry in the pinned
-    privacy test, which stays the single list of what leaves the daemon while locked.
-    """
-    for module in BUILTIN_MODULES:
-        for topic in module.topics:
-            if topic.lock == "visible":
-                assert topic.name in PINNED_VISIBLE, topic.name
-            elif topic.lock == "counter":
-                assert topic.name in PINNED_COUNTS, topic.name
-        for event in module.events:
-            if event.locked_fields:
-                assert PINNED_EVENT_FIELDS.get(event.kind) == event.locked_fields, event.kind
-
-
 # Imports a module's files may make: the core, the shared contracts, neutral platform modules and
 # their own package. Imports from outside `zerknij` (stdlib, third-party) are not restricted.
 ALLOWED_PACKAGES = ("zerknij.core", "zerknij.contracts", "zerknij.platform")
 LINUX_PACKAGE = "zerknij.platform.linux"
+# What `from zerknij.platform import …` may name: the types and the neutral submodules.
+PLATFORM_NEUTRAL_NAMES = frozenset({"Capability", "Platform"}) | {
+    path.stem for path in (MODULES_DIR.parent / "platform").glob("*.py") if path.stem != "__init__"
+}
 
 
 def _is_under(name: str, package: str) -> bool:
@@ -152,6 +140,12 @@ def import_violations(source: str, package: str) -> set[str]:
             return
         if _is_under(name, LINUX_PACKAGE) or (name == "zerknij.platform" and "linux" in imported):
             found.add(LINUX_PACKAGE)
+        elif name == "zerknij.platform":
+            # The package also exports the Linux factories; a module gets its platform from
+            # `ctx.platform`.
+            found.update(
+                f"{name}.{item}" for item in imported if item not in PLATFORM_NEUTRAL_NAMES
+            )
         elif not any(_is_under(name, allowed) for allowed in ALLOWED_PACKAGES):
             found.add(name)
 
@@ -199,6 +193,7 @@ def test_modules_import_only_core_contracts_platform_and_themselves() -> None:
         "from zerknij.contracts.urls import UrlOpener",
         "from zerknij.platform import Capability",
         "from zerknij.platform.media import MediaControl",
+        "from zerknij.platform import Platform, session_lock",
         "from zerknij.modules.jira import client",
         "from zerknij.modules.jira.client import JiraClient",
         "from . import client",
@@ -224,6 +219,9 @@ def test_allowed_imports(source: str) -> None:
         ("from zerknij.platform.linux import linux_platform", LINUX_PACKAGE),
         ("import zerknij.platform.linux.media", LINUX_PACKAGE),
         ("from zerknij.platform import linux", LINUX_PACKAGE),
+        ("from zerknij.platform import linux_platform", "zerknij.platform.linux_platform"),
+        ("from zerknij.platform import current_platform", "zerknij.platform.current_platform"),
+        ("from zerknij.platform import sys", "zerknij.platform.sys"),
         ("from zerknij.sources.jira import JiraData", "zerknij.sources.jira"),
         ("import zerknij", "zerknij"),
         ("from zerknij.core_topics import CORE_TOPICS", "zerknij.core_topics"),

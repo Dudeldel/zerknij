@@ -4,7 +4,7 @@ import asyncio
 import inspect
 import signal
 import sqlite3
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -685,17 +685,7 @@ class Daemon:
         log.info("daemon_stopped")
 
     async def _close_modules(self) -> None:
-        """Module closers in reverse build order; a failing one does not hold up the rest."""
-        for built in reversed(self.built):
-            for closer in reversed(built.parts.closers):
-                try:
-                    result = closer()
-                    if inspect.isawaitable(result):
-                        await result
-                except Exception as exc:
-                    log.warning(
-                        "module_close_failed", module=built.module.id, error=type(exc).__name__
-                    )
+        await _close_built(self.built)
 
     async def _close_usb_link(self) -> None:
         if self.usb_link is not None:
@@ -711,54 +701,50 @@ class Daemon:
     def _release_now(self) -> None:
         """`_close_modules` and `_release` for a failed construction, which cannot await.
 
-        Closers of the modules built so far run in reverse build order; a sync one runs here,
-        an awaitable result is awaited together with the HTTP client closes. Inside a running
-        loop that starts eagerly (an unused client closes without suspending); without a loop
-        it runs in a fresh one.
+        One coroutine runs the closers of the modules built so far (reverse build order, each
+        awaited when it returns an awaitable), then closes the HTTP clients, then SQLite. Inside
+        a running loop it starts eagerly, so the work up to the first suspension (sync closers,
+        an unused client) is done before this returns; without a loop it runs in a fresh one.
         """
-        pending: list[tuple[str, Awaitable[None]]] = []
         built, self._built_so_far = self._built_so_far, []
-        for item in reversed(built):
-            for closer in reversed(item.parts.closers):
-                try:
-                    result = closer()
-                except Exception as exc:
-                    log.warning(
-                        "module_close_failed", module=item.module.id, error=type(exc).__name__
-                    )
-                    continue
-                if inspect.isawaitable(result):
-                    pending.append((item.module.id, result))
         clients, self._http_clients = self._http_clients, []
+        release = _release_after_failure(built, clients, self.db)
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
-            loop = None
-        if loop is None:
-            if clients or pending:
-                asyncio.run(_finish_release(pending, clients))
-        else:
-            task = asyncio.Task(_finish_release(pending, clients), loop=loop, eager_start=True)
-            if not task.done():
-                _pending_closes.add(task)
-                task.add_done_callback(_pending_closes.discard)
-        self.db.close()
+            asyncio.run(release)
+            return
+        task = asyncio.Task(release, loop=loop, eager_start=True)
+        if not task.done():
+            _pending_closes.add(task)
+            task.add_done_callback(_pending_closes.discard)
 
 
 # Strong references to closes that did not finish eagerly (a bare task may be garbage collected).
 _pending_closes: set[asyncio.Task[None]] = set()
 
 
-async def _finish_release(
-    closes: Sequence[tuple[str, Awaitable[None]]], clients: Sequence[httpx.AsyncClient]
+async def _close_built(built: Sequence[BuiltModule]) -> None:
+    """Module closers in reverse build order; a failing one does not hold up the rest."""
+    for item in reversed(built):
+        for closer in reversed(item.parts.closers):
+            try:
+                result = closer()
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as exc:
+                log.warning("module_close_failed", module=item.module.id, error=type(exc).__name__)
+
+
+async def _release_after_failure(
+    built: Sequence[BuiltModule], clients: Sequence[httpx.AsyncClient], db: Database
 ) -> None:
-    """The awaitable module closes of `_release_now` (in order), then the HTTP clients."""
-    for module, close in closes:
-        try:
-            await close
-        except Exception as exc:
-            log.warning("module_close_failed", module=module, error=type(exc).__name__)
-    await _close_http_clients(clients)
+    """The body of `Daemon._release_now`: module closers, HTTP clients, then the database."""
+    try:
+        await _close_built(built)
+        await _close_http_clients(clients)
+    finally:
+        db.close()
 
 
 async def _close_http_clients(clients: Sequence[httpx.AsyncClient]) -> None:
