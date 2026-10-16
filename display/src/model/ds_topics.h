@@ -26,7 +26,7 @@
 /*
  * Ids for actions whose limit in the daemon exceeds DS_STR_ID (limit + NUL;
  * these ids are ASCII, so the daemon's characters are bytes):
- * - mail.open: MAIL_ID_MAX_CHARS 1063 in src/zerknij/sources/mail.py
+ * - mail.open: MAIL_ID_MAX_CHARS 1063 in src/zerknij/modules/mail/source.py
  *   (account_id up to 64 + "/" + Message-ID up to 998);
  * - meet.join: event_id max_length 1024 in src/zerknij/actions/meet.py
  *   (calendar event ids, also next_id and the meeting.soon event);

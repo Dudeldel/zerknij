@@ -27,7 +27,8 @@ from tests.modules.atlassian.test_app import post_action, receive_text_until
 from tests.test_app import AUTH, make_daemon, status
 from zerknij.core.topics import TopicStatus
 from zerknij.modules import browser as browser_module
-from zerknij.sources.mail import gmail_message_url
+from zerknij.modules.mail.hub import MailHub
+from zerknij.modules.mail.source import gmail_message_url
 
 SECRET = "SEKRET"
 
@@ -177,8 +178,7 @@ async def test_mail_redacted_and_actions_when_locked(
                     and s.error.message == "Thunderbird niepołączony"
                 )
             )
-            assert daemon.mail_hub is not None
-            assert daemon.mail_hub.health().connected is False
+            assert daemon.extensions["thunderbird"].health().connected is False
         await daemon.stop()
         stopped = True
     finally:
@@ -194,7 +194,6 @@ async def test_daemon_without_mail_section(private_bus: str, tmp_path: Path) -> 
     assert state.error is not None and state.error.message == "Brak sekcji mail w config.yaml"
     assert "mail.open" not in daemon.registry.names()
     assert "thunderbird" not in daemon.extensions
-    assert daemon.mail_hub is None
 
     await daemon.start()
     try:
@@ -211,5 +210,5 @@ async def test_daemon_without_mail_section(private_bus: str, tmp_path: Path) -> 
 
 async def test_daemon_with_mail_section_wires_hub(private_bus: str, tmp_path: Path) -> None:
     daemon = make_daemon(private_bus, tmp_path / "state.db", mail=mail_config())
-    assert daemon.extensions["thunderbird"] is daemon.mail_hub
+    assert isinstance(daemon.extensions["thunderbird"], MailHub)
     assert "mail.open" in daemon.registry.names()

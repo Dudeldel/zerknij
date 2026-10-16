@@ -433,120 +433,6 @@
         ]
       }
     },
-    "messengers": {
-      "status": "ok",
-      "updated_at": "2026-10-06T09:40:30+02:00",
-      "error": null,
-      "data": {
-        "messenger": {
-          "unread": 3,
-          "open": true
-        },
-        "whatsapp": {
-          "unread": 0,
-          "open": false
-        }
-      }
-    },
-    "claude_sessions": {
-      "status": "ok",
-      "updated_at": "2026-10-06T09:40:30+02:00",
-      "error": null,
-      "data": {
-        "sessions": [
-          {
-            "id": "sess-a1",
-            "project": "demo-api",
-            "cwd": "/home/demo/projects/demo-api",
-            "state": "done",
-            "since": "2026-10-06T09:38:10+02:00"
-          },
-          {
-            "id": "sess-b2",
-            "project": "demo-ui",
-            "cwd": "/home/demo/projects/demo-ui",
-            "state": "waiting_input",
-            "since": "2026-10-06T09:30:45+02:00"
-          },
-          {
-            "id": "sess-c3",
-            "project": "zażółć",
-            "cwd": "/home/demo/projects/zazolc",
-            "state": "working",
-            "since": "2026-10-06T09:02:00+02:00"
-          }
-        ]
-      }
-    },
-    "claude_usage": {
-      "status": "ok",
-      "updated_at": "2026-10-06T09:40:30+02:00",
-      "error": null,
-      "data": {
-        "session_5h": {
-          "used_pct": 100.0,
-          "resets_at": "2026-10-06T13:20:00+02:00"
-        },
-        "weekly": {
-          "used_pct": 42.5,
-          "resets_at": "2026-10-09T10:00:00+02:00"
-        },
-        "stats": {
-          "today": {
-            "tokens": 1843200,
-            "cost_usd": 3.87
-          },
-          "month": {
-            "tokens": 41220500,
-            "cost_usd": 88.14
-          }
-        }
-      }
-    },
-    "discord": {
-      "status": "ok",
-      "updated_at": "2026-10-06T09:40:30+02:00",
-      "error": null,
-      "data": {
-        "running": true,
-        "unread": 5,
-        "conversations": [
-          {
-            "id": "efef2f90929703ff",
-            "name": "Marta Wiśniewska",
-            "kind": "dm",
-            "unread": 1,
-            "last": {
-              "sender": "Marta Wiśniewska",
-              "text": "Wrzucisz zrzut ekranu z błędem?",
-              "at": "2026-10-06T09:38:10+02:00"
-            }
-          },
-          {
-            "id": "cd1513823a140f81",
-            "name": "Paweł, Ola, Kuba",
-            "kind": "group",
-            "unread": 2,
-            "last": {
-              "sender": "Ola",
-              "text": "Gramy dziś o 20?",
-              "at": "2026-10-06T09:20:05+02:00"
-            }
-          },
-          {
-            "id": "cc21e1297ea6feb8",
-            "name": "Ekipa z serwera",
-            "kind": "group",
-            "unread": 1,
-            "last": {
-              "sender": "Kuba",
-              "text": "Ktoś ma link do nagrania z wczoraj? Szukam od rana i nic nie mogę znaleźć.",
-              "at": "2026-10-06T08:55:40+02:00"
-            }
-          }
-        ]
-      }
-    },
     "mail": {
       "status": "ok",
       "updated_at": "2026-10-06T09:40:30+02:00",
@@ -733,6 +619,120 @@
             "subject": "Zmiana adresu rozliczeniowego (20)",
             "received_at": "2026-10-06T06:43:00+02:00",
             "url": "https://mail.example.invalid/search/msg-981"
+          }
+        ]
+      }
+    },
+    "messengers": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "messenger": {
+          "unread": 3,
+          "open": true
+        },
+        "whatsapp": {
+          "unread": 0,
+          "open": false
+        }
+      }
+    },
+    "claude_sessions": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "sessions": [
+          {
+            "id": "sess-a1",
+            "project": "demo-api",
+            "cwd": "/home/demo/projects/demo-api",
+            "state": "done",
+            "since": "2026-10-06T09:38:10+02:00"
+          },
+          {
+            "id": "sess-b2",
+            "project": "demo-ui",
+            "cwd": "/home/demo/projects/demo-ui",
+            "state": "waiting_input",
+            "since": "2026-10-06T09:30:45+02:00"
+          },
+          {
+            "id": "sess-c3",
+            "project": "zażółć",
+            "cwd": "/home/demo/projects/zazolc",
+            "state": "working",
+            "since": "2026-10-06T09:02:00+02:00"
+          }
+        ]
+      }
+    },
+    "claude_usage": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "session_5h": {
+          "used_pct": 100.0,
+          "resets_at": "2026-10-06T13:20:00+02:00"
+        },
+        "weekly": {
+          "used_pct": 42.5,
+          "resets_at": "2026-10-09T10:00:00+02:00"
+        },
+        "stats": {
+          "today": {
+            "tokens": 1843200,
+            "cost_usd": 3.87
+          },
+          "month": {
+            "tokens": 41220500,
+            "cost_usd": 88.14
+          }
+        }
+      }
+    },
+    "discord": {
+      "status": "ok",
+      "updated_at": "2026-10-06T09:40:30+02:00",
+      "error": null,
+      "data": {
+        "running": true,
+        "unread": 5,
+        "conversations": [
+          {
+            "id": "efef2f90929703ff",
+            "name": "Marta Wiśniewska",
+            "kind": "dm",
+            "unread": 1,
+            "last": {
+              "sender": "Marta Wiśniewska",
+              "text": "Wrzucisz zrzut ekranu z błędem?",
+              "at": "2026-10-06T09:38:10+02:00"
+            }
+          },
+          {
+            "id": "cd1513823a140f81",
+            "name": "Paweł, Ola, Kuba",
+            "kind": "group",
+            "unread": 2,
+            "last": {
+              "sender": "Ola",
+              "text": "Gramy dziś o 20?",
+              "at": "2026-10-06T09:20:05+02:00"
+            }
+          },
+          {
+            "id": "cc21e1297ea6feb8",
+            "name": "Ekipa z serwera",
+            "kind": "group",
+            "unread": 1,
+            "last": {
+              "sender": "Kuba",
+              "text": "Ktoś ma link do nagrania z wczoraj? Szukam od rana i nic nie mogę znaleźć.",
+              "at": "2026-10-06T08:55:40+02:00"
+            }
           }
         ]
       }

@@ -18,7 +18,7 @@ from tests.test_app import NO_BUS, WEATHER, make_daemon
 from zerknij.app import Daemon
 from zerknij.contracts.browser import URL_OPENER
 from zerknij.core.topics import TopicStatus
-from zerknij.modules import weather
+from zerknij.modules import mail, weather
 
 OFF = {"enabled": False}
 SERVICE_REASON = "Wymaga UrlOpener z modułu browser, który jest wyłączony"
@@ -81,7 +81,10 @@ def test_hand_wiring_that_requires_the_opener_reports_the_service_reason(tmp_pat
 
 def test_without_a_provider_the_reason_names_no_module(tmp_path: Path) -> None:
     daemon = make_daemon(
-        NO_BUS, tmp_path / "state.db", modules=[weather.MODULE], mail=mail_config()
+        NO_BUS,
+        tmp_path / "state.db",
+        modules=[weather.MODULE, mail.MODULE],
+        mail=mail_config(),
     )
     try:
         assert disabled_reason(daemon, "mail") == (

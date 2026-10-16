@@ -1,8 +1,8 @@
 // Collecting the full mail state for the daemon (spec §7.6): accounts, unread counters
 // in the Inbox and up to 50 newest unread messages. `messenger` is injected.
 //
-// The limits are the same as in the daemon (`zerknij.hubs.mail`; enforced by
-// `tests/test_thunderbird_contract.py`): an item that would violate them is skipped or
+// The limits are the same as in the daemon (`zerknij.modules.mail.hub`; enforced by
+// `tests/modules/mail/test_thunderbird_contract.py`): an item that would violate them is skipped or
 // truncated here, because the daemon rejects the whole invalid state.
 
 export const MAX_ACCOUNTS = 100;

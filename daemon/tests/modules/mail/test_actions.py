@@ -14,20 +14,25 @@ from tests.helpers.mail import (
     tb_message,
 )
 from tests.helpers.opener import RecordingOpener
-from zerknij.actions.mail import NO_ACCOUNT, NOT_FOUND, MailOpenParams, register_mail_actions
-from zerknij.config import MailAccountConfig, MailConfig
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.store import StateStore
 from zerknij.core.topics import ErrorKind
-from zerknij.hubs.mail import MailState
-from zerknij.platform.launcher import LaunchError
-from zerknij.sources.mail import (
+from zerknij.modules.mail.actions import (
+    NO_ACCOUNT,
+    NOT_FOUND,
+    MailOpenParams,
+    register_mail_actions,
+)
+from zerknij.modules.mail.config import MailAccountConfig, MailConfig
+from zerknij.modules.mail.hub import MailState
+from zerknij.modules.mail.source import (
     MAIL_ID_MAX_CHARS,
     build_mail_view,
     gmail_inbox_url,
     gmail_message_url,
 )
+from zerknij.platform.launcher import LaunchError
 
 GMAIL_ID = "account1/work-msg@example.invalid"
 POCZTA_ID = "account3/poczta-msg@example.invalid"

@@ -11,7 +11,6 @@ from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
     DISCORD_SECTION,
     MACROS_SECTION,
-    MAIL_SECTION,
     MEDIA_SECTION,
     UNMIGRATED_SECTIONS,
     Config,
@@ -31,6 +30,7 @@ from zerknij.modules.browser.config import BROWSER_SECTION
 from zerknij.modules.claude.config import CLAUDE_SECTION, ClaudeConfig
 from zerknij.modules.google import GOOGLE_SECTION
 from zerknij.modules.google.config import GoogleSection
+from zerknij.modules.mail.config import MAIL_SECTION
 from zerknij.modules.weather.config import WEATHER_SECTION
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -185,9 +185,9 @@ def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
         ATLASSIAN_SECTION,
         GOOGLE_SECTION,
         CLAUDE_SECTION,
+        MAIL_SECTION,
     )
     assert [spec.id for spec in UNMIGRATED_SECTIONS] == [
-        "mail",
         "media",
         "discord",
         "macros",
@@ -409,7 +409,7 @@ def test_enabled_switch_works_for_sections_passed_explicitly() -> None:
 def test_v1_migration_adds_no_enabled_key() -> None:
     v1 = raw((FIXTURES / "config_v1_full.yaml").read_text(encoding="utf-8"))
     migrated = migrate_config_1_to_2(v1)
-    section_ids = {spec.id for spec in UNMIGRATED_SECTIONS}
+    section_ids = {spec.id for spec in UNMIGRATED_SECTIONS} | {MAIL_SECTION.id}
     sections = {key: value for key, value in migrated.items() if key in section_ids}
     assert sections and all("enabled" not in value for value in sections.values())
     assert config_from_raw(v1, source="v1.yaml").switched_off == frozenset()

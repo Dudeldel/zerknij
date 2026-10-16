@@ -6,16 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.config import MailAccountConfig, MailConfig, WebmailUrlConfig
-from zerknij.hubs import mail as hub
-from zerknij.hubs.mail import MailState
-from zerknij.sources.mail import build_mail_view
+from zerknij.modules.mail import hub
+from zerknij.modules.mail.config import MailAccountConfig, MailConfig, WebmailUrlConfig
+from zerknij.modules.mail.hub import MailState
+from zerknij.modules.mail.source import build_mail_view
 
-EXTENSIONS = Path(__file__).parents[1] / "extensions"
+EXTENSIONS = Path(__file__).parents[3] / "extensions"
 FIXTURE = EXTENSIONS / "tests" / "thunderbird" / "fixtures" / "mail_state.json"
 MAIL_STATE_JS = EXTENSIONS / "thunderbird" / "lib" / "mail_state.js"
 
-# JS constant (name) -> Python constant in `zerknij.hubs.mail`.
+# JS constant (name) -> Python constant in `zerknij.modules.mail.hub`.
 NUMERIC_CONSTANTS = {
     "MAX_ACCOUNTS": "MAX_STATE_ACCOUNTS",
     "MAX_MESSAGES": "MAX_STATE_MESSAGES",

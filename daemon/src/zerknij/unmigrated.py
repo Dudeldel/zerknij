@@ -3,7 +3,6 @@
 from zerknij.core.modules import EventSpec, TopicSpec
 from zerknij.macros.model import MacrosData
 from zerknij.sources.discord_logic import DiscordData
-from zerknij.sources.mail import MailData
 from zerknij.sources.media import MediaData
 from zerknij.sources.mic import MicData
 from zerknij.sources.system import SystemData
@@ -16,9 +15,6 @@ UNMIGRATED_TOPICS: tuple[TopicSpec, ...] = (
     TopicSpec(
         "discord", DiscordData, lock="counter", count=lambda data: data["unread"], volatile=True
     ),
-    # M5 (Thunderbird): sum of unread in the Odebrane (Inbox) folders of the accounts from the
-    # config.
-    TopicSpec("mail", MailData, lock="counter", count=lambda data: data["unread_total"]),
     # M7 (desktop)
     TopicSpec("media", MediaData),
     TopicSpec("mic", MicData),

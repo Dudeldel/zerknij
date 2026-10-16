@@ -18,13 +18,13 @@ from tests.helpers.mail import (
     tb_message,
 )
 from zerknij.api.schema import build_schema
-from zerknij.config import MailAccountConfig, MailConfig, WebmailUrlConfig
 from zerknij.core.clock import TZ
 from zerknij.core.db import Database
 from zerknij.core.store import StateStore
 from zerknij.core.topics import TopicState, TopicStatus
-from zerknij.hubs.mail import MailState
-from zerknij.sources.mail import (
+from zerknij.modules.mail.config import MailAccountConfig, MailConfig, WebmailUrlConfig
+from zerknij.modules.mail.hub import MailState
+from zerknij.modules.mail.source import (
     build_mail_view,
     gmail_inbox_url,
     gmail_message_url,

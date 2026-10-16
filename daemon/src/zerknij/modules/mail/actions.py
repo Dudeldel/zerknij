@@ -8,12 +8,12 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from zerknij.config import MailConfig
 from zerknij.contracts.browser import UrlOpener
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.store import StateStore
+from zerknij.modules.mail.config import MailConfig
+from zerknij.modules.mail.source import MAIL_ID_MAX_CHARS
 from zerknij.platform.launcher import LaunchError
-from zerknij.sources.mail import MAIL_ID_MAX_CHARS
 
 NOT_FOUND = "mail.open: brak wiadomości o tym id w temacie mail"
 NO_ACCOUNT = "mail.open: konto tej wiadomości nie ma wpisu w mail.accounts"

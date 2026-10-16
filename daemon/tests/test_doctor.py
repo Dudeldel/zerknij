@@ -340,6 +340,7 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
         "claude: limity",
         "claude: ccusage",
         "claude: hooki",
+        "moduł mail",
         "media (spotify)",
         "mic",
         "statystyki komputera",

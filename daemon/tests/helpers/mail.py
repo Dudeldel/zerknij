@@ -7,8 +7,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient
 
 from zerknij.api.auth import auth_middleware
-from zerknij.config import MailAccountConfig, MailConfig, WebmailUrlConfig
 from zerknij.hubs.base import ExtensionHub
+from zerknij.modules.mail.config import MailAccountConfig, MailConfig, WebmailUrlConfig
 
 AiohttpClient = Callable[[web.Application], Awaitable[TestClient[Any, Any]]]
 

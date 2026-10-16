@@ -31,9 +31,9 @@ from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.core.topics import ErrorKind, TopicStatus
-from zerknij.hubs.mail import MailHub, MailState
 from zerknij.logging_setup import HANDLER_NAME, configure_logging
-from zerknij.sources.mail import NOT_CONNECTED, MailSource, build_mail_view
+from zerknij.modules.mail.hub import MailHub, MailState
+from zerknij.modules.mail.source import NOT_CONNECTED, MailSource, build_mail_view
 
 SECRET = "SEKRET"
 COUNTS1 = {"account1": 1, "account2": 0, "account3": 0, "account4": 0}

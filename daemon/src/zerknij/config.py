@@ -5,7 +5,6 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal
-from urllib.parse import urlsplit
 
 import yaml
 from pydantic import (
@@ -92,69 +91,6 @@ class LoggingConfig(_Strict):
 
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
-
-
-class WebmailUrlConfig(_Strict):
-    """Fixed address of a webmail inbox (Outlook, Poczta): no link to the message (§17)."""
-
-    url: str
-
-    @field_validator("url")
-    @classmethod
-    def _check_url(cls, value: str) -> str:
-        if (
-            not value.startswith("https://")
-            or not urlsplit(value).hostname
-            or not value.isprintable()
-            or " " in value
-        ):
-            raise ValueError(
-                f"adres webmaila musi zaczynać się od https:// i mieć nazwę hosta: {value!r}"
-            )
-        # The address stays unchanged (the trailing `/` stays).
-        return value
-
-
-class MailAccountConfig(_Strict):
-    email: str
-    label: str
-    webmail: Literal["gmail"] | WebmailUrlConfig
-
-    @field_validator("email")
-    @classmethod
-    def _check_email(cls, value: str) -> str:
-        if _EMAIL_RE.fullmatch(value) is None:
-            raise ValueError(f"niepoprawny adres e-mail: {value!r}")
-        return value
-
-    @field_validator("label")
-    @classmethod
-    def _check_label(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("label nie może być pusty")
-        return value
-
-
-class MailConfig(_Strict):
-    accounts: list[MailAccountConfig] = Field(min_length=1)
-
-    @model_validator(mode="after")
-    def _check_unique_emails(self) -> "MailConfig":
-        seen: set[str] = set()
-        for account in self.accounts:
-            key = account.email.casefold()
-            if key in seen:
-                raise ValueError(f"adres e-mail powtarza się na liście: {account.email!r}")
-            seen.add(key)
-        return self
-
-    def account_for(self, email: str) -> MailAccountConfig | None:
-        """First account whose address is equal after `casefold()`, otherwise `None`."""
-        key = email.casefold()
-        for account in self.accounts:
-            if account.email.casefold() == key:
-                return account
-        return None
 
 
 class DiscordConfig(_Strict):
@@ -650,7 +586,6 @@ class MacrosSection(_Strict):
         return self
 
 
-MAIL_SECTION: SectionSpec[MailConfig, SecretsModel] = SectionSpec(id="mail", model=MailConfig)
 MEDIA_SECTION: SectionSpec[MediaConfig, SecretsModel] = SectionSpec(
     id="media", model=MediaConfig, default_enabled=True
 )
@@ -662,7 +597,6 @@ MACROS_SECTION: SectionSpec[MacrosSection, SecretsModel] = SectionSpec(
 )
 # Sections not owned by a module yet; plan 2 moves them into modules one by one.
 UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = (
-    MAIL_SECTION,
     MEDIA_SECTION,
     DISCORD_SECTION,
     MACROS_SECTION,

@@ -9,11 +9,11 @@ address to `mail.accounts` and announces new messages through `SeenStore`. Mail 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from zerknij.config import MailAccountConfig, MailConfig
 from zerknij.core.clock import TZ
 from zerknij.core.events import EventBus
 from zerknij.core.new_items import announce_new_items
@@ -21,7 +21,8 @@ from zerknij.core.preview import preview
 from zerknij.core.seen import SeenStore
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
-from zerknij.hubs.mail import MAX_STATE_MESSAGES, MailHub, MailState
+from zerknij.modules.mail.config import MailAccountConfig, MailConfig
+from zerknij.modules.mail.hub import MAX_STATE_MESSAGES, MailHub, MailState
 
 TOPIC = "mail"
 NOT_CONNECTED = "Thunderbird niepołączony"
@@ -54,6 +55,13 @@ class MailData(BaseModel):
     unread_total: int
     accounts: list[MailAccount]
     messages: list[MailMessage]
+
+
+def _mail_count(data: dict[str, Any]) -> int:
+    """Sum of unread in the Odebrane (Inbox) folders of the accounts from the config."""
+    # Unvalidated on purpose: `PrivacyGate` rejects a value that is not a count (fail-closed).
+    count: int = data["unread_total"]
+    return count
 
 
 @dataclass(frozen=True)

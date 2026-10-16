@@ -4,9 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.config import MAIL_SECTION, ConfigError, WebmailUrlConfig, load_config
+from zerknij.config import ConfigError, load_config
+from zerknij.modules.mail.config import MAIL_SECTION, WebmailUrlConfig
 
-REPO = Path(__file__).parents[1]
+REPO = Path(__file__).parents[3]
 
 VALID = (
     "mail:\n"

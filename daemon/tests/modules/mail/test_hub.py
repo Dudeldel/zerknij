@@ -23,8 +23,8 @@ from tests.helpers.mail import (
     tb_message,
 )
 from tests.helpers.wait import wait_until
-from zerknij.hubs.mail import MailHub
 from zerknij.logging_setup import HANDLER_NAME, configure_logging
+from zerknij.modules.mail.hub import MailHub
 
 SECRET = "SEKRET"
 

@@ -16,7 +16,6 @@ from aiohttp import web
 from zerknij import __version__, logging_setup
 from zerknij.actions.discord import register_discord_actions
 from zerknij.actions.macros import register_macro_actions
-from zerknij.actions.mail import register_mail_actions
 from zerknij.actions.media import register_media_actions
 from zerknij.actions.mic import register_mic_actions
 from zerknij.actions.refresh import register_refresh
@@ -30,31 +29,23 @@ from zerknij.catalog import full_catalog
 from zerknij.config import (
     DISCORD_SECTION,
     MACROS_SECTION,
-    MAIL_SECTION,
     MEDIA_SECTION,
     Config,
 )
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
-from zerknij.contracts.browser import BROWSER_TABS, URL_OPENER
+from zerknij.contracts.browser import BROWSER_TABS
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
-from zerknij.core.loader import (
-    BuiltModule,
-    Resolution,
-    build_modules,
-    missing_service_reason,
-    resolve,
-)
+from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
 from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ModuleParts, ServiceKey
 from zerknij.core.privacy import PrivacyGate, is_active
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.hubs.base import ExtensionHub
-from zerknij.hubs.mail import MailHub
 from zerknij.macros.engine import MacroEngine
 from zerknij.macros.standup import StandupMacro
 from zerknij.macros.steps import (
@@ -82,7 +73,6 @@ from zerknij.sources.health import (
     HealthSource,
     display_usb_disabled,
 )
-from zerknij.sources.mail import MailSource
 from zerknij.sources.media import MediaSource
 from zerknij.sources.mic import MicSource
 from zerknij.sources.session import SessionSource
@@ -139,8 +129,7 @@ class Daemon:
         if discord is not None and self.platform.notifications is None:
             raise StartupError(f"Brak {Capability.NotificationMonitor} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
-        # to clean up. Modules and the M5 block add their hubs (`_add_extension`) before
-        # `ApiServer` is created.
+        # to clean up. Modules add their hubs (`_add_extension`) before `ApiServer` is created.
         self.extensions: dict[str, ExtensionHub] = {}
         for hub in extension_hubs:
             self._add_extension(hub)
@@ -178,9 +167,6 @@ class Daemon:
             self._release_now()
             raise
         self.launcher: AppLauncher = self.platform.launcher
-        # The hand-wired mail part requires the browser's `UrlOpener`, as its module will: with
-        # its section present and no opener, its topic is disabled with the loader's reason.
-        opener = self._service(URL_OPENER)
         # Discord: a volatile topic from the session bus monitor; the discord.open action is always
         # registered.
         if discord is not None:
@@ -191,29 +177,6 @@ class Daemon:
         else:
             self.store.register("discord", disabled_reason="Brak sekcji discord w config.yaml")
         register_discord_actions(self.registry, self.launcher, discord)
-
-        # M5 (Thunderbird): hub, source and action, or a `disabled` topic.
-        self.mail_hub: MailHub | None = None
-        mail = config.section(MAIL_SECTION)
-        mail_blocked = self._blocked(MAIL_SECTION.id, URL_OPENER)
-        if mail_blocked is not None:
-            self.store.register("mail", disabled_reason=mail_blocked)
-        elif mail is not None:
-            assert opener is not None  # not blocked
-            self.mail_hub = MailHub(self.clock)
-            self._add_extension(self.mail_hub)
-            self.supervisor.add(
-                MailSource(
-                    self.mail_hub,
-                    mail,
-                    seen=self.seen,
-                    events=self.events,
-                    max_items=config.api.max_items,
-                )
-            )
-            register_mail_actions(self.registry, store=self.store, opener=opener, config=mail)
-        else:
-            self.store.register("mail", disabled_reason="Brak sekcji mail w config.yaml")
 
         # M7 block: the media topic and the media.* actions (always enabled).
         assert self.platform.media is not None  # checked at the start of __init__
@@ -389,14 +352,6 @@ class Daemon:
     def _service(self, key: ServiceKey[T]) -> T | None:
         """A service of a built module for the hand wiring; `None` when no built module has it."""
         return self.services.get(key)  # type: ignore[return-value]
-
-    def _blocked(self, section_id: str, key: ServiceKey[Any]) -> str | None:
-        """The loader's reason when a hand-wired section is present but its required service is
-        missing (a module would be disabled as a whole); otherwise `None`.
-        """
-        if section_id not in self.config.sections or key in self.services:
-            return None
-        return missing_service_reason(key, self.resolution)
 
     def _add_extension(self, hub: ExtensionHub) -> None:
         if hub.name in self.extensions:
