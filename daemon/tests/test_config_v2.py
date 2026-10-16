@@ -9,13 +9,11 @@ from pydantic import BaseModel
 
 from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
-    CLAUDE_SECTION,
     DISCORD_SECTION,
     MACROS_SECTION,
     MAIL_SECTION,
     MEDIA_SECTION,
     UNMIGRATED_SECTIONS,
-    ClaudeConfig,
     Config,
     ConfigError,
     MacrosSection,
@@ -30,6 +28,7 @@ from zerknij.core.sections import SectionSpec
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.config import AtlassianSection, BranchConfig
 from zerknij.modules.browser.config import BROWSER_SECTION
+from zerknij.modules.claude.config import CLAUDE_SECTION, ClaudeConfig
 from zerknij.modules.google import GOOGLE_SECTION
 from zerknij.modules.google.config import GoogleSection
 from zerknij.modules.weather.config import WEATHER_SECTION
@@ -185,16 +184,15 @@ def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
         BROWSER_SECTION,
         ATLASSIAN_SECTION,
         GOOGLE_SECTION,
+        CLAUDE_SECTION,
     )
     assert [spec.id for spec in UNMIGRATED_SECTIONS] == [
-        "claude",
         "mail",
         "media",
         "discord",
         "macros",
     ]
     assert {spec.id for spec in UNMIGRATED_SECTIONS if spec.default_enabled} == {
-        "claude",
         "media",
         "macros",
     }

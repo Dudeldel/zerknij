@@ -10,6 +10,7 @@ from tests.helpers.serial import pty_pair
 from tests.test_app import make_daemon
 from zerknij import doctor
 from zerknij.core.checks import Check
+from zerknij.modules.claude import checks as claude_checks
 from zerknij.platform import current_platform
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.serial import LinuxSerialPorts, SerialPort
@@ -55,7 +56,7 @@ async def test_doctor_default_platform_uses_guarded_serial_ports(
         seen.append(self)
         return await original(self)
 
-    async def fake_check(_config: Any) -> Check:
+    async def fake_check(_config: Any, **_: Any) -> Check:
         return Check("fake", True, "fake")
 
     config_dir = tmp_path / "config"
@@ -65,8 +66,8 @@ async def test_doctor_default_platform_uses_guarded_serial_ports(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/zerknij-guard-system")
     monkeypatch.setattr(shutil, "which", lambda name: None)
-    monkeypatch.setattr(doctor, "check_claude_usage", fake_check)
-    monkeypatch.setattr(doctor, "check_ccusage", fake_check)
+    monkeypatch.setattr(claude_checks, "check_claude_usage", fake_check)
+    monkeypatch.setattr(claude_checks, "check_ccusage", fake_check)
     monkeypatch.setattr(LinuxSerialPorts, "diagnose", recording)
     checks = await doctor.run_checks()
     assert len(seen) == 1

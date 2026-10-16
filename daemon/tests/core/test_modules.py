@@ -4,8 +4,11 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
+from zerknij.config import ApiConfig
 from zerknij.core.model import Strict
 from zerknij.core.modules import (
+    DEFAULT_CLIENT_URL,
+    CommandContext,
     CommandSpec,
     EventSpec,
     Module,
@@ -110,6 +113,14 @@ def test_parts_and_command_extensions_default_to_nothing() -> None:
     assert (
         CommandSpec("login", "zaloguj", command.configure, command.run, parent="auth").parent
         == "auth"
+    )
+
+
+def test_command_context_client_url_defaults_to_the_default_api() -> None:
+    ctx = CommandContext(load_config=lambda: None)  # type: ignore[arg-type, return-value]
+    assert ctx.client_url() == DEFAULT_CLIENT_URL == ApiConfig().client_url
+    assert CommandContext(ctx.load_config, client_url=lambda: "http://[::1]:1").client_url() == (
+        "http://[::1]:1"
     )
 
 

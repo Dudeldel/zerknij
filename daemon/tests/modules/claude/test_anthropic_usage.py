@@ -14,14 +14,14 @@ import structlog
 from zerknij.core import http_errors
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations import anthropic_usage
-from zerknij.integrations.anthropic_usage import (
+from zerknij.logging_setup import HANDLER_NAME, configure_logging, masker
+from zerknij.modules.claude import usage
+from zerknij.modules.claude.usage import (
     ANTHROPIC_BETA,
     SERVICE,
     USAGE_URL,
     AnthropicUsageClient,
 )
-from zerknij.logging_setup import HANDLER_NAME, configure_logging, masker
 
 TOKEN = "sk-ant-oat01-SYNTETYCZNY-0000"
 MARKER = "ZNACZNIK-TRESCI-7f3a"
@@ -90,7 +90,7 @@ async def test_uses_client_default_timeout_from_foundation(
 
         monkeypatch.setattr(http, "get", spy)
         await AnthropicUsageClient(http).fetch(TOKEN)
-    assert seen == [anthropic_usage.TIMEOUT]
+    assert seen == [usage.TIMEOUT]
 
 
 @pytest.mark.parametrize("status", [401, 403])
@@ -133,7 +133,7 @@ async def test_httpx_timeout(respx_mock: respx.MockRouter) -> None:
 
 
 async def test_total_timeout(respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(anthropic_usage, "TOTAL_TIMEOUT_S", 0.01)
+    monkeypatch.setattr(usage, "TOTAL_TIMEOUT_S", 0.01)
 
     async def slow(request: httpx.Request) -> httpx.Response:
         await asyncio.sleep(1)
@@ -178,7 +178,7 @@ def real_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[io.StringIO]:
     quiet = {name: logging.getLogger(name).level for name in ("httpx", "httpcore")}
     configure_logging("DEBUG")
     structlog.configure(cache_logger_on_first_use=False)
-    for module in (http_errors, anthropic_usage):
+    for module in (http_errors, usage):
         monkeypatch.setattr(module, "log", structlog.get_logger(module.__name__), raising=False)
     buffer = io.StringIO()
     [handler] = [h for h in root.handlers if h.get_name() == HANDLER_NAME]

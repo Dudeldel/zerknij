@@ -19,7 +19,7 @@ from aiohttp.web_urldispatcher import _default_expect_handler
 
 from zerknij.api.auth import UNAUTHORIZED_TEXT, request_authorized
 from zerknij.api.server import error_response
-from zerknij.sources.claude_sessions_logic import ClaudeHook
+from zerknij.modules.claude.sessions_logic import ClaudeHook
 
 log = structlog.get_logger(__name__)
 

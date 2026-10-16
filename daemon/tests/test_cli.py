@@ -18,14 +18,14 @@ from tests.helpers.sample_modules import sample_module
 from tests.helpers.wait import wait_until
 from tests.test_app import NO_BUS, TOKEN, make_daemon
 from zerknij import cli, paths
-from zerknij.api.hooks import HOOK_PATH
 from zerknij.app import ModuleStartupError, StartupError
-from zerknij.claude_hooks import HOOK_EVENTS
 from zerknij.cli import build_parser, main
 from zerknij.core.checks import Check
 from zerknij.core.modules import CommandContext, CommandSpec, Module, ModuleConfigError
 from zerknij.logging_setup import SecretMasker
 from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules.claude.hooks import HOOK_EVENTS
+from zerknij.modules.claude.routes import HOOK_PATH
 from zerknij.modules.google import GOOGLE_SECTION
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
@@ -84,8 +84,9 @@ def test_module_command_name_clash_raises(name: str) -> None:
     clashing = dataclasses.replace(greet_command([]), name=name)
     first = module_with_commands("first", greet_command([]))
     second = module_with_commands("second", clashing)
+    # `claude-hooks` is the Claude module's command.
     with pytest.raises(ValueError, match=name):
-        build_parser(modules=[first, second])
+        build_parser(modules=[*BUILTIN_MODULES, first, second])
 
 
 def test_module_command_with_parent_goes_under_that_group() -> None:
@@ -429,6 +430,38 @@ def test_claude_hooks_use_configured_api_address(
     )
     assert main(["claude-hooks", "install"]) == 0
     assert f"http://127.0.0.1:9123{HOOK_PATH}" in script.read_text(encoding="utf-8")
+
+
+def test_claude_hooks_with_unreadable_config_use_the_default_api_address(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, script = use_claude_dirs(monkeypatch, tmp_path)
+    (tmp_path / "config").mkdir(mode=0o700)
+    (tmp_path / "config" / "config.yaml").write_text("api: [zepsute\n", encoding="utf-8")
+    assert main(["claude-hooks", "install"]) == 0
+    assert f"http://127.0.0.1:8765{HOOK_PATH}" in script.read_text(encoding="utf-8")
+
+
+def test_command_context_reads_the_client_url_on_demand(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "config"))
+    ctx = cli.command_context()
+    assert ctx.client_url() == "http://127.0.0.1:8765"
+    (tmp_path / "config").mkdir(mode=0o700)
+    (tmp_path / "config" / "config.yaml").write_text(
+        "api:\n  listen: '[::1]:9124'\n", encoding="utf-8"
+    )
+    assert ctx.client_url() == "http://[::1]:9124"
+
+
+def test_claude_hooks_help_comes_with_the_module_commands(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    build_parser().print_help()
+    out = capsys.readouterr().out
+    assert "dodaj lub usuń hooki Claude Code (§7.12)" in out
+    assert out.index("claude-hooks") > out.index("install-service")
 
 
 def test_claude_hooks_with_bad_settings_exit_1(

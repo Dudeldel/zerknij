@@ -3,11 +3,12 @@
 from typing import Any
 
 from zerknij.core.modules import Module
-from zerknij.modules import atlassian, browser, google, weather
+from zerknij.modules import atlassian, browser, claude, google, weather
 
 BUILTIN_MODULES: tuple[Module[Any, Any], ...] = (
     weather.MODULE,
     browser.MODULE,
     atlassian.MODULE,
     google.MODULE,
+    claude.MODULE,
 )

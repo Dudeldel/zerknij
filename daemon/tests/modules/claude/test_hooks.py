@@ -18,8 +18,8 @@ import pytest
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
-from zerknij import claude_hooks
-from zerknij.claude_hooks import (
+from zerknij.modules.claude import hooks as claude_hooks
+from zerknij.modules.claude.hooks import (
     HOOK_EVENTS,
     HOOK_URL_PATH,
     HooksError,
@@ -113,7 +113,7 @@ def our_entries(document: dict[str, Any], event: str, command: str) -> list[dict
 
 
 def test_hook_url_path_matches_daemon_endpoint() -> None:
-    from zerknij.api.hooks import HOOK_PATH
+    from zerknij.modules.claude.routes import HOOK_PATH
 
     assert HOOK_URL_PATH == HOOK_PATH == "/hooks/claude"
     assert HOOK_EVENTS == (

@@ -1,8 +1,8 @@
 """`claude_sessions` topic (spec §7.12): Claude Code sessions from hooks.
 
 The source polls nothing: hooks call `handle_hook` (from the event loop thread), and `run` only
-loads the saved sessions and cleans up expired ones. State is also kept in SQLite so that a
-daemon restart does not lose sessions.
+loads the saved sessions and cleans up expired ones. State is also kept in SQLite (the module's
+`claude_sessions` table) so that a daemon restart does not lose sessions.
 """
 
 import os
@@ -14,11 +14,10 @@ from pathlib import PurePosixPath
 import structlog
 
 from zerknij.core.clock import Clock
-from zerknij.core.db import ClaudeSessionRow, Database
 from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import EventSource, SourceContext
-from zerknij.sources.claude_sessions_logic import (
+from zerknij.modules.claude.sessions_logic import (
     STALE_AFTER,
     ClaudeHook,
     ClaudeSession,
@@ -27,6 +26,7 @@ from zerknij.sources.claude_sessions_logic import (
     ClaudeSessionState,
     apply_hook,
 )
+from zerknij.modules.claude.store import ClaudeSessionRow, ClaudeSessionStore
 
 log = structlog.get_logger(__name__)
 
@@ -56,7 +56,7 @@ class ClaudeSessionsSource(EventSource):
         self,
         store: StateStore,
         events: EventBus,
-        db: Database,
+        sessions: ClaudeSessionStore,
         clock: Clock,
         *,
         max_items: int,
@@ -64,7 +64,7 @@ class ClaudeSessionsSource(EventSource):
     ) -> None:
         self._store = store
         self._events = events
-        self._db = db
+        self._table = sessions
         self._clock = clock
         self._max_items = max_items
         self._prune_period_s = prune_period_s
@@ -73,7 +73,7 @@ class ClaudeSessionsSource(EventSource):
 
     def _load(self) -> None:
         try:
-            rows = self._db.load_claude_sessions()
+            rows = self._table.load()
         except sqlite3.Error as exc:
             log.warning("claude_session_load_failed", error=type(exc).__name__)
             return
@@ -95,11 +95,11 @@ class ClaudeSessionsSource(EventSource):
         if outcome.session is None:
             if current is not None:
                 del self._sessions[hook.session_id]
-                self._persist(partial(self._db.delete_claude_session, hook.session_id))
+                self._persist(partial(self._table.delete, hook.session_id))
                 changed = True
         elif outcome.session != current:
             self._sessions[hook.session_id] = outcome.session
-            self._persist(partial(self._db.upsert_claude_session, _row(outcome.session)))
+            self._persist(partial(self._table.upsert, _row(outcome.session)))
             changed = True
         if self._prune():
             changed = True
@@ -127,7 +127,7 @@ class ClaudeSessionsSource(EventSource):
         stale = [s.id for s in self._sessions.values() if now - s.last_event_at >= STALE_AFTER]
         for session_id in stale:
             del self._sessions[session_id]
-            self._persist(partial(self._db.delete_claude_session, session_id))
+            self._persist(partial(self._table.delete, session_id))
         return bool(stale)
 
     def _persist(self, write: Callable[[], None]) -> None:

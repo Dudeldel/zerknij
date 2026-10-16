@@ -2,8 +2,6 @@
 
 from zerknij.core.modules import EventSpec, TopicSpec
 from zerknij.macros.model import MacrosData
-from zerknij.sources.claude_sessions_logic import ClaudeSessionsData
-from zerknij.sources.claude_usage import ClaudeUsageData
 from zerknij.sources.discord_logic import DiscordData
 from zerknij.sources.mail import MailData
 from zerknij.sources.media import MediaData
@@ -13,13 +11,6 @@ from zerknij.sources.system import SystemData
 # A counter computes N for `data: {count: N}` outside the `active` state (spec §6). A topic that is
 # neither visible nor a counter is hidden entirely (fail-closed).
 UNMIGRATED_TOPICS: tuple[TopicSpec, ...] = (
-    TopicSpec(
-        "claude_sessions",
-        ClaudeSessionsData,
-        lock="counter",
-        count=lambda data: len(data["sessions"]),
-    ),
-    TopicSpec("claude_usage", ClaudeUsageData),
     # Discord: the last counter from LauncherEntry, without it the sum of the conversations'
     # `unread`.
     TopicSpec(

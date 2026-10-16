@@ -6,6 +6,7 @@ before writing, an atomic write with a check that the file has not changed since
 error messages consisting only of the path and a fixed description: `env` may hold secrets.
 """
 
+import argparse
 import copy
 import itertools
 import json
@@ -13,11 +14,15 @@ import math
 import os
 import shlex
 import stat
+import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from zerknij import paths
+from zerknij.core.modules import CommandContext, CommandSpec
 
 HOOK_EVENTS: tuple[str, ...] = (
     "SessionStart",
@@ -70,6 +75,11 @@ class _DuplicateKeyError(ValueError):
 
 class _NonFiniteError(ValueError):
     pass
+
+
+def hook_url(client_url: str) -> str:
+    """Address the hook script posts to, from the daemon's address for local clients."""
+    return f"{client_url}{HOOK_URL_PATH}"
 
 
 def hook_command(script: Path) -> str:
@@ -426,3 +436,70 @@ def _save_settings(
         if not replaced and backup is not None:
             backup.unlink(missing_ok=True)  # nothing changed, a backup would be misleading
     return backup
+
+
+# --- the `claude-hooks` command ---
+
+RELOAD_NOTE = "Działające sesje Claude Code wczytają zmianę same (`/hooks` pokazuje wpisy)."
+
+
+def _configure(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("operation", choices=["install", "uninstall"])
+
+
+def run_claude_hooks(args: argparse.Namespace, ctx: CommandContext) -> int:
+    settings = paths.claude_settings_file()
+    # Absolute paths, because Claude Code runs the hook in the session directory.
+    script = paths.claude_hook_script().absolute()
+    token_file = paths.api_token_file().absolute()
+    try:
+        if args.operation == "install":
+            installed = install(
+                settings,
+                script,
+                token_file=token_file,
+                url=hook_url(ctx.client_url()),
+                now=datetime.now(),
+            )
+            _report_install(installed, settings, script, token_file)
+        else:
+            _report_uninstall(uninstall(settings, script, now=datetime.now()), settings)
+    except HooksError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+def _report_install(result: InstallResult, settings: Path, script: Path, token_file: Path) -> None:
+    if result.added_events:
+        print(f"Dodano hooki Zerknij w {settings}: {', '.join(result.added_events)}")
+    else:
+        print(f"Hooki Zerknij już zainstalowane w {settings}")
+    if result.backup is not None:
+        print(f"Kopia poprzedniej wersji: {result.backup}")
+    print(f"Skrypt hooka: {script}" + (" (zapisany)" if result.script_changed else ""))
+    if not token_file.exists():
+        print(
+            f"Uwaga: brak {token_file}; hook zacznie działać po pierwszym `zerknij run`",
+            file=sys.stderr,
+        )
+    if result.settings_changed:
+        print(RELOAD_NOTE)
+
+
+def _report_uninstall(result: UninstallResult, settings: Path) -> None:
+    if not result.removed:
+        print(f"Brak hooków Zerknij w {settings}")
+        return
+    print(f"Usunięto wpisy hooków Zerknij z {settings}: {result.removed}")
+    if result.backup is not None:
+        print(f"Kopia poprzedniej wersji: {result.backup}")
+    print(RELOAD_NOTE)
+
+
+CLAUDE_HOOKS_COMMAND = CommandSpec(
+    name="claude-hooks",
+    help="dodaj lub usuń hooki Claude Code (§7.12)",
+    configure=_configure,
+    run=run_claude_hooks,
+)

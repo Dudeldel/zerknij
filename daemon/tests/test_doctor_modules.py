@@ -79,7 +79,8 @@ async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
     names = [check.name for check in checks]
     # The place of today's weather line: the first module's lines follow lock detection, then
-    # the hand-wired checks (Jira and Google moved into modules, so `claude` comes first).
+    # the hand-wired checks (Jira, Google and Claude moved into modules, so the desktop ones
+    # come first).
     assert names[:7] == [
         "config",
         "token API",
@@ -87,7 +88,7 @@ async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired
         "blokada",
         "sample: a",
         "sample: b",
-        "claude: limity",
+        "media (spotify)",
     ]
     assert module_lines(checks, 2) == [first, second]
 
@@ -395,3 +396,23 @@ async def test_without_secrets_a_module_requiring_none_is_built() -> None:
     checks, _ = await doctor.module_checks(config, None, fake_platform(), [module])
     assert checks == []
     assert built == ["secret"]
+
+
+async def test_module_context_gets_the_client_url_of_the_config_api(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: list[str] = []
+
+    def build(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        seen.append(ctx.client_url)
+        return ModuleParts()
+
+    module = sample_module("sample", build=build)
+    use_config(monkeypatch, tmp_path, [module], "sample")
+    config = doctor.check_config()[1]
+    assert config is not None
+    api = config.api.model_copy(update={"listen": "127.0.0.1:9123"})
+    configured = config.model_copy(update={"api": api})
+    monkeypatch.setattr(doctor, "check_config", lambda: (Check("config", True, "t"), configured))
+    await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
+    assert seen == ["http://127.0.0.1:9123"]

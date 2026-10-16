@@ -24,7 +24,6 @@ from zerknij import app
 from zerknij.app import SHUTDOWN_TIMEOUT_S, Daemon, StartupError, run_daemon
 from zerknij.config import (
     ApiConfig,
-    ClaudeConfig,
     DiscordConfig,
     DisplayUsbConfig,
     known_sections,
@@ -36,10 +35,11 @@ from zerknij.core.http import make_http_client
 from zerknij.core.modules import Module
 from zerknij.core.topics import TopicStatus
 from zerknij.hubs.base import ExtensionHub
-from zerknij.integrations.anthropic_usage import USAGE_URL
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.browser.config import BROWSER_SECTION, BrowserConfig
 from zerknij.modules.browser.hub import ExtensionUrlOpener
+from zerknij.modules.claude.config import ClaudeConfig
+from zerknij.modules.claude.usage import USAGE_URL
 from zerknij.modules.weather.client import FORECAST_URL
 from zerknij.modules.weather.config import WeatherConfig
 from zerknij.platform import Platform
@@ -272,7 +272,10 @@ async def test_claude_hooks_reach_ws_client_through_the_privacy_gate(
     finally:
         await daemon.stop()
         desktop.bus.disconnect()
-    assert daemon.claude_sessions.topic == "claude_sessions"
+    assert [source.topic for source in daemon.module("claude").sources] == [
+        "claude_sessions",
+        "claude_usage",
+    ]
 
 
 async def test_daemon_publishes_claude_usage_from_its_own_client(

@@ -6,12 +6,11 @@ import json
 import sys
 from collections.abc import Sequence
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import aiohttp
 
-from zerknij import claude_hooks, paths
+from zerknij import paths
 from zerknij.api.auth import TokenFileError, ensure_api_token, read_api_token
 from zerknij.api.schema import schema_json
 from zerknij.config import ApiConfig, ConfigError, load_config
@@ -19,6 +18,7 @@ from zerknij.config_migration import migrate_files
 from zerknij.core.modules import CommandContext, Module, ModuleConfigError, SectionReader
 from zerknij.logging_setup import configure_logging, masker
 from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules.claude.hooks import hook_url
 from zerknij.secrets import SecretsError, load_secrets
 
 # `state` reads from the daemon's memory; a longer wait means the daemon hangs. `action` keeps
@@ -57,8 +57,6 @@ def build_parser(
     )
     sub.add_parser("install-service", help="zainstaluj i uruchom unit systemd --user")
     sub.add_parser("ui", help="otwórz ekran (klient display) w oknie Chrome 800x480")
-    hooks = sub.add_parser("claude-hooks", help="dodaj lub usuń hooki Claude Code (§7.12)")
-    hooks.add_argument("operation", choices=["install", "uninstall"])
     add_module_commands(sub, modules)
     return parser
 
@@ -98,9 +96,15 @@ def _load_config_for_command() -> SectionReader:
         raise ModuleConfigError(str(exc)) from exc
 
 
+def _client_url() -> str:
+    return _client_api().client_url
+
+
 def command_context() -> CommandContext:
-    """What a module command gets: the config loaded on demand (v1 migrated in memory only)."""
-    return CommandContext(load_config=_load_config_for_command)
+    """What a module command gets: the config loaded on demand (v1 migrated in memory only) and
+    the daemon's address from its `api` section (the default `api` when the config is unreadable).
+    """
+    return CommandContext(load_config=_load_config_for_command, client_url=_client_url)
 
 
 def _run() -> int:
@@ -202,9 +206,7 @@ def _migrate_legacy() -> None:
     from zerknij import legacy
 
     report = legacy.migrate_dirs()
-    report += legacy.migrate_hooks(
-        lambda: f"{_client_api().client_url}{claude_hooks.HOOK_URL_PATH}", now=datetime.now()
-    )
+    report += legacy.migrate_hooks(lambda: hook_url(_client_url()), now=datetime.now())
     for line in report:
         print(line, file=sys.stderr)
 
@@ -265,60 +267,6 @@ async def _watch(topics: list[str]) -> int:
     return 0
 
 
-RELOAD_NOTE = "Działające sesje Claude Code wczytają zmianę same (`/hooks` pokazuje wpisy)."
-
-
-def _claude_hooks(operation: str) -> int:
-    settings = paths.claude_settings_file()
-    # Absolute paths, because Claude Code runs the hook in the session directory.
-    script = paths.claude_hook_script().absolute()
-    token_file = paths.api_token_file().absolute()
-    try:
-        if operation == "install":
-            url = f"{_client_api().client_url}{claude_hooks.HOOK_URL_PATH}"
-            installed = claude_hooks.install(
-                settings, script, token_file=token_file, url=url, now=datetime.now()
-            )
-            _report_install(installed, settings, script, token_file)
-        else:
-            _report_uninstall(
-                claude_hooks.uninstall(settings, script, now=datetime.now()), settings
-            )
-    except claude_hooks.HooksError as exc:
-        print(exc, file=sys.stderr)
-        return 1
-    return 0
-
-
-def _report_install(
-    result: claude_hooks.InstallResult, settings: Path, script: Path, token_file: Path
-) -> None:
-    if result.added_events:
-        print(f"Dodano hooki Zerknij w {settings}: {', '.join(result.added_events)}")
-    else:
-        print(f"Hooki Zerknij już zainstalowane w {settings}")
-    if result.backup is not None:
-        print(f"Kopia poprzedniej wersji: {result.backup}")
-    print(f"Skrypt hooka: {script}" + (" (zapisany)" if result.script_changed else ""))
-    if not token_file.exists():
-        print(
-            f"Uwaga: brak {token_file}; hook zacznie działać po pierwszym `zerknij run`",
-            file=sys.stderr,
-        )
-    if result.settings_changed:
-        print(RELOAD_NOTE)
-
-
-def _report_uninstall(result: claude_hooks.UninstallResult, settings: Path) -> None:
-    if not result.removed:
-        print(f"Brak hooków Zerknij w {settings}")
-        return
-    print(f"Usunięto wpisy hooków Zerknij z {settings}: {result.removed}")
-    if result.backup is not None:
-        print(f"Kopia poprzedniej wersji: {result.backup}")
-    print(RELOAD_NOTE)
-
-
 def _rejected(status: int) -> str:
     if status == HTTP_UNAUTHORIZED:
         return f"Daemon odrzucił token z {paths.api_token_file()} (HTTP 401)"
@@ -342,8 +290,6 @@ def main(
         return _install_service()
     if args.command == "ui":
         return _ui()
-    if args.command == "claude-hooks":
-        return _claude_hooks(args.operation)
     if args.command == "doctor":
         from zerknij.doctor import print_checks, run_checks
 

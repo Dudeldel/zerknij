@@ -19,13 +19,6 @@ from aiohttp.test_utils import TestClient
 
 from tests.helpers.clock import FakeClock
 from zerknij.api.clients import ClientHub
-from zerknij.api.hooks import (
-    HOOK_PATH,
-    MAX_HOOK_BODY_BYTES,
-    HookRejected,
-    claude_hook_routes,
-    parse_hook,
-)
 from zerknij.api.server import build_app
 from zerknij.catalog import full_catalog
 from zerknij.core.actions import ActionRegistry
@@ -35,8 +28,16 @@ from zerknij.core.privacy import PrivacyGate
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.logging_setup import HANDLER_NAME, configure_logging
-from zerknij.sources.claude_sessions import ClaudeSessionsSource
-from zerknij.sources.claude_sessions_logic import FINISHED, ClaudeHook
+from zerknij.modules.claude.routes import (
+    HOOK_PATH,
+    MAX_HOOK_BODY_BYTES,
+    HookRejected,
+    claude_hook_routes,
+    parse_hook,
+)
+from zerknij.modules.claude.sessions import ClaudeSessionsSource
+from zerknij.modules.claude.sessions_logic import FINISHED, ClaudeHook
+from zerknij.modules.claude.store import ClaudeSessionStore
 from zerknij.sources.session_logic import SessionData, SessionStateName
 
 TOKEN = "h" * 40
@@ -76,7 +77,9 @@ def rig(tmp_path: Path) -> Iterator[Rig]:
     store.register("session")
     events = EventBus(clock)
     supervisor = Supervisor(store, events, clock)
-    source = ClaudeSessionsSource(store, events, db, clock, max_items=20)
+    table = ClaudeSessionStore(db.connection)
+    table.create()
+    source = ClaudeSessionsSource(store, events, table, clock, max_items=20)
     supervisor.add(source)
     hub = ClientHub(
         store,

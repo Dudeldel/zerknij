@@ -5,32 +5,21 @@ hook script.
 """
 
 import inspect
-import os
-import shutil
 import stat
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import aiohttp
 import httpx
 
-from zerknij import claude_hooks, paths
+from zerknij import paths
 from zerknij.api.auth import TokenFileError, read_api_token
-from zerknij.config import (
-    CLAUDE_SECTION,
-    ApiConfig,
-    ClaudeConfig,
-    Config,
-    ConfigError,
-    load_config,
-)
+from zerknij.config import ApiConfig, Config, ConfigError, load_config
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.checks import Check
-from zerknij.core.clock import TZ, WEEKDAYS_SHORT_PL, SystemClock
+from zerknij.core.clock import TZ, SystemClock
 from zerknij.core.db import Database
-from zerknij.core.errors import SourceFailure
 from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
 from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
@@ -45,16 +34,12 @@ from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.doctor_desktop import desktop_checks
-from zerknij.integrations.anthropic_usage import AnthropicUsageClient
-from zerknij.integrations.ccusage import CcusageClient
-from zerknij.integrations.claude_credentials import ensure_not_expired, read_credentials
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.atlassian.checks import DISCOVERY_NAME
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.serial import SerialPorts
 from zerknij.secrets import Secrets, SecretsError, load_secrets
-from zerknij.sources.claude_usage import UsageWindow, parse_usage
 from zerknij.sources.health import DisplayUsbHealth
 from zerknij.usblink.link import safe_firmware
 
@@ -63,7 +48,6 @@ API_TIMEOUT_S = 5.0
 # The key of a module's `optional_checks` run by `--discover-repos`.
 DISCOVER_REPOS_OPTION = "discover-repos"
 MISSING = "—"
-HOOKS_HINT = "(zerknij claude-hooks install)"
 
 
 def check_config() -> tuple[Check, Config | None]:
@@ -114,99 +98,6 @@ def _present_secrets(secrets: Secrets) -> list[str]:
         for field in type(model).model_fields
         if getattr(model, field) is not None
     ]
-
-
-def _claude(config: Config) -> ClaudeConfig:
-    claude = config.section(CLAUDE_SECTION)
-    assert claude is not None  # enabled by default
-    return claude
-
-
-def _percent(window: UsageWindow | None) -> str:
-    if window is None or window.used_pct is None:
-        return MISSING
-    return f"{window.used_pct:.0f}%"
-
-
-def _reset(window: UsageWindow | None, *, with_weekday: bool) -> str:
-    if window is None or window.resets_at is None:
-        return MISSING
-    moment = window.resets_at
-    clock = moment.strftime("%H:%M")
-    return f"{WEEKDAYS_SHORT_PL[moment.weekday()]} {clock}" if with_weekday else clock
-
-
-def _valid_until(expires_at: datetime | None) -> str:
-    if expires_at is None:
-        return MISSING
-    return expires_at.astimezone(TZ).strftime("%Y-%m-%d %H:%M")
-
-
-async def check_claude_usage(config: Config) -> Check:
-    """One limits query; the detail consists of numbers and times, never of the token."""
-    name = "claude: limity"
-    try:
-        credentials = read_credentials(_claude(config).credentials_file)
-        ensure_not_expired(credentials, SystemClock().now())
-        async with make_http_client() as http:
-            raw = await AnthropicUsageClient(http).fetch(credentials.access_token)
-        data = parse_usage(raw)
-    except SourceFailure as exc:
-        return Check(name, False, exc.message)
-    session, weekly = data.session_5h, data.weekly
-    detail = (
-        f"5h: {_percent(session)} (reset {_reset(session, with_weekday=False)}), "
-        f"tydzień: {_percent(weekly)} (reset {_reset(weekly, with_weekday=True)}), "
-        f"token ważny do {_valid_until(credentials.expires_at)}"
-    )
-    return Check(name, True, detail)
-
-
-async def check_ccusage(config: Config) -> Check:
-    name = "claude: ccusage"
-    try:
-        stats = await CcusageClient(_claude(config).ccusage_command).stats(
-            SystemClock().now().date()
-        )
-    except SourceFailure as exc:
-        return Check(name, False, exc.message)
-    tokens = f"{stats.today.tokens:,}".replace(",", " ")
-    detail = (
-        f"dziś: {tokens} tokenów, ${stats.today.cost_usd:.2f}; "
-        f"miesiąc: ${stats.month.cost_usd:.2f} (szacunek po cenach API)"
-    )
-    return Check(name, True, detail)
-
-
-def _script_is_current(script: Path, expected: str) -> bool:
-    try:
-        with script.open("rb") as handle:
-            mode = stat.S_IMODE(os.fstat(handle.fileno()).st_mode)
-            return mode == claude_hooks.SCRIPT_MODE and handle.read() == expected.encode("utf-8")
-    except OSError:
-        return False
-
-
-def check_claude_hooks(api: ApiConfig) -> Check:
-    """Entries in `settings.json` and the script as `claude-hooks install` would leave them now."""
-    name = "claude: hooki"
-    # Absolute paths as in `cli._claude_hooks` (Claude Code runs the hook in the session directory).
-    script = paths.claude_hook_script().absolute()
-    try:
-        document = claude_hooks.load_settings(paths.claude_settings_file())
-    except claude_hooks.HooksError as exc:
-        return Check(name, False, str(exc))
-    present = claude_hooks.installed_events(document, claude_hooks.hook_command(script))
-    missing = [event for event in claude_hooks.HOOK_EVENTS if event not in present]
-    if missing:
-        return Check(name, False, f"brak hooków: {', '.join(missing)} {HOOKS_HINT}")
-    url = f"{api.client_url}{claude_hooks.HOOK_URL_PATH}"
-    expected = claude_hooks.hook_script(paths.api_token_file().absolute(), url)
-    if not _script_is_current(script, expected):
-        return Check(name, False, f"skrypt {script} nieaktualny {HOOKS_HINT}")
-    if shutil.which("curl") is None:
-        return Check(name, False, "brak curl w PATH")
-    return Check(name, True, f"{len(claude_hooks.HOOK_EVENTS)} hooków, skrypt {script}")
 
 
 async def check_daemon(api: ApiConfig, token: str) -> Check:
@@ -455,6 +346,7 @@ async def module_checks(
             mask=masker.add,
             unmask=masker.remove,
             services=services,
+            client_url=config.api.client_url,
         )
 
     lines: dict[str, list[Check]] = {
@@ -539,9 +431,6 @@ async def run_checks(
         options = [DISCOVER_REPOS_OPTION] if discover_repos else []
         regular, optional = await module_checks(config, secrets, platform, modules, options=options)
         checks.extend(regular)
-        checks.append(await check_claude_usage(config))
-        checks.append(await check_ccusage(config))
-        checks.append(check_claude_hooks(config.api))
         checks.extend(await desktop_checks(config, secrets, platform))
         if config.display_usb.enabled:
             if platform.serial is not None:

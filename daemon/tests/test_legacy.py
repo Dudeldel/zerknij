@@ -5,7 +5,8 @@ from typing import Any
 
 import pytest
 
-from zerknij import claude_hooks, legacy, paths
+from zerknij import legacy, paths
+from zerknij.modules.claude import hooks as claude_hooks
 
 NOW = datetime(2026, 10, 12, 9, 0, 0)
 URL = "http://127.0.0.1:8765/hooks/claude"

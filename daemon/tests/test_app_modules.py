@@ -627,6 +627,7 @@ async def test_context_carries_section_secrets_and_core_objects(
             daemon.db,
         )
         assert (ctx.clock, ctx.platform) == (daemon.clock, daemon.platform)
+        assert ctx.client_url == daemon.config.api.client_url == "http://127.0.0.1:0"
         assert ctx.services == {}
         client = ctx.http()
         assert client in daemon._http_clients

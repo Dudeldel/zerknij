@@ -10,10 +10,11 @@ from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
 from tests.test_app import FAKE_CCUSAGE, TOKEN
-from zerknij import doctor, paths
+from zerknij import paths
 from zerknij.config import ApiConfig
 from zerknij.core.checks import Check
 from zerknij.doctor import check_extensions, run_checks
+from zerknij.modules.claude import checks as claude_checks
 
 SINCE = "2026-10-02T10:15:00+00:00"  # in Europe/Warsaw (CEST): 12:15
 
@@ -138,10 +139,10 @@ async def test_run_checks_lists_extensions_right_after_daemon_api(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     monkeypatch.setattr(shutil, "which", lambda name: None)
 
-    async def no_usage(_config: Any) -> Check:
+    async def no_usage(_config: Any, **_: Any) -> Check:
         return Check("claude: limity", True, "fake")
 
-    monkeypatch.setattr(doctor, "check_claude_usage", no_usage)
+    monkeypatch.setattr(claude_checks, "check_claude_usage", no_usage)
     paths.api_token_file().write_text(TOKEN, encoding="utf-8")
     paths.api_token_file().chmod(0o600)
     names = [check.name for check in await run_checks()]

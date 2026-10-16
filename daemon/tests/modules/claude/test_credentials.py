@@ -14,13 +14,13 @@ import structlog
 from tests.helpers.clock import DEFAULT_START
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.claude_credentials import (
+from zerknij.logging_setup import MASK, masker
+from zerknij.modules.claude.usage import (
     EXPIRED_MESSAGE,
     ClaudeCredentials,
     ensure_not_expired,
     read_credentials,
 )
-from zerknij.logging_setup import MASK, masker
 
 TOKEN = "sk-ant-oat01-SYNTETYCZNY-0000"
 REFRESH = "REFRESH-SYNTETYCZNY"
@@ -60,13 +60,13 @@ def write(tmp_path: Path, content: str | bytes) -> Path:
 
 def fail(path: Path) -> SourceFailure:
     with pytest.raises(SourceFailure) as info:
-        read_credentials(path)
+        read_credentials(path, mask=masker.add)
     assert info.value.kind == ErrorKind.AUTH
     return info.value
 
 
 def test_reads_token_and_expiry(tmp_path: Path) -> None:
-    credentials = read_credentials(write(tmp_path, json.dumps(valid_document())))
+    credentials = read_credentials(write(tmp_path, json.dumps(valid_document())), mask=masker.add)
     assert credentials.access_token == TOKEN
     assert credentials.expires_at == EXPIRES_AT
     assert credentials.expires_at > DEFAULT_START
@@ -75,14 +75,16 @@ def test_reads_token_and_expiry(tmp_path: Path) -> None:
 
 
 def test_result_has_only_token_and_expiry(tmp_path: Path) -> None:
-    credentials = read_credentials(write(tmp_path, json.dumps(valid_document())))
+    credentials = read_credentials(write(tmp_path, json.dumps(valid_document())), mask=masker.add)
     assert credentials == ClaudeCredentials(access_token=TOKEN, expires_at=EXPIRES_AT)
 
 
 def test_missing_expires_at_gives_none(tmp_path: Path) -> None:
     document = valid_document()
     del document["claudeAiOauth"]["expiresAt"]
-    assert read_credentials(write(tmp_path, json.dumps(document))).expires_at is None
+    assert (
+        read_credentials(write(tmp_path, json.dumps(document)), mask=masker.add).expires_at is None
+    )
 
 
 def test_read_only_file_in_read_only_directory(tmp_path: Path) -> None:
@@ -92,7 +94,7 @@ def test_read_only_file_in_read_only_directory(tmp_path: Path) -> None:
     path.chmod(0o400)
     directory.chmod(0o500)
     try:
-        assert read_credentials(path).access_token == TOKEN
+        assert read_credentials(path, mask=masker.add).access_token == TOKEN
     finally:
         directory.chmod(0o700)
         path.chmod(0o600)
@@ -102,18 +104,20 @@ def test_file_unchanged_after_reads(tmp_path: Path) -> None:
     path = write(tmp_path, json.dumps(valid_document()))
     before = (path.read_bytes(), path.stat().st_mtime_ns, stat.S_IMODE(path.stat().st_mode))
     for _ in range(3):
-        read_credentials(path)
+        read_credentials(path, mask=masker.add)
     after = (path.read_bytes(), path.stat().st_mtime_ns, stat.S_IMODE(path.stat().st_mode))
     assert after == before
 
 
 def test_each_read_takes_current_token(tmp_path: Path) -> None:
     path = write(tmp_path, json.dumps(valid_document()))
-    assert read_credentials(path).access_token == TOKEN
+    assert read_credentials(path, mask=masker.add).access_token == TOKEN
     document = valid_document()
     document["claudeAiOauth"]["accessToken"] = "sk-ant-oat01-NOWY-SYNTETYCZNY-1111"
     path.write_text(json.dumps(document), encoding="utf-8")
-    assert read_credentials(path).access_token == "sk-ant-oat01-NOWY-SYNTETYCZNY-1111"
+    assert (
+        read_credentials(path, mask=masker.add).access_token == "sk-ant-oat01-NOWY-SYNTETYCZNY-1111"
+    )
 
 
 def test_missing_file(tmp_path: Path) -> None:
@@ -230,7 +234,7 @@ def test_read_error_logged_as_class_name_only(tmp_path: Path) -> None:
 
 def test_read_adds_token_to_masker(tmp_path: Path) -> None:
     assert masker.mask_text(TOKEN) == TOKEN
-    read_credentials(write(tmp_path, json.dumps(valid_document())))
+    read_credentials(write(tmp_path, json.dumps(valid_document())), mask=masker.add)
     assert masker.mask_text(TOKEN) == MASK
     assert masker.mask_text(f"Bearer {TOKEN}") == f"Bearer {MASK}"
 
@@ -268,7 +272,7 @@ def test_not_expired(expires_at: datetime | None) -> None:
 
 
 def test_expiry_from_file_against_utc_and_local_now(tmp_path: Path) -> None:
-    credentials = read_credentials(write(tmp_path, json.dumps(valid_document())))
+    credentials = read_credentials(write(tmp_path, json.dumps(valid_document())), mask=masker.add)
     ensure_not_expired(credentials, EXPIRES_AT.astimezone(NOW.tzinfo))
     with pytest.raises(SourceFailure):
         ensure_not_expired(credentials, EXPIRES_AT + timedelta(milliseconds=1))

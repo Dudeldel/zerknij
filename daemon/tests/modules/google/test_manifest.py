@@ -63,4 +63,4 @@ def test_counters() -> None:
 
 
 def test_registered_after_atlassian() -> None:
-    assert BUILTIN_MODULES == (weather.MODULE, browser.MODULE, atlassian.MODULE, MODULE)
+    assert BUILTIN_MODULES[:4] == (weather.MODULE, browser.MODULE, atlassian.MODULE, MODULE)

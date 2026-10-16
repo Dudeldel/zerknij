@@ -22,7 +22,6 @@ from pydantic import (
 )
 from pydantic_core import InitErrorDetails, PydanticCustomError
 
-from zerknij import paths
 from zerknij.contracts.browser import TAB_GROUP_COLORS
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.sections import C, SecretsModel, SectionSpec
@@ -34,16 +33,6 @@ _LISTEN_RE = re.compile(
     r"(?:\[(?P<v6>[0-9A-Fa-f:.]+)\]|(?P<host>[^:\[\]]+)):(?P<port>\d{1,5})", re.ASCII
 )
 _WILDCARD_TO_LOOPBACK = {"0.0.0.0": "127.0.0.1", "::": "::1"}
-_NVM_NODE_BIN = ".nvm/versions/node/v20.20.2/bin"
-
-
-def _default_ccusage_command() -> list[str]:
-    """Default `claude.ccusage_command`: node and ccusage from nvm in the home directory (§13).
-
-    Another installation sets its own paths in the `claude` section.
-    """
-    bin_dir = Path.home() / _NVM_NODE_BIN
-    return [str(bin_dir / "node"), str(bin_dir / "ccusage")]
 
 
 class ConfigError(Exception):
@@ -166,31 +155,6 @@ class MailConfig(_Strict):
             if account.email.casefold() == key:
                 return account
         return None
-
-
-def _default_credentials_file() -> Path:
-    """Default Claude Code file; `CLAUDE_CONFIG_DIR` is read when the config is created."""
-    return paths.claude_dir() / ".credentials.json"
-
-
-class ClaudeConfig(_Strict):
-    credentials_file: Path = Field(default_factory=_default_credentials_file)
-    # Undocumented limits endpoint: no more often than once a minute.
-    usage_interval_s: float = Field(default=120, ge=60)
-    ccusage_command: list[str] = Field(default_factory=_default_ccusage_command)
-    stats_interval_s: float = Field(default=600, ge=60)
-
-    @field_validator("credentials_file")
-    @classmethod
-    def _expand_credentials_file(cls, value: Path) -> Path:
-        return value.expanduser()
-
-    @field_validator("ccusage_command")
-    @classmethod
-    def _check_ccusage_command(cls, value: list[str]) -> list[str]:
-        if not value or "" in value:
-            raise ValueError("ccusage_command musi być niepustą listą niepustych napisów")
-        return value
 
 
 class DiscordConfig(_Strict):
@@ -686,9 +650,6 @@ class MacrosSection(_Strict):
         return self
 
 
-CLAUDE_SECTION: SectionSpec[ClaudeConfig, SecretsModel] = SectionSpec(
-    id="claude", model=ClaudeConfig, default_enabled=True
-)
 MAIL_SECTION: SectionSpec[MailConfig, SecretsModel] = SectionSpec(id="mail", model=MailConfig)
 MEDIA_SECTION: SectionSpec[MediaConfig, SecretsModel] = SectionSpec(
     id="media", model=MediaConfig, default_enabled=True
@@ -701,7 +662,6 @@ MACROS_SECTION: SectionSpec[MacrosSection, SecretsModel] = SectionSpec(
 )
 # Sections not owned by a module yet; plan 2 moves them into modules one by one.
 UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = (
-    CLAUDE_SECTION,
     MAIL_SECTION,
     MEDIA_SECTION,
     DISCORD_SECTION,

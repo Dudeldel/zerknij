@@ -10,7 +10,7 @@ import sqlite3
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import structlog
 
@@ -31,30 +31,11 @@ CREATE TABLE IF NOT EXISTS seen (
 CREATE TABLE IF NOT EXISTS seen_seeded (
     topic TEXT PRIMARY KEY
 );
-CREATE TABLE IF NOT EXISTS claude_sessions (
-    id TEXT PRIMARY KEY,
-    cwd TEXT NOT NULL,
-    project TEXT NOT NULL,
-    state TEXT NOT NULL,
-    since TEXT NOT NULL,
-    last_event_at TEXT NOT NULL
-);
 """
 
 # SQLite codes meaning a corrupted file. With other errors (lock, permissions, disk) the file stays
 # in place: that is not corruption, and setting it aside would lose good data.
 _CORRUPTION_CODES = frozenset({sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB})
-
-
-class ClaudeSessionRow(NamedTuple):
-    """Claude Code session row (spec §7.12). `state` is a raw string, validated by the source."""
-
-    id: str
-    cwd: str
-    project: str
-    state: str
-    since: datetime
-    last_event_at: datetime
 
 
 class _CorruptFileError(sqlite3.DatabaseError):
@@ -193,48 +174,3 @@ class Database:
             (topic, topic, keep),
         )
         self._conn.commit()
-
-    def upsert_claude_session(self, row: ClaudeSessionRow) -> None:
-        self._conn.execute(
-            "INSERT INTO claude_sessions(id, cwd, project, state, since, last_event_at) "
-            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
-            "cwd = excluded.cwd, project = excluded.project, state = excluded.state, "
-            "since = excluded.since, last_event_at = excluded.last_event_at",
-            (
-                row.id,
-                row.cwd,
-                row.project,
-                row.state,
-                row.since.isoformat(),
-                row.last_event_at.isoformat(),
-            ),
-        )
-        self._conn.commit()
-
-    def delete_claude_session(self, session_id: str) -> None:
-        self._conn.execute("DELETE FROM claude_sessions WHERE id = ?", (session_id,))
-        self._conn.commit()
-
-    def load_claude_sessions(self) -> list[ClaudeSessionRow]:
-        """Saved sessions. A row with an unreadable date is skipped with a log entry (only `id`)."""
-        rows: list[ClaudeSessionRow] = []
-        query = "SELECT id, cwd, project, state, since, last_event_at FROM claude_sessions"
-        for session_id, cwd, project, state, since, last_event_at in self._conn.execute(query):
-            try:
-                parsed_since = datetime.fromisoformat(since)
-                parsed_last = datetime.fromisoformat(last_event_at)
-            except (TypeError, ValueError) as exc:
-                log.warning(
-                    "claude_session_row_skipped", session_id=session_id, error=type(exc).__name__
-                )
-                continue
-            if parsed_since.tzinfo is None or parsed_last.tzinfo is None:
-                # A time without a timezone cannot be compared with the daemon's clock.
-                log.warning(
-                    "claude_session_row_skipped", session_id=session_id, error="NaiveDatetime"
-                )
-                continue
-            rows.append(
-                ClaudeSessionRow(session_id, cwd, project, state, parsed_since, parsed_last)
-            )
-        return rows

@@ -17,7 +17,6 @@ import structlog
 
 from tests.helpers.clock import FakeClock
 from tests.helpers.wait import wait_until
-from zerknij.config import ClaudeConfig
 from zerknij.core.clock import TZ
 from zerknij.core.db import Database
 from zerknij.core.errors import SourceFailure
@@ -25,19 +24,21 @@ from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.core.topics import ErrorKind, TopicStatus
-from zerknij.integrations.anthropic_usage import USAGE_URL, AnthropicUsageClient
-from zerknij.integrations.ccusage import CcusageClient, ClaudeStats, UsageTotals
-from zerknij.integrations.claude_credentials import EXPIRED_MESSAGE
 from zerknij.logging_setup import masker
-from zerknij.sources.claude_usage import (
+from zerknij.modules.claude.ccusage import CcusageClient, ClaudeStats, UsageTotals
+from zerknij.modules.claude.config import ClaudeConfig
+from zerknij.modules.claude.usage import (
+    EXPIRED_MESSAGE,
     UNRECOGNIZED_MESSAGE,
+    USAGE_URL,
+    AnthropicUsageClient,
     ClaudeUsageData,
     ClaudeUsageSource,
     UsageWindow,
     parse_usage,
 )
 
-FIXTURE = Path(__file__).parent.parent / "fixtures" / "claude_usage.json"
+FIXTURE = Path(__file__).parents[2] / "fixtures" / "claude_usage.json"
 TOPIC = "claude_usage"
 TOKEN = "sk-ant-oat01-SYNTETYCZNY-0000"
 NEW_TOKEN = "sk-ant-oat01-NOWY-SYNTETYCZNY-1111"
@@ -315,7 +316,9 @@ def build(tmp_path: Path, http: httpx.AsyncClient, ccusage: FakeCcusage | None =
     write_credentials(credentials)
     ccusage = ccusage or FakeCcusage()
     config = ClaudeConfig(credentials_file=credentials, ccusage_command=["atrapa"])
-    source = ClaudeUsageSource(AnthropicUsageClient(http), config, clock, stats=ccusage)
+    source = ClaudeUsageSource(
+        AnthropicUsageClient(http), config, clock, stats=ccusage, mask=masker.add
+    )
     return Rig(clock, credentials, ccusage, source)
 
 
@@ -328,7 +331,11 @@ def mock_usage(respx_mock: respx.MockRouter, body: Any | None = None) -> respx.R
 def test_topic_and_interval(tmp_path: Path) -> None:
     config = ClaudeConfig(credentials_file=tmp_path / "c.json", usage_interval_s=300)
     source = ClaudeUsageSource(
-        AnthropicUsageClient(httpx.AsyncClient()), config, FakeClock(), stats=FakeCcusage()
+        AnthropicUsageClient(httpx.AsyncClient()),
+        config,
+        FakeClock(),
+        stats=FakeCcusage(),
+        mask=masker.add,
     )
     assert source.topic == "claude_usage"
     assert source.interval() == 300

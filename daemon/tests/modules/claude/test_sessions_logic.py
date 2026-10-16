@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from tests.helpers.clock import FakeClock
-from zerknij.sources.claude_sessions_logic import (
+from zerknij.modules.claude.sessions_logic import (
     FINISHED,
     HOOK_EVENTS,
     NEEDS_INPUT,

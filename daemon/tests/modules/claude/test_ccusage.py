@@ -19,8 +19,8 @@ import structlog
 from tests.helpers.wait import wait_until
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations import ccusage
-from zerknij.integrations.ccusage import (
+from zerknij.modules.claude import ccusage
+from zerknij.modules.claude.ccusage import (
     CCUSAGE_TIMEOUT_S,
     MAX_OUTPUT_BYTES,
     CcusageClient,
@@ -29,7 +29,7 @@ from zerknij.integrations.ccusage import (
     summarize,
 )
 
-FIXTURE = Path(__file__).parent.parent / "fixtures" / "ccusage_daily.json"
+FIXTURE = Path(__file__).parents[2] / "fixtures" / "ccusage_daily.json"
 MARKER = "TAJNY-ZNACZNIK-7f3a"
 BAD_SHAPE = "ccusage: nieoczekiwany kształt wyjścia"
 

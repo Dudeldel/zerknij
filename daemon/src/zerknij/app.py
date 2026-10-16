@@ -23,13 +23,11 @@ from zerknij.actions.refresh import register_refresh
 from zerknij.actions.session import register_session_actions
 from zerknij.api import server as api_server
 from zerknij.api.clients import ClientHub
-from zerknij.api.hooks import claude_hook_routes
 from zerknij.api.media_art import MediaArt, media_art_routes
 from zerknij.api.server import ApiServer
 from zerknij.api.ui import ui_routes
 from zerknij.catalog import full_catalog
 from zerknij.config import (
-    CLAUDE_SECTION,
     DISCORD_SECTION,
     MACROS_SECTION,
     MAIL_SECTION,
@@ -57,8 +55,6 @@ from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.hubs.base import ExtensionHub
 from zerknij.hubs.mail import MailHub
-from zerknij.integrations.anthropic_usage import AnthropicUsageClient
-from zerknij.integrations.ccusage import CcusageClient
 from zerknij.macros.engine import MacroEngine
 from zerknij.macros.standup import StandupMacro
 from zerknij.macros.steps import (
@@ -77,8 +73,6 @@ from zerknij.modules.atlassian.config import BranchConfig
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.launcher import AppLauncher
 from zerknij.secrets import Secrets
-from zerknij.sources.claude_sessions import ClaudeSessionsSource
-from zerknij.sources.claude_usage import ClaudeUsageSource
 from zerknij.sources.clock import ClockSource
 from zerknij.sources.discord import DiscordSource
 from zerknij.sources.health import (
@@ -187,20 +181,6 @@ class Daemon:
         # The hand-wired mail part requires the browser's `UrlOpener`, as its module will: with
         # its section present and no opener, its topic is disabled with the loader's reason.
         opener = self._service(URL_OPENER)
-        self.claude_sessions = ClaudeSessionsSource(
-            self.store, self.events, self.db, self.clock, max_items=config.api.max_items
-        )
-        self.supervisor.add(self.claude_sessions)
-        claude = config.section(CLAUDE_SECTION)
-        assert claude is not None  # enabled by default
-        self.supervisor.add(
-            ClaudeUsageSource(
-                AnthropicUsageClient(self.new_http_client()),
-                claude,
-                self.clock,
-                stats=CcusageClient(claude.ccusage_command),
-            )
-        )
         # Discord: a volatile topic from the session bus monitor; the discord.open action is always
         # registered.
         if discord is not None:
@@ -342,7 +322,6 @@ class Daemon:
             port=config.api.port,
             token=token,
             extra_routes=[
-                *claude_hook_routes(self.claude_sessions.handle_hook),
                 *(route for hub in self.extensions.values() for route in hub.routes()),
                 *ui_routes(config.ui.dir / "index.html" if config.ui.dir else None),
                 *media_art_routes(self.media_art, self.hub.active),
@@ -404,6 +383,7 @@ class Daemon:
             mask=logging_setup.masker.add,
             unmask=logging_setup.masker.remove,
             services=services,
+            client_url=self.config.api.client_url,
         )
 
     def _service(self, key: ServiceKey[T]) -> T | None:

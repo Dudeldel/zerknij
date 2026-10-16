@@ -9,7 +9,8 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from zerknij import claude_hooks, paths
+from zerknij import paths
+from zerknij.modules.claude import hooks as claude_hooks
 from zerknij.platform import paths as platform_paths
 
 LEGACY_NAME = "deskstation"

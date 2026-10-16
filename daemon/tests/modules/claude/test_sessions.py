@@ -11,13 +11,14 @@ import structlog
 
 from tests.helpers.clock import FakeClock
 from tests.helpers.wait import wait_until
-from zerknij.core.db import ClaudeSessionRow, Database
+from zerknij.core.db import Database
 from zerknij.core.events import EventBus, EventSubscription
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.core.topics import TopicStatus
-from zerknij.sources.claude_sessions import ClaudeSessionsSource, project_name
-from zerknij.sources.claude_sessions_logic import ClaudeHook
+from zerknij.modules.claude.sessions import ClaudeSessionsSource, project_name
+from zerknij.modules.claude.sessions_logic import ClaudeHook
+from zerknij.modules.claude.store import ClaudeSessionRow, ClaudeSessionStore
 
 TOPIC = "claude_sessions"
 
@@ -26,6 +27,7 @@ TOPIC = "claude_sessions"
 class Rig:
     clock: FakeClock
     db: Database
+    table: ClaudeSessionStore
     store: StateStore
     events: EventBus
     supervisor: Supervisor
@@ -37,6 +39,13 @@ class Rig:
         return state.data["sessions"]
 
 
+def table(db: Database) -> ClaudeSessionStore:
+    """The module's table on `db`, created as the module's build does."""
+    sessions = ClaudeSessionStore(db.connection)
+    sessions.create()
+    return sessions
+
+
 def build(
     clock: FakeClock | None = None,
     db: Database | None = None,
@@ -46,14 +55,15 @@ def build(
 ) -> Rig:
     clock = clock or FakeClock()
     db = db or Database(None)
+    sessions = table(db)
     store = StateStore(db, clock)
     events = EventBus(clock)
     supervisor = Supervisor(store, events, clock)
     source = ClaudeSessionsSource(
-        store, events, db, clock, max_items=max_items, prune_period_s=prune_period_s
+        store, events, sessions, clock, max_items=max_items, prune_period_s=prune_period_s
     )
     supervisor.add(source)
-    return Rig(clock, db, store, events, supervisor, source)
+    return Rig(clock, db, sessions, store, events, supervisor, source)
 
 
 def hook(event: str, session_id: str = "s1", **extra: Any) -> ClaudeHook:
@@ -228,9 +238,9 @@ async def test_session_end_deletes_the_row(tmp_path: Path) -> None:
     db = Database(tmp_path / "state.db")
     rig = build(db=db)
     rig.source.handle_hook(hook("UserPromptSubmit"))
-    assert [row.id for row in db.load_claude_sessions()] == ["s1"]
+    assert [row.id for row in table(db).load()] == ["s1"]
     rig.source.handle_hook(hook("SessionEnd"))
-    assert db.load_claude_sessions() == []
+    assert table(db).load() == []
     db.close()
 
 
@@ -248,7 +258,7 @@ async def test_stale_session_is_pruned_on_the_next_pass(started: list[Rig]) -> N
     assert [item["id"] for item in rig.sessions()] == ["s1"]
     clock.advance(1)
     await wait_until(lambda: rig.sessions() == [])
-    assert db.load_claude_sessions() == []
+    assert table(db).load() == []
 
 
 async def test_stale_session_is_pruned_on_run_start(tmp_path: Path, started: list[Rig]) -> None:
@@ -257,11 +267,11 @@ async def test_stale_session_is_pruned_on_run_start(tmp_path: Path, started: lis
     old = clock.now() - timedelta(hours=12)
     fresh = clock.now() - timedelta(hours=11, minutes=59, seconds=59)
     for session_id, moment in (("old", old), ("fresh", fresh)):
-        db.upsert_claude_session(ClaudeSessionRow(session_id, "/w/r", "r", "idle", moment, moment))
+        table(db).upsert(ClaudeSessionRow(session_id, "/w/r", "r", "idle", moment, moment))
     rig = build(clock, db)
     await run(rig, started)
     assert [item["id"] for item in rig.sessions()] == ["fresh"]
-    assert [row.id for row in db.load_claude_sessions()] == ["fresh"]
+    assert [row.id for row in table(db).load()] == ["fresh"]
     db.close()
 
 
@@ -286,7 +296,7 @@ async def test_persist_failure_does_not_stop_state_or_event(
     def broken(row: ClaudeSessionRow) -> None:
         raise sqlite3.OperationalError("database is locked: /sekret/sciezka")
 
-    monkeypatch.setattr(rig.db, "upsert_claude_session", broken)
+    monkeypatch.setattr(rig.table, "upsert", broken)
     with structlog.testing.capture_logs() as logs:
         rig.source.handle_hook(hook("UserPromptSubmit"))
         rig.source.handle_hook(hook("Stop"))
@@ -304,7 +314,7 @@ async def test_delete_failure_is_logged_too(monkeypatch: pytest.MonkeyPatch) -> 
     def broken(session_id: str) -> None:
         raise sqlite3.OperationalError("x")
 
-    monkeypatch.setattr(rig.db, "delete_claude_session", broken)
+    monkeypatch.setattr(rig.table, "delete", broken)
     with structlog.testing.capture_logs() as logs:
         rig.source.handle_hook(hook("SessionEnd"))
     assert rig.sessions() == []
@@ -315,12 +325,12 @@ async def test_unreadable_rows_are_skipped(tmp_path: Path, started: list[Rig]) -
     clock = FakeClock()
     db = Database(tmp_path / "state.db")
     now = clock.now()
-    db.upsert_claude_session(ClaudeSessionRow("good", "/w/r", "r", "working", now, now))
-    db.upsert_claude_session(ClaudeSessionRow("bad-state", "/w/r", "r", "foo", now, now))
-    db._conn.execute(
+    table(db).upsert(ClaudeSessionRow("good", "/w/r", "r", "working", now, now))
+    table(db).upsert(ClaudeSessionRow("bad-state", "/w/r", "r", "foo", now, now))
+    db.connection.execute(
         "INSERT INTO claude_sessions VALUES ('bad-date', '/w/r', 'r', 'idle', 'x', 'x')"
     )
-    db._conn.commit()
+    db.connection.commit()
     with structlog.testing.capture_logs() as logs:
         rig = build(clock, db)
         await run(rig, started)

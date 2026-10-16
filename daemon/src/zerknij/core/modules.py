@@ -59,6 +59,14 @@ class SectionReader(Protocol):
     def section(self, spec: SectionSpec[C, Any]) -> C | None: ...
 
 
+# The daemon's address for local clients with the default `api.listen` (`127.0.0.1:8765`).
+DEFAULT_CLIENT_URL = "http://127.0.0.1:8765"
+
+
+def _default_client_url() -> str:
+    return DEFAULT_CLIENT_URL
+
+
 @dataclass(frozen=True)
 class CommandContext:
     """What the CLI hands a module command's `run`."""
@@ -66,6 +74,9 @@ class CommandContext:
     # Loads config.yaml (a v1 file migrated in memory, nothing written); a config error is a
     # `ModuleConfigError` with its readable message.
     load_config: Callable[[], SectionReader]
+    # The daemon's address for local clients (`http://host:port`) from the config's `api`
+    # section, read on demand; with an unreadable config the address of the default `api`.
+    client_url: Callable[[], str] = _default_client_url
 
 
 @dataclass(frozen=True)
@@ -118,6 +129,9 @@ class ModuleContext(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shar
     # even when another module also added it).
     unmask: Callable[[str], None]
     services: Mapping[ServiceKey[Any], object]  # only the declared requires/optional_requires
+    # The daemon's address for local clients (`http://host:port`, from `api.listen`), e.g. for
+    # what a hook script posts to.
+    client_url: str
 
     def service(self, key: ServiceKey[T]) -> T:
         """A declared service; `KeyError` for an undeclared or missing required key."""
