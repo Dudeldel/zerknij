@@ -526,7 +526,7 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
         "blokada: GNOME ScreenSaver",
         "moduł weather",
         "moduł atlassian",
-        "google",
+        "moduł google",
         "claude: limity",
         "claude: ccusage",
         "claude: hooki",

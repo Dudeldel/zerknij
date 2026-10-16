@@ -6,7 +6,8 @@ from typing import Any
 
 from google.oauth2.credentials import Credentials
 
-from zerknij.integrations.google_auth import SCOPE_CALENDAR, SCOPES_IDENTITY
+from zerknij.logging_setup import masker
+from zerknij.modules.google.auth import SCOPE_CALENDAR, SCOPES_IDENTITY
 
 EMAIL = "a@example.com"
 OLD_TOKEN = "ya29.syntetyczny-access"
@@ -52,3 +53,7 @@ class FakeRefresh:
             raise self.error
         credentials.token = f"ya29.odswiezony-{self.calls}"
         credentials.expiry = datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1)
+
+
+# `mask`/`unmask` for a `GoogleAccount` in tests: the real log masker, as the daemon's context.
+MASKING: dict[str, Any] = {"mask": masker.add, "unmask": masker.remove}

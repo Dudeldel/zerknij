@@ -29,14 +29,15 @@ from urllib.parse import quote
 import httpx
 
 from zerknij import paths
-from zerknij.config import GOOGLE_SECTION, Config, ConfigError, load_config
+from zerknij.config import Config, ConfigError, load_config
 from zerknij.core.errors import SourceFailure
 from zerknij.core.http import make_http_client
 from zerknij.core.http_errors import json_body
-from zerknij.integrations.google_account import GoogleAccount
-from zerknij.integrations.google_auth import SCOPES_CHAT
-from zerknij.integrations.google_http import error_reasons, google_request
-from zerknij.logging_setup import configure_logging
+from zerknij.logging_setup import configure_logging, masker
+from zerknij.modules.google.account import GoogleAccount
+from zerknij.modules.google.auth import SCOPES_CHAT
+from zerknij.modules.google.config import GOOGLE_SECTION
+from zerknij.modules.google.http import error_reasons, google_request
 
 CHAT_API = "https://chat.googleapis.com/v1"
 SERVICE = "Google Chat"
@@ -382,7 +383,7 @@ def _prepare_record(out: Path, project_root: Path | None) -> tuple[Path, Config]
         return EXIT_USAGE
     google = config.section(GOOGLE_SECTION)
     if google is None or google.chat is None:
-        _err("Brak sekcji chat w configu (chat.account wskazuje konto Google).")
+        _err("Brak sekcji google.chat w configu (google.chat.account wskazuje konto Google).")
         return EXIT_USAGE
     return target, config
 
@@ -415,7 +416,13 @@ async def record(
     if account is None:
         name = chat.account
         email = google.accounts[name].email  # checked by config validation
-        account = GoogleAccount(name, email, paths.google_token_file(name))
+        account = GoogleAccount(
+            name,
+            email,
+            paths.google_token_file(name),
+            mask=masker.add,
+            unmask=masker.remove,
+        )
     try:
         await account.access_token(SCOPES_CHAT)
         me = f"users/{account.sub}"

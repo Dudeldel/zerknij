@@ -343,7 +343,7 @@ KNOWN_CONFIG_REACHERS = {
         "zerknij.api.schema",
         "zerknij.catalog",
         "zerknij.unmigrated",
-        "zerknij.sources.calendar",
+        "zerknij.sources.claude_usage",
         "zerknij.config",
     ],
 }

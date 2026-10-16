@@ -63,7 +63,7 @@ def test_core_topics_are_visible() -> None:
         "health": "visible",
     }
     assert {spec.kind for spec in CORE_EVENTS} == {"session.changed", "new_item"}
-    assert {spec.kind for spec in UNMIGRATED_EVENTS} == {"meeting.soon", "macro.finished"}
+    assert {spec.kind for spec in UNMIGRATED_EVENTS} == {"macro.finished"}
 
 
 def test_volatile_topics_are_discord_and_system() -> None:

@@ -14,6 +14,7 @@ from google.auth.exceptions import RefreshError, TransportError
 from tests.helpers.google import (
     CLIENT_SECRET,
     EMAIL,
+    MASKING,
     OLD_TOKEN,
     REFRESH_TOKEN,
     FakeRefresh,
@@ -22,14 +23,14 @@ from tests.helpers.google import (
 )
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.google_account import GoogleAccount, default_refresh
-from zerknij.integrations.google_auth import (
+from zerknij.logging_setup import MASK, masker
+from zerknij.modules.google.account import GoogleAccount, default_refresh
+from zerknij.modules.google.auth import (
     SCOPE_CALENDAR,
     SCOPE_TASKS,
     SCOPES_IDENTITY,
     write_token_file,
 )
-from zerknij.logging_setup import MASK, masker
 
 FIX = "uruchom zerknij auth google --account work"
 
@@ -47,7 +48,7 @@ def token_path(tmp_path: Path) -> Path:
 
 
 def account_for(path: Path, refresh: FakeRefresh, **kwargs: Any) -> GoogleAccount:
-    return GoogleAccount("work", EMAIL, path, refresh=refresh, **kwargs)
+    return GoogleAccount("work", EMAIL, path, **MASKING, refresh=refresh, **kwargs)
 
 
 async def failure_of(account: GoogleAccount, scopes: tuple[str, ...]) -> SourceFailure:
@@ -286,6 +287,20 @@ async def test_secrets_are_masked_and_old_token_released(token_path: Path) -> No
     assert masker.mask_text(OLD_TOKEN) == OLD_TOKEN
 
 
+async def test_masking_goes_through_the_given_callables(token_path: Path) -> None:
+    """Only `mask`/`unmask` (the module context's), never the global masker directly."""
+    write_token_file(token_path, token_info(expiry=expiry(-timedelta(hours=1))))
+    masked: list[str] = []
+    unmasked: list[str] = []
+    account = GoogleAccount(
+        "work", EMAIL, token_path, mask=masked.append, unmask=unmasked.append, refresh=FakeRefresh()
+    )
+    assert await account.access_token((SCOPE_CALENDAR,)) == "ya29.odswiezony-1"
+    assert masked == [REFRESH_TOKEN, CLIENT_SECRET, OLD_TOKEN, "ya29.odswiezony-1"]
+    assert unmasked == [OLD_TOKEN]
+    assert masker.mask_text(REFRESH_TOKEN) == REFRESH_TOKEN
+
+
 async def test_loaded_access_token_is_masked(token_path: Path) -> None:
     write_token_file(token_path, token_info())
     account = account_for(token_path, FakeRefresh())
@@ -320,7 +335,7 @@ class RecordingSession(requests.Session):
 async def test_default_refresh_uses_session_with_timeouts(token_path: Path) -> None:
     write_token_file(token_path, token_info(expiry=expiry(-timedelta(hours=1))))
     session = RecordingSession()
-    account = GoogleAccount("work", EMAIL, token_path, refresh=default_refresh(session))
+    account = GoogleAccount("work", EMAIL, token_path, **MASKING, refresh=default_refresh(session))
     assert await account.access_token((SCOPE_CALENDAR,)) == "ya29.z-sesji"
     token_calls = [
         call for call in session.calls if call[1] == "https://oauth2.googleapis.com/token"

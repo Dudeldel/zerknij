@@ -5,8 +5,12 @@ from datetime import datetime, timedelta
 from tests.helpers.clock import FakeClock
 from zerknij.core.clock import TZ
 from zerknij.core.events import EventBus, EventSubscription
-from zerknij.sources.calendar import CalendarEvent
-from zerknij.sources.reminders import ReminderKey, ReminderScheduler, plan_reminders
+from zerknij.modules.google.calendar import (
+    CalendarEvent,
+    ReminderKey,
+    ReminderScheduler,
+    plan_reminders,
+)
 
 
 def meeting(

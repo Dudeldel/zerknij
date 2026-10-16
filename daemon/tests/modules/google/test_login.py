@@ -15,8 +15,8 @@ from google_auth_oauthlib.flow import WSGITimeoutError
 from oauthlib.oauth2 import AccessDeniedError, InvalidGrantError
 
 from zerknij import paths
-from zerknij.google_login import auth_google
-from zerknij.integrations.google_auth import (
+from zerknij.cli import command_context
+from zerknij.modules.google.auth import (
     SCOPE_CALENDAR,
     SCOPE_TASKS,
     SCOPES_CHAT,
@@ -24,6 +24,7 @@ from zerknij.integrations.google_auth import (
     read_token_file,
     write_token_file,
 )
+from zerknij.modules.google.login import auth_google
 
 ACCESS_TOKEN = "ya29.SYNTETYCZNY-ACCESS-TOKEN"
 REFRESH_TOKEN = "1//SYNTETYCZNY-REFRESH-TOKEN"
@@ -127,7 +128,7 @@ def assert_no_secrets(capsys: pytest.CaptureFixture[str]) -> str:
 
 def test_success_writes_token_file(config_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     factory = FakeFactory(credentials())
-    assert auth_google("work", flow_factory=factory) == 0
+    assert auth_google("work", command_context(), flow_factory=factory) == 0
     output = assert_no_secrets(capsys)
 
     assert factory.calls == [(paths.google_client_file("work"), WORK_SCOPES)]
@@ -174,7 +175,7 @@ def test_private_account_asks_for_tasks_scope(config_dir: Path) -> None:
     factory = FakeFactory(
         credentials(granted=granted, claims={"email": "jan@example.org", "sub": "9"})
     )
-    assert auth_google("private", flow_factory=factory) == 0
+    assert auth_google("private", command_context(), flow_factory=factory) == 0
     assert factory.calls == [(paths.google_client_file("private"), granted)]
     assert read_token_file(paths.google_token_file("private"))["scopes"] == sorted(granted)
 
@@ -184,7 +185,7 @@ def test_previous_relax_value_is_restored(
 ) -> None:
     monkeypatch.setenv(RELAX, "0")
     factory = FakeFactory(WSGITimeoutError("timeout"))
-    assert auth_google("work", flow_factory=factory) == 1
+    assert auth_google("work", command_context(), flow_factory=factory) == 1
     assert factory.flow.relax_during_call == "1"
     assert os.environ[RELAX] == "0"
 
@@ -201,7 +202,12 @@ def test_partial_consent_writes_nothing(
         write_token_file(token_file, {"stary": "token"})
     before = token_file.read_bytes() if existing else None
     granted = [scope for scope in WORK_SCOPES if scope != MISSING]
-    assert auth_google("work", flow_factory=FakeFactory(credentials(granted=granted))) == 1
+    assert (
+        auth_google(
+            "work", command_context(), flow_factory=FakeFactory(credentials(granted=granted))
+        )
+        == 1
+    )
     output = assert_no_secrets(capsys)
     assert MISSING in output
     assert "chat.spaces.readonly" not in output
@@ -214,14 +220,17 @@ def test_partial_consent_writes_nothing(
 def test_missing_granted_scopes_counts_as_partial_consent(
     config_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert auth_google("work", flow_factory=FakeFactory(credentials(granted=None))) == 1
+    assert (
+        auth_google("work", command_context(), flow_factory=FakeFactory(credentials(granted=None)))
+        == 1
+    )
     assert MISSING in assert_no_secrets(capsys)
     assert not paths.google_token_file("work").exists()
 
 
 def test_other_account_email(config_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     creds = credentials(claims={"email": "ktos@example.net", "sub": "1"})
-    assert auth_google("work", flow_factory=FakeFactory(creds)) == 1
+    assert auth_google("work", command_context(), flow_factory=FakeFactory(creds)) == 1
     output = assert_no_secrets(capsys)
     assert (
         f"Zalogowano jako ktos@example.net, a google.accounts.work.email to {WORK_EMAIL}" in output
@@ -230,7 +239,12 @@ def test_other_account_email(config_dir: Path, capsys: pytest.CaptureFixture[str
 
 
 def test_missing_refresh_token(config_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert auth_google("work", flow_factory=FakeFactory(credentials(refresh_token=None))) == 1
+    assert (
+        auth_google(
+            "work", command_context(), flow_factory=FakeFactory(credentials(refresh_token=None))
+        )
+        == 1
+    )
     assert "https://myaccount.google.com/permissions" in assert_no_secrets(capsys)
     assert not paths.google_token_file("work").exists()
 
@@ -253,7 +267,7 @@ def test_missing_or_broken_id_token(
     raw: str | None,
 ) -> None:
     creds = credentials(claims=claims, raw_id_token=raw)
-    assert auth_google("work", flow_factory=FakeFactory(creds)) == 1
+    assert auth_google("work", command_context(), flow_factory=FakeFactory(creds)) == 1
     assert "tokenu ID" in assert_no_secrets(capsys)
     assert not paths.google_token_file("work").exists()
 
@@ -261,12 +275,14 @@ def test_missing_or_broken_id_token(
 def test_no_id_token_at_all(config_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     creds = credentials()
     creds._id_token = None
-    assert auth_google("work", flow_factory=FakeFactory(creds)) == 1
+    assert auth_google("work", command_context(), flow_factory=FakeFactory(creds)) == 1
     assert "tokenu ID" in assert_no_secrets(capsys)
 
 
 def test_browser_timeout(config_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert auth_google("work", flow_factory=FakeFactory(WSGITimeoutError("x"))) == 1
+    assert (
+        auth_google("work", command_context(), flow_factory=FakeFactory(WSGITimeoutError("x"))) == 1
+    )
     assert "Brak odpowiedzi z przeglądarki w 5 min" in capsys.readouterr().err
     assert not paths.google_token_file("work").exists()
 
@@ -282,7 +298,7 @@ def test_browser_timeout(config_dir: Path, capsys: pytest.CaptureFixture[str]) -
 def test_oauth_errors_hide_server_text(
     config_dir: Path, capsys: pytest.CaptureFixture[str], error: Exception
 ) -> None:
-    assert auth_google("work", flow_factory=FakeFactory(error)) == 1
+    assert auth_google("work", command_context(), flow_factory=FakeFactory(error)) == 1
     output = assert_no_secrets(capsys)
     assert "SERWER-TRESC" not in output
     assert output.strip()
@@ -293,7 +309,7 @@ def test_client_file_with_wrong_mode(config_dir: Path, capsys: pytest.CaptureFix
     client = paths.google_client_file("work")
     client.chmod(0o644)
     factory = FakeFactory(credentials())
-    assert auth_google("work", flow_factory=factory) == 1
+    assert auth_google("work", command_context(), flow_factory=factory) == 1
     assert f"chmod 600 {client}" in capsys.readouterr().err
     assert factory.calls == []
 
@@ -302,7 +318,7 @@ def test_missing_client_file(config_dir: Path, capsys: pytest.CaptureFixture[str
     client = paths.google_client_file("work")
     client.unlink()
     factory = FakeFactory(credentials())
-    assert auth_google("work", flow_factory=factory) == 1
+    assert auth_google("work", command_context(), flow_factory=factory) == 1
     err = capsys.readouterr().err
     assert str(client) in err and "docs/setup.md" in err
     assert factory.calls == []
@@ -312,7 +328,7 @@ def test_broken_client_file(config_dir: Path, capsys: pytest.CaptureFixture[str]
     def factory(client_file: Path, scopes: Sequence[str]) -> Any:
         raise ValueError(f"Client secrets must be for a web or installed app: {CLIENT_SECRET}")
 
-    assert auth_google("work", flow_factory=factory) == 1
+    assert auth_google("work", command_context(), flow_factory=factory) == 1
     assert str(paths.google_client_file("work")) in assert_no_secrets(capsys)
 
 
@@ -321,7 +337,7 @@ def test_missing_account_in_config(config_dir: Path, capsys: pytest.CaptureFixtu
         "google:\n  accounts:\n    work: {email: a@example.com}\ncalendar: {}\n", encoding="utf-8"
     )
     factory = FakeFactory(credentials())
-    assert auth_google("private", flow_factory=factory) == 2
+    assert auth_google("private", command_context(), flow_factory=factory) == 2
     assert "google.accounts.private" in capsys.readouterr().err
     assert factory.calls == []
 
@@ -331,12 +347,12 @@ def test_account_without_topics(config_dir: Path, capsys: pytest.CaptureFixture[
         "google:\n  accounts:\n    work: {email: a@example.com}\n", encoding="utf-8"
     )
     factory = FakeFactory(credentials())
-    assert auth_google("work", flow_factory=factory) == 2
+    assert auth_google("work", command_context(), flow_factory=factory) == 2
     assert capsys.readouterr().err.strip()
     assert factory.calls == []
 
 
 def test_config_error(config_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (config_dir / "config.yaml").write_text("chat: {}\n", encoding="utf-8")
-    assert auth_google("work", flow_factory=FakeFactory(credentials())) == 2
+    assert auth_google("work", command_context(), flow_factory=FakeFactory(credentials())) == 2
     assert "chat.account" in capsys.readouterr().err

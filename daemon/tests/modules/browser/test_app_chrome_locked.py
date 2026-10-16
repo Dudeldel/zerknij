@@ -19,13 +19,15 @@ from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
 from tests.modules.atlassian.test_app import post_action
-from tests.test_app import (
-    AUTH,
+from tests.modules.google.test_app import (
     GOOGLE_EMAIL,
-    SHUTDOWN_TIMEOUT_S,
-    TOKEN,
     google_config_dir,  # noqa: F401  (fixture: config dir without Google tokens)
     google_sections,
+)
+from tests.test_app import (
+    AUTH,
+    SHUTDOWN_TIMEOUT_S,
+    TOKEN,
     make_daemon,
     receive_until,
     snapshot_with_session,
@@ -35,7 +37,7 @@ from zerknij import app
 from zerknij.core.topics import TopicStatus
 from zerknij.modules import browser as browser_module
 from zerknij.modules.browser import messengers
-from zerknij.sources.calendar import CalendarData, CalendarEvent
+from zerknij.modules.google.calendar import CalendarData, CalendarEvent
 
 SECRET = "SEKRET"
 FB_TAB = "https://www.facebook.com/messages/e2ee/t/1"

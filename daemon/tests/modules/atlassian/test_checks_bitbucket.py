@@ -96,4 +96,4 @@ async def test_run_checks_runs_bitbucket_after_dev_repo(
     mock_ok(respx_mock)
     names = [check.name for check in await run_checks()]
     weather = names.index("moduł weather")
-    assert names[weather:][:5] == ["moduł weather", "Jira", "dev_repo", "Bitbucket", "google"]
+    assert names[weather:][:5] == ["moduł weather", "Jira", "dev_repo", "Bitbucket", "moduł google"]

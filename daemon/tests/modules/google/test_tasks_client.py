@@ -5,12 +5,12 @@ import httpx
 import pytest
 import respx
 
-from tests.helpers.google import OLD_TOKEN, FakeRefresh, token_info
+from tests.helpers.google import MASKING, OLD_TOKEN, FakeRefresh, token_info
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.google_account import GoogleAccount
-from zerknij.integrations.google_auth import SCOPE_TASKS, SCOPES_IDENTITY, write_token_file
-from zerknij.integrations.google_tasks import API, SERVICE, TasksClient
+from zerknij.modules.google.account import GoogleAccount
+from zerknij.modules.google.auth import SCOPE_TASKS, SCOPES_IDENTITY, write_token_file
+from zerknij.modules.google.tasks import API, SERVICE, TasksClient
 
 SECRET_BODY = "SEKRET-TRESC"
 LISTS_URL = f"{API}/users/@me/lists"
@@ -20,7 +20,7 @@ LISTS_URL = f"{API}/users/@me/lists"
 def account(tmp_path: Path) -> GoogleAccount:
     path = tmp_path / "google" / "token-private.json"
     write_token_file(path, token_info(scopes=sorted([*SCOPES_IDENTITY, SCOPE_TASKS])))
-    return GoogleAccount("private", "a@example.com", path, refresh=FakeRefresh())
+    return GoogleAccount("private", "a@example.com", path, **MASKING, refresh=FakeRefresh())
 
 
 def test_constants() -> None:

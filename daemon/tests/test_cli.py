@@ -23,8 +23,10 @@ from zerknij.app import ModuleStartupError, StartupError
 from zerknij.claude_hooks import HOOK_EVENTS
 from zerknij.cli import build_parser, main
 from zerknij.core.checks import Check
-from zerknij.core.modules import CommandSpec, Module
+from zerknij.core.modules import CommandContext, CommandSpec, Module, ModuleConfigError
 from zerknij.logging_setup import SecretMasker
+from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules.google import GOOGLE_SECTION
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE
@@ -53,7 +55,8 @@ def greet_command(runs: list[argparse.Namespace]) -> CommandSpec:
         parser.add_argument("who")
         parser.add_argument("--loud", action="store_true")
 
-    def run(args: argparse.Namespace) -> int:
+    def run(args: argparse.Namespace, ctx: CommandContext) -> int:
+        assert isinstance(ctx, CommandContext)
         runs.append(args)
         return 3
 
@@ -89,10 +92,10 @@ def test_module_command_with_parent_goes_under_that_group() -> None:
     runs: list[argparse.Namespace] = []
     login = dataclasses.replace(greet_command(runs), name="sample", parent="auth")
     module = module_with_commands("sample", login)
-    parser = build_parser(modules=[module])
+    parser = build_parser(modules=[*BUILTIN_MODULES, module])
     args = parser.parse_args(["auth", "sample", "Ala"])
     assert (args.command, args.who) == ("auth", "Ala")
-    assert main(["auth", "sample", "Ola"], modules=[module]) == 3
+    assert main(["auth", "sample", "Ola"], modules=[*BUILTIN_MODULES, module]) == 3
     assert [run.who for run in runs] == ["Ola"]
     with pytest.raises(SystemExit):
         parser.parse_args(["sample", "Ala"])
@@ -119,7 +122,7 @@ def test_parent_group_is_created_on_demand_with_the_auth_help(
 def test_module_command_parent_clash_or_unknown_raises(name: str, parent: str) -> None:
     command = dataclasses.replace(greet_command([]), name=name, parent=parent)
     with pytest.raises(ValueError, match=name if parent == "auth" else parent):
-        build_parser(modules=[module_with_commands("sample", command)])
+        build_parser(modules=[*BUILTIN_MODULES, module_with_commands("sample", command)])
 
 
 def test_two_modules_under_one_parent_clash() -> None:
@@ -247,7 +250,7 @@ async def test_state_and_action_against_locked_daemon(
         assert out == ""
         assert err == (
             "Nieznany temat 'nope'; dostępne: "
-            "session, clock, weather, jira, bitbucket, messengers, calendar, chat, tasks, "
+            "session, clock, weather, jira, bitbucket, calendar, chat, tasks, messengers, "
             "claude_sessions, claude_usage, discord, mail, media, mic, system, macros, health\n"
         )
         # HTTP 423: the result still goes to stdout, because the M1 checklist checks it in a file.
@@ -325,14 +328,40 @@ async def test_watch_prints_stream_until_session_ends(
 def test_auth_google_calls_login(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
 
-    def fake_auth_google(account: str) -> int:
+    def fake_auth_google(account: str, ctx: CommandContext) -> int:
+        assert isinstance(ctx, CommandContext)
         calls.append(account)
         return 7
 
-    monkeypatch.setattr("zerknij.google_login.auth_google", fake_auth_google)
+    monkeypatch.setattr("zerknij.modules.google.login.auth_google", fake_auth_google)
     assert main(["auth", "google", "--account", "work"]) == 7
     assert main(["auth", "google", "--account", "private"]) == 7
     assert calls == ["work", "private"]
+
+
+def test_auth_group_comes_from_the_google_module(capsys: pytest.CaptureFixture[str]) -> None:
+    build_parser().print_help()
+    assert "logowanie do usług zewnętrznych" in capsys.readouterr().out
+    without_google = [module for module in BUILTIN_MODULES if module.id != "google"]
+    with pytest.raises(SystemExit):
+        build_parser(modules=without_google).parse_args(["auth", "google", "--account", "work"])
+
+
+def test_command_context_loads_the_config_and_wraps_its_errors(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path))
+    ctx = cli.command_context()
+    with pytest.raises(ModuleConfigError, match="Brak pliku konfiguracji"):
+        ctx.load_config()
+    (tmp_path / "config.yaml").write_text(
+        "google:\n  accounts:\n    work: {email: a@example.com}\n", encoding="utf-8"
+    )
+    google = ctx.load_config().section(GOOGLE_SECTION)
+    assert google is not None and google.accounts["work"].email == "a@example.com"
+    (tmp_path / "config.yaml").write_text("nieznany: 1\n", encoding="utf-8")
+    with pytest.raises(ModuleConfigError, match="nieznany: nieznany klucz"):
+        ctx.load_config()
 
 
 @pytest.mark.parametrize(

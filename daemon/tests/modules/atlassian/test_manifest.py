@@ -49,7 +49,7 @@ def test_required_secrets_follow_the_configured_parts() -> None:
 
 
 def test_registered_after_browser() -> None:
-    assert BUILTIN_MODULES == (weather.MODULE, browser.MODULE, MODULE)
+    assert BUILTIN_MODULES[:3] == (weather.MODULE, browser.MODULE, MODULE)
 
 
 JIRA = {"site": "https://demo.atlassian.net", "statuses": ["Draft"]}

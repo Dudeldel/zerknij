@@ -7,14 +7,14 @@ import pytest
 
 from tests.helpers.clock import FakeClock
 from tests.helpers.opener import RecordingOpener
-from zerknij.actions.meet import meet_join_url, register_meet_actions
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.store import StateStore
 from zerknij.core.topics import ErrorKind
 from zerknij.hubs.base import ExtensionTimeout
+from zerknij.modules.google.calendar import CalendarData, CalendarEvent
+from zerknij.modules.google.meet import meet_join_url, register_meet_actions
 from zerknij.platform.launcher import LaunchError
-from zerknij.sources.calendar import CalendarData, CalendarEvent
 
 EMAIL = "a@example.com"
 MEET_URL = "https://meet.google.com/abc-defg-hij"

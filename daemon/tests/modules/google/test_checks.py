@@ -4,7 +4,7 @@ import shutil
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -12,32 +12,36 @@ import respx
 
 from tests.helpers import config as config_helper
 from tests.helpers.google import EMAIL, FakeRefresh, token_info
+from tests.helpers.platform import fake_platform
 from tests.helpers.tasks import task_list
-from tests.test_app import RecordingFactory, meet_event
+from tests.modules.google.test_app import meet_event
+from tests.test_app import RecordingFactory
 from zerknij import doctor, paths
-from zerknij.config import (
-    GOOGLE_SECTION,
-    CalendarConfig,
-    ChatConfig,
-    Config,
-    GoogleAccountConfig,
-    GoogleAccountName,
-    TasksConfig,
-)
 from zerknij.core.checks import Check
-from zerknij.doctor_google import google_checks
-from zerknij.integrations.google_account import GoogleAccount
-from zerknij.integrations.google_auth import (
+from zerknij.logging_setup import masker
+from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules.google.account import GoogleAccount
+from zerknij.modules.google.auth import (
     SCOPE_CALENDAR,
     SCOPE_TASKS,
     SCOPES_CHAT,
     SCOPES_IDENTITY,
     write_token_file,
 )
-from zerknij.integrations.google_calendar import EVENTS_URL
-from zerknij.integrations.google_chat import API as CHAT_API
-from zerknij.integrations.google_chat import NO_CHAT_APP
-from zerknij.integrations.google_tasks import API as TASKS_API
+from zerknij.modules.google.calendar import EVENTS_URL
+from zerknij.modules.google.chat import API as CHAT_API
+from zerknij.modules.google.chat import NO_CHAT_APP
+from zerknij.modules.google.checks import google_checks
+from zerknij.modules.google.config import (
+    GOOGLE_SECTION,
+    CalendarConfig,
+    ChatConfig,
+    GoogleAccountConfig,
+    GoogleAccountName,
+    GoogleSection,
+    TasksConfig,
+)
+from zerknij.modules.google.tasks import API as TASKS_API
 
 PRIVATE_EMAIL = "b@example.com"
 ALL_SCOPES = sorted({*SCOPES_IDENTITY, SCOPE_CALENDAR, *SCOPES_CHAT, SCOPE_TASKS})
@@ -61,16 +65,19 @@ def make_config(
     tasks: bool = True,
     tasks_account: GoogleAccountName = "work",
     lists: Any = "all",
-) -> Config:
+) -> GoogleSection:
     accounts = {"work": GoogleAccountConfig(email=EMAIL)}
     if tasks_account == "private":
         accounts["private"] = GoogleAccountConfig(email=PRIVATE_EMAIL)
-    return config_helper.make_config(
+    config = config_helper.make_config(
         google={"accounts": accounts},
         calendar=CalendarConfig() if calendar else None,
         chat=ChatConfig() if chat else None,
         tasks=TasksConfig(account=tasks_account, lists=lists) if tasks else None,
     )
+    google = config.section(GOOGLE_SECTION)
+    assert google is not None
+    return google
 
 
 def install_client(account: str, mode: int = 0o600) -> Path:
@@ -90,14 +97,21 @@ def install_account(account: str, email: str = EMAIL) -> None:
     install_token(account, email)
 
 
-def fake_accounts(config: Config) -> Callable[[GoogleAccountName], GoogleAccount]:
-    """Accounts with a fake refresh (no token server)."""
+def fake_accounts(
+    google: GoogleSection, **kwargs: Any
+) -> Callable[[GoogleAccountName], GoogleAccount]:
+    """Accounts with a fake refresh (no token server) or `kwargs` for `GoogleAccount`."""
 
     def factory(name: GoogleAccountName) -> GoogleAccount:
-        google = config.section(GOOGLE_SECTION)
-        assert google is not None
         email = google.accounts[name].email
-        return GoogleAccount(name, email, paths.google_token_file(name), refresh=FakeRefresh())
+        return GoogleAccount(
+            name,
+            email,
+            paths.google_token_file(name),
+            mask=masker.add,
+            unmask=masker.remove,
+            **({"refresh": FakeRefresh()} | kwargs),
+        )
 
     return factory
 
@@ -134,8 +148,11 @@ def by_name(checks: list[Check]) -> dict[str, Check]:
 
 
 async def test_without_google_sections_one_disabled_entry(config_dir: Path) -> None:
-    checks = await google_checks(Config())
-    assert checks == [Check("google", True, "wyłączone (brak sekcji calendar, chat i tasks)")]
+    google = GoogleSection(accounts={"work": GoogleAccountConfig(email=EMAIL)})
+    checks = await google_checks(google, account_factory=fake_accounts(google))
+    assert checks == [
+        Check("google", True, "wyłączone (brak sekcji google.calendar, google.chat i google.tasks)")
+    ]
 
 
 async def test_all_ok(config_dir: Path, respx_mock: respx.MockRouter) -> None:
@@ -201,10 +218,12 @@ async def test_client_file_with_wrong_mode(config_dir: Path) -> None:
 
 
 async def test_account_failure_uses_source_failure_message(config_dir: Path) -> None:
-    """Default account factory: a missing token file ends before the refresh (no network)."""
+    """The real refresh: a missing token file ends before it (no network)."""
     install_client("work")
     factory = RecordingFactory()
-    [check] = await google_checks(make_config(), http_factory=factory)
+    google = make_config()
+    accounts = fake_accounts(google, refresh=None)
+    [check] = await google_checks(google, http_factory=factory, account_factory=accounts)
     assert check == Check(
         "google (work)",
         False,
@@ -314,9 +333,9 @@ async def test_disabled_topics_are_listed(config_dir: Path, respx_mock: respx.Mo
     )
     assert checks == [
         Check("google (work)", True, f"{EMAIL}, uprawnienia: OK"),
-        Check("kalendarz", True, "wyłączony (brak sekcji calendar)"),
+        Check("kalendarz", True, "wyłączony (brak sekcji google.calendar)"),
         Check("chat", True, "3 przestrzeni"),
-        Check("tasks", True, "wyłączony (brak sekcji tasks)"),
+        Check("tasks", True, "wyłączony (brak sekcji google.tasks)"),
     ]
 
 
@@ -329,5 +348,21 @@ async def test_run_checks_includes_google_after_atlassian(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-google-session")
     monkeypatch.setattr(shutil, "which", lambda name: None)
     names = [check.name for check in await doctor.run_checks()]
-    # The atlassian module (here its line without the section) after weather, then M3.
-    assert names[names.index("moduł atlassian") + 1] == "google"
+    # The google module (here its line without the section) right after the atlassian one.
+    assert names[names.index("moduł atlassian") + 1] == "moduł google"
+
+
+async def test_without_secrets_google_is_still_checked(config_dir: Path) -> None:
+    """secrets.yaml failed to load (`None`): Google keeps no secrets there, so it is built and
+    checked as usual, not skipped with "pominięto: błąd secrets.yaml".
+    """
+    config = config_helper.make_config(
+        google={"accounts": {"work": GoogleAccountConfig(email=EMAIL)}}
+    )
+    platform = fake_platform(launcher=cast(Any, object()))  # browser needs one; never launched
+    checks, _ = await doctor.module_checks(config, None, platform, BUILTIN_MODULES)
+    assert (
+        Check("google", True, "wyłączone (brak sekcji google.calendar, google.chat i google.tasks)")
+        in checks
+    )
+    assert [check for check in checks if check.name == "moduł google"] == []

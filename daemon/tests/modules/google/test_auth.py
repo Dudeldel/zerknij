@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 
 from tests.helpers.config import make_config
-from zerknij.integrations import google_auth
-from zerknij.integrations.google_auth import (
+from zerknij.modules.google import auth as google_auth
+from zerknij.modules.google.auth import (
     SCOPE_CALENDAR,
     SCOPE_TASKS,
     SCOPES_CHAT,
@@ -21,9 +21,12 @@ from zerknij.integrations.google_auth import (
     topics_using,
     write_token_file,
 )
+from zerknij.modules.google.config import GOOGLE_SECTION
 
 ACCOUNTS = {"work": {"email": "a@example.com"}, "private": {"email": "b@example.com"}}
-DEFAULT_SPLIT = make_config(google={"accounts": ACCOUNTS}, calendar={}, chat={}, tasks={})
+DEFAULT_SPLIT = make_config(google={"accounts": ACCOUNTS}, calendar={}, chat={}, tasks={}).section(
+    GOOGLE_SECTION
+)
 
 TOKEN_INFO: dict[str, Any] = {
     "token": "ya29.syntetyczny-access",
@@ -77,7 +80,9 @@ def test_required_scopes_for_default_split() -> None:
 
 
 def test_calendar_on_private_moves_its_scope() -> None:
-    config = make_config(google={"accounts": ACCOUNTS}, calendar={"account": "private"}, tasks={})
+    config = make_config(
+        google={"accounts": ACCOUNTS}, calendar={"account": "private"}, tasks={}
+    ).section(GOOGLE_SECTION)
     assert topics_using(config, "private") == ["calendar", "tasks"]
     assert required_scopes(config, "private") == (*SCOPES_IDENTITY, SCOPE_CALENDAR, SCOPE_TASKS)
     assert topics_using(config, "work") == []

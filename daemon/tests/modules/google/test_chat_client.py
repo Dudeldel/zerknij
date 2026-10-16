@@ -6,12 +6,12 @@ import pytest
 import respx
 
 from tests.helpers.chat import ME_SUB, SECRET
-from tests.helpers.google import OLD_TOKEN, FakeRefresh, token_info
+from tests.helpers.google import MASKING, OLD_TOKEN, FakeRefresh, token_info
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.google_account import GoogleAccount
-from zerknij.integrations.google_auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
-from zerknij.integrations.google_chat import API, SERVICE, ChatClient
+from zerknij.modules.google.account import GoogleAccount
+from zerknij.modules.google.auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
+from zerknij.modules.google.chat import API, SERVICE, ChatClient
 
 SPACES_URL = f"{API}/spaces"
 SPACES_FIELDS = "spaces(name,displayName,spaceType,lastActiveTime),nextPageToken"
@@ -24,7 +24,7 @@ NO_CHAT_APP = (
 def account(tmp_path: Path) -> GoogleAccount:
     path = tmp_path / "google" / "token-work.json"
     write_token_file(path, token_info(scopes=sorted([*SCOPES_IDENTITY, *SCOPES_CHAT]), sub=ME_SUB))
-    return GoogleAccount("work", "a@example.com", path, refresh=FakeRefresh())
+    return GoogleAccount("work", "a@example.com", path, **MASKING, refresh=FakeRefresh())
 
 
 @pytest.fixture

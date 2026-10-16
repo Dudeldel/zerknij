@@ -11,7 +11,7 @@ from zerknij.core.actions import ActionError
 from zerknij.core.errors import SourceFailure
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
-from zerknij.sources.tasks import TaskItem, TasksData
+from zerknij.modules.google.tasks import TaskItem, TasksData
 
 
 def ids(data: TasksData) -> list[str]:
@@ -129,7 +129,7 @@ async def test_unknown_list_title_is_config_without_name() -> None:
         await source.poll()
     assert info.value.kind is ErrorKind.CONFIG
     assert info.value.message == (
-        "Google Tasks: nieznane listy w tasks.lists (1), szczegóły w zerknij doctor"
+        "Google Tasks: nieznane listy w google.tasks.lists (1), szczegóły w zerknij doctor"
     )
     assert "Nieistnieje" not in info.value.message
 

@@ -11,7 +11,7 @@ from urllib.parse import unquote
 import httpx
 import respx
 
-from zerknij.integrations.google_chat import API
+from zerknij.modules.google.chat import API
 
 ME_SUB = "1000000001"
 ME = f"users/{ME_SUB}"

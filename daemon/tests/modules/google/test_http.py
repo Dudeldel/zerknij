@@ -6,17 +6,17 @@ import httpx
 import pytest
 import respx
 
-from tests.helpers.google import OLD_TOKEN, FakeRefresh, token_info
+from tests.helpers.google import MASKING, OLD_TOKEN, FakeRefresh, token_info
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.google_account import GoogleAccount
-from zerknij.integrations.google_auth import SCOPE_CALENDAR, write_token_file
-from zerknij.integrations.google_http import (
+from zerknij.logging_setup import masker
+from zerknij.modules.google.account import GoogleAccount
+from zerknij.modules.google.auth import SCOPE_CALENDAR, write_token_file
+from zerknij.modules.google.http import (
     check_google_response,
     google_json,
     google_request,
 )
-from zerknij.logging_setup import masker
 
 SERVICE = "Google Calendar"
 URL = "https://www.googleapis.com/calendar/v3/users/me/calendarList"
@@ -168,7 +168,7 @@ def account(tmp_path: Path) -> tuple[GoogleAccount, FakeRefresh]:
     path = tmp_path / "google" / "token-work.json"
     write_token_file(path, token_info())
     refresh = FakeRefresh()
-    return GoogleAccount("work", "a@example.com", path, refresh=refresh), refresh
+    return GoogleAccount("work", "a@example.com", path, **MASKING, refresh=refresh), refresh
 
 
 async def test_request_sends_bearer(
@@ -264,7 +264,9 @@ async def test_token_problem_stops_before_request(
     tmp_path: Path, respx_mock: respx.MockRouter
 ) -> None:
     route = respx_mock.get(URL).mock(return_value=httpx.Response(200, json={}))
-    account = GoogleAccount("work", "a@example.com", tmp_path / "brak.json", refresh=FakeRefresh())
+    account = GoogleAccount(
+        "work", "a@example.com", tmp_path / "brak.json", **MASKING, refresh=FakeRefresh()
+    )
     async with httpx.AsyncClient() as http:
         with pytest.raises(SourceFailure) as excinfo:
             await google_json(http, account, URL, service=SERVICE, scopes=SCOPES)

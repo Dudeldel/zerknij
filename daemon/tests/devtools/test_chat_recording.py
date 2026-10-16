@@ -15,8 +15,8 @@ from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
 from zerknij.devtools import chat_recording
 from zerknij.devtools.chat_recording import anonymize, main, record, select_spaces
-from zerknij.integrations.google_auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
 from zerknij.logging_setup import masker
+from zerknij.modules.google.auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
 
 TOKEN = "ya29.ATRAPA-TOKEN-chat"
 SUB = "111222333444"
@@ -562,7 +562,7 @@ async def test_record_without_chat_section_is_usage_error(
     out = tmp_path / "chat"
     code = await record(out, 6, project_root=project, account=FakeAccount())
     assert code == 2
-    assert "chat" in capsys.readouterr().err
+    assert "Brak sekcji google.chat w configu" in capsys.readouterr().err
     assert respx_mock.calls.call_count == 0
     assert not out.exists()
 

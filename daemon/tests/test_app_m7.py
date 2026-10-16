@@ -49,13 +49,14 @@ from zerknij.platform.terminal import TerminalTabSpec
 ALL_TOPICS = [
     "session",
     "clock",
+    # The disabled modules (weather and google, no sections) before the built ones.
     "weather",
-    "messengers",
-    "jira",
-    "bitbucket",
     "calendar",
     "chat",
     "tasks",
+    "messengers",
+    "jira",
+    "bitbucket",
     "claude_sessions",
     "claude_usage",
     "discord",

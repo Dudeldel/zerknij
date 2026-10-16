@@ -2,8 +2,9 @@
 
 from pathlib import Path
 
-from tests.test_app import NO_BUS, PRIVATE_EMAIL, google_sections, make_daemon
-from zerknij.config import CalendarConfig, GoogleAccountConfig
+from tests.modules.google.test_app import PRIVATE_EMAIL, google_sections
+from tests.test_app import NO_BUS, make_daemon
+from zerknij.modules.google.config import CalendarConfig, GoogleAccountConfig
 
 
 def test_meet_join_registered_with_google_sections(tmp_path: Path) -> None:

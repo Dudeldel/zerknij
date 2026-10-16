@@ -11,11 +11,14 @@ def test_topic_before_health_and_action_registered(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
         names = daemon.store.names()
-        # Module topics before the hand-wired ones: the disabled modules' first (weather and
-        # atlassian, without their sections), then the built ones (browser).
-        assert names[names.index("weather") + 1 : names.index("weather") + 4] == [
+        # Module topics before the hand-wired ones: the disabled modules' first (weather,
+        # atlassian and google, without their sections), then the built ones (browser).
+        assert names[names.index("weather") + 1 : names.index("weather") + 7] == [
             "jira",
             "bitbucket",
+            "calendar",
+            "chat",
+            "tasks",
             "messengers",
         ]
         assert names[-1] == "health"

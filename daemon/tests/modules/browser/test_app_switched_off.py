@@ -10,13 +10,11 @@ from tests.helpers.config import make_secrets
 from tests.helpers.jira_fixtures import CREDENTIALS as JIRA_CREDENTIALS
 from tests.helpers.jira_fixtures import jira_config
 from tests.helpers.mail import mail_config
-from tests.test_app import (
-    NO_BUS,
-    WEATHER,
+from tests.modules.google.test_app import (
     google_config_dir,  # noqa: F401  (fixture: config dir without Google tokens)
     google_sections,
-    make_daemon,
 )
+from tests.test_app import NO_BUS, WEATHER, make_daemon
 from zerknij.app import Daemon
 from zerknij.contracts.browser import URL_OPENER
 from zerknij.core.topics import TopicStatus
@@ -47,7 +45,7 @@ def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path: Path
         assert "browser.tabs" not in daemon.step_executors
         # Modules and hand-wired parts without their sections keep their own reasons.
         assert disabled_reason(daemon, "jira") == "Brak sekcji atlassian w config.yaml"
-        assert disabled_reason(daemon, "calendar") == "Brak sekcji calendar w config.yaml"
+        assert disabled_reason(daemon, "calendar") == "Brak sekcji google w config.yaml"
         assert disabled_reason(daemon, "mail") == "Brak sekcji mail w config.yaml"
         # Parts that need nothing from the browser keep running.
         assert disabled_reason(daemon, "claude_usage") is None

@@ -8,8 +8,8 @@ import httpx
 from pydantic import BaseModel
 
 from tests.helpers.clock import FakeClock
-from zerknij.config import TasksConfig
-from zerknij.sources.tasks import TasksData, TasksSource
+from zerknij.modules.google.config import TasksConfig
+from zerknij.modules.google.tasks import TasksData, TasksSource
 
 SECRET = "SEKRET-TRESC"
 

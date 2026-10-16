@@ -125,7 +125,7 @@ async def test_run_checks_runs_jira_after_weather(
         "Jira",
         "dev_repo",
         "Bitbucket",
-        "google",
+        "moduł google",
     ]
 
 

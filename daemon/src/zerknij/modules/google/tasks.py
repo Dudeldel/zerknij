@@ -1,24 +1,107 @@
-"""`tasks` topic (spec §7.9) and checking off tasks with an immediate topic change (spec §9)."""
+"""Google Tasks (spec §7.9, §9): the client, the `tasks` topic and checking off tasks with an
+immediate topic change (`tasks.complete`, `tasks.uncomplete`).
+"""
 
 import re
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from typing import Any, TypeGuard
+from urllib.parse import quote
 
+import httpx
 import structlog
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from zerknij.config import TasksConfig
-from zerknij.core.actions import ActionError
+from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.clock import Clock
 from zerknij.core.errors import SourceFailure
 from zerknij.core.preview import preview
-from zerknij.core.supervisor import PollingSource
+from zerknij.core.supervisor import PollingSource, Supervisor
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.google_http import check_google_response
-from zerknij.integrations.google_tasks import SERVICE, TasksClient
+from zerknij.modules.google.account import GoogleAccount
+from zerknij.modules.google.auth import SCOPE_TASKS
+from zerknij.modules.google.config import TasksConfig
+from zerknij.modules.google.http import check_google_response, google_json, google_request
 
 log = structlog.get_logger(__name__)
+
+API = "https://tasks.googleapis.com/tasks/v1"
+SERVICE = "Google Tasks"
+# Without `maxResults` the API returns 20 lists and 20 tasks per page; 100 is the maximum for both.
+MAX_RESULTS = 100
+
+
+def _segment(value: str) -> str:
+    return quote(value, safe="")
+
+
+def _shape_failure(value: object) -> SourceFailure:
+    return SourceFailure(
+        ErrorKind.INTERNAL,
+        f"{SERVICE}: nieoczekiwany kształt odpowiedzi ({type(value).__name__})",
+    )
+
+
+class TasksClient:
+    def __init__(self, http: httpx.AsyncClient, account: GoogleAccount) -> None:
+        self._http = http
+        self._account = account
+
+    async def _all_pages(self, url: str, params: Mapping[str, str | int]) -> list[dict[str, Any]]:
+        """`items` from all pages; elements in API order, without checking their shape."""
+        items: list[dict[str, Any]] = []
+        page_token: str | None = None
+        while True:
+            query = dict(params)
+            if page_token is not None:
+                query["pageToken"] = page_token
+            body = await google_json(
+                self._http,
+                self._account,
+                url,
+                service=SERVICE,
+                scopes=(SCOPE_TASKS,),
+                params=query,
+            )
+            if not isinstance(body, dict):
+                raise _shape_failure(body)
+            page = body.get("items", [])
+            if not isinstance(page, list):
+                raise _shape_failure(page)
+            items.extend(page)
+            next_token = body.get("nextPageToken")
+            if next_token is None or next_token == "":
+                return items
+            if not isinstance(next_token, str):
+                raise _shape_failure(next_token)
+            page_token = next_token
+
+    async def task_lists(self) -> list[dict[str, Any]]:
+        return await self._all_pages(f"{API}/users/@me/lists", {"maxResults": MAX_RESULTS})
+
+    async def tasks(self, list_id: str) -> list[dict[str, Any]]:
+        params: dict[str, str | int] = {
+            "showCompleted": "false",
+            "showHidden": "false",
+            "maxResults": MAX_RESULTS,
+        }
+        return await self._all_pages(f"{API}/lists/{_segment(list_id)}/tasks", params)
+
+    async def patch_task(
+        self, list_id: str, task_id: str, body: Mapping[str, Any]
+    ) -> httpx.Response:
+        """Unchecked response: 404 and other codes are classified by the caller."""
+        url = f"{API}/lists/{_segment(list_id)}/tasks/{_segment(task_id)}"
+        return await google_request(
+            self._http,
+            self._account,
+            "PATCH",
+            url,
+            service=SERVICE,
+            scopes=(SCOPE_TASKS,),
+            json=body,
+        )
+
 
 # List and task identifiers that reach the topic and then PATCH paths (spec §9).
 ID_PATTERN = re.compile(r"[A-Za-z0-9_=-]{1,200}")
@@ -139,7 +222,7 @@ class TasksSource(PollingSource):
         return self._config.interval_s
 
     def _select(self, raw_lists: list[dict[str, Any]]) -> list[tuple[str, str]]:
-        """Lists from `tasks.lists` in API order, as (id, title for the topic)."""
+        """Lists from `google.tasks.lists` in API order, as (id, title for the topic)."""
         lists: list[tuple[object, str]] = []
         for index, raw in enumerate(raw_lists):
             if not isinstance(raw, Mapping):
@@ -154,7 +237,7 @@ class TasksSource(PollingSource):
                 # No list names: the message goes to `health`, which is visible while locked.
                 raise SourceFailure(
                     ErrorKind.CONFIG,
-                    f"{SERVICE}: nieznane listy w tasks.lists ({len(missing)}), "
+                    f"{SERVICE}: nieznane listy w google.tasks.lists ({len(missing)}), "
                     "szczegóły w zerknij doctor",
                 )
             lists = [(list_id, title) for list_id, title in lists if title in wanted]
@@ -254,3 +337,27 @@ class TasksSource(PollingSource):
         if task_id in self._hidden:
             del self._hidden[task_id]
             self._publish(self._visible())
+
+
+class TaskIdParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # `<list>/<task>`, each part up to 200 characters; the shape is checked by the source.
+    id: str = Field(min_length=3, max_length=401)
+
+
+def register_tasks_actions(
+    registry: ActionRegistry, source: TasksSource, supervisor: Supervisor
+) -> None:
+    async def complete(params: TaskIdParams) -> dict[str, Any]:
+        await source.complete(params.id)
+        supervisor.refresh(source.topic)
+        return {}
+
+    async def uncomplete(params: TaskIdParams) -> dict[str, Any]:
+        await source.uncomplete(params.id)
+        supervisor.refresh(source.topic)
+        return {}
+
+    registry.register("tasks.complete", TaskIdParams, complete)
+    registry.register("tasks.uncomplete", TaskIdParams, uncomplete)

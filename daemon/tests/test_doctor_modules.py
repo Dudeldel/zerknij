@@ -79,7 +79,7 @@ async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
     names = [check.name for check in checks]
     # The place of today's weather line: the first module's lines follow lock detection, then
-    # the hand-wired checks (Jira moved into the atlassian module, so `google` comes first).
+    # the hand-wired checks (Jira and Google moved into modules, so `claude` comes first).
     assert names[:7] == [
         "config",
         "token API",
@@ -87,7 +87,7 @@ async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired
         "blokada",
         "sample: a",
         "sample: b",
-        "google",
+        "claude: limity",
     ]
     assert module_lines(checks, 2) == [first, second]
 

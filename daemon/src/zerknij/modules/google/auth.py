@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal, TypeGuard
 
-from zerknij.config import GOOGLE_SECTION, Config, GoogleAccountName
+from zerknij.modules.google.config import GoogleAccountName, GoogleSection
 
 SCOPE_CALENDAR = "https://www.googleapis.com/auth/calendar.readonly"
 SCOPES_CHAT = (
@@ -58,9 +58,8 @@ class GoogleTokenError(Exception):
         self.mode = mode
 
 
-def topics_using(config: Config, account: GoogleAccountName) -> list[str]:
+def topics_using(google: GoogleSection | None, account: GoogleAccountName) -> list[str]:
     """Enabled Google topics on this account, in the order `calendar`, `chat`, `tasks`."""
-    google = config.section(GOOGLE_SECTION)
     if google is None:
         return []
     sections = {"calendar": google.calendar, "chat": google.chat, "tasks": google.tasks}
@@ -71,10 +70,10 @@ def topics_using(config: Config, account: GoogleAccountName) -> list[str]:
     ]
 
 
-def required_scopes(config: Config, account: GoogleAccountName) -> tuple[str, ...]:
+def required_scopes(google: GoogleSection | None, account: GoogleAccountName) -> tuple[str, ...]:
     """Identity scopes, then the scopes of the topics from `topics_using`, without repeats."""
     scopes = list(SCOPES_IDENTITY)
-    for topic in topics_using(config, account):
+    for topic in topics_using(google, account):
         scopes.extend(scope for scope in TOPIC_SCOPES[topic] if scope not in scopes)
     return tuple(scopes)
 

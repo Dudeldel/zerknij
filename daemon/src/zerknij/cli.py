@@ -16,7 +16,7 @@ from zerknij.api.auth import TokenFileError, ensure_api_token, read_api_token
 from zerknij.api.schema import schema_json
 from zerknij.config import ApiConfig, ConfigError, load_config
 from zerknij.config_migration import migrate_files
-from zerknij.core.modules import Module
+from zerknij.core.modules import CommandContext, Module, ModuleConfigError, SectionReader
 from zerknij.logging_setup import configure_logging, masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.secrets import SecretsError, load_secrets
@@ -56,15 +56,10 @@ def build_parser(
         ),
     )
     sub.add_parser("install-service", help="zainstaluj i uruchom unit systemd --user")
-    groups: dict[str, _Subparsers] = {}
-    google = _group(sub, groups, "auth").add_parser(
-        "google", help="zgoda OAuth konta Google i zapis tokenu"
-    )
-    google.add_argument("--account", required=True, choices=["work", "private"])
     sub.add_parser("ui", help="otwórz ekran (klient display) w oknie Chrome 800x480")
     hooks = sub.add_parser("claude-hooks", help="dodaj lub usuń hooki Claude Code (§7.12)")
     hooks.add_argument("operation", choices=["install", "uninstall"])
-    add_module_commands(sub, groups, modules)
+    add_module_commands(sub, {}, modules)
     return parser
 
 
@@ -95,6 +90,18 @@ def add_module_commands(
             sub_parser = target.add_parser(command.name, help=command.help)
             command.configure(sub_parser)
             sub_parser.set_defaults(module_command=command.run)
+
+
+def _load_config_for_command() -> SectionReader:
+    try:
+        return load_config(paths.config_file())
+    except ConfigError as exc:
+        raise ModuleConfigError(str(exc)) from exc
+
+
+def command_context() -> CommandContext:
+    """What a module command gets: the config loaded on demand (v1 migrated in memory only)."""
+    return CommandContext(load_config=_load_config_for_command)
 
 
 def _run() -> int:
@@ -325,7 +332,7 @@ def main(
     args = build_parser(modules).parse_args(argv)
     module_command = getattr(args, "module_command", None)
     if module_command is not None:
-        result: int = module_command(args)
+        result: int = module_command(args, command_context())
         return result
     if args.command == "run":
         return _run()
@@ -334,10 +341,6 @@ def main(
         return 0
     if args.command == "install-service":
         return _install_service()
-    if args.command == "auth":
-        from zerknij.google_login import auth_google
-
-        return auth_google(args.account)
     if args.command == "ui":
         return _ui()
     if args.command == "claude-hooks":

@@ -45,7 +45,6 @@ from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.doctor_desktop import desktop_checks
-from zerknij.doctor_google import google_checks
 from zerknij.integrations.anthropic_usage import AnthropicUsageClient
 from zerknij.integrations.ccusage import CcusageClient
 from zerknij.integrations.claude_credentials import ensure_not_expired, read_credentials
@@ -540,7 +539,6 @@ async def run_checks(
         options = [DISCOVER_REPOS_OPTION] if discover_repos else []
         regular, optional = await module_checks(config, secrets, platform, modules, options=options)
         checks.extend(regular)
-        checks.extend(await google_checks(config))
         checks.append(await check_claude_usage(config))
         checks.append(await check_ccusage(config))
         checks.append(check_claude_hooks(config.api))

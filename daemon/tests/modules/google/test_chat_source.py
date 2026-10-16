@@ -22,9 +22,8 @@ from tests.helpers.chat import (
     space,
 )
 from tests.helpers.clock import FakeClock
-from tests.helpers.google import FakeRefresh, token_info
+from tests.helpers.google import MASKING, FakeRefresh, token_info
 from zerknij.catalog import full_catalog
-from zerknij.config import ChatConfig
 from zerknij.core.clock import TZ
 from zerknij.core.db import Database
 from zerknij.core.errors import SourceFailure
@@ -32,18 +31,19 @@ from zerknij.core.events import EventBus, EventSubscription
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.seen import SeenStore
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
-from zerknij.integrations.google_account import GoogleAccount
-from zerknij.integrations.google_auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
-from zerknij.integrations.google_chat import ChatClient
-from zerknij.sources.chat import (
+from zerknij.modules.google.account import GoogleAccount
+from zerknij.modules.google.auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
+from zerknij.modules.google.chat import (
     MAX_CONCURRENT,
     MEMBERS_TTL_S,
     MUTED,
+    ChatClient,
     ChatData,
     ChatLast,
     ChatSource,
     ChatSpace,
 )
+from zerknij.modules.google.config import ChatConfig
 
 NOW = datetime(2026, 9, 29, 10, 20, 6, tzinfo=TZ)
 END = "test.end"
@@ -87,7 +87,7 @@ Make = Callable[..., Env]
 def account(tmp_path: Path) -> GoogleAccount:
     path = tmp_path / "google" / "token-work.json"
     write_token_file(path, token_info(scopes=sorted([*SCOPES_IDENTITY, *SCOPES_CHAT]), sub=ME_SUB))
-    return GoogleAccount("work", "a@example.com", path, refresh=FakeRefresh())
+    return GoogleAccount("work", "a@example.com", path, **MASKING, refresh=FakeRefresh())
 
 
 @pytest.fixture
@@ -786,7 +786,7 @@ async def test_token_with_four_old_scopes_is_auth_error_with_fix(tmp_path: Path)
     old_scopes = [s for s in SCOPES_CHAT if not s.endswith("spacesettings")]
     assert len(old_scopes) == 4
     write_token_file(path, token_info(scopes=sorted([*SCOPES_IDENTITY, *old_scopes]), sub=ME_SUB))
-    account = GoogleAccount("work", "a@example.com", path, refresh=FakeRefresh())
+    account = GoogleAccount("work", "a@example.com", path, **MASKING, refresh=FakeRefresh())
     clock = FakeClock(NOW)
     async with httpx.AsyncClient() as http:
         source = ChatSource(

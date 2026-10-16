@@ -19,12 +19,11 @@ from google.auth.exceptions import RefreshError, TransportError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 
-from zerknij.config import GoogleAccountName
 from zerknij.core.errors import SourceFailure
 from zerknij.core.http import TOTAL_TIMEOUT_S
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.google_auth import GoogleTokenError, read_token_file
-from zerknij.logging_setup import masker
+from zerknij.modules.google.auth import GoogleTokenError, read_token_file
+from zerknij.modules.google.config import GoogleAccountName
 
 log = structlog.get_logger(__name__)
 
@@ -32,6 +31,7 @@ log = structlog.get_logger(__name__)
 REFRESH_HTTP_TIMEOUT = (5, 10)
 
 Refresh = Callable[[Credentials], None]
+Mask = Callable[[str], None]  # adds a runtime secret to the log masker, or removes it
 FileKey = tuple[int, int, int]
 
 
@@ -75,7 +75,11 @@ def _is_invalid_grant(exc: RefreshError) -> bool:
 
 
 class GoogleAccount:
-    """One Google account (`work` or `private`), shared by all of its topics."""
+    """One Google account (`work` or `private`), shared by all of its topics.
+
+    `mask` and `unmask` add the token file's secrets and refreshed access tokens to the log
+    masker and remove the replaced ones (`ModuleContext.mask`/`unmask` in the daemon).
+    """
 
     def __init__(
         self,
@@ -83,12 +87,16 @@ class GoogleAccount:
         email: str,
         token_path: Path,
         *,
+        mask: Mask,
+        unmask: Mask,
         refresh: Refresh | None = None,
         refresh_timeout_s: float = TOTAL_TIMEOUT_S,
     ) -> None:
         self.name: GoogleAccountName = name
         self._email = email
         self._token_path = token_path
+        self._mask = mask
+        self._unmask = unmask
         self._refresh = refresh if refresh is not None else default_refresh()
         self._refresh_timeout_s = refresh_timeout_s
         self._file_key: FileKey | None = None
@@ -211,9 +219,10 @@ class GoogleAccount:
         token = info.get("token")
         if isinstance(token, str) and token:
             secrets.append(token)
-        masker.add(*secrets)
+        for secret in secrets:
+            self._mask(secret)
         if old_token and old_token not in secrets:
-            masker.remove(old_token)
+            self._unmask(old_token)
         self._file_key = key
         self._info = info
         self._credentials = credentials
@@ -252,9 +261,9 @@ class GoogleAccount:
             self._refresh_for = None
         new_token: str | None = credentials.token
         if new_token:
-            masker.add(new_token)
+            self._mask(new_token)
         if old_token and old_token != new_token:
-            masker.remove(old_token)
+            self._unmask(old_token)
         if credentials is self._credentials:
             self._rejected_token = None
         log.info("google_token_refreshed", account=self.name)

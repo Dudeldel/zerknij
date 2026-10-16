@@ -2,8 +2,6 @@
 
 from zerknij.core.modules import EventSpec, TopicSpec
 from zerknij.macros.model import MacrosData
-from zerknij.sources.calendar import CalendarData
-from zerknij.sources.chat import ChatData
 from zerknij.sources.claude_sessions_logic import ClaudeSessionsData
 from zerknij.sources.claude_usage import ClaudeUsageData
 from zerknij.sources.discord_logic import DiscordData
@@ -11,15 +9,10 @@ from zerknij.sources.mail import MailData
 from zerknij.sources.media import MediaData
 from zerknij.sources.mic import MicData
 from zerknij.sources.system import SystemData
-from zerknij.sources.tasks import TasksData
 
 # A counter computes N for `data: {count: N}` outside the `active` state (spec §6). A topic that is
 # neither visible nor a counter is hidden entirely (fail-closed).
 UNMIGRATED_TOPICS: tuple[TopicSpec, ...] = (
-    # M3 (Google): N from `data`, i.e. after lists are trimmed to `api.max_items`.
-    TopicSpec("calendar", CalendarData, lock="counter", count=lambda data: len(data["events"])),
-    TopicSpec("chat", ChatData, lock="counter", count=lambda data: data["unread_total"]),
-    TopicSpec("tasks", TasksData, lock="counter", count=lambda data: len(data["tasks"])),
     TopicSpec(
         "claude_sessions",
         ClaudeSessionsData,
@@ -43,7 +36,4 @@ UNMIGRATED_TOPICS: tuple[TopicSpec, ...] = (
     TopicSpec("system", SystemData, volatile=True),
 )
 
-UNMIGRATED_EVENTS: tuple[EventSpec, ...] = (
-    EventSpec("meeting.soon", frozenset({"starts_in_s"})),
-    EventSpec("macro.finished", frozenset({"id", "ok"})),
-)
+UNMIGRATED_EVENTS: tuple[EventSpec, ...] = (EventSpec("macro.finished", frozenset({"id", "ok"})),)

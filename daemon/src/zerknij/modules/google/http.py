@@ -11,7 +11,6 @@ from typing import Any
 import httpx
 import structlog
 
-from zerknij.config import GoogleAccountName
 from zerknij.core.errors import SourceFailure
 from zerknij.core.http import TIMEOUT, TOTAL_TIMEOUT_S
 from zerknij.core.http_errors import (
@@ -21,7 +20,8 @@ from zerknij.core.http_errors import (
     transport_failure,
 )
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.google_account import GoogleAccount
+from zerknij.modules.google.account import GoogleAccount
+from zerknij.modules.google.config import GoogleAccountName
 
 log = structlog.get_logger(__name__)
 

@@ -5,9 +5,8 @@ from typing import Any
 import pytest
 
 from tests.helpers.tasks import FakeClient, Published, make_source, simple_client
-from zerknij.actions.tasks import TaskIdParams, register_tasks_actions
 from zerknij.core.actions import ActionError, ActionRegistry
-from zerknij.sources.tasks import TasksSource
+from zerknij.modules.google.tasks import TaskIdParams, TasksSource, register_tasks_actions
 
 
 class FakeSupervisor:

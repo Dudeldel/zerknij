@@ -8,13 +8,13 @@ import pytest
 
 from tests.helpers.clock import FakeClock
 from zerknij.catalog import full_catalog
-from zerknij.config import CalendarConfig
 from zerknij.core.clock import TZ
 from zerknij.core.errors import SourceFailure
 from zerknij.core.events import EventBus
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
-from zerknij.sources.calendar import CalendarSource, parse_events
+from zerknij.modules.google.calendar import CalendarSource, parse_events
+from zerknij.modules.google.config import CalendarConfig
 
 NOW = datetime(2026, 9, 29, 10, 20, 6, tzinfo=TZ)
 MEET = "https://meet.google.com/aaa-bbbb-ccc"

@@ -6,12 +6,12 @@ import pytest
 import respx
 
 from tests.helpers.clock import FakeClock
-from tests.helpers.google import OLD_TOKEN, FakeRefresh, token_info
+from tests.helpers.google import MASKING, OLD_TOKEN, FakeRefresh, token_info
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.google_account import GoogleAccount
-from zerknij.integrations.google_auth import write_token_file
-from zerknij.integrations.google_calendar import EVENTS_URL, CalendarClient
+from zerknij.modules.google.account import GoogleAccount
+from zerknij.modules.google.auth import write_token_file
+from zerknij.modules.google.calendar import EVENTS_URL, CalendarClient
 
 SECRET_BODY = "SEKRET-TRESC"
 
@@ -20,7 +20,7 @@ SECRET_BODY = "SEKRET-TRESC"
 def account(tmp_path: Path) -> GoogleAccount:
     path = tmp_path / "google" / "token-work.json"
     write_token_file(path, token_info())
-    return GoogleAccount("work", "a@example.com", path, refresh=FakeRefresh())
+    return GoogleAccount("work", "a@example.com", path, **MASKING, refresh=FakeRefresh())
 
 
 async def test_events_sends_expected_request(

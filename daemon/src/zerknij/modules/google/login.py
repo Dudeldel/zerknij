@@ -5,6 +5,7 @@ The output never contains an access token, refresh token or `client_secret`. Err
 quote the Google server's response, only the exception class name.
 """
 
+import argparse
 import base64
 import json
 import os
@@ -13,18 +14,19 @@ import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from google_auth_oauthlib.flow import InstalledAppFlow, WSGITimeoutError
 from oauthlib.oauth2 import AccessDeniedError, OAuth2Error
 
 from zerknij import paths
-from zerknij.config import GOOGLE_SECTION, ConfigError, GoogleAccountName, load_config
-from zerknij.integrations.google_auth import (
+from zerknij.core.modules import CommandContext, CommandSpec, ModuleConfigError
+from zerknij.modules.google.auth import (
     required_scopes,
     topics_using,
     write_token_file,
 )
+from zerknij.modules.google.config import GOOGLE_SECTION, GoogleAccountName
 
 CONSENT_TIMEOUT_S = 300
 PERMISSIONS_URL = "https://myaccount.google.com/permissions"
@@ -87,6 +89,7 @@ def _non_empty_str(value: object) -> str | None:
 
 def auth_google(
     account: GoogleAccountName,
+    ctx: CommandContext,
     *,
     flow_factory: FlowFactory = InstalledAppFlow.from_client_secrets_file,
 ) -> int:
@@ -94,13 +97,13 @@ def auth_google(
     retry = f"Uruchom ponownie: zerknij auth google --account {account}"
     config_file = paths.config_file()
     try:
-        config = load_config(config_file)
-    except ConfigError as exc:
+        config = ctx.load_config()
+    except ModuleConfigError as exc:
         return _fail(str(exc), 2)
     google = config.section(GOOGLE_SECTION)
     if google is None or account not in google.accounts:
         return _fail(f"{config_file}: brak google.accounts.{account} (wzór: docs/setup.md)", 2)
-    topics = topics_using(config, account)
+    topics = topics_using(google, account)
     if not topics:
         return _fail(
             f"{config_file}: żaden z tematów calendar, chat, tasks nie używa konta {account}; "
@@ -124,7 +127,7 @@ def auth_google(
             f"{client_file} ma uprawnienia {mode:o}; wymagane 600: chmod 600 {client_file}"
         )
 
-    scopes = required_scopes(config, account)
+    scopes = required_scopes(google, account)
     try:
         flow = flow_factory(client_file, list(scopes))
     except (ValueError, OSError) as exc:
@@ -204,3 +207,21 @@ def auth_google(
         f"{refresh_commands}"
     )
     return 0
+
+
+def _configure_auth_google(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--account", required=True, choices=get_args(GoogleAccountName))
+
+
+def run_auth_google(args: argparse.Namespace, ctx: CommandContext) -> int:
+    """`zerknij auth google --account <account>`."""
+    return auth_google(args.account, ctx)
+
+
+AUTH_GOOGLE_COMMAND = CommandSpec(
+    name="google",
+    help="zgoda OAuth konta Google i zapis tokenu",
+    configure=_configure_auth_google,
+    run=run_auth_google,
+    parent="auth",
+)

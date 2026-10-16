@@ -11,7 +11,6 @@ from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
     CLAUDE_SECTION,
     DISCORD_SECTION,
-    GOOGLE_SECTION,
     MACROS_SECTION,
     MAIL_SECTION,
     MEDIA_SECTION,
@@ -19,7 +18,6 @@ from zerknij.config import (
     ClaudeConfig,
     Config,
     ConfigError,
-    GoogleSection,
     MacrosSection,
     MediaConfig,
     config_from_raw,
@@ -32,6 +30,8 @@ from zerknij.core.sections import SectionSpec
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.config import AtlassianSection, BranchConfig
 from zerknij.modules.browser.config import BROWSER_SECTION
+from zerknij.modules.google import GOOGLE_SECTION
+from zerknij.modules.google.config import GoogleSection
 from zerknij.modules.weather.config import WEATHER_SECTION
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -184,9 +184,9 @@ def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
         WEATHER_SECTION,
         BROWSER_SECTION,
         ATLASSIAN_SECTION,
+        GOOGLE_SECTION,
     )
     assert [spec.id for spec in UNMIGRATED_SECTIONS] == [
-        "google",
         "claude",
         "mail",
         "media",

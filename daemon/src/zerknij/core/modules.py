@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel
 
@@ -53,12 +53,27 @@ class ServiceKey(Generic[T]):  # noqa: UP046 - T is shared with the module-level
     name: str  # e.g. "UrlOpener"
 
 
+class SectionReader(Protocol):
+    """The loaded config as a module command reads it: by section."""
+
+    def section(self, spec: SectionSpec[C, Any]) -> C | None: ...
+
+
+@dataclass(frozen=True)
+class CommandContext:
+    """What the CLI hands a module command's `run`."""
+
+    # Loads config.yaml (a v1 file migrated in memory, nothing written); a config error is a
+    # `ModuleConfigError` with its readable message.
+    load_config: Callable[[], SectionReader]
+
+
 @dataclass(frozen=True)
 class CommandSpec:
     name: str
     help: str
     configure: Callable[[argparse.ArgumentParser], None]
-    run: Callable[[argparse.Namespace], int]
+    run: Callable[[argparse.Namespace, CommandContext], int]  # returns the exit code
     parent: str | None = None  # a command group, e.g. "auth" -> `zerknij auth <name>`
 
 

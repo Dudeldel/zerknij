@@ -13,17 +13,14 @@ import httpx
 import structlog
 from aiohttp import web
 
-from zerknij import __version__, logging_setup, paths
-from zerknij.actions.chat import register_chat_actions
+from zerknij import __version__, logging_setup
 from zerknij.actions.discord import register_discord_actions
 from zerknij.actions.macros import register_macro_actions
 from zerknij.actions.mail import register_mail_actions
 from zerknij.actions.media import register_media_actions
-from zerknij.actions.meet import register_meet_actions
 from zerknij.actions.mic import register_mic_actions
 from zerknij.actions.refresh import register_refresh
 from zerknij.actions.session import register_session_actions
-from zerknij.actions.tasks import register_tasks_actions
 from zerknij.api import server as api_server
 from zerknij.api.clients import ClientHub
 from zerknij.api.hooks import claude_hook_routes
@@ -34,15 +31,13 @@ from zerknij.catalog import full_catalog
 from zerknij.config import (
     CLAUDE_SECTION,
     DISCORD_SECTION,
-    GOOGLE_SECTION,
     MACROS_SECTION,
     MAIL_SECTION,
     MEDIA_SECTION,
     Config,
-    GoogleAccountName,
 )
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
-from zerknij.contracts.browser import BROWSER_TABS, MEET_JOIN, URL_OPENER
+from zerknij.contracts.browser import BROWSER_TABS, URL_OPENER
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
@@ -64,10 +59,6 @@ from zerknij.hubs.base import ExtensionHub
 from zerknij.hubs.mail import MailHub
 from zerknij.integrations.anthropic_usage import AnthropicUsageClient
 from zerknij.integrations.ccusage import CcusageClient
-from zerknij.integrations.google_account import GoogleAccount
-from zerknij.integrations.google_calendar import CalendarClient
-from zerknij.integrations.google_chat import ChatClient
-from zerknij.integrations.google_tasks import TasksClient
 from zerknij.macros.engine import MacroEngine
 from zerknij.macros.standup import StandupMacro
 from zerknij.macros.steps import (
@@ -86,8 +77,6 @@ from zerknij.modules.atlassian.config import BranchConfig
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.launcher import AppLauncher
 from zerknij.secrets import Secrets
-from zerknij.sources.calendar import CalendarSource
-from zerknij.sources.chat import ChatSource
 from zerknij.sources.claude_sessions import ClaudeSessionsSource
 from zerknij.sources.claude_usage import ClaudeUsageSource
 from zerknij.sources.clock import ClockSource
@@ -104,7 +93,6 @@ from zerknij.sources.media import MediaSource
 from zerknij.sources.mic import MicSource
 from zerknij.sources.session import SessionSource
 from zerknij.sources.system import SystemSource
-from zerknij.sources.tasks import TasksSource
 from zerknij.usblink.link import UsbDisplayLink
 
 log = structlog.get_logger(__name__)
@@ -196,12 +184,9 @@ class Daemon:
             self._release_now()
             raise
         self.launcher: AppLauncher = self.platform.launcher
-        # The hand-wired Google and mail parts require the browser's `UrlOpener`, as their modules
-        # will: with their section present and no opener, their topics are disabled with the
-        # loader's reason.
+        # The hand-wired mail part requires the browser's `UrlOpener`, as its module will: with
+        # its section present and no opener, its topic is disabled with the loader's reason.
         opener = self._service(URL_OPENER)
-        self.calendar: CalendarSource | None = None
-        self._add_google()
         self.claude_sessions = ClaudeSessionsSource(
             self.store, self.events, self.db, self.clock, max_items=config.api.max_items
         )
@@ -216,25 +201,6 @@ class Daemon:
                 stats=CcusageClient(claude.ccusage_command),
             )
         )
-        # M4 block: the meet.join action requires the calendar topic, the `work` account (address
-        # for authuser, §9) and the browser's `MeetJoin`.
-        google = config.section(GOOGLE_SECTION)
-        meet = self._service(MEET_JOIN)
-        if (
-            google is not None
-            and google.calendar is not None
-            and "work" in google.accounts
-            and meet is not None
-            and opener is not None
-        ):
-            register_meet_actions(
-                self.registry,
-                store=self.store,
-                hub=meet,
-                opener=opener,
-                email=google.accounts["work"].email,
-            )
-
         # Discord: a volatile topic from the session bus monitor; the discord.open action is always
         # registered.
         if discord is not None:
@@ -464,74 +430,6 @@ class Daemon:
                 return built.parts
         raise KeyError(module_id)
 
-    def _add_google(self) -> None:
-        """Google topics (spec §7.7–§7.9): an account once per name, a separate HTTP client per
-        topic.
-
-        A missing token file does not stop startup: the account's topics get an `auth` error with a
-        hint, and a token saved later by `zerknij auth google` works without a restart.
-        """
-        config = self.config
-        google = config.section(GOOGLE_SECTION)
-        accounts: dict[GoogleAccountName, GoogleAccount] = {}
-
-        def account(name: GoogleAccountName) -> GoogleAccount:
-            if name not in accounts:
-                # The config checks that the account of every topic has an entry in google.accounts.
-                assert google is not None
-                email = google.accounts[name].email
-                accounts[name] = GoogleAccount(name, email, paths.google_token_file(name))
-            return accounts[name]
-
-        blocked = self._blocked(GOOGLE_SECTION.id, URL_OPENER)
-        if blocked is not None:
-            for topic in ("calendar", "chat", "tasks"):
-                self.store.register(topic, disabled_reason=blocked)
-            return
-        opener = self._service(URL_OPENER)
-        max_items = config.api.max_items
-        calendar = google.calendar if google is not None else None
-        chat = google.chat if google is not None else None
-        tasks_config = google.tasks if google is not None else None
-        if calendar is not None:
-            client = CalendarClient(self.new_http_client(), account(calendar.account))
-            self.calendar = CalendarSource(
-                client, calendar, self.clock, events=self.events, max_items=max_items
-            )
-            self.supervisor.add(self.calendar)
-        else:
-            self.store.register("calendar", disabled_reason="Brak sekcji calendar w config.yaml")
-        if chat is not None:
-            chat_client = ChatClient(self.new_http_client(), account(chat.account))
-            self.supervisor.add(
-                ChatSource(
-                    chat_client,
-                    chat,
-                    self.clock,
-                    seen=self.seen,
-                    events=self.events,
-                    max_items=max_items,
-                )
-            )
-            assert opener is not None  # not blocked
-            register_chat_actions(self.registry, self.store, opener)
-        else:
-            self.store.register("chat", disabled_reason="Brak sekcji chat w config.yaml")
-        if tasks_config is not None:
-            tasks_client = TasksClient(self.new_http_client(), account(tasks_config.account))
-            tasks = TasksSource(
-                tasks_client,
-                tasks_config,
-                self.clock,
-                publish=partial(self.store.publish, "tasks"),
-                max_items=max_items,
-                initial=partial(self._topic_data, "tasks"),
-            )
-            self.supervisor.add(tasks)
-            register_tasks_actions(self.registry, tasks, self.supervisor)
-        else:
-            self.store.register("tasks", disabled_reason="Brak sekcji tasks w config.yaml")
-
     def _extensions_health(self) -> dict[str, ExtensionHealth]:
         """State of the hubs at the time the `health` topic is built (the order in which hubs
         were added does not matter).
@@ -641,8 +539,6 @@ class Daemon:
         if isinstance(server_result, BaseException):
             raise server_result  # as before: a server error interrupts the stop
         await self.supervisor.stop()
-        if self.calendar is not None:
-            self.calendar.close()
         await self._close_modules()
         await self._release()
         log.info("daemon_stopped")
