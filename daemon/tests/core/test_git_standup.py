@@ -11,11 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.config import DEFAULT_EXCLUDE_BRANCHES, BranchConfig
+from zerknij.config import DEFAULT_EXCLUDE_BRANCHES
 from zerknij.core import git
 from zerknij.core.clock import TZ
 from zerknij.core.git import FIELD_SEP, GitError, fetch, pushes_log
 from zerknij.macros.standup import parse_pushes
+from zerknij.modules.atlassian.config import BranchConfig
 
 ME = "ja@example.invalid"
 SINCE = datetime(2026, 10, 2, 0, 0, tzinfo=TZ)

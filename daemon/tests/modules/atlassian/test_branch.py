@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.actions.branch import (
+from zerknij.api.server import HTTP_STATUS_BY_ERROR
+from zerknij.core.actions import ActionError
+from zerknij.modules.atlassian.branch import (
     TICKET_KEY_PATTERN,
     BitbucketRemote,
     branch_ticket,
@@ -15,8 +17,6 @@ from zerknij.actions.branch import (
     parse_bitbucket_remote,
     ticket_from_branch,
 )
-from zerknij.api.server import HTTP_STATUS_BY_ERROR
-from zerknij.core.actions import ActionError
 
 DEFAULT_REGEX = re.compile(r"^([A-Z][A-Z0-9]+-\d+)")
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
@@ -111,7 +111,7 @@ async def test_missing_dev_repo() -> None:
             await call
         assert (info.value.code, info.value.message) == (
             "unavailable",
-            "Brak dev_repo w config.yaml",
+            "Brak atlassian.dev_repo w config.yaml",
         )
 
 

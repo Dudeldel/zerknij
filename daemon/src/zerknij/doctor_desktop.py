@@ -12,14 +12,11 @@ import os
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from zerknij.actions.branch import ticket_from_branch
 from zerknij.config import (
-    ATLASSIAN_SECTION,
     BUILTIN_MACRO_IDS,
     DISCORD_SECTION,
     MACROS_SECTION,
     MEDIA_SECTION,
-    AtlassianSection,
     Config,
     LaunchStep,
     MacroConfig,
@@ -31,8 +28,14 @@ from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
 from zerknij.core.git import GitError
 from zerknij.core.http import make_http_client
-from zerknij.integrations.jira import JiraClient
 from zerknij.macros.look import FAVORITES_MAX
+from zerknij.modules.atlassian.branch import ticket_from_branch
+from zerknij.modules.atlassian.config import ATLASSIAN_SECTION, AtlassianSection
+from zerknij.modules.atlassian.jira import (
+    JiraClient,
+    find_unknown_statuses,
+    format_unknown_statuses,
+)
 from zerknij.platform import Capability, Platform
 from zerknij.platform.launcher import AppLauncher, ProcessCheckError
 from zerknij.platform.media import MediaControl, MediaError
@@ -42,7 +45,6 @@ from zerknij.platform.stats import StatsError, SystemStats
 from zerknij.platform.terminal import Terminal
 from zerknij.secrets import Secrets
 from zerknij.sources.discord_logic import DISCORD_COMM
-from zerknij.sources.jira import find_unknown_statuses, format_unknown_statuses
 
 UNKNOWN_SERVICE_PATH = (
     "PATH usługi nieznany (systemctl --user show-environment), sprawdzono PATH terminala"
@@ -311,7 +313,7 @@ def check_favorites(config: Config) -> Check:
     available = [macro.id for macro in macros.items]
     missing_section = {
         "standup": "standup" if macros.standup is None else None,
-        "branch.open_ticket": "jira" if _atlassian(config).jira is None else None,
+        "branch.open_ticket": "atlassian.jira" if _atlassian(config).jira is None else None,
     }
     available += [macro_id for macro_id in BUILTIN_MACRO_IDS if missing_section[macro_id] is None]
     skipped: list[str] = []

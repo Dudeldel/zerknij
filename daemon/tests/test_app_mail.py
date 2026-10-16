@@ -23,8 +23,8 @@ from tests.helpers.mail import (
 )
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
+from tests.modules.atlassian.test_app import post_action, receive_text_until
 from tests.test_app import AUTH, make_daemon, status
-from tests.test_app_atlassian import post_action, receive_text_until
 from zerknij.core.topics import TopicStatus
 from zerknij.modules import browser as browser_module
 from zerknij.sources.mail import gmail_message_url

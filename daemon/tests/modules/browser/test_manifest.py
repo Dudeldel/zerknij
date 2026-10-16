@@ -30,4 +30,4 @@ def test_manifest() -> None:
 
 
 def test_registered_after_weather() -> None:
-    assert BUILTIN_MODULES == (weather.MODULE, MODULE)
+    assert BUILTIN_MODULES[:2] == (weather.MODULE, MODULE)

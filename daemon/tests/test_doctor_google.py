@@ -329,5 +329,5 @@ async def test_run_checks_includes_google_after_atlassian(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-google-session")
     monkeypatch.setattr(shutil, "which", lambda name: None)
     names = [check.name for check in await doctor.run_checks()]
-    # M2 (Jira, dev_repo, Bitbucket) after weather, then M3.
-    assert names[names.index("Bitbucket") + 1] == "google"
+    # The atlassian module (here its line without the section) after weather, then M3.
+    assert names[names.index("moduł atlassian") + 1] == "google"

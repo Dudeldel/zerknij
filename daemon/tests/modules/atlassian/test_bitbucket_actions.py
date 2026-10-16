@@ -14,14 +14,18 @@ import respx
 from tests.helpers.bitbucket_fixtures import CREDENTIALS, WORKSPACE, pr_page, pull_request
 from tests.helpers.clock import FakeClock
 from tests.helpers.opener import RecordingOpener
-from zerknij.actions.bitbucket import register_bitbucket_actions
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.store import StateStore
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.bitbucket import API, BitbucketClient
+from zerknij.modules.atlassian.bitbucket import (
+    API,
+    BitbucketClient,
+    BitbucketData,
+    BitbucketReview,
+    register_bitbucket_actions,
+)
 from zerknij.platform.launcher import LaunchError
-from zerknij.sources.bitbucket import BitbucketData, BitbucketReview
 
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 ALPHA_PULLS = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"

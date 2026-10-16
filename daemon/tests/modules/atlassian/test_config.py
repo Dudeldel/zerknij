@@ -7,17 +7,16 @@ from pydantic import SecretStr
 
 from tests.helpers.config import make_secrets
 from tests.test_app import NO_BUS, make_daemon
-from zerknij.config import (
+from zerknij.config import ConfigError, load_config
+from zerknij.modules.atlassian.config import (
     ATLASSIAN_SECTION,
     AtlassianSection,
     BranchConfig,
-    ConfigError,
     JiraConfig,
-    load_config,
 )
-from zerknij.secrets import AtlassianCredentials
+from zerknij.modules.atlassian.secrets import AtlassianCredentials
 
-REPO = Path(__file__).parents[1]
+REPO = Path(__file__).parents[3]
 SITE = "https://demo.atlassian.net"
 GATEWAY = "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000"
 JIRA = "jira:\n  site: https://demo.atlassian.net\n  statuses: [Draft, To Dev]\n"

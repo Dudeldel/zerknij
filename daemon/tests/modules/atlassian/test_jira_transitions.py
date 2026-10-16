@@ -9,8 +9,8 @@ import respx
 
 from tests.helpers.jira_fixtures import CREDENTIALS, GATEWAY, transitions_body
 from zerknij.core.errors import SourceFailure
-from zerknij.integrations.atlassian import ResourceNotFound
-from zerknij.integrations.jira import JiraClient
+from zerknij.modules.atlassian.client import ResourceNotFound
+from zerknij.modules.atlassian.jira import JiraClient
 
 PATH = "/rest/api/3/issue/DEMO-101/transitions"
 

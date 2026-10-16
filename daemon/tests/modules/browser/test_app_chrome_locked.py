@@ -18,6 +18,7 @@ from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
+from tests.modules.atlassian.test_app import post_action
 from tests.test_app import (
     AUTH,
     GOOGLE_EMAIL,
@@ -30,7 +31,6 @@ from tests.test_app import (
     snapshot_with_session,
     status,
 )
-from tests.test_app_atlassian import post_action
 from zerknij import app
 from zerknij.core.topics import TopicStatus
 from zerknij.modules import browser as browser_module

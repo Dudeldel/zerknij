@@ -45,8 +45,8 @@ def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path: Path
         assert "messengers.open" not in daemon.registry.names()
         assert "browser.tab_group" not in daemon.step_executors
         assert "browser.tabs" not in daemon.step_executors
-        # Hand-wired parts without their sections keep today's reasons.
-        assert disabled_reason(daemon, "jira") == "Brak sekcji jira w config.yaml"
+        # Modules and hand-wired parts without their sections keep their own reasons.
+        assert disabled_reason(daemon, "jira") == "Brak sekcji atlassian w config.yaml"
         assert disabled_reason(daemon, "calendar") == "Brak sekcji calendar w config.yaml"
         assert disabled_reason(daemon, "mail") == "Brak sekcji mail w config.yaml"
         # Parts that need nothing from the browser keep running.

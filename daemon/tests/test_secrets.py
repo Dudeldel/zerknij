@@ -15,15 +15,11 @@ from pydantic import SecretStr
 from tests.helpers.config import make_config, make_secrets
 from tests.test_app import TOKEN
 from zerknij.app import Daemon
-from zerknij.config import ATLASSIAN_SECTION, ApiConfig, BitbucketConfig, Config, JiraConfig
+from zerknij.config import ApiConfig, Config
 from zerknij.logging_setup import MASK, configure_logging, masker
-from zerknij.secrets import (
-    AtlassianCredentials,
-    AtlassianSecrets,
-    Secrets,
-    SecretsError,
-    load_secrets,
-)
+from zerknij.modules.atlassian.config import ATLASSIAN_SECTION, BitbucketConfig, JiraConfig
+from zerknij.modules.atlassian.secrets import AtlassianCredentials, AtlassianSecrets
+from zerknij.secrets import Secrets, SecretsError, load_secrets
 
 EMAIL = "ktos@example.invalid"
 JIRA_TOKEN = "test-token-abcdef123"

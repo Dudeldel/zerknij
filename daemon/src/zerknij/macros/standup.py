@@ -14,17 +14,15 @@ from pathlib import Path
 import structlog
 from pydantic import BaseModel
 
-from zerknij.actions.branch import ticket_from_branch
 from zerknij.config import WEEKDAY_INDEX, StandupConfig, Weekday
-from zerknij.contracts.atlassian import quote_jql
+from zerknij.contracts.atlassian import JiraSearch, quote_jql
 from zerknij.core.clock import TZ, WEEKDAYS_SHORT_PL, Clock
 from zerknij.core.errors import SourceFailure
 from zerknij.core.git import FIELD_SEP, GitError, fetch, pushes_log
 from zerknij.core.preview import preview
-from zerknij.integrations.jira import JiraClient
 from zerknij.macros.look import BUILTIN_LOOKS
 from zerknij.macros.model import MacroOutcome
-from zerknij.sources.jira import parse_issues
+from zerknij.modules.atlassian.branch import ticket_from_branch
 
 log = structlog.get_logger(__name__)
 
@@ -33,7 +31,7 @@ STANDUP_LABEL = "Podsumowanie wczoraj"
 TEXT_ITEM_CHARS = 60
 SUBJECT_CHARS = 140
 MAX_LOOKBACK_DAYS = 7
-NO_JIRA_WARNING = "Jira: brak sekcji jira w config.yaml"
+NO_JIRA_WARNING = "Jira: brak sekcji atlassian.jira w config.yaml"
 EMPTY = "—"
 REMOTE_PREFIX = "refs/remotes/"
 ORIGIN_PREFIX = "origin/"
@@ -188,14 +186,12 @@ class StandupMacro:
         self,
         config: StandupConfig,
         *,
-        jira: JiraClient | None,
-        site: str | None,
+        jira: JiraSearch | None,
         ticket_regex: re.Pattern[str],
         clock: Clock,
     ) -> None:
         self._config = config
         self._jira = jira
-        self._site = site
         self._ticket_regex = ticket_regex
         self._clock = clock
 
@@ -243,11 +239,11 @@ class StandupMacro:
 
     async def _issues(self, jql: str, warnings: list[str]) -> list[StandupIssue]:
         """Tickets from `jql`; a Jira error is a warning and an empty list (decision 4)."""
-        if self._jira is None or self._site is None:
+        if self._jira is None or not self._jira.available:
             self._warn(warnings, NO_JIRA_WARNING)
             return []
         try:
-            issues = parse_issues(await self._jira.search(jql), self._site)
+            issues = await self._jira.search(jql)
         except SourceFailure as exc:
             self._warn(warnings, exc.message)
             return []

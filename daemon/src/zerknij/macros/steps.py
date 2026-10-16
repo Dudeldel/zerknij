@@ -7,7 +7,7 @@ executors at the end of the file; `browser.tabs` stands next to `browser.tab_gro
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -153,13 +153,14 @@ BRANCH_MACRO_LABELS: dict[str, str] = {
 
 
 def branch_macros(
-    registry: ActionRegistry,
+    actions: Collection[str],
     executors: Mapping[str, StepExecutor],
     *,
     active: Callable[[], bool],
 ) -> list[StepsMacro]:
-    """`branch.*` macros (spec §10.3): one per action present in the registry (Jira, Bitbucket)."""
-    names = set(registry.names())
+    """`branch.*` macros (spec §10.3): one per registered `branch.*` action in `actions`
+    (`BranchInfo.branch_actions()`: Jira, Bitbucket).
+    """
     return [
         StepsMacro(
             macro_id,
@@ -171,7 +172,7 @@ def branch_macros(
             color=BUILTIN_LOOKS[macro_id][1],
         )
         for macro_id, label in BRANCH_MACRO_LABELS.items()
-        if macro_id in names
+        if macro_id in actions
     ]
 
 

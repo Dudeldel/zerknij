@@ -29,8 +29,10 @@ from zerknij.core.events import EventBus, EventSubscription
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.seen import SeenStore
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
-from zerknij.integrations.bitbucket import API, AUTH_HINT, BitbucketClient
-from zerknij.sources.bitbucket import (
+from zerknij.modules.atlassian.bitbucket import (
+    API,
+    AUTH_HINT,
+    BitbucketClient,
     BitbucketData,
     BitbucketSource,
     my_state,

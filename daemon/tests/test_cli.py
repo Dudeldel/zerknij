@@ -247,7 +247,7 @@ async def test_state_and_action_against_locked_daemon(
         assert out == ""
         assert err == (
             "Nieznany temat 'nope'; dostępne: "
-            "session, clock, weather, messengers, jira, bitbucket, calendar, chat, tasks, "
+            "session, clock, weather, jira, bitbucket, messengers, calendar, chat, tasks, "
             "claude_sessions, claude_usage, discord, mail, media, mic, system, macros, health\n"
         )
         # HTTP 423: the result still goes to stdout, because the M1 checklist checks it in a file.

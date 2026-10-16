@@ -675,7 +675,7 @@ def test_favorites_skip_open_ticket_without_jira() -> None:
         macro_board=MacroBoardConfig(favorites=["demo", "branch.open_ticket"]),
     )
     assert check_favorites(config) == Check(
-        "ulubione makra", True, "demo; pominięte: branch.open_ticket (brak sekcji jira)"
+        "ulubione makra", True, "demo; pominięte: branch.open_ticket (brak sekcji atlassian.jira)"
     )
 
 

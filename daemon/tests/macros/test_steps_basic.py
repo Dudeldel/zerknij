@@ -394,8 +394,9 @@ def branch_registry(*names: str) -> tuple[ActionRegistry, list[str]]:
 
 
 def test_branch_macros_follow_registered_actions() -> None:
+    # `actions` is what the Atlassian module registered (`BranchInfo.branch_actions()`).
     registry, _ = branch_registry("branch.open_ticket", "branch.open_pr", "jira.open")
-    macros = branch_macros(registry, {}, active=lambda: True)
+    macros = branch_macros(registry.names(), {}, active=lambda: True)
     assert [(macro.id, macro.label) for macro in macros] == [
         ("branch.open_ticket", "Ticket z gałęzi"),
     ]
@@ -404,7 +405,7 @@ def test_branch_macros_follow_registered_actions() -> None:
 
 def test_branch_macro_has_builtin_look() -> None:
     registry, _ = branch_registry("branch.open_ticket")
-    (macro,) = branch_macros(registry, {}, active=lambda: True)
+    (macro,) = branch_macros(registry.names(), {}, active=lambda: True)
     assert (macro.icon, macro.color) == ("confirmation_number", "blue")
 
 
@@ -417,19 +418,19 @@ def test_steps_macro_passes_icon_and_color() -> None:
 
 def test_branch_macros_without_actions() -> None:
     registry, _ = branch_registry("jira.open")
-    assert branch_macros(registry, {}, active=lambda: True) == []
+    assert branch_macros(registry.names(), {}, active=lambda: True) == []
 
 
 def test_branch_open_pr_has_no_macro() -> None:
     # User decision 2026-10-06: no "PR z gałęzi" macro; the branch.open_pr action stays.
     registry, _ = branch_registry("branch.open_pr")
-    assert branch_macros(registry, {}, active=lambda: True) == []
+    assert branch_macros(registry.names(), {}, active=lambda: True) == []
 
 
 async def test_branch_open_ticket_macro_calls_its_action_as_only_step() -> None:
     registry, calls = branch_registry("branch.open_ticket", "branch.open_pr")
     executors: dict[str, StepExecutor] = {"action": action_executor(registry)}
-    (open_ticket,) = branch_macros(registry, executors, active=lambda: True)
+    (open_ticket,) = branch_macros(registry.names(), executors, active=lambda: True)
     outcome = await open_ticket.run()
     assert calls == ["branch.open_ticket"]
     assert outcome.result == {"ok": True, "steps": [ok_step(0)]}
@@ -438,7 +439,7 @@ async def test_branch_open_ticket_macro_calls_its_action_as_only_step() -> None:
 async def test_branch_macro_respects_lock() -> None:
     registry, calls = branch_registry("branch.open_ticket")
     executors: dict[str, StepExecutor] = {"action": action_executor(registry)}
-    (open_ticket,) = branch_macros(registry, executors, active=lambda: False)
+    (open_ticket,) = branch_macros(registry.names(), executors, active=lambda: False)
     outcome = await open_ticket.run()
     assert calls == []
     assert outcome.error == ErrorBody(code="locked", message=LOCKED_MESSAGE)

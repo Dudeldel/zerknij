@@ -75,7 +75,8 @@ async def test_module_checks_come_after_lock_detection_and_before_jira(
     use_config(monkeypatch, tmp_path, [module], "sample")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
     names = [check.name for check in checks]
-    # The place of today's weather line: the first module's lines follow lock detection.
+    # The place of today's weather line: the first module's lines follow lock detection, then
+    # the hand-wired checks (Jira moved into the atlassian module, so `google` comes first).
     assert names[:7] == [
         "config",
         "token API",
@@ -83,7 +84,7 @@ async def test_module_checks_come_after_lock_detection_and_before_jira(
         "blokada",
         "sample: a",
         "sample: b",
-        "Jira",
+        "google",
     ]
     assert module_lines(checks, 2) == [first, second]
 
@@ -327,11 +328,9 @@ async def test_optional_checks_run_only_with_discover_repos_after_the_regular_ch
     platform = fake_platform(service=FixedService())
     plain = await run_checks(platform=platform, modules=modules)
     assert [c.name for c in plain if c.name in {"first: d", "other option"}] == []
-    assert doctor.DISCOVERY_NAME not in [c.name for c in plain]
     discovering = await run_checks(discover_repos=True, platform=platform, modules=modules)
     assert discovering[: len(plain)] == plain
     assert [c.name for c in discovering[len(plain) :]] == [
-        doctor.DISCOVERY_NAME,
         "first: d",
         "moduł second",
     ]

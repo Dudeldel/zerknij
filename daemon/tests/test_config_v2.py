@@ -9,7 +9,6 @@ from pydantic import BaseModel
 
 from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
-    ATLASSIAN_SECTION,
     CLAUDE_SECTION,
     DISCORD_SECTION,
     GOOGLE_SECTION,
@@ -17,8 +16,6 @@ from zerknij.config import (
     MAIL_SECTION,
     MEDIA_SECTION,
     UNMIGRATED_SECTIONS,
-    AtlassianSection,
-    BranchConfig,
     ClaudeConfig,
     Config,
     ConfigError,
@@ -32,6 +29,7 @@ from zerknij.config import (
 from zerknij.config_migration import migrate_config_1_to_2
 from zerknij.core.model import Strict
 from zerknij.core.sections import SectionSpec
+from zerknij.modules.atlassian.config import ATLASSIAN_SECTION, AtlassianSection, BranchConfig
 from zerknij.modules.browser.config import BROWSER_SECTION
 from zerknij.modules.weather.config import WEATHER_SECTION
 
@@ -180,9 +178,13 @@ def test_known_sections_add_the_builtin_modules(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
-    assert known_sections() == (*UNMIGRATED_SECTIONS, WEATHER_SECTION, BROWSER_SECTION)
+    assert known_sections() == (
+        *UNMIGRATED_SECTIONS,
+        WEATHER_SECTION,
+        BROWSER_SECTION,
+        ATLASSIAN_SECTION,
+    )
     assert [spec.id for spec in UNMIGRATED_SECTIONS] == [
-        "atlassian",
         "google",
         "claude",
         "mail",

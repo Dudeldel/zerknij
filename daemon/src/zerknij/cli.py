@@ -50,7 +50,10 @@ def build_parser(
     doctor.add_argument(
         "--discover-repos",
         action="store_true",
-        help="wypisz repo Bitbucketa z moim review w 30 dniach, których nie ma w bitbucket.repos",
+        help=(
+            "wypisz repo Bitbucketa z moim review w 30 dniach, których nie ma"
+            " w atlassian.bitbucket.repos"
+        ),
     )
     sub.add_parser("install-service", help="zainstaluj i uruchom unit systemd --user")
     groups: dict[str, _Subparsers] = {}

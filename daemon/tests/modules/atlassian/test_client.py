@@ -10,8 +10,8 @@ import respx
 
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations import atlassian
-from zerknij.integrations.atlassian import ResourceNotFound, next_page_url, request_json
+from zerknij.modules.atlassian import client as atlassian
+from zerknij.modules.atlassian.client import ResourceNotFound, next_page_url, request_json
 
 URL = "https://demo.atlassian.net/rest/api/3/status"
 BITBUCKET_PREFIX = "https://api.bitbucket.org/2.0/"

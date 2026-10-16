@@ -14,10 +14,8 @@ import structlog
 from aiohttp import web
 
 from zerknij import __version__, logging_setup, paths
-from zerknij.actions.bitbucket import register_bitbucket_actions
 from zerknij.actions.chat import register_chat_actions
 from zerknij.actions.discord import register_discord_actions
-from zerknij.actions.jira import register_jira_actions
 from zerknij.actions.macros import register_macro_actions
 from zerknij.actions.mail import register_mail_actions
 from zerknij.actions.media import register_media_actions
@@ -34,17 +32,16 @@ from zerknij.api.server import ApiServer
 from zerknij.api.ui import ui_routes
 from zerknij.catalog import full_catalog
 from zerknij.config import (
-    ATLASSIAN_SECTION,
     CLAUDE_SECTION,
     DISCORD_SECTION,
     GOOGLE_SECTION,
     MACROS_SECTION,
     MAIL_SECTION,
     MEDIA_SECTION,
-    AtlassianSection,
     Config,
     GoogleAccountName,
 )
+from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.contracts.browser import BROWSER_TABS, MEET_JOIN, URL_OPENER
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
@@ -66,13 +63,11 @@ from zerknij.core.supervisor import Supervisor
 from zerknij.hubs.base import ExtensionHub
 from zerknij.hubs.mail import MailHub
 from zerknij.integrations.anthropic_usage import AnthropicUsageClient
-from zerknij.integrations.bitbucket import BitbucketClient
 from zerknij.integrations.ccusage import CcusageClient
 from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_calendar import CalendarClient
 from zerknij.integrations.google_chat import ChatClient
 from zerknij.integrations.google_tasks import TasksClient
-from zerknij.integrations.jira import JiraClient
 from zerknij.macros.engine import MacroEngine
 from zerknij.macros.standup import StandupMacro
 from zerknij.macros.steps import (
@@ -87,10 +82,10 @@ from zerknij.macros.steps import (
     wait_executor,
 )
 from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules.atlassian.config import BranchConfig
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.launcher import AppLauncher
-from zerknij.secrets import AtlassianSecrets, Secrets
-from zerknij.sources.bitbucket import BitbucketSource
+from zerknij.secrets import Secrets
 from zerknij.sources.calendar import CalendarSource
 from zerknij.sources.chat import ChatSource
 from zerknij.sources.claude_sessions import ClaudeSessionsSource
@@ -104,7 +99,6 @@ from zerknij.sources.health import (
     HealthSource,
     display_usb_disabled,
 )
-from zerknij.sources.jira import JiraSource
 from zerknij.sources.mail import MailSource
 from zerknij.sources.media import MediaSource
 from zerknij.sources.mic import MicSource
@@ -146,18 +140,7 @@ class Daemon:
         self.config = config
         self.platform = platform if platform is not None else current_platform()
         self.secrets = secrets or Secrets()
-        # Consistency of secrets with the config before opening the database and creating HTTP
-        # clients: StartupError leaves nothing behind to clean up.
-        # An absent atlassian section reads as one without jira, bitbucket and dev_repo.
-        atlassian = config.section(ATLASSIAN_SECTION) or AtlassianSection()
         discord = config.section(DISCORD_SECTION)
-        credentials = self.secrets.section(ATLASSIAN_SECTION) or AtlassianSecrets()
-        jira_credentials = credentials.jira
-        bitbucket_credentials = credentials.bitbucket
-        if atlassian.jira is not None and jira_credentials is None:
-            raise StartupError("Brak sekcji atlassian.jira w secrets.yaml")
-        if atlassian.bitbucket is not None and bitbucket_credentials is None:
-            raise StartupError("Brak sekcji atlassian.bitbucket w secrets.yaml")
         if session_source is None and self.platform.session_lock is None:
             # Privacy depends on lock detection: no daemon without it.
             raise StartupError("Brak wykrywania blokady na tej platformie")
@@ -213,67 +196,10 @@ class Daemon:
             self._release_now()
             raise
         self.launcher: AppLauncher = self.platform.launcher
-        # The hand-wired Atlassian, Google and mail parts require the browser's `UrlOpener`, as
-        # their modules will: with their section present and no opener, their topics are disabled
-        # with the loader's reason.
+        # The hand-wired Google and mail parts require the browser's `UrlOpener`, as their modules
+        # will: with their section present and no opener, their topics are disabled with the
+        # loader's reason.
         opener = self._service(URL_OPENER)
-        atlassian_blocked = self._blocked(ATLASSIAN_SECTION.id, URL_OPENER)
-        self.jira_client: JiraClient | None = None
-        if atlassian_blocked is not None:
-            self.store.register("jira", disabled_reason=atlassian_blocked)
-        elif atlassian.jira is not None:
-            assert opener is not None  # not blocked
-            assert jira_credentials is not None  # checked at the start of __init__
-            self.jira_client = JiraClient(
-                self.new_http_client(), api_url=atlassian.jira.api_url, credentials=jira_credentials
-            )
-            self.supervisor.add(
-                JiraSource(
-                    self.jira_client,
-                    atlassian.jira,
-                    max_items=config.api.max_items,
-                    seen=self.seen,
-                    events=self.events,
-                )
-            )
-            register_jira_actions(
-                self.registry,
-                client=self.jira_client,
-                config=atlassian.jira,
-                branch=atlassian.branch,
-                dev_repo=atlassian.dev_repo,
-                opener=opener,
-                supervisor=self.supervisor,
-            )
-        else:
-            self.store.register("jira", disabled_reason="Brak sekcji jira w config.yaml")
-        self.bitbucket_client: BitbucketClient | None = None
-        if atlassian_blocked is not None:
-            self.store.register("bitbucket", disabled_reason=atlassian_blocked)
-        elif atlassian.bitbucket is not None:
-            assert bitbucket_credentials is not None  # checked at the start of __init__
-            assert opener is not None  # not blocked
-            self.bitbucket_client = BitbucketClient(
-                self.new_http_client(), credentials=bitbucket_credentials
-            )
-            self.supervisor.add(
-                BitbucketSource(
-                    self.bitbucket_client,
-                    atlassian.bitbucket,
-                    max_items=config.api.max_items,
-                    seen=self.seen,
-                    events=self.events,
-                )
-            )
-            register_bitbucket_actions(
-                self.registry,
-                client=self.bitbucket_client,
-                store=self.store,
-                dev_repo=atlassian.dev_repo,
-                opener=opener,
-            )
-        else:
-            self.store.register("bitbucket", disabled_reason="Brak sekcji bitbucket w config.yaml")
         self.calendar: CalendarSource | None = None
         self._add_google()
         self.claude_sessions = ClaudeSessionsSource(
@@ -415,18 +341,21 @@ class Daemon:
                     color=macro.color,
                 )
             )
+        # Standup and the `branch.*` macros take the Atlassian services; without the module the
+        # ticket pattern is the default of `atlassian.branch`.
+        branch = self._service(BRANCH_INFO)
         if macros.standup is not None:
             self.macros.add(
                 StandupMacro(
                     macros.standup,
-                    jira=self.jira_client,
-                    site=atlassian.jira.site if atlassian.jira else None,
-                    ticket_regex=atlassian.branch.pattern,
+                    jira=self._service(JIRA_SEARCH),
+                    ticket_regex=branch.pattern if branch is not None else BranchConfig().pattern,
                     clock=self.clock,
                 )
             )
+        branch_actions = branch.branch_actions() if branch is not None else frozenset()
         for builtin in branch_macros(
-            self.registry, self.step_executors, active=self._session_active
+            branch_actions, self.step_executors, active=self._session_active
         ):
             self.macros.add(builtin)
         register_macro_actions(self.registry, self.macros)

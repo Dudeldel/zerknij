@@ -33,9 +33,10 @@ from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
-from zerknij.integrations.jira import JiraClient
-from zerknij.sources.jira import (
+from zerknij.modules.atlassian.jira import (
+    JiraClient,
     JiraData,
+    JiraSearchService,
     JiraSource,
     UnknownStatus,
     build_jira_data,
@@ -460,3 +461,26 @@ async def test_failed_poll_announces_nothing(
     with pytest.raises(SourceFailure):
         await rig.source.poll()
     assert await new_items(rig) == []
+
+
+# The `JiraSearch` service
+
+
+async def test_jira_search_service_parses_with_the_site(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(SEARCH).mock(
+        return_value=httpx.Response(200, json=search_page([issue("DEMO-1")]))
+    )
+    async with httpx.AsyncClient() as http:
+        service = JiraSearchService(JiraClient(http, api_url=SITE, credentials=CREDENTIALS), SITE)
+        assert (service.available, service.site) == (True, SITE)
+        (found,) = await service.search('key = "DEMO-1"')
+    assert (found.key, found.url) == ("DEMO-1", f"{SITE}/browse/DEMO-1")
+
+
+async def test_unavailable_jira_search_is_a_config_error() -> None:
+    service = JiraSearchService(None, None)
+    assert (service.available, service.site) == (False, None)
+    with pytest.raises(SourceFailure) as info:
+        await service.search("x")
+    assert info.value.kind == ErrorKind.CONFIG
+    assert info.value.message == "Jira: brak sekcji atlassian.jira w config.yaml"

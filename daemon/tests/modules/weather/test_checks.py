@@ -67,6 +67,6 @@ async def test_weather_line_follows_lock_detection(
         "blokada: logind",
         "blokada: GNOME ScreenSaver",
         "pogoda",
-        "Jira",
-        "dev_repo",
+        "moduł atlassian",
+        "google",
     ]

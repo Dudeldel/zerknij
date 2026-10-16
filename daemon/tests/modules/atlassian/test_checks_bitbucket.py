@@ -14,14 +14,14 @@ from tests.helpers.bitbucket_fixtures import (
     pull_request,
     user_body,
 )
-from tests.helpers.config import make_config, make_secrets
-from zerknij.config import Config
 from zerknij.core.checks import Check
-from zerknij.doctor import check_bitbucket, run_checks
-from zerknij.integrations.bitbucket import API
-from zerknij.secrets import Secrets
+from zerknij.doctor import run_checks
+from zerknij.modules.atlassian.bitbucket import API
+from zerknij.modules.atlassian.checks import check_bitbucket
+from zerknij.modules.atlassian.config import AtlassianSection
+from zerknij.modules.atlassian.secrets import AtlassianSecrets
 
-SECRETS = make_secrets(bitbucket=CREDENTIALS)
+SECRETS = AtlassianSecrets(bitbucket=CREDENTIALS)
 ALPHA = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"
 BETA = f"{API}/repositories/{WORKSPACE}/beta/pullrequests"
 
@@ -35,21 +35,21 @@ def mock_ok(respx_mock: respx.MockRouter) -> None:
 
 
 async def test_without_section_is_disabled() -> None:
-    assert await check_bitbucket(Config(), SECRETS) == [
-        Check("Bitbucket", True, "wyłączony (brak sekcji bitbucket)")
+    assert await check_bitbucket(AtlassianSection(), SECRETS) == [
+        Check("Bitbucket", True, "wyłączony (brak sekcji atlassian.bitbucket)")
     ]
 
 
 async def test_without_credentials_is_skipped() -> None:
-    config = make_config(bitbucket=bitbucket_config())
+    config = AtlassianSection(bitbucket=bitbucket_config())
     expected = [Check("Bitbucket", False, "pominięto: brak poświadczeń z secrets.yaml")]
     assert await check_bitbucket(config, None) == expected
-    assert await check_bitbucket(config, Secrets()) == expected
+    assert await check_bitbucket(config, AtlassianSecrets()) == expected
 
 
 async def test_counts_prs_across_repos(respx_mock: respx.MockRouter) -> None:
     mock_ok(respx_mock)
-    assert await check_bitbucket(make_config(bitbucket=bitbucket_config()), SECRETS) == [
+    assert await check_bitbucket(AtlassianSection(bitbucket=bitbucket_config()), SECRETS) == [
         Check("Bitbucket", True, "3 PR do review w 2 repo")
     ]
 
@@ -58,14 +58,14 @@ async def test_missing_repo_names_it(respx_mock: respx.MockRouter) -> None:
     respx_mock.get(f"{API}/user").mock(return_value=httpx.Response(200, json=user_body()))
     respx_mock.get(ALPHA).mock(return_value=httpx.Response(200, json=pr_page([])))
     respx_mock.get(BETA).mock(return_value=httpx.Response(404, text="SEKRET"))
-    assert await check_bitbucket(make_config(bitbucket=bitbucket_config()), SECRETS) == [
+    assert await check_bitbucket(AtlassianSection(bitbucket=bitbucket_config()), SECRETS) == [
         Check("Bitbucket", False, "Bitbucket demo-ws/beta: HTTP 404")
     ]
 
 
 async def test_unauthorized_has_hint_and_no_body(respx_mock: respx.MockRouter) -> None:
     respx_mock.get(f"{API}/user").mock(return_value=httpx.Response(401, text="SEKRET"))
-    (check,) = await check_bitbucket(make_config(bitbucket=bitbucket_config()), SECRETS)
+    (check,) = await check_bitbucket(AtlassianSection(bitbucket=bitbucket_config()), SECRETS)
     assert not check.ok
     assert check.detail.startswith(
         "Bitbucket: HTTP 401, sprawdź atlassian.bitbucket w secrets.yaml"

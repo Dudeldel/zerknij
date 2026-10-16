@@ -18,7 +18,7 @@ from tests.helpers.jira_fixtures import (
 )
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.jira import (
+from zerknij.modules.atlassian.jira import (
     AUTH_HINT,
     MAX_PAGES,
     SEARCH_FIELDS,

@@ -11,16 +11,19 @@ from tests.helpers.bitbucket_fixtures import CREDENTIALS, WORKSPACE, pr_page, pu
 from tests.helpers.clock import FakeClock
 from tests.helpers.jira_fixtures import SITE, jira_config
 from tests.helpers.opener import RecordingOpener
-from zerknij.actions.bitbucket import register_bitbucket_actions
-from zerknij.actions.jira import register_jira_actions
-from zerknij.config import BranchConfig
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
-from zerknij.integrations.bitbucket import API, BitbucketClient, new_pr_url
-from zerknij.integrations.jira import JiraClient, issue_url
+from zerknij.modules.atlassian.bitbucket import (
+    API,
+    BitbucketClient,
+    new_pr_url,
+    register_bitbucket_actions,
+)
+from zerknij.modules.atlassian.config import BranchConfig
+from zerknij.modules.atlassian.jira import JiraClient, issue_url, register_jira_actions
 
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 ALPHA_PULLS = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"
@@ -77,8 +80,8 @@ async def test_open_pr_existing_pr_uses_default_match(tmp_path: Path) -> None:
 
 
 async def test_bitbucket_open_uses_default_match() -> None:
-    from tests.actions.test_bitbucket_actions import review
-    from zerknij.sources.bitbucket import BitbucketData
+    from tests.modules.atlassian.test_bitbucket_actions import review
+    from zerknij.modules.atlassian.bitbucket import BitbucketData
 
     store = StateStore(Database(None), FakeClock())
     store.register("bitbucket")

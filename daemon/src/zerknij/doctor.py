@@ -4,13 +4,12 @@
 hook script.
 """
 
-import asyncio
 import inspect
 import os
 import shutil
 import stat
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,13 +17,10 @@ import aiohttp
 import httpx
 
 from zerknij import claude_hooks, paths
-from zerknij.actions.branch import parse_bitbucket_remote, ticket_from_branch
 from zerknij.api.auth import TokenFileError, read_api_token
 from zerknij.config import (
-    ATLASSIAN_SECTION,
     CLAUDE_SECTION,
     ApiConfig,
-    AtlassianSection,
     ClaudeConfig,
     Config,
     ConfigError,
@@ -36,7 +32,6 @@ from zerknij.core.clock import TZ, WEEKDAYS_SHORT_PL, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.errors import SourceFailure
 from zerknij.core.events import EventBus
-from zerknij.core.git import GitError, current_branch, remote_url
 from zerknij.core.http import make_http_client
 from zerknij.core.loader import BuiltModule, build_modules, resolve
 from zerknij.core.modules import (
@@ -52,27 +47,22 @@ from zerknij.core.supervisor import Supervisor
 from zerknij.doctor_desktop import desktop_checks
 from zerknij.doctor_google import google_checks
 from zerknij.integrations.anthropic_usage import AnthropicUsageClient
-from zerknij.integrations.bitbucket import BitbucketClient
 from zerknij.integrations.ccusage import CcusageClient
 from zerknij.integrations.claude_credentials import ensure_not_expired, read_credentials
-from zerknij.integrations.jira import JiraClient, build_jql
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules.atlassian.checks import DISCOVERY_NAME
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.serial import SerialPorts
-from zerknij.secrets import AtlassianSecrets, Secrets, SecretsError, load_secrets
+from zerknij.secrets import Secrets, SecretsError, load_secrets
 from zerknij.sources.claude_usage import UsageWindow, parse_usage
 from zerknij.sources.health import DisplayUsbHealth
-from zerknij.sources.jira import find_unknown_statuses, format_unknown_statuses
 from zerknij.usblink.link import safe_firmware
 
 # A hung daemon must not stop `doctor` from producing a result.
 API_TIMEOUT_S = 5.0
-DISCOVERY_NAME = "Bitbucket: repo z review (30 dni)"
 # The key of a module's `optional_checks` run by `--discover-repos`.
 DISCOVER_REPOS_OPTION = "discover-repos"
-DISCOVERY_DAYS = 30
-DISCOVERY_CONCURRENCY = 4
 MISSING = "—"
 HOOKS_HINT = "(zerknij claude-hooks install)"
 
@@ -127,142 +117,10 @@ def _present_secrets(secrets: Secrets) -> list[str]:
     ]
 
 
-def _credentials(secrets: Secrets | None) -> AtlassianSecrets:
-    # No secrets (or no atlassian section in them) reads as one without credentials.
-    section = secrets.section(ATLASSIAN_SECTION) if secrets is not None else None
-    return section or AtlassianSecrets()
-
-
-def _atlassian(config: Config) -> AtlassianSection:
-    # An absent section reads as one without jira, bitbucket and dev_repo.
-    return config.section(ATLASSIAN_SECTION) or AtlassianSection()
-
-
 def _claude(config: Config) -> ClaudeConfig:
     claude = config.section(CLAUDE_SECTION)
     assert claude is not None  # enabled by default
     return claude
-
-
-async def check_jira(config: Config, secrets: Secrets | None) -> list[Check]:
-    """Status names from `jira.statuses` and one search (spec §7.4)."""
-    jira = _atlassian(config).jira
-    if jira is None:
-        return [Check("Jira", True, "wyłączona (brak sekcji jira)")]
-    credentials = _credentials(secrets).jira
-    if credentials is None:
-        return [Check("Jira", False, "pominięto: brak poświadczeń z secrets.yaml")]
-    async with make_http_client() as http:
-        client = JiraClient(http, api_url=jira.api_url, credentials=credentials)
-        try:
-            unknown = find_unknown_statuses(jira.statuses, await client.status_names())
-        except SourceFailure as exc:
-            statuses = Check("Jira: statusy", False, exc.message)
-        else:
-            if unknown:
-                statuses = Check("Jira: statusy", False, format_unknown_statuses(unknown))
-            else:
-                detail = f"{len(jira.statuses)} nazw z jira.statuses istnieje"
-                statuses = Check("Jira: statusy", True, detail)
-        try:
-            issues = await client.search(build_jql(jira.statuses))
-        except SourceFailure as exc:
-            search = Check("Jira", False, exc.message)
-        else:
-            search = Check("Jira", True, f"{len(issues)} ticketów, API: {jira.api_url}")
-    return [statuses, search]
-
-
-async def check_dev_repo(config: Config) -> Check:
-    """`dev_repo`: branch, ticket from the branch and origin (the `branch.*` actions and
-    `"@branch"`).
-    """
-    name = "dev_repo"
-    atlassian = _atlassian(config)
-    if atlassian.dev_repo is None:
-        return Check(
-            name, True, 'brak dev_repo w config.yaml (akcje branch.* i "@branch" niedostępne)'
-        )
-    try:
-        branch = await current_branch(atlassian.dev_repo)
-    except GitError as exc:
-        return Check(name, False, str(exc))
-    ticket = ticket_from_branch(branch, atlassian.branch.pattern) if branch else None
-    try:
-        remote = parse_bitbucket_remote(await remote_url(atlassian.dev_repo))
-    except GitError:  # no origin
-        remote = None
-    detail = f"{f'gałąź {branch}' if branch else 'odłączony HEAD'}, ticket {ticket or 'brak'}, "
-    if remote is not None:
-        return Check(name, True, f"{detail}origin: {remote.workspace}/{remote.repo}")
-    detail += "origin poza Bitbucketem"
-    if atlassian.bitbucket is not None:
-        return Check(name, False, f"{detail}; branch.open_pr nie zadziała")
-    return Check(name, True, detail)
-
-
-async def check_bitbucket(config: Config, secrets: Secrets | None) -> list[Check]:
-    """One query for PRs to review in every repo from `bitbucket.repos` (spec §7.5)."""
-    bitbucket = _atlassian(config).bitbucket
-    if bitbucket is None:
-        return [Check("Bitbucket", True, "wyłączony (brak sekcji bitbucket)")]
-    credentials = _credentials(secrets).bitbucket
-    if credentials is None:
-        return [Check("Bitbucket", False, "pominięto: brak poświadczeń z secrets.yaml")]
-    async with make_http_client() as http:
-        client = BitbucketClient(http, credentials=credentials)
-        try:
-            uuid = await client.user_uuid()
-            count = 0
-            for repo in bitbucket.repos:
-                count += len(await client.review_prs(bitbucket.workspace, repo, uuid))
-        except SourceFailure as exc:
-            return [Check("Bitbucket", False, exc.message)]
-    return [Check("Bitbucket", True, f"{count} PR do review w {len(bitbucket.repos)} repo")]
-
-
-async def check_repo_discovery(
-    config: Config, secrets: Secrets | None, *, now: datetime | None = None
-) -> Check:
-    """Workspace repos with my review in the last 30 days that are not in `bitbucket.repos`."""
-    name = DISCOVERY_NAME
-    bitbucket = _atlassian(config).bitbucket
-    if bitbucket is None:
-        return Check(name, False, "pominięto: brak sekcji bitbucket w config.yaml")
-    credentials = _credentials(secrets).bitbucket
-    if credentials is None:
-        return Check(name, False, "pominięto: brak poświadczeń z secrets.yaml")
-    since = (now or datetime.now(UTC)).astimezone(UTC) - timedelta(days=DISCOVERY_DAYS)
-    limit = asyncio.Semaphore(DISCOVERY_CONCURRENCY)
-    async with make_http_client() as http:
-        client = BitbucketClient(http, credentials=credentials)
-
-        async def reviewed(repo: str, uuid: str) -> bool:
-            async with limit:
-                return await client.reviewed_since(bitbucket.workspace, repo, uuid, since)
-
-        tasks: list[asyncio.Task[bool]] = []
-        try:
-            uuid = await client.user_uuid()
-            slugs = sorted(await client.workspace_repos(bitbucket.workspace))
-            tasks = [asyncio.create_task(reviewed(slug, uuid)) for slug in slugs]
-            hits = await asyncio.gather(*tasks)
-        except SourceFailure as exc:
-            return Check(name, False, exc.message)
-        finally:
-            # After the first error there is no point in running the remaining queries (the client
-            # is closing).
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-    found = [slug for slug, hit in zip(slugs, hits, strict=True) if hit]
-    if not found:
-        return Check(name, True, f"brak repo z review w {DISCOVERY_DAYS} dniach")
-    detail = f"repo z review: {', '.join(found)}"
-    missing = [slug for slug in found if slug not in bitbucket.repos]
-    if missing:
-        return Check(name, False, f"{detail}; brak w bitbucket.repos: {', '.join(missing)}")
-    return Check(name, True, f"{detail}; wszystkie w bitbucket.repos")
 
 
 def _percent(window: UsageWindow | None) -> str:
@@ -642,9 +500,6 @@ async def run_checks(
         options = [DISCOVER_REPOS_OPTION] if discover_repos else []
         regular, optional = await module_checks(config, secrets, platform, modules, options=options)
         checks.extend(regular)
-        checks.extend(await check_jira(config, secrets))
-        checks.append(await check_dev_repo(config))
-        checks.extend(await check_bitbucket(config, secrets))
         checks.extend(await google_checks(config))
         checks.append(await check_claude_usage(config))
         checks.append(await check_ccusage(config))
@@ -668,11 +523,9 @@ async def run_checks(
         checks.append(await check_daemon(api, token))
         checks.extend(await check_extensions(api, token))
         checks.extend(await check_display_usb(api, token, serial=platform.serial))
-    if discover_repos:
-        if config is None:
-            checks.append(Check(DISCOVERY_NAME, False, "pominięto: błąd config.yaml"))
-        else:
-            checks.append(await check_repo_discovery(config, secrets))
+    if discover_repos and config is None:
+        # Without a config no module is built, so the discovery says why it did not run.
+        checks.append(Check(DISCOVERY_NAME, False, "pominięto: błąd config.yaml"))
     checks.extend(optional)  # the modules' checks for `--discover-repos`
     return checks
 

@@ -41,7 +41,7 @@ from tests.macros.test_standup import NOW, make_work_repo
 from tests.test_app import AUTH, TOKEN, make_daemon, receive_until, snapshot_with_session
 from zerknij.app import Daemon
 from zerknij.config import MacroConfig, MediaConfig, StandupConfig
-from zerknij.integrations.bitbucket import API as BITBUCKET_API
+from zerknij.modules.atlassian.bitbucket import API as BITBUCKET_API
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import MARKER_ENV, LinuxTerminal, terminal_argv
 from zerknij.platform.terminal import TerminalTabSpec

@@ -7,16 +7,13 @@ name of an unknown key is replaced with a fixed string (without a space after th
 becomes the key name).
 """
 
-import base64
-import re
 import stat
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
-import httpx
 import yaml
-from pydantic import Field, SecretStr, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError
 
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.sections import S, SecretsModel, SectionSpec
@@ -24,52 +21,11 @@ from zerknij.core.sections import S, SecretsModel, SectionSpec
 if TYPE_CHECKING:
     from zerknij.config import Config
 
-_NO_WHITESPACE_RE = re.compile(r"\S+")
 _UNKNOWN_KEY = "(nieznany klucz)"
 
 
 class SecretsError(Exception):
     """Secrets file error with a message readable by a human, without the file content."""
-
-
-class AtlassianCredentials(_Strict):
-    email: str
-    api_token: SecretStr
-
-    @field_validator("email")
-    @classmethod
-    def _check_email(cls, value: str) -> str:
-        if not _NO_WHITESPACE_RE.fullmatch(value):
-            raise ValueError("musi być niepustym napisem bez białych znaków")
-        return value
-
-    @field_validator("api_token")
-    @classmethod
-    def _check_api_token(cls, value: SecretStr) -> SecretStr:
-        if not _NO_WHITESPACE_RE.fullmatch(value.get_secret_value()):
-            raise ValueError("musi być niepustym napisem bez białych znaków")
-        return value
-
-    def basic_auth(self) -> httpx.BasicAuth:
-        return httpx.BasicAuth(self.email, self.api_token.get_secret_value())
-
-    def basic_token(self) -> str:
-        """`base64(email:api_token)`, exactly as in httpx's `Authorization: Basic …` header."""
-        userpass = f"{self.email}:{self.api_token.get_secret_value()}".encode()
-        return base64.b64encode(userpass).decode("ascii")
-
-
-class AtlassianSecrets(SecretsModel):
-    jira: AtlassianCredentials | None = None
-    bitbucket: AtlassianCredentials | None = None
-
-    def mask_values(self) -> list[str]:
-        """E-mail, token and their Basic form for each credential."""
-        values: list[str] = []
-        for creds in (self.jira, self.bitbucket):
-            if creds is not None:
-                values += [creds.email, creds.api_token.get_secret_value(), creds.basic_token()]
-        return values
 
 
 class Secrets(_Strict):
@@ -102,11 +58,29 @@ def _secrets_specs() -> list[SectionSpec[Any, Any]]:
     return [spec for spec in known_sections() if spec.secrets_model is not None]
 
 
+def _models_in(annotation: Any) -> list[type[BaseModel]]:
+    """Models inside a field annotation (`X | None`, `list[X]`, …)."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return [annotation]
+    return [model for arg in get_args(annotation) for model in _models_in(arg)]
+
+
+def _field_names(model: type[BaseModel]) -> set[str]:
+    """Field names of the model and of the models nested in it."""
+    names: set[str] = set()
+    for name, field in model.model_fields.items():
+        names.add(name)
+        for nested in _models_in(field.annotation):
+            names |= _field_names(nested)
+    return names
+
+
 def _known_keys(specs: list[SectionSpec[Any, Any]]) -> frozenset[str]:
-    keys = {"version", *AtlassianCredentials.model_fields}
+    """Key names shown as they are in error locations; any other key is `_UNKNOWN_KEY`."""
+    keys = {"version"}
     for spec in specs:
         assert spec.secrets_model is not None
-        keys |= {spec.id, *spec.secrets_model.model_fields}
+        keys |= {spec.id, *_field_names(spec.secrets_model)}
     return frozenset(keys)
 
 

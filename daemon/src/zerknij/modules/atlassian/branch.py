@@ -7,7 +7,9 @@ The branch name is external data, and the ticket key ends up in URL paths (`/bro
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from zerknij.contracts.atlassian import BranchInfo
 from zerknij.core.actions import ActionError
 from zerknij.core.git import GitError, current_branch, remote_url
 
@@ -22,7 +24,7 @@ _BITBUCKET_REMOTE = re.compile(
     r"^(?:[A-Za-z][A-Za-z0-9+.-]*://)?(?:[^@/\s]+@)?bitbucket\.org[:/]([^/]+)/(.+?)(?:\.git)?$"
 )
 
-NO_DEV_REPO = "Brak dev_repo w config.yaml"
+NO_DEV_REPO = "Brak atlassian.dev_repo w config.yaml"
 DETACHED_HEAD = "dev_repo nie jest na żadnej gałęzi"
 
 
@@ -94,3 +96,25 @@ async def dev_remote(dev_repo: Path | None) -> BitbucketRemote:
     if remote is None:
         raise ActionError("unavailable", "Remote origin w dev_repo nie wskazuje na Bitbucket")
     return remote
+
+
+class BranchInfoService:
+    """`BranchInfo` for other modules: `atlassian.branch.pattern` and the `branch.*` actions
+    this module registered.
+    """
+
+    def __init__(self, pattern: re.Pattern[str], actions: frozenset[str]) -> None:
+        self.pattern = pattern
+        self._actions = actions
+
+    def ticket_from_branch(self, branch: str) -> str | None:
+        return ticket_from_branch(branch, self.pattern)
+
+    def branch_actions(self) -> frozenset[str]:
+        return self._actions
+
+
+if TYPE_CHECKING:
+    # Enforced by `mypy src`: the service must satisfy the shared contract.
+    def _conforms(service: BranchInfoService) -> None:
+        _info: BranchInfo = service

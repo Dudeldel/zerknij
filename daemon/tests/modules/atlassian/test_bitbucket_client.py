@@ -16,7 +16,7 @@ from tests.helpers.bitbucket_fixtures import (
 )
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.integrations.bitbucket import (
+from zerknij.modules.atlassian.bitbucket import (
     API,
     AUTH_HINT,
     MAX_PAGES,

@@ -23,18 +23,17 @@ from tests.helpers.jira_fixtures import (
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.sources import ScriptedSource, Value
 from tests.helpers.wait import wait_until
-from zerknij.actions.jira import register_jira_actions
 from zerknij.api.clients import ClientHub
 from zerknij.api.server import build_app
 from zerknij.catalog import full_catalog
-from zerknij.config import BranchConfig
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
-from zerknij.integrations.jira import JiraClient
+from zerknij.modules.atlassian.config import BranchConfig
+from zerknij.modules.atlassian.jira import JiraClient, register_jira_actions
 from zerknij.platform.launcher import LaunchError
 from zerknij.sources.session_logic import SessionData, SessionStateName
 

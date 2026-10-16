@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 
 from zerknij.cli import main
-from zerknij.config import ATLASSIAN_SECTION
 from zerknij.logging_setup import MASK, SecretMasker
+from zerknij.modules.atlassian.config import ATLASSIAN_SECTION
 
 EMAIL = "ktos@example.invalid"
 JIRA_TOKEN = "test-token-abcdef123"

@@ -21,10 +21,10 @@ from tests.helpers.jira_fixtures import CREDENTIALS, SITE, issue, jira_config, s
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, NO_BUS, make_daemon, receive_until, snapshot_with_session
 from zerknij.app import Daemon
-from zerknij.config import BranchConfig, MacroConfig, StandupConfig, Weekday
+from zerknij.config import MacroConfig, StandupConfig, Weekday
+from zerknij.contracts.atlassian import JiraSearch
 from zerknij.core.clock import TZ
 from zerknij.core.git import FIELD_SEP
-from zerknij.integrations.jira import JiraClient
 from zerknij.macros.standup import (
     StandupCommit,
     StandupIssue,
@@ -37,6 +37,8 @@ from zerknij.macros.standup import (
     standup_since,
     standup_text,
 )
+from zerknij.modules.atlassian.config import BranchConfig
+from zerknij.modules.atlassian.jira import JiraClient, JiraSearchService
 
 REGEX = BranchConfig().pattern
 SEARCH = SITE + "/rest/api/3/search/jql"
@@ -251,9 +253,9 @@ def config(tmp_path: Path, **overrides: Any) -> StandupConfig:
 
 
 def macro(
-    cfg: StandupConfig, *, jira: JiraClient | None, http: httpx.AsyncClient | None = None
+    cfg: StandupConfig, *, jira: JiraSearch | None, http: httpx.AsyncClient | None = None
 ) -> StandupMacro:
-    return StandupMacro(cfg, jira=jira, site=SITE, ticket_regex=REGEX, clock=FixedClock(NOW))
+    return StandupMacro(cfg, jira=jira, ticket_regex=REGEX, clock=FixedClock(NOW))
 
 
 def test_macro_id_and_label(tmp_path: Path) -> None:
@@ -267,8 +269,8 @@ def test_macro_look(tmp_path: Path) -> None:
     assert (standup.icon, standup.color) == ("record_voice_over", "purple")
 
 
-def jira_client(http: httpx.AsyncClient) -> JiraClient:
-    return JiraClient(http, api_url=SITE, credentials=CREDENTIALS)
+def jira_client(http: httpx.AsyncClient) -> JiraSearch:
+    return JiraSearchService(JiraClient(http, api_url=SITE, credentials=CREDENTIALS), SITE)
 
 
 def mock_search(router: respx.MockRouter, **by_jql: httpx.Response) -> respx.Route:
@@ -338,11 +340,18 @@ async def test_one_failing_query_keeps_the_other(
     assert outcome.result["warnings"][0] == "Jira: HTTP 503"
 
 
+async def test_unavailable_jira_search_warns(tmp_path: Path) -> None:
+    outcome = await macro(config(tmp_path), jira=JiraSearchService(None, None)).run()
+    assert outcome.ok is True and outcome.result is not None
+    assert outcome.result["warnings"].count("Jira: brak sekcji atlassian.jira w config.yaml") == 1
+    assert outcome.result["done"] == [] and outcome.result["in_progress"] == []
+
+
 async def test_without_jira_warns(tmp_path: Path) -> None:
     outcome = await macro(config(tmp_path), jira=None).run()
     assert outcome.ok is True and outcome.result is not None
-    assert outcome.result["warnings"][0] == "Jira: brak sekcji jira w config.yaml"
-    assert outcome.result["warnings"].count("Jira: brak sekcji jira w config.yaml") == 1
+    assert outcome.result["warnings"][0] == "Jira: brak sekcji atlassian.jira w config.yaml"
+    assert outcome.result["warnings"].count("Jira: brak sekcji atlassian.jira w config.yaml") == 1
     assert outcome.result["done"] == []
 
 

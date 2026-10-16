@@ -22,8 +22,8 @@ log = structlog.get_logger(__name__)
 
 
 class ResourceNotFound(SourceFailure):
-    """404: a config resource does not exist (e.g. a repo in `bitbucket.repos`), so a `config`
-    error.
+    """404: a config resource does not exist (e.g. a repo in `atlassian.bitbucket.repos`), so a
+    `config` error.
     """
 
     def __init__(self, service: str) -> None:

@@ -4,8 +4,8 @@ from typing import Any
 
 from pydantic import SecretStr
 
-from zerknij.config import BitbucketConfig
-from zerknij.secrets import AtlassianCredentials
+from zerknij.modules.atlassian.config import BitbucketConfig
+from zerknij.modules.atlassian.secrets import AtlassianCredentials
 
 WORKSPACE = "demo-ws"
 REPOS = ["alpha", "beta"]

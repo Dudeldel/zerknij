@@ -2,13 +2,11 @@
 
 from zerknij.core.modules import EventSpec, TopicSpec
 from zerknij.macros.model import MacrosData
-from zerknij.sources.bitbucket import BitbucketData
 from zerknij.sources.calendar import CalendarData
 from zerknij.sources.chat import ChatData
 from zerknij.sources.claude_sessions_logic import ClaudeSessionsData
 from zerknij.sources.claude_usage import ClaudeUsageData
 from zerknij.sources.discord_logic import DiscordData
-from zerknij.sources.jira import JiraData
 from zerknij.sources.mail import MailData
 from zerknij.sources.media import MediaData
 from zerknij.sources.mic import MicData
@@ -18,10 +16,6 @@ from zerknij.sources.tasks import TasksData
 # A counter computes N for `data: {count: N}` outside the `active` state (spec §6). A topic that is
 # neither visible nor a counter is hidden entirely (fail-closed).
 UNMIGRATED_TOPICS: tuple[TopicSpec, ...] = (
-    # Number of all tickets (sum of `counts`), not the length of the trimmed `issues` list.
-    TopicSpec("jira", JiraData, lock="counter", count=lambda data: sum(data["counts"].values())),
-    # Number of PRs in the topic (across all repos from the config).
-    TopicSpec("bitbucket", BitbucketData, lock="counter", count=lambda data: len(data["reviews"])),
     # M3 (Google): N from `data`, i.e. after lists are trimmed to `api.max_items`.
     TopicSpec("calendar", CalendarData, lock="counter", count=lambda data: len(data["events"])),
     TopicSpec("chat", ChatData, lock="counter", count=lambda data: data["unread_total"]),
