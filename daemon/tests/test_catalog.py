@@ -12,7 +12,6 @@ from zerknij.core.sections import SectionSpec
 from zerknij.core.topics import TopicState, TopicStatus
 from zerknij.core_topics import CORE_EVENTS, CORE_TOPICS
 from zerknij.sources.clock import ClockData
-from zerknij.unmigrated import UNMIGRATED_EVENTS, UNMIGRATED_TOPICS
 
 SECRET = "SEKRET-DEMO-40005"
 
@@ -63,13 +62,11 @@ def test_core_topics_are_visible() -> None:
         "health": "visible",
     }
     assert {spec.kind for spec in CORE_EVENTS} == {"session.changed", "new_item"}
-    assert UNMIGRATED_TOPICS == () and UNMIGRATED_EVENTS == ()  # F1 removes the transition
 
 
 def test_volatile_topics_are_discord_and_system() -> None:
     volatile = {spec.name for spec in full_catalog().topics.values() if spec.volatile}
     assert volatile == {"discord", "system"}
-    assert not [spec for spec in UNMIGRATED_TOPICS if spec.volatile]
 
 
 def test_models_match_schema_topic_models() -> None:

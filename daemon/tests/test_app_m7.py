@@ -58,21 +58,21 @@ from zerknij.platform.terminal import TerminalTabSpec
 ALL_TOPICS = [
     "session",
     "clock",
-    # The disabled modules (weather, google and mail, no sections) before the built ones.
+    # Module topics in registry order, built or disabled.
     "weather",
+    "jira",
+    "bitbucket",
     "calendar",
     "chat",
     "tasks",
-    "mail",
-    "discord",
-    "messengers",
-    "jira",
-    "bitbucket",
     "claude_sessions",
     "claude_usage",
+    "messengers",
+    "mail",
     "media",
     "mic",
     "system",
+    "discord",
     "macros",
     "health",
 ]

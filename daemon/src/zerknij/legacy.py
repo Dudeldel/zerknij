@@ -41,9 +41,9 @@ def migrate_dirs() -> list[str]:
     return report
 
 
-def migrate_hooks(url: Callable[[], str], *, now: datetime) -> list[str]:
+def migrate_hooks(client_url: Callable[[], str], *, now: datetime) -> list[str]:
     """Entries pointing to the old hook script are replaced with entries of the new one (script with
-    a new token).
+    a new token, posting to the hook address under `client_url()`).
 
     New entries first, then removal of the old ones: an error halfway does not leave Claude Code
     without hooks, and rerunning finishes the job. With `ZERKNIJ_CONFIG_DIR` (a separate instance)
@@ -62,7 +62,7 @@ def migrate_hooks(url: Callable[[], str], *, now: datetime) -> list[str]:
             settings,
             new_script,
             token_file=paths.api_token_file().absolute(),
-            url=url(),
+            url=claude_hooks.hook_url(client_url()),
             now=now,
         )
         claude_hooks.uninstall(settings, old_script, now=now)

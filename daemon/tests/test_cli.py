@@ -250,8 +250,8 @@ async def test_state_and_action_against_locked_daemon(
         assert out == ""
         assert err == (
             "Nieznany temat 'nope'; dostępne: "
-            "session, clock, weather, jira, bitbucket, calendar, chat, tasks, mail, discord, "
-            "messengers, claude_sessions, claude_usage, media, mic, system, macros, health\n"
+            "session, clock, weather, jira, bitbucket, calendar, chat, tasks, claude_sessions, "
+            "claude_usage, messengers, mail, media, mic, system, discord, macros, health\n"
         )
         # HTTP 423: the result still goes to stdout, because the M1 checklist checks it in a file.
         assert await run_cli("action", "source.refresh", '{"topic": "weather"}') == 1

@@ -1,4 +1,4 @@
-"""Built-in modules of the daemon."""
+"""Built-in modules of the daemon, in registry order (also the doctor and topic order)."""
 
 from typing import Any
 
@@ -19,10 +19,10 @@ from zerknij.modules import (
 
 BUILTIN_MODULES: tuple[Module[Any, Any], ...] = (
     weather.MODULE,
-    browser.MODULE,
     atlassian.MODULE,
     google.MODULE,
     claude.MODULE,
+    browser.MODULE,
     mail.MODULE,
     media.MODULE,
     mic.MODULE,

@@ -11,17 +11,15 @@ def test_topic_before_health_and_action_registered(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
         names = daemon.store.names()
-        # Module topics before the hand-wired ones: the disabled modules' first (weather,
-        # atlassian, google, mail and discord, without their sections), then the built ones
-        # (browser).
+        # Module topics in registry order, built or disabled: browser after claude.
         assert names[names.index("weather") + 1 : names.index("weather") + 9] == [
             "jira",
             "bitbucket",
             "calendar",
             "chat",
             "tasks",
-            "mail",
-            "discord",
+            "claude_sessions",
+            "claude_usage",
             "messengers",
         ]
         assert names[-1] == "health"

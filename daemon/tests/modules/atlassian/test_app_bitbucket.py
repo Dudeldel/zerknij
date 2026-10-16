@@ -64,7 +64,7 @@ def test_missing_secrets_leak_neither_clients_nor_database(
     tmp_path: Path, section: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Secret consistency is checked before the module creates its clients; what was built
-    before it (weather) and the database are closed.
+    before it (weather and claude, which need no opener) and the database are closed.
     """
     opened: list[Database] = []
 
@@ -91,8 +91,8 @@ def test_missing_secrets_leak_neither_clients_nor_database(
             secrets=secrets,
             **{section: sections[section]},
         )
-    (weather_client,) = factory.clients  # none from the Atlassian module
-    assert weather_client.is_closed
+    weather_client, claude_client = factory.clients  # none from the Atlassian module
+    assert weather_client.is_closed and claude_client.is_closed
     (db,) = opened
     with pytest.raises(sqlite3.ProgrammingError):
         db.load_topics()

@@ -1,14 +1,15 @@
 """Contract of the module registry: valid manifests, services that resolve, one catalog, and
 modules that import only the core, `contracts` and neutral `platform` (spec: module contract).
 
-The checks run over `BUILTIN_MODULES` plus sample modules, so they have something to check
-before the first integration becomes a module. The lock policy of non-hidden topics is pinned
+The checks run over `BUILTIN_MODULES` plus sample modules (a service provider and its
+consumer, a counter topic, an event). The lock policy of non-hidden topics is pinned
 in `tests/core/test_privacy.py` only.
 """
 
 import ast
 import dataclasses
 import importlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +17,10 @@ import pytest
 from pydantic import BaseModel
 
 from tests.helpers.sample_modules import sample_module
+from zerknij import config as config_module
 from zerknij.catalog import full_catalog
 from zerknij.core.modules import EventSpec, Module, ServiceKey, TopicSpec
+from zerknij.core_topics import CORE_TOPICS
 from zerknij.modules import BUILTIN_MODULES
 
 MODULES_DIR = Path(__file__).resolve().parents[1] / "src" / "zerknij" / "modules"
@@ -455,3 +458,167 @@ def test_config_not_reached(tmp_path: Path) -> None:
         },
     )
     assert config_chains(modules_dir, tmp_path) == {}
+
+
+# The final registry order (migration plan, checklist item 5), also the doctor order.
+FINAL_ORDER = [
+    "weather",
+    "atlassian",
+    "google",
+    "claude",
+    "browser",
+    "mail",
+    "media",
+    "mic",
+    "system",
+    "discord",
+    "macros",
+]
+
+
+def test_builtin_modules_are_in_the_final_order() -> None:
+    assert _ids(BUILTIN_MODULES) == FINAL_ORDER
+
+
+def test_every_schema_topic_is_declared_once_by_a_module_or_the_core() -> None:
+    schema = json.loads((SRC_ROOT.parent / "protocol" / "schema.json").read_text())
+    declared = [spec.name for spec in CORE_TOPICS] + [
+        topic.name for module in BUILTIN_MODULES for topic in module.topics
+    ]
+    assert sorted(declared) == sorted(schema["topics"])
+
+
+def test_the_transition_is_gone() -> None:
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("zerknij.unmigrated")
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("zerknij.integrations")
+    assert not hasattr(config_module, "UNMIGRATED_SECTIONS")
+
+
+# What `app.py` may import from the packages that held the integrations: the registry, the core
+# sources and actions, and the extension hub framework.
+APP_RESTRICTED = {
+    "zerknij.modules": ("zerknij.modules.BUILTIN_MODULES",),
+    "zerknij.integrations": (),
+    "zerknij.unmigrated": (),
+    "zerknij.sources": (
+        "zerknij.sources.clock",
+        "zerknij.sources.session",
+        "zerknij.sources.session_logic",
+        "zerknij.sources.health",
+    ),
+    "zerknij.actions": ("zerknij.actions.session", "zerknij.actions.refresh"),
+    "zerknij.hubs": ("zerknij.hubs.base", "zerknij.hubs.protocol"),
+}
+
+
+def app_import_violations(source: str) -> set[str]:
+    """Imports of module internals or of the old integration packages in `app.py`."""
+    found: set[str] = set()
+    for name, imported in _imports(source, "zerknij"):
+        expand = imported and (name == "zerknij" or name in APP_RESTRICTED)
+        for full in [f"{name}.{item}" for item in imported] if expand else [name]:
+            for package, allowed in APP_RESTRICTED.items():
+                if _is_under(full, package) and not any(_is_under(full, a) for a in allowed):
+                    found.add(full)
+    return found
+
+
+def test_app_imports_only_the_registry_core_api_and_platform() -> None:
+    assert app_import_violations((SRC_ROOT / "zerknij" / "app.py").read_text()) == set()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from zerknij.modules import BUILTIN_MODULES",
+        "from zerknij.sources.clock import ClockSource",
+        "from zerknij.sources.health import HealthSource",
+        "from zerknij.sources import session",
+        "from zerknij.actions.refresh import register_refresh",
+        "from zerknij.hubs.base import ExtensionHub",
+        "from zerknij import __version__, logging_setup",
+        "from zerknij.core.loader import resolve",
+        "from zerknij.api.server import ApiServer",
+        "from zerknij.platform import current_platform",
+    ],
+)
+def test_app_allowed_imports(source: str) -> None:
+    assert app_import_violations(source) == set()
+
+
+@pytest.mark.parametrize(
+    ("source", "violation"),
+    [
+        ("from zerknij.modules.media.source import MediaData", "zerknij.modules.media.source"),
+        ("from zerknij.modules import weather", "zerknij.modules.weather"),
+        ("from zerknij.modules.weather import MODULE", "zerknij.modules.weather"),
+        ("import zerknij.modules.mail", "zerknij.modules.mail"),
+        ("from zerknij.integrations.jira import JiraClient", "zerknij.integrations.jira"),
+        ("from zerknij import unmigrated", "zerknij.unmigrated"),
+        ("from zerknij.sources.weather import WeatherSource", "zerknij.sources.weather"),
+        ("from zerknij.actions import media", "zerknij.actions.media"),
+        ("from zerknij.hubs.browser import BrowserHub", "zerknij.hubs.browser"),
+        ("from zerknij import modules", "zerknij.modules"),
+    ],
+)
+def test_app_forbidden_imports(source: str, violation: str) -> None:
+    assert app_import_violations(source) == {violation}
+
+
+# Code outside `modules/` names a module only by its package (`MODULE`, the section, public
+# manifest names), never a file inside it; except the pre-rename hooks migration and a dev tool.
+KNOWN_INTERNAL_USERS = {
+    "legacy.py": {"zerknij.modules.claude.hooks"},
+    "devtools/chat_recording.py": {
+        "zerknij.modules.google.account",
+        "zerknij.modules.google.auth",
+        "zerknij.modules.google.config",
+        "zerknij.modules.google.http",
+    },
+}
+
+
+def module_internals(source: str, package: str, src_root: Path) -> set[str]:
+    """Files inside a module's package (deeper than `zerknij.modules.<id>`) one file imports."""
+    found: set[str] = set()
+    for name, imported in _imports(source, package):
+        if not _is_under(name, "zerknij.modules"):
+            continue
+        candidates = [name, *(f"{name}.{item}" for item in imported)]
+        found.update(
+            full
+            for full in candidates
+            if len(full.split(".")) > 3 and _source_file(full, src_root) is not None
+        )
+    return found
+
+
+def test_code_outside_modules_imports_no_module_internals() -> None:
+    package_root = SRC_ROOT / "zerknij"
+    users: dict[str, set[str]] = {}
+    for path in sorted(package_root.rglob("*.py")):
+        relative = path.relative_to(package_root)
+        if relative.parts[0] == "modules":
+            continue
+        parts = relative.with_suffix("").parts
+        package = ".".join(("zerknij", *parts[:-1]))
+        found = module_internals(path.read_text(), package, SRC_ROOT)
+        if found:
+            users[relative.as_posix()] = found
+    assert users == KNOWN_INTERNAL_USERS
+
+
+@pytest.mark.parametrize(
+    ("source", "found"),
+    [
+        ("from zerknij.modules import BUILTIN_MODULES", set()),
+        ("from zerknij.modules.atlassian import ATLASSIAN_SECTION", set()),
+        ("from zerknij.modules.claude import hooks", {"zerknij.modules.claude.hooks"}),
+        ("from zerknij.modules.claude.hooks import hook_url", {"zerknij.modules.claude.hooks"}),
+        ("import zerknij.modules.claude.hooks", {"zerknij.modules.claude.hooks"}),
+    ],
+)
+def test_module_internals(source: str, found: set[str]) -> None:
+    assert module_internals(source, "zerknij", SRC_ROOT) == found

@@ -88,9 +88,7 @@ def test_every_file_is_a_valid_server_message(path: Path) -> None:
 
 
 def test_hello_lists_all_topics_in_daemon_order(tmp_path: Path) -> None:
-    # Discord is switched on: a module without its section registers its topic before the built
-    # ones.
-    daemon = make_daemon(NO_BUS, tmp_path / "state.db", discord={})
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
         order = daemon.store.names()
     finally:

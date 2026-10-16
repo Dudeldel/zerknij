@@ -18,7 +18,6 @@ from zerknij.config_migration import migrate_files
 from zerknij.core.modules import CommandContext, Module, ModuleConfigError, SectionReader
 from zerknij.logging_setup import configure_logging, masker
 from zerknij.modules import BUILTIN_MODULES
-from zerknij.modules.claude.hooks import hook_url
 from zerknij.secrets import SecretsError, load_secrets
 
 # `state` reads from the daemon's memory; a longer wait means the daemon hangs. `action` keeps
@@ -206,7 +205,7 @@ def _migrate_legacy() -> None:
     from zerknij import legacy
 
     report = legacy.migrate_dirs()
-    report += legacy.migrate_hooks(lambda: hook_url(_client_url()), now=datetime.now())
+    report += legacy.migrate_hooks(_client_url, now=datetime.now())
     for line in report:
         print(line, file=sys.stderr)
 

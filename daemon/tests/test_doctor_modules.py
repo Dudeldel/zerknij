@@ -27,6 +27,7 @@ from zerknij.core.modules import (
 from zerknij.core.sections import SecretsModel, SectionSpec
 from zerknij.core.supervisor import PollingSource
 from zerknij.doctor import run_checks
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability
 from zerknij.secrets import Secrets
 
@@ -69,7 +70,7 @@ def checks_build(*checks: Check) -> Any:
     return build
 
 
-async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired_ones(
+async def test_module_checks_come_after_lock_detection_and_before_the_service_check(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     first = Check("sample: a", True, "a")
@@ -78,9 +79,8 @@ async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired
     use_config(monkeypatch, tmp_path, [module], "sample")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
     names = [check.name for check in checks]
-    # The place of today's weather line: the first module's lines follow lock detection, then
-    # the hand-wired checks (every integration, the macros last, moved into modules, so the
-    # service one comes next).
+    # The place of the weather line: the first module's lines follow lock detection, then the
+    # other modules' (none here), then the service check.
     assert names[:7] == [
         "config",
         "token API",
@@ -294,6 +294,32 @@ async def test_switched_off_module_gives_its_reason_with_ok(
     assert module_lines(checks, 1) == [
         Check("moduł sample", True, "Wyłączony w config.yaml (enabled: false)")
     ]
+
+
+async def test_builtin_module_lines_follow_the_registry_order() -> None:
+    # Every built-in module switched off: one line each, in the final registry order (the
+    # doctor order before the modules: weather, Atlassian, Google, Claude, browser, …, macros).
+    switched = config_from_raw(
+        {"version": 2, **{module.id: {"enabled": False} for module in BUILTIN_MODULES}},
+        source="test",
+    )
+    regular, optional = await doctor.module_checks(
+        switched, Secrets(), fake_platform(), BUILTIN_MODULES
+    )
+    assert [check.name for check in regular] == [
+        "moduł weather",
+        "moduł atlassian",
+        "moduł google",
+        "moduł claude",
+        "moduł browser",
+        "moduł mail",
+        "moduł media",
+        "moduł mic",
+        "moduł system",
+        "moduł discord",
+        "moduł macros",
+    ]
+    assert optional == []
 
 
 def optional_build(regular: Check, *optional: Check) -> Any:

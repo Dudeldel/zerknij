@@ -9,7 +9,6 @@ from pydantic import BaseModel
 
 from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
-    UNMIGRATED_SECTIONS,
     Config,
     ConfigError,
     config_from_raw,
@@ -180,17 +179,16 @@ def test_config_has_no_v1_section_attributes(name: str) -> None:
 def test_known_sections_add_the_builtin_modules(monkeypatch: pytest.MonkeyPatch) -> None:
     module = sample_module("sample")
     monkeypatch.setattr("zerknij.config.BUILTIN_MODULES", (module,))
-    assert known_sections() == (*UNMIGRATED_SECTIONS, module.section)
+    assert known_sections() == (module.section,)
 
 
-def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
+def test_known_sections_are_the_modules_in_registry_order() -> None:
     assert known_sections() == (
-        *UNMIGRATED_SECTIONS,
         WEATHER_SECTION,
-        BROWSER_SECTION,
         ATLASSIAN_SECTION,
         GOOGLE_SECTION,
         CLAUDE_SECTION,
+        BROWSER_SECTION,
         MAIL_SECTION,
         MEDIA_SECTION,
         MIC_SECTION,
@@ -198,8 +196,6 @@ def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
         DISCORD_SECTION,
         MACROS_SECTION,
     )
-    # The macros were the last unmigrated section; F1 removes the transition.
-    assert UNMIGRATED_SECTIONS == ()
     assert MACROS_SECTION.default_enabled is True
 
 
@@ -354,14 +350,6 @@ def test_switched_off_section_keeps_its_settings_unvalidated() -> None:
     assert config.switched_off == frozenset({"optional", "on_by_default"})
     assert config.section(_OPTIONAL_SECTION) is None
     assert config.section(_ON_SECTION) is None
-
-
-def test_enabled_false_is_rejected_for_unmigrated_sections(monkeypatch: pytest.MonkeyPatch) -> None:
-    # No section is unmigrated any more (`UNMIGRATED_SECTIONS == ()`); the rejection stays until
-    # F1 removes it, so it is checked on a section marked unmigrated for the test.
-    monkeypatch.setattr("zerknij.config._UNMIGRATED_IDS", frozenset({"weather"}))
-    text = "version: 2\nweather: {enabled: false, latitude: 52.2, longitude: 21.0}\n"
-    assert "  - weather.enabled: wyłączanie tej sekcji jeszcze nieobsługiwane" in error(text)
 
 
 @pytest.mark.parametrize(

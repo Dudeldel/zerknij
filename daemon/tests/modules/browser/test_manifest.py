@@ -2,7 +2,7 @@
 
 from zerknij.contracts.browser import BROWSER_TABS, MEET_JOIN, URL_OPENER
 from zerknij.core.modules import EventSpec, TopicSpec
-from zerknij.modules import BUILTIN_MODULES, weather
+from zerknij.modules import BUILTIN_MODULES, claude
 from zerknij.modules.browser import MODULE
 from zerknij.modules.browser.config import BROWSER_SECTION, BrowserConfig
 from zerknij.modules.browser.messengers import MessengersData, _messengers_count
@@ -29,5 +29,5 @@ def test_manifest() -> None:
     assert MODULE.commands == ()
 
 
-def test_registered_after_weather() -> None:
-    assert BUILTIN_MODULES[:2] == (weather.MODULE, MODULE)
+def test_registered_after_claude() -> None:
+    assert BUILTIN_MODULES[3:5] == (claude.MODULE, MODULE)

@@ -1,4 +1,4 @@
-"""`browser: {enabled: false}`: the module and what the hand wiring needs from it stay off."""
+"""`browser: {enabled: false}`: the module and the modules that require its opener stay off."""
 
 from pathlib import Path
 
@@ -76,7 +76,7 @@ async def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path
         assert tabs_line == Check(
             "makro karty", False, "browser.tab_group: niedostępny; browser.tabs: niedostępny"
         )
-        # Modules and hand-wired parts without their sections keep their own reasons.
+        # Modules without their sections keep their own reasons.
         assert disabled_reason(daemon, "jira") == "Brak sekcji atlassian w config.yaml"
         assert disabled_reason(daemon, "calendar") == "Brak sekcji google w config.yaml"
         assert disabled_reason(daemon, "mail") == "Brak sekcji mail w config.yaml"
@@ -88,7 +88,7 @@ async def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path
 
 
 @pytest.mark.usefixtures("google_config_dir")
-def test_hand_wiring_that_requires_the_opener_reports_the_service_reason(tmp_path: Path) -> None:
+def test_modules_that_require_the_opener_report_the_service_reason(tmp_path: Path) -> None:
     daemon = make_daemon(
         NO_BUS,
         tmp_path / "state.db",

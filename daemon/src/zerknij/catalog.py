@@ -11,7 +11,6 @@ from zerknij.core.modules import EventSpec, Module, TopicSpec
 from zerknij.core.privacy import PrivacyPolicy
 from zerknij.core_topics import CORE_EVENTS, CORE_TOPICS
 from zerknij.modules import BUILTIN_MODULES
-from zerknij.unmigrated import UNMIGRATED_EVENTS, UNMIGRATED_TOPICS
 
 
 @dataclass(frozen=True)
@@ -63,11 +62,9 @@ class TopicCatalog:
 
 
 def full_catalog(modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES) -> TopicCatalog:
-    """Core and unmigrated declarations plus every module's topics and events (enabled or not)."""
+    """Core declarations plus every module's topics and events (enabled or not)."""
     return TopicCatalog.build(
         CORE_TOPICS,
         CORE_EVENTS,
-        UNMIGRATED_TOPICS,
-        UNMIGRATED_EVENTS,
         *(group for module in modules for group in (module.topics, module.events)),
     )

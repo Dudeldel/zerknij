@@ -59,8 +59,9 @@ class SectionReader(Protocol):
     def section(self, spec: SectionSpec[C, Any]) -> C | None: ...
 
 
-# The daemon's address for local clients with the default `api.listen` (`127.0.0.1:8765`).
-DEFAULT_CLIENT_URL = "http://127.0.0.1:8765"
+# The default `api.listen` (`ApiConfig.listen`) and the daemon's address for local clients with it.
+DEFAULT_LISTEN = "127.0.0.1:8765"
+DEFAULT_CLIENT_URL = f"http://{DEFAULT_LISTEN}"
 
 
 def _default_client_url() -> str:

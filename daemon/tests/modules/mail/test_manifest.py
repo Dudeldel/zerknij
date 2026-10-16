@@ -30,12 +30,12 @@ def test_counter() -> None:
     assert _mail_count({"unread_total": 7, "accounts": [], "messages": []}) == 7
 
 
-def test_registered_after_claude() -> None:
+def test_registered_after_browser() -> None:
     assert BUILTIN_MODULES[:6] == (
         weather.MODULE,
-        browser.MODULE,
         atlassian.MODULE,
         google.MODULE,
         claude.MODULE,
+        browser.MODULE,
         MODULE,
     )

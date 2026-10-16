@@ -163,36 +163,39 @@ class Daemon:
         self._started = False
 
     def _add_modules(self, modules: Sequence[Module[Any, Any]]) -> None:
-        """Resolves and builds the modules, then wires what they returned (spec: loader)."""
+        """Resolves and builds the modules, then wires what they returned (spec: loader).
+
+        Topics are registered in registry order, each module's in its manifest order, whether
+        the module is built or disabled: the `hello` topic list does not depend on the config.
+        """
         self.resolution: Resolution = resolve(modules, self.config, self.platform)
-        for disabled in self.resolution.disabled:
-            for topic in disabled.module.topics:
-                self.store.register(
-                    topic.name, disabled_reason=disabled.reason, volatile=topic.volatile
-                )
         self.built: tuple[BuiltModule, ...] = build_modules(
             self.resolution, self._module_context, into=self._built_so_far
         )
-        # What the remaining hand wiring may need from the modules.
+        # Every built module's services (`Daemon.services`).
         self.services: Mapping[ServiceKey[Any], object] = {
             key: service for built in self.built for key, service in built.parts.services.items()
         }
-        for built in self.built:
-            parts = built.parts
-            for source in parts.sources:
-                self.supervisor.add(source)
-            with_source = {source.topic for source in parts.sources}
-            for topic in built.module.topics:
-                if topic.name in with_source:
+        reasons = {disabled.module.id: disabled.reason for disabled in self.resolution.disabled}
+        parts_of = {built.module.id: built.parts for built in self.built}
+        for module in modules:
+            parts = parts_of.get(module.id)
+            sources = {} if parts is None else {source.topic: source for source in parts.sources}
+            for topic in module.topics:
+                if (source := sources.pop(topic.name, None)) is not None:
+                    self.supervisor.add(source)
                     continue
-                self.store.register(
-                    topic.name,
-                    disabled_reason=parts.disabled_topics.get(topic.name),
-                    volatile=topic.volatile,
-                )
-            for hub in parts.hubs:
-                self._add_extension(hub)
-            self._module_routes.extend(parts.routes)
+                if parts is None:
+                    reason: str | None = reasons[module.id]
+                else:
+                    reason = parts.disabled_topics.get(topic.name)
+                self.store.register(topic.name, disabled_reason=reason, volatile=topic.volatile)
+            for source in sources.values():
+                self.supervisor.add(source)  # a topic outside the manifest: after the declared ones
+            if parts is not None:
+                for hub in parts.hubs:
+                    self._add_extension(hub)
+                self._module_routes.extend(parts.routes)
 
     def _module_context(
         self, module: Module[Any, Any], services: Mapping[ServiceKey[Any], object]
@@ -242,17 +245,12 @@ class Daemon:
         """
         return display_usb_disabled() if self.usb_link is None else self.usb_link.health()
 
-    def _topic_data(self, topic: str) -> dict[str, Any] | None:
-        """Current `data` of the topic in the store (after startup also restored from the
-        database).
-        """
-        state = self.store.get(topic)
-        return None if state is None else state.data
-
     def _media_art_url(self) -> str | None:
-        """Cover-art address from the `media` topic (`MediaData.art_url`)."""
-        data = self._topic_data("media")
-        value = None if data is None else data.get("art_url")
+        """Cover-art address from the `media` topic (`MediaData.art_url`), from the store (after
+        startup also restored from the database).
+        """
+        state = self.store.get("media")
+        value = None if state is None or state.data is None else state.data.get("art_url")
         return value if isinstance(value, str) else None
 
     def new_http_client(self) -> httpx.AsyncClient:

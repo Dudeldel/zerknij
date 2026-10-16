@@ -25,6 +25,7 @@ from zerknij.modules.atlassian.bitbucket import (
 from zerknij.modules.atlassian.branch import BranchInfoService
 from zerknij.modules.atlassian.checks import (
     DISCOVER_REPOS,
+    DISCOVERY_NAME,
     check_bitbucket,
     check_dev_repo,
     check_jira,
@@ -41,7 +42,7 @@ from zerknij.modules.atlassian.jira import (
 )
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
 
-__all__ = ["ATLASSIAN_SECTION", "MODULE"]
+__all__ = ["ATLASSIAN_SECTION", "DISCOVERY_NAME", "MODULE"]
 
 
 def _jira_count(data: dict[str, Any]) -> int:

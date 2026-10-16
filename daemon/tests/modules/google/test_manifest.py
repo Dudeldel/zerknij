@@ -5,7 +5,7 @@ import typing
 
 from zerknij.contracts.browser import MEET_JOIN, URL_OPENER
 from zerknij.core.modules import EventSpec, TopicSpec
-from zerknij.modules import BUILTIN_MODULES, atlassian, browser, weather
+from zerknij.modules import BUILTIN_MODULES, atlassian, weather
 from zerknij.modules.google import (
     GOOGLE_SECTION,
     MODULE,
@@ -63,4 +63,4 @@ def test_counters() -> None:
 
 
 def test_registered_after_atlassian() -> None:
-    assert BUILTIN_MODULES[:4] == (weather.MODULE, browser.MODULE, atlassian.MODULE, MODULE)
+    assert BUILTIN_MODULES[:3] == (weather.MODULE, atlassian.MODULE, MODULE)

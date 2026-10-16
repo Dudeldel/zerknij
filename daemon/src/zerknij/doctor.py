@@ -35,7 +35,7 @@ from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
-from zerknij.modules.atlassian.checks import DISCOVERY_NAME
+from zerknij.modules.atlassian import DISCOVERY_NAME
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.serial import SerialPorts
 from zerknij.secrets import Secrets, SecretsError, load_secrets

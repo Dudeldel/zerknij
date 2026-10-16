@@ -19,6 +19,7 @@ from pydantic import (
 )
 
 from zerknij.core.model import Strict as _Strict
+from zerknij.core.modules import DEFAULT_LISTEN
 from zerknij.core.sections import C, SectionSpec
 from zerknij.modules import BUILTIN_MODULES
 
@@ -41,7 +42,7 @@ def _split_listen(listen: str) -> tuple[str, int]:
 
 
 class ApiConfig(_Strict):
-    listen: str = "127.0.0.1:8765"
+    listen: str = DEFAULT_LISTEN
     allow_lan: bool = False
     max_items: int = Field(default=20, ge=1, le=100)
 
@@ -109,13 +110,9 @@ class DisplayUsbConfig(_Strict):
     enabled: bool = True
 
 
-# Sections not owned by a module yet: none since the macros moved; F1 removes this transition.
-UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = ()
-
-
 def known_sections() -> tuple[SectionSpec[Any, Any], ...]:
-    """Every section a config may have: the unmigrated ones, then the built-in modules'."""
-    return UNMIGRATED_SECTIONS + tuple(m.section for m in BUILTIN_MODULES)
+    """Every section a config may have: the built-in modules', in registry order."""
+    return tuple(m.section for m in BUILTIN_MODULES)
 
 
 class Config(_Strict):
@@ -153,7 +150,6 @@ class Config(_Strict):
 
 _CORE_KEYS = frozenset(Config.model_fields) - {"sections", "switched_off"}
 _ENABLED = TypeAdapter(StrictBool)
-_UNMIGRATED_IDS = frozenset(spec.id for spec in UNMIGRATED_SECTIONS)
 
 
 def _error_lines(exc: ValidationError, prefix: tuple[str, ...] = ()) -> list[str]:
@@ -215,10 +211,6 @@ def config_from_raw(
             except ValidationError as exc:
                 lines += _error_lines(exc, (key, "enabled"))
             else:
-                if not enabled and key in _UNMIGRATED_IDS:
-                    # Hand-wired code still expects these sections; lifts as each one moves.
-                    lines.append(f"  - {key}.enabled: wyłączanie tej sekcji jeszcze nieobsługiwane")
-                    continue
                 if not enabled:
                     switched_off.add(key)
                     continue

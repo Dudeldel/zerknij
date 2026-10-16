@@ -9,7 +9,8 @@ from zerknij import legacy, paths
 from zerknij.modules.claude import hooks as claude_hooks
 
 NOW = datetime(2026, 10, 12, 9, 0, 0)
-URL = "http://127.0.0.1:8765/hooks/claude"
+CLIENT_URL = "http://127.0.0.1:8765"
+URL = f"{CLIENT_URL}/hooks/claude"
 
 
 @pytest.fixture
@@ -88,7 +89,7 @@ def test_hooks_pointing_at_old_script_are_replaced(xdg: Path) -> None:
     make_old_layout(xdg)
     legacy.migrate_dirs()
 
-    report = legacy.migrate_hooks(lambda: URL, now=NOW)
+    report = legacy.migrate_hooks(lambda: CLIENT_URL, now=NOW)
 
     document = json.loads(settings.read_text(encoding="utf-8"))
     new_command = claude_hooks.hook_command(paths.claude_hook_script().absolute())
@@ -131,7 +132,7 @@ def test_hooks_untouched_with_config_dir_override(
     before = paths.claude_settings_file().read_bytes()
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "osobna"))
 
-    assert legacy.migrate_hooks(lambda: URL, now=NOW) == []
+    assert legacy.migrate_hooks(lambda: CLIENT_URL, now=NOW) == []
     assert paths.claude_settings_file().read_bytes() == before
 
 
@@ -148,7 +149,7 @@ def test_failed_uninstall_keeps_new_hooks_and_rerun_finishes(
 
     monkeypatch.setattr(claude_hooks, "uninstall", failing)
 
-    report = legacy.migrate_hooks(lambda: URL, now=NOW)
+    report = legacy.migrate_hooks(lambda: CLIENT_URL, now=NOW)
 
     document = json.loads(paths.claude_settings_file().read_text(encoding="utf-8"))
     new_command = claude_hooks.hook_command(paths.claude_hook_script().absolute())
@@ -159,7 +160,7 @@ def test_failed_uninstall_keeps_new_hooks_and_rerun_finishes(
     assert "Nie przeniesiono" in report[0]
 
     monkeypatch.setattr(claude_hooks, "uninstall", real_uninstall)
-    legacy.migrate_hooks(lambda: URL, now=NOW)
+    legacy.migrate_hooks(lambda: CLIENT_URL, now=NOW)
 
     document = json.loads(paths.claude_settings_file().read_text(encoding="utf-8"))
     old_command = claude_hooks.hook_command(old_script)
@@ -174,7 +175,7 @@ def test_invalid_settings_reported_and_left_unchanged(xdg: Path) -> None:
     settings.parent.mkdir(parents=True)
     settings.write_text("to nie JSON", encoding="utf-8")
 
-    report = legacy.migrate_hooks(lambda: URL, now=NOW)
+    report = legacy.migrate_hooks(lambda: CLIENT_URL, now=NOW)
 
     assert len(report) == 1
     assert report[0].startswith("Nie przeniesiono hooków")

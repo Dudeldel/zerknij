@@ -181,14 +181,14 @@ async def test_daemon_end_to_end(private_bus: str, tmp_path: Path) -> None:
                 "calendar",
                 "chat",
                 "tasks",
-                "mail",
-                "discord",
-                "messengers",
                 "claude_sessions",
                 "claude_usage",
+                "messengers",
+                "mail",
                 "media",
                 "mic",
                 "system",
+                "discord",
                 "macros",
                 "health",
             ]
@@ -394,6 +394,23 @@ def test_make_daemon_passes_extra_sections_to_config(tmp_path: Path) -> None:
         assert browser is not None and browser.chrome_command == ["x"]
     finally:
         daemon.db.close()
+
+
+@pytest.mark.parametrize(
+    "sections",
+    [{}, {"weather": WEATHER, "discord": {}}],
+    ids=["defaults", "weather-and-discord"],
+)
+def test_topics_are_registered_in_registry_order_whatever_is_enabled(
+    tmp_path: Path, sections: dict[str, Any]
+) -> None:
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", **sections)
+    try:
+        names = daemon.store.names()
+    finally:
+        daemon.db.close()
+    module_topics = [topic.name for module in BUILTIN_MODULES for topic in module.topics]
+    assert names == ["session", "clock", *module_topics, "health"]
 
 
 def test_unusable_state_db_path_is_startup_error(tmp_path: Path) -> None:
