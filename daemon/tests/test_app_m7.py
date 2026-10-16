@@ -40,8 +40,9 @@ from tests.helpers.wait import wait_until
 from tests.macros.test_standup import NOW, make_work_repo
 from tests.test_app import AUTH, TOKEN, make_daemon, receive_until, snapshot_with_session
 from zerknij.app import Daemon
-from zerknij.config import MacroConfig, MediaConfig, StandupConfig
+from zerknij.config import MacroConfig, StandupConfig
 from zerknij.modules.atlassian.bitbucket import API as BITBUCKET_API
+from zerknij.modules.media.config import MediaConfig
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import MARKER_ENV, LinuxTerminal, terminal_argv
 from zerknij.platform.terminal import TerminalTabSpec
@@ -60,8 +61,8 @@ ALL_TOPICS = [
     "bitbucket",
     "claude_sessions",
     "claude_usage",
-    "discord",
     "media",
+    "discord",
     "mic",
     "system",
     "macros",

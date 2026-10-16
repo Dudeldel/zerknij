@@ -13,7 +13,6 @@ from zerknij.config import (
     DEFAULT_STEP_TIMEOUT_S,
     MACROS_SECTION,
     MAX_STEP_TIMEOUT_S,
-    MEDIA_SECTION,
     STEP_KINDS,
     WAIT_TIMEOUT_MARGIN_S,
     WEEKDAY_INDEX,
@@ -25,7 +24,6 @@ from zerknij.config import (
     LaunchStep,
     MacroBoardConfig,
     MacrosSection,
-    MediaConfig,
     StandupConfig,
     TabGroupStep,
     TerminalStep,
@@ -36,6 +34,7 @@ from zerknij.config import (
 from zerknij.contracts import browser as contracts_browser
 from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 from zerknij.modules.browser import hub as browser
+from zerknij.modules.media.config import MEDIA_SECTION, MediaConfig
 
 REPO = Path(__file__).parents[1]
 
@@ -550,25 +549,6 @@ def test_wait_timeout_must_exceed_seconds(tmp_path: Path, timeout: str) -> None:
     message = step_error(tmp_path, f"wait: {{seconds: 2, timeout_s: {timeout}}}")
     assert "timeout_s musi być większy niż seconds" in message
     assert "macros.items.0.steps.0" in message
-
-
-# --- media ---
-
-
-@pytest.mark.parametrize(
-    "player", ['""', '"a b"', '"1abc"', '"a..b"', '"a."', '".a"', '"a/b"', '"' + "a" * 201 + '"']
-)
-def test_bad_player(tmp_path: Path, player: str) -> None:
-    message = config_error(tmp_path, f"media:\n  player: {player}\n")
-    assert "niepoprawna nazwa odtwarzacza MPRIS" in message
-    assert "media.player" in message
-
-
-@pytest.mark.parametrize("player", ["spotify", "vlc", "chromium.instance123", "_x-y", "a" * 200])
-def test_good_player(tmp_path: Path, player: str) -> None:
-    config = load_config(write(tmp_path, f"media:\n  player: {player}\n"))
-    media = config.section(MEDIA_SECTION)
-    assert media.bus_name == "org.mpris.MediaPlayer2." + player
 
 
 # --- standup ---

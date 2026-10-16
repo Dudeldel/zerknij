@@ -9,9 +9,9 @@ from tests.helpers.fake_mpris import ExportPlayer, track_metadata
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, NO_BUS, make_daemon, receive_until, snapshot_with_session, status
 from zerknij.api.schema import TOPIC_MODELS
-from zerknij.config import MediaConfig
 from zerknij.core.topics import TopicStatus
-from zerknij.sources.media import MediaData
+from zerknij.modules.media.config import MediaConfig
+from zerknij.modules.media.source import MediaData
 
 
 def test_topic_after_mail_before_health_and_actions_registered(tmp_path: Path) -> None:
@@ -20,7 +20,7 @@ def test_topic_after_mail_before_health_and_actions_registered(tmp_path: Path) -
         names = daemon.store.names()
         assert names.index("mail") < names.index("media") < names.index("health")
         assert {"media.play_pause", "media.next", "media.previous"} <= set(daemon.registry.names())
-        assert daemon.media.player == "spotify"
+        assert daemon.module("media").sources[0].topic == "media"
     finally:
         daemon.db.close()
 

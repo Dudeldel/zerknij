@@ -3,7 +3,6 @@
 from zerknij.core.modules import EventSpec, TopicSpec
 from zerknij.macros.model import MacrosData
 from zerknij.sources.discord_logic import DiscordData
-from zerknij.sources.media import MediaData
 from zerknij.sources.mic import MicData
 from zerknij.sources.system import SystemData
 
@@ -16,7 +15,6 @@ UNMIGRATED_TOPICS: tuple[TopicSpec, ...] = (
         "discord", DiscordData, lock="counter", count=lambda data: data["unread"], volatile=True
     ),
     # M7 (desktop)
-    TopicSpec("media", MediaData),
     TopicSpec("mic", MicData),
     TopicSpec("macros", MacrosData),
     # Computer stats

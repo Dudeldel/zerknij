@@ -3,8 +3,8 @@
 from typing import Any
 
 from zerknij.core.actions import ActionRegistry, NoParams
+from zerknij.modules.media.source import MediaSource
 from zerknij.platform.media import MediaCommand
-from zerknij.sources.media import MediaSource
 
 MEDIA_ACTIONS: dict[str, MediaCommand] = {
     "media.play_pause": "PlayPause",

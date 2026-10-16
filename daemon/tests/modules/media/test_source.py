@@ -13,7 +13,6 @@ from structlog.testing import capture_logs
 from tests.helpers.fake_dbus import start_private_bus
 from tests.helpers.fake_mpris import ExportPlayer, export_player, track_metadata
 from tests.helpers.wait import wait_until
-from zerknij.config import MediaConfig
 from zerknij.core.actions import ActionError
 from zerknij.core.clock import SystemClock
 from zerknij.core.db import Database
@@ -22,10 +21,11 @@ from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import SourceContext, Supervisor
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.modules.media import source as media_module
+from zerknij.modules.media.config import MediaConfig
+from zerknij.modules.media.source import MediaSource, unavailable_data
 from zerknij.platform.linux.dbus import DBUS_NAME, DBUS_PATH, call
 from zerknij.platform.linux.media import MPRIS_PATH, LinuxMediaControl
-from zerknij.sources import media as media_module
-from zerknij.sources.media import MediaSource, unavailable_data
 
 CONFIG = MediaConfig(player="testplayer")
 PLAYING = {

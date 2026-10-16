@@ -88,7 +88,7 @@ async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired
         "blokada",
         "sample: a",
         "sample: b",
-        "media (spotify)",
+        "mic",
     ]
     assert module_lines(checks, 2) == [first, second]
 

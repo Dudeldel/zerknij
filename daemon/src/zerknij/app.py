@@ -16,7 +16,6 @@ from aiohttp import web
 from zerknij import __version__, logging_setup
 from zerknij.actions.discord import register_discord_actions
 from zerknij.actions.macros import register_macro_actions
-from zerknij.actions.media import register_media_actions
 from zerknij.actions.mic import register_mic_actions
 from zerknij.actions.refresh import register_refresh
 from zerknij.actions.session import register_session_actions
@@ -29,7 +28,6 @@ from zerknij.catalog import full_catalog
 from zerknij.config import (
     DISCORD_SECTION,
     MACROS_SECTION,
-    MEDIA_SECTION,
     Config,
 )
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
@@ -73,7 +71,6 @@ from zerknij.sources.health import (
     HealthSource,
     display_usb_disabled,
 )
-from zerknij.sources.media import MediaSource
 from zerknij.sources.mic import MicSource
 from zerknij.sources.session import SessionSource
 from zerknij.sources.system import SystemSource
@@ -116,8 +113,6 @@ class Daemon:
         if session_source is None and self.platform.session_lock is None:
             # Privacy depends on lock detection: no daemon without it.
             raise StartupError("Brak wykrywania blokady na tej platformie")
-        if self.platform.media is None:
-            raise StartupError(f"Brak {Capability.MediaControl} na tej platformie")
         if self.platform.microphone is None:
             raise StartupError(f"Brak {Capability.Microphone} na tej platformie")
         if self.platform.launcher is None:
@@ -177,14 +172,6 @@ class Daemon:
         else:
             self.store.register("discord", disabled_reason="Brak sekcji discord w config.yaml")
         register_discord_actions(self.registry, self.launcher, discord)
-
-        # M7 block: the media topic and the media.* actions (always enabled).
-        assert self.platform.media is not None  # checked at the start of __init__
-        media = config.section(MEDIA_SECTION)
-        assert media is not None  # enabled by default
-        self.media = MediaSource(media, self.platform.media)
-        self.supervisor.add(self.media)
-        register_media_actions(self.registry, self.media)
 
         # M7: the mic topic (always enabled) and the mic.* actions.
         assert self.platform.microphone is not None  # checked at the start of __init__

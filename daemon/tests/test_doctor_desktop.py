@@ -1,4 +1,4 @@
-"""`doctor`: M7 desktop items (media, mic, macros, standup) and their helpers (spec §4.4, §13)."""
+"""`doctor`: M7 desktop items (mic, macros, standup) and their helpers (spec §4.4, §13)."""
 
 import functools
 import os
@@ -13,7 +13,6 @@ import respx
 
 from tests.helpers.config import make_config, make_secrets
 from tests.helpers.fake_dbus import FakeDiscordApp, start_private_bus
-from tests.helpers.fake_mpris import ExportPlayer
 from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
 from tests.helpers.fake_proc import add_process
 from tests.helpers.fake_sysstats import add_hwmon, add_net, minimal_tree
@@ -25,7 +24,6 @@ from zerknij.config import (
     DiscordConfig,
     MacroBoardConfig,
     MacroConfig,
-    MediaConfig,
     StandupConfig,
 )
 from zerknij.core import git
@@ -35,7 +33,6 @@ from zerknij.doctor_desktop import (
     check_discord,
     check_favorites,
     check_macro,
-    check_media,
     check_mic,
     check_standup,
     check_system_stats,
@@ -44,13 +41,11 @@ from zerknij.doctor_desktop import (
 from zerknij.platform.linux import launcher as linux_launcher
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
-from zerknij.platform.linux.media import LinuxMediaControl
 from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.platform.linux.notifications import LinuxNotificationMonitor
 from zerknij.platform.linux.stats import LinuxSystemStats, disk_usage
 from zerknij.platform.linux.terminal import LinuxTerminal
 
-PLAYER = MediaConfig(player="testplayer")
 NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
 # Fake `pgrep`: exit code from the `code` file next to the script (default 1).
 PGREP_SCRIPT = '#!/bin/sh\nexit "$(cat {code})"\n'
@@ -168,39 +163,6 @@ async def test_is_repo_without_git_program_is_git_error(
     monkeypatch.setattr(git, "GIT", str(tmp_path / "brak-gita"))
     with pytest.raises(GitError):
         await git.is_repo(tmp_path)
-
-
-# --- media ---
-
-
-async def test_media_with_player_running(
-    private_bus: str, players: ExportPlayer, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
-    await players()
-    assert await check_media(make_config(media=PLAYER), LinuxMediaControl()) == Check(
-        "media (testplayer)", True, "odtwarzacz działa"
-    )
-
-
-async def test_media_without_player(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
-    assert await check_media(make_config(media=PLAYER), LinuxMediaControl()) == Check(
-        "media (testplayer)", True, "odtwarzacz nie działa (temat media: available false)"
-    )
-
-
-async def test_media_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
-    assert await check_media(Config(), LinuxMediaControl()) == Check(
-        "media (spotify)", False, "brak szyny sesji DBus"
-    )
-
-
-async def test_media_without_media_control() -> None:
-    assert await check_media(Config(), None) == Check(
-        "media (spotify)", False, "Brak MediaControl na tej platformie"
-    )
 
 
 # --- Discord ---
@@ -605,7 +567,6 @@ async def test_desktop_checks_order(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     )
     names = [check.name for check in await desktop_checks(config, None, linux_platform())]
     assert names == [
-        "media (spotify)",
         "mic",
         "statystyki komputera",
         "Discord",
@@ -622,7 +583,7 @@ async def test_desktop_checks_without_macros_and_standup(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     install_fake_pactl(tmp_path, monkeypatch)
     names = [check.name for check in await desktop_checks(Config(), None, linux_platform())]
-    assert names == ["media (spotify)", "mic", "statystyki komputera", "ulubione makra"]
+    assert names == ["mic", "statystyki komputera", "ulubione makra"]
 
 
 # --- favorite macros ---

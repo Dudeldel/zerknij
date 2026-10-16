@@ -180,8 +180,8 @@ async def test_daemon_end_to_end(private_bus: str, tmp_path: Path) -> None:
                 "messengers",
                 "claude_sessions",
                 "claude_usage",
-                "discord",
                 "media",
+                "discord",
                 "mic",
                 "system",
                 "macros",
@@ -404,15 +404,6 @@ def test_platform_without_lock_detection_is_startup_error(tmp_path: Path) -> Non
     db_path = tmp_path / "state.db"
     with pytest.raises(StartupError, match="Brak wykrywania blokady na tej platformie"):
         Daemon(config, token=TOKEN, db_path=db_path, platform=fake_platform())
-    assert not db_path.exists()
-
-
-def test_platform_without_media_control_is_startup_error(tmp_path: Path) -> None:
-    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
-    db_path = tmp_path / "state.db"
-    platform = fake_platform(session_lock=object())
-    with pytest.raises(StartupError, match="Brak MediaControl na tej platformie"):
-        Daemon(config, token=TOKEN, db_path=db_path, platform=platform)
     assert not db_path.exists()
 
 

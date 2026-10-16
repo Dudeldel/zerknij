@@ -153,31 +153,12 @@ _ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*", re.ASCII)
 _ACTION_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
 # A process name in the kernel has at most 15 characters, and `pgrep -x` compares exactly that.
 _PROCESS_NAME_MAX = 15
-_PLAYER_RE = re.compile(r"[A-Za-z_-][A-Za-z0-9_-]*(\.[A-Za-z_-][A-Za-z0-9_-]*)*", re.ASCII)
-_PLAYER_MAX = 200
 _STEP_SHAPE_MESSAGE = (
     "krok musi być mapą z jednym kluczem: launch, browser.tab_group, browser.tabs, terminal, "
     "action albo wait"
 )
 _BROWSER_TABS_MAX = 20
 _BROWSER_TAB_TITLE_MAX = 200
-
-
-class MediaConfig(_Strict):
-    """MPRIS player watched by the `media` topic (name without the bus prefix)."""
-
-    player: str = "spotify"
-
-    @field_validator("player")
-    @classmethod
-    def _check_player(cls, value: str) -> str:
-        if len(value) > _PLAYER_MAX or _PLAYER_RE.fullmatch(value) is None:
-            raise ValueError("niepoprawna nazwa odtwarzacza MPRIS")
-        return value
-
-    @property
-    def bus_name(self) -> str:
-        return "org.mpris.MediaPlayer2." + self.player
 
 
 def _default_workdays() -> list[Weekday]:
@@ -586,9 +567,6 @@ class MacrosSection(_Strict):
         return self
 
 
-MEDIA_SECTION: SectionSpec[MediaConfig, SecretsModel] = SectionSpec(
-    id="media", model=MediaConfig, default_enabled=True
-)
 DISCORD_SECTION: SectionSpec[DiscordConfig, SecretsModel] = SectionSpec(
     id="discord", model=DiscordConfig
 )
@@ -597,7 +575,6 @@ MACROS_SECTION: SectionSpec[MacrosSection, SecretsModel] = SectionSpec(
 )
 # Sections not owned by a module yet; plan 2 moves them into modules one by one.
 UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = (
-    MEDIA_SECTION,
     DISCORD_SECTION,
     MACROS_SECTION,
 )

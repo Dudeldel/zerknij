@@ -10,11 +10,11 @@ import asyncio
 import structlog
 from pydantic import BaseModel
 
-from zerknij.config import MediaConfig
 from zerknij.core.actions import ActionError
 from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
+from zerknij.modules.media.config import MediaConfig
 from zerknij.platform.media import MediaCommand, MediaControl, MediaError, MediaReading, MediaStatus
 
 log = structlog.get_logger(__name__)

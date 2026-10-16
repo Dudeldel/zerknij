@@ -1,6 +1,6 @@
 """Desktop checks in `zerknij doctor` (M7, spec §4.4, §13).
 
-Entries: media, mic, computer stats, Discord, macros, favorite macros and `standup`.
+Entries: mic, computer stats, Discord, macros, favorite macros and `standup`.
 
 The result goes only to the user's terminal. `doctor` runs nothing apart from read-only commands
 (`systemctl --user show-environment`, `bash -lc 'command -v …'`, `pgrep`, `pactl get-*`, `git
@@ -16,7 +16,6 @@ from zerknij.config import (
     BUILTIN_MACRO_IDS,
     DISCORD_SECTION,
     MACROS_SECTION,
-    MEDIA_SECTION,
     Config,
     LaunchStep,
     MacroConfig,
@@ -39,7 +38,6 @@ from zerknij.modules.atlassian.jira import (
 )
 from zerknij.platform import Capability, Platform
 from zerknij.platform.launcher import AppLauncher, ProcessCheckError
-from zerknij.platform.media import MediaControl, MediaError
 from zerknij.platform.microphone import Microphone, MicrophoneError
 from zerknij.platform.notifications import DENIED, NotificationMonitor, NotificationMonitorError
 from zerknij.platform.stats import StatsError, SystemStats
@@ -74,22 +72,6 @@ def _macros(config: Config) -> MacrosSection:
     macros = config.section(MACROS_SECTION)
     assert macros is not None  # enabled by default
     return macros
-
-
-async def check_media(config: Config, media: MediaControl | None) -> Check:
-    """Whether the player from `media.player` is running (2 s limit)."""
-    media_config = config.section(MEDIA_SECTION)
-    assert media_config is not None  # enabled by default
-    name = f"media ({media_config.player})"
-    if media is None:
-        return Check(name, False, f"Brak {Capability.MediaControl} na tej platformie")
-    try:
-        running = await media.player_running(media_config.player)
-    except MediaError:
-        return Check(name, False, NO_SESSION_BUS)
-    if not running:
-        return Check(name, True, "odtwarzacz nie działa (temat media: available false)")
-    return Check(name, True, "odtwarzacz działa")
 
 
 async def check_discord(notifications: NotificationMonitor | None) -> Check:
@@ -336,10 +318,9 @@ def check_favorites(config: Config) -> Check:
 async def desktop_checks(
     config: Config, secrets: Secrets | None, platform: Platform
 ) -> list[Check]:
-    """`media`, `mic`, computer stats, Discord (with its section), config macros, favorites and
+    """`mic`, computer stats, Discord (with its section), config macros, favorites and
     `standup` (with its section)."""
     checks = [
-        await check_media(config, platform.media),
         await check_mic(platform.microphone),
         await check_system_stats(platform.stats),
     ]

@@ -338,14 +338,6 @@ SRC_ROOT = MODULES_DIR.parents[1]
 KNOWN_CONFIG_REACHERS = {
     # Loads the config itself.
     "zerknij.core.loader": ["zerknij.core.loader", "zerknij.config"],
-    # The schema is built from the full catalog, which still holds the unmigrated sources.
-    "zerknij.api.schema": [
-        "zerknij.api.schema",
-        "zerknij.catalog",
-        "zerknij.unmigrated",
-        "zerknij.sources.media",
-        "zerknij.config",
-    ],
 }
 
 

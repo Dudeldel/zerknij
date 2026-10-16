@@ -11,12 +11,10 @@ from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
     DISCORD_SECTION,
     MACROS_SECTION,
-    MEDIA_SECTION,
     UNMIGRATED_SECTIONS,
     Config,
     ConfigError,
     MacrosSection,
-    MediaConfig,
     config_from_raw,
     known_sections,
     load_config,
@@ -31,6 +29,7 @@ from zerknij.modules.claude.config import CLAUDE_SECTION, ClaudeConfig
 from zerknij.modules.google import GOOGLE_SECTION
 from zerknij.modules.google.config import GoogleSection
 from zerknij.modules.mail.config import MAIL_SECTION
+from zerknij.modules.media.config import MEDIA_SECTION, MediaConfig
 from zerknij.modules.weather.config import WEATHER_SECTION
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -186,16 +185,10 @@ def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
         GOOGLE_SECTION,
         CLAUDE_SECTION,
         MAIL_SECTION,
+        MEDIA_SECTION,
     )
-    assert [spec.id for spec in UNMIGRATED_SECTIONS] == [
-        "media",
-        "discord",
-        "macros",
-    ]
-    assert {spec.id for spec in UNMIGRATED_SECTIONS if spec.default_enabled} == {
-        "media",
-        "macros",
-    }
+    assert [spec.id for spec in UNMIGRATED_SECTIONS] == ["discord", "macros"]
+    assert {spec.id for spec in UNMIGRATED_SECTIONS if spec.default_enabled} == {"macros"}
 
 
 def test_unknown_top_level_key() -> None:
@@ -355,9 +348,9 @@ def test_switched_off_section_keeps_its_settings_unvalidated() -> None:
     "text",
     [
         *(f"version: 2\n{spec.id}: {{enabled: false}}\n" for spec in UNMIGRATED_SECTIONS),
-        "version: 2\nmedia: {enabled: false, player: spotify}\n",
+        "version: 2\ndiscord: {enabled: false, command: [discord]}\n",
     ],
-    ids=[*(spec.id for spec in UNMIGRATED_SECTIONS), "media-with-settings"],
+    ids=[*(spec.id for spec in UNMIGRATED_SECTIONS), "discord-with-settings"],
 )
 def test_enabled_false_is_rejected_for_unmigrated_sections(text: str) -> None:
     section = next(iter(raw(text).keys() - {"version"}))

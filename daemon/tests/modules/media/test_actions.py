@@ -6,16 +6,16 @@ import pytest
 
 from tests.helpers.fake_mpris import ExportPlayer, track_metadata
 from tests.helpers.wait import wait_until
-from zerknij.actions.media import MEDIA_ACTIONS, register_media_actions
-from zerknij.config import MediaConfig
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.clock import SystemClock
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
+from zerknij.modules.media.actions import MEDIA_ACTIONS, register_media_actions
+from zerknij.modules.media.config import MediaConfig
+from zerknij.modules.media.source import MediaSource
 from zerknij.platform.linux.media import LinuxMediaControl
-from zerknij.sources.media import MediaSource
 
 
 def available(store: StateStore) -> bool:

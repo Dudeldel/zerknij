@@ -29,7 +29,7 @@ from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.store import StateStore
-from zerknij.sources.media import MediaData
+from zerknij.modules.media.source import MediaData
 from zerknij.sources.session_logic import SessionData, SessionStateName
 
 TOKEN = "a" * 40

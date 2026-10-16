@@ -36,7 +36,7 @@ def disabled_reason(daemon: Daemon, topic: str) -> str | None:
 def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER, browser=OFF)
     try:
-        assert [m.id for m in daemon.resolution.enabled] == ["weather", "claude"]
+        assert [m.id for m in daemon.resolution.enabled] == ["weather", "claude", "media"]
         assert disabled_reason(daemon, "messengers") == "Wyłączony w config.yaml (enabled: false)"
         assert "chrome" not in daemon.extensions
         assert URL_OPENER not in daemon.services

@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 import pytest
 
 from tests.helpers.wait import wait_until
-from zerknij.config import MediaConfig
 from zerknij.core.actions import ActionError
 from zerknij.core.clock import SystemClock
 from zerknij.core.db import Database
@@ -16,9 +15,10 @@ from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import SourceContext, Supervisor
 from zerknij.core.topics import ErrorKind, TopicStatus
+from zerknij.modules.media import source as media_module
+from zerknij.modules.media.config import MediaConfig
+from zerknij.modules.media.source import MediaData, MediaSource, unavailable_data
 from zerknij.platform.media import MediaCommand, MediaControl, MediaError, MediaReading, Track
-from zerknij.sources import media as media_module
-from zerknij.sources.media import MediaData, MediaSource, unavailable_data
 
 CONFIG = MediaConfig(player="testplayer")
 TRACK = Track(title="Tytuł", artist="A, B", album="Album", art_url="https://i.example.invalid/a")
