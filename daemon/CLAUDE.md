@@ -13,6 +13,7 @@ Written in Polish during development and kept as they are (`docs/superpowers/`);
 
 ## Project decisions
 
+- Integrations are modules: one package per integration in `src/zerknij/modules/<id>/` (manifest `MODULE` in its `__init__.py`, registered in `BUILTIN_MODULES`), tests in `tests/modules/<id>/`; nothing is wired by hand in `app.py`.
 - OS-specific code only in `platform/`; consumers depend on capability Protocols and get them through `Platform` (`tests/test_platform_boundary.py`).
 - Modules talk only through core contracts (topics, actions, events) and services (`provides`/`requires`); no imports between modules and none of `zerknij.config` (`tests/test_module_contract.py`). The lock policy lives in the topic and event declarations (`TopicSpec.lock`, `EventSpec.locked_fields`), and `tests/core/test_privacy.py` pins the non-hidden topics and locked event fields of the whole catalog.
 - Screen lock detection matters most: logind `LockedHint` is the primary source, `org.gnome.ScreenSaver.ActiveChanged` the fallback.
