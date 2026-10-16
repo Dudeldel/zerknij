@@ -182,3 +182,17 @@ def test_unknown_key_in_google_section(tmp_path: Path) -> None:
     text = "google:\n  accounts:\n    work: {email: a@example.com, name: x}\n"
     with pytest.raises(ConfigError, match=r"google\.accounts\.work\.name"):
         load_config(write(tmp_path, text))
+
+
+def test_each_missing_account_is_located_at_its_field(tmp_path: Path) -> None:
+    text = (
+        "version: 2\ngoogle:\n  accounts:\n    work: {email: a@example.com}\n"
+        "  calendar: {account: private}\n  tasks: {}\n"
+    )
+    with pytest.raises(ConfigError) as info:
+        load_config(write(tmp_path, text))
+    lines = str(info.value).splitlines()[1:]
+    assert lines == [
+        "  - google.calendar.account: konto private nie ma wpisu w google.accounts",
+        "  - google.tasks.account: konto private nie ma wpisu w google.accounts",
+    ]

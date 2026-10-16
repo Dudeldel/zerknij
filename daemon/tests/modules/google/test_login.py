@@ -348,7 +348,10 @@ def test_account_without_topics(config_dir: Path, capsys: pytest.CaptureFixture[
     )
     factory = FakeFactory(credentials())
     assert auth_google("work", command_context(), flow_factory=factory) == 2
-    assert capsys.readouterr().err.strip()
+    assert capsys.readouterr().err == (
+        f"{config_dir / 'config.yaml'}: żaden z tematów calendar, chat, tasks nie używa konta work;"
+        " dodaj google.calendar, google.chat lub google.tasks z account: work\n"
+    )
     assert factory.calls == []
 
 

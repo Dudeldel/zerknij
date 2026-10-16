@@ -107,7 +107,7 @@ def auth_google(
     if not topics:
         return _fail(
             f"{config_file}: żaden z tematów calendar, chat, tasks nie używa konta {account}; "
-            f"dodaj sekcję z account: {account}",
+            f"dodaj google.calendar, google.chat lub google.tasks z account: {account}",
             2,
         )
     expected_email = google.accounts[account].email

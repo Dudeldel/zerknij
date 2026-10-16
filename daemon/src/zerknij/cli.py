@@ -59,7 +59,7 @@ def build_parser(
     sub.add_parser("ui", help="otwórz ekran (klient display) w oknie Chrome 800x480")
     hooks = sub.add_parser("claude-hooks", help="dodaj lub usuń hooki Claude Code (§7.12)")
     hooks.add_argument("operation", choices=["install", "uninstall"])
-    add_module_commands(sub, {}, modules)
+    add_module_commands(sub, modules)
     return parser
 
 
@@ -73,10 +73,9 @@ def _group(sub: _Subparsers, groups: dict[str, _Subparsers], name: str) -> _Subp
     return groups[name]
 
 
-def add_module_commands(
-    sub: _Subparsers, groups: dict[str, _Subparsers], modules: Sequence[Module[Any, Any]]
-) -> None:
+def add_module_commands(sub: _Subparsers, modules: Sequence[Module[Any, Any]]) -> None:
     """Module commands at the top level or under their `parent` group; a clash is `ValueError`."""
+    groups: dict[str, _Subparsers] = {}
     for module in modules:
         for command in module.commands:
             try:

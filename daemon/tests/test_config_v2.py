@@ -243,7 +243,7 @@ def test_google_account_check_is_located_under_google() -> None:
         "version: 2\n"
         "google:\n  accounts:\n    work: {email: a@example.com}\n  calendar: {account: private}\n"
     )
-    assert "  - google: calendar.account: konto private nie ma wpisu w google.accounts" in error(
+    assert "  - google.calendar.account: konto private nie ma wpisu w google.accounts" in error(
         text
     )
 
@@ -314,7 +314,7 @@ def test_null_v1_jira_creates_no_atlassian_section() -> None:
 
 def test_v1_calendar_without_google_still_fails_the_account_check() -> None:
     message = error("calendar: {account: work}\n")
-    assert "  - google: calendar.account: konto work nie ma wpisu w google.accounts" in message
+    assert "  - google.calendar.account: konto work nie ma wpisu w google.accounts" in message
 
 
 def test_empty_google_section_needs_accounts() -> None:

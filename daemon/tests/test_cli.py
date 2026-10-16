@@ -109,8 +109,7 @@ def test_parent_group_is_created_on_demand_with_the_auth_help(
     login = dataclasses.replace(greet_command([]), name="sample", parent="auth")
     parser = argparse.ArgumentParser(prog="zerknij")
     sub = parser.add_subparsers(dest="command", required=True)
-    groups: dict[str, Any] = {}
-    cli.add_module_commands(sub, groups, [module_with_commands("sample", login)])
+    cli.add_module_commands(sub, [module_with_commands("sample", login)])
     assert parser.parse_args(["auth", "sample", "Ala"]).who == "Ala"
     parser.print_help()
     assert "logowanie do usług zewnętrznych" in capsys.readouterr().out

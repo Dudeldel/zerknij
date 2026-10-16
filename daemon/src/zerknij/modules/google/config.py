@@ -88,8 +88,18 @@ class GoogleSection(Strict):
 
     @model_validator(mode="after")
     def _check_google_accounts(self) -> "GoogleSection":
+        # A model validator has no location of its own, so each error is placed at the field it
+        # is about (e.g. `google.calendar.account` in the config error).
         missing = [
-            f"{name}.account: konto {section.account} nie ma wpisu w google.accounts"
+            InitErrorDetails(
+                type=PydanticCustomError(
+                    "value_error",
+                    "konto {account} nie ma wpisu w google.accounts",
+                    {"account": section.account},
+                ),
+                loc=(name, "account"),
+                input=section.account,
+            )
             for name, section in (
                 ("calendar", self.calendar),
                 ("chat", self.chat),
@@ -97,16 +107,18 @@ class GoogleSection(Strict):
             )
             if section is not None and section.account not in self.accounts
         ]
-        if missing:
-            raise ValueError("; ".join(missing))
-        if not self.accounts and (self.calendar, self.chat, self.tasks) == (None, None, None):
-            # An empty section: the same error as a required field (a model validator has no
-            # location, so the error is placed at `accounts`).
-            missing_error = PydanticCustomError("missing", "Field required")
-            raise ValidationError.from_exception_data(
-                type(self).__name__,
-                [InitErrorDetails(type=missing_error, loc=("accounts",), input=None)],
+        parts = (self.calendar, self.chat, self.tasks)
+        if not missing and not self.accounts and parts == (None, None, None):
+            # An empty section: the same error as a required field.
+            missing.append(
+                InitErrorDetails(
+                    type=PydanticCustomError("missing", "Field required"),
+                    loc=("accounts",),
+                    input=None,
+                )
             )
+        if missing:
+            raise ValidationError.from_exception_data(type(self).__name__, missing)
         return self
 
 
