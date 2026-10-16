@@ -255,3 +255,10 @@ def test_disabled_topics_must_be_declared_and_without_a_source(
     module = sample_module("alpha", build=lambda _ctx: parts, topics=topics)
     with pytest.raises(ValueError, match=problem):
         build_modules(_resolve([module]), lambda _module, _services: cast(Any, None))
+
+
+def test_two_sources_of_one_topic_are_an_error() -> None:
+    parts = ModuleParts(sources=[_Source(), _Source()])
+    module = sample_module("alpha", build=lambda _ctx: parts, topics=(TopicSpec("alpha", _Data),))
+    with pytest.raises(ValueError, match="'alpha' has more than one source"):
+        build_modules(_resolve([module]), lambda _module, _services: cast(Any, None))

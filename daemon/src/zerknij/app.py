@@ -180,6 +180,7 @@ class Daemon:
         parts_of = {built.module.id: built.parts for built in self.built}
         for module in modules:
             parts = parts_of.get(module.id)
+            # One source per declared topic at most (`_check_parts` in the loader).
             sources = {} if parts is None else {source.topic: source for source in parts.sources}
             for topic in module.topics:
                 if (source := sources.pop(topic.name, None)) is not None:
@@ -190,8 +191,6 @@ class Daemon:
                 else:
                     reason = parts.disabled_topics.get(topic.name)
                 self.store.register(topic.name, disabled_reason=reason, volatile=topic.volatile)
-            for source in sources.values():
-                self.supervisor.add(source)  # a topic outside the manifest: after the declared ones
             if parts is not None:
                 for hub in parts.hubs:
                     self._add_extension(hub)

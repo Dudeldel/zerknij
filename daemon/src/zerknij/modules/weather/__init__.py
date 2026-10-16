@@ -9,6 +9,8 @@ from zerknij.modules.weather.client import OpenMeteoClient
 from zerknij.modules.weather.config import WEATHER_SECTION, WeatherConfig
 from zerknij.modules.weather.source import WeatherData, WeatherSource
 
+__all__ = ["MODULE", "WEATHER_SECTION"]
+
 
 def _build(ctx: ModuleContext[WeatherConfig, SecretsModel]) -> ModuleParts:
     client = OpenMeteoClient(ctx.http())

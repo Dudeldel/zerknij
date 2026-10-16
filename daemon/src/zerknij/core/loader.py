@@ -138,8 +138,12 @@ def _check_parts(module: Module[Any, Any], parts: ModuleParts) -> None:
         extra = ", ".join(sorted(key.name for key in provided - declared))
         fail(f"services differ from provides (missing: {missing or '-'}; extra: {extra or '-'})")
     topics = {topic.name: topic for topic in module.topics}
+    seen: set[str] = set()
     for source in parts.sources:
         topic = topics.get(source.topic)
+        if source.topic in seen:
+            fail(f"source topic {source.topic!r} has more than one source")
+        seen.add(source.topic)
         if topic is None:
             fail(f"source topic {source.topic!r} is not declared")
         elif topic.volatile != source.volatile:

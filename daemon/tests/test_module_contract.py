@@ -489,10 +489,13 @@ def test_every_schema_topic_is_declared_once_by_a_module_or_the_core() -> None:
 
 
 def test_the_transition_is_gone() -> None:
+    # By files, not by import: a checkout keeps git-ignored `__pycache__/` directories of
+    # deleted packages, which Python imports as namespace packages.
+    package_root = SRC_ROOT / "zerknij"
+    assert not (package_root / "unmigrated.py").exists()
+    assert list((package_root / "integrations").rglob("*.py")) == []
     with pytest.raises(ModuleNotFoundError):
         importlib.import_module("zerknij.unmigrated")
-    with pytest.raises(ModuleNotFoundError):
-        importlib.import_module("zerknij.integrations")
     assert not hasattr(config_module, "UNMIGRATED_SECTIONS")
 
 
@@ -580,8 +583,22 @@ KNOWN_INTERNAL_USERS = {
 }
 
 
+def _public_names(package: str, src_root: Path) -> frozenset[str]:
+    """The `__all__` of a module package (empty without one)."""
+    file = _source_file(package, src_root)
+    if file is None:
+        return frozenset()
+    for node in ast.parse(file.read_text()).body:
+        targets = node.targets if isinstance(node, ast.Assign) else []
+        if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
+            return frozenset(ast.literal_eval(node.value))
+    return frozenset()
+
+
 def module_internals(source: str, package: str, src_root: Path) -> set[str]:
-    """Files inside a module's package (deeper than `zerknij.modules.<id>`) one file imports."""
+    """What one file imports from inside a module's package: files deeper than
+    `zerknij.modules.<id>`, and names of the package that are not in its `__all__`.
+    """
     found: set[str] = set()
     for name, imported in _imports(source, package):
         if not _is_under(name, "zerknij.modules"):
@@ -592,6 +609,13 @@ def module_internals(source: str, package: str, src_root: Path) -> set[str]:
             for full in candidates
             if len(full.split(".")) > 3 and _source_file(full, src_root) is not None
         )
+        if len(name.split(".")) == 3:  # `from zerknij.modules.<id> import …`
+            public = _public_names(name, src_root)
+            found.update(
+                f"{name}.{item}"
+                for item in imported
+                if item not in public and _source_file(f"{name}.{item}", src_root) is None
+            )
     return found
 
 
@@ -615,6 +639,12 @@ def test_code_outside_modules_imports_no_module_internals() -> None:
     [
         ("from zerknij.modules import BUILTIN_MODULES", set()),
         ("from zerknij.modules.atlassian import ATLASSIAN_SECTION", set()),
+        ("from zerknij.modules.weather import MODULE", set()),
+        ("from zerknij.modules.atlassian import _build", {"zerknij.modules.atlassian._build"}),
+        (
+            "from zerknij.modules.weather import WeatherSource",
+            {"zerknij.modules.weather.WeatherSource"},
+        ),
         ("from zerknij.modules.claude import hooks", {"zerknij.modules.claude.hooks"}),
         ("from zerknij.modules.claude.hooks import hook_url", {"zerknij.modules.claude.hooks"}),
         ("import zerknij.modules.claude.hooks", {"zerknij.modules.claude.hooks"}),
