@@ -1,6 +1,6 @@
 """Desktop checks in `zerknij doctor` (M7, spec §4.4, §13).
 
-Entries: Discord, macros, favorite macros and `standup`.
+Entries: macros, favorite macros and `standup`.
 
 The result goes only to the user's terminal. `doctor` runs nothing apart from read-only commands
 (`systemctl --user show-environment`, `bash -lc 'command -v …'`, `pgrep`, `pactl get-*`, `git
@@ -13,7 +13,6 @@ from pathlib import Path
 
 from zerknij.config import (
     BUILTIN_MACRO_IDS,
-    DISCORD_SECTION,
     MACROS_SECTION,
     Config,
     LaunchStep,
@@ -37,10 +36,8 @@ from zerknij.modules.atlassian.jira import (
 )
 from zerknij.platform import Capability, Platform
 from zerknij.platform.launcher import AppLauncher, ProcessCheckError
-from zerknij.platform.notifications import DENIED, NotificationMonitor, NotificationMonitorError
 from zerknij.platform.terminal import Terminal
 from zerknij.secrets import Secrets
-from zerknij.sources.discord_logic import DISCORD_COMM
 
 UNKNOWN_SERVICE_PATH = (
     "PATH usługi nieznany (systemctl --user show-environment), sprawdzono PATH terminala"
@@ -55,7 +52,6 @@ _GENERIC_PROGRAMS = frozenset(
     {"bash", "sh", "dash", "zsh", "env", "snap", "flatpak", "python", "python3", "node"}
 )
 BRANCH_EXAMPLES = 10
-NO_SESSION_BUS = "brak szyny sesji DBus"
 NO_LAUNCHER = f"Brak {Capability.AppLauncher} na tej platformie"
 NO_TERMINAL = f"Brak {Capability.Terminal} na tej platformie"
 
@@ -69,22 +65,6 @@ def _macros(config: Config) -> MacrosSection:
     macros = config.section(MACROS_SECTION)
     assert macros is not None  # enabled by default
     return macros
-
-
-async def check_discord(notifications: NotificationMonitor | None) -> Check:
-    """Whether the session bus allows a monitor (like the `discord` source) and whether Discord
-    is running.
-    """
-    name = "Discord"
-    if notifications is None:
-        return Check(name, False, f"Brak {Capability.NotificationMonitor} na tej platformie")
-    try:
-        running = await notifications.app_running(DISCORD_COMM)
-    except NotificationMonitorError as exc:
-        if exc.kind == DENIED:
-            return Check(name, False, f"odmowa monitora szyny DBus ({exc.detail})")
-        return Check(name, False, NO_SESSION_BUS)
-    return Check(name, True, "Discord uruchomiony" if running else "Discord nie działa")
 
 
 def _candidates(name: str, argv0: str, names: set[str]) -> list[str]:
@@ -290,12 +270,9 @@ def check_favorites(config: Config) -> Check:
 async def desktop_checks(
     config: Config, secrets: Secrets | None, platform: Platform
 ) -> list[Check]:
-    """Discord (with its section), config macros, favorites and
-    `standup` (with its section)."""
+    """Config macros, favorites and `standup` (with its section)."""
     checks = []
     macros = _macros(config)
-    if config.section(DISCORD_SECTION) is not None:
-        checks.append(await check_discord(platform.notifications))
     for macro in macros.items:
         checks.append(
             await check_macro(macro, launcher=platform.launcher, terminal=platform.terminal)

@@ -31,6 +31,12 @@ from zerknij.core.events import Event, EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import SourceContext, Supervisor
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.modules.discord.logic import (
+    DiscordState,
+    NewItem,
+    conversation_id,
+)
+from zerknij.modules.discord.source import DiscordSource
 from zerknij.platform.linux.notifications import (
     DISCONNECTED_MESSAGE,
     NO_BUS_MESSAGE,
@@ -46,12 +52,6 @@ from zerknij.platform.notifications import (
 )
 from zerknij.platform.notifications import DISCONNECTED as DISCONNECTED_KIND
 from zerknij.platform.notifications import NO_BUS as NO_BUS_KIND
-from zerknij.sources.discord import DiscordSource
-from zerknij.sources.discord_logic import (
-    DiscordState,
-    NewItem,
-    conversation_id,
-)
 
 MAX_ITEMS = 20
 NO_BUS = NO_BUS_MESSAGE

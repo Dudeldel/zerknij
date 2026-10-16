@@ -5,6 +5,15 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import structlog
 
+from zerknij.modules.discord import logic as dl
+from zerknij.modules.discord.logic import (
+    APP_URI,
+    DiscordState,
+    NewItem,
+    Summary,
+    conversation_id,
+    parse_summary,
+)
 from zerknij.platform.notifications import (
     CloseCall,
     LauncherUpdate,
@@ -12,15 +21,6 @@ from zerknij.platform.notifications import (
     NameVanished,
     NotifyCall,
     NotifyReply,
-)
-from zerknij.sources import discord_logic as dl
-from zerknij.sources.discord_logic import (
-    APP_URI,
-    DiscordState,
-    NewItem,
-    Summary,
-    conversation_id,
-    parse_summary,
 )
 
 FSI = "⁨"

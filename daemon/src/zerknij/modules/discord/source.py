@@ -3,7 +3,7 @@
 The platform's `NotificationMonitor` reports notifications, badge counts and connections of every
 application; the source keeps the connections whose process is `DISCORD_COMM`.
 
-The logic (parsing `summary`, the state machine) is in `discord_logic`. Conversation names,
+The logic (parsing `summary`, the state machine) is in `logic`. Conversation names,
 senders and texts are private: logs carry only numbers, booleans and exception class names.
 """
 
@@ -14,17 +14,17 @@ import structlog
 from zerknij.core.errors import SourceFailure
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
+from zerknij.modules.discord.logic import (
+    DISCORD_COMM,
+    TOPIC,
+    DiscordData,
+    DiscordState,
+)
 from zerknij.platform.notifications import (
     NameAppeared,
     NotificationInput,
     NotificationMonitor,
     NotificationMonitorError,
-)
-from zerknij.sources.discord_logic import (
-    DISCORD_COMM,
-    TOPIC,
-    DiscordData,
-    DiscordState,
 )
 
 log = structlog.get_logger(__name__)

@@ -1,4 +1,4 @@
-"""`doctor`: M7 desktop items (mic, macros, standup) and their helpers (spec §4.4, §13)."""
+"""`doctor`: M7 desktop items (macros, standup) and their helpers (spec §4.4, §13)."""
 
 import functools
 import os
@@ -12,7 +12,6 @@ import pytest
 import respx
 
 from tests.helpers.config import make_config, make_secrets
-from tests.helpers.fake_dbus import FakeDiscordApp, start_private_bus
 from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
 from tests.helpers.fake_proc import add_process
 from tests.helpers.jira_fixtures import ALL_STATUSES, CREDENTIALS, SITE, jira_config, status_list
@@ -20,7 +19,6 @@ from tests.helpers.wait import wait_until
 from zerknij import doctor_desktop
 from zerknij.config import (
     Config,
-    DiscordConfig,
     MacroBoardConfig,
     MacroConfig,
     StandupConfig,
@@ -29,7 +27,6 @@ from zerknij.core import git
 from zerknij.core.checks import Check
 from zerknij.core.git import GitError
 from zerknij.doctor_desktop import (
-    check_discord,
     check_favorites,
     check_macro,
     check_standup,
@@ -38,7 +35,6 @@ from zerknij.doctor_desktop import (
 from zerknij.platform.linux import launcher as linux_launcher
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
-from zerknij.platform.linux.notifications import LinuxNotificationMonitor
 from zerknij.platform.linux.terminal import LinuxTerminal
 
 NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
@@ -158,48 +154,6 @@ async def test_is_repo_without_git_program_is_git_error(
     monkeypatch.setattr(git, "GIT", str(tmp_path / "brak-gita"))
     with pytest.raises(GitError):
         await git.is_repo(tmp_path)
-
-
-# --- Discord ---
-
-
-async def test_discord_not_running(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
-    assert await check_discord(LinuxNotificationMonitor()) == Check(
-        "Discord", True, "Discord nie działa"
-    )
-
-
-async def test_discord_running(private_bus: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
-    async with FakeDiscordApp() as app:
-        await app.start(private_bus)
-        assert await check_discord(LinuxNotificationMonitor()) == Check(
-            "Discord", True, "Discord uruchomiony"
-        )
-
-
-async def test_discord_monitor_denied(monkeypatch: pytest.MonkeyPatch) -> None:
-    async with start_private_bus(deny_monitor=True) as bus:
-        monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", bus.address)
-        assert await check_discord(LinuxNotificationMonitor()) == Check(
-            "Discord",
-            False,
-            "odmowa monitora szyny DBus (org.freedesktop.DBus.Error.AccessDenied)",
-        )
-
-
-async def test_discord_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
-    assert await check_discord(LinuxNotificationMonitor()) == Check(
-        "Discord", False, "brak szyny sesji DBus"
-    )
-
-
-async def test_discord_without_notification_monitor() -> None:
-    assert await check_discord(None) == Check(
-        "Discord", False, "Brak NotificationMonitor na tej platformie"
-    )
 
 
 # --- macro ---
@@ -466,11 +420,9 @@ async def test_desktop_checks_order(tmp_path: Path, monkeypatch: pytest.MonkeyPa
             macro({"wait": {"seconds": 1}}, macro_id="drugie"),
         ],
         standup=standup([repo]),
-        discord=DiscordConfig(),
     )
     names = [check.name for check in await desktop_checks(config, None, linux_platform())]
     assert names == [
-        "Discord",
         "makro startup",
         "makro drugie",
         "ulubione makra",

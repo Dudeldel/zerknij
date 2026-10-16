@@ -344,6 +344,7 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
         "media (spotify)",
         "mic",
         "statystyki komputera",
+        "moduł discord",
         "ulubione makra",
         "ekran USB: ModemManager",
         "usługa systemd",

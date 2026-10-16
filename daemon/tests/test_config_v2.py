@@ -9,7 +9,6 @@ from pydantic import BaseModel
 
 from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
-    DISCORD_SECTION,
     MACROS_SECTION,
     UNMIGRATED_SECTIONS,
     Config,
@@ -26,6 +25,7 @@ from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.config import AtlassianSection, BranchConfig
 from zerknij.modules.browser.config import BROWSER_SECTION
 from zerknij.modules.claude.config import CLAUDE_SECTION, ClaudeConfig
+from zerknij.modules.discord.config import DISCORD_SECTION
 from zerknij.modules.google import GOOGLE_SECTION
 from zerknij.modules.google.config import GoogleSection
 from zerknij.modules.mail.config import MAIL_SECTION
@@ -196,8 +196,9 @@ def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
         MEDIA_SECTION,
         MIC_SECTION,
         SYSTEM_SECTION,
+        DISCORD_SECTION,
     )
-    assert [spec.id for spec in UNMIGRATED_SECTIONS] == ["discord", "macros"]
+    assert [spec.id for spec in UNMIGRATED_SECTIONS] == ["macros"]
     assert {spec.id for spec in UNMIGRATED_SECTIONS if spec.default_enabled} == {"macros"}
 
 
@@ -358,9 +359,9 @@ def test_switched_off_section_keeps_its_settings_unvalidated() -> None:
     "text",
     [
         *(f"version: 2\n{spec.id}: {{enabled: false}}\n" for spec in UNMIGRATED_SECTIONS),
-        "version: 2\ndiscord: {enabled: false, command: [discord]}\n",
+        "version: 2\nmacros: {enabled: false, items: []}\n",
     ],
-    ids=[*(spec.id for spec in UNMIGRATED_SECTIONS), "discord-with-settings"],
+    ids=[*(spec.id for spec in UNMIGRATED_SECTIONS), "macros-with-settings"],
 )
 def test_enabled_false_is_rejected_for_unmigrated_sections(text: str) -> None:
     section = next(iter(raw(text).keys() - {"version"}))

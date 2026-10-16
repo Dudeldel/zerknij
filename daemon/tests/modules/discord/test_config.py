@@ -4,9 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.config import DISCORD_SECTION, Config, ConfigError, load_config
+from zerknij.config import Config, ConfigError, load_config
+from zerknij.modules.discord.config import DISCORD_SECTION
 
-REPO = Path(__file__).parents[1]
+REPO = Path(__file__).parents[3]
 MESSAGE = "discord.command musi być niepustą listą niepustych napisów bez znaku NUL"
 
 

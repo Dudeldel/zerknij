@@ -93,23 +93,6 @@ class LoggingConfig(_Strict):
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 
 
-class DiscordConfig(_Strict):
-    """Discord (snap): argv of the `discord.open` action; notifications and the counter come from
-    the session bus.
-    """
-
-    command: list[str] = Field(default_factory=lambda: ["discord"])
-
-    @field_validator("command")
-    @classmethod
-    def _check_command(cls, value: list[str]) -> list[str]:
-        if not value or any(not part or "\0" in part for part in value):
-            raise ValueError(
-                "discord.command musi być niepustą listą niepustych napisów bez znaku NUL"
-            )
-        return value
-
-
 # --- Media and macros (M7, spec §10, §13) ---
 
 DEFAULT_STEP_TIMEOUT_S = 30.0
@@ -567,17 +550,11 @@ class MacrosSection(_Strict):
         return self
 
 
-DISCORD_SECTION: SectionSpec[DiscordConfig, SecretsModel] = SectionSpec(
-    id="discord", model=DiscordConfig
-)
 MACROS_SECTION: SectionSpec[MacrosSection, SecretsModel] = SectionSpec(
     id="macros", model=MacrosSection, default_enabled=True
 )
 # Sections not owned by a module yet; plan 2 moves them into modules one by one.
-UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = (
-    DISCORD_SECTION,
-    MACROS_SECTION,
-)
+UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = (MACROS_SECTION,)
 
 
 def known_sections() -> tuple[SectionSpec[Any, Any], ...]:

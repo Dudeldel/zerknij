@@ -4,9 +4,9 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from zerknij.actions.discord import DISABLED, register_discord_actions
-from zerknij.config import DiscordConfig
 from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.modules.discord.actions import register_discord_actions
+from zerknij.modules.discord.config import DiscordConfig
 from zerknij.platform.launcher import LaunchError
 
 
@@ -27,7 +27,7 @@ class FakeLauncher:
             raise self.error
 
 
-def make_env(config: DiscordConfig | None) -> tuple[ActionRegistry, FakeLauncher]:
+def make_env(config: DiscordConfig) -> tuple[ActionRegistry, FakeLauncher]:
     registry = ActionRegistry()
     launcher = FakeLauncher()
     register_discord_actions(registry, launcher, config)  # type: ignore[arg-type]
@@ -38,14 +38,6 @@ async def error_of(registry: ActionRegistry) -> ActionError:
     with pytest.raises(ActionError) as info:
         await registry.invoke("discord.open", {}, active=True)
     return info.value
-
-
-async def test_without_section_is_unavailable() -> None:
-    registry, launcher = make_env(None)
-    error = await error_of(registry)
-    assert error.code == "unavailable"
-    assert error.message == DISABLED == "Brak sekcji discord w config.yaml"
-    assert launcher.calls == []
 
 
 async def test_launches_command_through_login_shell() -> None:

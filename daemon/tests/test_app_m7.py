@@ -56,6 +56,7 @@ ALL_TOPICS = [
     "chat",
     "tasks",
     "mail",
+    "discord",
     "messengers",
     "jira",
     "bitbucket",
@@ -64,7 +65,6 @@ ALL_TOPICS = [
     "media",
     "mic",
     "system",
-    "discord",
     "macros",
     "health",
 ]

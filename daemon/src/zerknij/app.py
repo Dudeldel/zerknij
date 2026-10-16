@@ -14,7 +14,6 @@ import structlog
 from aiohttp import web
 
 from zerknij import __version__, logging_setup
-from zerknij.actions.discord import register_discord_actions
 from zerknij.actions.macros import register_macro_actions
 from zerknij.actions.refresh import register_refresh
 from zerknij.actions.session import register_session_actions
@@ -25,7 +24,6 @@ from zerknij.api.server import ApiServer
 from zerknij.api.ui import ui_routes
 from zerknij.catalog import full_catalog
 from zerknij.config import (
-    DISCORD_SECTION,
     MACROS_SECTION,
     Config,
 )
@@ -62,7 +60,6 @@ from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.launcher import AppLauncher
 from zerknij.secrets import Secrets
 from zerknij.sources.clock import ClockSource
-from zerknij.sources.discord import DiscordSource
 from zerknij.sources.health import (
     DaemonHealth,
     DisplayUsbHealth,
@@ -106,7 +103,6 @@ class Daemon:
         self.config = config
         self.platform = platform if platform is not None else current_platform()
         self.secrets = secrets or Secrets()
-        discord = config.section(DISCORD_SECTION)
         if session_source is None and self.platform.session_lock is None:
             # Privacy depends on lock detection: no daemon without it.
             raise StartupError("Brak wykrywania blokady na tej platformie")
@@ -114,8 +110,6 @@ class Daemon:
             raise StartupError(f"Brak {Capability.AppLauncher} na tej platformie")
         if config.display_usb.enabled and self.platform.serial is None:
             raise StartupError(f"Brak {Capability.SerialPorts} na tej platformie")
-        if discord is not None and self.platform.notifications is None:
-            raise StartupError(f"Brak {Capability.NotificationMonitor} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
         # to clean up. Modules add their hubs (`_add_extension`) before `ApiServer` is created.
         self.extensions: dict[str, ExtensionHub] = {}
@@ -155,17 +149,6 @@ class Daemon:
             self._release_now()
             raise
         self.launcher: AppLauncher = self.platform.launcher
-        # Discord: a volatile topic from the session bus monitor; the discord.open action is always
-        # registered.
-        if discord is not None:
-            assert self.platform.notifications is not None  # checked at the start of __init__
-            self.supervisor.add(
-                DiscordSource(max_items=config.api.max_items, monitor=self.platform.notifications)
-            )
-        else:
-            self.store.register("discord", disabled_reason="Brak sekcji discord w config.yaml")
-        register_discord_actions(self.registry, self.launcher, discord)
-
         register_session_actions(self.registry, self.session)
 
         # M7: the macros topic (engine below, after the actions, because built-in macros depend on
