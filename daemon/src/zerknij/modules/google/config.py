@@ -3,10 +3,10 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import Field, ValidationError, field_validator, model_validator
-from pydantic_core import InitErrorDetails, PydanticCustomError
+from pydantic import Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
-from zerknij.core.model import Strict
+from zerknij.core.model import Strict, located_error, value_error
 from zerknij.core.sections import SecretsModel, SectionSpec
 
 GoogleAccountName = Literal["work", "private"]
@@ -88,17 +88,11 @@ class GoogleSection(Strict):
 
     @model_validator(mode="after")
     def _check_google_accounts(self) -> "GoogleSection":
-        # A model validator has no location of its own, so each error is placed at the field it
-        # is about (e.g. `google.calendar.account` in the config error).
-        missing = [
-            InitErrorDetails(
-                type=PydanticCustomError(
-                    "value_error",
-                    "konto {account} nie ma wpisu w google.accounts",
-                    {"account": section.account},
-                ),
-                loc=(name, "account"),
-                input=section.account,
+        # Each error is placed at the field it is about (e.g. `google.calendar.account`).
+        errors: list[tuple[tuple[str, ...], PydanticCustomError]] = [
+            (
+                (name, "account"),
+                value_error(f"konto {section.account} nie ma wpisu w google.accounts"),
             )
             for name, section in (
                 ("calendar", self.calendar),
@@ -108,17 +102,11 @@ class GoogleSection(Strict):
             if section is not None and section.account not in self.accounts
         ]
         parts = (self.calendar, self.chat, self.tasks)
-        if not missing and not self.accounts and parts == (None, None, None):
+        if not errors and not self.accounts and parts == (None, None, None):
             # An empty section: the same error as a required field.
-            missing.append(
-                InitErrorDetails(
-                    type=PydanticCustomError("missing", "Field required"),
-                    loc=("accounts",),
-                    input=None,
-                )
-            )
-        if missing:
-            raise ValidationError.from_exception_data(type(self).__name__, missing)
+            errors.append((("accounts",), PydanticCustomError("missing", "Field required")))
+        if errors:
+            raise located_error(type(self).__name__, *errors)
         return self
 
 

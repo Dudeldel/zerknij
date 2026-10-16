@@ -1,6 +1,7 @@
 """Macros in the assembled daemon (spec §10, §5.4, §5.5, §6, §11)."""
 
 import asyncio
+import functools
 from pathlib import Path
 from typing import Any
 
@@ -12,13 +13,22 @@ from tests.helpers.browser import browser_hub
 from tests.helpers.config import make_secrets
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
+from tests.helpers.macros import macro_ids, macro_running, macros_info, start_macros
 from tests.helpers.wait import wait_until
-from tests.test_app import AUTH, NO_BUS, TOKEN, make_daemon, receive_until, snapshot_with_session
+from tests.test_app import (
+    AUTH,
+    NO_BUS,
+    TOKEN,
+    make_daemon,
+    receive_until,
+    session_active,
+    snapshot_with_session,
+)
 from zerknij.api.schema import TOPIC_MODELS
 from zerknij.app import Daemon
-from zerknij.config import MacroBoardConfig, MacroConfig
 from zerknij.core.actions import ActionError
-from zerknij.macros.model import MacrosData
+from zerknij.modules.macros.config import MacroBoardConfig, MacroConfig
+from zerknij.modules.macros.model import MacrosData
 
 DEMO = MacroConfig.model_validate(
     {
@@ -69,20 +79,13 @@ def macro_finished(message: dict[str, Any]) -> bool:
     return message["type"] == "event" and message["kind"] == "macro.finished"
 
 
-def macros_info(daemon: Daemon) -> list[dict[str, Any]]:
-    state = daemon.store.get("macros")
-    assert state is not None and state.data is not None
-    macros: list[dict[str, Any]] = state.data["macros"]
-    return macros
-
-
 async def test_macro_run_over_http_ws_and_lock(private_bus: str, tmp_path: Path) -> None:
     desktop = await export_desktop(private_bus)
     assert desktop.session is not None
     daemon = make_daemon(private_bus, tmp_path / "state.db", macros=[DEMO, LOCKABLE])
     await daemon.start()
     try:
-        await wait_until(daemon._session_active, timeout=3)
+        await wait_until(functools.partial(session_active, daemon), timeout=3)
         url = base_url(daemon)
         async with (
             aiohttp.ClientSession(headers=AUTH) as http,
@@ -118,7 +121,7 @@ async def test_macro_run_over_http_ws_and_lock(private_bus: str, tmp_path: Path)
                     "params": {"id": "lockable"},
                 }
             )
-            await wait_until(lambda: daemon.macros.running("lockable"))
+            await wait_until(lambda: macro_running(daemon, "lockable"))
             desktop.session.set_locked(True)
             locked = await receive_until(ws, snapshot_with_session("locked"))
             assert locked["topics"]["macros"]["status"] == "redacted"
@@ -143,7 +146,7 @@ async def test_last_run_survives_restart(private_bus: str, tmp_path: Path) -> No
     daemon = make_daemon(private_bus, db_path, macros=[DEMO])
     await daemon.start()
     try:
-        await wait_until(daemon._session_active, timeout=3)
+        await wait_until(functools.partial(session_active, daemon), timeout=3)
         result = await daemon.registry.invoke("macro.run", {"id": "demo"}, active=True)
         assert result["ok"] is True
     finally:
@@ -164,11 +167,11 @@ async def test_stop_with_running_macro_fits_budget(private_bus: str, tmp_path: P
     daemon = make_daemon(private_bus, tmp_path / "state.db", macros=[SLOW])
     await daemon.start()
     try:
-        await wait_until(daemon._session_active, timeout=3)
+        await wait_until(functools.partial(session_active, daemon), timeout=3)
         caller = asyncio.create_task(
             daemon.registry.invoke("macro.run", {"id": "slow"}, active=True)
         )
-        await wait_until(lambda: daemon.macros.running("slow"))
+        await wait_until(lambda: macro_running(daemon, "slow"))
         loop = asyncio.get_running_loop()
         began = loop.time()
         await daemon.stop()
@@ -192,8 +195,8 @@ async def test_builtin_branch_macros_follow_config_macros(tmp_path: Path) -> Non
         ),
     )
     try:
-        assert daemon.macros.ids() == ["demo", "branch.open_ticket"]
-        daemon.macros.start()
+        start_macros(daemon)
+        assert macro_ids(daemon) == ["demo", "branch.open_ticket"]
         assert [(item["id"], item["label"]) for item in macros_info(daemon)] == [
             ("demo", "Demo"),
             ("branch.open_ticket", "Ticket z gałęzi"),
@@ -205,15 +208,9 @@ async def test_builtin_branch_macros_follow_config_macros(tmp_path: Path) -> Non
 async def test_without_atlassian_no_branch_macros(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
-        assert daemon.macros.ids() == []
+        start_macros(daemon)
+        assert macro_ids(daemon) == []
         assert "macro.run" in daemon.registry.names()
-        assert set(daemon.step_executors) >= {
-            "action",
-            "wait",
-            "launch",
-            "browser.tab_group",
-            "browser.tabs",
-        }
     finally:
         await daemon.stop()
 
@@ -223,7 +220,7 @@ async def test_browser_tabs_step_sends_open_tabs(private_bus: str, tmp_path: Pat
     daemon = make_daemon(private_bus, tmp_path / "state.db", macros=[TABS])
     await daemon.start()
     try:
-        await wait_until(daemon._session_active, timeout=3)
+        await wait_until(functools.partial(session_active, daemon), timeout=3)
         async with aiohttp.ClientSession(headers=AUTH) as http:
             ext_ws, _ = await connect_extension(http, base_url(daemon), "chrome", token=TOKEN)
             await wait_until(lambda: browser_hub(daemon).connected)
@@ -273,7 +270,7 @@ async def test_macro_look_and_default_favorites_in_topic(tmp_path: Path) -> None
     macros = [styled, DEMO, LOCKABLE, SLOW]
     daemon = make_daemon(NO_BUS, tmp_path / "state.db", macros=macros)
     try:
-        daemon.macros.start()
+        start_macros(daemon)
         state = daemon.store.get("macros")
         assert state is not None and state.data is not None
         info = {item["id"]: item for item in macros_info(daemon)}
@@ -293,7 +290,7 @@ async def test_configured_favorites_skip_missing_builtin(tmp_path: Path) -> None
         macro_board=MacroBoardConfig(favorites=["standup", "demo"]),
     )
     try:
-        daemon.macros.start()
+        start_macros(daemon)
         state = daemon.store.get("macros")
         assert state is not None and state.data is not None
         assert state.data["favorites"] == ["demo"]
@@ -309,7 +306,7 @@ async def test_explicit_empty_favorites_in_topic(tmp_path: Path) -> None:
         macro_board=MacroBoardConfig(favorites=[]),
     )
     try:
-        daemon.macros.start()
+        start_macros(daemon)
         state = daemon.store.get("macros")
         assert state is not None and state.data is not None
         assert state.data["favorites"] == []

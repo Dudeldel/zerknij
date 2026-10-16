@@ -2,8 +2,9 @@
 
 A step executor gets a step from the config and a `StepContext`, and returns `True` when the step
 was skipped (e.g. the program is already running). It reports an error through `ActionError` with a
-message only from constants. Tasks 5 and 6 add the `launch`, `browser.tab_group` and `terminal`
-executors at the end of the file; `browser.tabs` stands next to `browser.tab_group`.
+message only from constants. `step_executors` at the end of the file has an executor only for the
+kinds whose service or platform capability is there; a step without one fails at run time
+("krok niedostępny").
 """
 
 import asyncio
@@ -14,7 +15,10 @@ from typing import Any
 
 import structlog
 
-from zerknij.config import (
+from zerknij.contracts.browser import BrowserTabs
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.hubs.base import ExtensionError, to_action_error
+from zerknij.modules.macros.config import (
     ActionStep,
     BrowserTabsStep,
     LaunchStep,
@@ -24,11 +28,8 @@ from zerknij.config import (
     TerminalTab,
     WaitStep,
 )
-from zerknij.contracts.browser import BrowserTabs
-from zerknij.core.actions import ActionError, ActionRegistry
-from zerknij.hubs.base import ExtensionError, to_action_error
-from zerknij.macros.look import BUILTIN_LOOKS
-from zerknij.macros.model import ErrorBody, MacroOutcome, MacroResult, StepResult
+from zerknij.modules.macros.look import BUILTIN_LOOKS
+from zerknij.modules.macros.model import ErrorBody, MacroOutcome, MacroResult, StepResult
 from zerknij.platform.launcher import AppLauncher, LaunchError, ProcessCheckError
 from zerknij.platform.terminal import Terminal, TerminalTabSpec
 
@@ -81,7 +82,6 @@ class StepsMacro:
         self.icon = icon
         self.color = color
         self._steps = list(steps)
-        # No copy: tasks 5 and 6 add executors to the daemon's dictionary.
         self._executors = executors
         self._active = active
 
@@ -185,7 +185,7 @@ def launch_executor(launcher: AppLauncher) -> StepExecutor:
         try:
             if step.skip_if_running is not None and await launcher.is_running(step.skip_if_running):
                 return True
-            # Method from the object on every call: tests replace it with `Daemon.launcher`.
+            # Method from the object on every call: tests replace it on `Daemon.platform.launcher`.
             await launcher.launch(step.argv, env=step.env or None, login_shell=True)
         except LaunchError as exc:
             raise ActionError("failed", str(exc)) from exc
@@ -322,3 +322,25 @@ def terminal_executor(terminal: Terminal) -> StepExecutor:
         return False
 
     return execute
+
+
+def step_executors(
+    registry: ActionRegistry,
+    *,
+    launcher: AppLauncher | None,
+    terminal: Terminal | None,
+    tabs: BrowserTabs | None,
+) -> dict[str, StepExecutor]:
+    """Executors by step kind: `action` and `wait` always, the rest only with what they use."""
+    executors: dict[str, StepExecutor] = {
+        "action": action_executor(registry),
+        "wait": wait_executor,
+    }
+    if launcher is not None:
+        executors["launch"] = launch_executor(launcher)
+    if tabs is not None:
+        executors["browser.tab_group"] = tab_group_executor(tabs)
+        executors["browser.tabs"] = browser_tabs_executor(tabs)
+    if terminal is not None:
+        executors["terminal"] = terminal_executor(terminal)
+    return executors

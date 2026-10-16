@@ -16,8 +16,15 @@ from pydantic import ValidationError
 from zerknij.core.actions import ActionError
 from zerknij.core.clock import Clock
 from zerknij.core.events import EventBus
-from zerknij.macros.look import FAVORITES_MAX
-from zerknij.macros.model import ErrorBody, LastRun, Macro, MacroInfo, MacroOutcome, MacrosData
+from zerknij.modules.macros.look import FAVORITES_MAX
+from zerknij.modules.macros.model import (
+    ErrorBody,
+    LastRun,
+    Macro,
+    MacroInfo,
+    MacroOutcome,
+    MacrosData,
+)
 
 log = structlog.get_logger(__name__)
 

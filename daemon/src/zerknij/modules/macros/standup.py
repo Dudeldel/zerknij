@@ -14,15 +14,20 @@ from pathlib import Path
 import structlog
 from pydantic import BaseModel
 
-from zerknij.config import WEEKDAY_INDEX, StandupConfig, Weekday
-from zerknij.contracts.atlassian import JiraSearch, quote_jql
+from zerknij.contracts.atlassian import (
+    DEFAULT_TICKET_REGEX,
+    BranchInfo,
+    JiraSearch,
+    quote_jql,
+    ticket_from_branch,
+)
 from zerknij.core.clock import TZ, WEEKDAYS_SHORT_PL, Clock
 from zerknij.core.errors import SourceFailure
 from zerknij.core.git import FIELD_SEP, GitError, fetch, pushes_log
 from zerknij.core.preview import preview
-from zerknij.macros.look import BUILTIN_LOOKS
-from zerknij.macros.model import MacroOutcome
-from zerknij.modules.atlassian.branch import ticket_from_branch
+from zerknij.modules.macros.config import WEEKDAY_INDEX, StandupConfig, Weekday
+from zerknij.modules.macros.look import BUILTIN_LOOKS
+from zerknij.modules.macros.model import MacroOutcome
 
 log = structlog.get_logger(__name__)
 
@@ -63,6 +68,11 @@ class StandupResult(BaseModel):
     pushes: list[StandupPush]
     warnings: list[str]
     text: str
+
+
+def ticket_pattern(branch: BranchInfo | None) -> re.Pattern[str]:
+    """`atlassian.branch.pattern` from `BranchInfo`; without the atlassian module its default."""
+    return branch.pattern if branch is not None else re.compile(DEFAULT_TICKET_REGEX)
 
 
 def standup_since(today: date, workdays: Sequence[Weekday]) -> datetime:

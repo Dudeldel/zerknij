@@ -9,14 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from zerknij.contracts.atlassian import BranchInfo
+from zerknij.contracts.atlassian import BranchInfo, ticket_from_branch
 from zerknij.core.actions import ActionError
 from zerknij.core.git import GitError, current_branch, remote_url
 
-# `[0-9]`, not `\d`: `\d` matches Unicode digits (e.g. Arabic-Indic ones), and the key ends up in a
-# URL.
-TICKET_KEY_PATTERN = r"^[A-Z][A-Z0-9_]+-[0-9]+$"
-_TICKET_KEY = re.compile(TICKET_KEY_PATTERN)
 _SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 # scp (`git@bitbucket.org:ws/repo.git`) and URLs (`https://u@bitbucket.org/ws/repo`), host exactly
 # `bitbucket.org`; ws and repo are checked by `_SLUG`.
@@ -32,17 +28,6 @@ DETACHED_HEAD = "dev_repo nie jest na żadnej gałęzi"
 class BitbucketRemote:
     workspace: str
     repo: str
-
-
-def ticket_from_branch(branch: str, regex: re.Pattern[str]) -> str | None:
-    """Ticket key from group 1; a result not matching `TICKET_KEY_PATTERN` is `None`."""
-    match = regex.search(branch)
-    if match is None:
-        return None
-    key = match.group(1)
-    if key is None or _TICKET_KEY.fullmatch(key) is None:
-        return None
-    return key
 
 
 def _require_repo(dev_repo: Path | None) -> Path:

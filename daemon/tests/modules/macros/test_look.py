@@ -1,12 +1,12 @@
-"""Macro look contract (icons, colors, favorites): `macros/look.py`, `protocol/macro_icons.json`."""
+"""Macro look contract (icons, colors, favorites): `modules/macros/look.py`, `protocol/macro_icons.json`."""
 
 import json
 from pathlib import Path
 
 from zerknij.contracts.browser import TAB_GROUP_COLORS
-from zerknij.macros.look import BUILTIN_LOOKS, FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
+from zerknij.modules.macros.look import BUILTIN_LOOKS, FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 
-ICONS_FILE = Path(__file__).resolve().parents[2] / "protocol" / "macro_icons.json"
+ICONS_FILE = Path(__file__).resolve().parents[3] / "protocol" / "macro_icons.json"
 
 
 def test_icons_are_unique_names() -> None:

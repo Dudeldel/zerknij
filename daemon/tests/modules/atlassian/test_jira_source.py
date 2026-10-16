@@ -484,3 +484,25 @@ async def test_unavailable_jira_search_is_a_config_error() -> None:
         await service.search("x")
     assert info.value.kind == ErrorKind.CONFIG
     assert info.value.message == "Jira: brak sekcji atlassian.jira w config.yaml"
+
+
+async def test_jira_search_service_checks_status_names(respx_mock: respx.MockRouter) -> None:
+    without_to_test = [name for name in ALL_STATUSES if name != "To Test"]
+    respx_mock.get(f"{SITE}/rest/api/3/status").mock(
+        return_value=httpx.Response(200, json=status_list(without_to_test))
+    )
+    async with httpx.AsyncClient() as http:
+        service = JiraSearchService(JiraClient(http, api_url=SITE, credentials=CREDENTIALS), SITE)
+        assert await service.check_statuses(["In Dev"]) is None
+        problem = await service.check_statuses(["In Dev", "To Test"])
+    assert problem == format_unknown_statuses(
+        find_unknown_statuses(["In Dev", "To Test"], without_to_test)
+    )
+    assert problem is not None and problem.startswith('Jira: nieznane nazwy statusów: "To Test"')
+
+
+async def test_unavailable_jira_search_cannot_check_statuses() -> None:
+    with pytest.raises(SourceFailure) as info:
+        await JiraSearchService(None, None).check_statuses(["In Dev"])
+    assert info.value.kind == ErrorKind.CONFIG
+    assert info.value.message == "Jira: brak sekcji atlassian.jira w config.yaml"

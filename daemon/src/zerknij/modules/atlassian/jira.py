@@ -22,7 +22,7 @@ import httpx
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from zerknij.contracts.atlassian import JiraIssue, JiraSearch, quote_jql
+from zerknij.contracts.atlassian import TICKET_KEY_PATTERN, JiraIssue, JiraSearch, quote_jql
 from zerknij.contracts.browser import UrlOpener
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.clock import TZ
@@ -32,7 +32,7 @@ from zerknij.core.new_items import announce_new_items
 from zerknij.core.seen import SeenStore
 from zerknij.core.supervisor import PollingSource, Supervisor
 from zerknij.core.topics import ErrorKind
-from zerknij.modules.atlassian.branch import TICKET_KEY_PATTERN, branch_ticket
+from zerknij.modules.atlassian.branch import branch_ticket
 from zerknij.modules.atlassian.client import ResourceNotFound, request_json, shape_failure
 from zerknij.modules.atlassian.config import BranchConfig, JiraConfig
 from zerknij.modules.atlassian.secrets import AtlassianCredentials
@@ -434,6 +434,12 @@ class JiraSearchService:
         if self._client is None or self.site is None:
             raise SourceFailure(ErrorKind.CONFIG, NO_JIRA)
         return parse_issues(await self._client.search(jql), self.site)
+
+    async def check_statuses(self, names: Sequence[str]) -> str | None:
+        if self._client is None:
+            raise SourceFailure(ErrorKind.CONFIG, NO_JIRA)
+        unknown = find_unknown_statuses(names, await self._client.status_names())
+        return format_unknown_statuses(unknown) if unknown else None
 
 
 if TYPE_CHECKING:

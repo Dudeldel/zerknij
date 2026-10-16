@@ -1,7 +1,10 @@
-"""`doctor`: M7 desktop items (macros, standup) and their helpers (spec §4.4, §13)."""
+"""`doctor` lines of the macros module (macros, favorites, standup) and their helpers (spec §4.4,
+§13).
+"""
 
 import functools
 import os
+import re
 import shlex
 import subprocess
 from pathlib import Path
@@ -16,22 +19,30 @@ from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
 from tests.helpers.fake_proc import add_process
 from tests.helpers.jira_fixtures import ALL_STATUSES, CREDENTIALS, SITE, jira_config, status_list
 from tests.helpers.wait import wait_until
-from zerknij import doctor_desktop
-from zerknij.config import (
-    Config,
-    MacroBoardConfig,
-    MacroConfig,
-    StandupConfig,
-)
+from zerknij.config import Config
+from zerknij.contracts.atlassian import JiraSearch
 from zerknij.core import git
 from zerknij.core.checks import Check
 from zerknij.core.git import GitError
-from zerknij.doctor_desktop import (
+from zerknij.doctor import module_checks
+from zerknij.modules import atlassian, browser
+from zerknij.modules.atlassian import ATLASSIAN_SECTION
+from zerknij.modules.atlassian.jira import JiraClient, JiraSearchService
+from zerknij.modules.macros import MODULE
+from zerknij.modules.macros import checks as macro_checks
+from zerknij.modules.macros.checks import (
     check_favorites,
     check_macro,
     check_standup,
-    desktop_checks,
 )
+from zerknij.modules.macros.config import (
+    MACROS_SECTION,
+    MacroBoardConfig,
+    MacroConfig,
+    MacrosSection,
+    StandupConfig,
+)
+from zerknij.platform import Platform
 from zerknij.platform.linux import launcher as linux_launcher
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
@@ -331,9 +342,17 @@ def standup(repos: list[Path]) -> StandupConfig:
     return StandupConfig(repos=repos, author_email="ja@example.invalid")
 
 
+def jira_search(http: httpx.AsyncClient) -> JiraSearch:
+    """The atlassian module's `JiraSearch` for `atlassian.jira` from the fixtures."""
+    jira = jira_config()
+    return JiraSearchService(
+        JiraClient(http, api_url=jira.api_url, credentials=CREDENTIALS), jira.site
+    )
+
+
 async def test_standup_patterns_and_branches_without_ticket(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, REFS)
-    check = await check_standup(make_config(standup=standup([repo])), None)
+    check = await check_standup(standup([repo]), branch=None, jira=None)
     assert check.name == "standup"
     assert not check.ok
     assert "wzorce bez gałęzi: origin/HEAD, origin/main, origin/release*" in check.detail
@@ -342,7 +361,7 @@ async def test_standup_patterns_and_branches_without_ticket(tmp_path: Path) -> N
 
 async def test_standup_note_lists_branches_without_ticket(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
-    check = await check_standup(make_config(standup=standup([repo])), None)
+    check = await check_standup(standup([repo]), branch=None, jira=None)
     assert check == Check(
         "standup",
         True,
@@ -353,7 +372,7 @@ async def test_standup_note_lists_branches_without_ticket(tmp_path: Path) -> Non
 async def test_standup_note_has_at_most_ten_examples(tmp_path: Path) -> None:
     extra = [f"origin/x{n:02d}" for n in range(12)]
     repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1", *extra])
-    check = await check_standup(make_config(standup=standup([repo])), None)
+    check = await check_standup(standup([repo]), branch=None, jira=None)
     assert check.ok
     examples = ", ".join(["hotfix-abc", *(f"x{n:02d}" for n in range(9))])
     assert check.detail == (
@@ -364,7 +383,7 @@ async def test_standup_note_has_at_most_ten_examples(tmp_path: Path) -> None:
 async def test_standup_repo_that_is_not_git(tmp_path: Path) -> None:
     plain = tmp_path / "zwykly"
     plain.mkdir()
-    check = await check_standup(make_config(standup=standup([plain])), None)
+    check = await check_standup(standup([plain]), branch=None, jira=None)
     assert check == Check("standup", False, f"{plain}: to nie jest repozytorium git")
 
 
@@ -376,8 +395,8 @@ async def test_standup_unknown_statuses_from_jira(
     respx_mock.get(f"{SITE}/rest/api/3/status").mock(
         return_value=httpx.Response(200, json=status_list(without_to_test))
     )
-    config = make_config(standup=standup([repo]), jira=jira_config())
-    check = await check_standup(config, make_secrets(jira=CREDENTIALS))
+    async with httpx.AsyncClient() as http:
+        check = await check_standup(standup([repo]), branch=None, jira=jira_search(http))
     assert not check.ok
     assert 'Jira: nieznane nazwy statusów: "To Test"' in check.detail
     assert "SEKRET" not in check.detail
@@ -388,8 +407,8 @@ async def test_standup_known_statuses(tmp_path: Path, respx_mock: respx.MockRout
     respx_mock.get(f"{SITE}/rest/api/3/status").mock(
         return_value=httpx.Response(200, json=status_list(ALL_STATUSES))
     )
-    config = make_config(standup=standup([repo]), jira=jira_config())
-    check = await check_standup(config, make_secrets(jira=CREDENTIALS))
+    async with httpx.AsyncClient() as http:
+        check = await check_standup(standup([repo]), branch=None, jira=jira_search(http))
     assert check.ok
 
 
@@ -400,14 +419,21 @@ async def test_standup_jira_error_is_a_problem(
     respx_mock.get(f"{SITE}/rest/api/3/status").mock(
         return_value=httpx.Response(503, text="SEKRET")
     )
-    config = make_config(standup=standup([repo]), jira=jira_config())
-    check = await check_standup(config, make_secrets(jira=CREDENTIALS))
+    async with httpx.AsyncClient() as http:
+        check = await check_standup(standup([repo]), branch=None, jira=jira_search(http))
     assert not check.ok
     assert "503" in check.detail
     assert "SEKRET" not in check.detail
 
 
-# --- desktop_checks ---
+# --- the module's lines (as `doctor` runs them) ---
+
+
+async def module_lines(config: Config, platform: Platform) -> list[Check]:
+    """The macros module's `doctor` lines: built as in `doctor` (alone, without other modules)."""
+    regular, optional = await module_checks(config, None, platform, (MODULE,))
+    assert optional == []
+    return regular
 
 
 async def test_desktop_checks_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -421,7 +447,7 @@ async def test_desktop_checks_order(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         ],
         standup=standup([repo]),
     )
-    names = [check.name for check in await desktop_checks(config, None, linux_platform())]
+    names = [check.name for check in await module_lines(config, linux_platform())]
     assert names == [
         "makro startup",
         "makro drugie",
@@ -435,11 +461,23 @@ async def test_desktop_checks_without_macros_and_standup(
 ) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     install_fake_pactl(tmp_path, monkeypatch)
-    names = [check.name for check in await desktop_checks(Config(), None, linux_platform())]
+    names = [check.name for check in await module_lines(Config(), linux_platform())]
     assert names == ["ulubione makra"]
 
 
 # --- favorite macros ---
+
+
+def section(config: Config) -> MacrosSection:
+    macros = config.section(MACROS_SECTION)
+    assert macros is not None  # enabled by default
+    return macros
+
+
+def branch_actions(config: Config) -> frozenset[str]:
+    """`BranchInfo.branch_actions()` of the atlassian module for this config (Jira only)."""
+    jira = config.section(ATLASSIAN_SECTION)
+    return frozenset({"branch.open_ticket"}) if jira is not None and jira.jira else frozenset()
 
 
 def wait_macros(*ids: str) -> list[MacroConfig]:
@@ -451,12 +489,16 @@ def test_favorites_from_config() -> None:
         macros=wait_macros("startup", "lock", "jira"),
         macro_board=MacroBoardConfig(favorites=["jira", "startup"]),
     )
-    assert check_favorites(config) == Check("ulubione makra", True, "jira, startup")
+    assert check_favorites(section(config), branch_actions(config)) == Check(
+        "ulubione makra", True, "jira, startup"
+    )
 
 
 def test_favorites_without_board_are_first_three_available() -> None:
     config = make_config(macros=wait_macros("a", "b", "c", "d"))
-    assert check_favorites(config) == Check("ulubione makra", True, "a, b, c")
+    assert check_favorites(section(config), branch_actions(config)) == Check(
+        "ulubione makra", True, "a, b, c"
+    )
 
 
 def test_favorites_default_counts_builtin_after_config_macros() -> None:
@@ -465,12 +507,16 @@ def test_favorites_default_counts_builtin_after_config_macros() -> None:
         standup=standup([Path("/r")]),
         jira=jira_config(),
     )
-    assert check_favorites(config) == Check("ulubione makra", True, "a, b, standup")
+    assert check_favorites(section(config), branch_actions(config)) == Check(
+        "ulubione makra", True, "a, b, standup"
+    )
 
 
 def test_favorites_default_with_jira_only_ends_with_open_ticket() -> None:
     config = make_config(macros=wait_macros("a"), jira=jira_config())
-    assert check_favorites(config) == Check("ulubione makra", True, "a, branch.open_ticket")
+    assert check_favorites(section(config), branch_actions(config)) == Check(
+        "ulubione makra", True, "a, branch.open_ticket"
+    )
 
 
 def test_favorites_skip_standup_without_section() -> None:
@@ -478,7 +524,7 @@ def test_favorites_skip_standup_without_section() -> None:
         macros=wait_macros("demo"),
         macro_board=MacroBoardConfig(favorites=["standup", "demo"]),
     )
-    assert check_favorites(config) == Check(
+    assert check_favorites(section(config), branch_actions(config)) == Check(
         "ulubione makra", True, "demo; pominięte: standup (brak sekcji standup)"
     )
 
@@ -488,7 +534,7 @@ def test_favorites_skip_open_ticket_without_jira() -> None:
         macros=wait_macros("demo"),
         macro_board=MacroBoardConfig(favorites=["demo", "branch.open_ticket"]),
     )
-    assert check_favorites(config) == Check(
+    assert check_favorites(section(config), branch_actions(config)) == Check(
         "ulubione makra", True, "demo; pominięte: branch.open_ticket (brak sekcji atlassian.jira)"
     )
 
@@ -498,17 +544,21 @@ def test_favorites_builtin_with_its_section_is_kept() -> None:
         standup=standup([Path("/r")]),
         macro_board=MacroBoardConfig(favorites=["standup"]),
     )
-    assert check_favorites(config) == Check("ulubione makra", True, "standup")
+    assert check_favorites(section(config), branch_actions(config)) == Check(
+        "ulubione makra", True, "standup"
+    )
 
 
 def test_favorites_empty_list() -> None:
     config = make_config(macros=wait_macros("a"), macro_board=MacroBoardConfig(favorites=[]))
-    assert check_favorites(config) == Check("ulubione makra", True, "brak (tylko „Wszystkie”)")
+    assert check_favorites(section(config), branch_actions(config)) == Check(
+        "ulubione makra", True, "brak (tylko „Wszystkie”)"
+    )
 
 
 def test_favorites_all_skipped_has_no_published_ids() -> None:
     config = make_config(macro_board=MacroBoardConfig(favorites=["standup"]))
-    assert check_favorites(config) == Check(
+    assert check_favorites(section(config), branch_actions(config)) == Check(
         "ulubione makra",
         True,
         "brak (tylko „Wszystkie”); pominięte: standup (brak sekcji standup)",
@@ -516,7 +566,9 @@ def test_favorites_all_skipped_has_no_published_ids() -> None:
 
 
 def test_favorites_without_any_macros() -> None:
-    assert check_favorites(Config()) == Check("ulubione makra", True, "brak (tylko „Wszystkie”)")
+    assert check_favorites(MacrosSection(), frozenset()) == Check(
+        "ulubione makra", True, "brak (tylko „Wszystkie”)"
+    )
 
 
 # --- service PATH and the program check limit ---
@@ -568,7 +620,7 @@ async def test_without_systemctl_terminal_path_is_used_with_a_caveat(
     assert check == Check(
         "makro startup",
         False,
-        f"brakprogramu-ds: nie ma w PATH powłoki logowania; {doctor_desktop.UNKNOWN_SERVICE_PATH}",
+        f"brakprogramu-ds: nie ma w PATH powłoki logowania; {macro_checks.UNKNOWN_SERVICE_PATH}",
     )
 
 
@@ -600,3 +652,99 @@ async def test_generic_launcher_in_argv_does_not_give_candidates(
     assert check == Check(
         "makro startup", True, "Aplikacja: aplikacja nie działa, nazwy nie sprawdzono"
     )
+
+
+# --- step kinds without an executor ---
+
+
+async def test_macro_step_kind_without_executor_is_unavailable() -> None:
+    steps = (
+        {"browser.tabs": {"tabs": ["https://mail.google.com/"]}},
+        {"browser.tab_group": {"title": "t", "color": "blue", "urls": ["https://x.example/"]}},
+        {"wait": {"seconds": 1}},
+    )
+    check = await check_macro(
+        macro(*steps), launcher=None, terminal=None, available={"action", "wait"}
+    )
+    assert check == Check(
+        "makro startup", False, "browser.tabs: niedostępny; browser.tab_group: niedostępny"
+    )
+
+
+async def test_unavailable_kind_is_reported_once_without_its_other_checks(
+    launcher: LinuxLauncher,
+) -> None:
+    steps = (
+        {"launch": {"argv": ["brakprogramu-ds"], "skip_if_running": "brak"}},
+        {"launch": {"argv": ["inny-brak-ds"]}},
+    )
+    check = await check_macro(macro(*steps), launcher=launcher, terminal=None, available={"wait"})
+    assert check == Check("makro startup", False, "launch: niedostępny")
+
+
+# --- the module's lines with the atlassian services ---
+
+
+class Branch:
+    """`BranchInfo` with a custom pattern and the Jira `branch.*` action."""
+
+    pattern = re.compile(r"^feature/([A-Z]+-\d+)")
+
+    def ticket_from_branch(self, branch: str) -> str | None:
+        return None
+
+    def branch_actions(self) -> frozenset[str]:
+        return frozenset({"branch.open_ticket"})
+
+
+async def test_standup_uses_the_branch_info_pattern(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
+    check = await check_standup(standup([repo]), branch=Branch(), jira=None)
+    assert check == Check(
+        "standup",
+        True,
+        "app: 2 gałęzi bez klucza ticketu poza exclude_branches, np. DEMO-1-x, hotfix-abc",
+    )
+
+
+def test_favorites_follow_the_branch_actions() -> None:
+    config = make_config(
+        macros=wait_macros("demo"),
+        macro_board=MacroBoardConfig(favorites=["demo", "branch.open_ticket"]),
+    )
+    actions = Branch().branch_actions()
+    assert check_favorites(section(config), actions) == Check(
+        "ulubione makra", True, "demo, branch.open_ticket"
+    )
+
+
+async def test_module_lines_with_atlassian_services(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, respx_mock: respx.MockRouter
+) -> None:
+    """Built as in `doctor` with the browser and atlassian modules: favorites from `BranchInfo`,
+    standup statuses through `JiraSearch` (credentials from secrets.yaml).
+    """
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
+    install_fake_pactl(tmp_path, monkeypatch)
+    without_to_test = [name for name in ALL_STATUSES if name != "To Test"]
+    respx_mock.get(f"{SITE}/rest/api/3/status").mock(
+        return_value=httpx.Response(200, json=status_list(without_to_test))
+    )
+    respx_mock.route(url__startswith=SITE).mock(return_value=httpx.Response(503))
+    repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
+    config = make_config(
+        macros=wait_macros("demo"),
+        macro_board=MacroBoardConfig(favorites=["branch.open_ticket", "demo"]),
+        standup=standup([repo]),
+        jira=jira_config(),
+    )
+    modules = (browser.MODULE, atlassian.MODULE, MODULE)
+    regular, _ = await module_checks(
+        config, make_secrets(jira=CREDENTIALS), linux_platform(), modules
+    )
+    by_name = {check.name: check for check in regular}
+    assert by_name["makro demo"] == Check("makro demo", True, "1 kroków")
+    assert by_name["ulubione makra"] == Check("ulubione makra", True, "branch.open_ticket, demo")
+    assert by_name["standup"].ok is False
+    assert by_name["standup"].detail.startswith('Jira: nieznane nazwy statusów: "To Test"')
+    assert [check.name for check in regular][-3:] == ["makro demo", "ulubione makra", "standup"]

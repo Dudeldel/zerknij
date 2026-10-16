@@ -17,10 +17,29 @@ from tests.modules.google.test_app import (
 from tests.test_app import NO_BUS, WEATHER, make_daemon
 from zerknij.app import Daemon
 from zerknij.contracts.browser import URL_OPENER
+from zerknij.core.checks import Check
 from zerknij.core.topics import TopicStatus
 from zerknij.modules import mail, weather
+from zerknij.modules.macros.config import MacroConfig
 
 OFF = {"enabled": False}
+TABS_MACRO = MacroConfig.model_validate(
+    {
+        "id": "karty",
+        "label": "Karty",
+        "steps": [
+            {
+                "browser.tab_group": {
+                    "title": "komunikacja",
+                    "color": "blue",
+                    "urls": ["https://chat.google.com/"],
+                }
+            },
+            {"browser.tabs": {"tabs": ["https://mail.google.com/"]}},
+            {"wait": {"seconds": 1}},
+        ],
+    }
+)
 SERVICE_REASON = "Wymaga UrlOpener z modułu browser, który jest wyłączony"
 
 
@@ -33,8 +52,10 @@ def disabled_reason(daemon: Daemon, topic: str) -> str | None:
     return state.error.message
 
 
-def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path: Path) -> None:
-    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER, browser=OFF)
+async def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path: Path) -> None:
+    daemon = make_daemon(
+        NO_BUS, tmp_path / "state.db", weather=WEATHER, browser=OFF, macros=[TABS_MACRO]
+    )
     try:
         assert [m.id for m in daemon.resolution.enabled] == [
             "weather",
@@ -42,13 +63,19 @@ def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path: Path
             "media",
             "mic",
             "system",
+            "macros",
         ]
         assert disabled_reason(daemon, "messengers") == "Wyłączony w config.yaml (enabled: false)"
         assert "chrome" not in daemon.extensions
         assert URL_OPENER not in daemon.services
         assert "messengers.open" not in daemon.registry.names()
-        assert "browser.tab_group" not in daemon.step_executors
-        assert "browser.tabs" not in daemon.step_executors
+        # The macros run without `BrowserTabs`: `doctor` reports the browser steps.
+        (tabs_line, _favorites) = [
+            line for check in daemon.module("macros").checks for line in await check()
+        ]
+        assert tabs_line == Check(
+            "makro karty", False, "browser.tab_group: niedostępny; browser.tabs: niedostępny"
+        )
         # Modules and hand-wired parts without their sections keep their own reasons.
         assert disabled_reason(daemon, "jira") == "Brak sekcji atlassian w config.yaml"
         assert disabled_reason(daemon, "calendar") == "Brak sekcji google w config.yaml"

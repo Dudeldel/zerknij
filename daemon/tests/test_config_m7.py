@@ -6,11 +6,14 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from zerknij import config as config_module
-from zerknij.config import (
+from zerknij.config import Config, ConfigError, load_config
+from zerknij.contracts import browser as contracts_browser
+from zerknij.modules.browser import hub as browser
+from zerknij.modules.macros.config import (
     BUILTIN_MACRO_IDS,
     DEFAULT_EXCLUDE_BRANCHES,
     DEFAULT_STEP_TIMEOUT_S,
+    MACRO_ID_MAX,
     MACROS_SECTION,
     MAX_STEP_TIMEOUT_S,
     STEP_KINDS,
@@ -19,8 +22,6 @@ from zerknij.config import (
     ActionStep,
     BrowserTab,
     BrowserTabsStep,
-    Config,
-    ConfigError,
     LaunchStep,
     MacroBoardConfig,
     MacrosSection,
@@ -29,11 +30,8 @@ from zerknij.config import (
     TerminalStep,
     TerminalTab,
     WaitStep,
-    load_config,
 )
-from zerknij.contracts import browser as contracts_browser
-from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
-from zerknij.modules.browser import hub as browser
+from zerknij.modules.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 from zerknij.modules.media.config import MEDIA_SECTION, MediaConfig
 
 REPO = Path(__file__).parents[1]
@@ -139,7 +137,7 @@ def test_constants() -> None:
         "origin/stable*",
         "origin/release*",
     ]
-    assert config_module.MACRO_ID_MAX == 64
+    assert MACRO_ID_MAX == 64
 
 
 def test_explicit_timeout_wins(tmp_path: Path) -> None:

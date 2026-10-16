@@ -8,19 +8,19 @@ import pytest
 
 from tests.helpers.clock import FakeClock
 from tests.helpers.wait import wait_until
-from zerknij.actions import macros as macro_actions
-from zerknij.actions.macros import (
+from zerknij.core import actions as core_actions
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.events import EventBus
+from zerknij.modules.macros import actions as macro_actions
+from zerknij.modules.macros.actions import (
     MACRO_ACTION_TIMEOUT_S,
     MacroRunParams,
     register_macro_actions,
 )
-from zerknij.config import ActionStep, MacroStep, WaitStep
-from zerknij.core import actions as core_actions
-from zerknij.core.actions import ActionError, ActionRegistry
-from zerknij.core.events import EventBus
-from zerknij.macros.engine import MacroEngine
-from zerknij.macros.model import MacrosData
-from zerknij.macros.steps import StepExecutor, StepsMacro, action_executor, wait_executor
+from zerknij.modules.macros.config import ActionStep, MacroStep, WaitStep
+from zerknij.modules.macros.engine import MacroEngine
+from zerknij.modules.macros.model import MacrosData
+from zerknij.modules.macros.steps import StepExecutor, StepsMacro, action_executor, wait_executor
 
 
 class Env:

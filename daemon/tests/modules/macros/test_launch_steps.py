@@ -6,10 +6,16 @@ from typing import Any
 
 import pytest
 
-from zerknij.config import BrowserTab, BrowserTabsStep, LaunchStep, TabGroupStep, WaitStep
 from zerknij.core.actions import ActionError
 from zerknij.hubs.base import ExtensionTimeout, ExtensionUnavailable
-from zerknij.macros.steps import (
+from zerknij.modules.macros.config import (
+    BrowserTab,
+    BrowserTabsStep,
+    LaunchStep,
+    TabGroupStep,
+    WaitStep,
+)
+from zerknij.modules.macros.steps import (
     StepContext,
     StepExecutor,
     StepsMacro,

@@ -9,15 +9,15 @@ import pytest
 from tests.helpers.clock import FakeClock
 from tests.helpers.wait import wait_until
 from zerknij.catalog import full_catalog
-from zerknij.config import ActionStep, WaitStep
 from zerknij.core.actions import ActionError
 from zerknij.core.events import Event, EventBus, EventSubscription
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.topics import TopicState, TopicStatus
-from zerknij.macros import engine as engine_module
-from zerknij.macros.engine import CLOSE_TIMEOUT_S, TOPIC, MacroEngine
-from zerknij.macros.model import ErrorBody, LastRun, MacroOutcome, MacrosData
-from zerknij.macros.steps import StepContext, StepsMacro, wait_executor
+from zerknij.modules.macros import engine as engine_module
+from zerknij.modules.macros.config import ActionStep, WaitStep
+from zerknij.modules.macros.engine import CLOSE_TIMEOUT_S, TOPIC, MacroEngine
+from zerknij.modules.macros.model import ErrorBody, LastRun, MacroOutcome, MacrosData
+from zerknij.modules.macros.steps import StepContext, StepsMacro, wait_executor
 
 RESULT: dict[str, Any] = {
     "ok": True,

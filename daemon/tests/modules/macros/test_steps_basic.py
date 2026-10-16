@@ -9,7 +9,8 @@ import pytest
 import structlog
 from pydantic import BaseModel, ConfigDict
 
-from zerknij.config import (
+from zerknij.core.actions import ActionError, ActionRegistry, NoParams
+from zerknij.modules.macros.config import (
     ActionStep,
     LaunchStep,
     MacroStep,
@@ -17,9 +18,8 @@ from zerknij.config import (
     TerminalTab,
     WaitStep,
 )
-from zerknij.core.actions import ActionError, ActionRegistry, NoParams
-from zerknij.macros.model import ErrorBody, MacroOutcome
-from zerknij.macros.steps import (
+from zerknij.modules.macros.model import ErrorBody, MacroOutcome
+from zerknij.modules.macros.steps import (
     BRANCH_MACRO_LABELS,
     LOCKED_MESSAGE,
     StepContext,
@@ -27,8 +27,11 @@ from zerknij.macros.steps import (
     StepsMacro,
     action_executor,
     branch_macros,
+    step_executors,
     wait_executor,
 )
+from zerknij.platform.linux.launcher import LinuxLauncher
+from zerknij.platform.linux.terminal import LinuxTerminal
 
 
 def ok_step(index: int, *, skipped: bool = False) -> dict[str, Any]:
@@ -443,3 +446,34 @@ async def test_branch_macro_respects_lock() -> None:
     outcome = await open_ticket.run()
     assert calls == []
     assert outcome.error == ErrorBody(code="locked", message=LOCKED_MESSAGE)
+
+
+class NoTabs:
+    async def tab_group(self, title: str, color: str, urls: Any) -> dict[str, Any]:
+        return {}
+
+    async def open_tabs(self, tabs: Any) -> dict[str, Any]:
+        return {}
+
+
+def test_step_executors_only_for_what_is_there() -> None:
+    registry = ActionRegistry()
+    bare = step_executors(registry, launcher=None, terminal=None, tabs=None)
+    assert list(bare) == ["action", "wait"]
+    assert bare["wait"] is wait_executor
+    launcher = LinuxLauncher()
+    full = step_executors(
+        registry, launcher=launcher, terminal=LinuxTerminal(launcher), tabs=NoTabs()
+    )
+    assert list(full) == [
+        "action",
+        "wait",
+        "launch",
+        "browser.tab_group",
+        "browser.tabs",
+        "terminal",
+    ]
+    without_browser = step_executors(
+        registry, launcher=launcher, terminal=LinuxTerminal(launcher), tabs=None
+    )
+    assert list(without_browser) == ["action", "wait", "launch", "terminal"]

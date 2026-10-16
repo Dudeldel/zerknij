@@ -1,7 +1,9 @@
 """`standup` macro (spec §10.3): cutoff date, JQL, pushes, text and `StandupMacro`."""
 
+import functools
 import json
 import os
+import re
 import shutil
 import subprocess
 from datetime import date, datetime
@@ -18,14 +20,24 @@ from tests.helpers.clock import PinnedClock
 from tests.helpers.config import make_secrets
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.jira_fixtures import CREDENTIALS, SITE, issue, jira_config, search_page
+from tests.helpers.macros import macro_ids, start_macros
 from tests.helpers.wait import wait_until
-from tests.test_app import AUTH, NO_BUS, make_daemon, receive_until, snapshot_with_session
+from tests.test_app import (
+    AUTH,
+    NO_BUS,
+    make_daemon,
+    receive_until,
+    session_active,
+    snapshot_with_session,
+)
 from zerknij.app import Daemon
-from zerknij.config import MacroConfig, StandupConfig, Weekday
 from zerknij.contracts.atlassian import JiraSearch
 from zerknij.core.clock import TZ
 from zerknij.core.git import FIELD_SEP
-from zerknij.macros.standup import (
+from zerknij.modules.atlassian.config import BranchConfig
+from zerknij.modules.atlassian.jira import JiraClient, JiraSearchService
+from zerknij.modules.macros.config import MacroConfig, StandupConfig, Weekday
+from zerknij.modules.macros.standup import (
     StandupCommit,
     StandupIssue,
     StandupMacro,
@@ -36,9 +48,8 @@ from zerknij.macros.standup import (
     parse_pushes,
     standup_since,
     standup_text,
+    ticket_pattern,
 )
-from zerknij.modules.atlassian.config import BranchConfig
-from zerknij.modules.atlassian.jira import JiraClient, JiraSearchService
 
 REGEX = BranchConfig().pattern
 SEARCH = SITE + "/rest/api/3/search/jql"
@@ -108,6 +119,21 @@ def test_done_jql_escapes_status_names() -> None:
 
 def test_in_progress_jql_escapes_quotes() -> None:
     assert in_progress_jql('In "Dev"') == ('assignee = currentUser() AND status = "In \\"Dev\\""')
+
+
+def test_ticket_pattern_without_branch_info_is_the_atlassian_default() -> None:
+    assert ticket_pattern(None) == REGEX
+
+    class Branch:
+        pattern = re.compile(r"^feature/([A-Z]+-\d+)")
+
+        def ticket_from_branch(self, branch: str) -> str | None:
+            return None
+
+        def branch_actions(self) -> frozenset[str]:
+            return frozenset()
+
+    assert ticket_pattern(Branch()) is Branch.pattern
 
 
 def line(sha: str, source: str, subject: str, when: str) -> str:
@@ -451,7 +477,8 @@ OTHER = MacroConfig.model_validate(
 async def test_daemon_registers_standup_after_config_macros(tmp_path: Path) -> None:
     daemon = standup_daemon(NO_BUS, tmp_path, [tmp_path / "brak"])
     try:
-        assert daemon.macros.ids() == ["inne", "standup", "branch.open_ticket"]
+        start_macros(daemon)
+        assert macro_ids(daemon) == ["inne", "standup", "branch.open_ticket"]
     finally:
         await daemon.stop()
 
@@ -459,7 +486,8 @@ async def test_daemon_registers_standup_after_config_macros(tmp_path: Path) -> N
 async def test_daemon_without_standup_section_has_no_standup(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
-        assert "standup" not in daemon.macros.ids()
+        start_macros(daemon)
+        assert "standup" not in macro_ids(daemon)
     finally:
         await daemon.stop()
 
@@ -475,7 +503,7 @@ async def test_daemon_macro_run_standup_over_http(
     daemon = standup_daemon(private_bus, tmp_path, [work])
     await daemon.start()
     try:
-        await wait_until(daemon._session_active, timeout=3)
+        await wait_until(functools.partial(session_active, daemon), timeout=3)
         url = f"http://127.0.0.1:{daemon.server.bound_port}"
         async with aiohttp.ClientSession(headers=AUTH) as http:
             response = await http.post(f"{url}/api/v1/actions/macro.run", json={"id": "standup"})
@@ -502,13 +530,13 @@ async def test_daemon_standup_finished_after_lock_has_only_id_and_ok(
         # Lock during the Jira query: the macro finishes with the session already locked.
         assert desktop.session is not None
         desktop.session.set_locked(True)
-        await wait_until(lambda: not daemon._session_active(), timeout=3)
+        await wait_until(lambda: not session_active(daemon), timeout=3)
         return httpx.Response(200, json=search_page([issue("DEMO-1", summary="SEKRET")]))
 
     respx_mock.post(SEARCH).mock(side_effect=lock_then_answer)
     await daemon.start()
     try:
-        await wait_until(daemon._session_active, timeout=3)
+        await wait_until(functools.partial(session_active, daemon), timeout=3)
         url = f"http://127.0.0.1:{daemon.server.bound_port}"
         async with (
             aiohttp.ClientSession(headers=AUTH) as http,

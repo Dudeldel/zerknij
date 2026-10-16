@@ -9,11 +9,9 @@ from pydantic import BaseModel
 
 from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
-    MACROS_SECTION,
     UNMIGRATED_SECTIONS,
     Config,
     ConfigError,
-    MacrosSection,
     config_from_raw,
     known_sections,
     load_config,
@@ -28,6 +26,7 @@ from zerknij.modules.claude.config import CLAUDE_SECTION, ClaudeConfig
 from zerknij.modules.discord.config import DISCORD_SECTION
 from zerknij.modules.google import GOOGLE_SECTION
 from zerknij.modules.google.config import GoogleSection
+from zerknij.modules.macros.config import MACROS_SECTION, MacrosSection
 from zerknij.modules.mail.config import MAIL_SECTION
 from zerknij.modules.media.config import MEDIA_SECTION, MediaConfig
 from zerknij.modules.mic.config import MIC_SECTION, MicConfig
@@ -197,9 +196,11 @@ def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
         MIC_SECTION,
         SYSTEM_SECTION,
         DISCORD_SECTION,
+        MACROS_SECTION,
     )
-    assert [spec.id for spec in UNMIGRATED_SECTIONS] == ["macros"]
-    assert {spec.id for spec in UNMIGRATED_SECTIONS if spec.default_enabled} == {"macros"}
+    # The macros were the last unmigrated section; F1 removes the transition.
+    assert UNMIGRATED_SECTIONS == ()
+    assert MACROS_SECTION.default_enabled is True
 
 
 def test_unknown_top_level_key() -> None:
@@ -355,17 +356,23 @@ def test_switched_off_section_keeps_its_settings_unvalidated() -> None:
     assert config.section(_ON_SECTION) is None
 
 
+def test_enabled_false_is_rejected_for_unmigrated_sections(monkeypatch: pytest.MonkeyPatch) -> None:
+    # No section is unmigrated any more (`UNMIGRATED_SECTIONS == ()`); the rejection stays until
+    # F1 removes it, so it is checked on a section marked unmigrated for the test.
+    monkeypatch.setattr("zerknij.config._UNMIGRATED_IDS", frozenset({"weather"}))
+    text = "version: 2\nweather: {enabled: false, latitude: 52.2, longitude: 21.0}\n"
+    assert "  - weather.enabled: wyłączanie tej sekcji jeszcze nieobsługiwane" in error(text)
+
+
 @pytest.mark.parametrize(
     "text",
-    [
-        *(f"version: 2\n{spec.id}: {{enabled: false}}\n" for spec in UNMIGRATED_SECTIONS),
-        "version: 2\nmacros: {enabled: false, items: []}\n",
-    ],
-    ids=[*(spec.id for spec in UNMIGRATED_SECTIONS), "macros-with-settings"],
+    ["version: 2\nmacros: {enabled: false}\n", "version: 2\nmacros: {enabled: false, items: []}\n"],
+    ids=["macros", "macros-with-settings"],
 )
-def test_enabled_false_is_rejected_for_unmigrated_sections(text: str) -> None:
-    section = next(iter(raw(text).keys() - {"version"}))
-    assert f"  - {section}.enabled: wyłączanie tej sekcji jeszcze nieobsługiwane" in error(text)
+def test_migrated_macros_can_be_switched_off(text: str) -> None:
+    config = config_from_raw(raw(text), source="cfg.yaml")
+    assert config.switched_off == frozenset({"macros"})
+    assert config.section(MACROS_SECTION) is None
 
 
 def test_migrated_weather_can_be_switched_off() -> None:
@@ -413,7 +420,7 @@ def test_enabled_switch_works_for_sections_passed_explicitly() -> None:
 def test_v1_migration_adds_no_enabled_key() -> None:
     v1 = raw((FIXTURES / "config_v1_full.yaml").read_text(encoding="utf-8"))
     migrated = migrate_config_1_to_2(v1)
-    section_ids = {spec.id for spec in UNMIGRATED_SECTIONS} | {MAIL_SECTION.id}
+    section_ids = {MACROS_SECTION.id, MAIL_SECTION.id}
     sections = {key: value for key, value in migrated.items() if key in section_ids}
     assert sections and all("enabled" not in value for value in sections.values())
     assert config_from_raw(v1, source="v1.yaml").switched_off == frozenset()

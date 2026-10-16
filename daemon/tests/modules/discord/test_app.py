@@ -50,7 +50,7 @@ async def test_action_launches_discord(tmp_path: Path, monkeypatch: pytest.Monke
     ) -> None:
         calls.append((list(argv), login_shell))
 
-    monkeypatch.setattr(daemon.launcher, "launch", launch)
+    monkeypatch.setattr(daemon.platform.launcher, "launch", launch)
     try:
         assert await daemon.registry.invoke("discord.open", {}, active=True) == {}
         assert calls == [(["discord"], True)]

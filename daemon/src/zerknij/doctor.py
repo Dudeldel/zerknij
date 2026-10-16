@@ -33,7 +33,6 @@ from zerknij.core.modules import (
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
-from zerknij.doctor_desktop import desktop_checks
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.atlassian.checks import DISCOVERY_NAME
@@ -426,12 +425,11 @@ async def run_checks(
     else:
         checks.append(Check("blokada", False, "Brak wykrywania blokady na tej platformie"))
     if config is not None:
-        # Module checks (registry order, `weather` first) right after lock detection, then the
-        # hand-wired checks.
+        # Module checks (registry order, `weather` first, `macros` last) right after lock
+        # detection, then the USB display.
         options = [DISCOVER_REPOS_OPTION] if discover_repos else []
         regular, optional = await module_checks(config, secrets, platform, modules, options=options)
         checks.extend(regular)
-        checks.extend(await desktop_checks(config, secrets, platform))
         if config.display_usb.enabled:
             if platform.serial is not None:
                 checks.extend(await platform.serial.diagnose())

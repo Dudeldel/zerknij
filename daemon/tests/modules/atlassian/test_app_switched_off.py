@@ -4,6 +4,7 @@ from pathlib import Path
 
 from tests.helpers.bitbucket_fixtures import bitbucket_config
 from tests.helpers.jira_fixtures import jira_config
+from tests.helpers.macros import macro_ids, start_macros
 from tests.test_app import NO_BUS, RecordingFactory, make_daemon
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.core.topics import TopicStatus
@@ -35,6 +36,7 @@ def test_configured_parts_without_secrets_do_not_stop_the_start(tmp_path: Path) 
         assert JIRA_SEARCH not in daemon.services and BRANCH_INFO not in daemon.services
         names = daemon.registry.names()
         assert not {"jira.open", "bitbucket.open", "branch.open_ticket"} & set(names)
-        assert daemon.macros.ids() == []  # no branch macros without `BranchInfo`
+        start_macros(daemon)
+        assert macro_ids(daemon) == []  # no branch macros without `BranchInfo`
     finally:
         daemon.db.close()

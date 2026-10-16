@@ -3,12 +3,13 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+from zerknij.contracts.atlassian import ticket_from_branch
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
 from zerknij.core.git import GitError, current_branch, remote_url
 from zerknij.core.http import make_http_client
 from zerknij.modules.atlassian.bitbucket import BitbucketClient
-from zerknij.modules.atlassian.branch import parse_bitbucket_remote, ticket_from_branch
+from zerknij.modules.atlassian.branch import parse_bitbucket_remote
 from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.jira import (
     JiraClient,

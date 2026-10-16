@@ -1,6 +1,5 @@
-"""Desktop checks in `zerknij doctor` (M7, spec §4.4, §13).
-
-Entries: macros, favorite macros and `standup`.
+"""`doctor` lines of the macros module (M7, spec §4.4, §13): each config macro, the favorite
+macros and `standup`.
 
 The result goes only to the user's terminal. `doctor` runs nothing apart from read-only commands
 (`systemctl --user show-environment`, `bash -lc 'command -v …'`, `pgrep`, `pactl get-*`, `git
@@ -8,36 +7,32 @@ rev-parse` and `for-each-ref`) and does no `git fetch`.
 """
 
 import os
+import re
+from collections.abc import Collection, Sequence
 from fnmatch import fnmatchcase
+from functools import partial
 from pathlib import Path
 
-from zerknij.config import (
-    BUILTIN_MACRO_IDS,
-    MACROS_SECTION,
-    Config,
-    LaunchStep,
-    MacroConfig,
-    MacrosSection,
-    TerminalStep,
-)
+from zerknij.contracts.atlassian import BranchInfo, JiraSearch, ticket_from_branch
 from zerknij.core import git
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
 from zerknij.core.git import GitError
-from zerknij.core.http import make_http_client
-from zerknij.macros.look import FAVORITES_MAX
-from zerknij.modules.atlassian import ATLASSIAN_SECTION
-from zerknij.modules.atlassian.branch import ticket_from_branch
-from zerknij.modules.atlassian.config import AtlassianSection
-from zerknij.modules.atlassian.jira import (
-    JiraClient,
-    find_unknown_statuses,
-    format_unknown_statuses,
+from zerknij.core.modules import DoctorCheck
+from zerknij.modules.macros.config import (
+    BUILTIN_MACRO_IDS,
+    STEP_KINDS,
+    LaunchStep,
+    MacroConfig,
+    MacrosSection,
+    StandupConfig,
+    TerminalStep,
 )
-from zerknij.platform import Capability, Platform
+from zerknij.modules.macros.look import FAVORITES_MAX
+from zerknij.modules.macros.standup import ticket_pattern
+from zerknij.platform import Capability
 from zerknij.platform.launcher import AppLauncher, ProcessCheckError
 from zerknij.platform.terminal import Terminal
-from zerknij.secrets import Secrets
 
 UNKNOWN_SERVICE_PATH = (
     "PATH usługi nieznany (systemctl --user show-environment), sprawdzono PATH terminala"
@@ -54,17 +49,6 @@ _GENERIC_PROGRAMS = frozenset(
 BRANCH_EXAMPLES = 10
 NO_LAUNCHER = f"Brak {Capability.AppLauncher} na tej platformie"
 NO_TERMINAL = f"Brak {Capability.Terminal} na tej platformie"
-
-
-def _atlassian(config: Config) -> AtlassianSection:
-    # An absent section reads as one without jira, bitbucket and dev_repo.
-    return config.section(ATLASSIAN_SECTION) or AtlassianSection()
-
-
-def _macros(config: Config) -> MacrosSection:
-    macros = config.section(MACROS_SECTION)
-    assert macros is not None  # enabled by default
-    return macros
 
 
 def _candidates(name: str, argv0: str, names: set[str]) -> list[str]:
@@ -152,13 +136,26 @@ class _Report:
             self.notes.append(f"{name}: aplikacja nie działa, nazwy nie sprawdzono")
 
 
+def unavailable(kind: str) -> str:
+    """The problem of a step whose kind has no executor (service or platform capability)."""
+    return f"{kind}: niedostępny"
+
+
 async def check_macro(
-    macro: MacroConfig, *, launcher: AppLauncher | None, terminal: Terminal | None
+    macro: MacroConfig,
+    *,
+    launcher: AppLauncher | None,
+    terminal: Terminal | None,
+    available: Collection[str] = STEP_KINDS,
 ) -> Check:
-    """Step programs in the login shell's `PATH`, `skip_if_running` names and tab directories."""
+    """Step kinds without an executor (`available`), step programs in the login shell's `PATH`,
+    `skip_if_running` names and tab directories.
+    """
     report = _Report(launcher)
     for step in macro.steps:
-        if isinstance(step, LaunchStep):
+        if step.KIND not in available:
+            report.problem(unavailable(step.KIND))
+        elif isinstance(step, LaunchStep):
             await report.program(step.argv[0])
             if step.skip_if_running is not None:
                 await report.skip_if_running(step)
@@ -182,7 +179,7 @@ def _excluded(ref: str, patterns: list[str]) -> bool:
 
 
 async def _check_standup_repo(
-    repo: Path, patterns: list[str], config: Config, report: _Report
+    repo: Path, patterns: list[str], regex: re.Pattern[str], report: _Report
 ) -> None:
     try:
         if not await git.is_repo(repo):
@@ -197,7 +194,6 @@ async def _check_standup_repo(
         report.problem(f"{repo.name}: wzorce bez gałęzi: {', '.join(unmatched)}")
     # Branches "that look like main" (§13): outside the patterns, without a ticket key after
     # `origin/`.
-    regex = _atlassian(config).branch.pattern
     mains = [
         ref.partition("/")[2]
         for ref in refs
@@ -213,42 +209,37 @@ async def _check_standup_repo(
         )
 
 
-async def check_standup(config: Config, secrets: Secrets | None) -> Check:
+async def check_standup(
+    standup: StandupConfig, *, branch: BranchInfo | None, jira: JiraSearch | None
+) -> Check:
     """Repositories, `exclude_branches` patterns and Jira statuses of the `standup` macro (no
-    `git fetch`).
+    `git fetch`); without `BranchInfo` the default ticket pattern, without Jira no statuses.
     """
-    standup = _macros(config).standup
-    assert standup is not None
     report = _Report()
+    regex = ticket_pattern(branch)
     for repo in standup.repos:
-        await _check_standup_repo(repo, standup.exclude_branches, config, report)
-    jira = _atlassian(config).jira
-    atlassian_secrets = secrets.section(ATLASSIAN_SECTION) if secrets is not None else None
-    credentials = atlassian_secrets.jira if atlassian_secrets is not None else None
-    if jira is not None and credentials is not None:
-        async with make_http_client() as http:
-            client = JiraClient(http, api_url=jira.api_url, credentials=credentials)
-            try:
-                known = await client.status_names()
-            except SourceFailure as exc:
-                report.problem(exc.message)
-            else:
-                unknown = find_unknown_statuses([standup.from_status, standup.to_status], known)
-                if unknown:
-                    report.problem(format_unknown_statuses(unknown))
+        await _check_standup_repo(repo, standup.exclude_branches, regex, report)
+    if jira is not None and jira.available:
+        try:
+            problem = await jira.check_statuses([standup.from_status, standup.to_status])
+        except SourceFailure as exc:
+            report.problem(exc.message)
+        else:
+            if problem is not None:
+                report.problem(problem)
     if report.problems:
         return Check("standup", False, "; ".join(report.problems))
     return Check("standup", True, "; ".join(report.notes) or f"{len(standup.repos)} repo")
 
 
-def check_favorites(config: Config) -> Check:
+def check_favorites(macros: MacrosSection, branch_actions: Collection[str]) -> Check:
     """Favorite macros the daemon will publish in the `macros` topic (no I/O)."""
-    # Macros available as in the daemon: from the config, then `standup`, then `branch.open_ticket`.
-    macros = _macros(config)
+    # Macros available as in the engine: from the config, then `standup`, then the `branch.*`
+    # macros of the actions `BranchInfo` registered (`branch.open_ticket` with `atlassian.jira`).
     available = [macro.id for macro in macros.items]
     missing_section = {
         "standup": "standup" if macros.standup is None else None,
-        "branch.open_ticket": "atlassian.jira" if _atlassian(config).jira is None else None,
+        "branch.open_ticket": None if "branch.open_ticket" in branch_actions else "atlassian.jira",
     }
     available += [macro_id for macro_id in BUILTIN_MACRO_IDS if missing_section[macro_id] is None]
     skipped: list[str] = []
@@ -267,17 +258,31 @@ def check_favorites(config: Config) -> Check:
     return Check("ulubione makra", True, detail)
 
 
-async def desktop_checks(
-    config: Config, secrets: Secrets | None, platform: Platform
-) -> list[Check]:
-    """Config macros, favorites and `standup` (with its section)."""
-    checks = []
-    macros = _macros(config)
-    for macro in macros.items:
-        checks.append(
-            await check_macro(macro, launcher=platform.launcher, terminal=platform.terminal)
-        )
-    checks.append(check_favorites(config))
-    if macros.standup is not None:
-        checks.append(await check_standup(config, secrets))
+def macros_checks(
+    macros: MacrosSection,
+    *,
+    launcher: AppLauncher | None,
+    terminal: Terminal | None,
+    available: Collection[str],
+    branch: BranchInfo | None,
+    jira: JiraSearch | None,
+) -> list[DoctorCheck]:
+    """Config macros, favorites and `standup` (with its section), one line each."""
+
+    async def macro_line(macro: MacroConfig) -> Sequence[Check]:
+        return [await check_macro(macro, launcher=launcher, terminal=terminal, available=available)]
+
+    async def favorites_line() -> Sequence[Check]:
+        branch_actions = branch.branch_actions() if branch is not None else frozenset()
+        return [check_favorites(macros, branch_actions)]
+
+    checks: list[DoctorCheck] = [partial(macro_line, macro) for macro in macros.items]
+    checks.append(favorites_line)
+    standup = macros.standup
+    if standup is not None:
+
+        async def standup_line() -> Sequence[Check]:
+            return [await check_standup(standup, branch=branch, jira=jira)]
+
+        checks.append(standup_line)
     return checks

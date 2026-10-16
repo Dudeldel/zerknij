@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 
+from zerknij.contracts.atlassian import DEFAULT_TICKET_REGEX
 from zerknij.core.model import Strict
 from zerknij.core.sections import SectionSpec
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
@@ -72,7 +73,7 @@ class BitbucketConfig(Strict):
 
 
 class BranchConfig(Strict):
-    ticket_regex: str = r"^([A-Z][A-Z0-9]+-\d+)"
+    ticket_regex: str = DEFAULT_TICKET_REGEX
 
     @property
     def pattern(self) -> re.Pattern[str]:

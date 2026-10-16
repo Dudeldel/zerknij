@@ -32,6 +32,7 @@ from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.http import make_http_client
 from zerknij.core.modules import Module
+from zerknij.core.privacy import is_active
 from zerknij.core.topics import TopicStatus
 from zerknij.hubs.base import ExtensionHub
 from zerknij.modules import BUILTIN_MODULES
@@ -136,6 +137,11 @@ async def receive_until(
         message: dict[str, Any] = await ws.receive_json(timeout=3)
         if predicate(message):
             return message
+
+
+def session_active(daemon: Daemon) -> bool:
+    """The session state the macros check before every step (spec §10.1, decision 2)."""
+    return is_active(daemon.store.get("session"))
 
 
 def status(daemon: Daemon, topic: str) -> TopicStatus | None:
@@ -366,13 +372,12 @@ async def test_opener_runs_configured_chrome_command_through_the_daemon_launcher
         claude=fake_claude(),
     )
     daemon = Daemon(config, token=TOKEN, db_path=tmp_path / "state.db")
-    assert daemon.launcher is daemon.platform.launcher
     launched: list[list[str]] = []
 
     async def record(argv: Sequence[str]) -> None:
         launched.append(list(argv))
 
-    monkeypatch.setattr(daemon.launcher, "launch", record)
+    monkeypatch.setattr(daemon.platform.launcher, "launch", record)
     try:
         opener = daemon.services[URL_OPENER]
         assert isinstance(opener, ExtensionUrlOpener)
@@ -406,13 +411,26 @@ def test_platform_without_lock_detection_is_startup_error(tmp_path: Path) -> Non
     assert not db_path.exists()
 
 
-def test_platform_without_app_launcher_is_startup_error(tmp_path: Path) -> None:
-    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
-    db_path = tmp_path / "state.db"
-    platform = fake_platform(session_lock=object(), media=object(), microphone=object())
-    with pytest.raises(StartupError, match="Brak AppLauncher na tej platformie"):
-        Daemon(config, token=TOKEN, db_path=db_path, platform=platform)
-    assert not db_path.exists()
+def test_platform_without_app_launcher_disables_its_modules_and_the_daemon_starts(
+    tmp_path: Path,
+) -> None:
+    config = make_config(
+        api=ApiConfig(listen="127.0.0.1:0"),
+        claude=fake_claude(),
+        discord={},
+        display_usb={"enabled": False},
+    )
+    platform = fake_platform(session_lock=object(), notifications=object())
+    daemon = Daemon(config, token=TOKEN, db_path=tmp_path / "state.db", platform=platform)
+    try:
+        disabled = {d.module.id: d.reason for d in daemon.resolution.disabled}
+        assert disabled["browser"] == "Wymaga AppLauncher, niedostępne na tej platformie"
+        assert disabled["discord"] == "Wymaga AppLauncher, niedostępne na tej platformie"
+        # The macros run without it: a `launch` step has no executor ("krok niedostępny").
+        assert "macros" in [m.id for m in daemon.resolution.enabled]
+        assert "macro.run" in daemon.registry.names()
+    finally:
+        daemon.db.close()
 
 
 def test_platform_without_system_stats_disables_the_topic_and_the_daemon_starts(

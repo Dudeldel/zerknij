@@ -4,9 +4,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from zerknij.config import MACRO_ID_MAX, MACRO_ID_PATTERN
 from zerknij.core.actions import ActionRegistry
-from zerknij.macros.engine import MacroEngine
+from zerknij.modules.macros.config import MACRO_ID_MAX, MACRO_ID_PATTERN
+from zerknij.modules.macros.engine import MacroEngine
 
 # A macro has its own step limits; the registry's default 30 s would cut off e.g. Startup.
 MACRO_ACTION_TIMEOUT_S = 600.0

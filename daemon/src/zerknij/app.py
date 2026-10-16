@@ -5,16 +5,14 @@ import inspect
 import signal
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from functools import partial
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 import httpx
 import structlog
 from aiohttp import web
 
 from zerknij import __version__, logging_setup
-from zerknij.actions.macros import register_macro_actions
 from zerknij.actions.refresh import register_refresh
 from zerknij.actions.session import register_session_actions
 from zerknij.api import server as api_server
@@ -23,12 +21,7 @@ from zerknij.api.media_art import MediaArt, media_art_routes
 from zerknij.api.server import ApiServer
 from zerknij.api.ui import ui_routes
 from zerknij.catalog import full_catalog
-from zerknij.config import (
-    MACROS_SECTION,
-    Config,
-)
-from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
-from zerknij.contracts.browser import BROWSER_TABS
+from zerknij.config import Config
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
@@ -36,28 +29,13 @@ from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
 from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
 from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ModuleParts, ServiceKey
-from zerknij.core.privacy import PrivacyGate, is_active
+from zerknij.core.privacy import PrivacyGate
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.hubs.base import ExtensionHub
-from zerknij.macros.engine import MacroEngine
-from zerknij.macros.standup import StandupMacro
-from zerknij.macros.steps import (
-    StepExecutor,
-    StepsMacro,
-    action_executor,
-    branch_macros,
-    browser_tabs_executor,
-    launch_executor,
-    tab_group_executor,
-    terminal_executor,
-    wait_executor,
-)
 from zerknij.modules import BUILTIN_MODULES
-from zerknij.modules.atlassian.config import BranchConfig
 from zerknij.platform import Capability, Platform, current_platform
-from zerknij.platform.launcher import AppLauncher
 from zerknij.secrets import Secrets
 from zerknij.sources.clock import ClockSource
 from zerknij.sources.health import (
@@ -73,8 +51,6 @@ from zerknij.usblink.link import UsbDisplayLink
 log = structlog.get_logger(__name__)
 
 SHUTDOWN_TIMEOUT_S = 5.0
-
-T = TypeVar("T")
 
 
 class StartupError(Exception):
@@ -106,8 +82,6 @@ class Daemon:
         if session_source is None and self.platform.session_lock is None:
             # Privacy depends on lock detection: no daemon without it.
             raise StartupError("Brak wykrywania blokady na tej platformie")
-        if self.platform.launcher is None:
-            raise StartupError(f"Brak {Capability.AppLauncher} na tej platformie")
         if config.display_usb.enabled and self.platform.serial is None:
             raise StartupError(f"Brak {Capability.SerialPorts} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
@@ -148,12 +122,7 @@ class Daemon:
         except BaseException:
             self._release_now()
             raise
-        self.launcher: AppLauncher = self.platform.launcher
         register_session_actions(self.registry, self.session)
-
-        # M7: the macros topic (engine below, after the actions, because built-in macros depend on
-        # the registry).
-        self.store.register("macros")
 
         daemon_info = DaemonHealth(version=__version__, started_at=self.clock.now())
         self.supervisor.add(
@@ -167,60 +136,6 @@ class Daemon:
         )
 
         register_refresh(self.registry, self.supervisor)
-
-        # M7: the macro engine after all actions (built-in macros are created from the registry).
-        # Without a terminal on the platform or the browser's `BrowserTabs` the step has no
-        # executor ("krok niedostępny").
-        self.step_executors: dict[str, StepExecutor] = {
-            "action": action_executor(self.registry),
-            "wait": wait_executor,
-            "launch": launch_executor(self.launcher),
-        }
-        tabs = self._service(BROWSER_TABS)
-        if tabs is not None:
-            self.step_executors["browser.tab_group"] = tab_group_executor(tabs)
-            self.step_executors["browser.tabs"] = browser_tabs_executor(tabs)
-        if self.platform.terminal is not None:
-            self.step_executors["terminal"] = terminal_executor(self.platform.terminal)
-        macros = config.section(MACROS_SECTION)
-        assert macros is not None  # enabled by default
-        self.macros = MacroEngine(
-            publish=partial(self.store.publish, "macros"),
-            events=self.events,
-            clock=self.clock,
-            initial=partial(self._topic_data, "macros"),
-            favorites=macros.board.favorites if macros.board is not None else None,
-        )
-        for macro in macros.items:
-            self.macros.add(
-                StepsMacro(
-                    macro.id,
-                    macro.label,
-                    macro.steps,
-                    self.step_executors,
-                    active=self._session_active,
-                    icon=macro.icon,
-                    color=macro.color,
-                )
-            )
-        # Standup and the `branch.*` macros take the Atlassian services; without the module the
-        # ticket pattern is the default of `atlassian.branch`.
-        branch = self._service(BRANCH_INFO)
-        if macros.standup is not None:
-            self.macros.add(
-                StandupMacro(
-                    macros.standup,
-                    jira=self._service(JIRA_SEARCH),
-                    ticket_regex=branch.pattern if branch is not None else BranchConfig().pattern,
-                    clock=self.clock,
-                )
-            )
-        branch_actions = branch.branch_actions() if branch is not None else frozenset()
-        for builtin in branch_macros(
-            branch_actions, self.step_executors, active=self._session_active
-        ):
-            self.macros.add(builtin)
-        register_macro_actions(self.registry, self.macros)
 
         self.hub = ClientHub(self.store, self.events, self.gate, self.registry, version=__version__)
         # Cover art: one `MediaArt` for the HTTP route and the USB link (shared memory of the last
@@ -303,10 +218,6 @@ class Daemon:
             client_url=self.config.api.client_url,
         )
 
-    def _service(self, key: ServiceKey[T]) -> T | None:
-        """A service of a built module for the hand wiring; `None` when no built module has it."""
-        return self.services.get(key)  # type: ignore[return-value]
-
     def _add_extension(self, hub: ExtensionHub) -> None:
         if hub.name in self.extensions:
             raise ValueError(f"Powtórzona nazwa huba rozszerzenia: {hub.name}")
@@ -330,10 +241,6 @@ class Daemon:
         the link).
         """
         return display_usb_disabled() if self.usb_link is None else self.usb_link.health()
-
-    def _session_active(self) -> bool:
-        """Session state before every macro step (spec §10.1, decision 2)."""
-        return is_active(self.store.get("session"))
 
     def _topic_data(self, topic: str) -> dict[str, Any] | None:
         """Current `data` of the topic in the store (after startup also restored from the
@@ -371,7 +278,6 @@ class Daemon:
             await self._close_modules()
             await self._release()
             raise
-        self.macros.start()
         try:
             await self.server.start()
         except OSError as exc:
@@ -398,27 +304,23 @@ class Daemon:
         # last snapshot and 4001 before the forwarders send anything else).
         loop = asyncio.get_running_loop()
         server_stop = asyncio.Task(self.server.stop(), loop=loop, eager_start=True)
-        # Macros also in parallel (≤ CLOSE_TIMEOUT_S), before the sources: the §11 budget is
-        # unchanged. The USB link in parallel (≤ server.STOP_MAX_S): the board gets a snapshot
-        # without content and `end(4001)` from `close_all` or from the link itself when `close_all`
-        # is waiting for the board. Module `on_stop` hooks run like the macros, in parallel and
-        # before the sources.
+        # The USB link in parallel (≤ server.STOP_MAX_S): the board gets a snapshot without content
+        # and `end(4001)` from `close_all` or from the link itself when `close_all` is waiting for
+        # the board. Module `on_stop` hooks (e.g. the macros' engine, ≤ its CLOSE_TIMEOUT_S) also
+        # in parallel, before the sources: the §11 budget is unchanged.
         hooks = [(built.module.id, hook) for built in self.built for hook in built.parts.on_stop]
         hubs = list(self.extensions.values())
         results = await asyncio.gather(
             server_stop,
-            self.macros.close(),
             self._close_usb_link(),
             *(hub.close() for hub in hubs),
             *(_await_hook(hook) for _, hook in hooks),
             return_exceptions=True,
         )
-        server_result, macros_result, usb_result, *rest = results
+        server_result, usb_result, *rest = results
         hub_results, hook_results = rest[: len(hubs)], rest[len(hubs) :]
         if isinstance(usb_result, Exception):
             log.warning("usb_display_close_failed", error=type(usb_result).__name__)
-        if isinstance(macros_result, Exception):
-            log.warning("macros_close_failed", error=type(macros_result).__name__)
         for result in hub_results:
             if isinstance(result, Exception):
                 log.warning("extension_close_failed", error=type(result).__name__)

@@ -79,8 +79,8 @@ async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
     names = [check.name for check in checks]
     # The place of today's weather line: the first module's lines follow lock detection, then
-    # the hand-wired checks (Jira, Google and Claude moved into modules, so the desktop ones
-    # come first).
+    # the hand-wired checks (every integration, the macros last, moved into modules, so the
+    # service one comes next).
     assert names[:7] == [
         "config",
         "token API",
@@ -88,7 +88,7 @@ async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired
         "blokada",
         "sample: a",
         "sample: b",
-        "ulubione makra",
+        "usługa systemd",
     ]
     assert module_lines(checks, 2) == [first, second]
 

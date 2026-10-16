@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import functools
 import shutil
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -11,11 +12,19 @@ from typing import Any
 import pytest
 from structlog.testing import capture_logs
 
+from tests.helpers.config import make_config
+from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.fake_proc import add_process, add_tab, add_terminal_server
-from zerknij.config import TerminalStep, TerminalTab
+from tests.helpers.macros import macros_info
+from tests.helpers.platform import fake_platform
+from tests.helpers.wait import wait_until
+from zerknij.app import Daemon
 from zerknij.core.actions import ActionError
-from zerknij.macros import steps
-from zerknij.macros.steps import StepContext, StepsMacro, tab_marker, terminal_executor
+from zerknij.core.checks import Check
+from zerknij.doctor import module_checks
+from zerknij.modules.macros import MODULE, steps
+from zerknij.modules.macros.config import MacroConfig, TerminalStep, TerminalTab
+from zerknij.modules.macros.steps import StepContext, StepsMacro, tab_marker, terminal_executor
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import LinuxTerminal, terminal_argv
@@ -349,35 +358,77 @@ async def test_steps_macro_reports_skip_and_failure(repo: Path, proc: Path) -> N
     assert launcher.calls == []
 
 
+def terminal_macro(cwd: Path) -> MacroConfig:
+    return MacroConfig.model_validate(
+        {"id": "startup", "label": "Start", "steps": [{"terminal": {"tabs": [{"cwd": str(cwd)}]}}]}
+    )
+
+
+async def macro_lines(daemon: Daemon) -> list[Check]:
+    return [line for check in daemon.module("macros").checks for line in await check()]
+
+
 async def test_daemon_registers_terminal_executor(tmp_path: Path) -> None:
     from tests.test_app import NO_BUS, make_daemon
 
-    daemon = make_daemon(NO_BUS, tmp_path / "state.db")
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", macros=[terminal_macro(tmp_path)])
     try:
-        assert "terminal" in daemon.step_executors
+        (line, _favorites) = await macro_lines(daemon)
+        assert line.name == "makro startup"
+        assert "terminal: niedostępny" not in line.detail
     finally:
         await daemon.stop()
 
 
-async def test_daemon_without_terminal_has_no_terminal_step(tmp_path: Path) -> None:
-    """Without the capability a `terminal` step fails like any step without an executor."""
-    from tests.test_app import NO_BUS, make_daemon, private_bus_platform
+async def test_daemon_without_terminal_has_no_terminal_step(
+    private_bus: str, tmp_path: Path
+) -> None:
+    """Without the capability a `terminal` step fails like any step without an executor, and
+    `doctor` reports the macro.
+    """
+    from tests.test_app import make_daemon, private_bus_platform, session_active
 
-    platform = dataclasses.replace(private_bus_platform(NO_BUS), terminal=None)
-    daemon = make_daemon(NO_BUS, tmp_path / "state.db", platform=platform)
+    desktop = await export_desktop(private_bus)
+    platform = dataclasses.replace(private_bus_platform(private_bus), terminal=None)
+    daemon = make_daemon(
+        private_bus, tmp_path / "state.db", platform=platform, macros=[terminal_macro(tmp_path)]
+    )
+    await daemon.start()
     try:
-        assert "terminal" not in daemon.step_executors
-        step = TerminalStep(tabs=[TerminalTab(cwd=tmp_path)])
-        macro = StepsMacro("startup", "Start", [step], daemon.step_executors, active=lambda: True)
-        result = (await macro.run()).result
-    finally:
-        await daemon.stop()
-    assert result is not None
-    assert result["steps"] == [
-        {
-            "index": 0,
+        (line, _favorites) = await macro_lines(daemon)
+        assert line == Check("makro startup", False, "terminal: niedostępny")
+        await wait_until(functools.partial(session_active, daemon), timeout=3)
+        result = await daemon.registry.invoke("macro.run", {"id": "startup"}, active=True)
+        unavailable = {"code": "failed", "message": "terminal: krok niedostępny"}
+        assert result == {
             "ok": False,
-            "skipped": False,
-            "error": {"code": "failed", "message": "terminal: krok niedostępny"},
+            "steps": [{"index": 0, "ok": False, "skipped": False, "error": unavailable}],
         }
-    ]
+        (entry,) = macros_info(daemon)
+        assert entry["last_run"]["error"] == unavailable
+    finally:
+        await daemon.stop()
+        desktop.bus.disconnect()
+
+
+async def test_module_without_terminal_and_launcher_reports_the_steps() -> None:
+    """On a platform without `Terminal` and `AppLauncher` the module still runs; `doctor`
+    names each step kind without an executor.
+    """
+    config = make_config(
+        macros=[
+            MacroConfig.model_validate(
+                {
+                    "id": "startup",
+                    "label": "Start",
+                    "steps": [
+                        {"launch": {"argv": ["spotify"]}},
+                        {"terminal": {"tabs": [{"cwd": "/tmp"}]}},
+                        {"wait": {"seconds": 1}},
+                    ],
+                }
+            )
+        ]
+    )
+    regular, _ = await module_checks(config, None, fake_platform(), (MODULE,))
+    assert regular[0] == Check("makro startup", False, "launch: niedostępny; terminal: niedostępny")

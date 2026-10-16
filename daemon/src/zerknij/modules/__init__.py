@@ -9,6 +9,7 @@ from zerknij.modules import (
     claude,
     discord,
     google,
+    macros,
     mail,
     media,
     mic,
@@ -27,4 +28,5 @@ BUILTIN_MODULES: tuple[Module[Any, Any], ...] = (
     mic.MODULE,
     system.MODULE,
     discord.MODULE,
+    macros.MODULE,
 )

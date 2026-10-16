@@ -36,12 +36,20 @@ from tests.helpers.jira_fixtures import (
     search_page,
     status_list,
 )
+from tests.helpers.macros import macro_ids
 from tests.helpers.wait import wait_until
-from tests.macros.test_standup import NOW, make_work_repo
-from tests.test_app import AUTH, TOKEN, make_daemon, receive_until, snapshot_with_session
+from tests.modules.macros.test_standup import NOW, make_work_repo
+from tests.test_app import (
+    AUTH,
+    TOKEN,
+    make_daemon,
+    receive_until,
+    session_active,
+    snapshot_with_session,
+)
 from zerknij.app import Daemon
-from zerknij.config import MacroConfig, StandupConfig
 from zerknij.modules.atlassian.bitbucket import API as BITBUCKET_API
+from zerknij.modules.macros.config import MacroConfig, StandupConfig
 from zerknij.modules.media.config import MediaConfig
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import MARKER_ENV, LinuxTerminal, terminal_argv
@@ -201,7 +209,7 @@ async def m7(
         # The test repo's commits have fixed dates: standup computes `since` from the daemon clock.
         clock=PinnedClock(NOW),
     )
-    monkeypatch.setattr(daemon.launcher, "launch", fake.launch)
+    monkeypatch.setattr(daemon.platform.launcher, "launch", fake.launch)
     await daemon.start()
     try:
         yield daemon, fake, desktop_bus, tabs_dir
@@ -230,8 +238,8 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
     daemon, fake, desktop_bus, tabs_dir = m7
     assert desktop_bus.session is not None
     url = f"http://127.0.0.1:{daemon.server.bound_port}"
-    assert daemon.macros.ids() == ["startup", "standup", "branch.open_ticket"]
-    await wait_until(daemon._session_active, timeout=3)
+    assert macro_ids(daemon) == ["startup", "standup", "branch.open_ticket"]
+    await wait_until(functools.partial(session_active, daemon), timeout=3)
     await wait_until(lambda: (topic_data(daemon, "media") or {}).get("available") is True)
     await wait_until(lambda: topic_data(daemon, "mic") is not None)
     assert topic_data(daemon, "mic") == {"muted": False, "source": "alsa_input.test"}

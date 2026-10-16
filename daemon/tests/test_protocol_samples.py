@@ -18,8 +18,8 @@ from zerknij.core.events import Event
 from zerknij.core.preview import preview
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.topics import TopicState
-from zerknij.macros.look import MACRO_COLORS, MACRO_ICONS
-from zerknij.macros.standup import (
+from zerknij.modules.macros.look import MACRO_COLORS, MACRO_ICONS
+from zerknij.modules.macros.standup import (
     StandupCommit,
     StandupIssue,
     StandupPush,

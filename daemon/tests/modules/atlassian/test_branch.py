@@ -7,15 +7,14 @@ from pathlib import Path
 import pytest
 
 from zerknij.api.server import HTTP_STATUS_BY_ERROR
+from zerknij.contracts.atlassian import TICKET_KEY_PATTERN, ticket_from_branch
 from zerknij.core.actions import ActionError
 from zerknij.modules.atlassian.branch import (
-    TICKET_KEY_PATTERN,
     BitbucketRemote,
     branch_ticket,
     dev_branch,
     dev_remote,
     parse_bitbucket_remote,
-    ticket_from_branch,
 )
 
 DEFAULT_REGEX = re.compile(r"^([A-Z][A-Z0-9]+-\d+)")
