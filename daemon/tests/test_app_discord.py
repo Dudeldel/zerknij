@@ -13,11 +13,11 @@ from zerknij.core.topics import ErrorKind, TopicStatus
 from zerknij.sources.discord_logic import DiscordData
 
 
-def test_topic_between_messengers_and_mail_and_volatile(tmp_path: Path) -> None:
+def test_topic_between_claude_usage_and_mail_and_volatile(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db", discord=DiscordConfig())
     try:
         names = daemon.store.names()
-        assert names.index("messengers") + 1 == names.index("discord") == names.index("mail") - 1
+        assert names.index("claude_usage") + 1 == names.index("discord") == names.index("mail") - 1
         assert daemon.store.is_volatile("discord")
         assert "discord.open" in daemon.registry.names()
     finally:
@@ -28,7 +28,7 @@ async def test_without_section_topic_is_disabled_and_action_unavailable(tmp_path
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
         names = daemon.store.names()
-        assert names.index("messengers") + 1 == names.index("discord") == names.index("mail") - 1
+        assert names.index("claude_usage") + 1 == names.index("discord") == names.index("mail") - 1
         state = daemon.store.get("discord")
         assert state is not None and state.error is not None
         assert state.status == TopicStatus.DISABLED

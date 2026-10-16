@@ -34,10 +34,9 @@ from typing import Any
 
 import pytest
 
-from zerknij.config import BrowserWatch
-from zerknij.hubs.browser import ExtTab
-from zerknij.hubs.watch import watched_apps
-from zerknij.sources.messengers import (
+from zerknij.modules.browser.config import BrowserWatch
+from zerknij.modules.browser.hub import ExtTab
+from zerknij.modules.browser.messengers import (
     APPS,
     AppState,
     DisplayUnread,
@@ -45,8 +44,9 @@ from zerknij.sources.messengers import (
     build_messengers,
     unread_from_title,
 )
+from zerknij.modules.browser.watch import watched_apps
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "chrome"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "chrome"
 DEFAULT = re.compile(r"\((\d+)\)")
 AFTER_END = "PO_KONCU"
 

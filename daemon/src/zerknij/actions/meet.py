@@ -1,7 +1,7 @@
 """`meet.join` action (spec §9): joins a Meet meeting from the `calendar` topic.
 
 The address to join carries the `authuser` of the `work` account, and with a connected extension it
-goes through `BrowserHub.meet_join` (auto-join). Without the extension it opens the address in
+goes through `MeetJoin.meet_join` (auto-join). Without the extension it opens the address in
 Chrome.
 """
 
@@ -10,11 +10,10 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from zerknij.contracts.browser import UrlOpener
+from zerknij.contracts.browser import MeetJoin, UrlOpener
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.store import StateStore
 from zerknij.hubs.base import ExtensionError, to_action_error
-from zerknij.hubs.browser import BrowserHub
 from zerknij.platform.launcher import LaunchError
 
 MEET_HOST = "meet.google.com"
@@ -62,7 +61,7 @@ def register_meet_actions(
     registry: ActionRegistry,
     *,
     store: StateStore,
-    hub: BrowserHub,
+    hub: MeetJoin,
     opener: UrlOpener,
     email: str,
 ) -> None:

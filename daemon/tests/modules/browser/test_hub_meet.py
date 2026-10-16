@@ -11,10 +11,10 @@ from structlog.testing import capture_logs
 from tests.helpers.clock import FakeClock
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.wait import wait_until
-from tests.hubs.test_browser import TOKEN, AiohttpClient, base_url, make_app
-from zerknij.config import BrowserConfig
+from tests.modules.browser.test_hub import TOKEN, AiohttpClient, base_url, make_app
 from zerknij.core.events import Event, EventBus, EventSubscription
-from zerknij.hubs.browser import BrowserHub
+from zerknij.modules.browser.config import BrowserConfig
+from zerknij.modules.browser.hub import BrowserHub
 
 MEET_URL = "https://meet.google.com/abc-defg-hij"
 PATH = "/abc-defg-hij"

@@ -13,7 +13,6 @@ from urllib.parse import urlsplit
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from zerknij.config import BrowserConfig
 from zerknij.contracts.browser import TAB_GROUP_COLORS, BrowserTabs, MeetJoin, UrlOpener
 from zerknij.core.clock import Clock
 from zerknij.core.events import EventBus
@@ -25,7 +24,8 @@ from zerknij.hubs.base import (
     ExtensionUnavailable,
     to_action_error,
 )
-from zerknij.hubs.watch import default_match, watched_apps
+from zerknij.modules.browser.config import BrowserConfig
+from zerknij.modules.browser.watch import default_match, watched_apps
 from zerknij.platform.launcher import LaunchError
 
 log = structlog.get_logger(__name__)

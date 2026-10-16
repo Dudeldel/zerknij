@@ -9,6 +9,7 @@ import httpx
 import pytest
 import respx
 
+from tests.helpers.browser import browser_hub
 from tests.helpers.config import make_secrets
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
@@ -18,8 +19,10 @@ from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, TOKEN, RecordingFactory, make_daemon
 from zerknij import app
-from zerknij.hubs import browser as browser_mod
-from zerknij.hubs.browser import ExtensionUrlOpener
+from zerknij.contracts.browser import URL_OPENER
+from zerknij.modules import browser as browser_module
+from zerknij.modules.browser import hub as browser_mod
+from zerknij.modules.browser.hub import ExtensionUrlOpener
 
 ISSUE_URL = f"{SITE}/browse/DEMO-101"
 
@@ -37,7 +40,7 @@ def build(
     private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[app.Daemon, RecordingOpener]:
     opener = RecordingOpener()
-    monkeypatch.setattr(app, "ChromeOpener", lambda *_a, **_k: opener)
+    monkeypatch.setattr(browser_module, "ChromeOpener", lambda *_a, **_k: opener)
     daemon = make_daemon(
         private_bus,
         tmp_path / "state.db",
@@ -70,8 +73,8 @@ async def test_wiring_and_config(
     mock_jira(respx_mock)
     await export_desktop(private_bus)
     daemon, _opener = build(private_bus, tmp_path, monkeypatch)
-    assert daemon.extensions["chrome"] is daemon.browser_hub
-    assert isinstance(daemon.opener, ExtensionUrlOpener)
+    assert daemon.extensions["chrome"] is browser_hub(daemon)
+    assert isinstance(daemon.services[URL_OPENER], ExtensionUrlOpener)
     await daemon.start()
     try:
         async with aiohttp.ClientSession(headers=AUTH) as http:
@@ -100,7 +103,7 @@ async def test_jira_open_focuses_tab_through_extension(
         await wait_until(lambda: session_active(daemon), 3)
         async with aiohttp.ClientSession(headers=AUTH) as http:
             ws, _ = await connect_extension(http, base_url(daemon), "chrome", token=TOKEN)
-            await wait_until(lambda: daemon.browser_hub.connected)
+            await wait_until(lambda: browser_hub(daemon).connected)
             task = asyncio.create_task(post_action(http, daemon, "jira.open", {"key": "DEMO-101"}))
             cmd = await next_json(ws)
             assert cmd["name"] == "open_or_focus"
@@ -134,7 +137,7 @@ async def test_jira_open_command_failure_is_502(
         await wait_until(lambda: session_active(daemon), 3)
         async with aiohttp.ClientSession(headers=AUTH) as http:
             ws, _ = await connect_extension(http, base_url(daemon), "chrome", token=TOKEN)
-            await wait_until(lambda: daemon.browser_hub.connected)
+            await wait_until(lambda: browser_hub(daemon).connected)
             task = asyncio.create_task(post_action(http, daemon, "jira.open", {"key": "DEMO-101"}))
             cmd = await next_json(ws)
             await ws.send_json(
@@ -168,7 +171,7 @@ async def test_jira_open_timeout_is_504(
         await wait_until(lambda: session_active(daemon), 3)
         async with aiohttp.ClientSession(headers=AUTH) as http:
             ws, _ = await connect_extension(http, base_url(daemon), "chrome", token=TOKEN)
-            await wait_until(lambda: daemon.browser_hub.connected)
+            await wait_until(lambda: browser_hub(daemon).connected)
             task = asyncio.create_task(post_action(http, daemon, "jira.open", {"key": "DEMO-101"}))
             _cmd = await next_json(ws)  # no reply
             status_code, body = await task
@@ -191,9 +194,9 @@ async def test_jira_open_without_extension_uses_fallback(
         await wait_until(lambda: session_active(daemon), 3)
         async with aiohttp.ClientSession(headers=AUTH) as http:
             ws, _ = await connect_extension(http, base_url(daemon), "chrome", token=TOKEN)
-            await wait_until(lambda: daemon.browser_hub.connected)
+            await wait_until(lambda: browser_hub(daemon).connected)
             await ws.close()
-            await wait_until(lambda: not daemon.browser_hub.connected)
+            await wait_until(lambda: not browser_hub(daemon).connected)
             status_code, body = await post_action(http, daemon, "jira.open", {"key": "DEMO-101"})
             assert status_code == 200, body
             assert body["result"] == {}

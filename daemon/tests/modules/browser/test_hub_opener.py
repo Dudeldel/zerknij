@@ -9,11 +9,11 @@ from aiohttp.test_utils import TestClient
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
-from tests.hubs.test_browser import TOKEN, AiohttpClient, base_url, make_app, make_hub
+from tests.modules.browser.test_hub import TOKEN, AiohttpClient, base_url, make_app, make_hub
 from zerknij.core.actions import ActionError
 from zerknij.core.urls import INVALID_URL_MESSAGE
-from zerknij.hubs import browser as browser_mod
-from zerknij.hubs.browser import BrowserHub, ExtensionUrlOpener
+from zerknij.modules.browser import hub as browser_mod
+from zerknij.modules.browser.hub import BrowserHub, ExtensionUrlOpener
 from zerknij.platform.launcher import LaunchError
 
 DEMO = "https://demo.atlassian.net/browse/DEMO-101"

@@ -1,9 +1,7 @@
 """`browser.watch` patterns (spec §12, §13): validation, matching and the default `match`.
 
-This module deliberately imports nothing from the `zerknij` package, so that `config.py` can import
-it without a cycle. The same matching semantics live on the JS side in
-`extensions/chrome/lib/urls.js`; shared vectors in `tests/fixtures/chrome/url_vectors.json` keep
-them consistent.
+The same matching semantics live on the JS side in `extensions/chrome/lib/urls.js`; shared
+vectors in `tests/fixtures/chrome/url_vectors.json` keep them consistent.
 """
 
 import re

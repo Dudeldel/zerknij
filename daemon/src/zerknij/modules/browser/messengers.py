@@ -1,4 +1,5 @@
-"""`messengers` topic (spec §7.10): counters from Messenger and WhatsApp tab titles.
+"""`messengers` topic (spec §7.10): counters from Messenger and WhatsApp tab titles, and the
+`messengers.open` action (spec §9).
 
 Tabs come from `BrowserHub` (only those matching `browser.watch`). A tab title is used solely
 to read the number: it does not reach the topic, events, logs or error messages (spec §12).
@@ -10,13 +11,17 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
-from zerknij.config import BrowserConfig, BrowserWatch, MessengerApp
+from zerknij.contracts.browser import UrlOpener
+from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.core.privacy import valid_count
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import ErrorKind
-from zerknij.hubs.browser import BrowserHub, ExtTab
-from zerknij.hubs.watch import watched_apps
+from zerknij.modules.browser.config import BrowserConfig, BrowserWatch, MessengerApp
+from zerknij.modules.browser.hub import BrowserHub, ExtTab
+from zerknij.modules.browser.watch import watched_apps
+from zerknij.platform.launcher import LaunchError
 
 TOPIC = "messengers"
 APPS: tuple[MessengerApp, ...] = ("messenger", "whatsapp")
@@ -28,6 +33,13 @@ NOT_CONNECTED = "Chrome niepołączony"
 _DIGITS = re.compile(r"[0-9]{1,5}")
 
 
+# Messenger at facebook.com/messages (decision 19); the address is also `match` for `open_or_focus`.
+MESSENGER_URLS: dict[MessengerApp, str] = {
+    "messenger": "https://www.facebook.com/messages/",
+    "whatsapp": "https://web.whatsapp.com/",
+}
+
+
 class AppState(BaseModel):
     unread: int
     open: bool
@@ -36,6 +48,16 @@ class AppState(BaseModel):
 class MessengersData(BaseModel):
     messenger: AppState
     whatsapp: AppState
+
+
+def _messengers_count(data: dict[str, Any]) -> int:
+    """Sum of `unread` of both messengers; a component that is not a number ≥ 0 invalidates the
+    counter.
+    """
+    parts = [data["messenger"]["unread"], data["whatsapp"]["unread"]]
+    if not all(valid_count(part) for part in parts):
+        raise ValueError("messengers: niepoprawny unread")
+    return sum(parts)
 
 
 def unread_from_title(title: str, pattern: re.Pattern[str]) -> int | None:
@@ -274,3 +296,21 @@ class MessengersSource(EventSource):
                         ctx.emit("new_item", {"topic": TOPIC, "id": app, "title": APP_LABELS[app]})
         finally:
             subscription.close()
+
+
+class OpenParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    app: MessengerApp
+
+
+def register_messengers_actions(registry: ActionRegistry, opener: UrlOpener) -> None:
+    async def open_app(params: OpenParams) -> dict[str, Any]:
+        url = MESSENGER_URLS[params.app]
+        try:
+            await opener.open(url, match=url)
+        except LaunchError as exc:
+            raise ActionError("failed", f"messengers.open: {exc}") from exc
+        return {}
+
+    registry.register("messengers.open", OpenParams, open_app)

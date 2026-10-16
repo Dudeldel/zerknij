@@ -1,4 +1,4 @@
-"""Opening URLs in Chrome (spec §9, §12)."""
+"""Opening URLs in Chrome by its command: the fallback without the extension (spec §9, §12)."""
 
 from collections.abc import Sequence
 

@@ -1,1 +1,1 @@
-"""Extension hubs (spec §4.1, §8): WS connections with the Chrome and Thunderbird extensions."""
+"""Extension hubs (spec §4.1, §8): the WS framework for the extensions and the Thunderbird hub."""

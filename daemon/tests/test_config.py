@@ -4,7 +4,6 @@ import pytest
 import yaml
 
 from zerknij.config import (
-    BROWSER_SECTION,
     CLAUDE_SECTION,
     GOOGLE_SECTION,
     ApiConfig,
@@ -13,6 +12,7 @@ from zerknij.config import (
     load_config,
 )
 from zerknij.config_migration import migrate_config_1_to_2
+from zerknij.modules.browser.config import BROWSER_SECTION
 from zerknij.modules.weather.config import WEATHER_SECTION
 
 EXAMPLE_CCUSAGE = [

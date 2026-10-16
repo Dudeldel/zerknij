@@ -16,15 +16,15 @@ from tests.helpers.clock import FakeClock
 from tests.helpers.extension import connect_extension
 from tests.helpers.wait import wait_until
 from zerknij.api.auth import auth_middleware
-from zerknij.config import BrowserConfig, BrowserWatch
 from zerknij.core.db import Database
 from zerknij.core.events import Event, EventBus, EventSubscription
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.core.topics import TopicStatus
-from zerknij.hubs.browser import BrowserHub, ExtTab
-from zerknij.sources import messengers
-from zerknij.sources.messengers import (
+from zerknij.modules.browser import messengers
+from zerknij.modules.browser.config import BrowserConfig, BrowserWatch
+from zerknij.modules.browser.hub import BrowserHub, ExtTab
+from zerknij.modules.browser.messengers import (
     NOT_CONNECTED,
     TOPIC,
     DisplayUnread,

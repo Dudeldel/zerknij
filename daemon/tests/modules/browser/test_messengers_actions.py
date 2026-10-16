@@ -5,8 +5,8 @@ from typing import Any
 import pytest
 
 from tests.helpers.opener import RecordingOpener
-from zerknij.actions.messengers import MESSENGER_URLS, register_messengers_actions
 from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.modules.browser.messengers import MESSENGER_URLS, register_messengers_actions
 from zerknij.platform.launcher import LaunchError
 
 

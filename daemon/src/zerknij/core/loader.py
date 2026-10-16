@@ -77,6 +77,21 @@ def _build_order(
     return tuple(order)
 
 
+def _service_reason(key: ServiceKey[Any], provider: Module[Any, Any] | None) -> str:
+    if provider is None:
+        return f"Wymaga {key.name}, którego nie dostarcza żaden moduł"
+    return f"Wymaga {key.name} z modułu {provider.id}, który jest wyłączony"
+
+
+def missing_service_reason(key: ServiceKey[Any], resolution: Resolution) -> str:
+    """Why something that requires `key` cannot run, worded as `resolve` words it for a module.
+
+    For a service that no built module provides: its provider is disabled, or there is none.
+    """
+    provider = next((d.module for d in resolution.disabled if key in d.module.provides), None)
+    return _service_reason(key, provider)
+
+
 def resolve(modules: Sequence[Module[Any, Any]], config: Config, platform: Platform) -> Resolution:
     """Splits `modules` into enabled (in build order) and disabled with a reason. Pure."""
     providers = _providers(modules)
@@ -93,12 +108,9 @@ def resolve(modules: Sequence[Module[Any, Any]], config: Config, platform: Platf
                 continue
             for key in module.requires:
                 provider = providers.get(key)
-                if provider is None:
-                    reason = f"Wymaga {key.name}, którego nie dostarcza żaden moduł"
-                elif provider.id in disabled:
-                    reason = f"Wymaga {key.name} z modułu {provider.id}, który jest wyłączony"
-                else:
+                if provider is not None and provider.id not in disabled:
                     continue
+                reason = _service_reason(key, provider)
                 disabled[module.id] = Disabled(module, reason, ok=False)
                 changed = True
                 break

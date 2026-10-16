@@ -19,6 +19,7 @@ import pytest
 import respx
 
 from tests.helpers import bitbucket_fixtures
+from tests.helpers.browser import browser_hub
 from tests.helpers.clock import PinnedClock
 from tests.helpers.config import make_secrets
 from tests.helpers.extension import connect_extension, next_json
@@ -49,6 +50,7 @@ ALL_TOPICS = [
     "session",
     "clock",
     "weather",
+    "messengers",
     "jira",
     "bitbucket",
     "calendar",
@@ -56,7 +58,6 @@ ALL_TOPICS = [
     "tasks",
     "claude_sessions",
     "claude_usage",
-    "messengers",
     "discord",
     "mail",
     "media",
@@ -238,7 +239,7 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
         commands: list[Any] = []
         extension = asyncio.create_task(answer_tab_groups(ext_ws, commands))
         try:
-            await wait_until(lambda: daemon.browser_hub.connected)
+            await wait_until(lambda: browser_hub(daemon).connected)
             async with http.ws_connect(f"{url}/api/v1/ws") as ws:
                 hello = await ws.receive_json(timeout=3)
                 assert hello["topics"] == ALL_TOPICS

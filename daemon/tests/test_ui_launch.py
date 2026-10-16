@@ -80,6 +80,17 @@ async def test_uses_configured_chrome_command(state: Path, tmp_path: Path) -> No
     ]
 
 
+async def test_switched_off_browser_uses_the_default_chrome_command(
+    state: Path, tmp_path: Path
+) -> None:
+    config = make_config(tmp_path, enabled=False, chrome_command=["flatpak"])
+    launcher = FakeLauncher()
+    start = await open_ui(config, TOKEN, launcher=launcher)
+    assert launcher.calls == [
+        ["google-chrome", f"--app=file://{start}", "--window-size=800,480"],
+    ]
+
+
 async def test_start_file_is_private_and_redirects_with_token(state: Path, tmp_path: Path) -> None:
     config = make_config(tmp_path)
     start = await open_ui(config, TOKEN, launcher=FakeLauncher())

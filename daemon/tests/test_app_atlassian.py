@@ -35,6 +35,7 @@ from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, RecordingFactory, make_daemon, status
 from zerknij import app
 from zerknij.core.topics import TopicStatus
+from zerknij.modules import browser as browser_module
 
 BITBUCKET_API = "https://api.bitbucket.org/2.0"
 LEAK_MARKER = "SEKRET"
@@ -93,7 +94,7 @@ async def test_daemon_with_jira_and_bitbucket_hides_content_when_locked(
 ) -> None:
     opener = RecordingOpener()
     # Actions get the opener at registration, so the swap must precede creating the Daemon.
-    monkeypatch.setattr(app, "ChromeOpener", lambda *_args, **_kwargs: opener)
+    monkeypatch.setattr(browser_module, "ChromeOpener", lambda *_args, **_kwargs: opener)
     mock_services(respx_mock)
     desktop = await export_desktop(private_bus)
     assert desktop.session is not None

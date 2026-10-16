@@ -9,7 +9,6 @@ from urllib.parse import urlsplit
 
 import yaml
 from pydantic import (
-    AfterValidator,
     BaseModel,
     ConfigDict,
     Discriminator,
@@ -28,7 +27,6 @@ from zerknij.contracts.browser import TAB_GROUP_COLORS
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.sections import C, SecretsModel, SectionSpec
 from zerknij.core.urls import is_web_url
-from zerknij.hubs.watch import check_pattern
 from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.secrets import AtlassianSecrets
@@ -103,60 +101,6 @@ class PrivacyConfig(_Strict):
 
 class LoggingConfig(_Strict):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
-
-
-# Name of a messenger in `watch` and in the `messengers` topic (M4).
-MessengerApp = Literal["messenger", "whatsapp"]
-
-# Every list pattern goes through `check_pattern`; the error lands in loc with an index
-# (`...messenger.0`).
-_WatchPattern = Annotated[str, AfterValidator(check_pattern)]
-
-
-class BrowserWatch(_Strict):
-    """Patterns of tabs reported by the Chrome extension (§12, §13); lists may be empty."""
-
-    messenger: list[_WatchPattern] = Field(
-        default_factory=lambda: ["https://www.facebook.com/messages/*"]
-    )
-    whatsapp: list[_WatchPattern] = Field(default_factory=lambda: ["https://web.whatsapp.com/*"])
-
-
-class MeetConfig(_Strict):
-    """Microphone and camera when auto-joining Meet (`meet.join`, §13)."""
-
-    microphone: bool = False
-    camera: bool = False
-
-
-class BrowserConfig(_Strict):
-    chrome_command: list[str] = Field(default_factory=lambda: ["google-chrome"])
-    watch: BrowserWatch = Field(default_factory=BrowserWatch)
-    unread_regex: str = r"\((\d+)\)"
-    meet: MeetConfig = Field(default_factory=MeetConfig)
-
-    @field_validator("chrome_command")
-    @classmethod
-    def _check_chrome_command(cls, value: list[str]) -> list[str]:
-        if not value or "" in value:
-            raise ValueError("chrome_command musi być niepustą listą niepustych napisów")
-        return value
-
-    @field_validator("unread_regex")
-    @classmethod
-    def _check_unread_regex(cls, value: str) -> str:
-        try:
-            pattern = re.compile(value)
-        except re.error as exc:
-            raise ValueError(f"niepoprawne wyrażenie regularne: {exc.msg}") from exc
-        if pattern.groups < 1:
-            raise ValueError(r"wyrażenie musi mieć grupę z liczbą, np. \((\d+)\)")
-        return value
-
-    @property
-    def unread_pattern(self) -> re.Pattern[str]:
-        """Compiled `unread_regex`; the unread count is group 1."""
-        return re.compile(self.unread_regex)
 
 
 # The Bitbucket slug ends up in a URL path, so no `/`, `..` or question marks.
@@ -952,9 +896,6 @@ GOOGLE_SECTION: SectionSpec[GoogleSection, SecretsModel] = SectionSpec(
 CLAUDE_SECTION: SectionSpec[ClaudeConfig, SecretsModel] = SectionSpec(
     id="claude", model=ClaudeConfig, default_enabled=True
 )
-BROWSER_SECTION: SectionSpec[BrowserConfig, SecretsModel] = SectionSpec(
-    id="browser", model=BrowserConfig, default_enabled=True
-)
 MAIL_SECTION: SectionSpec[MailConfig, SecretsModel] = SectionSpec(id="mail", model=MailConfig)
 MEDIA_SECTION: SectionSpec[MediaConfig, SecretsModel] = SectionSpec(
     id="media", model=MediaConfig, default_enabled=True
@@ -970,7 +911,6 @@ UNMIGRATED_SECTIONS: tuple[SectionSpec[Any, Any], ...] = (
     ATLASSIAN_SECTION,
     GOOGLE_SECTION,
     CLAUDE_SECTION,
-    BROWSER_SECTION,
     MAIL_SECTION,
     MEDIA_SECTION,
     DISCORD_SECTION,

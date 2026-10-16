@@ -6,7 +6,14 @@ from pydantic import BaseModel
 from tests.helpers.platform import fake_platform
 from tests.helpers.sample_modules import sample_config, sample_module
 from zerknij.config import config_from_raw
-from zerknij.core.loader import BuiltModule, Disabled, Resolution, build_modules, resolve
+from zerknij.core.loader import (
+    BuiltModule,
+    Disabled,
+    Resolution,
+    build_modules,
+    missing_service_reason,
+    resolve,
+)
 from zerknij.core.modules import Module, ModuleParts, ServiceKey, TopicSpec
 from zerknij.core.supervisor import PollingSource
 from zerknij.platform.base import Capability
@@ -69,6 +76,18 @@ def test_service_without_provider_disables() -> None:
     assert _reasons(resolution) == {
         "alpha": ("Wymaga UrlOpener, którego nie dostarcza żaden moduł", False)
     }
+
+
+def test_missing_service_reason_matches_the_resolution() -> None:
+    provider = sample_module("browser", provides=[OPENER])
+    modules = [provider]
+    switched_off = resolve(modules, sample_config(modules, sections=[]), fake_platform())
+    assert missing_service_reason(OPENER, switched_off) == (
+        "Wymaga UrlOpener z modułu browser, który jest wyłączony"
+    )
+    assert missing_service_reason(OPENER, _resolve([])) == (
+        "Wymaga UrlOpener, którego nie dostarcza żaden moduł"
+    )
 
 
 def test_disabling_cascades() -> None:

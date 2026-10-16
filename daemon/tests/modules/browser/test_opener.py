@@ -5,7 +5,7 @@ from collections.abc import Sequence
 import pytest
 
 from zerknij.contracts.browser import UrlOpener
-from zerknij.integrations.chrome import ChromeOpener
+from zerknij.modules.browser.opener import ChromeOpener
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
 

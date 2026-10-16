@@ -12,9 +12,9 @@ from tests.helpers.clock import FakeClock
 from tests.helpers.extension import connect_extension
 from tests.helpers.wait import wait_until
 from zerknij.api.auth import auth_middleware
-from zerknij.config import BrowserConfig, MeetConfig
 from zerknij.core.events import EventBus
-from zerknij.hubs.browser import BrowserHub
+from zerknij.modules.browser.config import BrowserConfig, MeetConfig
+from zerknij.modules.browser.hub import BrowserHub
 
 TOKEN = "t" * 40
 SECRET = "SEKRET"

@@ -29,9 +29,7 @@ from tests.modules.weather.test_source import forecast
 from zerknij import app
 from zerknij.app import SHUTDOWN_TIMEOUT_S, Daemon, StartupError, run_daemon
 from zerknij.config import (
-    BROWSER_SECTION,
     ApiConfig,
-    BrowserConfig,
     CalendarConfig,
     ChatConfig,
     ClaudeConfig,
@@ -42,13 +40,13 @@ from zerknij.config import (
     TasksConfig,
     known_sections,
 )
+from zerknij.contracts.browser import URL_OPENER
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.http import make_http_client
 from zerknij.core.modules import Module
 from zerknij.core.topics import ErrorKind, TopicStatus
 from zerknij.hubs.base import ExtensionHub
-from zerknij.hubs.browser import ExtensionUrlOpener
 from zerknij.integrations.anthropic_usage import USAGE_URL
 from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_auth import (
@@ -61,6 +59,8 @@ from zerknij.integrations.google_auth import (
 from zerknij.integrations.google_calendar import EVENTS_URL
 from zerknij.integrations.google_tasks import API as TASKS_API
 from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules.browser.config import BROWSER_SECTION, BrowserConfig
+from zerknij.modules.browser.hub import ExtensionUrlOpener
 from zerknij.modules.weather.client import FORECAST_URL
 from zerknij.modules.weather.config import WeatherConfig
 from zerknij.platform import Platform
@@ -192,6 +192,7 @@ async def test_daemon_end_to_end(private_bus: str, tmp_path: Path) -> None:
                 "session",
                 "clock",
                 "weather",
+                "messengers",
                 "jira",
                 "bitbucket",
                 "calendar",
@@ -199,7 +200,6 @@ async def test_daemon_end_to_end(private_bus: str, tmp_path: Path) -> None:
                 "tasks",
                 "claude_sessions",
                 "claude_usage",
-                "messengers",
                 "discord",
                 "mail",
                 "media",
@@ -393,8 +393,9 @@ async def test_opener_runs_configured_chrome_command_through_the_daemon_launcher
 
     monkeypatch.setattr(daemon.launcher, "launch", record)
     try:
-        assert isinstance(daemon.opener, ExtensionUrlOpener)
-        await daemon.opener.open("https://example.com/a")
+        opener = daemon.services[URL_OPENER]
+        assert isinstance(opener, ExtensionUrlOpener)
+        await opener.open("https://example.com/a")
     finally:
         daemon.db.close()
     assert launched == [["my-chrome", "--incognito", "https://example.com/a"]]

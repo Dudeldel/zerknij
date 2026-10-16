@@ -13,6 +13,7 @@ from typing import Any
 import aiohttp
 import pytest
 
+from tests.helpers.browser import browser_hub
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.opener import RecordingOpener
@@ -32,7 +33,8 @@ from tests.test_app import (
 from tests.test_app_atlassian import post_action
 from zerknij import app
 from zerknij.core.topics import TopicStatus
-from zerknij.sources import messengers
+from zerknij.modules import browser as browser_module
+from zerknij.modules.browser import messengers
 from zerknij.sources.calendar import CalendarData, CalendarEvent
 
 SECRET = "SEKRET"
@@ -120,7 +122,7 @@ async def test_chrome_extension_with_lock_unlock_and_stop(
     monkeypatch.setattr(messengers, "SETTLE_S", 0.05)
     opener = RecordingOpener()
     # Actions get the opener at registration, so the swap must precede creating the Daemon.
-    monkeypatch.setattr(app, "ChromeOpener", lambda *_args, **_kwargs: opener)
+    monkeypatch.setattr(browser_module, "ChromeOpener", lambda *_args, **_kwargs: opener)
     desktop = await export_desktop(private_bus)
     assert desktop.session is not None
     daemon = make_daemon(private_bus, tmp_path / "state.db", **google_sections())
@@ -235,7 +237,7 @@ async def test_chrome_extension_with_lock_unlock_and_stop(
 
             # stop with the fake connected
             ext, _ = await connect_extension(http, base, "chrome", token=TOKEN)
-            await wait_until(lambda: daemon.browser_hub.connected, 3)
+            await wait_until(lambda: browser_hub(daemon).connected, 3)
             loop = asyncio.get_running_loop()
             started = loop.time()
             await daemon.stop()

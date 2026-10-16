@@ -24,9 +24,9 @@ from zerknij.config import (
     TerminalTab,
     WaitStep,
 )
+from zerknij.contracts.browser import BrowserTabs
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.hubs.base import ExtensionError, to_action_error
-from zerknij.hubs.browser import BrowserHub
 from zerknij.macros.look import BUILTIN_LOOKS
 from zerknij.macros.model import ErrorBody, MacroOutcome, MacroResult, StepResult
 from zerknij.platform.launcher import AppLauncher, LaunchError, ProcessCheckError
@@ -195,7 +195,7 @@ def launch_executor(launcher: AppLauncher) -> StepExecutor:
     return execute
 
 
-def tab_group_executor(hub: BrowserHub) -> StepExecutor:
+def tab_group_executor(hub: BrowserTabs) -> StepExecutor:
     """`browser.tab_group` step: an idempotent tab group from M4 (without the extension it starts
     Chrome).
     """
@@ -212,7 +212,7 @@ def tab_group_executor(hub: BrowserHub) -> StepExecutor:
     return execute
 
 
-def browser_tabs_executor(hub: BrowserHub) -> StepExecutor:
+def browser_tabs_executor(hub: BrowserTabs) -> StepExecutor:
     """`browser.tabs` step: tabs without a group, no duplicates (without the extension it starts
     Chrome).
     """

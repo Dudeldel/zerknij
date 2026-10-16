@@ -1,0 +1,93 @@
+"""`browser: {enabled: false}`: the module and what the hand wiring needs from it stay off."""
+
+from pathlib import Path
+
+import pytest
+
+from tests.helpers.bitbucket_fixtures import CREDENTIALS as BITBUCKET_CREDENTIALS
+from tests.helpers.bitbucket_fixtures import bitbucket_config
+from tests.helpers.config import make_secrets
+from tests.helpers.jira_fixtures import CREDENTIALS as JIRA_CREDENTIALS
+from tests.helpers.jira_fixtures import jira_config
+from tests.helpers.mail import mail_config
+from tests.test_app import (
+    NO_BUS,
+    WEATHER,
+    google_config_dir,  # noqa: F401  (fixture: config dir without Google tokens)
+    google_sections,
+    make_daemon,
+)
+from zerknij.app import Daemon
+from zerknij.contracts.browser import URL_OPENER
+from zerknij.core.topics import TopicStatus
+from zerknij.modules import weather
+
+OFF = {"enabled": False}
+SERVICE_REASON = "Wymaga UrlOpener z modułu browser, który jest wyłączony"
+
+
+def disabled_reason(daemon: Daemon, topic: str) -> str | None:
+    state = daemon.store.get(topic)
+    assert state is not None
+    if state.status != TopicStatus.DISABLED:
+        return None
+    assert state.error is not None
+    return state.error.message
+
+
+def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path: Path) -> None:
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER, browser=OFF)
+    try:
+        assert [m.id for m in daemon.resolution.enabled] == ["weather"]
+        assert disabled_reason(daemon, "messengers") == "Wyłączony w config.yaml (enabled: false)"
+        assert "chrome" not in daemon.extensions
+        assert URL_OPENER not in daemon.services
+        assert "messengers.open" not in daemon.registry.names()
+        assert "browser.tab_group" not in daemon.step_executors
+        assert "browser.tabs" not in daemon.step_executors
+        # Hand-wired parts without their sections keep today's reasons.
+        assert disabled_reason(daemon, "jira") == "Brak sekcji jira w config.yaml"
+        assert disabled_reason(daemon, "calendar") == "Brak sekcji calendar w config.yaml"
+        assert disabled_reason(daemon, "mail") == "Brak sekcji mail w config.yaml"
+        # Parts that need nothing from the browser keep running.
+        assert disabled_reason(daemon, "claude_usage") is None
+        assert disabled_reason(daemon, "weather") is None
+    finally:
+        daemon.db.close()
+
+
+@pytest.mark.usefixtures("google_config_dir")
+def test_hand_wiring_that_requires_the_opener_reports_the_service_reason(tmp_path: Path) -> None:
+    daemon = make_daemon(
+        NO_BUS,
+        tmp_path / "state.db",
+        browser=OFF,
+        jira=jira_config(),
+        bitbucket=bitbucket_config(),
+        secrets=make_secrets(jira=JIRA_CREDENTIALS, bitbucket=BITBUCKET_CREDENTIALS),
+        mail=mail_config(),
+        **google_sections(),
+    )
+    try:
+        for topic in ("jira", "bitbucket", "calendar", "chat", "tasks", "mail"):
+            assert disabled_reason(daemon, topic) == SERVICE_REASON, topic
+        assert "thunderbird" not in daemon.extensions
+        names = daemon.registry.names()
+        actions = ("jira.open", "bitbucket.open", "meet.join", "chat.open", "tasks.complete")
+        for action in (*actions, "mail.open"):
+            assert action not in names, action
+        assert disabled_reason(daemon, "claude_sessions") is None
+    finally:
+        daemon.db.close()
+
+
+def test_without_a_provider_the_reason_names_no_module(tmp_path: Path) -> None:
+    daemon = make_daemon(
+        NO_BUS, tmp_path / "state.db", modules=[weather.MODULE], mail=mail_config()
+    )
+    try:
+        assert disabled_reason(daemon, "mail") == (
+            "Wymaga UrlOpener, którego nie dostarcza żaden moduł"
+        )
+    finally:
+        daemon.db.close()

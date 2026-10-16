@@ -19,7 +19,7 @@ from zerknij.contracts.browser import (
     MeetJoin,
     UrlOpener,
 )
-from zerknij.hubs.browser import BrowserHub, ExtensionUrlOpener
+from zerknij.modules.browser.hub import BrowserHub, ExtensionUrlOpener
 
 
 def test_service_key_names() -> None:
@@ -32,7 +32,7 @@ def test_service_key_names() -> None:
 
 def test_browser_hub_and_opener_satisfy_the_protocols() -> None:
     # Documents the intent only (CI runs `mypy src`, not tests); the `TYPE_CHECKING` guard in
-    # `zerknij/hubs/browser.py` is what enforces it.
+    # `zerknij/modules/browser/hub.py` is what enforces it.
     def check(hub: BrowserHub, opener: ExtensionUrlOpener) -> None:
         tabs: BrowserTabs = hub
         meet: MeetJoin = hub

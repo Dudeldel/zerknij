@@ -8,6 +8,7 @@ import aiohttp
 import pytest
 
 from tests.helpers import bitbucket_fixtures, jira_fixtures
+from tests.helpers.browser import browser_hub
 from tests.helpers.config import make_secrets
 from tests.helpers.extension import connect_extension, next_json
 from tests.helpers.fake_dbus import export_desktop
@@ -225,7 +226,7 @@ async def test_browser_tabs_step_sends_open_tabs(private_bus: str, tmp_path: Pat
         await wait_until(daemon._session_active, timeout=3)
         async with aiohttp.ClientSession(headers=AUTH) as http:
             ext_ws, _ = await connect_extension(http, base_url(daemon), "chrome", token=TOKEN)
-            await wait_until(lambda: daemon.browser_hub.connected)
+            await wait_until(lambda: browser_hub(daemon).connected)
             caller = asyncio.create_task(
                 daemon.registry.invoke("macro.run", {"id": "tabs"}, active=True)
             )

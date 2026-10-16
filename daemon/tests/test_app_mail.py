@@ -25,8 +25,8 @@ from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, make_daemon, status
 from tests.test_app_atlassian import post_action, receive_text_until
-from zerknij import app
 from zerknij.core.topics import TopicStatus
+from zerknij.modules import browser as browser_module
 from zerknij.sources.mail import gmail_message_url
 
 SECRET = "SEKRET"
@@ -87,7 +87,7 @@ async def test_mail_redacted_and_actions_when_locked(
     private_bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     opener = RecordingOpener()
-    monkeypatch.setattr(app, "ChromeOpener", lambda *_a, **_k: opener)
+    monkeypatch.setattr(browser_module, "ChromeOpener", lambda *_a, **_k: opener)
     desktop = await export_desktop(private_bus)
     assert desktop.session is not None
     daemon = make_daemon(private_bus, tmp_path / "state.db", mail=mail_config())

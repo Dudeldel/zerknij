@@ -4,9 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.config import BROWSER_SECTION, ConfigError, MeetConfig, load_config
+from zerknij.config import ConfigError, load_config
+from zerknij.modules.browser.config import BROWSER_SECTION, MeetConfig
 
-REPO = Path(__file__).parents[1]
+REPO = Path(__file__).parents[3]
 
 
 def write(tmp_path: Path, text: str) -> Path:

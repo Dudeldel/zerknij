@@ -20,7 +20,7 @@ TAB_GROUP_COLORS: tuple[str, ...] = (
 
 
 class UrlOpener(Protocol):
-    """Opens a URL in the browser (ChromeOpener: a command; M4 will add an extension variant).
+    """Opens a URL in the browser (through the extension, falling back to the Chrome command).
 
     `match` is the beginning of the URL of the tab the extension looks for (M4); `None` means the
     default rule from §8.1 (origin + path). An opener without the extension ignores `match`.
@@ -38,7 +38,12 @@ class BrowserTabs(Protocol):
 
 
 class MeetJoin(Protocol):
-    """What the Meet action calls on the browser hub."""
+    """What the Meet action calls on the browser hub: auto-join only with the extension connected
+    (otherwise the action opens the address with the `UrlOpener`).
+    """
+
+    @property
+    def connected(self) -> bool: ...
 
     async def meet_join(self, url: str, *, event_id: str) -> bool: ...
 

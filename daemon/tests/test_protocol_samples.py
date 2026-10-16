@@ -190,7 +190,7 @@ def test_snapshot_locked_counts_and_nulls() -> None:
 
 
 # The `data` fields of each event according to its emitters (reminders, claude_sessions, macros
-# engine, hubs/browser, new_items, session).
+# engine, modules/browser hub, new_items, session).
 EVENT_KEYS = {
     "event_new_item.json": ("new_item", {"topic", "id", "title"}),
     "event_new_item_count.json": ("new_item", {"topic", "count"}),

@@ -8,10 +8,15 @@ from typing import Any
 
 import pytest
 
-from zerknij.config import BrowserWatch
-from zerknij.hubs.watch import check_pattern, default_match, pattern_matches, watched_apps
+from zerknij.modules.browser.config import BrowserWatch
+from zerknij.modules.browser.watch import (
+    check_pattern,
+    default_match,
+    pattern_matches,
+    watched_apps,
+)
 
-REPO = Path(__file__).parents[2]
+REPO = Path(__file__).parents[3]
 VECTORS = json.loads((REPO / "tests/fixtures/chrome/url_vectors.json").read_text(encoding="utf-8"))
 
 
@@ -82,7 +87,8 @@ def test_config_import_has_no_cycle() -> None:
 
 
 def test_hubs_init_imports_nothing() -> None:
-    # Foundation contract: `hubs/__init__.py` imports nothing, so `config.py` can
-    # import `hubs.watch` without a cycle. If this changes, the task needs rethinking.
+    # Foundation contract: `hubs/__init__.py` imports nothing, so the config import chain
+    # (`config.py` -> the module registry -> `hubs.base`) has no cycle. If this changes, the task
+    # needs rethinking.
     init = (REPO / "src/zerknij/hubs/__init__.py").read_text(encoding="utf-8")
     assert "import" not in init

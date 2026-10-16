@@ -7,7 +7,7 @@ import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
 import structlog
@@ -22,7 +22,6 @@ from zerknij.actions.macros import register_macro_actions
 from zerknij.actions.mail import register_mail_actions
 from zerknij.actions.media import register_media_actions
 from zerknij.actions.meet import register_meet_actions
-from zerknij.actions.messengers import register_messengers_actions
 from zerknij.actions.mic import register_mic_actions
 from zerknij.actions.refresh import register_refresh
 from zerknij.actions.session import register_session_actions
@@ -36,7 +35,6 @@ from zerknij.api.ui import ui_routes
 from zerknij.catalog import full_catalog
 from zerknij.config import (
     ATLASSIAN_SECTION,
-    BROWSER_SECTION,
     CLAUDE_SECTION,
     DISCORD_SECTION,
     GOOGLE_SECTION,
@@ -47,25 +45,29 @@ from zerknij.config import (
     Config,
     GoogleAccountName,
 )
-from zerknij.contracts.browser import UrlOpener
+from zerknij.contracts.browser import BROWSER_TABS, MEET_JOIN, URL_OPENER
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
-from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
+from zerknij.core.loader import (
+    BuiltModule,
+    Resolution,
+    build_modules,
+    missing_service_reason,
+    resolve,
+)
 from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ModuleParts, ServiceKey
 from zerknij.core.privacy import PrivacyGate, is_active
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.hubs.base import ExtensionHub
-from zerknij.hubs.browser import BrowserHub, ExtensionUrlOpener
 from zerknij.hubs.mail import MailHub
 from zerknij.integrations.anthropic_usage import AnthropicUsageClient
 from zerknij.integrations.bitbucket import BitbucketClient
 from zerknij.integrations.ccusage import CcusageClient
-from zerknij.integrations.chrome import ChromeOpener
 from zerknij.integrations.google_account import GoogleAccount
 from zerknij.integrations.google_calendar import CalendarClient
 from zerknij.integrations.google_chat import ChatClient
@@ -105,7 +107,6 @@ from zerknij.sources.health import (
 from zerknij.sources.jira import JiraSource
 from zerknij.sources.mail import MailSource
 from zerknij.sources.media import MediaSource
-from zerknij.sources.messengers import MessengersSource
 from zerknij.sources.mic import MicSource
 from zerknij.sources.session import SessionSource
 from zerknij.sources.system import SystemSource
@@ -115,6 +116,8 @@ from zerknij.usblink.link import UsbDisplayLink
 log = structlog.get_logger(__name__)
 
 SHUTDOWN_TIMEOUT_S = 5.0
+
+T = TypeVar("T")
 
 
 class StartupError(Exception):
@@ -171,8 +174,8 @@ class Daemon:
         if discord is not None and self.platform.notifications is None:
             raise StartupError(f"Brak {Capability.NotificationMonitor} na tej platformie")
         # Extension hubs (spec §4.1): before opening the database, so a repeated name leaves nothing
-        # to clean up. The M4 and M5 blocks add their hubs (`self.extensions[hub.name] = hub`)
-        # before `ApiServer` is created; the opener and actions only come into being further below.
+        # to clean up. Modules and the M5 block add their hubs (`_add_extension`) before
+        # `ApiServer` is created.
         self.extensions: dict[str, ExtensionHub] = {}
         for hub in extension_hubs:
             self._add_extension(hub)
@@ -210,22 +213,16 @@ class Daemon:
             self._release_now()
             raise
         self.launcher: AppLauncher = self.platform.launcher
-        # M4 block: the Chrome hub and the opener with the extension. The name `ChromeOpener` from
-        # the `app` module stays as a fallback (substitution in tests still works).
-        browser = config.section(BROWSER_SECTION)
-        assert browser is not None  # enabled by default
-        fallback = ChromeOpener(self.launcher, browser.chrome_command)
-        # `launch_browser`: Chrome starts with the first address of the group as when opening (M7).
-        self.browser_hub = BrowserHub(
-            clock=self.clock,
-            browser=browser,
-            events=self.events,
-            launch_browser=fallback.open,
-        )
-        self.extensions[self.browser_hub.name] = self.browser_hub
-        self.opener: UrlOpener = ExtensionUrlOpener(self.browser_hub, fallback)
+        # The hand-wired Atlassian, Google and mail parts require the browser's `UrlOpener`, as
+        # their modules will: with their section present and no opener, their topics are disabled
+        # with the loader's reason.
+        opener = self._service(URL_OPENER)
+        atlassian_blocked = self._blocked(ATLASSIAN_SECTION.id, URL_OPENER)
         self.jira_client: JiraClient | None = None
-        if atlassian.jira is not None:
+        if atlassian_blocked is not None:
+            self.store.register("jira", disabled_reason=atlassian_blocked)
+        elif atlassian.jira is not None:
+            assert opener is not None  # not blocked
             assert jira_credentials is not None  # checked at the start of __init__
             self.jira_client = JiraClient(
                 self.new_http_client(), api_url=atlassian.jira.api_url, credentials=jira_credentials
@@ -245,14 +242,17 @@ class Daemon:
                 config=atlassian.jira,
                 branch=atlassian.branch,
                 dev_repo=atlassian.dev_repo,
-                opener=self.opener,
+                opener=opener,
                 supervisor=self.supervisor,
             )
         else:
             self.store.register("jira", disabled_reason="Brak sekcji jira w config.yaml")
         self.bitbucket_client: BitbucketClient | None = None
-        if atlassian.bitbucket is not None:
+        if atlassian_blocked is not None:
+            self.store.register("bitbucket", disabled_reason=atlassian_blocked)
+        elif atlassian.bitbucket is not None:
             assert bitbucket_credentials is not None  # checked at the start of __init__
+            assert opener is not None  # not blocked
             self.bitbucket_client = BitbucketClient(
                 self.new_http_client(), credentials=bitbucket_credentials
             )
@@ -270,7 +270,7 @@ class Daemon:
                 client=self.bitbucket_client,
                 store=self.store,
                 dev_repo=atlassian.dev_repo,
-                opener=self.opener,
+                opener=opener,
             )
         else:
             self.store.register("bitbucket", disabled_reason="Brak sekcji bitbucket w config.yaml")
@@ -290,26 +290,24 @@ class Daemon:
                 stats=CcusageClient(claude.ccusage_command),
             )
         )
-        # M4 block: the meet.join action requires the calendar topic and the `work` account (address
-        # for authuser, §9).
+        # M4 block: the meet.join action requires the calendar topic, the `work` account (address
+        # for authuser, §9) and the browser's `MeetJoin`.
         google = config.section(GOOGLE_SECTION)
-        if google is not None and google.calendar is not None and "work" in google.accounts:
+        meet = self._service(MEET_JOIN)
+        if (
+            google is not None
+            and google.calendar is not None
+            and "work" in google.accounts
+            and meet is not None
+            and opener is not None
+        ):
             register_meet_actions(
                 self.registry,
                 store=self.store,
-                hub=self.browser_hub,
-                opener=self.opener,
+                hub=meet,
+                opener=opener,
                 email=google.accounts["work"].email,
             )
-
-        # M4 block: the messengers topic from Chrome tabs and the messengers.open action (always
-        # enabled).
-        self.supervisor.add(
-            MessengersSource(
-                self.browser_hub, browser, initial=partial(self._topic_data, "messengers")
-            )
-        )
-        register_messengers_actions(self.registry, self.opener)
 
         # Discord: a volatile topic from the session bus monitor; the discord.open action is always
         # registered.
@@ -326,9 +324,13 @@ class Daemon:
         # Bitbucket).
         self.mail_hub: MailHub | None = None
         mail = config.section(MAIL_SECTION)
-        if mail is not None:
+        mail_blocked = self._blocked(MAIL_SECTION.id, URL_OPENER)
+        if mail_blocked is not None:
+            self.store.register("mail", disabled_reason=mail_blocked)
+        elif mail is not None:
+            assert opener is not None  # not blocked
             self.mail_hub = MailHub(self.clock)
-            self.extensions[self.mail_hub.name] = self.mail_hub
+            self._add_extension(self.mail_hub)
             self.supervisor.add(
                 MailSource(
                     self.mail_hub,
@@ -338,7 +340,7 @@ class Daemon:
                     max_items=config.api.max_items,
                 )
             )
-            register_mail_actions(self.registry, store=self.store, opener=self.opener, config=mail)
+            register_mail_actions(self.registry, store=self.store, opener=opener, config=mail)
         else:
             self.store.register("mail", disabled_reason="Brak sekcji mail w config.yaml")
 
@@ -379,14 +381,17 @@ class Daemon:
         register_refresh(self.registry, self.supervisor)
 
         # M7: the macro engine after all actions (built-in macros are created from the registry).
-        # Without a terminal on the platform a `terminal` step has no executor ("krok niedostępny").
+        # Without a terminal on the platform or the browser's `BrowserTabs` the step has no
+        # executor ("krok niedostępny").
         self.step_executors: dict[str, StepExecutor] = {
             "action": action_executor(self.registry),
             "wait": wait_executor,
             "launch": launch_executor(self.launcher),
-            "browser.tab_group": tab_group_executor(self.browser_hub),
-            "browser.tabs": browser_tabs_executor(self.browser_hub),
         }
+        tabs = self._service(BROWSER_TABS)
+        if tabs is not None:
+            self.step_executors["browser.tab_group"] = tab_group_executor(tabs)
+            self.step_executors["browser.tabs"] = browser_tabs_executor(tabs)
         if self.platform.terminal is not None:
             self.step_executors["terminal"] = terminal_executor(self.platform.terminal)
         macros = config.section(MACROS_SECTION)
@@ -507,6 +512,18 @@ class Daemon:
             services=services,
         )
 
+    def _service(self, key: ServiceKey[T]) -> T | None:
+        """A service of a built module for the hand wiring; `None` when no built module has it."""
+        return self.services.get(key)  # type: ignore[return-value]
+
+    def _blocked(self, section_id: str, key: ServiceKey[Any]) -> str | None:
+        """The loader's reason when a hand-wired section is present but its required service is
+        missing (a module would be disabled as a whole); otherwise `None`.
+        """
+        if section_id not in self.config.sections or key in self.services:
+            return None
+        return missing_service_reason(key, self.resolution)
+
     def _add_extension(self, hub: ExtensionHub) -> None:
         if hub.name in self.extensions:
             raise ValueError(f"Powtórzona nazwa huba rozszerzenia: {hub.name}")
@@ -538,6 +555,12 @@ class Daemon:
                 accounts[name] = GoogleAccount(name, email, paths.google_token_file(name))
             return accounts[name]
 
+        blocked = self._blocked(GOOGLE_SECTION.id, URL_OPENER)
+        if blocked is not None:
+            for topic in ("calendar", "chat", "tasks"):
+                self.store.register(topic, disabled_reason=blocked)
+            return
+        opener = self._service(URL_OPENER)
         max_items = config.api.max_items
         calendar = google.calendar if google is not None else None
         chat = google.chat if google is not None else None
@@ -562,7 +585,8 @@ class Daemon:
                     max_items=max_items,
                 )
             )
-            register_chat_actions(self.registry, self.store, self.opener)
+            assert opener is not None  # not blocked
+            register_chat_actions(self.registry, self.store, opener)
         else:
             self.store.register("chat", disabled_reason="Brak sekcji chat w config.yaml")
         if tasks_config is not None:

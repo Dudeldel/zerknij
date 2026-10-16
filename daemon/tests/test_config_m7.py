@@ -34,8 +34,8 @@ from zerknij.config import (
     load_config,
 )
 from zerknij.contracts import browser as contracts_browser
-from zerknij.hubs import browser
 from zerknij.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
+from zerknij.modules.browser import hub as browser
 
 REPO = Path(__file__).parents[1]
 

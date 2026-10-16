@@ -14,7 +14,8 @@ from urllib.parse import quote
 
 from zerknij import paths
 from zerknij.api.ui import MISSING_UI_MESSAGE
-from zerknij.config import BROWSER_SECTION, Config
+from zerknij.config import Config
+from zerknij.modules.browser import BROWSER_SECTION
 from zerknij.platform.launcher import AppLauncher
 
 UI_START_FILE = "ui-start.html"
@@ -60,8 +61,8 @@ async def open_ui(config: Config, token: str, *, launcher: AppLauncher) -> Path:
         _write_private_atomic(start, _start_page(url))
     except OSError as exc:
         raise UiLaunchError(f"Nie można zapisać {start}: {exc.strerror}") from exc
-    browser = config.section(BROWSER_SECTION)
-    assert browser is not None  # enabled by default
+    # The browser module switched off (`enabled: false`) still leaves the default Chrome command.
+    browser = config.section(BROWSER_SECTION) or BROWSER_SECTION.model()
     await launcher.launch(
         [*browser.chrome_command, f"--app={start.as_uri()}", f"--window-size={WINDOW_SIZE}"]
     )
