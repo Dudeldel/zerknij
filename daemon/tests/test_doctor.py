@@ -323,7 +323,7 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
     claude_dir.mkdir()
     write_credentials(claude_dir / ".credentials.json")
     command = fake_ccusage(tmp_path, f"cat '{CCUSAGE_FIXTURE}'")
-    config = {"claude": {"ccusage_command": command}}
+    config = {"claude": {"ccusage_command": command}, "discord": {}}
     (config_dir / "config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
     route = respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage_fixture()))
     before = tree(config_dir, claude_dir, Path.home())
@@ -344,13 +344,15 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
         "media (spotify)",
         "mic",
         "statystyki komputera",
-        "moduł discord",
+        "Discord",
         "ulubione makra",
         "ekran USB: ModemManager",
         "usługa systemd",
     ]
     by_name = {check.name: check for check in checks}
     assert by_name["claude: limity"].ok and by_name["claude: ccusage"].ok
+    # No session bus in this test: the module's line reports it.
+    assert by_name["Discord"].detail == "brak szyny sesji DBus"
     assert route.call_count == 1
     assert tree(config_dir, claude_dir, Path.home()) == before
     assert not state_dir.exists()
