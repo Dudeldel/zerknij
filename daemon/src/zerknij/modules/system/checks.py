@@ -13,6 +13,7 @@ async def check_system_stats(stats: SystemStats | None) -> Check:
     thread).
     """
     name = "statystyki komputera"
+    # The loader guarantees the capability; the branch stays for direct callers and tests.
     if stats is None:
         return Check(name, False, f"Brak {Capability.SystemStats} na tej platformie")
     try:

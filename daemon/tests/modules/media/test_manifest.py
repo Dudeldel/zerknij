@@ -10,7 +10,7 @@ from zerknij.platform.base import Capability
 
 def test_manifest() -> None:
     assert MODULE.id == "media"
-    assert MODULE.name == "Multimedia"
+    assert MODULE.name == "Muzyka"
     assert MODULE.section is MEDIA_SECTION
     assert MEDIA_SECTION.id == "media"
     assert MEDIA_SECTION.model is MediaConfig

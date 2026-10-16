@@ -7,6 +7,7 @@ from zerknij.platform.microphone import Microphone, MicrophoneError
 
 
 async def check_mic(microphone: Microphone | None) -> Check:
+    # The loader guarantees the capability; the branch stays for direct callers and tests.
     if microphone is None:
         return Check("mic", False, f"Brak {Capability.Microphone} na tej platformie")
     try:

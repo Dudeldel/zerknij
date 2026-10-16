@@ -12,6 +12,7 @@ NO_SESSION_BUS = "brak szyny sesji DBus"
 async def check_media(config: MediaConfig, media: MediaControl | None) -> Check:
     """Whether the player from `media.player` is running (2 s limit)."""
     name = f"media ({config.player})"
+    # The loader guarantees the capability; the branch stays for direct callers and tests.
     if media is None:
         return Check(name, False, f"Brak {Capability.MediaControl} na tej platformie")
     try:

@@ -2,7 +2,11 @@
 
 from pathlib import Path
 
-from tests.test_app import NO_BUS, make_daemon, private_bus_platform
+import aiohttp
+
+from tests.helpers.fake_dbus import export_desktop
+from tests.helpers.wait import wait_until
+from tests.test_app import AUTH, NO_BUS, make_daemon, private_bus_platform
 from zerknij.app import Daemon
 from zerknij.core.topics import TopicStatus
 
@@ -42,3 +46,23 @@ def test_platform_without_media_control_disables_the_topic_and_the_daemon_starts
         assert disabled_reason(daemon, "mic") is None
     finally:
         daemon.db.close()
+
+
+async def test_media_switched_off_makes_the_art_route_return_404(
+    private_bus: str, tmp_path: Path
+) -> None:
+    await export_desktop(private_bus)
+    daemon = make_daemon(private_bus, tmp_path / "state.db", media={"enabled": False})
+    await daemon.start()
+    try:
+
+        def active() -> bool:
+            state = daemon.store.get("session")
+            return state is not None and state.data is not None and state.data["state"] == "active"
+
+        await wait_until(active, timeout=3)
+        url = f"http://127.0.0.1:{daemon.server.bound_port}/api/v1/media/art"
+        async with aiohttp.ClientSession(headers=AUTH) as http, http.get(url) as response:
+            assert response.status == 404
+    finally:
+        await daemon.stop()
