@@ -10,7 +10,7 @@ from zerknij.core.topics import TopicStatus
 async def test_daemon_registers_and_publishes_system(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     names = daemon.store.names()
-    assert names.index("mic") + 1 == names.index("system") == names.index("macros") - 1
+    assert names.index("mic") < names.index("system") < names.index("macros")
     assert daemon.store.is_volatile("system")
     assert not daemon.store.is_volatile("mic")
     await daemon.start()

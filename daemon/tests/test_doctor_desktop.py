@@ -33,7 +33,6 @@ from zerknij.doctor_desktop import (
     check_discord,
     check_favorites,
     check_macro,
-    check_mic,
     check_standup,
     check_system_stats,
     desktop_checks,
@@ -41,7 +40,6 @@ from zerknij.doctor_desktop import (
 from zerknij.platform.linux import launcher as linux_launcher
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
-from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.platform.linux.notifications import LinuxNotificationMonitor
 from zerknij.platform.linux.stats import LinuxSystemStats, disk_usage
 from zerknij.platform.linux.terminal import LinuxTerminal
@@ -205,36 +203,6 @@ async def test_discord_without_notification_monitor() -> None:
     assert await check_discord(None) == Check(
         "Discord", False, "Brak NotificationMonitor na tej platformie"
     )
-
-
-# --- mic ---
-
-
-async def test_mic_with_fake_pactl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = install_fake_pactl(tmp_path, monkeypatch)
-    assert await check_mic(fake.microphone()) == Check(
-        "mic", True, "alsa_input.test, wyciszony: nie"
-    )
-    fake.set_state(muted=True)
-    assert await check_mic(fake.microphone()) == Check(
-        "mic", True, "alsa_input.test, wyciszony: tak"
-    )
-    assert all(call["LC_ALL"] == "C" for call in fake.calls())
-
-
-async def test_mic_without_program(tmp_path: Path) -> None:
-    microphone = LinuxMicrophone(pactl=str(tmp_path / "brak-pactl"))
-    assert await check_mic(microphone) == Check("mic", False, "pactl: brak programu")
-
-
-async def test_mic_without_the_capability() -> None:
-    assert await check_mic(None) == Check("mic", False, "Brak Microphone na tej platformie")
-
-
-async def test_mic_failure_has_no_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = install_fake_pactl(tmp_path, monkeypatch)
-    fake.set_state(mode="fail")
-    assert await check_mic(fake.microphone()) == Check("mic", False, "pactl: kod wyjścia 1")
 
 
 # --- macro ---
@@ -567,7 +535,6 @@ async def test_desktop_checks_order(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     )
     names = [check.name for check in await desktop_checks(config, None, linux_platform())]
     assert names == [
-        "mic",
         "statystyki komputera",
         "Discord",
         "makro startup",
@@ -583,7 +550,7 @@ async def test_desktop_checks_without_macros_and_standup(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     install_fake_pactl(tmp_path, monkeypatch)
     names = [check.name for check in await desktop_checks(Config(), None, linux_platform())]
-    assert names == ["mic", "statystyki komputera", "ulubione makra"]
+    assert names == ["statystyki komputera", "ulubione makra"]
 
 
 # --- favorite macros ---

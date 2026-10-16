@@ -21,9 +21,9 @@ from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import SourceContext, Supervisor
 from zerknij.core.topics import ErrorKind, TopicState, TopicStatus
+from zerknij.modules.mic.source import CHECK_INTERVAL_S, MicSource
 from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.platform.microphone import Microphone, MicrophoneError
-from zerknij.sources.mic import CHECK_INTERVAL_S, MicSource
 
 Env = tuple[StateStore, MicSource, FakePactl]
 

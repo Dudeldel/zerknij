@@ -3,7 +3,6 @@
 from zerknij.core.modules import EventSpec, TopicSpec
 from zerknij.macros.model import MacrosData
 from zerknij.sources.discord_logic import DiscordData
-from zerknij.sources.mic import MicData
 from zerknij.sources.system import SystemData
 
 # A counter computes N for `data: {count: N}` outside the `active` state (spec §6). A topic that is
@@ -15,7 +14,6 @@ UNMIGRATED_TOPICS: tuple[TopicSpec, ...] = (
         "discord", DiscordData, lock="counter", count=lambda data: data["unread"], volatile=True
     ),
     # M7 (desktop)
-    TopicSpec("mic", MicData),
     TopicSpec("macros", MacrosData),
     # Computer stats
     TopicSpec("system", SystemData, volatile=True),

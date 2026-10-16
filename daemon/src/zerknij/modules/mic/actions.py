@@ -5,8 +5,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, StrictBool
 
 from zerknij.core.actions import ActionError, ActionRegistry, NoParams
+from zerknij.modules.mic.source import MicSource
 from zerknij.platform.microphone import MicrophoneError
-from zerknij.sources.mic import MicSource
 
 
 class SetMuteParams(BaseModel):

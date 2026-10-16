@@ -1,6 +1,6 @@
 """Desktop checks in `zerknij doctor` (M7, spec §4.4, §13).
 
-Entries: mic, computer stats, Discord, macros, favorite macros and `standup`.
+Entries: computer stats, Discord, macros, favorite macros and `standup`.
 
 The result goes only to the user's terminal. `doctor` runs nothing apart from read-only commands
 (`systemctl --user show-environment`, `bash -lc 'command -v …'`, `pgrep`, `pactl get-*`, `git
@@ -38,7 +38,6 @@ from zerknij.modules.atlassian.jira import (
 )
 from zerknij.platform import Capability, Platform
 from zerknij.platform.launcher import AppLauncher, ProcessCheckError
-from zerknij.platform.microphone import Microphone, MicrophoneError
 from zerknij.platform.notifications import DENIED, NotificationMonitor, NotificationMonitorError
 from zerknij.platform.stats import StatsError, SystemStats
 from zerknij.platform.terminal import Terminal
@@ -88,17 +87,6 @@ async def check_discord(notifications: NotificationMonitor | None) -> Check:
             return Check(name, False, f"odmowa monitora szyny DBus ({exc.detail})")
         return Check(name, False, NO_SESSION_BUS)
     return Check(name, True, "Discord uruchomiony" if running else "Discord nie działa")
-
-
-async def check_mic(microphone: Microphone | None) -> Check:
-    if microphone is None:
-        return Check("mic", False, f"Brak {Capability.Microphone} na tej platformie")
-    try:
-        source = await microphone.default_source()
-        muted = await microphone.is_muted()
-    except MicrophoneError as exc:
-        return Check("mic", False, exc.message)
-    return Check("mic", True, f"{source}, wyciszony: {'tak' if muted else 'nie'}")
 
 
 async def check_system_stats(stats: SystemStats | None) -> Check:
@@ -318,10 +306,9 @@ def check_favorites(config: Config) -> Check:
 async def desktop_checks(
     config: Config, secrets: Secrets | None, platform: Platform
 ) -> list[Check]:
-    """`mic`, computer stats, Discord (with its section), config macros, favorites and
+    """Computer stats, Discord (with its section), config macros, favorites and
     `standup` (with its section)."""
     checks = [
-        await check_mic(platform.microphone),
         await check_system_stats(platform.stats),
     ]
     macros = _macros(config)

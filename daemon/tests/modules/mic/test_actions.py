@@ -6,10 +6,10 @@ from typing import Any
 import pytest
 
 from tests.helpers.fake_pactl import SECRET, FakePactl, install_fake_pactl
-from zerknij.actions.mic import register_mic_actions
 from zerknij.core.actions import ActionError, ActionRegistry
+from zerknij.modules.mic.actions import register_mic_actions
+from zerknij.modules.mic.source import MicSource
 from zerknij.platform.linux.microphone import LinuxMicrophone
-from zerknij.sources.mic import MicSource
 
 
 @pytest.fixture
