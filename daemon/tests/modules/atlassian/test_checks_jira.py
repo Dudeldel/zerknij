@@ -25,6 +25,7 @@ from zerknij.modules.atlassian.checks import check_jira
 from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
 from zerknij.platform import current_platform
+from zerknij.secrets import Secrets
 
 SECRETS = AtlassianSecrets(jira=CREDENTIALS)
 
@@ -129,13 +130,31 @@ async def test_run_checks_runs_jira_after_weather(
 
 
 async def test_module_without_credentials_gives_the_module_line() -> None:
-    """Configured Jira without its secrets: the build fails, doctor names the missing section."""
+    """Configured Jira and secrets.yaml failed to load: the module is not built (one line).
+    Secrets that loaded without the section: the build fails and names the missing section.
+    """
     config = make_config(jira=jira_config())
+    modules = [browser.MODULE, MODULE]
     checks, optional = await module_checks(
-        config, None, current_platform(), [browser.MODULE, MODULE], options=["discover-repos"]
+        config, None, current_platform(), modules, options=["discover-repos"]
+    )
+    assert checks == [Check("moduł atlassian", False, "pominięto: błąd secrets.yaml")]
+    assert optional == []
+    checks, optional = await module_checks(
+        config, Secrets(), current_platform(), modules, options=["discover-repos"]
     )
     assert checks == [Check("moduł atlassian", False, "Brak sekcji atlassian.jira w secrets.yaml")]
     assert optional == []
+
+
+async def test_without_secrets_dev_repo_only_still_runs_the_checks(tmp_path: Path) -> None:
+    """A section without jira and bitbucket needs no secrets, so a broken secrets.yaml does not
+    skip the module.
+    """
+    checks, _ = await module_checks(
+        make_config(dev_repo=tmp_path), None, current_platform(), [browser.MODULE, MODULE]
+    )
+    assert [check.name for check in checks] == ["Jira", "dev_repo", "Bitbucket"]
 
 
 async def test_module_runs_the_checks_in_order(respx_mock: respx.MockRouter) -> None:

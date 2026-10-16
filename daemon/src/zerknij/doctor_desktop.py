@@ -29,8 +29,9 @@ from zerknij.core.errors import SourceFailure
 from zerknij.core.git import GitError
 from zerknij.core.http import make_http_client
 from zerknij.macros.look import FAVORITES_MAX
+from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.branch import ticket_from_branch
-from zerknij.modules.atlassian.config import ATLASSIAN_SECTION, AtlassianSection
+from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.jira import (
     JiraClient,
     find_unknown_statuses,

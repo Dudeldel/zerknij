@@ -4,9 +4,9 @@ from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.contracts.browser import URL_OPENER
 from zerknij.core.modules import TopicSpec
 from zerknij.modules import BUILTIN_MODULES, browser, weather
-from zerknij.modules.atlassian import MODULE, _bitbucket_count, _jira_count
+from zerknij.modules.atlassian import ATLASSIAN_SECTION, MODULE, _bitbucket_count, _jira_count
 from zerknij.modules.atlassian.bitbucket import BitbucketData
-from zerknij.modules.atlassian.config import ATLASSIAN_SECTION, AtlassianSection
+from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.jira import JiraData
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
 

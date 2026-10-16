@@ -246,8 +246,7 @@ class Daemon:
             self.store.register("discord", disabled_reason="Brak sekcji discord w config.yaml")
         register_discord_actions(self.registry, self.launcher, discord)
 
-        # M5 (Thunderbird): hub, source and action, or a `disabled` topic (pattern of Jira and
-        # Bitbucket).
+        # M5 (Thunderbird): hub, source and action, or a `disabled` topic.
         self.mail_hub: MailHub | None = None
         mail = config.section(MAIL_SECTION)
         mail_blocked = self._blocked(MAIL_SECTION.id, URL_OPENER)

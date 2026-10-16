@@ -33,7 +33,7 @@ from zerknij.core.db import Database
 from zerknij.core.errors import SourceFailure
 from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
-from zerknij.core.loader import BuiltModule, build_modules, resolve
+from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
 from zerknij.core.modules import (
     DoctorCheck,
     Module,
@@ -369,6 +369,32 @@ async def _run_module_checks(
     return results
 
 
+def _skipped_without_secrets(resolution: Resolution, config: Config) -> dict[str, str]:
+    """Enabled modules not built because secrets.yaml failed to load, with the reason.
+
+    A module is skipped when its configured section requires secrets (`required_secrets`); a
+    module that requires a service of a skipped one is skipped too (in build order).
+    """
+    skipped: dict[str, str] = {}
+    providers: dict[ServiceKey[Any], str] = {}
+    for module in resolution.enabled:
+        spec = module.section
+        section = config.section(spec)
+        if (
+            spec.secrets_model is not None
+            and section is not None
+            and spec.required_secrets(section)
+        ):
+            skipped[module.id] = "pominięto: błąd secrets.yaml"
+        else:
+            blocking = next((providers[key] for key in module.requires if key in providers), None)
+            if blocking is not None:
+                skipped[module.id] = f"pominięto: błąd modułu {blocking}"
+        if module.id in skipped:
+            providers.update(dict.fromkeys(module.provides, module.id))
+    return skipped
+
+
 async def module_checks(
     config: Config,
     secrets: Secrets | None,
@@ -382,10 +408,17 @@ async def module_checks(
     Returns the regular checks and, separately, the `optional_checks` named in `options` (in
     registry order, then option order). Enabled modules are built as in the daemon, on an
     in-memory database and core objects that never start; their resources are closed afterwards.
+    Without secrets (`secrets is None`: secrets.yaml failed to load) a module whose configured
+    section requires secrets is not built and gives one line, as a module without its section.
     """
     if not modules:
         return [], []
     resolution = resolve(modules, config, platform)
+    skipped = _skipped_without_secrets(resolution, config) if secrets is None else {}
+    resolution = Resolution(
+        enabled=tuple(m for m in resolution.enabled if m.id not in skipped),
+        disabled=resolution.disabled,
+    )
     clock = SystemClock()
     db = Database(None)
     store = StateStore(db, clock)
@@ -429,6 +462,13 @@ async def module_checks(
         disabled.module.id: [Check(_module_line(disabled.module), disabled.ok, disabled.reason)]
         for disabled in resolution.disabled
     }
+    lines.update(
+        {
+            module.id: [Check(_module_line(module), False, skipped[module.id])]
+            for module in modules
+            if module.id in skipped
+        }
+    )
     optional: dict[str, list[Check]] = {}
     built: list[BuiltModule] = []  # also what got built before a failure, to check and close
     try:

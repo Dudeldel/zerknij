@@ -2,6 +2,7 @@
 
 import sqlite3
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,7 @@ import pytest
 from pydantic import BaseModel
 
 from tests.helpers.platform import fake_platform
-from tests.helpers.sample_modules import sample_config, sample_module
+from tests.helpers.sample_modules import SampleConfig, sample_config, sample_module
 from zerknij import doctor
 from zerknij.config import config_from_raw
 from zerknij.core.checks import Check
@@ -23,9 +24,11 @@ from zerknij.core.modules import (
     ServiceKey,
     TopicSpec,
 )
+from zerknij.core.sections import SecretsModel, SectionSpec
 from zerknij.core.supervisor import PollingSource
 from zerknij.doctor import run_checks
 from zerknij.platform import Capability
+from zerknij.secrets import Secrets
 
 SERVICE = Check("usługa systemd", True, "fake")
 # Module lines start right after lock detection (one line on the fake platform).
@@ -66,7 +69,7 @@ def checks_build(*checks: Check) -> Any:
     return build
 
 
-async def test_module_checks_come_after_lock_detection_and_before_jira(
+async def test_module_checks_come_after_lock_detection_and_before_the_hand_wired_ones(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     first = Check("sample: a", True, "a")
@@ -335,3 +338,60 @@ async def test_optional_checks_run_only_with_discover_repos_after_the_regular_ch
         "moduł second",
     ]
     assert discovering[-1] == Check("moduł second", False, "błąd kontroli: KeyError")
+
+
+class SampleSecrets(SecretsModel):
+    token: str | None = None
+
+
+NEEDS = ServiceKey[object]("Needs")
+
+
+def secret_module(id: str, *, required: tuple[str, ...], built: list[str]) -> Any:
+    """A sample module whose section has secrets; `required` is what its config requires."""
+
+    def build(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+        built.append(id)
+        return ModuleParts(services={NEEDS: object()})
+
+    module = sample_module(id, build=build, provides=[NEEDS])
+    section = SectionSpec(
+        id, SampleConfig, secrets_model=SampleSecrets, required_secrets=lambda _c: required
+    )
+    return replace(module, section=section)
+
+
+async def test_without_secrets_modules_needing_them_are_skipped() -> None:
+    built: list[str] = []
+
+    def record(id: str) -> Any:
+        def build(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
+            built.append(id)
+            return ModuleParts()
+
+        return build
+
+    secret = secret_module("secret", required=("token",), built=built)
+    needy = sample_module("needy", build=record("needy"), requires=[NEEDS])
+    plain = sample_module("plain", build=checks_build(Check("plain: a", True, "a")))
+    modules = [secret, needy, plain]
+    config = sample_config(modules, sections=["secret", "needy", "plain"])
+    checks, _ = await doctor.module_checks(config, None, fake_platform(), modules)
+    assert checks == [
+        Check("moduł secret", False, "pominięto: błąd secrets.yaml"),
+        Check("moduł needy", False, "pominięto: błąd modułu secret"),
+        Check("plain: a", True, "a"),
+    ]
+    assert built == []
+    # Secrets that loaded (even without this section) build the module as the daemon would.
+    checks, _ = await doctor.module_checks(config, Secrets(), fake_platform(), modules)
+    assert built == ["secret", "needy"]
+
+
+async def test_without_secrets_a_module_requiring_none_is_built() -> None:
+    built: list[str] = []
+    module = secret_module("secret", required=(), built=built)
+    config = sample_config([module], sections=["secret"])
+    checks, _ = await doctor.module_checks(config, None, fake_platform(), [module])
+    assert checks == []
+    assert built == ["secret"]

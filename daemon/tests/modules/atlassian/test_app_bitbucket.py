@@ -1,5 +1,6 @@
 """The `bitbucket` topic in the assembled daemon (spec §4, §7.5)."""
 
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -8,8 +9,10 @@ from tests.helpers.bitbucket_fixtures import CREDENTIALS, bitbucket_config
 from tests.helpers.config import make_secrets
 from tests.helpers.jira_fixtures import jira_config
 from tests.test_app import NO_BUS, WEATHER, RecordingFactory, make_daemon
+from zerknij import app
 from zerknij.app import ModuleStartupError
 from zerknij.contracts.atlassian import BRANCH_INFO
+from zerknij.core.db import Database
 from zerknij.core.topics import TopicStatus
 from zerknij.secrets import Secrets
 
@@ -57,10 +60,20 @@ def test_bitbucket_section_without_secrets_is_startup_error(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize("section", ["jira", "bitbucket"])
-def test_missing_secrets_leak_neither_clients_nor_database(tmp_path: Path, section: str) -> None:
+def test_missing_secrets_leak_neither_clients_nor_database(
+    tmp_path: Path, section: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Secret consistency is checked before the module creates its clients; what was built
-    before it (weather) is closed.
+    before it (weather) and the database are closed.
     """
+    opened: list[Database] = []
+
+    class TrackedDatabase(Database):
+        def __init__(self, path: Path | None) -> None:
+            super().__init__(path)
+            opened.append(self)
+
+    monkeypatch.setattr(app, "Database", TrackedDatabase)
     factory = RecordingFactory()
     db_path = tmp_path / "state.db"
     sections = {"jira": jira_config(), "bitbucket": bitbucket_config()}
@@ -80,3 +93,6 @@ def test_missing_secrets_leak_neither_clients_nor_database(tmp_path: Path, secti
         )
     (weather_client,) = factory.clients  # none from the Atlassian module
     assert weather_client.is_closed
+    (db,) = opened
+    with pytest.raises(sqlite3.ProgrammingError):
+        db.load_topics()

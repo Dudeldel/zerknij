@@ -17,7 +17,8 @@ from tests.test_app import TOKEN
 from zerknij.app import Daemon
 from zerknij.config import ApiConfig, Config
 from zerknij.logging_setup import MASK, configure_logging, masker
-from zerknij.modules.atlassian.config import ATLASSIAN_SECTION, BitbucketConfig, JiraConfig
+from zerknij.modules.atlassian import ATLASSIAN_SECTION
+from zerknij.modules.atlassian.config import BitbucketConfig, JiraConfig
 from zerknij.modules.atlassian.secrets import AtlassianCredentials, AtlassianSecrets
 from zerknij.secrets import Secrets, SecretsError, load_secrets
 

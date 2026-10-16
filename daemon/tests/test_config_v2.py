@@ -29,7 +29,8 @@ from zerknij.config import (
 from zerknij.config_migration import migrate_config_1_to_2
 from zerknij.core.model import Strict
 from zerknij.core.sections import SectionSpec
-from zerknij.modules.atlassian.config import ATLASSIAN_SECTION, AtlassianSection, BranchConfig
+from zerknij.modules.atlassian import ATLASSIAN_SECTION
+from zerknij.modules.atlassian.config import AtlassianSection, BranchConfig
 from zerknij.modules.browser.config import BROWSER_SECTION
 from zerknij.modules.weather.config import WEATHER_SECTION
 

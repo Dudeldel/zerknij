@@ -9,7 +9,8 @@ from tests.helpers.config import make_config
 from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
 from zerknij.config import Config
 from zerknij.doctor import check_secrets, run_checks
-from zerknij.modules.atlassian.config import ATLASSIAN_SECTION, JiraConfig
+from zerknij.modules.atlassian import ATLASSIAN_SECTION
+from zerknij.modules.atlassian.config import JiraConfig
 from zerknij.secrets import Secrets
 
 EMAIL = "ktos@example.invalid"
