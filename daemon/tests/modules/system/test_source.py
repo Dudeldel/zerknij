@@ -9,16 +9,7 @@ from structlog.testing import capture_logs
 
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
-from zerknij.platform.stats import (
-    CpuTimes,
-    DiskUsage,
-    MemoryInfo,
-    ProcKey,
-    ProcSample,
-    StatsError,
-    StatsReading,
-)
-from zerknij.sources.system import (
+from zerknij.modules.system.source import (
     HISTORY_POINTS,
     INTERVAL_S,
     TOP_PROCESSES,
@@ -35,6 +26,15 @@ from zerknij.sources.system import (
     cpu_percent,
     net_rates,
     top_cpu,
+)
+from zerknij.platform.stats import (
+    CpuTimes,
+    DiskUsage,
+    MemoryInfo,
+    ProcKey,
+    ProcSample,
+    StatsError,
+    StatsReading,
 )
 
 PAGE = 4096

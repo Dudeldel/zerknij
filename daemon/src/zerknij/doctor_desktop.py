@@ -1,13 +1,12 @@
 """Desktop checks in `zerknij doctor` (M7, spec §4.4, §13).
 
-Entries: computer stats, Discord, macros, favorite macros and `standup`.
+Entries: Discord, macros, favorite macros and `standup`.
 
 The result goes only to the user's terminal. `doctor` runs nothing apart from read-only commands
 (`systemctl --user show-environment`, `bash -lc 'command -v …'`, `pgrep`, `pactl get-*`, `git
 rev-parse` and `for-each-ref`) and does no `git fetch`.
 """
 
-import asyncio
 import os
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -39,7 +38,6 @@ from zerknij.modules.atlassian.jira import (
 from zerknij.platform import Capability, Platform
 from zerknij.platform.launcher import AppLauncher, ProcessCheckError
 from zerknij.platform.notifications import DENIED, NotificationMonitor, NotificationMonitorError
-from zerknij.platform.stats import StatsError, SystemStats
 from zerknij.platform.terminal import Terminal
 from zerknij.secrets import Secrets
 from zerknij.sources.discord_logic import DISCORD_COMM
@@ -87,20 +85,6 @@ async def check_discord(notifications: NotificationMonitor | None) -> Check:
             return Check(name, False, f"odmowa monitora szyny DBus ({exc.detail})")
         return Check(name, False, NO_SESSION_BUS)
     return Check(name, True, "Discord uruchomiony" if running else "Discord nie działa")
-
-
-async def check_system_stats(stats: SystemStats | None) -> Check:
-    """Temperature sensor, network interfaces and disk of the `system` topic (file reads in a
-    thread).
-    """
-    name = "statystyki komputera"
-    if stats is None:
-        return Check(name, False, f"Brak {Capability.SystemStats} na tej platformie")
-    try:
-        detail = await asyncio.to_thread(stats.describe)
-    except StatsError as exc:
-        return Check(name, False, str(exc))
-    return Check(name, True, detail)
 
 
 def _candidates(name: str, argv0: str, names: set[str]) -> list[str]:
@@ -306,11 +290,9 @@ def check_favorites(config: Config) -> Check:
 async def desktop_checks(
     config: Config, secrets: Secrets | None, platform: Platform
 ) -> list[Check]:
-    """Computer stats, Discord (with its section), config macros, favorites and
+    """Discord (with its section), config macros, favorites and
     `standup` (with its section)."""
-    checks = [
-        await check_system_stats(platform.stats),
-    ]
+    checks = []
     macros = _macros(config)
     if config.section(DISCORD_SECTION) is not None:
         checks.append(await check_discord(platform.notifications))

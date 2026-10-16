@@ -31,6 +31,7 @@ from zerknij.modules.google.config import GoogleSection
 from zerknij.modules.mail.config import MAIL_SECTION
 from zerknij.modules.media.config import MEDIA_SECTION, MediaConfig
 from zerknij.modules.mic.config import MIC_SECTION, MicConfig
+from zerknij.modules.system.config import SYSTEM_SECTION, SystemConfig
 from zerknij.modules.weather.config import WEATHER_SECTION
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -57,6 +58,7 @@ mail:
   accounts: [{email: a@example.com, label: A, webmail: gmail}]
 media: {player: vlc}
 mic: {}
+system: {}
 discord: {command: [discord-ptb]}
 macros:
   items:
@@ -105,6 +107,7 @@ def test_v2_with_every_section_loads() -> None:
     assert mail is not None and mail.accounts[0].label == "A"
     assert config.section(MEDIA_SECTION) == MediaConfig(player="vlc")
     assert config.section(MIC_SECTION) == MicConfig()
+    assert config.section(SYSTEM_SECTION) == SystemConfig()
     discord = config.section(DISCORD_SECTION)
     assert discord is not None and discord.command == ["discord-ptb"]
     macros = config.section(MACROS_SECTION)
@@ -141,6 +144,7 @@ def test_absent_sections_default_enabled_or_none() -> None:
     assert config.section(MACROS_SECTION) == MacrosSection()
     assert config.section(MEDIA_SECTION) == MediaConfig()
     assert config.section(MIC_SECTION) == MicConfig()
+    assert config.section(SYSTEM_SECTION) == SystemConfig()
     assert config.section(WEATHER_SECTION) is None
     assert config.section(ATLASSIAN_SECTION) is None
     assert config.section(GOOGLE_SECTION) is None
@@ -191,6 +195,7 @@ def test_known_sections_are_the_unmigrated_ones_then_the_modules() -> None:
         MAIL_SECTION,
         MEDIA_SECTION,
         MIC_SECTION,
+        SYSTEM_SECTION,
     )
     assert [spec.id for spec in UNMIGRATED_SECTIONS] == ["discord", "macros"]
     assert {spec.id for spec in UNMIGRATED_SECTIONS if spec.default_enabled} == {"macros"}

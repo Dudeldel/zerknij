@@ -182,8 +182,8 @@ async def test_daemon_end_to_end(private_bus: str, tmp_path: Path) -> None:
                 "claude_usage",
                 "media",
                 "mic",
-                "discord",
                 "system",
+                "discord",
                 "macros",
                 "health",
             ]
@@ -416,15 +416,26 @@ def test_platform_without_app_launcher_is_startup_error(tmp_path: Path) -> None:
     assert not db_path.exists()
 
 
-def test_platform_without_system_stats_is_startup_error(tmp_path: Path) -> None:
-    config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
-    db_path = tmp_path / "state.db"
+def test_platform_without_system_stats_disables_the_topic_and_the_daemon_starts(
+    tmp_path: Path,
+) -> None:
+    config = make_config(
+        api=ApiConfig(listen="127.0.0.1:0"),
+        claude=fake_claude(),
+        display_usb=DisplayUsbConfig(enabled=False),
+    )
     platform = fake_platform(
         session_lock=object(), media=object(), microphone=object(), launcher=object()
     )
-    with pytest.raises(StartupError, match="Brak SystemStats na tej platformie"):
-        Daemon(config, token=TOKEN, db_path=db_path, platform=platform)
-    assert not db_path.exists()
+    daemon = Daemon(config, token=TOKEN, db_path=tmp_path / "state.db", platform=platform)
+    try:
+        state = daemon.store.get("system")
+        assert state is not None and state.error is not None
+        assert state.status == TopicStatus.DISABLED
+        assert state.error.message == "Wymaga SystemStats, niedostępne na tej platformie"
+        assert daemon.store.is_volatile("system")
+    finally:
+        daemon.db.close()
 
 
 def test_platform_without_serial_ports_is_startup_error_with_display_usb(tmp_path: Path) -> None:

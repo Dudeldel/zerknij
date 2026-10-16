@@ -69,7 +69,7 @@ def test_core_topics_are_visible() -> None:
 def test_volatile_topics_are_discord_and_system() -> None:
     volatile = {spec.name for spec in full_catalog().topics.values() if spec.volatile}
     assert volatile == {"discord", "system"}
-    assert {spec.name for spec in UNMIGRATED_TOPICS if spec.volatile} == {"discord", "system"}
+    assert {spec.name for spec in UNMIGRATED_TOPICS if spec.volatile} == {"discord"}
 
 
 def test_models_match_schema_topic_models() -> None:

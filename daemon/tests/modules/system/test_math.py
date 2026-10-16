@@ -1,9 +1,9 @@
-"""Pure arithmetic of the `system` topic (`sources.system`): CPU, network and top processes."""
+"""Pure arithmetic of the `system` topic (`modules.system.source`): CPU, network and top processes."""
 
 import pytest
 
+from zerknij.modules.system.source import cpu_percent, net_rates, top_cpu, top_memory
 from zerknij.platform.stats import CpuTimes, ProcSample
-from zerknij.sources.system import cpu_percent, net_rates, top_cpu, top_memory
 
 # --- CPU ---
 

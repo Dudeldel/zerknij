@@ -71,7 +71,6 @@ from zerknij.sources.health import (
     display_usb_disabled,
 )
 from zerknij.sources.session import SessionSource
-from zerknij.sources.system import SystemSource
 from zerknij.usblink.link import UsbDisplayLink
 
 log = structlog.get_logger(__name__)
@@ -113,8 +112,6 @@ class Daemon:
             raise StartupError("Brak wykrywania blokady na tej platformie")
         if self.platform.launcher is None:
             raise StartupError(f"Brak {Capability.AppLauncher} na tej platformie")
-        if self.platform.stats is None:
-            raise StartupError(f"Brak {Capability.SystemStats} na tej platformie")
         if config.display_usb.enabled and self.platform.serial is None:
             raise StartupError(f"Brak {Capability.SerialPorts} na tej platformie")
         if discord is not None and self.platform.notifications is None:
@@ -170,10 +167,6 @@ class Daemon:
         register_discord_actions(self.registry, self.launcher, discord)
 
         register_session_actions(self.registry, self.session)
-
-        # Computer stats: a volatile `system` topic every 2 s (always enabled, no config).
-        assert self.platform.stats is not None  # checked at the start of __init__
-        self.supervisor.add(SystemSource(self.platform.stats))
 
         # M7: the macros topic (engine below, after the actions, because built-in macros depend on
         # the registry).

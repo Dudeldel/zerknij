@@ -15,7 +15,6 @@ from tests.helpers.config import make_config, make_secrets
 from tests.helpers.fake_dbus import FakeDiscordApp, start_private_bus
 from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
 from tests.helpers.fake_proc import add_process
-from tests.helpers.fake_sysstats import add_hwmon, add_net, minimal_tree
 from tests.helpers.jira_fixtures import ALL_STATUSES, CREDENTIALS, SITE, jira_config, status_list
 from tests.helpers.wait import wait_until
 from zerknij import doctor_desktop
@@ -34,14 +33,12 @@ from zerknij.doctor_desktop import (
     check_favorites,
     check_macro,
     check_standup,
-    check_system_stats,
     desktop_checks,
 )
 from zerknij.platform.linux import launcher as linux_launcher
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.notifications import LinuxNotificationMonitor
-from zerknij.platform.linux.stats import LinuxSystemStats, disk_usage
 from zerknij.platform.linux.terminal import LinuxTerminal
 
 NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
@@ -456,68 +453,6 @@ async def test_standup_jira_error_is_a_problem(
     assert "SEKRET" not in check.detail
 
 
-# --- computer stats ---------
-
-
-def tree_stats(tmp_path: Path, *, disk_path: Path | None = None) -> tuple[LinuxSystemStats, Path]:
-    """`LinuxSystemStats` on a minimal tree: (stats, sysfs)."""
-    proc, sysfs, disk = minimal_tree(tmp_path / "stats")
-    stats = LinuxSystemStats(
-        proc=proc, sysfs=sysfs, disk_path=disk if disk_path is None else disk_path
-    )
-    return stats, sysfs
-
-
-async def test_system_stats_on_minimal_tree(tmp_path: Path) -> None:
-    stats, _ = tree_stats(tmp_path)
-    check = await check_system_stats(stats)
-    disk = tmp_path / "stats" / "disk"
-    pct = disk_usage(disk)
-    assert pct is not None
-    assert check == Check(
-        "statystyki komputera",
-        True,
-        "temperatura CPU: brak czujnika; sieć: brak interfejsów fizycznych; "
-        f"dysk {disk}: {pct.pct}%",
-    )
-
-
-async def test_system_stats_with_sensor_and_interfaces(tmp_path: Path) -> None:
-    stats, sysfs = tree_stats(tmp_path)
-    add_hwmon(sysfs, 0, "coretemp", {"Package id 0": 60000})
-    add_net(sysfs, "wlp0s20f3", rx=1, tx=1)
-    add_net(sysfs, "enp0s31f6", rx=1, tx=1)
-    add_net(sysfs, "docker0", rx=1, tx=1, physical=False)
-    check = await check_system_stats(stats)
-    assert check.ok
-    assert check.detail.startswith(
-        "temperatura CPU: coretemp: Package id 0; sieć: enp0s31f6, wlp0s20f3; dysk "
-    )
-
-
-async def test_system_stats_without_disk_data(tmp_path: Path) -> None:
-    stats, _ = tree_stats(tmp_path, disk_path=Path("/nonexistent-zerknij"))
-    check = await check_system_stats(stats)
-    assert check.ok
-    assert check.detail.endswith("; dysk /nonexistent-zerknij: brak danych")
-
-
-@pytest.mark.parametrize(
-    ("missing", "message"),
-    [("stat", "Brak odczytu /proc/stat"), ("meminfo", "Brak odczytu /proc/meminfo")],
-)
-async def test_system_stats_unreadable_proc(tmp_path: Path, missing: str, message: str) -> None:
-    stats, _ = tree_stats(tmp_path)
-    (tmp_path / "stats" / "proc" / missing).unlink()
-    assert await check_system_stats(stats) == Check("statystyki komputera", False, message)
-
-
-async def test_system_stats_without_capability() -> None:
-    assert await check_system_stats(None) == Check(
-        "statystyki komputera", False, "Brak SystemStats na tej platformie"
-    )
-
-
 # --- desktop_checks ---
 
 
@@ -535,7 +470,6 @@ async def test_desktop_checks_order(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     )
     names = [check.name for check in await desktop_checks(config, None, linux_platform())]
     assert names == [
-        "statystyki komputera",
         "Discord",
         "makro startup",
         "makro drugie",
@@ -550,7 +484,7 @@ async def test_desktop_checks_without_macros_and_standup(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     install_fake_pactl(tmp_path, monkeypatch)
     names = [check.name for check in await desktop_checks(Config(), None, linux_platform())]
-    assert names == ["statystyki komputera", "ulubione makra"]
+    assert names == ["ulubione makra"]
 
 
 # --- favorite macros ---

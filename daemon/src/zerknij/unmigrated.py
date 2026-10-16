@@ -3,7 +3,6 @@
 from zerknij.core.modules import EventSpec, TopicSpec
 from zerknij.macros.model import MacrosData
 from zerknij.sources.discord_logic import DiscordData
-from zerknij.sources.system import SystemData
 
 # A counter computes N for `data: {count: N}` outside the `active` state (spec §6). A topic that is
 # neither visible nor a counter is hidden entirely (fail-closed).
@@ -15,8 +14,6 @@ UNMIGRATED_TOPICS: tuple[TopicSpec, ...] = (
     ),
     # M7 (desktop)
     TopicSpec("macros", MacrosData),
-    # Computer stats
-    TopicSpec("system", SystemData, volatile=True),
 )
 
 UNMIGRATED_EVENTS: tuple[EventSpec, ...] = (EventSpec("macro.finished", frozenset({"id", "ok"})),)

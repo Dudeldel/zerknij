@@ -63,8 +63,8 @@ ALL_TOPICS = [
     "claude_usage",
     "media",
     "mic",
-    "discord",
     "system",
+    "discord",
     "macros",
     "health",
 ]
