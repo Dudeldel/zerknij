@@ -1000,6 +1000,71 @@
       "title": "ClockData",
       "type": "object"
     },
+    "codex_usage": {
+      "$defs": {
+        "UsageWindow": {
+          "properties": {
+            "resets_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resets At"
+            },
+            "used_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Used Pct"
+            }
+          },
+          "required": [
+            "used_pct",
+            "resets_at"
+          ],
+          "title": "UsageWindow",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "five_hour": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UsageWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weekly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UsageWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "five_hour",
+        "weekly"
+      ],
+      "title": "CodexUsageData",
+      "type": "object"
+    },
     "discord": {
       "$defs": {
         "DiscordConversation": {

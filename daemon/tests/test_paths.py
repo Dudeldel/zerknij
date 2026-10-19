@@ -87,3 +87,19 @@ def test_claude_settings_file_is_not_in_the_real_home(tmp_path: Path) -> None:
     assert (
         paths.claude_hook_script() == tmp_path / "home" / ".config" / "zerknij" / "claude-hook.sh"
     )
+
+
+def test_codex_home_override_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "inny-codex"))
+    assert paths.codex_home() == tmp_path / "inny-codex"
+
+
+def test_codex_home_ignores_empty_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("CODEX_HOME", "")
+    assert paths.codex_home() == tmp_path / "home" / ".codex"
+
+
+def test_codex_home_defaults_to_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("CODEX_HOME")
+    assert paths.codex_home() == Path.home() / ".codex"
+    assert paths.codex_home() == tmp_path / "home" / ".codex"

@@ -72,7 +72,7 @@ def topic_data(model: type[BaseModel], data: dict[str, Any]) -> None:
 
 
 def test_samples_exist() -> None:
-    assert len(FILES) == 41
+    assert len(FILES) == 43
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda path: path.name)
@@ -98,7 +98,7 @@ def test_hello_lists_all_topics_in_daemon_order(tmp_path: Path) -> None:
     assert hello["daemon"] == __version__
     assert hello["topics"] == order
     assert set(hello["topics"]) == set(TOPIC_MODELS)
-    assert len(hello["topics"]) == 18
+    assert len(hello["topics"]) == 19
 
 
 def test_snapshot_active_has_every_topic_ok() -> None:
@@ -126,6 +126,16 @@ def test_topic_ok_sample(name: str) -> None:
     topic_data(TOPIC_MODELS[name], message["state"]["data"])
     # The same state as in the snapshot: the display has the same data from both paths.
     assert message["state"] == load("snapshot_active.json")["topics"][name]
+
+
+def test_codex_usage_weekly_only_sample() -> None:
+    message = load("topic_codex_usage_weekly_only.json")
+    assert (message["name"], message["state"]["status"]) == ("codex_usage", "ok")
+    assert message["state"]["error"] is None
+    data = message["state"]["data"]
+    topic_data(TOPIC_MODELS["codex_usage"], data)
+    assert data["five_hour"] is None
+    assert data["weekly"] == load("topic_codex_usage_ok.json")["state"]["data"]["weekly"]
 
 
 def test_topic_stale_sample_has_data_and_error() -> None:
@@ -178,7 +188,7 @@ def test_snapshot_locked_counts_and_nulls() -> None:
         assert set(topics[name]["data"]) == {"count"}
         assert isinstance(topics[name]["data"]["count"], int)
     assert topics["claude_sessions"]["data"]["count"] == 3
-    for name in ("claude_usage", "media", "mic", "system", "macros"):
+    for name in ("claude_usage", "codex_usage", "media", "mic", "system", "macros"):
         assert topics[name] == {
             "status": "redacted",
             "updated_at": load("snapshot_active.json")["topics"][name]["updated_at"],

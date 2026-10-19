@@ -2,6 +2,8 @@
 
 import os
 import pwd
+import shutil
+import subprocess
 from pathlib import Path
 
 from zerknij import paths
@@ -24,3 +26,16 @@ def test_default_config_and_state_dirs_live_in_tmp_path(tmp_path: Path) -> None:
 def test_claude_dir_is_in_tmp_path_and_overrides_are_unset(tmp_path: Path) -> None:
     assert os.environ["CLAUDE_CONFIG_DIR"] == str(tmp_path / "claude")
     assert [name for name in REMOVED if name in os.environ] == []
+
+
+def test_codex_home_is_in_tmp_path(tmp_path: Path) -> None:
+    assert os.environ["CODEX_HOME"] == str(tmp_path / "codex")
+    assert paths.codex_home() == tmp_path / "codex"
+
+
+def test_codex_on_path_is_the_guard(tmp_path: Path) -> None:
+    assert shutil.which("codex") == str(tmp_path / "guard-bin" / "codex")
+    result = subprocess.run(["codex", "app-server"], capture_output=True, text=True, check=False)
+    assert result.returncode == 97
+    assert "zerknij-test-guard" in result.stderr
+    assert result.stdout == ""

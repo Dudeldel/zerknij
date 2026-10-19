@@ -166,3 +166,13 @@ macros:
         - browser.tabs:
             tabs:
               - https://demo.atlassian.net/jira/your-work
+
+# Codex: limity planu z krótko działającego `codex app-server` (bez sekretów; logowanie zostaje
+# w Codeksie). Moduł działa tylko z tą sekcją; `codex: {}` włącza go z wartościami domyślnymi.
+# codex:
+#   codex_command: codex             # napis albo lista; npm-owy codex to skrypt node, więc gdy
+#                                    # PATH usługi nie ma właściwego node, lista [node, codex], np.
+#                                    # [/home/user/.nvm/versions/node/v20.20.2/bin/node,
+#                                    #  /home/user/.nvm/versions/node/v20.20.2/bin/codex]
+#   codex_home: null                 # null: $CODEX_HOME, a bez niego ~/.codex
+#   usage_interval_s: 300            # co ile sekund limity, najmniej 60

@@ -12,7 +12,7 @@ from zerknij.platform.launcher import LaunchError, ProcessCheckError
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.microphone import MicrophoneError
 
-GUARDED = ("systemd-run", "systemctl", "gnome-terminal", "pactl", "pgrep")
+GUARDED = ("systemd-run", "systemctl", "gnome-terminal", "pactl", "pgrep", "codex")
 
 
 def test_guard_programs_come_first_on_path(tmp_path: Path) -> None:

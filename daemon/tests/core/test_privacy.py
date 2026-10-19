@@ -465,7 +465,7 @@ PINNED_COUNTS = {
     "discord": 5,
     "mail": 27,
 }
-PINNED_HIDDEN = {"claude_usage", "media", "mic", "macros", "system"}
+PINNED_HIDDEN = {"claude_usage", "codex_usage", "media", "mic", "macros", "system"}
 PINNED_EVENT_FIELDS = {
     "session.changed": frozenset({"state"}),
     "new_item": frozenset({"topic", "count"}),

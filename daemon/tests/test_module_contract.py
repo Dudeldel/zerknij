@@ -484,6 +484,7 @@ FINAL_ORDER = [
     "atlassian",
     "google",
     "claude",
+    "codex",
     "browser",
     "mail",
     "media",

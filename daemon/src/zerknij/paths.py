@@ -63,3 +63,11 @@ def claude_settings_file() -> Path:
 
 def claude_hook_script() -> Path:
     return config_dir() / "claude-hook.sh"
+
+
+def codex_home() -> Path:
+    """Codex's data directory: `$CODEX_HOME` or `~/.codex`."""
+    override = os.environ.get("CODEX_HOME")
+    if override:
+        return Path(override)
+    return Path.home() / ".codex"

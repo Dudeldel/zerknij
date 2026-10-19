@@ -25,7 +25,7 @@ _PATH_OVERRIDES = (
 )
 
 # Desktop programs a test must not really launch (M7): a guard stands in for them.
-_GUARDED_PROGRAMS = ("systemd-run", "systemctl", "gnome-terminal", "pactl", "pgrep")
+_GUARDED_PROGRAMS = ("systemd-run", "systemctl", "gnome-terminal", "pactl", "pgrep", "codex")
 _GUARD_SCRIPT = '#!/bin/sh\necho "zerknij-test-guard: $0" >&2\nexit 97\n'
 _NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-test-session-bus"
 
@@ -34,15 +34,16 @@ _NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-test-session-bus"
 def isolated_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """No test touches the real home directory.
 
-    Secrets live under `~/.config/zerknij/`, and `~/.claude/settings.json` is the file the
-    user works in every day. So `HOME` and `CLAUDE_CONFIG_DIR` point to `tmp_path`,
-    and the XDG and `ZERKNIJ_*` variables are removed. A test that sets them itself
-    (`monkeypatch.setenv`) runs after this fixture and can still do so.
+    Secrets live under `~/.config/zerknij/`, `~/.claude/settings.json` is the file the user
+    works in every day, and `~/.codex` holds Codex's login. So `HOME`, `CLAUDE_CONFIG_DIR` and
+    `CODEX_HOME` point to `tmp_path`, and the XDG and `ZERKNIJ_*` variables are removed. A test
+    that sets them itself (`monkeypatch.setenv`) runs after this fixture and can still do so.
     """
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
     for name in _PATH_OVERRIDES:
         monkeypatch.delenv(name, raising=False)
 
@@ -52,8 +53,8 @@ def desktop_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """No test touches the real desktop programs or the user's session bus.
 
     First, `PATH` gets a directory with fakes of `systemd-run`, `systemctl`, `gnome-terminal`,
-    `pactl` and `pgrep` (exit code 97 and a message on stderr), and `DBUS_SESSION_BUS_ADDRESS`
-    points to a nonexistent socket. A test that needs one of these programs supplies its own
+    `pactl`, `pgrep` and `codex` (exit code 97 and a message on stderr), and
+    `DBUS_SESSION_BUS_ADDRESS` points to a nonexistent socket. A test that needs one of these programs supplies its own
     fake through a module constant or a parameter, never the real program.
     """
     guard_dir = tmp_path / "guard-bin"
