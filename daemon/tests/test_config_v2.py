@@ -18,6 +18,7 @@ from zerknij.config import (
 from zerknij.config_migration import migrate_config_1_to_2
 from zerknij.core.model import Strict
 from zerknij.core.sections import SectionSpec
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.config import AtlassianSection, BranchConfig
 from zerknij.modules.browser.config import BROWSER_SECTION
@@ -183,19 +184,7 @@ def test_known_sections_add_the_builtin_modules(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_known_sections_are_the_modules_in_registry_order() -> None:
-    assert known_sections() == (
-        WEATHER_SECTION,
-        ATLASSIAN_SECTION,
-        GOOGLE_SECTION,
-        CLAUDE_SECTION,
-        BROWSER_SECTION,
-        MAIL_SECTION,
-        MEDIA_SECTION,
-        MIC_SECTION,
-        SYSTEM_SECTION,
-        DISCORD_SECTION,
-        MACROS_SECTION,
-    )
+    assert known_sections() == tuple(module.section for module in BUILTIN_MODULES)
     assert MACROS_SECTION.default_enabled is True
 
 
@@ -297,7 +286,10 @@ def test_null_optional_section_is_absent() -> None:
 def test_sections_hold_models() -> None:
     config = config_from_raw(raw(V2_TEXT), source="cfg.yaml")
     assert all(isinstance(model, BaseModel) for model in config.sections.values())
-    assert set(config.sections) == {spec.id for spec in known_sections()}
+    # Every section of the text, plus the default-enabled ones (on their defaults when absent).
+    ids = {spec.id for spec in known_sections()}
+    written = set(raw(V2_TEXT)) & ids
+    assert set(config.sections) == written | {s.id for s in known_sections() if s.default_enabled}
 
 
 def test_null_v1_google_is_absent() -> None:

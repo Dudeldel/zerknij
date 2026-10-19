@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from zerknij.core.modules import TopicSpec
-from zerknij.modules import BUILTIN_MODULES, media
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.mic import MODULE
 from zerknij.modules.mic.config import MIC_SECTION, MicConfig
 from zerknij.modules.mic.source import MicData
@@ -35,5 +35,6 @@ def test_section_has_no_settings() -> None:
         MicConfig.model_validate({"muted": True})
 
 
-def test_registered_after_media() -> None:
-    assert BUILTIN_MODULES[6:8] == (media.MODULE, MODULE)
+def test_registered() -> None:
+    # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
+    assert MODULE in BUILTIN_MODULES

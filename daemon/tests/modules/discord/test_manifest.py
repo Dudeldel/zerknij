@@ -1,7 +1,7 @@
 """Manifest of the discord module, asserted field by field."""
 
 from zerknij.core.modules import TopicSpec
-from zerknij.modules import BUILTIN_MODULES, system
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.discord import MODULE
 from zerknij.modules.discord.config import DISCORD_SECTION, DiscordConfig
 from zerknij.modules.discord.logic import DiscordData
@@ -34,5 +34,6 @@ def test_manifest() -> None:
     assert MODULE.commands == ()
 
 
-def test_registered_after_system() -> None:
-    assert BUILTIN_MODULES[8:10] == (system.MODULE, MODULE)
+def test_registered() -> None:
+    # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
+    assert MODULE in BUILTIN_MODULES

@@ -16,7 +16,7 @@ from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.platform import fake_platform
 from tests.helpers.sample_modules import sample_module
 from tests.helpers.wait import wait_until
-from tests.test_app import NO_BUS, TOKEN, make_daemon
+from tests.test_app import NO_BUS, TOKEN, make_daemon, topic_order
 from zerknij import cli, paths
 from zerknij.app import ModuleStartupError, StartupError
 from zerknij.cli import build_parser, main
@@ -248,11 +248,7 @@ async def test_state_and_action_against_locked_daemon(
         assert await run_cli("state", "nope") == 1
         out, err = capsys.readouterr()
         assert out == ""
-        assert err == (
-            "Nieznany temat 'nope'; dostępne: "
-            "session, clock, weather, jira, bitbucket, calendar, chat, tasks, claude_sessions, "
-            "claude_usage, messengers, mail, media, mic, system, discord, macros, health\n"
-        )
+        assert err == f"Nieznany temat 'nope'; dostępne: {', '.join(topic_order())}\n"
         # HTTP 423: the result still goes to stdout, because the M1 checklist checks it in a file.
         assert await run_cli("action", "source.refresh", '{"topic": "weather"}') == 1
         assert json.loads(capsys.readouterr().out)["error"]["code"] == "locked"

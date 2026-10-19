@@ -2,7 +2,7 @@
 
 from zerknij.contracts.browser import BROWSER_TABS, MEET_JOIN, URL_OPENER
 from zerknij.core.modules import EventSpec, TopicSpec
-from zerknij.modules import BUILTIN_MODULES, claude
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.browser import MODULE
 from zerknij.modules.browser.config import BROWSER_SECTION, BrowserConfig
 from zerknij.modules.browser.messengers import MessengersData, _messengers_count
@@ -29,5 +29,6 @@ def test_manifest() -> None:
     assert MODULE.commands == ()
 
 
-def test_registered_after_claude() -> None:
-    assert BUILTIN_MODULES[3:5] == (claude.MODULE, MODULE)
+def test_registered() -> None:
+    # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
+    assert MODULE in BUILTIN_MODULES

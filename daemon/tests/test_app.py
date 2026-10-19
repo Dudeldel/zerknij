@@ -114,6 +114,13 @@ def make_daemon(
     )
 
 
+def topic_order(modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES) -> list[str]:
+    """Topic order of `hello` and snapshots: the core's `session` and `clock`, then each module's
+    topics in registry and manifest order (built or disabled), `health` last.
+    """
+    return ["session", "clock", *(topic.name for m in modules for topic in m.topics), "health"]
+
+
 def private_bus_platform(private_bus: str, **overrides: Any) -> Platform:
     """The Linux platform on the private bus, with lock detection polling every 0.2 s.
 
@@ -172,26 +179,7 @@ async def test_daemon_end_to_end(private_bus: str, tmp_path: Path) -> None:
             http.ws_connect(url) as ws,
         ):
             hello = await ws.receive_json(timeout=3)
-            assert hello["topics"] == [
-                "session",
-                "clock",
-                "weather",
-                "jira",
-                "bitbucket",
-                "calendar",
-                "chat",
-                "tasks",
-                "claude_sessions",
-                "claude_usage",
-                "messengers",
-                "mail",
-                "media",
-                "mic",
-                "system",
-                "discord",
-                "macros",
-                "health",
-            ]
+            assert hello["topics"] == topic_order()
             await receive_until(ws, snapshot_with_session("active"))
             desktop.session.set_locked(True)
             locked = await receive_until(ws, snapshot_with_session("locked"))

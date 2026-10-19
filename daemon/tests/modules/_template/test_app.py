@@ -13,7 +13,7 @@ from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
 from tests.modules._template.test_source import TOKEN, URL, item, status_body
-from tests.test_app import AUTH, NO_BUS, make_daemon, status
+from tests.test_app import AUTH, NO_BUS, make_daemon, status, topic_order
 from zerknij.app import StartupError
 from zerknij.core.topics import TopicStatus
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
@@ -68,7 +68,8 @@ async def test_topic_counter_while_locked_and_action(
             http.ws_connect(f"http://127.0.0.1:{port}/api/v1/ws") as ws,
         ):
             hello = await ws.receive_json(timeout=3)
-            assert hello["topics"][-2:] == ["example", "health"]
+            assert "example" in hello["topics"]
+            assert hello["topics"] == topic_order(MODULES)
             active = json.loads(await receive_snapshot(ws, "active"))["topics"]["example"]
             assert active["status"] == "ok"
             assert active["data"]["count"] == 2

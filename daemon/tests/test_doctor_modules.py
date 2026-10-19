@@ -297,8 +297,8 @@ async def test_switched_off_module_gives_its_reason_with_ok(
 
 
 async def test_builtin_module_lines_follow_the_registry_order() -> None:
-    # Every built-in module switched off: one line each, in the final registry order (the
-    # doctor order before the modules: weather, Atlassian, Google, Claude, browser, …, macros).
+    # Every built-in module switched off: one line each, in registry order (the order itself is
+    # pinned in `tests/test_module_contract.py`).
     switched = config_from_raw(
         {"version": 2, **{module.id: {"enabled": False} for module in BUILTIN_MODULES}},
         source="test",
@@ -306,19 +306,7 @@ async def test_builtin_module_lines_follow_the_registry_order() -> None:
     regular, optional = await doctor.module_checks(
         switched, Secrets(), fake_platform(), BUILTIN_MODULES
     )
-    assert [check.name for check in regular] == [
-        "moduł weather",
-        "moduł atlassian",
-        "moduł google",
-        "moduł claude",
-        "moduł browser",
-        "moduł mail",
-        "moduł media",
-        "moduł mic",
-        "moduł system",
-        "moduł discord",
-        "moduł macros",
-    ]
+    assert [check.name for check in regular] == [f"moduł {m.id}" for m in BUILTIN_MODULES]
     assert optional == []
 
 

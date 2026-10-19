@@ -2,7 +2,7 @@
 
 from zerknij.contracts.browser import URL_OPENER
 from zerknij.core.modules import TopicSpec
-from zerknij.modules import BUILTIN_MODULES, atlassian, browser, claude, google, weather
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.mail import MODULE
 from zerknij.modules.mail.config import MAIL_SECTION, MailConfig
 from zerknij.modules.mail.source import MailData, _mail_count
@@ -30,12 +30,6 @@ def test_counter() -> None:
     assert _mail_count({"unread_total": 7, "accounts": [], "messages": []}) == 7
 
 
-def test_registered_after_browser() -> None:
-    assert BUILTIN_MODULES[:6] == (
-        weather.MODULE,
-        atlassian.MODULE,
-        google.MODULE,
-        claude.MODULE,
-        browser.MODULE,
-        MODULE,
-    )
+def test_registered() -> None:
+    # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
+    assert MODULE in BUILTIN_MODULES

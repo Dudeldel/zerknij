@@ -3,7 +3,7 @@
 import argparse
 
 from zerknij.core.modules import EventSpec, TopicSpec
-from zerknij.modules import BUILTIN_MODULES, atlassian, google, weather
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.claude import CLAUDE_SECTION, MODULE, _sessions_count
 from zerknij.modules.claude.config import ClaudeConfig
 from zerknij.modules.claude.hooks import run_claude_hooks
@@ -50,10 +50,6 @@ def test_counter() -> None:
     assert _sessions_count({"sessions": [{}, {}, {}]}) == 3
 
 
-def test_registered_after_google() -> None:
-    assert BUILTIN_MODULES[:4] == (
-        weather.MODULE,
-        atlassian.MODULE,
-        google.MODULE,
-        MODULE,
-    )
+def test_registered() -> None:
+    # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
+    assert MODULE in BUILTIN_MODULES

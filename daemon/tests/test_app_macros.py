@@ -23,6 +23,7 @@ from tests.test_app import (
     receive_until,
     session_active,
     snapshot_with_session,
+    topic_order,
 )
 from zerknij.api.schema import TOPIC_MODELS
 from zerknij.app import Daemon
@@ -92,7 +93,7 @@ async def test_macro_run_over_http_ws_and_lock(private_bus: str, tmp_path: Path)
             http.ws_connect(f"{url}/api/v1/ws") as ws,
         ):
             hello = await ws.receive_json(timeout=3)
-            assert hello["topics"][-2:] == ["macros", "health"]
+            assert hello["topics"] == topic_order()
             await receive_until(ws, snapshot_with_session("active"))
 
             response = await http.post(f"{url}/api/v1/actions/macro.run", json={"id": "demo"})

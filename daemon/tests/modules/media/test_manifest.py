@@ -1,7 +1,7 @@
 """Manifest of the media module, asserted field by field."""
 
 from zerknij.core.modules import TopicSpec
-from zerknij.modules import BUILTIN_MODULES, mail
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.media import MODULE
 from zerknij.modules.media.config import MEDIA_SECTION, MediaConfig
 from zerknij.modules.media.source import MediaData
@@ -26,5 +26,6 @@ def test_manifest() -> None:
     assert MODULE.commands == ()
 
 
-def test_registered_after_mail() -> None:
-    assert BUILTIN_MODULES[5:7] == (mail.MODULE, MODULE)
+def test_registered() -> None:
+    # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
+    assert MODULE in BUILTIN_MODULES

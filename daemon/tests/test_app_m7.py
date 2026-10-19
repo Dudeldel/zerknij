@@ -46,6 +46,7 @@ from tests.test_app import (
     receive_until,
     session_active,
     snapshot_with_session,
+    topic_order,
 )
 from zerknij.app import Daemon
 from zerknij.modules.atlassian.bitbucket import API as BITBUCKET_API
@@ -55,27 +56,6 @@ from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import MARKER_ENV, LinuxTerminal, terminal_argv
 from zerknij.platform.terminal import TerminalTabSpec
 
-ALL_TOPICS = [
-    "session",
-    "clock",
-    # Module topics in registry order, built or disabled.
-    "weather",
-    "jira",
-    "bitbucket",
-    "calendar",
-    "chat",
-    "tasks",
-    "claude_sessions",
-    "claude_usage",
-    "messengers",
-    "mail",
-    "media",
-    "mic",
-    "system",
-    "discord",
-    "macros",
-    "health",
-]
 # Fake `pgrep -x`: a process runs if its name is a line of the `running` file (last argument).
 PGREP_SCRIPT = '#!/bin/sh\nfor last; do :; done\ngrep -qxF -- "$last" {running}\n'
 URLS = ["https://mail.google.com/mail/u/?authuser=ja@example.invalid", "https://chat.google.com/"]
@@ -252,7 +232,7 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
             await wait_until(lambda: browser_hub(daemon).connected)
             async with http.ws_connect(f"{url}/api/v1/ws") as ws:
                 hello = await ws.receive_json(timeout=3)
-                assert hello["topics"] == ALL_TOPICS
+                assert hello["topics"] == topic_order()
                 await receive_until(ws, snapshot_with_session("active"))
 
                 # Startup from scratch: Discord runs, the rest launches. The fake's tabs are in

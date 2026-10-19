@@ -3,7 +3,7 @@
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.contracts.browser import URL_OPENER
 from zerknij.core.modules import TopicSpec
-from zerknij.modules import BUILTIN_MODULES, weather
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.atlassian import ATLASSIAN_SECTION, MODULE, _bitbucket_count, _jira_count
 from zerknij.modules.atlassian.bitbucket import BitbucketData
 from zerknij.modules.atlassian.config import AtlassianSection
@@ -48,8 +48,9 @@ def test_required_secrets_follow_the_configured_parts() -> None:
     )
 
 
-def test_registered_after_weather() -> None:
-    assert BUILTIN_MODULES[:2] == (weather.MODULE, MODULE)
+def test_registered() -> None:
+    # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
+    assert MODULE in BUILTIN_MODULES
 
 
 JIRA = {"site": "https://demo.atlassian.net", "statuses": ["Draft"]}

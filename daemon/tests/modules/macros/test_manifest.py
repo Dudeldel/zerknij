@@ -3,7 +3,7 @@
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.contracts.browser import BROWSER_TABS
 from zerknij.core.modules import EventSpec, TopicSpec
-from zerknij.modules import BUILTIN_MODULES, discord
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.macros import MODULE
 from zerknij.modules.macros.config import MACROS_SECTION, MacrosSection
 from zerknij.modules.macros.model import MacrosData
@@ -30,6 +30,6 @@ def test_manifest() -> None:
     assert MODULE.commands == ()
 
 
-def test_registered_last_after_discord() -> None:
-    assert BUILTIN_MODULES[-2:] == (discord.MODULE, MODULE)
-    assert len(BUILTIN_MODULES) == 11
+def test_registered() -> None:
+    # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
+    assert MODULE in BUILTIN_MODULES

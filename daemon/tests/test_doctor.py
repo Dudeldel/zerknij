@@ -31,6 +31,7 @@ from zerknij.doctor import (
     run_checks,
 )
 from zerknij.logging_setup import masker
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.claude.usage import USAGE_URL
 from zerknij.platform.session_lock import SessionLockSink
 from zerknij.sources.session import OK, UNAVAILABLE
@@ -308,6 +309,19 @@ def tree(*roots: Path) -> list[tuple[str, bytes | None, int]]:
     return found
 
 
+# The doctor lines of the built-in modules `test_run_checks_with_config_…` builds (default-enabled
+# ones, and `claude` and `discord` from its config); `browser` has no checks.
+BUILT_LINES = {
+    "claude": ["claude: limity", "claude: ccusage", "claude: hooki"],
+    "browser": [],
+    "media": ["media (spotify)"],
+    "mic": ["mic"],
+    "system": ["statystyki komputera"],
+    "discord": ["Discord"],
+    "macros": ["ulubione makra"],
+}
+
+
 @pytest.mark.usefixtures("clean_masker", "fixed_clock")
 async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, respx_mock: respx.MockRouter
@@ -328,24 +342,20 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
     route = respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage_fixture()))
     before = tree(config_dir, claude_dir, Path.home())
     checks = await run_checks()
+    # Core checks, then the module lines in registry order, then the trailing core checks. A
+    # module this config does not run gives one `moduł <id>` line.
+    module_lines = [
+        line
+        for module in BUILTIN_MODULES
+        for line in BUILT_LINES.get(module.id, [f"moduł {module.id}"])
+    ]
     assert [check.name for check in checks] == [
         "config",
         "token API",
         "sekrety",
         "blokada: logind",
         "blokada: GNOME ScreenSaver",
-        "moduł weather",
-        "moduł atlassian",
-        "moduł google",
-        "claude: limity",
-        "claude: ccusage",
-        "claude: hooki",
-        "moduł mail",
-        "media (spotify)",
-        "mic",
-        "statystyki komputera",
-        "Discord",
-        "ulubione makra",
+        *module_lines,
         "ekran USB: ModemManager",
         "usługa systemd",
     ]

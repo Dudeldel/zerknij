@@ -62,18 +62,11 @@ The `perl` line replaces the package name and `example`, `Example`, `EXAMPLE` ev
 - `src/zerknij/modules/<id>/client.py`: `SERVICE` is the service name used in every error message.
 - The Polish texts: `NOT_FOUND` in `actions.py`, the doctor detail in `checks.py`.
 - `tests/modules/<id>/test_manifest.py`: replace `TEMPLATE_MODULE is MODULE` with `MODULE in BUILTIN_MODULES` (import `BUILTIN_MODULES` from `zerknij.modules`), and update the asserted fields.
-- `tests/modules/<id>/test_app.py`: replace `MODULES = [*BUILTIN_MODULES, TEMPLATE_MODULE]` with `MODULES = BUILTIN_MODULES` (the module is now registered; adding it twice fails). The assertion `hello["topics"][-2:] == ["example", "health"]` holds only for the last module in the registry; change it to the topic's position.
+- `tests/modules/<id>/test_app.py`: replace `MODULES = [*BUILTIN_MODULES, TEMPLATE_MODULE]` with `MODULES = BUILTIN_MODULES` (the module is now registered; adding it twice fails).
 
-Register the module in `src/zerknij/modules/__init__.py`: import the package and add `<id>.MODULE` to `BUILTIN_MODULES`. The position is the order of the `zerknij doctor` lines and of the module's topics in `hello` and snapshots. Several tests pin that order and the list of sections and topics; with the module registered they fail until you update them, deliberately, in the same commit:
+Register the module in `src/zerknij/modules/__init__.py`: import the package and add `<id>.MODULE` to `BUILTIN_MODULES`. The position is the order of the `zerknij doctor` lines and of the module's topics in `hello` and snapshots. Add the id at the same position to `FINAL_ORDER` in `tests/test_module_contract.py` (`tests/test_module_contract.py::test_builtin_modules_are_in_the_final_order`), the one place that pins the registry order; the other tests derive their expectations from `BUILTIN_MODULES`.
 
-- `tests/test_module_contract.py::test_builtin_modules_are_in_the_final_order` (`FINAL_ORDER`)
-- `tests/modules/macros/test_manifest.py::test_registered_last_after_discord` (the module count, and `macros` last)
-- `tests/test_config_v2.py::test_known_sections_are_the_modules_in_registry_order`
-- `tests/test_config_v2.py::test_sections_hold_models` (add the section to `V2_TEXT`)
-- `tests/test_doctor_modules.py::test_builtin_module_lines_follow_the_registry_order`
-- `tests/test_doctor.py::test_run_checks_with_config_adds_claude_checks_and_is_read_only`
-- the topic lists in `tests/test_app.py::test_daemon_end_to_end`, `tests/test_app_m7.py::test_m7_assembly` and `tests/test_cli.py::test_state_and_action_against_locked_daemon`; `tests/test_app_macros.py::test_macro_run_over_http_ws_and_lock` too when the module comes after `macros`
-- the privacy, schema and sample tests, handled in sections 5 and 11
+With the module registered, the suite also fails in the deliberate pins handled later, in the same commit: the lock policy (section 5), `protocol/schema.json` and the protocol samples (section 11).
 
 ## 3. Config section
 
@@ -246,7 +239,7 @@ uv run ruff format --check src tests
 [ ] 1. One service or one desktop capability; no imports from other modules or zerknij.config
 [ ] 2. Copied src/zerknij/modules/_template and tests/modules/_template to <id>, renamed example/Example/EXAMPLE
 [ ] 2. Fixed by hand: docstring, name, SERVICE, default url, Polish texts, test_manifest.py, test_app.py
-[ ] 2. MODULE in BUILTIN_MODULES at its position; pinned order, section and topic lists updated
+[ ] 2. MODULE in BUILTIN_MODULES at its position, the id at the same position in FINAL_ORDER
 [ ] 3. Section model (Strict, defaults, validation), default_enabled decided
 [ ] 3. Commented section in config.example.yaml; docs/setup.md if the user has to set something up
 [ ] 3. Migration only if an existing key changed

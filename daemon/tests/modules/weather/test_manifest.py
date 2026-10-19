@@ -25,5 +25,6 @@ def test_manifest() -> None:
     assert MODULE.commands == ()
 
 
-def test_registered_first() -> None:
-    assert BUILTIN_MODULES[0] is MODULE
+def test_registered() -> None:
+    # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
+    assert MODULE in BUILTIN_MODULES
