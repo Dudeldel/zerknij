@@ -32,6 +32,7 @@ Investigated on pc30 (codex-cli 0.159.3, managed app-server daemon 0.163.0) on 2
 5. Limits topic: `five_hour` and `weekly` windows, each nullable, and no token or cost statistics.
 6. Agents screen: the layout adapts. Both agents enabled gives a 2×2 grid; one agent enabled gives today's full-screen Claude layout for that agent.
 7. Codex icon: the OpenAI logo from OpenAI's brand kit, added to the brand icon font, with its source and terms recorded in `assets-src/LICENSES.md`.
+8. Session end (after the D0 live check): `/quit` sends no `SessionEnd`, and the Codex daemon keeps the thread loaded, so there is no end signal. An idle or done session with no event for 30 minutes is removed; working and waiting sessions keep the 12 h expiry.
 
 ## Daemon: the `codex` module (#32)
 
@@ -63,7 +64,7 @@ A window comes from `windowDurationMins`: 300 is `five_hour`, 10080 is `weekly`,
 - The whole exchange has a 10 s limit.
 - It never reads `auth.json`.
 
-**`CodexSessionsSource`** (`EventSource`) has two inputs and one state machine. Its sessions are kept in the module's own table in the state database (like Claude's), and expire after `STALE_AFTER` without events (12 h, as for Claude).
+**`CodexSessionsSource`** (`EventSource`) has two inputs and one state machine. Its sessions are kept in the module's own table in the state database (like Claude's). Idle and done sessions expire after 30 minutes without events (decision 8); working and waiting ones expire after `STALE_AFTER` (12 h, as for Claude).
 
 1. **Hooks**, through `POST /hooks/codex` (token as for `/hooks/claude`):
 

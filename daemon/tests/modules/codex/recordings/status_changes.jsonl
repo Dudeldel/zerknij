@@ -1,0 +1,9 @@
+{"dir": "recv", "msg": {"method": "thread/status/changed", "params": {"threadId": "00000000-0000-7000-8000-000000000001", "status": {"type": "active", "activeFlags": []}}}}
+{"dir": "recv", "msg": {"method": "thread/status/changed", "params": {"threadId": "00000000-0000-7000-8000-000000000001", "status": {"type": "idle"}}}}
+{"dir": "recv", "msg": {"method": "thread/status/changed", "params": {"threadId": "00000000-0000-7000-8000-000000000001", "status": {"type": "active", "activeFlags": ["waitingOnApproval"]}}}}
+{"dir": "recv", "msg": {"method": "thread/status/changed", "params": {"threadId": "00000000-0000-7000-8000-000000000001", "status": {"type": "active", "activeFlags": []}}}}
+{"dir": "recv", "msg": {"method": "thread/status/changed", "params": {"threadId": "00000000-0000-7000-8000-000000000001", "status": {"type": "idle"}}}}
+{"dir": "recv", "msg": {"method": "thread/status/changed", "params": {"threadId": "00000000-0000-7000-8000-000000000001", "status": {"type": "active", "activeFlags": []}}}}
+{"dir": "recv", "msg": {"method": "thread/status/changed", "params": {"threadId": "00000000-0000-7000-8000-000000000001", "status": {"type": "active", "activeFlags": ["waitingOnUserInput"]}}}}
+{"dir": "recv", "msg": {"method": "thread/status/changed", "params": {"threadId": "00000000-0000-7000-8000-000000000001", "status": {"type": "active", "activeFlags": []}}}}
+{"dir": "recv", "msg": {"method": "thread/status/changed", "params": {"threadId": "00000000-0000-7000-8000-000000000001", "status": {"type": "idle"}}}}

@@ -1,0 +1,6 @@
+{"dir":"send","msg":{"id":1,"method":"initialize","params":{"clientInfo":{"name":"zerknij","version":"0.1.0"}}}}
+{"dir":"recv","msg":{"id":1,"result":{"userAgent":"codex_cli_rs/0.159.3 (Linux; x86_64) test","codexHome":"/home/user/.codex","platformFamily":"unix","platformOs":"linux"}}}
+{"dir":"send","msg":{"method":"initialized"}}
+{"dir":"send","msg":{"id":2,"method":"account/rateLimits/read"}}
+{"dir":"recv","msg":{"method":"remoteControl/status/changed","params":{"status":"disabled","serverName":"host","installationId":"00000000-0000-0000-0000-000000000002","environmentId":null},"emittedAtMs":1792406833923}}
+{"dir":"recv","msg":{"error":{"code":-32600,"message":"codex account authentication required to read rate limits"},"id":2}}
