@@ -163,7 +163,7 @@ static void test_discord_topic(void)
     TEST_ASSERT_TRUE(ds_topic_from_name("discord", &t));
     TEST_ASSERT_EQUAL_INT(DS_T_DISCORD, t);
     TEST_ASSERT_EQUAL_INT(DS_T_SYSTEM + 1, DS_T_DISCORD);
-    TEST_ASSERT_EQUAL_INT(DS_T_DISCORD + 1, DS_T__COUNT);
+    TEST_ASSERT_EQUAL_INT(DS_T_DISCORD + 1, DS_T_CODEX_SESSIONS);
     TEST_ASSERT_TRUE((DS_CONTENT_MASK & DS_TOPIC_BIT(DS_T_DISCORD)) != 0);
 
     /* Content topic: cleared together with the others. */
@@ -205,6 +205,73 @@ static void test_discord_in_samples(void)
     free(json);
     TEST_ASSERT_TRUE(s_m.health.sources[DS_T_DISCORD].present);
     TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.health.sources[DS_T_DISCORD].status);
+}
+
+/* Codex topics: bits 18 and 19, the last ones before DS_T__COUNT (20). */
+static void test_codex_topics(void)
+{
+    TEST_ASSERT_EQUAL_INT(18, DS_T_CODEX_SESSIONS);
+    TEST_ASSERT_EQUAL_INT(19, DS_T_CODEX_USAGE);
+    TEST_ASSERT_EQUAL_INT(20, DS_T__COUNT);
+    TEST_ASSERT_EQUAL_INT(DS_T_CODEX_USAGE + 1, DS_T__COUNT);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFu, DS_ALL_MASK);
+    TEST_ASSERT_EQUAL_STRING("codex_sessions", ds_topic_name(DS_T_CODEX_SESSIONS));
+    TEST_ASSERT_EQUAL_STRING("codex_usage", ds_topic_name(DS_T_CODEX_USAGE));
+    ds_topic_t t = DS_T_MAIL;
+    TEST_ASSERT_TRUE(ds_topic_from_name("codex_sessions", &t));
+    TEST_ASSERT_EQUAL_INT(DS_T_CODEX_SESSIONS, t);
+    TEST_ASSERT_TRUE(ds_topic_from_name("codex_usage", &t));
+    TEST_ASSERT_EQUAL_INT(DS_T_CODEX_USAGE, t);
+    TEST_ASSERT_TRUE((DS_CONTENT_MASK & DS_TOPIC_BIT(DS_T_CODEX_SESSIONS)) != 0);
+    TEST_ASSERT_TRUE((DS_CONTENT_MASK & DS_TOPIC_BIT(DS_T_CODEX_USAGE)) != 0);
+}
+
+static void fill_codex(void)
+{
+    s_m.meta[DS_T_CODEX_SESSIONS].status = DS_ST_OK;
+    s_m.data_count[DS_T_CODEX_SESSIONS] = 2;
+    strcpy(s_m.codex_sessions.sessions[0].id, "s1");
+    strcpy(s_m.codex_sessions.sessions[0].project, "demo-cli");
+    s_m.codex_sessions.n_sessions = 2;
+    s_m.meta[DS_T_CODEX_USAGE].status = DS_ST_STALE;
+    s_m.codex_usage.five_hour.present = true;
+    s_m.codex_usage.five_hour.used_pct = 12.0;
+    s_m.codex_usage.weekly.resets_at = 1791500000;
+    s_m.meta[DS_T_CLAUDE_USAGE].status = DS_ST_OK;
+    s_m.claude_usage.five_hour.present = true;
+}
+
+static void test_codex_reset_and_clear(void)
+{
+    set_session(DS_ST_OK, "active");
+    fill_codex();
+    TEST_ASSERT_EQUAL_INT32(2, ds_model_count(&s_m, DS_T_CODEX_SESSIONS));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CODEX_USAGE));
+
+    /* Reset of one topic leaves the other agent's data. */
+    ds_model_reset_topic(&s_m, DS_T_CODEX_SESSIONS);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_CODEX_SESSIONS].status);
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_CODEX_SESSIONS]);
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_sessions, &s_m.codex_sessions, sizeof(s_m.codex_sessions));
+    TEST_ASSERT_EQUAL_INT(DS_ST_STALE, s_m.meta[DS_T_CODEX_USAGE].status);
+    TEST_ASSERT_TRUE(s_m.codex_usage.five_hour.present);
+
+    ds_model_reset_topic(&s_m, DS_T_CODEX_USAGE);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_CODEX_USAGE].status);
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage));
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.present);
+
+    /* Clear of the content zeroes both Codex topics. */
+    fill_codex();
+    ds_model_clear_content(&s_m);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_CODEX_SESSIONS].status);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_CODEX_USAGE].status);
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_CODEX_SESSIONS].redacted_count);
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_CODEX_SESSIONS]);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CODEX_SESSIONS));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_sessions, &s_m.codex_sessions, sizeof(s_m.codex_sessions));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.claude_usage, &s_m.claude_usage, sizeof(s_m.claude_usage));
 }
 
 static void test_reset_topic_only_that_topic(void)
@@ -252,7 +319,7 @@ static void test_topic_names_round_trip(void)
         "session",  "clock",           "weather",      "jira",       "bitbucket", "calendar",
         "chat",     "tasks",           "claude_sessions", "claude_usage", "messengers", "mail",
         "media",    "mic",             "macros",       "health",
-        "system",   "discord",
+        "system",   "discord",         "codex_sessions", "codex_usage",
     };
     for (int t = 0; t < DS_T__COUNT; t++) {
         TEST_ASSERT_EQUAL_STRING(names[t], ds_topic_name((ds_topic_t)t));
@@ -284,6 +351,8 @@ int main(void)
     RUN_TEST(test_system_in_samples);
     RUN_TEST(test_discord_topic);
     RUN_TEST(test_discord_in_samples);
+    RUN_TEST(test_codex_topics);
+    RUN_TEST(test_codex_reset_and_clear);
     RUN_TEST(test_reset_topic_only_that_topic);
     RUN_TEST(test_count_by_status);
     RUN_TEST(test_topic_names_round_trip);

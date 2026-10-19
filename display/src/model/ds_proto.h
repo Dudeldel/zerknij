@@ -35,6 +35,8 @@ typedef enum {
     DS_EV_MACRO_FINISHED,
     DS_EV_MEET_AUTOJOIN_FAILED,
     DS_EV_SESSION_CHANGED,
+    DS_EV_CODEX_FINISHED,
+    DS_EV_CODEX_NEEDS_INPUT,
     DS_EV_OTHER
 } ds_event_kind_t;
 
@@ -42,7 +44,8 @@ typedef enum {
  * Transient event. Fields not used by a given kind are empty or 0.
  * - new_item: topic, id, title, count (1 for a single item);
  * - meeting.soon: event_id, title, starts_in_s;
- * - claude.finished, claude.needs_input: id (session_id), project;
+ * - claude.finished, claude.needs_input, codex.finished, codex.needs_input: id (session_id),
+ *   project;
  * - macro.finished: macro_id, ok;
  * - meet.autojoin_failed: event_id, reason;
  * - session.changed: state.

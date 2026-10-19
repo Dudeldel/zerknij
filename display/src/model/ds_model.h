@@ -31,8 +31,8 @@ typedef struct ds_model {
     ds_calendar_t calendar;
     ds_chat_t chat;
     ds_tasks_t tasks;
-    ds_claude_sessions_t claude_sessions;
-    ds_claude_usage_t claude_usage;
+    ds_agent_sessions_t claude_sessions;
+    ds_agent_usage_t claude_usage;
     ds_messengers_t messengers;
     ds_mail_t mail;
     ds_media_t media;
@@ -41,6 +41,8 @@ typedef struct ds_model {
     ds_health_t health;
     ds_system_t system;
     ds_discord_t discord;
+    ds_agent_sessions_t codex_sessions;
+    ds_agent_usage_t codex_usage;
 
     bool connected;
 } ds_model_t;

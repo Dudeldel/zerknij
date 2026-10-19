@@ -4,12 +4,12 @@
 #include <stddef.h>
 #include <string.h>
 
-/* Order as in ds_topic_t (and in the daemon's hello). */
+/* Order as in ds_topic_t (the daemon's hello may list topics in another order). */
 static const char *const k_topic_names[DS_T__COUNT] = {
     "session", "clock",           "weather",      "jira",       "bitbucket", "calendar",
     "chat",    "tasks",           "claude_sessions", "claude_usage", "messengers", "mail",
     "media",   "mic",             "macros",       "health",
-    "system",  "discord",
+    "system",  "discord",         "codex_sessions", "codex_usage",
 };
 
 static const struct {

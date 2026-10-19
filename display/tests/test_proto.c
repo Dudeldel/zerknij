@@ -95,6 +95,8 @@ static void assert_content_cleared(void)
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.claude_sessions, &s_m.claude_sessions,
                              sizeof(s_m.claude_sessions));
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.claude_usage, &s_m.claude_usage, sizeof(s_m.claude_usage));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_sessions, &s_m.codex_sessions, sizeof(s_m.codex_sessions));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage));
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.messengers, &s_m.messengers, sizeof(s_m.messengers));
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.mail, &s_m.mail, sizeof(s_m.mail));
     TEST_ASSERT_EQUAL_MEMORY(&s_zero.media, &s_m.media, sizeof(s_m.media));
@@ -110,6 +112,8 @@ static void assert_content_cleared(void)
     TEST_ASSERT_FALSE(model_contains("Faktura do akceptacji"));
     TEST_ASSERT_FALSE(model_contains("Pod wiatr"));
     TEST_ASSERT_FALSE(model_contains("demo-api"));
+    TEST_ASSERT_FALSE(model_contains("demo-cli"));
+    TEST_ASSERT_FALSE(model_contains("019a7b90"));
 }
 
 /* --- snapshot --------------------------------------------------------- */
@@ -261,10 +265,10 @@ static void test_snapshot_active_values(void)
     TEST_ASSERT_EQUAL_STRING("demo-api", s_m.claude_sessions.sessions[0].project);
     TEST_ASSERT_EQUAL_STRING("/home/demo/projects/demo-api", s_m.claude_sessions.sessions[0].cwd);
     TEST_ASSERT_EQUAL_STRING("done", s_m.claude_sessions.sessions[0].state);
-    TEST_ASSERT_TRUE(s_m.claude_usage.session_5h.present);
-    TEST_ASSERT_TRUE(s_m.claude_usage.session_5h.used_pct == 100.0);
-    TEST_ASSERT_TRUE(s_m.claude_usage.session_5h.has_used_pct);
-    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T13:20:00+02:00"), s_m.claude_usage.session_5h.resets_at);
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.present);
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.used_pct == 100.0);
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.has_used_pct);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T13:20:00+02:00"), s_m.claude_usage.five_hour.resets_at);
     TEST_ASSERT_TRUE(s_m.claude_usage.weekly.used_pct == 42.5);
     TEST_ASSERT_TRUE(s_m.claude_usage.stats.present);
     TEST_ASSERT_TRUE(s_m.claude_usage.stats.today.present);
@@ -327,7 +331,7 @@ static const struct {
     {DS_T_TASKS, 5}, {DS_T_CLAUDE_SESSIONS, 3}, {DS_T_MESSENGERS, 3}, {DS_T_MAIL, 27},
     {DS_T_CLOCK, -1}, {DS_T_SESSION, -1},       {DS_T_WEATHER, -1},   {DS_T_HEALTH, -1},
     {DS_T_CLAUDE_USAGE, -1}, {DS_T_MEDIA, -1},  {DS_T_MIC, -1},       {DS_T_MACROS, -1},
-    {DS_T_SYSTEM, -1},       {DS_T_DISCORD, 5},
+    {DS_T_SYSTEM, -1},       {DS_T_DISCORD, 5},     {DS_T_CODEX_SESSIONS, 3}, {DS_T_CODEX_USAGE, -1},
 };
 
 static void test_counts_like_daemon_gate(void)
@@ -441,6 +445,9 @@ static void test_topic_ok_samples(void)
         {"topic_session_ok.json", DS_T_SESSION},
         {"topic_system_ok.json", DS_T_SYSTEM},
         {"topic_discord_ok.json", DS_T_DISCORD},
+        {"topic_codex_sessions_ok.json", DS_T_CODEX_SESSIONS},
+        {"topic_codex_usage_ok.json", DS_T_CODEX_USAGE},
+        {"topic_codex_usage_weekly_only.json", DS_T_CODEX_USAGE},
     };
     load_active();
     for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
@@ -1096,8 +1103,8 @@ static void test_null_and_zero_distinguishable(void)
         apply("{\"v\":1,\"type\":\"topic\",\"name\":\"claude_usage\",\"state\":{\"status\":\"ok\","
               "\"data\":{\"session_5h\":{\"used_pct\":null,\"resets_at\":null},"
               "\"weekly\":{\"used_pct\":0},\"stats\":null}}}"));
-    TEST_ASSERT_TRUE(s_m.claude_usage.session_5h.present);
-    TEST_ASSERT_FALSE(s_m.claude_usage.session_5h.has_used_pct);
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.present);
+    TEST_ASSERT_FALSE(s_m.claude_usage.five_hour.has_used_pct);
     TEST_ASSERT_TRUE(s_m.claude_usage.weekly.has_used_pct);
     TEST_ASSERT_TRUE(s_m.claude_usage.weekly.used_pct == 0.0);
     TEST_ASSERT_FALSE(s_m.claude_usage.stats.present);
@@ -1783,6 +1790,231 @@ static void test_discord_hidden_while_locked(void)
     TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, DS_T_DISCORD));
 }
 
+/* --- codex ------------------------------------------------------------- */
+
+/* Codex sessions from the samples (snapshot_active.json and topic_codex_sessions_ok.json agree). */
+static void check_codex_sessions_sample(void)
+{
+    const ds_agent_sessions_t *cs = &s_m.codex_sessions;
+    TEST_ASSERT_EQUAL_UINT8(3, cs->n_sessions);
+    TEST_ASSERT_EQUAL_STRING("019a7c3e-5b21-7d40-9c1e-2f6a8b0d4e11", cs->sessions[0].id);
+    TEST_ASSERT_EQUAL_STRING("demo-cli", cs->sessions[0].project);
+    TEST_ASSERT_EQUAL_STRING("waiting_input", cs->sessions[0].state);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:40:50+02:00"), cs->sessions[0].since);
+    /* Codex items have no cwd: the field stays empty. */
+    TEST_ASSERT_EQUAL_STRING("", cs->sessions[0].cwd);
+    TEST_ASSERT_EQUAL_STRING("019a7c1d-0f42-7a88-b3d5-6e9c1a2b7f02", cs->sessions[1].id);
+    TEST_ASSERT_EQUAL_STRING("demo-api", cs->sessions[1].project);
+    TEST_ASSERT_EQUAL_STRING("done", cs->sessions[1].state);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T09:36:15+02:00"), cs->sessions[1].since);
+    TEST_ASSERT_EQUAL_STRING("za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87", cs->sessions[2].project); /* zażółć */
+    TEST_ASSERT_EQUAL_STRING("working", cs->sessions[2].state);
+    TEST_ASSERT_EQUAL_STRING("", cs->sessions[2].cwd);
+    TEST_ASSERT_EQUAL_INT32(3, ds_model_count(&s_m, DS_T_CODEX_SESSIONS));
+}
+
+static void check_codex_weekly(void)
+{
+    const ds_agent_usage_t *u = &s_m.codex_usage;
+    TEST_ASSERT_TRUE(u->weekly.present);
+    TEST_ASSERT_TRUE(u->weekly.has_used_pct);
+    TEST_ASSERT_TRUE(u->weekly.used_pct == 40.0);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-09T10:00:00+02:00"), u->weekly.resets_at);
+    /* Codex has no stats. */
+    TEST_ASSERT_FALSE(u->stats.present);
+    TEST_ASSERT_FALSE(u->stats.today.present);
+    TEST_ASSERT_FALSE(u->stats.month.present);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CODEX_USAGE));
+}
+
+static void test_codex_sessions_sample(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_CODEX_SESSIONS].status);
+    check_codex_sessions_sample();
+
+    ds_model_init(&s_m);
+    load_active();
+    memset(&s_m.codex_sessions, 0x5a, sizeof(s_m.codex_sessions));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_codex_sessions_ok.json"));
+    TEST_ASSERT_EQUAL_HEX32(DS_TOPIC_BIT(DS_T_CODEX_SESSIONS), s_changed);
+    check_codex_sessions_sample();
+    /* Claude's sessions are untouched. */
+    TEST_ASSERT_EQUAL_STRING("sess-a1", s_m.claude_sessions.sessions[0].id);
+}
+
+static void test_codex_usage_sample(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_CODEX_USAGE].status);
+    memset(&s_m.codex_usage, 0x5a, sizeof(s_m.codex_usage));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_codex_usage_ok.json"));
+    TEST_ASSERT_EQUAL_HEX32(DS_TOPIC_BIT(DS_T_CODEX_USAGE), s_changed);
+    const ds_agent_usage_t *u = &s_m.codex_usage;
+    TEST_ASSERT_TRUE(u->five_hour.present);
+    TEST_ASSERT_TRUE(u->five_hour.has_used_pct);
+    TEST_ASSERT_TRUE(u->five_hour.used_pct == 12.0);
+    TEST_ASSERT_EQUAL_INT64(iso("2026-10-06T13:20:00+02:00"), u->five_hour.resets_at);
+    check_codex_weekly();
+    /* Claude's usage is untouched. */
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.used_pct == 100.0);
+}
+
+static void test_codex_usage_weekly_only_sample(void)
+{
+    load_active();
+    TEST_ASSERT_TRUE(s_m.codex_usage.five_hour.present);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_codex_usage_weekly_only.json"));
+    TEST_ASSERT_FALSE(s_m.codex_usage.five_hour.present);
+    TEST_ASSERT_FALSE(s_m.codex_usage.five_hour.has_used_pct);
+    TEST_ASSERT_TRUE(s_m.codex_usage.five_hour.used_pct == 0.0);
+    TEST_ASSERT_EQUAL_INT64(0, s_m.codex_usage.five_hour.resets_at);
+    check_codex_weekly();
+}
+
+static void test_codex_sessions_locked_counter(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_CODEX_SESSIONS].status);
+    TEST_ASSERT_EQUAL_INT32(3, s_m.meta[DS_T_CODEX_SESSIONS].redacted_count);
+    TEST_ASSERT_EQUAL_INT32(3, ds_model_count(&s_m, DS_T_CODEX_SESSIONS));
+    /* codex_usage is hidden: redacted without a counter. */
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_CODEX_USAGE].status);
+    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_CODEX_USAGE].redacted_count);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CODEX_USAGE));
+
+    /* Content arriving while locked does not reach the model. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_codex_sessions_ok.json"));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_codex_usage_ok.json"));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_CODEX_SESSIONS].status);
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_CODEX_USAGE].status);
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_sessions, &s_m.codex_sessions, sizeof(s_m.codex_sessions));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage));
+    TEST_ASSERT_FALSE(model_contains("demo-cli"));
+
+    /* Lock after an active snapshot clears both Codex topics. */
+    load_active();
+    TEST_ASSERT_EQUAL_UINT8(3, s_m.codex_sessions.n_sessions);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_sessions, &s_m.codex_sessions, sizeof(s_m.codex_sessions));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage));
+}
+
+static void test_codex_wrong_field_types(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(
+        DS_MSG_TOPIC,
+        apply("{\"v\":1,\"type\":\"topic\",\"name\":\"codex_sessions\",\"state\":{\"status\":\"ok\","
+              "\"data\":{\"sessions\":[{\"id\":7,\"project\":null,\"state\":[\"working\"],"
+              "\"since\":\"wczoraj\"},\"x\",null,3,[],{\"id\":\"s2\",\"project\":\"p\","
+              "\"cwd\":\"/tmp/p\",\"state\":\"idle\",\"since\":17}]}}}"));
+    const ds_agent_sessions_t *cs = &s_m.codex_sessions;
+    TEST_ASSERT_EQUAL_UINT8(2, cs->n_sessions);
+    TEST_ASSERT_EQUAL_STRING("", cs->sessions[0].id);
+    TEST_ASSERT_EQUAL_STRING("", cs->sessions[0].project);
+    TEST_ASSERT_EQUAL_STRING("", cs->sessions[0].state);
+    TEST_ASSERT_EQUAL_INT64(0, cs->sessions[0].since);
+    TEST_ASSERT_EQUAL_STRING("s2", cs->sessions[1].id);
+    /* An unexpected cwd is read like Claude's (one parser for both topics). */
+    TEST_ASSERT_EQUAL_STRING("/tmp/p", cs->sessions[1].cwd);
+    TEST_ASSERT_EQUAL_INT64(0, cs->sessions[1].since);
+    TEST_ASSERT_EQUAL_INT32(6, ds_model_count(&s_m, DS_T_CODEX_SESSIONS));
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"codex_sessions\",\"state\":{"
+                                "\"status\":\"ok\",\"data\":{\"sessions\":{\"id\":\"x\"}}}}"));
+    TEST_ASSERT_EQUAL_UINT8(0, s_m.codex_sessions.n_sessions);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CODEX_SESSIONS));
+
+    /* Usage: a window of the wrong type is missing, numbers and times of the wrong type are none. */
+    TEST_ASSERT_EQUAL_INT(
+        DS_MSG_TOPIC,
+        apply("{\"v\":1,\"type\":\"topic\",\"name\":\"codex_usage\",\"state\":{\"status\":\"ok\","
+              "\"data\":{\"five_hour\":[12],\"weekly\":{\"used_pct\":\"40\",\"resets_at\":40},"
+              "\"session_5h\":{\"used_pct\":5.0,\"resets_at\":\"2026-10-06T13:20:00+02:00\"},"
+              "\"stats\":{\"today\":{\"tokens\":1,\"cost_usd\":1.0}}}}}"));
+    const ds_agent_usage_t *u = &s_m.codex_usage;
+    /* Codex reads five_hour, never Claude's session_5h, and has no stats. */
+    TEST_ASSERT_FALSE(u->five_hour.present);
+    TEST_ASSERT_FALSE(u->five_hour.has_used_pct);
+    TEST_ASSERT_EQUAL_INT64(0, u->five_hour.resets_at);
+    TEST_ASSERT_TRUE(u->weekly.present);
+    TEST_ASSERT_FALSE(u->weekly.has_used_pct);
+    TEST_ASSERT_TRUE(u->weekly.used_pct == 0.0);
+    TEST_ASSERT_EQUAL_INT64(0, u->weekly.resets_at);
+    TEST_ASSERT_FALSE(u->stats.present);
+    TEST_ASSERT_FALSE(u->stats.today.present);
+    TEST_ASSERT_EQUAL_INT64(0, u->stats.today.tokens);
+
+    /* data: null with ok: no residue from the previous state. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"codex_usage\",\"state\":{"
+                                "\"status\":\"ok\",\"data\":null}}"));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC,
+                          apply("{\"v\":1,\"type\":\"topic\",\"name\":\"codex_sessions\",\"state\":{"
+                                "\"status\":\"ok\",\"data\":null}}"));
+    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_sessions, &s_m.codex_sessions, sizeof(s_m.codex_sessions));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CODEX_SESSIONS));
+}
+
+static void test_codex_events(void)
+{
+    load_active();
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_codex_finished.json"));
+    TEST_ASSERT_EQUAL_HEX32(0, s_changed);
+    TEST_ASSERT_EQUAL_INT(DS_EV_CODEX_FINISHED, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("019a7c1d-0f42-7a88-b3d5-6e9c1a2b7f02", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("demo-api", s_ev.project);
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_codex_needs_input.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_CODEX_NEEDS_INPUT, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("019a7c3e-5b21-7d40-9c1e-2f6a8b0d4e11", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("demo-cli", s_ev.project);
+
+    /* Locked: no locked fields, so nothing but the kind remains. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_codex_finished.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_CODEX_FINISHED, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.project);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, apply_sample("event_codex_needs_input.json"));
+    TEST_ASSERT_EQUAL_INT(DS_EV_CODEX_NEEDS_INPUT, s_ev.kind);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.id);
+    TEST_ASSERT_EQUAL_STRING("", s_ev.project);
+}
+
+static void test_claude_usage_still_reads_session_5h(void)
+{
+    load_active();
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.present);
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.used_pct == 100.0);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_claude_usage_ok.json"));
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.present);
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.has_used_pct);
+    TEST_ASSERT_TRUE(s_m.claude_usage.stats.present);
+
+    /* Claude reads session_5h, never Codex's five_hour. */
+    TEST_ASSERT_EQUAL_INT(
+        DS_MSG_TOPIC,
+        apply("{\"v\":1,\"type\":\"topic\",\"name\":\"claude_usage\",\"state\":{\"status\":\"ok\","
+              "\"data\":{\"five_hour\":{\"used_pct\":5.0,\"resets_at\":null},"
+              "\"weekly\":{\"used_pct\":7.0,\"resets_at\":null}}}}"));
+    TEST_ASSERT_FALSE(s_m.claude_usage.five_hour.present);
+    TEST_ASSERT_FALSE(s_m.claude_usage.five_hour.has_used_pct);
+    TEST_ASSERT_TRUE(s_m.claude_usage.weekly.used_pct == 7.0);
+    TEST_ASSERT_FALSE(s_m.claude_usage.stats.present);
+
+    TEST_ASSERT_EQUAL_INT(
+        DS_MSG_TOPIC,
+        apply("{\"v\":1,\"type\":\"topic\",\"name\":\"claude_usage\",\"state\":{\"status\":\"ok\","
+              "\"data\":{\"session_5h\":{\"used_pct\":5.0,\"resets_at\":null}}}}"));
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.present);
+    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.used_pct == 5.0);
+    TEST_ASSERT_FALSE(s_m.claude_usage.weekly.present);
+}
+
 static void test_mutated_samples(void)
 {
     /* Deterministic sample mutations (replacement, insertion, truncating bytes): no ASan/UBSan errors. */
@@ -1885,6 +2117,13 @@ int main(void)
     RUN_TEST(test_discord_odd_elements);
     RUN_TEST(test_discord_no_residue);
     RUN_TEST(test_discord_hidden_while_locked);
+    RUN_TEST(test_codex_sessions_sample);
+    RUN_TEST(test_codex_usage_sample);
+    RUN_TEST(test_codex_usage_weekly_only_sample);
+    RUN_TEST(test_codex_sessions_locked_counter);
+    RUN_TEST(test_codex_wrong_field_types);
+    RUN_TEST(test_codex_events);
+    RUN_TEST(test_claude_usage_still_reads_session_5h);
     RUN_TEST(test_mutated_samples);
     RUN_TEST(test_snapshot_bad_session_fails_closed);
     RUN_TEST(test_inactive_topics_always_redacted);

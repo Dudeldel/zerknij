@@ -181,7 +181,7 @@ static void build_usage(const ds_model_t *m)
         return;
     }
     bool stale = view == DS_VIEW_STALE;
-    const ds_claude_usage_t *u = &m->claude_usage;
+    const ds_agent_usage_t *u = &m->claude_usage;
 
     lv_obj_t *card = column_card(s_claude.left);
     lv_obj_set_flex_grow(card, 1);
@@ -193,7 +193,7 @@ static void build_usage(const ds_model_t *m)
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     int32_t off = ds_fmt_offset_s(m);
-    gauge(row, DS_SCR_CLAUDE_5H, "Limit 5 h", &u->session_5h, off);
+    gauge(row, DS_SCR_CLAUDE_5H, "Limit 5 h", &u->five_hour, off);
     gauge(row, DS_SCR_CLAUDE_WEEKLY, "Tydzień", &u->weekly, off);
 }
 
@@ -221,7 +221,7 @@ static void session_style(const char *state, const char **icon, uint32_t *color,
     }
 }
 
-static void session_row(lv_obj_t *list, const ds_claude_session_t *s, int32_t off)
+static void session_row(lv_obj_t *list, const ds_agent_session_t *s, int32_t off)
 {
     const char *icon;
     uint32_t color;
@@ -279,7 +279,7 @@ static void build_sessions(const ds_model_t *m)
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
 
-    const ds_claude_sessions_t *cs = &m->claude_sessions;
+    const ds_agent_sessions_t *cs = &m->claude_sessions;
     if (cs->n_sessions == 0) {
         label(list, &ds_font_16, DS_C_MUTED, "Brak sesji");
         return;

@@ -69,7 +69,9 @@ typedef enum {
     DS_T_HEALTH,
     DS_T_SYSTEM, /* volatile: no database on the daemon side, hidden on lock */
     DS_T_DISCORD, /* volatile like system; on lock redacted with a counter */
-    DS_T__COUNT
+    DS_T_CODEX_SESSIONS,
+    DS_T_CODEX_USAGE,
+    DS_T__COUNT /* at most 31: topics are bits of a 32-bit mask (DS_ALL_MASK) */
 } ds_topic_t;
 
 /* Topic name in the protocol; NULL when out of range. */
@@ -242,20 +244,20 @@ typedef struct {
     uint8_t n_tasks;
 } ds_tasks_t;
 
-/* --- claude -------------------------------------------------------------- */
+/* --- agents: claude_sessions, claude_usage, codex_sessions, codex_usage ----- */
 
 typedef struct {
     char id[DS_STR_ID];
     char project[DS_STR_NAME];
-    char cwd[DS_STR_TEXT];
+    char cwd[DS_STR_TEXT]; /* Claude only; empty for Codex (its items have no cwd) */
     char state[DS_STR_SHORT]; /* idle, working, waiting_input, done */
     int64_t since;
-} ds_claude_session_t;
+} ds_agent_session_t;
 
 typedef struct {
-    ds_claude_session_t sessions[DS_MAX_ITEMS];
+    ds_agent_session_t sessions[DS_MAX_ITEMS];
     uint8_t n_sessions;
-} ds_claude_sessions_t;
+} ds_agent_sessions_t;
 
 typedef struct {
     bool present;
@@ -277,10 +279,10 @@ typedef struct {
 } ds_usage_stats_t;
 
 typedef struct {
-    ds_usage_window_t session_5h;
+    ds_usage_window_t five_hour; /* JSON key session_5h for Claude, five_hour for Codex */
     ds_usage_window_t weekly;
-    ds_usage_stats_t stats;
-} ds_claude_usage_t;
+    ds_usage_stats_t stats; /* Claude only; Codex has none (present false) */
+} ds_agent_usage_t;
 
 /* --- messengers, mail ---------------------------------------------------- */
 

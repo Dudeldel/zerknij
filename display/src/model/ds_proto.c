@@ -353,13 +353,14 @@ static int32_t parse_tasks(ds_tasks_t *d, const cJSON *data)
     return list_count(tasks);
 }
 
-static int32_t parse_claude_sessions(ds_claude_sessions_t *d, const cJSON *data)
+/* claude_sessions and codex_sessions (cwd is optional: Codex items have none). */
+static int32_t parse_agent_sessions(ds_agent_sessions_t *d, const cJSON *data)
 {
     const cJSON *sessions = get_arr(data, "sessions");
     const cJSON *it;
     FOR_OBJECTS(it, sessions, d->n_sessions, DS_MAX_ITEMS)
     {
-        ds_claude_session_t *x = &d->sessions[d->n_sessions];
+        ds_agent_session_t *x = &d->sessions[d->n_sessions];
         COPY_ID(it, "id", x->id);
         COPY_STR(it, "project", x->project);
         COPY_STR(it, "cwd", x->cwd);
@@ -383,14 +384,21 @@ static void parse_usage_stat(ds_usage_stat_t *s, const cJSON *obj)
     s->cost_usd = get_f64(obj, "cost_usd");
 }
 
-static void parse_claude_usage(ds_claude_usage_t *d, const cJSON *data)
+/* claude_usage and codex_usage: the 5-hour window under five_hour_key ("session_5h" for Claude,
+ * "five_hour" for Codex) and the weekly window. */
+static void parse_agent_usage(ds_agent_usage_t *d, const cJSON *data, const char *five_hour_key)
 {
-    parse_usage_window(&d->session_5h, get_obj(data, "session_5h"));
+    parse_usage_window(&d->five_hour, get_obj(data, five_hour_key));
     parse_usage_window(&d->weekly, get_obj(data, "weekly"));
+}
+
+/* Claude's usage statistics (Codex has none, so its stats stay missing). */
+static void parse_usage_stats(ds_usage_stats_t *d, const cJSON *data)
+{
     const cJSON *stats = get_obj(data, "stats");
-    d->stats.present = stats != NULL;
-    parse_usage_stat(&d->stats.today, get_obj(stats, "today"));
-    parse_usage_stat(&d->stats.month, get_obj(stats, "month"));
+    d->present = stats != NULL;
+    parse_usage_stat(&d->today, get_obj(stats, "today"));
+    parse_usage_stat(&d->month, get_obj(stats, "month"));
 }
 
 static int32_t parse_messengers(ds_messengers_t *d, const cJSON *data)
@@ -700,9 +708,15 @@ static int32_t parse_topic_data(ds_model_t *m, ds_topic_t t, const cJSON *data)
     case DS_T_TASKS:
         return parse_tasks(&m->tasks, data);
     case DS_T_CLAUDE_SESSIONS:
-        return parse_claude_sessions(&m->claude_sessions, data);
+        return parse_agent_sessions(&m->claude_sessions, data);
     case DS_T_CLAUDE_USAGE:
-        parse_claude_usage(&m->claude_usage, data);
+        parse_agent_usage(&m->claude_usage, data, "session_5h");
+        parse_usage_stats(&m->claude_usage.stats, data);
+        return -1;
+    case DS_T_CODEX_SESSIONS:
+        return parse_agent_sessions(&m->codex_sessions, data);
+    case DS_T_CODEX_USAGE:
+        parse_agent_usage(&m->codex_usage, data, "five_hour");
         return -1;
     case DS_T_MESSENGERS:
         return parse_messengers(&m->messengers, data);
@@ -843,6 +857,8 @@ static const struct {
     {"macro.finished", DS_EV_MACRO_FINISHED},
     {"meet.autojoin_failed", DS_EV_MEET_AUTOJOIN_FAILED},
     {"session.changed", DS_EV_SESSION_CHANGED},
+    {"codex.finished", DS_EV_CODEX_FINISHED},
+    {"codex.needs_input", DS_EV_CODEX_NEEDS_INPUT},
 };
 
 static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, uint32_t *changed, ds_event_t *ev)
@@ -894,6 +910,8 @@ static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, uint32_t *cha
         break;
     case DS_EV_CLAUDE_FINISHED:
     case DS_EV_CLAUDE_NEEDS_INPUT:
+    case DS_EV_CODEX_FINISHED:
+    case DS_EV_CODEX_NEEDS_INPUT:
         COPY_ID(data, "session_id", ev->id);
         COPY_STR(data, "project", ev->project);
         break;

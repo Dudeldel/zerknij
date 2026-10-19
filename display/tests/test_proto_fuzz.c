@@ -139,6 +139,14 @@ static void check_invariants(const char *what)
     }
     TEST_ASSERT_TRUE_MESSAGE(s_m.mail.n_accounts <= DS_MAX_ACCOUNTS, what);
     TEST_ASSERT_TRUE_MESSAGE(s_m.discord.n_conversations <= DS_MAX_ITEMS, what);
+    TEST_ASSERT_TRUE_MESSAGE(s_m.claude_sessions.n_sessions <= DS_MAX_ITEMS, what);
+    TEST_ASSERT_TRUE_MESSAGE(s_m.codex_sessions.n_sessions <= DS_MAX_ITEMS, what);
+    for (int i = 0; i < DS_MAX_ITEMS; i++) {
+        const ds_agent_session_t *x = &s_m.codex_sessions.sessions[i];
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(x->id, DS_STR_ID), what);
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(x->project, DS_STR_NAME), what);
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(x->state, DS_STR_SHORT), what);
+    }
     for (int i = 0; i < DS_MAX_ITEMS; i++) {
         const ds_discord_conversation_t *c = &s_m.discord.conversations[i];
         TEST_ASSERT_TRUE_MESSAGE(nul_terminated(c->name, DS_STR_NAME), what);
@@ -172,6 +180,10 @@ static void check_invariants(const char *what)
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.mic, &s_m.mic, sizeof(s_m.mic), what);
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.macros, &s_m.macros, sizeof(s_m.macros), what);
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.discord, &s_m.discord, sizeof(s_m.discord), what);
+    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.codex_sessions, &s_m.codex_sessions,
+                                     sizeof(s_m.codex_sessions), what);
+    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage),
+                                     what);
 }
 
 /* Frame to the base starting model; action result outside active without result_json. */
@@ -216,6 +228,8 @@ static void test_structural_fuzz(void)
         "topic_discord_ok.json",      "topic_discord_redacted.json", "event_new_item.json",
         "event_session_changed.json", "event_meeting_soon.json",     "event_macro_finished.json",
         "action_result_ok.json",      "action_result_standup.json",
+        "topic_codex_sessions_ok.json", "topic_codex_usage_ok.json", "topic_codex_usage_weekly_only.json",
+        "event_codex_finished.json",  "event_codex_needs_input.json",
     };
     load_base(&s_active, "snapshot_active.json");
     TEST_ASSERT_TRUE(ds_model_active(&s_active));

@@ -208,9 +208,10 @@ static void test_hello_and_snapshot_give_model_mask(void)
     TEST_ASSERT_EQUAL_INT(0, s_model_calls);
 
     send_sample("snapshot_active.json");
-    TEST_ASSERT_EQUAL_INT(18, DS_T__COUNT);
+    TEST_ASSERT_EQUAL_INT(20, DS_T__COUNT);
+    TEST_ASSERT_EQUAL_INT(DS_T_CODEX_USAGE + 1, DS_T__COUNT);
     TEST_ASSERT_EQUAL_INT(1, s_model_calls);
-    TEST_ASSERT_EQUAL_HEX32(0x3FFFFu, s_model_last);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFu, s_model_last);
     TEST_ASSERT_TRUE(model_contains("DEMO-412"));
 }
 

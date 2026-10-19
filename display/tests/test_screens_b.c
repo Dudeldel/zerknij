@@ -403,9 +403,9 @@ static void test_snapshot_macros_standup_modal(void)
 
 static void set_5h(bool has, double pct)
 {
-    s_model.claude_usage.session_5h.present = true;
-    s_model.claude_usage.session_5h.has_used_pct = has;
-    s_model.claude_usage.session_5h.used_pct = pct;
+    s_model.claude_usage.five_hour.present = true;
+    s_model.claude_usage.five_hour.has_used_pct = has;
+    s_model.claude_usage.five_hour.used_pct = pct;
     ds_ui_model_changed(&s_model, DS_TOPIC_BIT(DS_T_CLAUDE_USAGE));
 }
 
