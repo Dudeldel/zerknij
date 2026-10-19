@@ -265,8 +265,6 @@ async def probe_daemon(socket: Path, *, client_version: str, timeout_s: float = 
     try:
         async with _connection(socket, client_version, timeout_s):
             pass
-    except asyncio.CancelledError:
-        raise
     except Exception as exc:
         if _is_missing(exc):
             return DaemonProbe("missing")

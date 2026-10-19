@@ -145,8 +145,9 @@ def apply_thread_status(
 
     An active thread waiting for the user moves the session to waiting_input with the daemon flag
     and `codex.needs_input`, unless it already waits (e.g. after `PermissionRequest`). An active
-    thread without those flags returns a waiting session to working. Any other status changes
-    no state and clears the flag.
+    thread without those flags returns a waiting session to working. A non-active status moves a
+    waiting state the daemon set to idle (no event); otherwise it changes no state and clears the
+    flag.
     """
     if current is None:
         return Outcome(None, None)
@@ -162,6 +163,13 @@ def apply_thread_status(
     if status.type == _ACTIVE and waiting:
         session = replace(
             current, state=State.WORKING, since=now, last_event_at=now, daemon_flag=False
+        )
+        return Outcome(session, None)
+    if status.type != _ACTIVE and waiting and current.daemon_flag:
+        # The question the daemon reported ended without an active status (interrupted, killed,
+        # failed) and no hook may follow: nothing else would clear the waiting state.
+        session = replace(
+            current, state=State.IDLE, since=now, last_event_at=now, daemon_flag=False
         )
         return Outcome(session, None)
     return Outcome(replace(current, daemon_flag=False), None)

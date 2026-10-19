@@ -131,6 +131,19 @@ async def test_handshake_is_initialize_then_initialized_only(home: Path) -> None
         assert fake.received == HANDSHAKE
 
 
+async def test_server_request_during_the_handshake_is_not_the_response(home: Path) -> None:
+    sink = Sink()
+    async with FakeCodexDaemon(home, request_before_response=True) as fake:
+        async with running(watcher(home, sink)):
+            await fake.wait_connected()
+            await fake.status(THREAD, "idle")
+            await wait_until(lambda: len(sink.statuses) == 1)
+        # Neither answered nor taken as the response (`initialized` waited for the real one).
+        assert fake.received_before_response == HANDSHAKE[:1]
+        assert fake.received == HANDSHAKE
+        assert fake.connections == 1
+
+
 async def test_status_changes_reach_the_sink(home: Path) -> None:
     lines = (RECORDINGS / "status_changes.jsonl").read_text(encoding="utf-8").splitlines()
     recorded = [json.loads(line)["msg"] for line in lines]

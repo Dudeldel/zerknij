@@ -310,6 +310,13 @@ def test_thread_status_table(before: CodexSessionState, flag: bool, status: str)
             replace(current, state=S.WORKING, since=NOW, last_event_at=NOW, daemon_flag=False),
             None,
         )
+    elif status not in ACTIVE_STATUSES and before == S.WAITING_INPUT and flag:
+        # A question the daemon reported ended without an active status (interrupted, killed,
+        # failed): nothing else would clear it, so the session goes idle, with no event.
+        expected = Outcome(
+            replace(current, state=S.IDLE, since=NOW, last_event_at=NOW, daemon_flag=False),
+            None,
+        )
     else:
         expected = Outcome(replace(current, daemon_flag=False), None)
     assert outcome == expected

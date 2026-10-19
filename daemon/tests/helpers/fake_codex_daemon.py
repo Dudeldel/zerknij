@@ -44,10 +44,20 @@ def socket_path(codex_home: Path) -> Path:
 
 
 class FakeCodexDaemon:
-    def __init__(self, codex_home: Path, *, handshake: Handshake = "ok") -> None:
+    def __init__(
+        self,
+        codex_home: Path,
+        *,
+        handshake: Handshake = "ok",
+        request_before_response: bool = False,
+    ) -> None:
         self.socket = socket_path(codex_home)
         self.handshake: Handshake = handshake
+        # Sends a server request with the initialize request's id before the response, then
+        # notes what the client sent while waiting (`received_before_response`).
+        self.request_before_response = request_before_response
         self.received: list[Any] = []
+        self.received_before_response: list[Any] | None = None
         self.connections = 0
         self.closed_connections = 0
         self.initialized = asyncio.Event()  # set when `initialized` arrives
@@ -122,6 +132,11 @@ class FakeCodexDaemon:
             await ws.send_json({"id": parsed.get("id"), "error": {"code": -32600, "message": "x"}})
             return
         # A broadcast may come before the response: the client must match the id.
+        if self.request_before_response:
+            request = {"id": parsed.get("id"), "method": "item/tool/requestUserInput"}
+            await ws.send_json({**request, "params": {}})
+            await asyncio.sleep(0.05)
+            self.received_before_response = list(self.received)
         await ws.send_json({"method": "remoteControl/status/changed", "params": {"status": "x"}})
         await ws.send_json({"id": parsed.get("id"), "result": INITIALIZE_RESULT})
 
