@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "event",
+  "kind": "codex.needs_input",
+  "at": "2026-10-06T09:40:50+02:00",
+  "data": {
+    "session_id": "019a7c3e-5b21-7d40-9c1e-2f6a8b0d4e11",
+    "project": "demo-cli"
+  }
+}

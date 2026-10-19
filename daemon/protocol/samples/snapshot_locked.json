@@ -172,6 +172,14 @@
       "error": null,
       "data": null
     },
+    "codex_sessions": {
+      "status": "redacted",
+      "updated_at": "2026-10-06T09:40:50+02:00",
+      "error": null,
+      "data": {
+        "count": 3
+      }
+    },
     "codex_usage": {
       "status": "redacted",
       "updated_at": "2026-10-06T09:39:00+02:00",
@@ -342,6 +350,11 @@
           "tasks": {
             "status": "ok",
             "last_ok_at": "2026-10-06T09:40:30+02:00",
+            "error": null
+          },
+          "codex_sessions": {
+            "status": "ok",
+            "last_ok_at": "2026-10-06T09:40:50+02:00",
             "error": null
           },
           "codex_usage": {

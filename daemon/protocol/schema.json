@@ -1000,6 +1000,62 @@
       "title": "ClockData",
       "type": "object"
     },
+    "codex_sessions": {
+      "$defs": {
+        "CodexSessionItem": {
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "project": {
+              "title": "Project",
+              "type": "string"
+            },
+            "since": {
+              "format": "date-time",
+              "title": "Since",
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/CodexSessionState"
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "state",
+            "since"
+          ],
+          "title": "CodexSessionItem",
+          "type": "object"
+        },
+        "CodexSessionState": {
+          "enum": [
+            "idle",
+            "working",
+            "waiting_input",
+            "done"
+          ],
+          "title": "CodexSessionState",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/CodexSessionItem"
+          },
+          "title": "Sessions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sessions"
+      ],
+      "title": "CodexSessionsData",
+      "type": "object"
+    },
     "codex_usage": {
       "$defs": {
         "UsageWindow": {

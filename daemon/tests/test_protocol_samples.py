@@ -37,6 +37,8 @@ REQUIRED_EVENT_KINDS = set(full_catalog().privacy().event_fields) | {
     "meet.autojoin_failed",
     "claude.finished",
     "claude.needs_input",
+    "codex.finished",
+    "codex.needs_input",
 }
 
 
@@ -72,7 +74,7 @@ def topic_data(model: type[BaseModel], data: dict[str, Any]) -> None:
 
 
 def test_samples_exist() -> None:
-    assert len(FILES) == 43
+    assert len(FILES) == 46
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda path: path.name)
@@ -98,7 +100,7 @@ def test_hello_lists_all_topics_in_daemon_order(tmp_path: Path) -> None:
     assert hello["daemon"] == __version__
     assert hello["topics"] == order
     assert set(hello["topics"]) == set(TOPIC_MODELS)
-    assert len(hello["topics"]) == 19
+    assert len(hello["topics"]) == 20
 
 
 def test_snapshot_active_has_every_topic_ok() -> None:
@@ -188,6 +190,7 @@ def test_snapshot_locked_counts_and_nulls() -> None:
         assert set(topics[name]["data"]) == {"count"}
         assert isinstance(topics[name]["data"]["count"], int)
     assert topics["claude_sessions"]["data"]["count"] == 3
+    assert topics["codex_sessions"]["data"]["count"] == 3
     for name in ("claude_usage", "codex_usage", "media", "mic", "system", "macros"):
         assert topics[name] == {
             "status": "redacted",
@@ -199,8 +202,8 @@ def test_snapshot_locked_counts_and_nulls() -> None:
         assert topics[name] == load("snapshot_active.json")["topics"][name]
 
 
-# The `data` fields of each event according to its emitters (reminders, claude_sessions, macros
-# engine, modules/browser hub, new_items, session).
+# The `data` fields of each event according to its emitters (reminders, claude_sessions,
+# codex_sessions, macros engine, modules/browser hub, new_items, session).
 EVENT_KEYS = {
     "event_new_item.json": ("new_item", {"topic", "id", "title"}),
     "event_new_item_count.json": ("new_item", {"topic", "count"}),
@@ -208,6 +211,8 @@ EVENT_KEYS = {
     "event_meeting_soon.json": ("meeting.soon", {"event_id", "title", "starts_in_s"}),
     "event_claude_finished.json": ("claude.finished", {"session_id", "project"}),
     "event_claude_needs_input.json": ("claude.needs_input", {"session_id", "project"}),
+    "event_codex_finished.json": ("codex.finished", {"session_id", "project"}),
+    "event_codex_needs_input.json": ("codex.needs_input", {"session_id", "project"}),
     "event_macro_finished.json": ("macro.finished", {"id", "ok", "result"}),
     "event_meet_autojoin_failed.json": ("meet.autojoin_failed", {"event_id", "reason"}),
     "event_session_changed.json": ("session.changed", {"state"}),
@@ -244,6 +249,14 @@ def test_event_values_are_consistent_with_topics() -> None:
     assert sessions[finished["session_id"]]["project"] == finished["project"]
     needs = load("event_claude_needs_input.json")["data"]
     assert sessions[needs["session_id"]]["state"] == "waiting_input"
+    codex = {s["id"]: s for s in topics["codex_sessions"]["data"]["sessions"]}
+    for name, state in (
+        ("event_codex_finished.json", "done"),
+        ("event_codex_needs_input.json", "waiting_input"),
+    ):
+        data = load(name)["data"]
+        assert codex[data["session_id"]]["state"] == state, name
+        assert codex[data["session_id"]]["project"] == data["project"], name
     assert load("event_macro_finished.json")["data"]["id"] in macro_ids
     assert load("event_new_item.json")["data"]["topic"] in topics
     discord = load("event_new_item_discord.json")["data"]
@@ -260,6 +273,8 @@ def test_event_values_are_consistent_with_topics() -> None:
         ("event_macro_finished.json", "event_macro_finished_locked.json"),
         ("event_new_item.json", None),
         ("event_claude_finished.json", None),
+        ("event_codex_finished.json", None),
+        ("event_codex_needs_input.json", None),
     ],
 )
 def test_locked_event_matches_privacy_gate(full: str, locked: str | None) -> None:
