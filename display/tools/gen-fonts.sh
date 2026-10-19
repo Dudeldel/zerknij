@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Generates the Inter fonts and the icon font (Material Symbols Rounded and brand
-# logos from Simple Icons through tools/gen_brand_font.py) into src/assets/.
+# logos from Simple Icons and local SVG files through tools/gen_brand_font.py)
+# into src/assets/.
 #
 # Downloads the sources into assets-src/ (the font files do not go into the repo, only
 # the licenses in assets-src/LICENSES.md) and converts them to C with lv_font_conv.
@@ -60,12 +61,16 @@ ICONS=(
     UP:arrow_upward DISK:hard_drive PROCESSES:list_alt
 )
 
-# Brand logos: name in ds_icons.h (DS_ICON_<NAME>) and the Simple Icons slug
-# (tools/gen_brand_font.py builds assets-src/ds-brands.ttf from them).
+# Brand logos: name in ds_icons.h (DS_ICON_<NAME>) and the glyph name in
+# assets-src/ds-brands.codepoints (a Simple Icons slug or a LOCAL_SVGS name;
+# tools/gen_brand_font.py builds assets-src/ds-brands.ttf from them).
 BRANDS=(
     MEET:googlemeet MESSENGER:messenger WHATSAPP:whatsapp JIRA:jira
     BITBUCKET:bitbucket CLAUDE_LOGO:claude SPOTIFY:spotify DISCORD:discord
+    OPENAI:openai
 )
+# Local SVG sources of tools/gen_brand_font.py (LOCAL_SVGS), put into assets-src/ by hand.
+BRAND_SVGS=(openai-logomark.svg)
 
 # Text characters outside ASCII 0x20–0x7E: Polish, typography and the most common
 # accented letters (names and titles in other languages).
@@ -99,7 +104,17 @@ if [[ ! -f "$SRC/$MS_NAME.ttf" ]]; then
         "$MS_BASE/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.codepoints"
 fi
 
+# ds-brands.ttf is rebuilt when missing or older than the script or a local SVG.
+brands_stale=0
 if [[ ! -f "$SRC/ds-brands.ttf" || "$ROOT/tools/gen_brand_font.py" -nt "$SRC/ds-brands.ttf" ]]; then
+    brands_stale=1
+fi
+for svg in "${BRAND_SVGS[@]}"; do
+    if [[ "$SRC/$svg" -nt "$SRC/ds-brands.ttf" ]]; then
+        brands_stale=1
+    fi
+done
+if [[ $brands_stale -eq 1 ]]; then
     (cd "$ROOT" && uv run --no-project --with fonttools==4.61.1 tools/gen_brand_font.py)
 fi
 
@@ -183,7 +198,7 @@ icon_define() {
         codes+=("0x$hex")
     done
     echo
-    echo "/* Brand logos (Simple Icons, CC0), in the same font. */"
+    echo "/* Brand logos (Simple Icons, CC0; OpenAI logomark, assets-src/LICENSES.md), in the same font. */"
     for entry in "${BRANDS[@]}"; do
         icon_define "${entry%%:*}" "${entry#*:}" "$SRC/ds-brands.codepoints"
         brand_codes+=("0x$hex")

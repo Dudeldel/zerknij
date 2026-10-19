@@ -9,13 +9,38 @@ pobierają skrypty `tools/gen-fonts.sh` (z `tools/gen_brand_font.py`) i `tools/g
 | Inter 4.1 (Medium 16 i 20 px, SemiBold 28 i 72 px) | `src/assets/font_inter_*.c` | <https://github.com/rsms/inter>, `Inter-4.1.zip` z wydania v4.1, `extras/ttf/` | SIL Open Font License 1.1 |
 | Material Symbols Rounded (36 znaków, 24 i 32 px) | `src/assets/font_icons_*.c`, `src/assets/ds_icons.h` | <https://github.com/google/material-design-icons>, commit `737e3324305806514d7909874fa1818ae1808232`, `variablefont/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf` | Apache License 2.0 |
 | Simple Icons 16.34.0 (8 logo: Google Meet, Messenger, WhatsApp, Jira, Bitbucket, Claude, Spotify, Discord; 24 i 32 px w fontach ikon) | `src/assets/font_icons_*.c`, `src/assets/ds_icons.h` (`DS_ICON_MEET` i dalej) | paczka npm `simple-icons@16.34.0`, `icons/<slug>.svg` (<https://github.com/simple-icons/simple-icons>) | CC0 1.0 (znaki towarowe należą do właścicieli marek) |
+| Logo OpenAI (Blossom, monochromatyczny znak, 24 i 32 px w fontach ikon) | `src/assets/font_icons_*.c`, `src/assets/ds_icons.h` (`DS_ICON_OPENAI`) | Wikimedia Commons, plik „OpenAI logo 2025 (symbol).svg” (<https://commons.wikimedia.org/wiki/File:OpenAI_logo_2025_(symbol).svg>, bezpośrednio <https://upload.wikimedia.org/wikipedia/commons/6/66/OpenAI_logo_2025_%28symbol%29.svg>), zapisany jako `assets-src/openai-logomark.svg`, pobrany 2026-10-19, SHA-256 `ca35a5723163b6a766b8b37de9bedd24c2b3ae81d3caa4b9429ccb91ef873cc7` | według Commons domena publiczna (za prosty na prawo autorskie), autor OpenAI; znak towarowy OpenAI, użycie według wytycznych marki (sekcja „Logo OpenAI” niżej) |
 | Meteocons 2.0.0 (11 ikon, PNG 64 i 128 px) | `src/assets/weather/*` | paczka npm `@bybas/weather-icons@2.0.0`, `production/fill/all/*.svg` (<https://github.com/basmilius/weather-icons>) | MIT |
 
-Zmiany względem źródeł: logo Simple Icons zamienione na znaki TrueType
-(`assets-src/ds-brands.ttf`, metryki jak Material Symbols); czcionki i ikony zamienione na bitmapy 4 bpp przez
+Zmiany względem źródeł: logo Simple Icons i logo OpenAI zamienione na znaki TrueType
+(`assets-src/ds-brands.ttf`, metryki jak Material Symbols; kształt logo OpenAI
+bez zmian, tylko przeskalowany i wyśrodkowany); czcionki i ikony zamienione na bitmapy 4 bpp przez
 `lv_font_conv` 1.5.2 (tylko wybrane znaki), ikony pogody zamienione z SVG na
 PNG przez CairoSVG z ciemniejszym obrysem chmur (`#c3d0e3` zamiast `#e6effc`,
 żeby chmury były widoczne na jasnym tle).
+
+## Logo OpenAI
+
+Wytyczne marki OpenAI: <https://openai.com/brand/>. Strona zwraca 403 dla
+pobrań automatycznych, więc plik SVG pochodzi z Wikimedia Commons (tabela wyżej;
+Commons: autor OpenAI, licencja „Public domain”, ograniczenie „trademarked”), a
+warunki są streszczeniem publicznej strony wytycznych (stan na 2026-10-19):
+
+- logo wolno używać tylko w sprawach bezpośrednio związanych z usługami OpenAI
+  (tu: obok danych o limitach i sesjach Codex);
+- logo używa się dokładnie w takiej postaci, w jakiej je udostępniono;
+- nie wolno sugerować poparcia ze strony OpenAI;
+- znakowi Blossom nie wolno nadawać dodatkowych kolorów.
+
+OpenAI i logo OpenAI są znakami towarowymi OpenAI; projekt nie jest związany z
+OpenAI ani przez nie popierany.
+
+Kolor `DS_C_CODEX` (`src/ui/ds_theme.h`): znak jest monochromatyczny i nie
+wolno go barwić, więc to nie jest kolor marki, tylko neutralna czerń `0x000000`.
+Plik SVG nie ustawia `fill`, więc w udostępnionej postaci znak jest czarny;
+główny kolor tekstu motywu (`DS_C_TEXT`, `0x2b2622`) ma ciepły odcień, więc
+czysta czerń jest bliższa postaci „jak udostępniono”. Glif `DS_ICON_OPENAI`
+rysuje się zawsze w kolorze `DS_C_CODEX`.
 
 ## Inter: SIL Open Font License 1.1
 

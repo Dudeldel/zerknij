@@ -118,6 +118,20 @@ static void test_text_fonts_fall_back_to_icons(void)
     TEST_ASSERT_FALSE(has_glyph(&ds_font_16, mail, NULL));
 }
 
+static void test_openai_glyph_in_icon_fonts(void)
+{
+    const uint32_t openai = 0x10FF08; /* DS_ICON_OPENAI */
+    TEST_ASSERT_EQUAL_STRING("\xf4\x8f\xbc\x88", DS_ICON_OPENAI);
+    const lv_font_t *fonts[] = {&ds_icons_24, &ds_icons_32};
+    for (size_t f = 0; f < sizeof(fonts) / sizeof(fonts[0]); f++) {
+        lv_font_glyph_dsc_t dsc;
+        TEST_ASSERT_TRUE(lv_font_get_glyph_dsc(fonts[f], &dsc, openai, 0));
+        TEST_ASSERT_EQUAL_PTR(fonts[f], dsc.resolved_font);
+        TEST_ASSERT_GREATER_THAN_UINT16(0, dsc.box_w);
+        TEST_ASSERT_GREATER_THAN_UINT16(0, dsc.box_h);
+    }
+}
+
 /* --- Badges --------------------------------------------------------------- */
 
 static void test_badge_zero_hides(void)
@@ -276,6 +290,7 @@ int main(void)
     RUN_TEST(test_weather_icon_decodes_from_png);
     RUN_TEST(test_fonts_cover_extra_characters);
     RUN_TEST(test_text_fonts_fall_back_to_icons);
+    RUN_TEST(test_openai_glyph_in_icon_fonts);
     RUN_TEST(test_badge_zero_hides);
     RUN_TEST(test_badge_over_99);
     RUN_TEST(test_action_button_busy_toggles_disabled);

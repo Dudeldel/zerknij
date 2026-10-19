@@ -82,7 +82,7 @@
 #define DS_ICON_DISK            "\xef\xa0\x8e" /* hard_drive U+F80E */
 #define DS_ICON_PROCESSES       "\xee\x83\xae" /* list_alt U+E0EE */
 
-/* Brand logos (Simple Icons, CC0), in the same font. */
+/* Brand logos (Simple Icons, CC0; OpenAI logomark, assets-src/LICENSES.md), in the same font. */
 #define DS_ICON_MEET            "\xf4\x8f\xbc\x80" /* googlemeet U+10FF00 */
 #define DS_ICON_MESSENGER       "\xf4\x8f\xbc\x81" /* messenger U+10FF01 */
 #define DS_ICON_WHATSAPP        "\xf4\x8f\xbc\x82" /* whatsapp U+10FF02 */
@@ -91,5 +91,6 @@
 #define DS_ICON_CLAUDE_LOGO     "\xf4\x8f\xbc\x85" /* claude U+10FF05 */
 #define DS_ICON_SPOTIFY         "\xf4\x8f\xbc\x86" /* spotify U+10FF06 */
 #define DS_ICON_DISCORD         "\xf4\x8f\xbc\x87" /* discord U+10FF07 */
+#define DS_ICON_OPENAI          "\xf4\x8f\xbc\x88" /* openai U+10FF08 */
 
 #endif /* DS_ICONS_H */
