@@ -5,16 +5,15 @@ loads the saved sessions and cleans up expired ones. State is also kept in SQLit
 `claude_sessions` table) so that a daemon restart does not lose sessions.
 """
 
-import os
 import sqlite3
 from collections.abc import Callable
 from functools import partial
-from pathlib import PurePosixPath
 
 import structlog
 
 from zerknij.core.clock import Clock
 from zerknij.core.events import EventBus
+from zerknij.core.projects import project_name
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.modules.claude.sessions_logic import (
@@ -31,22 +30,6 @@ from zerknij.modules.claude.store import ClaudeSessionRow, ClaudeSessionStore
 log = structlog.get_logger(__name__)
 
 PRUNE_PERIOD_S = 60.0
-
-
-def project_name(cwd: str) -> str:
-    """Project name: the directory with `.git` (a directory or a file) closest to `cwd`.
-
-    With no match, with a nonexistent or relative path and no permissions: the last component of
-    `cwd`. Does not raise exceptions and does not start subprocesses.
-    """
-    path = PurePosixPath(cwd)
-    if path.is_absolute():
-        for directory in (path, *path.parents):
-            # `os.path.lexists` returns False also on missing permissions and NUL characters in the
-            # path.
-            if os.path.lexists(directory / ".git"):
-                return directory.name or "/"
-    return path.name or cwd
 
 
 class ClaudeSessionsSource(EventSource):

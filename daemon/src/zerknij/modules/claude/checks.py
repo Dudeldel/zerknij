@@ -3,16 +3,14 @@
 They write nothing: not Claude Code's `settings.json` nor the hook script.
 """
 
-import os
 import shutil
-import stat
 from collections.abc import Callable
 from datetime import datetime
-from pathlib import Path
 
 import httpx
 
 from zerknij import paths
+from zerknij.core import hook_files
 from zerknij.core.checks import Check
 from zerknij.core.clock import TZ, WEEKDAYS_SHORT_PL, Clock
 from zerknij.core.errors import SourceFailure
@@ -91,15 +89,6 @@ async def check_ccusage(config: ClaudeConfig, *, clock: Clock) -> Check:
     return Check(name, True, detail)
 
 
-def _script_is_current(script: Path, expected: str) -> bool:
-    try:
-        with script.open("rb") as handle:
-            mode = stat.S_IMODE(os.fstat(handle.fileno()).st_mode)
-            return mode == hooks.SCRIPT_MODE and handle.read() == expected.encode("utf-8")
-    except OSError:
-        return False
-
-
 def check_claude_hooks(client_url: str) -> Check:
     """Entries in `settings.json` and the script as `claude-hooks install` would leave them now."""
     name = "claude: hooki"
@@ -115,7 +104,7 @@ def check_claude_hooks(client_url: str) -> Check:
     if missing:
         return Check(name, False, f"brak hooków: {', '.join(missing)} {HOOKS_HINT}")
     expected = hooks.hook_script(paths.api_token_file().absolute(), hooks.hook_url(client_url))
-    if not _script_is_current(script, expected):
+    if not hook_files.script_is_current(script, expected):
         return Check(name, False, f"skrypt {script} nieaktualny {HOOKS_HINT}")
     if shutil.which("curl") is None:
         return Check(name, False, "brak curl w PATH")

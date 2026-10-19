@@ -19,6 +19,7 @@ from aiohttp.test_utils import TestClient
 
 from tests.helpers.clock import FakeClock
 from zerknij.api.clients import ClientHub
+from zerknij.api.hook_route import MAX_HOOK_BODY_BYTES, HookRejected
 from zerknij.api.server import build_app
 from zerknij.catalog import full_catalog
 from zerknij.core.actions import ActionRegistry
@@ -28,13 +29,7 @@ from zerknij.core.privacy import PrivacyGate
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.logging_setup import HANDLER_NAME, configure_logging
-from zerknij.modules.claude.routes import (
-    HOOK_PATH,
-    MAX_HOOK_BODY_BYTES,
-    HookRejected,
-    claude_hook_routes,
-    parse_hook,
-)
+from zerknij.modules.claude.routes import HOOK_PATH, claude_hook_routes, parse_hook
 from zerknij.modules.claude.sessions import ClaudeSessionsSource
 from zerknij.modules.claude.sessions_logic import FINISHED, ClaudeHook
 from zerknij.modules.claude.store import ClaudeSessionStore

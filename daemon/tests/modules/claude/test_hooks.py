@@ -18,6 +18,7 @@ import pytest
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
+from zerknij.core import hook_files
 from zerknij.modules.claude import hooks as claude_hooks
 from zerknij.modules.claude.hooks import (
     HOOK_EVENTS,
@@ -460,7 +461,7 @@ def test_change_during_write_aborts_without_replacing(
     layout: Layout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write_settings(layout.settings, ORIGINAL)
-    real_write_temp = claude_hooks._write_temp
+    real_write_temp = hook_files._write_temp
 
     def racing_write_temp(directory: Path, name: str, data: bytes, mode: int) -> Path:
         temp = real_write_temp(directory, name, data, mode)
@@ -469,7 +470,7 @@ def test_change_during_write_aborts_without_replacing(
                 handle.write("\n")  # Claude Code writes its change
         return temp
 
-    monkeypatch.setattr(claude_hooks, "_write_temp", racing_write_temp)
+    monkeypatch.setattr(hook_files, "_write_temp", racing_write_temp)
     changed = layout.settings.read_bytes() + b"\n"
     with pytest.raises(HooksError) as caught:
         layout.install()
@@ -481,7 +482,7 @@ def test_change_during_write_aborts_without_replacing(
 
 
 def test_file_created_during_write_aborts(layout: Layout, monkeypatch: pytest.MonkeyPatch) -> None:
-    real_write_temp = claude_hooks._write_temp
+    real_write_temp = hook_files._write_temp
 
     def racing_write_temp(directory: Path, name: str, data: bytes, mode: int) -> Path:
         temp = real_write_temp(directory, name, data, mode)
@@ -489,7 +490,7 @@ def test_file_created_during_write_aborts(layout: Layout, monkeypatch: pytest.Mo
             layout.settings.write_text('{"model": "opus"}\n', encoding="utf-8")
         return temp
 
-    monkeypatch.setattr(claude_hooks, "_write_temp", racing_write_temp)
+    monkeypatch.setattr(hook_files, "_write_temp", racing_write_temp)
     with pytest.raises(HooksError, match="zmienił się w trakcie zapisu"):
         layout.install()
     assert layout.settings.read_text(encoding="utf-8") == '{"model": "opus"}\n'
