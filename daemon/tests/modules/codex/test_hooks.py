@@ -322,6 +322,30 @@ def test_script_exits_zero_without_curl(layout: Layout, tmp_path: Path) -> None:
     assert (done.returncode, done.stdout, done.stderr) == (0, b"{}\n", b"")
 
 
+def test_hook_command_runs_the_script_under_a_quoted_path(tmp_path: Path) -> None:
+    # As Codex runs the entry: through the shell, with the path as `hook_command` quoted it.
+    base = tmp_path / "katalog z ' i spacją"
+    layout = Layout(
+        hooks_file=base / "codex" / "hooks.json",
+        script=base / "config" / "codex-hook.sh",
+        token=base / "config" / "api_token",
+    )
+    do_install(layout)
+    bin_dir = fake_curl(tmp_path, exit_code=0)
+    env = {**os.environ, "PATH": os.pathsep.join([str(bin_dir), os.environ["PATH"]])}
+    for event, stdout in (("Stop", b"{}\n"), ("SessionStart", b"")):
+        done = subprocess.run(
+            ["sh", "-c", hook_command(layout.script, event)],
+            input=b"{}",
+            capture_output=True,
+            env=env,
+            timeout=10,
+            check=False,
+        )
+        assert (done.returncode, done.stdout, done.stderr) == (0, stdout, b"")
+    assert (tmp_path / "curl-args").read_text(encoding="utf-8").splitlines()[-1] == URL
+
+
 # --- the hooks file the command uses ---
 
 

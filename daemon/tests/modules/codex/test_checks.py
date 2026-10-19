@@ -323,9 +323,15 @@ def test_trust_reports_untrusted_and_modified_together() -> None:
 
 
 def test_trust_counts_an_unknown_status_as_untrusted() -> None:
-    entries = [*all_trusted()[:-1], listed("SessionEnd", "managed")]
+    entries = [*all_trusted()[:-1], listed("SessionEnd", "nowy-status")]
     check = trust_check({"data": [{"hooks": entries}]}, script())
     assert check.detail == f"niezaufane: SessionEnd; {TRUST_HINT}"
+
+
+def test_trust_counts_managed_as_trusted() -> None:
+    entries = [*all_trusted()[:-1], listed("SessionEnd", "managed")]
+    check = trust_check({"data": [{"hooks": entries}]}, script())
+    assert check == Check("codex: zaufanie hooków", True, "zaufane (7)")
 
 
 def test_trust_takes_the_worst_status_of_repeated_hooks() -> None:
@@ -341,12 +347,19 @@ def test_trust_ignores_hooks_under_another_event_or_handler() -> None:
         "nie-obiekt",
         {"eventName": 1, "command": None},
     ]
-    check = trust_check({"data": [{"hooks": [*all_trusted(), *foreign]}, "x"]}, script())
+    check = trust_check({"data": [{"hooks": [*all_trusted(), *foreign]}]}, script())
     assert check == Check("codex: zaufanie hooków", True, "zaufane (7)")
 
 
 @pytest.mark.parametrize(
-    "result", [{}, {"data": None}, {"data": [{"hooks": None}]}, {"data": {"hooks": []}}]
+    "result",
+    [
+        {},
+        {"data": None},
+        {"data": [{"hooks": None}]},
+        {"data": {"hooks": []}},
+        {"data": [{"hooks": []}, "x"]},
+    ],
 )
 def test_trust_unexpected_shape(result: dict[str, Any]) -> None:
     assert trust_check(result, script()) == Check("codex: zaufanie hooków", False, BAD_RESPONSE)

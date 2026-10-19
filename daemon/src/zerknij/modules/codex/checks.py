@@ -30,7 +30,9 @@ from zerknij.modules.codex.watcher import daemon_socket, probe_daemon
 MISSING = "—"
 HOOKS_HINT = "(zerknij codex-hooks install)"
 TRUST_HINT = "uruchom codex, wpisz /hooks i zaakceptuj"
-TRUSTED = "trusted"
+# `managed` counts as trusted: managed hooks come from an administrator's policy, the user cannot
+# change their trust in `/hooks`, and the entries `codex-hooks` writes are never managed.
+TRUSTED = frozenset({"trusted", "managed"})
 MODIFIED = "modified"
 # `hooks/list` lists user hooks for any directory (D0, L7); `/` is the one D0 tried.
 TRUST_CWD = Path("/")
@@ -117,10 +119,11 @@ def _event_names() -> dict[str, str]:
 
 
 def _our_statuses(result: dict[str, Any], script: Path) -> dict[str, set[str]] | None:
-    """The `trustStatus` values of our hooks by event; None for an unexpected shape.
+    """The `trustStatus` values of our hooks by event; None for an unexpected shape of the
+    response (`data` not a list of objects with a `hooks` list).
 
-    Other hooks, and entries of an unexpected shape inside the lists, are not ours and are
-    skipped; nothing from them goes further.
+    Hook entries of an unexpected shape inside a `hooks` list are not ours and are skipped;
+    nothing from them goes further.
     """
     data = result.get("data")
     if not isinstance(data, list):
@@ -128,9 +131,7 @@ def _our_statuses(result: dict[str, Any], script: Path) -> dict[str, set[str]] |
     names = _event_names()
     statuses: dict[str, set[str]] = {}
     for listed in data:
-        if not isinstance(listed, dict):
-            continue
-        entries = listed.get("hooks")
+        entries = listed.get("hooks") if isinstance(listed, dict) else None
         if not isinstance(entries, list):
             return None
         for hook in entries:
@@ -152,8 +153,8 @@ def trust_check(result: dict[str, Any], script: Path) -> Check:
     if statuses is None:
         return Check(name, False, BAD_RESPONSE)
     seen = [event for event in hooks.HOOK_EVENTS if event in statuses]
-    # Any status other than trusted or modified (untrusted, or one Codex adds later) is untrusted.
-    untrusted = [event for event in seen if statuses[event] - {TRUSTED, MODIFIED}]
+    # Any other status (untrusted, or one Codex adds later) is untrusted.
+    untrusted = [event for event in seen if statuses[event] - TRUSTED - {MODIFIED}]
     modified = [event for event in seen if event not in untrusted and MODIFIED in statuses[event]]
     problems = []
     if untrusted:
