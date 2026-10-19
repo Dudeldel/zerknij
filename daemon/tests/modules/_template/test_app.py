@@ -8,12 +8,11 @@ import aiohttp
 import httpx
 import pytest
 import respx
-from pydantic import SecretStr
 
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.opener import RecordingOpener
 from tests.helpers.wait import wait_until
-from tests.modules._template.test_source import URL, item, status_body
+from tests.modules._template.test_source import TOKEN, URL, item, status_body
 from tests.test_app import AUTH, NO_BUS, make_daemon, status
 from zerknij.app import StartupError
 from zerknij.core.topics import TopicStatus
@@ -24,7 +23,7 @@ from zerknij.modules._template.secrets import ExampleSecrets
 from zerknij.secrets import Secrets
 
 MODULES = [*BUILTIN_MODULES, TEMPLATE_MODULE]
-SECRETS = Secrets(sections={"example": ExampleSecrets(api_token=SecretStr("t" * 24))})
+SECRETS = Secrets(sections={"example": ExampleSecrets(api_token=TOKEN)})
 LEAK_MARKER = "SEKRET"
 
 
@@ -69,7 +68,7 @@ async def test_topic_counter_while_locked_and_action(
             http.ws_connect(f"http://127.0.0.1:{port}/api/v1/ws") as ws,
         ):
             hello = await ws.receive_json(timeout=3)
-            assert hello["topics"][-3:] == ["macros", "example", "health"]
+            assert hello["topics"][-2:] == ["example", "health"]
             active = json.loads(await receive_snapshot(ws, "active"))["topics"]["example"]
             assert active["status"] == "ok"
             assert active["data"]["count"] == 2

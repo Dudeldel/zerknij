@@ -3,14 +3,11 @@
 import httpx
 import pytest
 import respx
-from pydantic import SecretStr
 
-from tests.modules._template.test_source import URL, item, status_body
+from tests.modules._template.test_source import TOKEN, URL, item, status_body
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
 from zerknij.modules._template.client import ExampleClient
-
-TOKEN = SecretStr("t" * 24)
 
 
 async def test_fetch_status_returns_the_payload(respx_mock: respx.MockRouter) -> None:
@@ -18,7 +15,7 @@ async def test_fetch_status_returns_the_payload(respx_mock: respx.MockRouter) ->
     route = respx_mock.get(URL).mock(return_value=httpx.Response(200, json=body))
     async with httpx.AsyncClient() as http:
         assert await ExampleClient(http, URL, TOKEN).fetch_status() == body
-    assert route.calls.last.request.headers["Authorization"] == f"Bearer {'t' * 24}"
+    assert route.calls.last.request.headers["Authorization"] == f"Bearer {TOKEN.get_secret_value()}"
 
 
 async def test_unauthorized_is_an_auth_failure_without_the_body(

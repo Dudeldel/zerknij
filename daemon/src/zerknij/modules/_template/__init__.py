@@ -20,6 +20,8 @@ __all__ = ["EXAMPLE_SECTION", "MODULE"]
 
 
 def _build(ctx: ModuleContext[ExampleConfig, ExampleSecrets]) -> ModuleParts:
+    # `load_secrets` enforces `required_secrets`; this narrows the type (and covers a `Daemon`
+    # built without secrets).
     if ctx.secrets is None:
         raise ModuleConfigError("Brak sekcji example w secrets.yaml")
     client = ExampleClient(ctx.http(), ctx.config.url, ctx.secrets.api_token)

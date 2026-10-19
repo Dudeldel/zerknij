@@ -19,6 +19,7 @@ from zerknij.modules._template.config import ExampleConfig
 from zerknij.modules._template.source import ExampleData, ExampleItem, ExampleSource
 
 URL = "https://api.example.com/status"
+TOKEN = SecretStr("t" * 24)
 
 
 def item(n: int, title: str | None = None) -> dict[str, Any]:
@@ -43,7 +44,7 @@ class Rig:
 def make_rig(http: httpx.AsyncClient, *, max_items: int = 20) -> Rig:
     events = EventBus(FakeClock())
     source = ExampleSource(
-        ExampleClient(http, URL, SecretStr("t" * 24)),
+        ExampleClient(http, URL, TOKEN),
         ExampleConfig(url=URL, interval_s=60),
         max_items=max_items,
         seen=SeenStore(Database(None)),
