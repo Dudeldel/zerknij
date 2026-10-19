@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from tests.test_app import NO_BUS, make_daemon
+from tests.test_app import NO_BUS, make_daemon, topic_order
 from zerknij.api.schema import TOPIC_MODELS
 from zerknij.modules.browser.messengers import MessengersData
 
@@ -11,18 +11,9 @@ def test_topic_before_health_and_action_registered(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
         names = daemon.store.names()
-        # Module topics in registry order, built or disabled: browser after claude.
-        assert names[names.index("weather") + 1 : names.index("weather") + 9] == [
-            "jira",
-            "bitbucket",
-            "calendar",
-            "chat",
-            "tasks",
-            "claude_sessions",
-            "claude_usage",
-            "messengers",
-        ]
-        assert names[-1] == "health"
+        # Module topics in registry order (built or disabled), `health` last.
+        assert names == topic_order()
+        assert "messengers" in names
         assert "messengers.open" in daemon.registry.names()
     finally:
         daemon.db.close()

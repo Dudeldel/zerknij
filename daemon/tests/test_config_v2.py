@@ -18,7 +18,6 @@ from zerknij.config import (
 from zerknij.config_migration import migrate_config_1_to_2
 from zerknij.core.model import Strict
 from zerknij.core.sections import SectionSpec
-from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.config import AtlassianSection, BranchConfig
 from zerknij.modules.browser.config import BROWSER_SECTION
@@ -35,6 +34,8 @@ from zerknij.modules.weather.config import WEATHER_SECTION
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
+# A v2 file with a section for each of the built-in modules it was written for (not necessarily
+# every registered one: a new module needs no entry here).
 V2_TEXT = """\
 version: 2
 api: {listen: "127.0.0.1:9999"}
@@ -79,7 +80,7 @@ def error(text: str, **kwargs: Any) -> str:
     return str(info.value)
 
 
-def test_v2_with_every_section_loads() -> None:
+def test_v2_with_many_sections_loads() -> None:
     config = config_from_raw(raw(V2_TEXT), source="cfg.yaml")
     assert config.version == 2
     assert config.api.listen == "127.0.0.1:9999"
@@ -183,9 +184,10 @@ def test_known_sections_add_the_builtin_modules(monkeypatch: pytest.MonkeyPatch)
     assert known_sections() == (module.section,)
 
 
-def test_known_sections_are_the_modules_in_registry_order() -> None:
-    assert known_sections() == tuple(module.section for module in BUILTIN_MODULES)
-    assert MACROS_SECTION.default_enabled is True
+def test_known_sections_are_the_modules_in_registry_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    zeta, alpha = sample_module("zeta"), sample_module("alpha")
+    monkeypatch.setattr("zerknij.config.BUILTIN_MODULES", (zeta, alpha))
+    assert known_sections() == (zeta.section, alpha.section)
 
 
 def test_unknown_top_level_key() -> None:

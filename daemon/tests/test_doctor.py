@@ -309,8 +309,8 @@ def tree(*roots: Path) -> list[tuple[str, bytes | None, int]]:
     return found
 
 
-# The doctor lines of the built-in modules `test_run_checks_with_config_…` builds (default-enabled
-# ones, and `claude` and `discord` from its config); `browser` has no checks.
+# The doctor lines of the built-in modules `test_run_checks_with_config_…` builds: the
+# default-enabled ones (`claude` among them) and `discord` from its config; `browser` has no checks.
 BUILT_LINES = {
     "claude": ["claude: limity", "claude: ccusage", "claude: hooki"],
     "browser": [],
@@ -344,6 +344,7 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
     checks = await run_checks()
     # Core checks, then the module lines in registry order, then the trailing core checks. A
     # module this config does not run gives one `moduł <id>` line.
+    assert BUILT_LINES.keys() <= {module.id for module in BUILTIN_MODULES}
     module_lines = [
         line
         for module in BUILTIN_MODULES

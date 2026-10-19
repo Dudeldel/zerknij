@@ -95,5 +95,6 @@ async def test_run_checks_runs_bitbucket_after_dev_repo(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)
     names = [check.name for check in await run_checks()]
-    weather = names.index("moduł weather")
-    assert names[weather:][:5] == ["moduł weather", "Jira", "dev_repo", "Bitbucket", "moduł google"]
+    # The module's own lines in order; where the module sits is the registry's (`FINAL_ORDER`).
+    jira = names.index("Jira")
+    assert names[jira : jira + 3] == ["Jira", "dev_repo", "Bitbucket"]

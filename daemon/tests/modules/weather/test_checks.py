@@ -47,7 +47,7 @@ async def test_without_section_the_module_line_names_it() -> None:
 async def test_weather_line_follows_lock_detection(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, respx_mock: respx.MockRouter
 ) -> None:
-    """The weather line keeps its place in the `doctor` output: right after lock detection."""
+    """The weather line comes after lock detection, with the module lines (in registry order)."""
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     (config_dir / "config.yaml").write_text(
@@ -60,13 +60,12 @@ async def test_weather_line_follows_lock_detection(
     monkeypatch.setattr(shutil, "which", lambda name: None)
     respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
     names = [check.name for check in await run_checks()]
-    assert names[:8] == [
+    assert names[:5] == [
         "config",
         "token API",
         "sekrety",
         "blokada: logind",
         "blokada: GNOME ScreenSaver",
-        "pogoda",
-        "moduł atlassian",
-        "moduł google",
     ]
+    assert names.index("pogoda") > 4
+    assert "moduł weather" not in names

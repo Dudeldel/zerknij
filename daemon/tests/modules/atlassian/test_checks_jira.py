@@ -97,7 +97,7 @@ async def test_unauthorized_fails_both_with_auth_message(respx_mock: respx.MockR
         assert "SEKRET" not in check.detail
 
 
-async def test_run_checks_runs_jira_after_weather(
+async def test_run_checks_runs_jira_first_in_the_module(
     respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     config_dir = tmp_path / "config"
@@ -118,15 +118,9 @@ async def test_run_checks_runs_jira_after_weather(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)
     names = [check.name for check in await run_checks()]
-    weather = names.index("moduł weather")
-    assert names[weather : weather + 6] == [
-        "moduł weather",
-        "Jira: statusy",
-        "Jira",
-        "dev_repo",
-        "Bitbucket",
-        "moduł google",
-    ]
+    # The module's own lines in order; where the module sits is the registry's (`FINAL_ORDER`).
+    statuses = names.index("Jira: statusy")
+    assert names[statuses : statuses + 4] == ["Jira: statusy", "Jira", "dev_repo", "Bitbucket"]
 
 
 async def test_module_without_credentials_gives_the_module_line() -> None:
