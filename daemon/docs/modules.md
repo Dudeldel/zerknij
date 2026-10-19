@@ -19,6 +19,8 @@ from zerknij.contracts.browser import URL_OPENER, UrlOpener
 from zerknij.core.actions import ActionError, ActionRegistry
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
+from zerknij.core.events import EventBus
+from zerknij.core.http import TIMEOUT, TOTAL_TIMEOUT_S
 from zerknij.core.http_errors import check_response, json_body, transport_failure
 from zerknij.core.model import Strict
 from zerknij.core.modules import (
@@ -34,12 +36,15 @@ from zerknij.core.modules import (
 )
 from zerknij.core.new_items import announce_new_items
 from zerknij.core.preview import preview
+from zerknij.core.seen import SeenStore
 from zerknij.core.sections import SecretsModel, SectionSpec
+from zerknij.core.store import StateStore
 from zerknij.core.supervisor import EventSource, PollingSource, SourceContext
 from zerknij.core.topics import ErrorKind
 from zerknij.core.urls import is_web_url
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 from zerknij.platform.base import Capability, Platform
+from zerknij.platform.launcher import LaunchError
 ```
 
 ## 1. When something should be a module
@@ -59,13 +64,17 @@ cp -r src/zerknij/modules/_template src/zerknij/modules/<id>
 cp -r tests/modules/_template tests/modules/<id>
 rm -rf src/zerknij/modules/<id>/__pycache__ tests/modules/<id>/__pycache__
 perl -pi -e 's/_template/<id>/g; s/EXAMPLE/<ID>/g; s/Example/<Id>/g; s/example(?!\.com)/<id>/g' src/zerknij/modules/<id>/*.py tests/modules/<id>/*.py
-grep -rn --include='*.py' 'TEMPLATE_MODULE\|example\|Przykład' src/zerknij/modules/<id> tests/modules/<id>
+grep -rn --include='*.py' 'TEMPLATE_MODULE\|example\|Przykład' src/zerknij/modules/<id> tests/modules/<id> | grep -v 'example\.com'
+uv run ruff check --fix src tests
+uv run ruff format src tests
 ```
 
-The perl line replaces the package name and `example`, `Example`, `EXAMPLE` everywhere except in `example.com` addresses, which stay fake in tests. Then fix by hand what `grep` still finds and what only you can decide:
+The perl line replaces the package name and `example`, `Example`, `EXAMPLE` everywhere except in `example.com` addresses, which stay fake in tests. The ruff lines re-sort what the rename unsorted (`__all__` when the new section name sorts after `MODULE`) and reformat lines whose length changed. Then fix by hand what `grep` still finds and what only you can decide:
 
-- `src/zerknij/modules/<id>/__init__.py`: the module docstring (it describes the template), `name=` (the module's human-readable Polish name; the daemon does not show it anywhere yet, `zerknij doctor` names modules by id).
-- `src/zerknij/modules/<id>/config.py`: the default `url` (the real endpoint) and the fields (section 3).
+- Every copied file's docstring: each one says what to change in that file; rewrite them all to describe the module.
+- The generic item wording the rename leaves: `<Id>Item`, `item_url`, `parse_items`, the Polish texts with "element" ("brak elementu…", "elementów: …") and the test data; rename them to the module's domain.
+- `src/zerknij/modules/<id>/__init__.py`: `name=` (the module's human-readable Polish name; the daemon does not show it anywhere yet, `zerknij doctor` names modules by id).
+- `src/zerknij/modules/<id>/config.py`: the default `url` (the real endpoint) and the fields (section 3). The tests follow the default: `test_app.py` mocks `URL` from `test_source.py` and builds the config without `url`, so change `URL` in `test_source.py` and the expected default in `test_config.py` together with it.
 - `src/zerknij/modules/<id>/client.py`: `SERVICE` is the service name used in every error message.
 - The Polish texts: `NOT_FOUND` in `actions.py`, the doctor detail in `checks.py`.
 - `tests/modules/<id>/test_manifest.py`: replace `TEMPLATE_MODULE is MODULE` with `MODULE in BUILTIN_MODULES` (import `BUILTIN_MODULES` from `zerknij.modules`), and update the asserted fields.
@@ -76,9 +85,18 @@ Remove what the integration does not need, with its tests:
 - No action: delete `actions.py` and `tests/modules/<id>/test_actions.py`; in `__init__.py` drop the `register_<id>_actions` import and call, the `URL_OPENER` import and `requires=(URL_OPENER,)`; in `test_manifest.py` expect `requires == ()`; in `test_app.py` drop the `ChromeOpener` swap, the `RecordingOpener` and the action request at the end.
 - No HTTP: delete `client.py` and `tests/modules/<id>/test_client.py`; the source and the doctor check then read their data their own way, and their tests replace the `respx` routes with that.
 - No doctor check: delete `checks.py` and `tests/modules/<id>/test_checks.py`, and drop `checks=` from `ModuleParts` in `_build`.
-- No secrets: delete `secrets.py`; in `config.py` drop `_required_secrets`, `secrets_model=` and `required_secrets=`, and use `SecretsModel` as the second type parameter; in `_build` drop the `ctx.secrets` check and the token argument. In the tests delete `tests/modules/_template/test_config.py::test_secrets_mask_the_token` and `tests/modules/_template/test_app.py::test_without_secrets_the_daemon_does_not_start` (in their copies), drop `SECRETS` and `secrets=SECRETS` from `test_app.py`, the token where the tests build the client and the `Authorization` assertion in `test_client.py`, and expect `secrets_model is None` in `test_manifest.py`.
+- No secrets:
+  - delete `secrets.py`;
+  - `config.py`: drop the `<Id>Secrets` import, `_required_secrets`, `secrets_model=` and `required_secrets=`, and type the section as `SectionSpec[<Id>Config, SecretsModel]` (import `SecretsModel` from `zerknij.core.sections`);
+  - `__init__.py`: drop the `<Id>Secrets` import, the `ctx.secrets` check with its `ModuleConfigError` (and that import), the token argument, and use `SecretsModel` as the second type parameter in both `ModuleContext[<Id>Config, SecretsModel]` and `Module[<Id>Config, SecretsModel]`;
+  - `client.py`: drop the `token` parameter, the `Authorization` header and the `SecretStr` import (or keep the client's own authentication, if the service has one without secrets);
+  - in the tests, delete `tests/modules/_template/test_config.py::test_secrets_mask_the_token` and `tests/modules/_template/test_app.py::test_without_secrets_the_daemon_does_not_start` (in their copies);
+  - `test_source.py`: drop `TOKEN` and the `SecretStr` import, and the token where it builds the client; drop `TOKEN` from the imports and the client calls in `test_client.py`, `test_checks.py`, `test_config.py` and `test_app.py`;
+  - `test_client.py`: drop the `Authorization` assertion and the `route =` assignment it used;
+  - `test_app.py`: drop `SECRETS`, `secrets=SECRETS`, and the now unused `<Id>Secrets`, `Secrets` and `StartupError` imports;
+  - `test_manifest.py`: drop the `<Id>Secrets` import and the `required_secrets(...) == ("api_token",)` assertion, and expect `secrets_model is None`.
 
-Register the module in `src/zerknij/modules/__init__.py`: import the package and add `<id>.MODULE` to `BUILTIN_MODULES`. The position is the order of the `zerknij doctor` lines and of the module's topics in `hello` and snapshots. Add the id at the same position to `FINAL_ORDER` in `tests/test_module_contract.py` (`tests/test_module_contract.py::test_builtin_modules_are_in_the_final_order`), the one place that pins the registry order; the other tests derive their expectations from `BUILTIN_MODULES`.
+Register the module in `src/zerknij/modules/__init__.py`: import the package and add `<id>.MODULE` to `BUILTIN_MODULES`. The position is the order of the `zerknij doctor` lines and of the module's topics in `hello` and snapshots, so append it at the end unless there is a reason to group it with a related module. The daemon's topic order is `session` and `clock`, then every module's topics in registry order (each module's in manifest order), then `health`. Add the id at the same position to `FINAL_ORDER` in `tests/test_module_contract.py` (`tests/test_module_contract.py::test_builtin_modules_are_in_the_final_order`), the one place that pins the registry order; the other tests derive their expectations from `BUILTIN_MODULES`.
 
 With the module registered, the suite also fails in the deliberate pins handled later, in the same commit: the lock policy (section 5), `protocol/schema.json` and the protocol samples (section 11).
 
@@ -102,7 +120,17 @@ api: {listen: 127.0.0.1:8765}
   interval_s: 300
 ```
 
-Add the section to `config.example.yaml` commented out (every line starting with `#`), with a short comment on what it does and where its secrets go, in the style of the file (its comments are Polish). It stays commented because the file must equal the migrated v1 fixture (`tests/test_config.py::test_example_config_is_v2_and_matches_the_migrated_v1_fixture`). If the user has to obtain a token or set anything up, add a section to `docs/setup.md`.
+Add the section at the end of `config.example.yaml`, commented out (every line starting with `#`), with a short comment on what it does and where its secrets go, in the style of the file (its comments are Polish). For the template it would read:
+
+```yaml
+# Przykład: lista elementów z api.example.com; token w ~/.config/zerknij/secrets.yaml (0600),
+# w sekcji example.
+# example:
+#   url: https://api.example.com/status
+#   interval_s: 300                  # co ile sekund, najmniej 30
+```
+
+It stays commented because the file must equal the migrated v1 fixture (`tests/test_config.py::test_example_config_is_v2_and_matches_the_migrated_v1_fixture`). If the user has to obtain a token or set anything up, add a section to `docs/setup.md`.
 
 Migrations are needed only when a change renames or moves a key that existing config files already have; a new module or a new optional key needs none. Today the only migration is v1 to v2 (`migrate_config_1_to_2` and `migrate_secrets_1_to_2` in `src/zerknij/config_migration.py`, `CONFIG_VERSION = 2`). The spec plans further versions as a chain of one function per version step (like `migrate_config_1_to_2`), each tested on a sample file; that chain does not exist yet, so the first such change also wires the version dispatch in `config_from_raw` (`src/zerknij/config.py`) and `migrate_files`.
 
@@ -209,13 +237,20 @@ The samples in `protocol/samples/` are written by hand (`json.dumps(indent=2, en
 
 - `protocol/samples/topic_<id>_ok.json`: the topic with `status: "ok"`, the same state as in the snapshot.
 - `protocol/samples/hello.json`: the topic in `topics`, at its position in the daemon's order.
-- The `health` topic's `data.sources`: an entry for the new topic in `protocol/samples/snapshot_active.json`, `protocol/samples/snapshot_locked.json` and `protocol/samples/topic_health_ok.json`.
+- The `health` topic's `data.sources`: an entry for the new topic in `protocol/samples/snapshot_active.json`, `protocol/samples/snapshot_locked.json` and `protocol/samples/topic_health_ok.json` (the order of `sources` is free; append it).
 - `protocol/samples/snapshot_active.json`: the same state; `protocol/samples/snapshot_locked.json`: what `PrivacyGate` makes of it while locked (section 5).
 - For an event of the module: an `event_*.json` sample (and its locked form when it has locked fields) and its entry in `EVENT_KEYS`.
 
 `tests/test_protocol_samples.py` checks the samples against the models and the privacy projection; update the file count in `tests/test_protocol_samples.py::test_samples_exist` and the topic count in `tests/test_protocol_samples.py::test_hello_lists_all_topics_in_daemon_order`.
 
-The display skips topics it does not know (`test_unknown_topic_in_snapshot_skipped` in `display/tests/test_proto.c`), so a module works without display changes. To show the topic, follow `display/CLAUDE.md`: the topic and its parser in `display/src/model/ds_topics.h`, `display/src/model/ds_topics.c` and `display/src/model/ds_proto.c` (they read the same samples through `DS_PROTOCOL_DIR`), then a screen or tile in `display/src/ui/scr_*.c`, with snapshot tests.
+The display skips topics it does not know (`test_unknown_topic_in_snapshot_skipped` in `display/tests/test_proto.c`), so a module works without display changes. To show the topic (conventions in `display/CLAUDE.md`; the `discord` topic is a recent complete example):
+
+1. Topic id: add `DS_T_<ID>` before `DS_T__COUNT` in the `ds_topic_t` enum (`display/src/model/ds_topics.h`) and its name at the same index in `k_topic_names` (`display/src/model/ds_topics.c`). Topics are bits of a 32-bit mask (`DS_TOPIC_BIT` in `display/src/model/ds_model.h`), and `DS_T__COUNT` sizes the per-topic arrays, `health.sources[]` among them. `display/tests/test_app.c` asserts the count of `DS_T__COUNT`; update it.
+2. Data: a `ds_<id>_t` struct in `display/src/model/ds_topics.h` with fixed arrays bounded by `DS_MAX_ITEMS` (no heap), a field in `ds_model_t` (`display/src/model/ds_model.h`) and its entry in `k_topic_data` (`display/src/model/ds_model.c`). That entry is what clears the data on lock or disconnect: `ds_model_clear_content` zeroes every topic outside `DS_KEPT_MASK`.
+3. Parser: a `parse_<id>` function and its `case` in `parse_topic_data` (`display/src/model/ds_proto.c`); it returns the item count, or -1 for a topic without one. The locked form (`status: "redacted"` with `{count}`) needs nothing per topic: `apply_topic` stores it in `redacted_count`.
+4. Tests: parse the new samples in `display/tests/test_proto.c` (the topic, its locked form, wrong field types) and the model in `display/tests/test_model.c` (reset and clear); add the sample to the list in `display/tests/test_proto_fuzz.c`.
+5. Screen: the bar has a fixed tile per screen (`ds_screen_t` in `display/src/ui/ds_ui.h`, registered in `ds_main_start` in `display/src/main/ds_main.c`), so a topic usually becomes a panel or tile on an existing screen, as Discord shares the "Czaty" tile in `display/src/ui/scr_comm.c`. A new screen needs a `DS_SCR_*` value, its `ds_scr_<name>_ops()`, the registration in `ds_main_start` and its name, icon and color in `k_screens` (`display/src/ui/ds_ui.c`), and it changes the bar's look.
+6. Snapshots: `DS_UPDATE_SNAPSHOTS=1 ctest --test-dir build-host` rewrites the baselines in `display/tests/snapshots/`; look at every changed PNG before committing.
 
 ## 12. Tests
 
@@ -238,7 +273,7 @@ Helpers:
 
 The autouse fixtures in `tests/conftest.py` guard the machine: `HOME` in a temporary directory, fakes of `systemd-run`, `systemctl`, `gnome-terminal`, `pactl` and `pgrep` that fail with exit code 97, the session bus on a socket that does not exist, and an aborted test on opening a real `ttyACM*`/`ttyUSB*`. A test that needs one of those programs or buses provides a fake; never call real programs, buses or ports.
 
-Run the module's tests, then the full check:
+Run the module's tests, then the full check (`uv run ruff format src tests` fixes what the format check reports):
 
 ```sh
 uv run pytest tests/modules/<id> -q
@@ -263,7 +298,7 @@ ctest --test-dir build-host --output-on-failure
 [ ] 1. One service or one desktop capability; no imports from other modules or zerknij.config
 [ ] 2. Copied src/zerknij/modules/_template and tests/modules/_template to <id>, renamed example/Example/EXAMPLE
 [ ] 2. Removed the parts the integration does not need (action, HTTP client, doctor check, secrets)
-[ ] 2. Fixed by hand: docstring, name, SERVICE, default url, Polish texts, test_manifest.py, test_app.py
+[ ] 2. Fixed by hand: every docstring, item wording, name, SERVICE, default url (with URL in the tests), Polish texts, test_manifest.py, test_app.py
 [ ] 2. MODULE in BUILTIN_MODULES at its position, the id at the same position in FINAL_ORDER
 [ ] 3. Section model (Strict, defaults, validation), default_enabled decided
 [ ] 3. Commented section in config.example.yaml; docs/setup.md if the user has to set something up
@@ -278,7 +313,7 @@ ctest --test-dir build-host --output-on-failure
 [ ] 9. Doctor checks without side effects in build; CommandSpec (parent="auth" or none)
 [ ] 10. setup left as None
 [ ] 11. protocol/schema.json regenerated; samples added (health sources too); sample and topic counts updated
-[ ] 11. Display side, if shown, as in display/CLAUDE.md
+[ ] 11. Display side, if shown: topic id, data struct, parser, C tests, screen or tile, snapshots
 [ ] 12. Module tests adapted; full check green (pytest, mypy, ruff check, ruff format --check)
 [ ] 12. Display tests green (cmake, ctest in display/) after changing protocol/samples
 ```
