@@ -3,10 +3,14 @@
 Inline code spans are checked as paths (`src/…`, `tests/…`, `protocol/…`, `docs/…` and
 `config.example.yaml` against `daemon/`; `daemon/…` and `display/…` against the repo root), as
 dotted `zerknij.…` names, as `ctx.<attr>` of `ModuleContext` and as `<Class>.<field>` of the core
-module classes. Shell blocks are checked command by command, Python blocks by importing what they
-import. A span with a `<placeholder>` is skipped; a span with `*` must match at least one file.
+module classes, as `zerknij …` commands of the CLI parser, and a bare identifier must occur in the
+daemon's sources or tests or in `display/`. Shell blocks are checked command by command (from
+`daemon/`, or from `display/` when the block starts with `# in display/`), Python blocks by
+importing what they import. A span with a `<placeholder>` is skipped; a span with `*` must match
+at least one file.
 """
 
+import argparse
 import ast
 import dataclasses
 import importlib
@@ -51,8 +55,17 @@ CLASSES: dict[str, type] = {
         SourceContext,
     )
 }
-# Programs the guide's shell blocks may run (from `daemon/`).
-PROGRAMS = frozenset({"uv", "cp", "git", "perl", "grep"})
+# Programs the guide's shell blocks may run, by working directory.
+PROGRAMS = {
+    "daemon": frozenset({"uv", "cp", "rm", "git", "perl", "grep"}),
+    "display": frozenset({"cmake", "ctest"}),
+}
+DISPLAY_BLOCK = "# in display/"
+# Where a bare identifier span must occur, and what is not searched there.
+IDENTIFIER_ROOTS = (DAEMON / "src", DAEMON / "tests", REPO / "display")
+IDENTIFIER_SUFFIXES = frozenset({".py", ".c", ".h", ".json", ".txt", ".cmake"})
+SKIPPED_DIRS = frozenset({"__pycache__", "_deps", "assets", "assets-src", "managed_components"})
+IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
 UV_TOOLS = frozenset({"pytest", "mypy", "ruff", "zerknij"})
 
 # Names the guide must show with the module they are imported from.
@@ -145,26 +158,65 @@ def attribute_problem(span: str) -> str | None:
     return f"{span}: {cls.__name__} has no {name}"
 
 
-def subcommands() -> set[str]:
+def zerknij_problem(words: list[str]) -> str | None:
+    """Why `zerknij <words>` is not a command of the CLI parser (walking its groups), or None."""
+    command = " ".join(["zerknij", *words])
     parser = build_parser()
-    action = next(a for a in parser._actions if a.dest == "command")
-    assert isinstance(action.choices, dict)
-    return set(action.choices)
+    for word in words:
+        if word.startswith("<"):
+            return None
+        if word.startswith("-"):
+            if word.split("=")[0] not in parser._option_string_actions:
+                return f"{command}: unknown option {word}"
+            continue
+        sub = next((a for a in parser._actions if isinstance(a, argparse._SubParsersAction)), None)
+        if sub is None:
+            return None  # the command's own arguments
+        if word not in sub.choices:
+            return f"{command}: unknown command {word}"
+        parser = sub.choices[word]
+    if words == [] or any(
+        isinstance(a, argparse._SubParsersAction) and a.required for a in parser._actions
+    ):
+        return f"{command}: incomplete command"
+    return None
 
 
-def command_problems(line: str, known: set[str]) -> list[str]:
+def identifiers() -> frozenset[str]:
+    """Every identifier in the daemon's sources and tests and in `display/` (this file aside)."""
+    found: set[str] = set()
+    for root in IDENTIFIER_ROOTS:
+        for path in root.rglob("*"):
+            relative = path.relative_to(root).parts
+            if (
+                path.suffix not in IDENTIFIER_SUFFIXES
+                or path == Path(__file__).resolve()
+                or any(part in SKIPPED_DIRS or part.startswith("build") for part in relative)
+                or not path.is_file()
+            ):
+                continue
+            found.update(IDENTIFIER.findall(path.read_text(encoding="utf-8", errors="replace")))
+    return frozenset(found)
+
+
+def command_problems(line: str, cwd: str = "daemon") -> list[str]:
     words = shlex.split(line, comments=True)
     if not words:
         return []
     problems: list[str] = []
-    if words[0] not in PROGRAMS:
-        problems.append(f"{line}: unknown program {words[0]}")
+    if words[0] not in PROGRAMS[cwd]:
+        problems.append(f"{line}: unknown program {words[0]} in {cwd}/")
     if words[:2] == ["uv", "run"]:
         tool = words[2] if len(words) > 2 else ""
         if tool not in UV_TOOLS:
             problems.append(f"{line}: unknown tool {tool}")
-        if tool == "zerknij" and (len(words) < 4 or words[3] not in known):
-            problems.append(f"{line}: unknown zerknij command")
+        if tool == "zerknij":
+            args = words[3:]
+            if ">" in args:
+                args = args[: args.index(">")]
+            problem = zerknij_problem(args)
+            if problem is not None:
+                problems.append(problem)
     for word in words[1:]:
         if word in {">", "|"}:
             break
@@ -204,21 +256,28 @@ def guide_problems(text: str) -> tuple[list[str], int]:
     """Every problem in the guide's text, and how many paths it checked."""
     problems: list[str] = []
     paths = 0
+    known: frozenset[str] | None = None
     for span in inline_spans(text):
         if is_path(span):
             paths += 1
             problem = path_problem(span)
         elif span.startswith("zerknij."):
             problem = dotted_problem(span)
+        elif span.startswith("zerknij "):
+            problem = zerknij_problem(span.split()[1:])
+        elif IDENTIFIER.fullmatch(span):
+            known = identifiers() if known is None else known
+            problem = None if span in known else f"{span}: not in the code"
         else:
             problem = attribute_problem(span)
         if problem is not None:
             problems.append(problem)
-    known = subcommands()
     for language, body in fenced_blocks(text):
         if language in {"sh", "bash"}:
-            for line in body.splitlines():
-                problems += command_problems(line, known)
+            lines = body.splitlines()
+            cwd = "display" if lines and lines[0] == DISPLAY_BLOCK else "daemon"
+            for line in lines:
+                problems += command_problems(line, cwd)
         elif language == "python":
             problems += import_problems(body)[1]
     return problems, paths
@@ -272,11 +331,20 @@ def test_checker_reports_what_does_not_exist() -> None:
             "`tests/test_protocol_samples.py::test_samples_exist` `tests/test_app.py::nope`",
             "`zerknij.core.modules.ServiceKey` `zerknij.core.nope` `zerknij.modules.NOPE`",
             "`ctx.mask` `ctx.nope` `TopicSpec.lock` `TopicSpec.nope` `config.yaml`",
+            "`announce_new_items` `DS_T_DISCORD` `nope_identifier_xyz`",
+            "`zerknij doctor --discover-repos` `zerknij auth google` `zerknij auth`",
+            "`zerknij auth nope` `zerknij doctor --nope` `zerknij state <topic>`",
             "```sh",
             "uv run zerknij schema > protocol/schema.json",
             "uv run zerknij nope",
             "uv run pytest tests/modules/<id> tests/nope.py -q",
             "make all",
+            "rm -rf src/zerknij/modules/<id>/__pycache__",
+            "```",
+            "```sh",
+            "# in display/",
+            "ctest --test-dir build-host --output-on-failure",
+            "uv run pytest -q",
             "```",
             "```python",
             "from zerknij.modules import BUILTIN_MODULES, NOPE",
@@ -293,8 +361,13 @@ def test_checker_reports_what_does_not_exist() -> None:
         "zerknij.modules.NOPE: zerknij.modules has no NOPE",
         "ctx.nope: ModuleContext has no nope",
         "TopicSpec.nope: TopicSpec has no nope",
-        "uv run zerknij nope: unknown zerknij command",
+        "nope_identifier_xyz: not in the code",
+        "zerknij auth: incomplete command",
+        "zerknij auth nope: unknown command nope",
+        "zerknij doctor --nope: unknown option --nope",
+        "zerknij nope: unknown command nope",
         "tests/nope.py: does not exist",
-        "make all: unknown program make",
+        "make all: unknown program make in daemon/",
+        "uv run pytest -q: unknown program uv in display/",
         "zerknij.modules has no NOPE",
     ]

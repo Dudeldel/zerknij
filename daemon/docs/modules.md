@@ -1,6 +1,12 @@
 # Adding an integration as a module
 
-This guide walks you through adding an integration to the daemon by copying the module template. Paths are relative to `daemon/` unless they start with `display/` or `daemon/`, and every command runs from `daemon/`. The design behind modules is in `docs/superpowers/specs/2026-10-12-modules-design.md`; the architecture summary is in the root `CLAUDE.md`.
+This guide walks you through adding an integration to the daemon by copying the module template. Paths are relative to `daemon/` unless they start with `display/` or `daemon/`, and every command runs from `daemon/` unless its block starts with `# in display/`. The design behind modules is in `docs/superpowers/specs/2026-10-12-modules-design.md`; the architecture summary is in the root `CLAUDE.md`.
+
+Before you start: install the dependencies, and make sure `dbus-daemon` is installed (the tests start a private bus with it).
+
+```sh
+uv sync
+```
 
 The template is a working module: the package `src/zerknij/modules/_template/` (manifest id `example`) with its tests in `tests/modules/_template/`. It is exported as `TEMPLATE_MODULE` from `src/zerknij/modules/__init__.py` but never registered, so it never runs, never shows in `zerknij doctor` and never enters `protocol/schema.json`. Its tests and `tests/test_module_contract.py` keep it working as the core changes.
 
@@ -46,16 +52,17 @@ If the work needs new OS-specific code (a DBus call, a new program to run), that
 
 ## 2. Copy and rename
 
-Choose the module id: lowercase, matching `[a-z][a-z0-9_]*` (enforced by `SectionSpec`). It is the config section, the secrets section, the package name and usually the topic name. Below, `<id>` is the id (`quotes`), `<Id>` its class-name form (`Quotes`), `<ID>` its constant form (`QUOTES`).
+Choose the module id: lowercase, matching `[a-z][a-z0-9_]*` (enforced by `SectionSpec`). It is the config section, the secrets section, the package name and usually the topic name. Below, `<id>` is the id, `<Id>` its class-name form and `<ID>` its constant form; for an id quotes they are quotes, Quotes and QUOTES.
 
 ```sh
 cp -r src/zerknij/modules/_template src/zerknij/modules/<id>
 cp -r tests/modules/_template tests/modules/<id>
+rm -rf src/zerknij/modules/<id>/__pycache__ tests/modules/<id>/__pycache__
 perl -pi -e 's/_template/<id>/g; s/EXAMPLE/<ID>/g; s/Example/<Id>/g; s/example(?!\.com)/<id>/g' src/zerknij/modules/<id>/*.py tests/modules/<id>/*.py
-grep -rn 'TEMPLATE_MODULE\|example\|Przykład' src/zerknij/modules/<id> tests/modules/<id>
+grep -rn --include='*.py' 'TEMPLATE_MODULE\|example\|Przykład' src/zerknij/modules/<id> tests/modules/<id>
 ```
 
-The `perl` line replaces the package name and `example`, `Example`, `EXAMPLE` everywhere except in `example.com` addresses, which stay fake in tests. Then fix by hand what `grep` still finds and what only you can decide:
+The perl line replaces the package name and `example`, `Example`, `EXAMPLE` everywhere except in `example.com` addresses, which stay fake in tests. Then fix by hand what `grep` still finds and what only you can decide:
 
 - `src/zerknij/modules/<id>/__init__.py`: the module docstring (it describes the template), `name=` (the module's human-readable Polish name; the daemon does not show it anywhere yet, `zerknij doctor` names modules by id).
 - `src/zerknij/modules/<id>/config.py`: the default `url` (the real endpoint) and the fields (section 3).
@@ -63,6 +70,13 @@ The `perl` line replaces the package name and `example`, `Example`, `EXAMPLE` ev
 - The Polish texts: `NOT_FOUND` in `actions.py`, the doctor detail in `checks.py`.
 - `tests/modules/<id>/test_manifest.py`: replace `TEMPLATE_MODULE is MODULE` with `MODULE in BUILTIN_MODULES` (import `BUILTIN_MODULES` from `zerknij.modules`), and update the asserted fields.
 - `tests/modules/<id>/test_app.py`: replace `MODULES = [*BUILTIN_MODULES, TEMPLATE_MODULE]` with `MODULES = BUILTIN_MODULES` (the module is now registered; adding it twice fails).
+
+Remove what the integration does not need, with its tests:
+
+- No action: delete `actions.py` and `tests/modules/<id>/test_actions.py`; in `__init__.py` drop the `register_<id>_actions` import and call, the `URL_OPENER` import and `requires=(URL_OPENER,)`; in `test_manifest.py` expect `requires == ()`; in `test_app.py` drop the `ChromeOpener` swap, the `RecordingOpener` and the action request at the end.
+- No HTTP: delete `client.py` and `tests/modules/<id>/test_client.py`; the source and the doctor check then read their data their own way, and their tests replace the `respx` routes with that.
+- No doctor check: delete `checks.py` and `tests/modules/<id>/test_checks.py`, and drop `checks=` from `ModuleParts` in `_build`.
+- No secrets: delete `secrets.py`; in `config.py` drop `_required_secrets`, `secrets_model=` and `required_secrets=`, and use `SecretsModel` as the second type parameter; in `_build` drop the `ctx.secrets` check and the token argument. In the tests delete `tests/modules/_template/test_config.py::test_secrets_mask_the_token` and `tests/modules/_template/test_app.py::test_without_secrets_the_daemon_does_not_start` (in their copies), drop `SECRETS` and `secrets=SECRETS` from `test_app.py`, the token where the tests build the client and the `Authorization` assertion in `test_client.py`, and expect `secrets_model is None` in `test_manifest.py`.
 
 Register the module in `src/zerknij/modules/__init__.py`: import the package and add `<id>.MODULE` to `BUILTIN_MODULES`. The position is the order of the `zerknij doctor` lines and of the module's topics in `hello` and snapshots. Add the id at the same position to `FINAL_ORDER` in `tests/test_module_contract.py` (`tests/test_module_contract.py::test_builtin_modules_are_in_the_final_order`), the one place that pins the registry order; the other tests derive their expectations from `BUILTIN_MODULES`.
 
@@ -73,7 +87,7 @@ With the module registered, the suite also fails in the deliberate pins handled 
 `config.py` holds the section model and its `SectionSpec`:
 
 - The model subclasses `Strict` (`src/zerknij/core/model.py`): unknown keys are errors and instances are immutable. Give every field a default when a sensible one exists, and validate in the model (`Field(ge=…)`, `field_validator`); `is_web_url` from `src/zerknij/core/urls.py` checks an http(s) URL with a host. Validation messages are Polish, like the rest of the CLI output.
-- `SectionSpec.default_enabled` (default `False`, as in the template): `False` runs the module only when `config.yaml` has its section; `True` runs it without a section, on the model's defaults. An empty section (`<id>:` with nothing under it) of a module that is not default-enabled counts as absent; write `<id>: {}` to enable it on defaults.
+- `SectionSpec.default_enabled` (default `False`, as in the template): `False` runs the module only when `config.yaml` has its section; `True` runs it without a section, on the model's defaults. `True` is only for modules that need no secrets and no network, like `system`, `mic` and `media`: with required secrets the daemon refuses to start for every user who has not added them, and the module runs (and polls) in every `make_daemon` test. A default-enabled module also builds in `tests/test_doctor.py::test_run_checks_with_config_adds_claude_checks_and_is_read_only`, so add its doctor lines to `BUILT_LINES` there. An empty section (`<id>:` with nothing under it) of a module that is not default-enabled counts as absent; write `<id>: {}` to enable it on defaults.
 - Every section accepts `enabled: false`, which switches the module off and keeps the other keys unvalidated. It is not a field of your model (`config_from_raw` in `src/zerknij/config.py` strips it).
 - The loader reports a module without its section as `Brak sekcji <id> w config.yaml` and a switched-off one as `Wyłączony w config.yaml (enabled: false)` (`src/zerknij/core/loader.py`). A topic of a module that does not run is `disabled` with that reason.
 - An optional part of a section (a subsection that may be missing) can leave single topics without a source: return them in `ModuleParts.disabled_topics` with the reason.
@@ -88,9 +102,9 @@ api: {listen: 127.0.0.1:8765}
   interval_s: 300
 ```
 
-Add the section to `config.example.yaml` commented out (every line starting with `#`), with a short comment on what it does and where its secrets go, in the style of the file (its comments are Polish). It stays commented because the file must load without `secrets.yaml` and must equal the migrated v1 fixture (`tests/test_config.py::test_example_config_is_v2_and_matches_the_migrated_v1_fixture`). If the user has to obtain a token or set anything up, add a section to `docs/setup.md`.
+Add the section to `config.example.yaml` commented out (every line starting with `#`), with a short comment on what it does and where its secrets go, in the style of the file (its comments are Polish). It stays commented because the file must equal the migrated v1 fixture (`tests/test_config.py::test_example_config_is_v2_and_matches_the_migrated_v1_fixture`). If the user has to obtain a token or set anything up, add a section to `docs/setup.md`.
 
-Migrations are needed only when a change renames or moves a key that existing config files already have; a new module or a new optional key needs none. Today the only migration is v1 to v2 (`migrate_config_1_to_2` and `migrate_secrets_1_to_2` in `src/zerknij/config_migration.py`, `CONFIG_VERSION = 2`). The spec plans further versions as a chain of `migrate_N_to_N_plus_1` functions, each tested on a sample file; that chain does not exist yet, so the first such change also wires the version dispatch in `config_from_raw` (`src/zerknij/config.py`) and `migrate_files`.
+Migrations are needed only when a change renames or moves a key that existing config files already have; a new module or a new optional key needs none. Today the only migration is v1 to v2 (`migrate_config_1_to_2` and `migrate_secrets_1_to_2` in `src/zerknij/config_migration.py`, `CONFIG_VERSION = 2`). The spec plans further versions as a chain of one function per version step (like `migrate_config_1_to_2`), each tested on a sample file; that chain does not exist yet, so the first such change also wires the version dispatch in `config_from_raw` (`src/zerknij/config.py`) and `migrate_files`.
 
 ## 4. Secrets
 
@@ -123,7 +137,7 @@ A source publishes it:
 - Volatile topic: `TopicSpec(..., volatile=True)` together with `volatile = True` on the source (the loader rejects a mismatch). It lives only in memory, without SQLite, so there is nothing `stale` after a restart; the core uses it for fast-changing data (`system`, `discord`).
 - A source must be the only one for its topic, and every source topic must be declared in the manifest.
 
-The lock policy (`TopicSpec.lock`) decides what leaves the daemon while the session is not `active` (lock, suspend, logout):
+The lock policy (`TopicSpec.lock`) decides what leaves the daemon while the session is not `active` (lock, suspend, logout, or `unknown`):
 
 - `"visible"`: the full data. Only for content harmless on a locked screen (today `clock`, `session`, `weather`, `health`).
 - `"counter"`: `status: "redacted"` with `data: {count: N}`, where N comes from the `count` function on the topic data (`TopicSpec.count`, required for a counter and forbidden otherwise); with `privacy.show_counts: false`, or when the function raises or returns something that is not a count, `data` is `null`. The template's `example_count` reads its `count` field.
@@ -151,7 +165,7 @@ The registry rejects every action with `locked` while the session is not `active
 A service is an interface one module provides and others use. Its `Protocol` and its `ServiceKey` live in `src/zerknij/contracts/` (e.g. `URL_OPENER` and `UrlOpener` in `src/zerknij/contracts/browser.py`); `contracts` imports only `zerknij.core`, the standard library and pydantic. Add one only when a second module needs it; until then keep the code inside the module.
 
 - `provides=(KEY,)` in the manifest, and the object in `ModuleParts.services` (`{KEY: obj}`); the loader checks they match.
-- `requires=(KEY,)`: the module runs only when an enabled module provides it; otherwise it is disabled with `Wymaga <name> z modułu <provider>, który jest wyłączony`.
+- `requires=(KEY,)`: the module runs only when an enabled module provides it; otherwise it is disabled with `Wymaga <name> z modułu <provider>, który jest wyłączony`, or with `Wymaga <name>, którego nie dostarcza żaden moduł` when no module provides it (`src/zerknij/core/loader.py`).
 - `optional_requires=(KEY,)`: the module runs anyway and gets `None` from `ctx.optional_service` when the provider is off (see `macros`).
 
 Modules are built in dependency order (providers first); a cycle is an error caught by `tests/test_module_contract.py`. The template requires `URL_OPENER`, so it runs only with the `browser` module enabled.
@@ -195,6 +209,7 @@ The samples in `protocol/samples/` are written by hand (`json.dumps(indent=2, en
 
 - `protocol/samples/topic_<id>_ok.json`: the topic with `status: "ok"`, the same state as in the snapshot.
 - `protocol/samples/hello.json`: the topic in `topics`, at its position in the daemon's order.
+- The `health` topic's `data.sources`: an entry for the new topic in `protocol/samples/snapshot_active.json`, `protocol/samples/snapshot_locked.json` and `protocol/samples/topic_health_ok.json`.
 - `protocol/samples/snapshot_active.json`: the same state; `protocol/samples/snapshot_locked.json`: what `PrivacyGate` makes of it while locked (section 5).
 - For an event of the module: an `event_*.json` sample (and its locked form when it has locked fields) and its entry in `EVENT_KEYS`.
 
@@ -233,11 +248,21 @@ uv run ruff check src tests
 uv run ruff format --check src tests
 ```
 
+The display's C tests parse the samples too (`display/tests/test_proto.c`, `display/tests/test_model.c`, `display/tests/test_proto_fuzz.c`), so after changing `protocol/samples/` run them as well (keep `-j8` or lower on a shared machine):
+
+```sh
+# in display/
+cmake -B build-host -G Ninja -DDS_PLATFORM=host
+cmake --build build-host -j8
+ctest --test-dir build-host --output-on-failure
+```
+
 ## 13. Checklist
 
 ```
 [ ] 1. One service or one desktop capability; no imports from other modules or zerknij.config
 [ ] 2. Copied src/zerknij/modules/_template and tests/modules/_template to <id>, renamed example/Example/EXAMPLE
+[ ] 2. Removed the parts the integration does not need (action, HTTP client, doctor check, secrets)
 [ ] 2. Fixed by hand: docstring, name, SERVICE, default url, Polish texts, test_manifest.py, test_app.py
 [ ] 2. MODULE in BUILTIN_MODULES at its position, the id at the same position in FINAL_ORDER
 [ ] 3. Section model (Strict, defaults, validation), default_enabled decided
@@ -252,7 +277,8 @@ uv run ruff format --check src tests
 [ ] 8. requires_platform or optional_platform; no zerknij.platform.linux import
 [ ] 9. Doctor checks without side effects in build; CommandSpec (parent="auth" or none)
 [ ] 10. setup left as None
-[ ] 11. protocol/schema.json regenerated; samples added; sample and topic counts updated
+[ ] 11. protocol/schema.json regenerated; samples added (health sources too); sample and topic counts updated
 [ ] 11. Display side, if shown, as in display/CLAUDE.md
 [ ] 12. Module tests adapted; full check green (pytest, mypy, ruff check, ruff format --check)
+[ ] 12. Display tests green (cmake, ctest in display/) after changing protocol/samples
 ```
