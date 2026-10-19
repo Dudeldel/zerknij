@@ -52,7 +52,7 @@ list(APPEND _ds_core_rel
 # Task 11: Claude, Music and Macros screens (JPG and PNG cover art from memory, local time).
 list(APPEND _ds_core_rel
     src/ui/ds_art.c src/ui/ds_fmt.c
-    src/ui/scr_claude.c src/ui/scr_music.c src/ui/scr_macros.c)
+    src/ui/scr_agents.c src/ui/scr_music.c src/ui/scr_macros.c)
 
 # Macro board E1: macro icon and color from the names in the topic.
 list(APPEND _ds_core_rel

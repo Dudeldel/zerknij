@@ -15,6 +15,7 @@
 #include "ui/ds_carousel.h"
 #include "ui/ds_theme.h"
 #include "ui/ds_ui.h"
+#include "ui/scr_agents.h"
 #include "unity.h"
 
 #define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
@@ -131,6 +132,18 @@ static void test_registers_seven_screens(void)
     TEST_ASSERT_EQUAL_INT(7, registered_screens());
 }
 
+/* The Agents screen is the agents' ops: both agents from the snapshot give the grid. */
+static void test_agents_screen_registered(void)
+{
+    ds_main_start(s_disp, NULL);
+    open_active();
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    lv_obj_t *t = ds_carousel_tile(DS_SCR_AGENTS);
+    TEST_ASSERT_EQUAL_INT(1, count_labels(t, "Limity Claude"));
+    TEST_ASSERT_EQUAL_INT(1, count_labels(t, "Sesje Codex"));
+    TEST_ASSERT_NOT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_WEEKLY));
+}
+
 static void test_bar_counters_after_hello_and_snapshot(void)
 {
     ds_main_start(s_disp, NULL);
@@ -196,6 +209,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_registers_seven_screens);
+    RUN_TEST(test_agents_screen_registered);
     RUN_TEST(test_bar_counters_after_hello_and_snapshot);
     RUN_TEST(test_hook_gets_clock_bit);
     RUN_TEST(test_null_hook_works);

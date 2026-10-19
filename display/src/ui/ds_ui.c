@@ -32,7 +32,7 @@ static const struct {
     [DS_SCR_START] = {"Start", DS_ICON_SCHEDULE, DS_C_ACCENT},
     [DS_SCR_COMM] = {"Komunikacja", DS_ICON_FORUM, DS_C_CHAT},
     [DS_SCR_WORK] = {"Praca", DS_ICON_TICKET, DS_C_JIRA},
-    [DS_SCR_CLAUDE] = {"Claude", DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE},
+    [DS_SCR_AGENTS] = {"Agenci", DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE},
     [DS_SCR_SYSTEM] = {"Komputer", DS_ICON_CPU, DS_C_SYS_CPU},
     [DS_SCR_MUSIC] = {"Muzyka", DS_ICON_SPOTIFY, DS_C_SPOTIFY},
     [DS_SCR_MACROS] = {"Makra", DS_ICON_BOLT, DS_C_MACROS},
@@ -58,6 +58,10 @@ static struct {
     uint32_t activity_ms; /* last known display activity time */
     bool touched;
     uint32_t touch_ms;
+    /* Look set by ds_ui_set_screen_look (look_set false: the default from k_screens). */
+    bool look_set[DS_SCR__COUNT];
+    const char *look_icon[DS_SCR__COUNT];
+    uint32_t look_color[DS_SCR__COUNT];
 } s_ui;
 
 /* --- Screens ----------------------------------------------------------------- */
@@ -81,6 +85,11 @@ static void create_placeholder(lv_obj_t *tile, ds_screen_t s)
 
 static void build_screen(ds_screen_t s)
 {
+    /* A new tile starts from the default look (its screen sets its own in update). */
+    if (s_ui.look_set[s]) {
+        s_ui.look_set[s] = false;
+        ds_carousel_refresh_tab(s);
+    }
     lv_obj_t *tile = ds_carousel_tile(s);
     lv_obj_clean(tile);
     const ds_screen_ops_t *ops = s_screens[s];
@@ -334,12 +343,29 @@ const char *ds_ui_screen_name(ds_screen_t s)
 
 const char *ds_ui_screen_icon(ds_screen_t s)
 {
-    return (unsigned)s < (unsigned)DS_SCR__COUNT ? k_screens[s].icon : "";
+    if ((unsigned)s >= (unsigned)DS_SCR__COUNT) {
+        return "";
+    }
+    return s_ui.look_set[s] ? s_ui.look_icon[s] : k_screens[s].icon;
 }
 
 uint32_t ds_ui_screen_color(ds_screen_t s)
 {
-    return (unsigned)s < (unsigned)DS_SCR__COUNT ? k_screens[s].color : DS_C_MUTED;
+    if ((unsigned)s >= (unsigned)DS_SCR__COUNT) {
+        return DS_C_MUTED;
+    }
+    return s_ui.look_set[s] ? s_ui.look_color[s] : k_screens[s].color;
+}
+
+void ds_ui_set_screen_look(ds_screen_t s, const char *icon, uint32_t color)
+{
+    if (!s_ui.alive || (unsigned)s >= (unsigned)DS_SCR__COUNT) {
+        return;
+    }
+    s_ui.look_set[s] = true;
+    s_ui.look_icon[s] = icon != NULL ? icon : "";
+    s_ui.look_color[s] = color;
+    ds_carousel_refresh_tab(s);
 }
 
 uint32_t ds_ui_action(const char *name, const char *params_json, ds_ui_action_cb_t cb, void *user)

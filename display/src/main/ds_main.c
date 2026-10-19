@@ -7,7 +7,7 @@
 #include "ds_platform.h"
 #include "ui/ds_theme.h"
 #include "ui/ds_ui.h"
-#include "ui/scr_claude.h"
+#include "ui/scr_agents.h"
 #include "ui/scr_comm.h"
 #include "ui/scr_macros.h"
 #include "ui/scr_music.h"
@@ -38,7 +38,7 @@ void ds_main_start(lv_display_t *disp, ds_main_model_hook_t hook)
     ds_ui_register_screen(DS_SCR_START, ds_scr_start_ops());
     ds_ui_register_screen(DS_SCR_COMM, ds_scr_comm_ops());
     ds_ui_register_screen(DS_SCR_WORK, ds_scr_work_ops());
-    ds_ui_register_screen(DS_SCR_CLAUDE, ds_scr_claude_ops());
+    ds_ui_register_screen(DS_SCR_AGENTS, ds_scr_agents_ops());
     ds_ui_register_screen(DS_SCR_SYSTEM, ds_scr_system_ops());
     ds_ui_register_screen(DS_SCR_MUSIC, ds_scr_music_ops());
     ds_ui_register_screen(DS_SCR_MACROS, ds_scr_macros_ops());

@@ -36,7 +36,7 @@ typedef enum {
     DS_SCR_START,
     DS_SCR_COMM,
     DS_SCR_WORK,
-    DS_SCR_CLAUDE,
+    DS_SCR_AGENTS,
     DS_SCR_SYSTEM,
     DS_SCR_MUSIC,
     DS_SCR_MACROS,
@@ -128,6 +128,14 @@ const char *ds_ui_screen_name(ds_screen_t s);
 /* Screen icon (DS_ICON_*, a ds_icons_24/32 character) and its color (DS_C_*). */
 const char *ds_ui_screen_icon(ds_screen_t s);
 uint32_t ds_ui_screen_color(ds_screen_t s);
+
+/*
+ * Changes the icon and color of screen s (what ds_ui_screen_icon and ds_ui_screen_color
+ * return) and redraws its bar tab, e.g. the Agents screen after a layout change; icon
+ * must outlive the shell (a DS_ICON_* literal). Back to the defaults on ds_ui_init and
+ * when the screen's tile is created anew (ds_ui_register_screen). Nothing without a shell.
+ */
+void ds_ui_set_screen_look(ds_screen_t s, const char *icon, uint32_t color);
 
 /* --- For screens: actions through dependencies --------------------------- */
 

@@ -1,7 +1,10 @@
 /* Screen carousel: horizontal tileview, screen strip with icons and automatic advance. */
 #include "ds_carousel.h"
 
+#include <string.h>
+
 #include "assets/ds_fonts.h"
+#include "assets/ds_icons.h"
 #include "ui/ds_theme.h"
 
 /* Highlight of the current screen: rounded background under the icon in the screen's color. */
@@ -21,12 +24,25 @@ static struct {
     uint32_t last_change_ms;
 } s_car;
 
+/*
+ * Icon color of a tab: the screen's color on the current one, muted on the others. The
+ * OpenAI mark is always DS_C_CODEX: its guidelines allow no other colour
+ * (assets-src/LICENSES.md).
+ */
+static uint32_t tab_icon_color(ds_screen_t s, bool active)
+{
+    if (strcmp(ds_ui_screen_icon(s), DS_ICON_OPENAI) == 0) {
+        return DS_C_CODEX;
+    }
+    return active ? ds_ui_screen_color(s) : DS_C_MUTED;
+}
+
 static void update_tabs(void)
 {
     ds_screen_t cur = ds_carousel_current();
     for (int i = 0; i < DS_SCR__COUNT; i++) {
         bool active = i == (int)cur;
-        uint32_t color = active ? ds_ui_screen_color((ds_screen_t)i) : DS_C_MUTED;
+        uint32_t color = tab_icon_color((ds_screen_t)i, active);
         lv_obj_set_state(s_car.tabs[i], LV_STATE_CHECKED, active);
         lv_obj_set_style_bg_opa(s_car.pills[i], active ? DS_NAV_PILL_OPA : LV_OPA_TRANSP, 0);
         lv_obj_set_style_text_color(s_car.icons[i], lv_color_hex(color), 0);
@@ -136,6 +152,16 @@ lv_obj_t *ds_carousel_tile(ds_screen_t s)
 lv_obj_t *ds_carousel_tab(ds_screen_t s)
 {
     return (unsigned)s < (unsigned)DS_SCR__COUNT ? s_car.tabs[s] : NULL;
+}
+
+void ds_carousel_refresh_tab(ds_screen_t s)
+{
+    if ((unsigned)s >= (unsigned)DS_SCR__COUNT || s_car.icons[s] == NULL) {
+        return;
+    }
+    lv_obj_set_style_bg_color(s_car.pills[s], lv_color_hex(ds_ui_screen_color(s)), 0);
+    lv_label_set_text(s_car.icons[s], ds_ui_screen_icon(s));
+    update_tabs();
 }
 
 lv_obj_t *ds_carousel_view(void)

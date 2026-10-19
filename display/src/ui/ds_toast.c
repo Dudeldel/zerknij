@@ -140,11 +140,19 @@ static bool entry_from_event(const ds_event_t *ev, ds_toast_entry_t *e)
         return true;
     }
     case DS_EV_CLAUDE_FINISHED:
-    case DS_EV_CLAUDE_NEEDS_INPUT: {
-        const char *head = ev->kind == DS_EV_CLAUDE_FINISHED ? "Claude skończył"
-                                                             : "Claude czeka na odpowiedź";
-        e->icon = ev->kind == DS_EV_CLAUDE_FINISHED ? DS_ICON_DONE : DS_ICON_HOURGLASS;
-        e->color = DS_C_CLAUDE;
+    case DS_EV_CLAUDE_NEEDS_INPUT:
+    case DS_EV_CODEX_FINISHED:
+    case DS_EV_CODEX_NEEDS_INPUT: {
+        bool codex = ev->kind == DS_EV_CODEX_FINISHED || ev->kind == DS_EV_CODEX_NEEDS_INPUT;
+        bool finished = ev->kind == DS_EV_CLAUDE_FINISHED || ev->kind == DS_EV_CODEX_FINISHED;
+        const char *head;
+        if (codex) {
+            head = finished ? "Codex skończył" : "Codex czeka na odpowiedź";
+        } else {
+            head = finished ? "Claude skończył" : "Claude czeka na odpowiedź";
+        }
+        e->icon = finished ? DS_ICON_DONE : DS_ICON_HOURGLASS;
+        e->color = codex ? DS_C_CODEX : DS_C_CLAUDE;
         if (ev->project[0] != '\0') {
             ds_text_copy(e->header, sizeof(e->header), head);
             ds_text_copy(e->title, sizeof(e->title), ev->project);

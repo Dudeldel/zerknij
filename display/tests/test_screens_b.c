@@ -1,4 +1,4 @@
-/* Claude, Music and Macros screens (task 11): scr_{claude,music,macros}* snapshots and touch. */
+/* Agents, Music and Macros screens (task 11, Codex E3): scr_{agents,music,macros}* snapshots and touch. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,7 +22,7 @@
 #include "ui/ds_theme.h"
 #include "ui/ds_toast.h"
 #include "ui/ds_ui.h"
-#include "ui/scr_claude.h"
+#include "ui/scr_agents.h"
 #include "ui/scr_macros.h"
 #include "ui/scr_music.h"
 #include "unity.h"
@@ -319,7 +319,7 @@ void setUp(void)
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
     ds_theme_init(disp);
-    ds_ui_register_screen(DS_SCR_CLAUDE, ds_scr_claude_ops());
+    ds_ui_register_screen(DS_SCR_AGENTS, ds_scr_agents_ops());
     ds_ui_register_screen(DS_SCR_MUSIC, ds_scr_music_ops());
     ds_ui_register_screen(DS_SCR_MACROS, ds_scr_macros_ops());
     ds_ui_init(disp, &s_deps);
@@ -338,13 +338,6 @@ void tearDown(void)
 }
 
 /* --- Snapshots --------------------------------------------------------------- */
-
-static void test_snapshot_claude(void)
-{
-    start_active();
-    show(DS_SCR_CLAUDE);
-    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_claude"));
-}
 
 static void test_snapshot_music(void)
 {
@@ -399,73 +392,316 @@ static void test_snapshot_macros_standup_modal(void)
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_macros_standup_modal"));
 }
 
-/* --- Claude ------------------------------------------------------------------- */
+/* --- Agents -------------------------------------------------------------------- */
 
-static void set_5h(bool has, double pct)
+/* Topic with the given status and no data (disabled, redacted, ...). */
+static void apply_status(const char *topic, const char *status)
 {
-    s_model.claude_usage.five_hour.present = true;
-    s_model.claude_usage.five_hour.has_used_pct = has;
-    s_model.claude_usage.five_hour.used_pct = pct;
-    ds_ui_model_changed(&s_model, DS_TOPIC_BIT(DS_T_CLAUDE_USAGE));
+    char json[256];
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"%s\",\"state\":{\"status\":\"%s\","
+             "\"updated_at\":null,\"error\":null,\"data\":null}}",
+             topic, status);
+    apply_json(json);
 }
 
-static void assert_arc_color(uint32_t hex)
+static void disable_agent(ds_agent_t agent)
 {
-    lv_obj_t *arc = ds_scr_claude_arc(DS_SCR_CLAUDE_5H);
+    apply_status(agent == DS_AGENT_CLAUDE ? "claude_usage" : "codex_usage", "disabled");
+    apply_status(agent == DS_AGENT_CLAUDE ? "claude_sessions" : "codex_sessions", "disabled");
+}
+
+/* Usage topic of an agent with both windows given as JSON (a window object or null). */
+static void apply_usage(ds_agent_t agent, const char *five_hour, const char *weekly)
+{
+    char json[512];
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"%s\",\"state\":{\"status\":\"ok\","
+             "\"updated_at\":\"2026-10-06T09:39:00+02:00\",\"error\":null,"
+             "\"data\":{\"%s\":%s,\"weekly\":%s}}}",
+             agent == DS_AGENT_CLAUDE ? "claude_usage" : "codex_usage",
+             agent == DS_AGENT_CLAUDE ? "session_5h" : "five_hour", five_hour, weekly);
+    apply_json(json);
+}
+
+/* Number of labels under root (hidden ones too). */
+static int label_objects(lv_obj_t *root)
+{
+    int n = lv_obj_check_type(root, &lv_label_class) ? 1 : 0;
+    uint32_t cnt = lv_obj_get_child_count(root);
+    for (uint32_t i = 0; i < cnt; i++) {
+        n += label_objects(lv_obj_get_child(root, (int32_t)i));
+    }
+    return n;
+}
+
+/* Nearest ancestor with a covering background: the card the arc is drawn in. */
+static lv_obj_t *card_of(lv_obj_t *obj)
+{
+    for (lv_obj_t *o = lv_obj_get_parent(obj); o != NULL; o = lv_obj_get_parent(o)) {
+        if (lv_obj_get_style_bg_opa(o, LV_PART_MAIN) == LV_OPA_COVER) {
+            return o;
+        }
+    }
+    return NULL;
+}
+
+static void assert_centred_in_card(lv_obj_t *arc)
+{
+    TEST_ASSERT_NOT_NULL(arc);
+    lv_obj_t *card = card_of(arc);
+    TEST_ASSERT_NOT_NULL(card);
+    lv_area_t a;
+    lv_area_t c;
+    lv_obj_get_coords(arc, &a);
+    lv_obj_get_coords(card, &c);
+    TEST_ASSERT_INT32_WITHIN(1, (c.x1 + c.x2) / 2, (a.x1 + a.x2) / 2);
+}
+
+static void test_snapshot_agents_grid(void)
+{
+    start_active();
+    show(DS_SCR_AGENTS);
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_agents_grid"));
+}
+
+static void test_snapshot_agents_claude(void)
+{
+    start_active();
+    disable_agent(DS_AGENT_CODEX);
+    show(DS_SCR_AGENTS);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_agents_claude"));
+}
+
+static void test_snapshot_agents_codex(void)
+{
+    start_active();
+    disable_agent(DS_AGENT_CLAUDE);
+    show(DS_SCR_AGENTS);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CODEX, ds_scr_agents_layout());
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_agents_codex"));
+}
+
+static void test_snapshot_agents_weekly_only(void)
+{
+    start_active();
+    apply_sample("topic_codex_usage_weekly_only.json");
+    show(DS_SCR_AGENTS);
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "scr_agents_weekly_only"));
+}
+
+static void test_agents_layout_rules(void)
+{
+    enum { N = DS_ST_NONE, OK = DS_ST_OK, ST = DS_ST_STALE, ER = DS_ST_ERROR,
+           DI = DS_ST_DISABLED, RE = DS_ST_REDACTED };
+    static const struct {
+        int claude_usage, claude_sessions, codex_usage, codex_sessions;
+        ds_agents_layout_t previous, expected;
+    } k_cases[] = {
+        {OK, OK, OK, OK, DS_AGENTS_CLAUDE, DS_AGENTS_GRID},
+        {ST, ER, ER, ST, DS_AGENTS_CODEX, DS_AGENTS_GRID},
+        {OK, N, N, OK, DS_AGENTS_CLAUDE, DS_AGENTS_GRID},
+        {OK, OK, DI, DI, DS_AGENTS_GRID, DS_AGENTS_CLAUDE},
+        {DI, DI, OK, OK, DS_AGENTS_GRID, DS_AGENTS_CODEX},
+        /* Either topic disabled: the agent is off. */
+        {OK, OK, OK, DI, DS_AGENTS_GRID, DS_AGENTS_CLAUDE},
+        {DI, OK, OK, OK, DS_AGENTS_GRID, DS_AGENTS_CODEX},
+        {ER, DI, OK, OK, DS_AGENTS_GRID, DS_AGENTS_CODEX},
+        /* Both off: Claude's layout (with the unavailable cards). */
+        {DI, DI, DI, DI, DS_AGENTS_GRID, DS_AGENTS_CLAUDE},
+        {DI, OK, OK, DI, DS_AGENTS_CODEX, DS_AGENTS_CLAUDE},
+        /* An unknown agent counts as off when the other one is known. */
+        {OK, OK, N, N, DS_AGENTS_GRID, DS_AGENTS_CLAUDE},
+        {N, N, OK, ST, DS_AGENTS_GRID, DS_AGENTS_CODEX},
+        {RE, RE, DI, DI, DS_AGENTS_GRID, DS_AGENTS_CLAUDE},
+        {N, N, DI, DI, DS_AGENTS_CODEX, DS_AGENTS_CLAUDE},
+        /* Both unknown (start, lock, disconnect): the previous layout stays. */
+        {N, N, N, N, DS_AGENTS_GRID, DS_AGENTS_GRID},
+        {N, N, N, N, DS_AGENTS_CODEX, DS_AGENTS_CODEX},
+        {RE, RE, RE, RE, DS_AGENTS_GRID, DS_AGENTS_GRID},
+        {RE, RE, RE, RE, DS_AGENTS_CODEX, DS_AGENTS_CODEX},
+        {RE, N, N, RE, DS_AGENTS_CLAUDE, DS_AGENTS_CLAUDE},
+    };
+    for (size_t i = 0; i < sizeof(k_cases) / sizeof(k_cases[0]); i++) {
+        ds_model_init(&s_model);
+        s_model.meta[DS_T_CLAUDE_USAGE].status = (ds_status_t)k_cases[i].claude_usage;
+        s_model.meta[DS_T_CLAUDE_SESSIONS].status = (ds_status_t)k_cases[i].claude_sessions;
+        s_model.meta[DS_T_CODEX_USAGE].status = (ds_status_t)k_cases[i].codex_usage;
+        s_model.meta[DS_T_CODEX_SESSIONS].status = (ds_status_t)k_cases[i].codex_sessions;
+        char msg[32];
+        snprintf(msg, sizeof(msg), "case %u", (unsigned)i);
+        TEST_ASSERT_EQUAL_MESSAGE(k_cases[i].expected,
+                                  ds_agents_layout_for(&s_model, k_cases[i].previous), msg);
+    }
+    TEST_ASSERT_EQUAL(DS_AGENTS_CODEX, ds_agents_layout_for(NULL, DS_AGENTS_CODEX));
+
+    /* On the screen: lock, unlock and disconnect keep the layout. */
+    ds_model_init(&s_model);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    start_active();
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    apply_sample("snapshot_locked.json");
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    apply_sample("snapshot_active.json");
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    disable_agent(DS_AGENT_CLAUDE);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CODEX, ds_scr_agents_layout());
+    apply_sample("snapshot_locked.json");
+    TEST_ASSERT_EQUAL(DS_AGENTS_CODEX, ds_scr_agents_layout());
+    ds_model_clear_content(&s_model);
+    ds_ui_connection(false);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CODEX, ds_scr_agents_layout());
+}
+
+static void test_agents_layout_rebuilt_only_on_change(void)
+{
+    start_active();
+    show(DS_SCR_AGENTS);
+    lv_obj_t *arc = ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_5H);
+    TEST_ASSERT_NOT_NULL(arc);
+    /* A Claude topic change keeps the Codex sections. */
+    apply_sample("topic_claude_sessions_ok.json");
+    TEST_ASSERT_EQUAL_PTR(arc, ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_5H));
+    /* Codex switched off and on again: one layout, then the other, then the grid. */
+    disable_agent(DS_AGENT_CODEX);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_5H));
+    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_AGENTS), "Limity Codex", true));
+    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_AGENTS), "demo-cli", true));
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "Limity Claude", true));
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "zażółć", true));
+    apply_sample("topic_codex_usage_ok.json");
+    apply_sample("topic_codex_sessions_ok.json");
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "Limity Codex", true));
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "Sesje Codex", true));
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "demo-cli", true));
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "Sesje Claude Code", true));
+    TEST_ASSERT_EQUAL(2, count_labels(tile(DS_SCR_AGENTS), "zażółć", true));
+}
+
+static void test_agents_single_window_is_centred(void)
+{
+    /* Grid: Codex without the 5-hour window. */
+    start_active();
+    apply_sample("topic_codex_usage_weekly_only.json");
+    show(DS_SCR_AGENTS);
+    TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_5H));
+    assert_centred_in_card(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_WEEKLY));
+    TEST_ASSERT_NOT_NULL(ds_scr_agents_arc(DS_AGENT_CLAUDE, DS_SCR_AGENTS_5H));
+    TEST_ASSERT_NOT_NULL(ds_scr_agents_arc(DS_AGENT_CLAUDE, DS_SCR_AGENTS_WEEKLY));
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "40%", true));
+
+    /* Claude's layout: Claude without the weekly window. */
+    disable_agent(DS_AGENT_CODEX);
+    apply_usage(DS_AGENT_CLAUDE, "{\"used_pct\":12.0,\"resets_at\":\"2026-10-06T13:20:00+02:00\"}",
+                "null");
+    at_ms(1100);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CLAUDE, DS_SCR_AGENTS_WEEKLY));
+    assert_centred_in_card(ds_scr_agents_arc(DS_AGENT_CLAUDE, DS_SCR_AGENTS_5H));
+    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_AGENTS), "Tydzień", true));
+
+    /* Codex's layout: Codex without the 5-hour window. */
+    apply_sample("topic_codex_usage_weekly_only.json");
+    apply_sample("topic_codex_sessions_ok.json");
+    disable_agent(DS_AGENT_CLAUDE);
+    at_ms(1200);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CODEX, ds_scr_agents_layout());
+    TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_5H));
+    assert_centred_in_card(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_WEEKLY));
+    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_AGENTS), "Limit 5 h", true));
+}
+
+static void test_agents_no_window_shows_two_dashes(void)
+{
+    start_active();
+    apply_usage(DS_AGENT_CODEX, "null", "null");
+    show(DS_SCR_AGENTS);
+    TEST_ASSERT_NOT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_5H));
+    TEST_ASSERT_NOT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_WEEKLY));
+    TEST_ASSERT_EQUAL(2, count_labels(tile(DS_SCR_AGENTS), "—", true));
+    /* Claude's layout, also with used_pct null in a present window. */
+    disable_agent(DS_AGENT_CODEX);
+    apply_usage(DS_AGENT_CLAUDE, "{\"used_pct\":null,\"resets_at\":null}", "null");
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    TEST_ASSERT_NOT_NULL(ds_scr_agents_arc(DS_AGENT_CLAUDE, DS_SCR_AGENTS_5H));
+    TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CLAUDE, DS_SCR_AGENTS_WEEKLY));
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "—", true));
+    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_AGENTS), "0%", true));
+    apply_usage(DS_AGENT_CLAUDE, "null", "null");
+    TEST_ASSERT_EQUAL(2, count_labels(tile(DS_SCR_AGENTS), "—", true));
+    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_AGENTS), "reset pt", false));
+}
+
+static void set_5h(ds_agent_t agent, bool has, double pct)
+{
+    ds_agent_usage_t *u = agent == DS_AGENT_CLAUDE ? &s_model.claude_usage : &s_model.codex_usage;
+    u->five_hour.present = true;
+    u->five_hour.has_used_pct = has;
+    u->five_hour.used_pct = pct;
+    ds_ui_model_changed(&s_model, DS_TOPIC_BIT(agent == DS_AGENT_CLAUDE ? DS_T_CLAUDE_USAGE
+                                                                       : DS_T_CODEX_USAGE));
+}
+
+static void assert_arc_color(ds_agent_t agent, uint32_t hex)
+{
+    lv_obj_t *arc = ds_scr_agents_arc(agent, DS_SCR_AGENTS_5H);
     TEST_ASSERT_NOT_NULL(arc);
     lv_color_t c = lv_obj_get_style_arc_color(arc, LV_PART_INDICATOR);
     TEST_ASSERT_EQUAL_HEX32(hex, lv_color_to_u32(c) & 0xffffff);
 }
 
-static void test_claude_arc_colors_follow_thresholds(void)
+static void test_agents_arc_colors_follow_thresholds(void)
 {
     start_active();
-    set_5h(true, 65.0);
-    assert_arc_color(DS_C_OK);
-    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "65%", true));
-    TEST_ASSERT_EQUAL(65, lv_arc_get_value(ds_scr_claude_arc(DS_SCR_CLAUDE_5H)));
-    set_5h(true, 85.0);
-    assert_arc_color(DS_C_ACCENT);
-    set_5h(true, 100.0);
-    assert_arc_color(DS_C_DANGER);
-    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "100%", true));
-    /* Boundaries: 70% is already accent, 90% already red. */
-    set_5h(true, 69.4);
-    assert_arc_color(DS_C_OK);
-    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "69%", true));
-    /* Color from the rounded value as in the text: 69.6% is "70%" and accent. */
-    set_5h(true, 69.6);
-    assert_arc_color(DS_C_ACCENT);
-    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "70%", true));
-    TEST_ASSERT_EQUAL(70, lv_arc_get_value(ds_scr_claude_arc(DS_SCR_CLAUDE_5H)));
-    set_5h(true, 70.0);
-    assert_arc_color(DS_C_ACCENT);
-    set_5h(true, 90.0);
-    assert_arc_color(DS_C_DANGER);
-    TEST_ASSERT_EQUAL_HEX32(DS_C_OK, ds_scr_claude_arc_color(0));
-    TEST_ASSERT_EQUAL_HEX32(DS_C_OK, ds_scr_claude_arc_color(69));
-    TEST_ASSERT_EQUAL_HEX32(DS_C_ACCENT, ds_scr_claude_arc_color(89));
-    TEST_ASSERT_EQUAL_HEX32(DS_C_DANGER, ds_scr_claude_arc_color(250));
+    for (int a = 0; a < DS_AGENT__COUNT; a++) {
+        ds_agent_t agent = (ds_agent_t)a;
+        set_5h(agent, true, 65.0);
+        assert_arc_color(agent, DS_C_OK);
+        TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "65%", true));
+        TEST_ASSERT_EQUAL(65, lv_arc_get_value(ds_scr_agents_arc(agent, DS_SCR_AGENTS_5H)));
+        set_5h(agent, true, 85.0);
+        assert_arc_color(agent, DS_C_ACCENT);
+        set_5h(agent, true, 250.0);
+        assert_arc_color(agent, DS_C_DANGER);
+        TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "250%", true));
+        TEST_ASSERT_EQUAL(100, lv_arc_get_value(ds_scr_agents_arc(agent, DS_SCR_AGENTS_5H)));
+        /* Boundaries: 70% is already accent, 90% already red. */
+        set_5h(agent, true, 69.4);
+        assert_arc_color(agent, DS_C_OK);
+        TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "69%", true));
+        /* Color from the rounded value as in the text: 69.6% is "70%" and accent. */
+        set_5h(agent, true, 69.6);
+        assert_arc_color(agent, DS_C_ACCENT);
+        TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "70%", true));
+        set_5h(agent, true, 90.0);
+        assert_arc_color(agent, DS_C_DANGER);
+        /* used_pct null: "—" and a muted arc, not 0%. */
+        set_5h(agent, false, 0.0);
+        assert_arc_color(agent, DS_C_MUTED);
+        TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_AGENTS), "0%", true));
+        TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "—", true));
+        set_5h(agent, true, 12.0);
+    }
+    TEST_ASSERT_EQUAL_HEX32(DS_C_OK, ds_scr_agents_arc_color(0));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_OK, ds_scr_agents_arc_color(69));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_ACCENT, ds_scr_agents_arc_color(70));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_ACCENT, ds_scr_agents_arc_color(89));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_DANGER, ds_scr_agents_arc_color(90));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_DANGER, ds_scr_agents_arc_color(250));
 }
 
-static void test_claude_null_fields_show_dash(void)
+static void test_agents_claude_texts_from_samples(void)
 {
     start_active();
-    /* used_pct null: "—", not 0%. */
-    set_5h(false, 0.0);
-    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_CLAUDE), "0%", true));
-    TEST_ASSERT_EQUAL(0, lv_arc_get_value(ds_scr_claude_arc(DS_SCR_CLAUDE_5H)));
-    /* The whole week missing: dashes in both arcs. */
-    memset(&s_model.claude_usage.weekly, 0, sizeof(s_model.claude_usage.weekly));
-    ds_ui_model_changed(&s_model, DS_TOPIC_BIT(DS_T_CLAUDE_USAGE));
-    TEST_ASSERT_EQUAL(2, count_labels(tile(DS_SCR_CLAUDE), "—", true));
-    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_CLAUDE), "reset pt", false));
-}
-
-static void test_claude_texts_from_samples(void)
-{
-    start_active();
-    lv_obj_t *t = tile(DS_SCR_CLAUDE);
+    disable_agent(DS_AGENT_CODEX);
+    lv_obj_t *t = tile(DS_SCR_AGENTS);
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Limity Claude", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Sesje Claude Code", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "Limit 5 h", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "Tydzień", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "43%", true));
@@ -481,18 +717,94 @@ static void test_claude_texts_from_samples(void)
     TEST_ASSERT_EQUAL(1, count_labels(t, "od 09:30", false));
 }
 
-static void test_claude_unavailable_and_cleared(void)
+static void test_agents_codex_rows_from_samples(void)
 {
     start_active();
+    lv_obj_t *t = tile(DS_SCR_AGENTS);
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Limity Claude", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Sesje Claude Code", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Limity Codex", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Sesje Codex", true));
+    TEST_ASSERT_EQUAL(2, count_labels(t, "Limit 5 h", true));
+    TEST_ASSERT_EQUAL(2, count_labels(t, "Tydzień", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "12%", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "40%", true));
+    TEST_ASSERT_EQUAL(2, count_labels(t, "reset dziś 13:20", true));
+    TEST_ASSERT_EQUAL(2, count_labels(t, "reset pt 10:00", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "demo-cli", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "czeka na odpowiedź · od 09:40", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "skończone · od 09:36", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "pracuje · od 09:12", true));
+    /* demo-api and zażółć are in both lists. */
+    TEST_ASSERT_EQUAL(2, count_labels(t, "demo-api", true));
+    TEST_ASSERT_EQUAL(2, count_labels(t, "zażółć", true));
+    /* Empty Codex list. */
+    apply_json("{\"v\":1,\"type\":\"topic\",\"name\":\"codex_sessions\",\"state\":{\"status\":"
+               "\"ok\",\"updated_at\":null,\"error\":null,\"data\":{\"sessions\":[]}}}");
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Brak sesji", true));
+    TEST_ASSERT_EQUAL(0, count_labels(t, "demo-cli", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "demo-api", true));
+}
+
+static void test_agents_unavailable_and_cleared(void)
+{
+    start_active();
+    lv_obj_t *t = tile(DS_SCR_AGENTS);
     apply_json("{\"v\":1,\"type\":\"topic\",\"name\":\"claude_usage\",\"state\":{\"status\":"
                "\"error\",\"updated_at\":null,\"error\":{\"code\":\"failed\",\"message\":"
                "\"ccusage: błąd uruchomienia\"},\"data\":null}}");
-    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "ccusage: błąd uruchomienia", true));
-    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_CLAUDE), "Limit 5 h", true));
-    /* Lock: no session content. */
+    apply_json("{\"v\":1,\"type\":\"topic\",\"name\":\"codex_sessions\",\"state\":{\"status\":"
+               "\"error\",\"updated_at\":null,\"error\":{\"code\":\"failed\",\"message\":"
+               "\"codex: brak hooków\"},\"data\":null}}");
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    TEST_ASSERT_EQUAL(1, count_labels(t, "ccusage: błąd uruchomienia", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "codex: brak hooków", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Limit 5 h", true));
+    TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CLAUDE, DS_SCR_AGENTS_5H));
+    TEST_ASSERT_NOT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_5H));
+    /* Lock: nothing but the frame of the layout. */
     apply_sample("snapshot_locked.json");
-    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_CLAUDE), "zażółć", true));
-    TEST_ASSERT_EQUAL(0, count_labels(tile(DS_SCR_CLAUDE), "ccusage", false));
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    TEST_ASSERT_EQUAL(0, label_objects(t));
+    TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_5H));
+    TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_WEEKLY));
+
+    /* Both off: Claude's layout with the unavailable cards; then a disconnect. */
+    apply_sample("snapshot_active.json");
+    TEST_ASSERT_TRUE(label_objects(t) > 0);
+    disable_agent(DS_AGENT_CLAUDE);
+    disable_agent(DS_AGENT_CODEX);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    TEST_ASSERT_EQUAL(2, count_labels(t, "Wyłączone w configu", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Limity Claude", true));
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Sesje Claude Code", true));
+    TEST_ASSERT_EQUAL(0, count_labels(t, "Limity Codex", true));
+    ds_model_clear_content(&s_model);
+    ds_ui_connection(false);
+    TEST_ASSERT_EQUAL(0, label_objects(t));
+
+    /* Each layout is emptied by a lock and a disconnect. */
+    static const ds_agent_t k_off[] = {DS_AGENT__COUNT, DS_AGENT_CODEX, DS_AGENT_CLAUDE};
+    for (size_t i = 0; i < sizeof(k_off) / sizeof(k_off[0]); i++) {
+        ds_ui_connection(true);
+        apply_sample("hello.json");
+        apply_sample("snapshot_active.json");
+        if (k_off[i] != DS_AGENT__COUNT) {
+            disable_agent(k_off[i]);
+        }
+        TEST_ASSERT_TRUE(label_objects(t) > 0);
+        apply_sample("event_session_changed.json");
+        apply_sample("snapshot_locked.json");
+        TEST_ASSERT_EQUAL(0, label_objects(t));
+        apply_sample("snapshot_active.json");
+        if (k_off[i] != DS_AGENT__COUNT) {
+            disable_agent(k_off[i]);
+        }
+        TEST_ASSERT_TRUE(label_objects(t) > 0);
+        ds_model_clear_content(&s_model);
+        ds_ui_connection(false);
+        TEST_ASSERT_EQUAL(0, label_objects(t));
+    }
 }
 
 /* --- Music ---------------------------------------------------------------------- */
@@ -1066,7 +1378,7 @@ static void test_fmt_offset_from_clock_iso(void)
     TEST_ASSERT_EQUAL_STRING("—", hhmm);
 }
 
-static void test_claude_times_follow_clock_offset(void)
+static void test_agents_times_follow_clock_offset(void)
 {
     start_active();
     /* Daemon in the UTC zone: reset and session hours 2 h earlier. */
@@ -1078,8 +1390,12 @@ static void test_claude_times_follow_clock_offset(void)
     free(json);
     apply_sample("topic_claude_usage_ok.json");
     apply_sample("topic_claude_sessions_ok.json");
-    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "reset dziś 11:20", true));
-    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_CLAUDE), "od 07:02", false));
+    apply_sample("topic_codex_usage_ok.json");
+    apply_sample("topic_codex_sessions_ok.json");
+    /* Both 5-hour windows reset at 13:20 local. */
+    TEST_ASSERT_EQUAL(2, count_labels(tile(DS_SCR_AGENTS), "reset dziś 11:20", true));
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "od 07:02", false));
+    TEST_ASSERT_EQUAL(1, count_labels(tile(DS_SCR_AGENTS), "pracuje · od 07:12", true));
 }
 
 /* --- Cover art: decoding (ds_art) ------------------------------------------------------- */
@@ -1220,7 +1536,7 @@ static void test_music_no_content_after_lock(void)
     apply_sample("snapshot_locked.json");
     TEST_ASSERT_EQUAL(0, count_all_labels(t, "Pod wiatr"));
     TEST_ASSERT_EQUAL(0, count_all_labels(t, "Zespół Przykładowy"));
-    TEST_ASSERT_EQUAL(0, count_all_labels(tile(DS_SCR_CLAUDE), "zażółć"));
+    TEST_ASSERT_EQUAL(0, count_all_labels(tile(DS_SCR_AGENTS), "zażółć"));
     TEST_ASSERT_EQUAL(0, count_all_labels(tile(DS_SCR_MACROS), "Startup"));
 }
 
@@ -1597,16 +1913,23 @@ static void test_snapshot_macros_board_full(void)
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_snapshot_claude);
+    RUN_TEST(test_snapshot_agents_grid);
+    RUN_TEST(test_snapshot_agents_claude);
+    RUN_TEST(test_snapshot_agents_codex);
+    RUN_TEST(test_snapshot_agents_weekly_only);
     RUN_TEST(test_snapshot_music);
     RUN_TEST(test_snapshot_music_unavailable);
     RUN_TEST(test_snapshot_music_no_art);
     RUN_TEST(test_snapshot_macros);
     RUN_TEST(test_snapshot_macros_standup_modal);
-    RUN_TEST(test_claude_arc_colors_follow_thresholds);
-    RUN_TEST(test_claude_null_fields_show_dash);
-    RUN_TEST(test_claude_texts_from_samples);
-    RUN_TEST(test_claude_unavailable_and_cleared);
+    RUN_TEST(test_agents_layout_rules);
+    RUN_TEST(test_agents_layout_rebuilt_only_on_change);
+    RUN_TEST(test_agents_single_window_is_centred);
+    RUN_TEST(test_agents_no_window_shows_two_dashes);
+    RUN_TEST(test_agents_arc_colors_follow_thresholds);
+    RUN_TEST(test_agents_claude_texts_from_samples);
+    RUN_TEST(test_agents_codex_rows_from_samples);
+    RUN_TEST(test_agents_unavailable_and_cleared);
     RUN_TEST(test_music_art_fetched_once_per_url);
     RUN_TEST(test_music_art_retried_when_fetch_not_started);
     RUN_TEST(test_music_stale_art_result_ignored);
@@ -1628,7 +1951,7 @@ int main(void)
     RUN_TEST(test_macros_pending_canceled_when_screen_deleted);
     RUN_TEST(test_macros_cleared_on_lock);
     RUN_TEST(test_fmt_offset_from_clock_iso);
-    RUN_TEST(test_claude_times_follow_clock_offset);
+    RUN_TEST(test_agents_times_follow_clock_offset);
     RUN_TEST(test_art_jpg_pixels_in_lvgl_order);
     RUN_TEST(test_art_png_pixels_in_lvgl_order);
     RUN_TEST(test_art_size_limits);

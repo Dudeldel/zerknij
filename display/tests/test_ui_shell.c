@@ -1,6 +1,7 @@
 /* Screen shell: bar, carousel, notifications, windows, lock and shell_* snapshots. */
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -19,6 +20,7 @@
 #include "ui/ds_theme.h"
 #include "ui/ds_toast.h"
 #include "ui/ds_ui.h"
+#include "ui/scr_agents.h"
 #include "unity.h"
 
 #define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
@@ -235,6 +237,7 @@ void setUp(void)
     ds_theme_init(disp);
     ds_ui_register_screen(DS_SCR_MUSIC, NULL);
     ds_ui_register_screen(DS_SCR_COMM, NULL);
+    ds_ui_register_screen(DS_SCR_AGENTS, NULL);
     ds_ui_init(disp, &s_deps);
     s_indev = lv_indev_create();
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
@@ -414,10 +417,10 @@ static void test_carousel_auto_advance_every_15s(void)
     TEST_ASSERT_EQUAL(DS_SCR_WORK, ds_ui_current_screen());
 }
 
-static void test_carousel_system_between_claude_and_music(void)
+static void test_carousel_system_between_agents_and_music(void)
 {
     start_active();
-    ds_ui_show_screen(DS_SCR_CLAUDE, false);
+    ds_ui_show_screen(DS_SCR_AGENTS, false);
     at_ms(15000);
     TEST_ASSERT_EQUAL(DS_SCR_SYSTEM, ds_ui_current_screen());
     at_ms(30000);
@@ -531,12 +534,12 @@ static void test_tap_nav_tab_pauses_carousel(void)
 {
     start_active();
     ds_platform_host_set_ms(20000);
-    tap(center_of(ds_carousel_tab(DS_SCR_CLAUDE)));
+    tap(center_of(ds_carousel_tab(DS_SCR_AGENTS)));
     at_ms(20050);
     at_ms(21000);
-    TEST_ASSERT_EQUAL(DS_SCR_CLAUDE, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(DS_SCR_AGENTS, ds_ui_current_screen());
     at_ms(79900);
-    TEST_ASSERT_EQUAL(DS_SCR_CLAUDE, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(DS_SCR_AGENTS, ds_ui_current_screen());
 }
 
 static void test_placeholder_tiles_show_screen_names(void)
@@ -546,7 +549,100 @@ static void test_placeholder_tiles_show_screen_names(void)
     TEST_ASSERT_EQUAL_STRING("Makra", ds_ui_screen_name(DS_SCR_MACROS));
     TEST_ASSERT_EQUAL(1, count_visible_labels(ds_carousel_tile(DS_SCR_MACROS), "Makra", true));
     TEST_ASSERT_EQUAL_STRING("Komputer", ds_ui_screen_name(DS_SCR_SYSTEM));
+    TEST_ASSERT_EQUAL_STRING("Agenci", ds_ui_screen_name(DS_SCR_AGENTS));
+    TEST_ASSERT_EQUAL(1, count_visible_labels(ds_carousel_tile(DS_SCR_AGENTS), "Agenci", true));
     TEST_ASSERT_EQUAL(1, count_visible_labels(ds_carousel_tile(DS_SCR_SYSTEM), "Komputer", true));
+}
+
+/* Icon label of a bar tab and its text color. */
+static lv_obj_t *tab_icon(ds_screen_t s)
+{
+    lv_obj_t *tab = ds_carousel_tab(s);
+    TEST_ASSERT_NOT_NULL(tab);
+    lv_obj_t *pill = lv_obj_get_child(tab, 0);
+    TEST_ASSERT_NOT_NULL(pill);
+    lv_obj_t *icon = lv_obj_get_child(pill, 0);
+    TEST_ASSERT_TRUE(lv_obj_check_type(icon, &lv_label_class));
+    return icon;
+}
+
+static uint32_t text_color(lv_obj_t *obj)
+{
+    return lv_color_to_u32(lv_obj_get_style_text_color(obj, LV_PART_MAIN)) & 0xffffff;
+}
+
+static void assert_agents_look(const char *icon, uint32_t color)
+{
+    TEST_ASSERT_EQUAL_STRING(icon, ds_ui_screen_icon(DS_SCR_AGENTS));
+    TEST_ASSERT_EQUAL_HEX32(color, ds_ui_screen_color(DS_SCR_AGENTS));
+    TEST_ASSERT_EQUAL_STRING(icon, lv_label_get_text(tab_icon(DS_SCR_AGENTS)));
+    lv_obj_t *pill = lv_obj_get_parent(tab_icon(DS_SCR_AGENTS));
+    TEST_ASSERT_EQUAL_HEX32(color, lv_color_to_u32(lv_obj_get_style_bg_color(pill, LV_PART_MAIN)) &
+                                       0xffffff);
+}
+
+static void apply_disabled(const char *topic)
+{
+    char json[256];
+    snprintf(json, sizeof(json),
+             "{\"v\":1,\"type\":\"topic\",\"name\":\"%s\",\"state\":{\"status\":"
+             "\"disabled\",\"updated_at\":null,\"error\":null,\"data\":null}}",
+             topic);
+    apply_json(json);
+}
+
+static void test_bar_look_follows_layout(void)
+{
+    /* Defaults from the screen table. */
+    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
+    ds_ui_register_screen(DS_SCR_AGENTS, ds_scr_agents_ops());
+    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
+    start_active();
+    /* Grid: smart_toy in Claude's color. */
+    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
+    assert_agents_look(DS_ICON_CLAUDE, DS_C_CLAUDE);
+    ds_ui_show_screen(DS_SCR_AGENTS, false);
+    at_ms(100);
+    TEST_ASSERT_EQUAL_HEX32(DS_C_CLAUDE, text_color(tab_icon(DS_SCR_AGENTS)));
+    /* Codex off: Claude's logo. */
+    apply_disabled("codex_usage");
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
+    TEST_ASSERT_EQUAL_HEX32(DS_C_CLAUDE, text_color(tab_icon(DS_SCR_AGENTS)));
+    /* Only Codex: the OpenAI mark, always in DS_C_CODEX (never muted or tinted). */
+    apply_sample("topic_codex_usage_ok.json");
+    apply_disabled("claude_sessions");
+    TEST_ASSERT_EQUAL(DS_AGENTS_CODEX, ds_scr_agents_layout());
+    assert_agents_look(DS_ICON_OPENAI, DS_C_CODEX);
+    TEST_ASSERT_EQUAL_HEX32(DS_C_CODEX, text_color(tab_icon(DS_SCR_AGENTS)));
+    ds_ui_show_screen(DS_SCR_START, false);
+    at_ms(200);
+    TEST_ASSERT_FALSE(lv_obj_has_state(ds_carousel_tab(DS_SCR_AGENTS), LV_STATE_CHECKED));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_CODEX, text_color(tab_icon(DS_SCR_AGENTS)));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_MUTED, text_color(tab_icon(DS_SCR_COMM)));
+    /* Lock keeps the layout and its look. */
+    apply_sample("snapshot_locked.json");
+    assert_agents_look(DS_ICON_OPENAI, DS_C_CODEX);
+
+    /* Any screen's look can be set; ds_ui_init restores the defaults. */
+    ds_ui_set_screen_look(DS_SCR_START, DS_ICON_BOLT, DS_C_MACROS);
+    TEST_ASSERT_EQUAL_STRING(DS_ICON_BOLT, ds_ui_screen_icon(DS_SCR_START));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_MACROS, ds_ui_screen_color(DS_SCR_START));
+    TEST_ASSERT_EQUAL_STRING(DS_ICON_BOLT, lv_label_get_text(tab_icon(DS_SCR_START)));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_MACROS, text_color(tab_icon(DS_SCR_START)));
+    ds_ui_set_screen_look(DS_SCR__COUNT, DS_ICON_BOLT, DS_C_MACROS);
+    ds_ui_init(lv_display_get_default(), &s_deps);
+    TEST_ASSERT_EQUAL_STRING(DS_ICON_SCHEDULE, ds_ui_screen_icon(DS_SCR_START));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_ACCENT, ds_ui_screen_color(DS_SCR_START));
+    TEST_ASSERT_EQUAL_STRING(DS_ICON_SCHEDULE, lv_label_get_text(tab_icon(DS_SCR_START)));
+    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
+    /* A re-registered tile starts from the default look too. */
+    ds_ui_connection(true);
+    apply_sample("hello.json");
+    apply_sample("snapshot_active.json");
+    assert_agents_look(DS_ICON_CLAUDE, DS_C_CLAUDE);
+    ds_ui_register_screen(DS_SCR_AGENTS, NULL);
+    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
 }
 
 /* --- Bar ----------------------------------------------------------------- */
@@ -897,6 +993,29 @@ static void assert_toast_has(const char *text)
     TEST_ASSERT_EQUAL_MESSAGE(1, count_visible_labels(t, text, true), text);
 }
 
+/* The toast's icon tile has the color of the source. */
+static bool has_bg(lv_obj_t *obj, uint32_t hex)
+{
+    if (lv_obj_get_style_bg_opa(obj, LV_PART_MAIN) == LV_OPA_COVER &&
+        (lv_color_to_u32(lv_obj_get_style_bg_color(obj, LV_PART_MAIN)) & 0xffffff) == hex) {
+        return true;
+    }
+    uint32_t cnt = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < cnt; i++) {
+        if (has_bg(lv_obj_get_child(obj, (int32_t)i), hex)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void assert_toast_color(uint32_t hex)
+{
+    lv_obj_t *t = ds_toast_current();
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_TRUE(has_bg(t, hex));
+}
+
 static void show_event(const char *sample, uint32_t at)
 {
     ds_toast_clear();
@@ -942,6 +1061,31 @@ static void test_toast_texts(void)
 
     show_event("event_session_changed.json", 1100);
     TEST_ASSERT_NULL(ds_toast_current());
+}
+
+static void test_codex_toasts(void)
+{
+    start_active();
+    show_event("event_codex_finished.json", 400);
+    assert_toast_has("Codex skończył");
+    assert_toast_has("demo-api");
+    assert_toast_has(DS_ICON_DONE);
+    assert_toast_color(DS_C_CODEX);
+    show_event("event_codex_needs_input.json", 500);
+    assert_toast_has("Codex czeka na odpowiedź");
+    assert_toast_has("demo-cli");
+    assert_toast_has(DS_ICON_HOURGLASS);
+    assert_toast_color(DS_C_CODEX);
+    /* Without a project the head is the title. */
+    ds_toast_clear();
+    ds_event_t ev = load_event("event_codex_finished.json");
+    ev.project[0] = '\0';
+    ds_ui_event(&ev);
+    at_ms(600);
+    assert_toast_has("Codex skończył");
+    /* Claude's toasts keep Claude's color. */
+    show_event("event_claude_finished.json", 700);
+    assert_toast_color(DS_C_CLAUDE);
 }
 
 static void test_toast_macro_failed_and_unknown_macro_uses_id(void)
@@ -1646,7 +1790,7 @@ int main(void)
     RUN_TEST(test_snapshot_toast_undo_and_undo_tap);
     RUN_TEST(test_snapshot_modal);
     RUN_TEST(test_carousel_auto_advance_every_15s);
-    RUN_TEST(test_carousel_system_between_claude_and_music);
+    RUN_TEST(test_carousel_system_between_agents_and_music);
     RUN_TEST(test_carousel_wraps_to_start);
     RUN_TEST(test_touch_pauses_carousel_for_60s);
     RUN_TEST(test_carousel_swipe_always_enabled);
@@ -1655,6 +1799,7 @@ int main(void)
     RUN_TEST(test_tap_nav_tab_scrolls_to_screen);
     RUN_TEST(test_tap_nav_tab_pauses_carousel);
     RUN_TEST(test_placeholder_tiles_show_screen_names);
+    RUN_TEST(test_bar_look_follows_layout);
     RUN_TEST(test_bar_counts_from_model);
     RUN_TEST(test_bar_chat_counter_with_chat_error_shows_discord);
     RUN_TEST(test_bar_chat_counter_follows_discord_alone);
@@ -1676,6 +1821,7 @@ int main(void)
     RUN_TEST(test_events_ignored_when_locked);
     RUN_TEST(test_disconnected_clock_follows_platform_time);
     RUN_TEST(test_toast_texts);
+    RUN_TEST(test_codex_toasts);
     RUN_TEST(test_toast_macro_failed_and_unknown_macro_uses_id);
     RUN_TEST(test_toast_queue_max_10_drops_oldest);
     RUN_TEST(test_toast_disappears_after_5s);

@@ -21,6 +21,9 @@ lv_obj_t *ds_carousel_tile(ds_screen_t s);
 /* Screen strip tile for screen s (the current one has LV_STATE_CHECKED); NULL when out of range. */
 lv_obj_t *ds_carousel_tab(ds_screen_t s);
 
+/* Redraws the tab of screen s with the current ds_ui_screen_icon and ds_ui_screen_color. */
+void ds_carousel_refresh_tab(ds_screen_t s);
+
 /* Tileview (for tests and finger swiping). */
 lv_obj_t *ds_carousel_view(void);
 
