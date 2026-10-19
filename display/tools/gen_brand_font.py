@@ -10,7 +10,8 @@ Two kinds of sources, both outside the repo (assets-src/LICENSES.md records them
   and takes icons/<slug>.svg (viewBox 0 0 24 24, one path) for every slug in BRANDS;
 - local SVG files in assets-src/ (LOCAL_SVGS), put there by hand, each with a pinned
   SHA-256: any viewBox, every <path d> goes into the one glyph; a transform, a <g>
-  with attributes or a shape other than <path> is an error (pick another file).
+  with attributes, a <path> with attributes other than d or a shape other than
+  <path> is an error (pick another file).
 
 Converts them into TrueType glyphs and writes assets-src/ds-brands.ttf and
 assets-src/ds-brands.codepoints (format like the Material Symbols .codepoints file:
@@ -143,6 +144,11 @@ def local_svg(file: str, sha256: str) -> tuple[list[str], ViewBox]:
             if element.attrib:
                 raise SystemExit(f"{file}: <g> with attributes")
         elif tag == "path":
+            # TrueType fills with the nonzero rule only, so paint attributes
+            # (fill-rule, fill, stroke…) would give a different shape.
+            extra = sorted(set(element.attrib) - {"d"})
+            if extra:
+                raise SystemExit(f"{file}: <path> with {', '.join(extra)} (pick another file)")
             d = element.get("d")
             if not d:
                 raise SystemExit(f"{file}: <path> without d")
