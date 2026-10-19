@@ -271,7 +271,7 @@ Helpers:
 - `FakeClock` (`tests/helpers/clock.py`) for time, `make_config` (`tests/helpers/config.py`) for a config.
 - `respx` mocks HTTP: the `respx_mock` fixture. Tests never reach the network.
 
-The autouse fixtures in `tests/conftest.py` guard the machine: `HOME` in a temporary directory, fakes of `systemd-run`, `systemctl`, `gnome-terminal`, `pactl` and `pgrep` that fail with exit code 97, the session bus on a socket that does not exist, and an aborted test on opening a real `ttyACM*`/`ttyUSB*`. A test that needs one of those programs or buses provides a fake; never call real programs, buses or ports.
+The autouse fixtures in `tests/conftest.py` guard the machine: `HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` in a temporary directory, fakes of `systemd-run`, `systemctl`, `gnome-terminal`, `pactl`, `pgrep` and `codex` that fail with exit code 97, the session bus on a socket that does not exist, and an aborted test on opening a real `ttyACM*`/`ttyUSB*`. A test that needs one of those programs or buses provides a fake; never call real programs, buses or ports.
 
 Run the module's tests, then the full check (`uv run ruff format src tests` fixes what the format check reports):
 

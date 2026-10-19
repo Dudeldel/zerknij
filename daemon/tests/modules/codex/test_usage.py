@@ -132,6 +132,7 @@ def test_by_limit_id_is_not_read() -> None:
         (result(window("12")), "rateLimits.primary.usedPercent", "str"),
         (result(window(float("nan"))), "rateLimits.primary.usedPercent", "float"),
         (result(window(float("inf"))), "rateLimits.primary.usedPercent", "float"),
+        (result(window(10**400)), "rateLimits.primary.usedPercent", "int"),
         (result(window(12, "300")), "rateLimits.primary.windowDurationMins", "str"),
         (result(window(12, True)), "rateLimits.primary.windowDurationMins", "bool"),
         (result(window(12, 300, "1792418832")), "rateLimits.primary.resetsAt", "str"),

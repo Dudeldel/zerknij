@@ -1,5 +1,6 @@
 """`doctor` lines of the Codex module: the program and the limits."""
 
+import json
 from pathlib import Path
 
 from tests.helpers.fake_codex import VERSION, fake_codex_command
@@ -52,4 +53,6 @@ async def test_limits_use_the_configured_codex_home(tmp_path: Path) -> None:
     home = tmp_path / "moj-codex"
     command = fake_codex_command("success", "--record", str(record))
     await run(CodexConfig(codex_command=command, codex_home=home))
-    assert f'"codex_home": "{home}"' in record.read_text(encoding="utf-8").splitlines()[-4]
+    lines = [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
+    (app_server,) = [line for line in lines if line.get("argv") == ["app-server"]]
+    assert app_server["codex_home"] == str(home)

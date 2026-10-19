@@ -11,13 +11,14 @@ Its own options come before the Codex arguments; without `--scenario` it plays `
   written back, the response `id` set to the live request id. The `hooks_*` scenarios answer
   `initialize` from `success.jsonl` and `hooks/list` from `hooks_list_<status>.json`
   (`hooks_missing`: no hooks). Further scenarios are synthesized: `hang` (reads stdin, never
-  answers, and starts a sleeping child in its process group), `exit_early` (exits after the first
-  request), `garbage` (a non-JSON line), `long_line` (a line over 1 MiB) and `other_error` (an
-  error other than the logged-out one).
+  answers), `exit_early` (exits after the first request), `garbage` (a non-JSON line),
+  `long_line` (a line over 1 MiB), `other_error` (code -32603 with the logged-out phrase) and
+  `invalid_request` (code -32600 without it).
 - Every `app-server` run writes a log line with the marker `SEKRET` to stderr, as the real
   app-server logs to stderr; the client must never read it.
-- `--pid-file` gets the fake's PID (and the sleeping child's on a second line in `hang`);
-  `--record` gets a first line `{"argv", "codex_home"}` and then every received message, one
+- `--pid-file` gets the fake's PID; in `app-server` the fake first starts a sleeping child in its
+  process group (with its own stdio on `/dev/null`) and writes its PID on a second line, so tests
+  can check that the whole group is killed. `--record` gets a first line `{"argv", "codex_home"}` and then every received message, one
   JSON object per line.
 """
 
@@ -33,7 +34,12 @@ RECORDINGS = Path(__file__).resolve().parents[1] / "modules" / "codex" / "record
 VERSION = "codex-cli 0.159.3"
 MARKER = "SEKRET"
 OWN_OPTIONS = ("--scenario", "--pid-file", "--record")
-SYNTHETIC = ("hang", "exit_early", "garbage", "long_line", "other_error")
+SYNTHETIC = ("hang", "exit_early", "garbage", "long_line", "other_error", "invalid_request")
+# Error code and message of the synthesized error scenarios.
+ERRORS = {
+    "other_error": (-32603, f"{MARKER} authentication required"),
+    "invalid_request": (-32600, f"{MARKER} invalid request"),
+}
 HOOK_SCENARIOS = ("hooks_untrusted", "hooks_trusted", "hooks_modified", "hooks_missing")
 LONG_LINE_BYTES = 2 * 1024 * 1024
 
@@ -101,20 +107,24 @@ def _synthetic(scenario: str, request: dict[str, Any]) -> None:
     elif scenario == "long_line":
         padding = MARKER + "x" * LONG_LINE_BYTES
         _write({"id": request.get("id"), "result": {"padding": padding}})
-    elif request.get("method") == "initialize":  # other_error
+    elif request.get("method") == "initialize":  # the error scenarios
         _answer(_replies_by_method(_load_jsonl("success")), request)
     elif "id" in request:
-        error = {"code": -32603, "message": f"{MARKER} authentication required"}
-        _write({"error": error, "id": request["id"]})
+        code, message = ERRORS[scenario]
+        _write({"error": {"code": code, "message": message}, "id": request["id"]})
 
 
 def _app_server(scenario: str, pid_file: str | None, record: str | None) -> None:
+    if pid_file is not None:
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        Path(pid_file).write_text(f"{os.getpid()}\n{child.pid}\n", encoding="utf-8")
     sys.stderr.write(f"2026-10-19T10:00:00Z INFO codex_app_server: {MARKER} account details\n")
     sys.stderr.flush()
-    if scenario == "hang":
-        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-        if pid_file is not None:
-            Path(pid_file).write_text(f"{os.getpid()}\n{child.pid}\n", encoding="utf-8")
     replies = {} if scenario in SYNTHETIC else _scripted_replies(scenario)
     for line in sys.stdin:
         request = json.loads(line)
@@ -141,7 +151,7 @@ def main(argv: list[str]) -> int:
         with open(record, "a", encoding="utf-8") as handle:
             first = {"argv": argv, "codex_home": os.environ.get("CODEX_HOME")}
             handle.write(json.dumps(first) + "\n")
-    if pid_file is not None and scenario != "hang":
+    if pid_file is not None and argv != ["app-server"]:
         Path(pid_file).write_text(f"{os.getpid()}\n", encoding="utf-8")
     if argv == ["--version"]:
         print(VERSION)

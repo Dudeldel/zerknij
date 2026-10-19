@@ -56,9 +56,15 @@ class _Unrecognized(Exception):
 def _percent(value: Any, path: str) -> float | None:
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, int | float):
         raise _Unrecognized(path, value)
-    return float(value)
+    try:
+        percent = float(value)
+    except OverflowError:  # an integer beyond the float range
+        raise _Unrecognized(path, value) from None
+    if not math.isfinite(percent):
+        raise _Unrecognized(path, value)
+    return percent
 
 
 def _reset_time(value: Any, path: str) -> datetime | None:

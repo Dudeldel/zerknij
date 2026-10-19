@@ -49,6 +49,11 @@ def records(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
+def exists(pid: int) -> bool:
+    """Any process with this PID, a zombie too (a reaped child is gone)."""
+    return Path(f"/proc/{pid}").exists()
+
+
 def alive(pid: int) -> bool:
     """A process that exists and is not a zombie (a killed child waits for its reaper)."""
     try:
@@ -117,31 +122,55 @@ async def test_other_error_gives_only_the_code() -> None:
     assert error.message == "Codex: błąd app-server (-32603)"
 
 
+async def test_invalid_request_without_the_phrase_is_not_logged_out() -> None:
+    error = await failure("invalid_request")
+    assert (error.kind, error.message) == (ErrorKind.UNAVAILABLE, app_server_error(-32600))
+
+
+def pids_written(pid_file: Path) -> bool:
+    """The fake has written its PID and its sleeping child's (the first thing it does)."""
+    return pid_file.exists() and len(pid_file.read_text(encoding="utf-8").split()) == 2
+
+
+def read_pids(pid_file: Path) -> list[int]:
+    return [int(line) for line in pid_file.read_text(encoding="utf-8").split()]
+
+
 async def test_hang_times_out_and_kills_the_group(tmp_path: Path) -> None:
     pid_file = tmp_path / "pid"
-    error = await failure("hang", "--pid-file", str(pid_file), timeout_s=0.2)
+    # Long enough for the fake to start and write its PIDs before the limit.
+    error = await failure("hang", "--pid-file", str(pid_file), timeout_s=1.0)
     assert (error.kind, error.message) == (ErrorKind.UNAVAILABLE, "Codex: TimeoutError")
-    pids = [int(line) for line in pid_file.read_text(encoding="utf-8").split()]
-    assert len(pids) == 2  # the fake and its sleeping child, both in the fake's group
-    await wait_until(lambda: not any(alive(pid) for pid in pids), timeout=3)
+    await wait_until(lambda: pids_written(pid_file), timeout=3)
+    leader, child = read_pids(pid_file)
+    assert not exists(leader)  # reaped by the client
+    await wait_until(lambda: not alive(child), timeout=3)
 
 
 async def test_cancellation_kills_the_group(tmp_path: Path) -> None:
     pid_file = tmp_path / "pid"
     task = asyncio.create_task(client("hang", "--pid-file", str(pid_file)).rate_limits())
-    await wait_until(lambda: pid_file.exists() and len(pid_file.read_text().split()) == 2, 5)
+    await wait_until(lambda: pids_written(pid_file), timeout=5)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    pids = [int(line) for line in pid_file.read_text(encoding="utf-8").split()]
-    await wait_until(lambda: not any(alive(pid) for pid in pids), timeout=3)
+    leader, child = read_pids(pid_file)
+    assert not exists(leader)
+    await wait_until(lambda: not alive(child), timeout=3)
 
 
-async def test_success_kills_the_group(tmp_path: Path) -> None:
+@pytest.mark.parametrize("scenario", ["success", "not_logged_in", "garbage"])
+async def test_the_group_is_killed_after_every_answer(scenario: str, tmp_path: Path) -> None:
     pid_file = tmp_path / "pid"
-    await client("success", "--pid-file", str(pid_file)).rate_limits()
-    pid = int(pid_file.read_text(encoding="utf-8").split()[0])
-    await wait_until(lambda: not alive(pid), timeout=3)
+    try:
+        await client(scenario, "--pid-file", str(pid_file)).rate_limits()
+    except SourceFailure:
+        assert scenario != "success"
+    leader, child = read_pids(pid_file)
+    # The leader is reaped before the call returns; the sleeping child would live 60 s more
+    # unless the whole group was killed.
+    assert not exists(leader)
+    await wait_until(lambda: not alive(child), timeout=3)
 
 
 async def test_exit_early() -> None:
@@ -214,7 +243,16 @@ async def test_guarded_codex_on_path_is_not_the_real_one() -> None:
 
 
 @pytest.mark.parametrize(
-    "scenario", ["success", "not_logged_in", "other_error", "garbage", "long_line", "exit_early"]
+    "scenario",
+    [
+        "success",
+        "not_logged_in",
+        "other_error",
+        "invalid_request",
+        "garbage",
+        "long_line",
+        "exit_early",
+    ],
 )
 async def test_secret_marker_never_in_messages_or_logs(scenario: str) -> None:
     with structlog.testing.capture_logs() as logs:
