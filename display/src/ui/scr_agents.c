@@ -492,6 +492,7 @@ static void on_root_delete(lv_event_t *e)
 {
     (void)e;
     memset(&s_agents, 0, sizeof(s_agents));
+    s_agents.layout = DS_AGENTS_CLAUDE;
 }
 
 static void create(lv_obj_t *tile)

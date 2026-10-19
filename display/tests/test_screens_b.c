@@ -424,15 +424,54 @@ static void apply_usage(ds_agent_t agent, const char *five_hour, const char *wee
     apply_json(json);
 }
 
-/* Number of labels under root (hidden ones too). */
-static int label_objects(lv_obj_t *root)
+/* Number of objects: obj and all its descendants (hidden ones too). */
+static int objects(lv_obj_t *obj)
 {
-    int n = lv_obj_check_type(root, &lv_label_class) ? 1 : 0;
-    uint32_t cnt = lv_obj_get_child_count(root);
+    int n = 1;
+    uint32_t cnt = lv_obj_get_child_count(obj);
     for (uint32_t i = 0; i < cnt; i++) {
-        n += label_objects(lv_obj_get_child(root, (int32_t)i));
+        n += objects(lv_obj_get_child(obj, (int32_t)i));
     }
     return n;
+}
+
+/* The Agents tile with only the layout frame: the tile, the root and the section boxes. */
+static int frame_objects(void)
+{
+    return 2 + (ds_scr_agents_layout() == DS_AGENTS_GRID ? 4 : 2);
+}
+
+static void assert_only_frame(lv_obj_t *t)
+{
+    TEST_ASSERT_EQUAL(frame_objects(), objects(t));
+}
+
+static void assert_content(lv_obj_t *t)
+{
+    TEST_ASSERT_TRUE(objects(t) > frame_objects());
+}
+
+/* snapshot_active.json with both Codex topics disabled. */
+static void apply_snapshot_codex_disabled(void)
+{
+    char *json = ds_samples_load("snapshot_active.json");
+    TEST_ASSERT_NOT_NULL(json);
+    cJSON *root = cJSON_Parse(json);
+    free(json);
+    TEST_ASSERT_NOT_NULL(root);
+    cJSON *topics = cJSON_GetObjectItemCaseSensitive(root, "topics");
+    static const char *const k_codex[] = {"codex_usage", "codex_sessions"};
+    for (size_t i = 0; i < 2; i++) {
+        cJSON *st = cJSON_GetObjectItemCaseSensitive(topics, k_codex[i]);
+        TEST_ASSERT_NOT_NULL(st);
+        cJSON_ReplaceItemInObjectCaseSensitive(st, "status", cJSON_CreateString("disabled"));
+        cJSON_ReplaceItemInObjectCaseSensitive(st, "data", cJSON_CreateNull());
+    }
+    char *out = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    TEST_ASSERT_NOT_NULL(out);
+    apply_json(out);
+    cJSON_free(out);
 }
 
 /* Nearest ancestor with a covering background: the card the arc is drawn in. */
@@ -765,13 +804,13 @@ static void test_agents_unavailable_and_cleared(void)
     /* Lock: nothing but the frame of the layout. */
     apply_sample("snapshot_locked.json");
     TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
-    TEST_ASSERT_EQUAL(0, label_objects(t));
+    assert_only_frame(t);
     TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_5H));
     TEST_ASSERT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_WEEKLY));
 
     /* Both off: Claude's layout with the unavailable cards; then a disconnect. */
     apply_sample("snapshot_active.json");
-    TEST_ASSERT_TRUE(label_objects(t) > 0);
+    assert_content(t);
     disable_agent(DS_AGENT_CLAUDE);
     disable_agent(DS_AGENT_CODEX);
     TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
@@ -781,7 +820,8 @@ static void test_agents_unavailable_and_cleared(void)
     TEST_ASSERT_EQUAL(0, count_labels(t, "Limity Codex", true));
     ds_model_clear_content(&s_model);
     ds_ui_connection(false);
-    TEST_ASSERT_EQUAL(0, label_objects(t));
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    assert_only_frame(t);
 
     /* Each layout is emptied by a lock and a disconnect. */
     static const ds_agent_t k_off[] = {DS_AGENT__COUNT, DS_AGENT_CODEX, DS_AGENT_CLAUDE};
@@ -792,19 +832,44 @@ static void test_agents_unavailable_and_cleared(void)
         if (k_off[i] != DS_AGENT__COUNT) {
             disable_agent(k_off[i]);
         }
-        TEST_ASSERT_TRUE(label_objects(t) > 0);
+        assert_content(t);
         apply_sample("event_session_changed.json");
         apply_sample("snapshot_locked.json");
-        TEST_ASSERT_EQUAL(0, label_objects(t));
+        assert_only_frame(t);
         apply_sample("snapshot_active.json");
         if (k_off[i] != DS_AGENT__COUNT) {
             disable_agent(k_off[i]);
         }
-        TEST_ASSERT_TRUE(label_objects(t) > 0);
+        assert_content(t);
         ds_model_clear_content(&s_model);
         ds_ui_connection(false);
-        TEST_ASSERT_EQUAL(0, label_objects(t));
+        assert_only_frame(t);
     }
+}
+
+static void test_agents_lock_keeps_single_layout_frame(void)
+{
+    start_active();
+    disable_agent(DS_AGENT_CODEX);
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    lv_obj_t *t = tile(DS_SCR_AGENTS);
+    lv_obj_t *root = lv_obj_get_child(t, 0);
+    TEST_ASSERT_NOT_NULL(root);
+    lv_obj_t *first = lv_obj_get_child(root, 0);
+    TEST_ASSERT_NOT_NULL(first);
+    assert_content(t);
+    apply_sample("snapshot_locked.json");
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    assert_only_frame(t);
+    TEST_ASSERT_EQUAL_PTR(first, lv_obj_get_child(root, 0));
+    /* Unlock with Codex still disabled: the same frame, filled again. */
+    apply_snapshot_codex_disabled();
+    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
+    TEST_ASSERT_EQUAL_PTR(root, lv_obj_get_child(t, 0));
+    TEST_ASSERT_EQUAL_PTR(first, lv_obj_get_child(root, 0));
+    assert_content(t);
+    TEST_ASSERT_EQUAL(1, count_labels(t, "Limity Claude", true));
+    TEST_ASSERT_EQUAL(0, count_labels(t, "Limity Codex", true));
 }
 
 /* --- Music ---------------------------------------------------------------------- */
@@ -1930,6 +1995,7 @@ int main(void)
     RUN_TEST(test_agents_claude_texts_from_samples);
     RUN_TEST(test_agents_codex_rows_from_samples);
     RUN_TEST(test_agents_unavailable_and_cleared);
+    RUN_TEST(test_agents_lock_keeps_single_layout_frame);
     RUN_TEST(test_music_art_fetched_once_per_url);
     RUN_TEST(test_music_art_retried_when_fetch_not_started);
     RUN_TEST(test_music_stale_art_result_ignored);
