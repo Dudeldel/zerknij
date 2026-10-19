@@ -11,6 +11,7 @@ Written in Polish during development and kept as they are (`docs/superpowers/`);
 - Modules (road to public, M1): spec `specs/2026-10-12-modules-design.md`, plans `plans/2026-10-12-m1-platform-config-modules.md` (platform layer, config v2, module core), `plans/2026-10-12-m1-modules-migration.md` (integrations into modules), `plans/2026-10-12-m1-module-guide.md`.
 - Codex module and Agents screen (M2): spec `specs/2026-10-19-codex-design.md`, plan `plans/2026-10-19-codex.md` (tasks P0, D0–D5, E1–E4, F1; live check results appended to the plan by D0).
 - Daemon on Windows (M2): spec `specs/2026-10-19-windows-daemon-design.md`, plan `plans/2026-10-19-windows-daemon.md` (tasks W0–W18, each marked pc30/Linux or Latitude/Windows; live check results appended to the plan by the Latitude tasks).
+- Settings panel (M2): spec `specs/2026-10-19-settings-panel-design.md`, plan `plans/2026-10-19-settings-panel.md` (tasks S1–S25; dependencies on the Codex and Windows plans and their merge rules in the plan; live check results appended to the plan).
 - Display: web (`specs/2026-10-06-display-web-design.md`, `plans/2026-10-06-display-web.md`), ESP32-S3 over USB (`specs/2026-10-06-display-esp-design.md`, `plans/2026-10-06-display-esp.md`, link contract and "Uwagi wobec specu" in the plan), macro board (`specs/2026-10-06-macro-board-design.md`, `plans/2026-10-06-macro-board.md`), Discord (`specs/2026-10-07-discord-design.md`, `plans/2026-10-07-discord.md`).
 
 ## Project decisions
