@@ -1,9 +1,9 @@
 """Contract of the module registry: valid manifests, services that resolve, one catalog, and
 modules that import only the core, `contracts` and neutral `platform` (spec: module contract).
 
-The checks run over `BUILTIN_MODULES` plus sample modules (a service provider and its
-consumer, a counter topic, an event). The lock policy of non-hidden topics is pinned
-in `tests/core/test_privacy.py` only.
+The checks run over `BUILTIN_MODULES`, the module template (`TEMPLATE_MODULE`, never registered)
+and sample modules (a service provider and its consumer, a counter topic, an event). The lock
+policy of non-hidden built-in topics is pinned in `tests/core/test_privacy.py` only.
 """
 
 import ast
@@ -21,7 +21,7 @@ from zerknij import config as config_module
 from zerknij.catalog import full_catalog
 from zerknij.core.modules import EventSpec, Module, ServiceKey, TopicSpec
 from zerknij.core_topics import CORE_TOPICS
-from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 
 MODULES_DIR = Path(__file__).resolve().parents[1] / "src" / "zerknij" / "modules"
 
@@ -55,7 +55,25 @@ SAMPLE_MODULES: tuple[Module[Any, Any], ...] = (
     ),
 )
 
-MODULES = (*BUILTIN_MODULES, *SAMPLE_MODULES)
+MODULES = (*BUILTIN_MODULES, TEMPLATE_MODULE, *SAMPLE_MODULES)
+
+
+def test_the_template_is_never_registered() -> None:
+    """Never runs, never shows in `doctor`, never enters `protocol/schema.json`."""
+    assert TEMPLATE_MODULE not in BUILTIN_MODULES
+    assert TEMPLATE_MODULE.section not in config_module.known_sections()
+    assert not {topic.name for topic in TEMPLATE_MODULE.topics} & full_catalog().topics.keys()
+
+
+def test_the_template_follows_the_privacy_rules() -> None:
+    """Nothing of the template passes in full while locked: its topic is only a counter, and it
+    adds no events (and so no locked event fields).
+    """
+    builtin = full_catalog().privacy()
+    policy = full_catalog((*BUILTIN_MODULES, TEMPLATE_MODULE)).privacy()
+    assert policy.visible == builtin.visible
+    assert set(policy.counters) - set(builtin.counters) == {"example"}
+    assert dict(policy.event_fields) == dict(builtin.event_fields)
 
 
 def _ids(modules: tuple[Module[Any, Any], ...]) -> list[str]:
