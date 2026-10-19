@@ -71,10 +71,14 @@ class CodexSessionsSource(EventSource):
             )
 
     def handle_hook(self, hook: CodexHook) -> None:
-        """Applies a hook: in-memory state, SQLite, topic and event, before returning."""
+        """Applies a hook: in-memory state, SQLite, topic and event, before returning.
+
+        Expired sessions are pruned first, so a hook for one sees an unknown session (no
+        `codex.finished` from a session that has already expired).
+        """
+        changed = self._prune()
         current = self._sessions.get(hook.session_id)
         outcome = apply_hook(current, hook, now=self._clock.now(), project_of=project_name)
-        changed = False
         if outcome.session is None:
             if current is not None:
                 del self._sessions[hook.session_id]
@@ -83,8 +87,6 @@ class CodexSessionsSource(EventSource):
         elif outcome.session != current:
             self._sessions[hook.session_id] = outcome.session
             self._persist(partial(self._table.upsert, _row(outcome.session)))
-            changed = True
-        if self._prune():
             changed = True
         if changed:
             self._publish()

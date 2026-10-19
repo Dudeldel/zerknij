@@ -356,6 +356,9 @@ def content_fields(marker: str) -> dict[str, Any]:
     }
 
 
+# Accepted behaviour of the shared route (token-guarded, debug level, as for Claude): the debug
+# `codex_hook` line carries the body's event name (`hook_event`) and `session_id`. Nothing else
+# from the body may appear anywhere, which the markers below check.
 async def send_everything(client: TestClient[Any, Any], marker: str) -> list[tuple[int, bytes]]:
     over_limit = json.dumps(
         hook_body("UserPromptSubmit", **content_fields(marker))

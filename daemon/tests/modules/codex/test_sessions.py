@@ -110,7 +110,7 @@ def test_prune_period() -> None:
 # --- hooks, publishing and events -------------------------------------------------------------
 
 
-async def test_hook_publishes_the_topic_at_once_without_cwd() -> None:
+async def test_hook_publishes_the_topic_at_once() -> None:
     rig = build()
     rig.source.handle_hook(hook("UserPromptSubmit"))
     state = rig.store.get(TOPIC)
@@ -303,6 +303,27 @@ async def test_expired_rows_are_pruned_on_run_start(tmp_path: Path, started: lis
     assert rig.ids() == ["done-fresh", "waiting-fresh"]
     assert sorted(row.id for row in table(db).load()) == ["done-fresh", "waiting-fresh"]
     db.close()
+
+
+@pytest.mark.parametrize(
+    ("event", "age_s"),
+    [("UserPromptSubmit", 12 * 3600), ("SessionStart", 30 * 60)],
+    ids=["working-past-stale-after", "idle-past-idle-expiry"],
+)
+async def test_hook_for_an_expired_session_starts_a_new_one(event: str, age_s: int) -> None:
+    """The expired session is pruned before the hook, so the hook sees an unknown session: no
+    `codex.finished`, a fresh `since` and no project carried over (the hook has no `cwd`).
+    """
+    clock = FakeClock()
+    rig = build(clock)
+    rig.source.handle_hook(hook(event))
+    clock.advance(age_s)
+    subscription = rig.events.subscribe()
+    rig.source.handle_hook(hook("Stop", cwd=None))
+    assert rig.sessions() == [
+        {"id": "s1", "project": "", "state": "done", "since": clock.now().isoformat()}
+    ]
+    assert drain(subscription) == []
 
 
 async def test_hook_prunes_other_expired_sessions() -> None:

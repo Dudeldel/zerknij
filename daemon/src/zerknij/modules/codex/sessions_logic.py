@@ -118,7 +118,10 @@ def apply_hook(
         since = now
     else:
         since = current.since
-    session = CodexSession(hook.session_id, project, state, since, last_event_at=now)
+    # A hook sets the state itself, so it clears the daemon flag.
+    session = CodexSession(
+        hook.session_id, project, state, since, last_event_at=now, daemon_flag=False
+    )
     return Outcome(session, event)
 
 
