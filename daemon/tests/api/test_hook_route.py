@@ -6,6 +6,7 @@ The Claude route on top of it is covered in `tests/modules/claude/test_routes.py
 import asyncio
 import contextlib
 import json
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -302,6 +303,33 @@ async def test_chunked_body_over_limit_is_413(
     status, raw = await post(client, chunks())  # type: ignore[arg-type]
     assert (status, *error_of(raw)) == TOO_LARGE
     assert received == []
+
+
+async def test_unexpected_parser_exception_is_500_with_class_name_only(
+    aiohttp_client: AiohttpClient,
+    hub: ClientHub,
+    received: list[StubHook],
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A parser bug that quotes the body must not reach aiohttp's own error log."""
+
+    def leaky_parse(body: bytes) -> StubHook:
+        raise ValueError(MARKER + body.decode())
+
+    routes = hook_routes(PATH, leaky_parse, received.append, log_name="stub")
+    client = await aiohttp_client(build_app(hub, TOKEN, extra_routes=routes))
+    caplog.set_level(logging.DEBUG)
+    with structlog.testing.capture_logs() as entries:
+        status, raw = await post(client, body_of(prompt=MARKER))
+    assert (status, *error_of(raw)) == (500, "failed", "Błąd obsługi hooka (ValueError)")
+    assert entries == [{"event": "stub_hook_failed", "log_level": "error", "error": "ValueError"}]
+    assert received == []
+    out, err = capsys.readouterr()
+    records = repr([(r.name, r.msg, r.args, r.exc_info, r.exc_text) for r in caplog.records])
+    for text in (json.dumps(entries, default=repr), caplog.text, records, out, err, raw.decode()):
+        assert MARKER not in text
+    assert not [r for r in caplog.records if r.name == "aiohttp.server"]
 
 
 async def test_sink_exception_is_500_with_class_name_only(

@@ -160,8 +160,20 @@ def hook_routes[H: ParsedHook](
         await _default_expect_handler(request)
         return None
 
+    def failed(exc: Exception) -> str:
+        """Logs the failure (without exc_info: the traceback and exception text could carry the
+        body) and returns the exception class name.
+        """
+        name = type(exc).__name__
+        log.error(failed_event, error=name)
+        return name
+
+    def failed_response(name: str) -> web.Response:
+        return error_response("failed", f"Błąd obsługi hooka ({name})", status=500)
+
     async def handle(request: web.Request) -> web.StreamResponse:
         body, body_bytes = await _read_capped(request)
+        failure: str | None = None
         try:
             if body is None:
                 raise HookRejected(*TOO_LARGE)
@@ -169,16 +181,20 @@ def hook_routes[H: ParsedHook](
         except HookRejected as rejected:
             log.info(rejected_event, code=rejected.code, body_bytes=body_bytes)
             return error_response(rejected.code, rejected.message, status=rejected.status)
+        except Exception as exc:
+            # A parser bug: aiohttp's default 500 would log the exception text, which may quote
+            # the body.
+            failure = failed(exc)
+        if failure is not None:
+            return failed_response(failure)
         log.debug(hook_event, hook_event=hook.event, session_id=hook.session_id)
         try:
             # Synchronously: the event is in the EventBus before 204 leaves the handler.
             sink(hook)
         except Exception as exc:
-            # Without exc_info: the traceback and exception text could carry data beyond the
-            # constants.
-            name = type(exc).__name__
-            log.error(failed_event, error=name)
-            return error_response("failed", f"Błąd obsługi hooka ({name})", status=500)
+            failure = failed(exc)
+        if failure is not None:
+            return failed_response(failure)
         return web.Response(status=204)
 
     return [web.post(path, handle, expect_handler=expect)]
