@@ -6,6 +6,7 @@ The desk station's display in C11 on LVGL 9.6: in the browser via WebAssembly (a
 - ESP32-S3 over USB: spec `../daemon/docs/superpowers/specs/2026-10-06-display-esp-design.md`, plan `../daemon/docs/superpowers/plans/2026-10-06-display-esp.md` (tasks E1–E6).
 - Computer stats: plan `../daemon/docs/superpowers/plans/2026-10-07-staty-komputera.md` (tasks E1, E2). Discord: spec `../daemon/docs/superpowers/specs/2026-10-07-discord-design.md`, plan `../daemon/docs/superpowers/plans/2026-10-07-discord.md` (tasks E1, E2, plus E3 from snapshot approval).
 - Specs and plans are in Polish and kept as they are.
+- A new daemon topic: the daemon side (model, lock policy, schema, samples) is in `../daemon/docs/modules.md` (section 11); here it needs the topic and its parser in `src/model/ds_topics.*` and `ds_proto.c`, and a screen or tile in `src/ui/scr_*.c` with snapshot tests. The display skips topics it does not know.
 
 ## Build and tests
 

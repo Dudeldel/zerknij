@@ -13,9 +13,9 @@ Written in Polish during development and kept as they are (`docs/superpowers/`);
 
 ## Project decisions
 
-- Integrations are modules: one package per integration in `src/zerknij/modules/<id>/` (manifest `MODULE` in its `__init__.py`, registered in `BUILTIN_MODULES`), tests in `tests/modules/<id>/`; nothing is wired by hand in `app.py`.
+- Integrations are modules: one package per integration in `src/zerknij/modules/<id>/` (manifest `MODULE` in its `__init__.py`, registered in `BUILTIN_MODULES`), tests in `tests/modules/<id>/`; nothing is wired by hand in `app.py`. Adding one from the module template (`src/zerknij/modules/_template/`): `docs/modules.md`.
 - OS-specific code only in `platform/`; consumers depend on capability Protocols and get them through `Platform` (`tests/test_platform_boundary.py`).
-- Modules talk only through core contracts (topics, actions, events) and services (`provides`/`requires`); no imports between modules and none of `zerknij.config` (`tests/test_module_contract.py`). The lock policy lives in the topic and event declarations (`TopicSpec.lock`, `EventSpec.locked_fields`), and `tests/core/test_privacy.py` pins the non-hidden topics and locked event fields of the whole catalog.
+- Modules talk only through core contracts (topics, actions, events) and services (`provides`/`requires`); no imports between modules and none of `zerknij.config` (`tests/test_module_contract.py`). The lock policy lives in the topic and event declarations (`TopicSpec.lock`, `EventSpec.locked_fields`), and `tests/core/test_privacy.py` pins the lock policy of every topic and the locked event fields of the whole catalog.
 - Screen lock detection matters most: logind `LockedHint` is the primary source, `org.gnome.ScreenSaver.ActiveChanged` the fallback.
 - Bitbucket through the REST API per repo, not through the Atlassian Rovo MCP (agent cost).
 - `health` is visible while locked and passes every source's `error.message` unchanged. Every integration therefore builds error messages only from constants (service, HTTP status, exception class name), with a test that the response content is not in `error.message`.
