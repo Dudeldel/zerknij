@@ -481,6 +481,8 @@ The "ekran USB" line is one of: disabled, no board connected, connected (port, f
 | `~/.config/systemd/user/zerknij.service` | service unit (from `install-service`) | 0644 |
 | `~/.config/zerknij/claude-hook.sh` | Claude Code hook script (from `claude-hooks install`) | 0700 |
 | `~/.claude/settings.json.bak-<time>` | copy of `settings.json` before every change by `claude-hooks` | mode of the original |
+| `~/.config/zerknij/codex-hook.sh` | Codex hook script (from `codex-hooks install`, removed by `codex-hooks uninstall`) | 0700 |
+| `~/.codex/hooks.json.bak-<time>` | copy of Codex's `hooks.json` before every change by `codex-hooks` (in `codex.codex_home` when set) | mode of the original |
 | Chrome extension settings (token, daemon address) | in the Chrome profile (`chrome.storage.local`), removed together with the extension | — |
 | `~/.config/autostart/thunderbird.desktop` | Thunderbird autostart in GNOME, created by hand | 0644 |
 | `/etc/udev/rules.d/70-zerknij-esp.rules` (formerly `70-deskstation-esp.rules`) | udev rule for the USB display board (ModemManager ignores it, `uaccess`), created with `sudo` | 0644 |
@@ -566,3 +568,57 @@ Check: in a Claude Code session `/hooks` shows the new entries, and `uv run zerk
 - **`ccusage: …` errors** (in `doctor` for `claude: ccusage`, `claude_stats_failed` in the log): `ccusage: nie można uruchomić (FileNotFoundError)` (cannot start) means a wrong path in `claude.ccusage_command`; `ccusage: kod wyjścia N` (exit code N) shows stderr in `journalctl --user -u zerknij` (entry `ccusage_failed`). Limits keep working, and `stats` stay from the last successful read.
 - **Hooks do not work:** `uv run zerknij doctor`, the item `claude: hooki` says what is missing (entries, an up-to-date script after changing `api.listen`, `curl`). Usually running `uv run zerknij claude-hooks install` again is enough.
 - **A stopped daemon does not disturb Claude Code:** the hook script waits for the daemon at most 1 s, always exits with code 0 and prints nothing.
+
+## Codex
+
+The `codex` module shows the Codex plan limits (`codex_usage`, from a short-lived `codex app-server`; the login stays in Codex) and Codex CLI sessions (`codex_sessions`, from hooks). It works only with a `codex` section in `~/.config/zerknij/config.yaml`.
+
+### Config
+
+```yaml
+codex:
+  codex_command:
+    - /home/user/.nvm/versions/node/v20.20.2/bin/node
+    - /home/user/.nvm/versions/node/v20.20.2/bin/codex
+  codex_home: null        # null: $CODEX_HOME, else ~/.codex
+  usage_interval_s: 300   # at least 60
+```
+
+- `codex_command` is a string or a list (an argv prefix), default `codex`. The npm `codex` is a `#!/usr/bin/env node` script, and the service's `PATH` has no nvm, so the service needs absolute paths of both `node` and `codex` (`which node codex` in a terminal with nvm). After a Node version change, update both paths.
+- `codex_home` is Codex's data directory; the hooks go to `hooks.json` in it.
+- `codex: {}` turns the module on with the defaults.
+
+Then `systemctl --user restart zerknij`.
+
+### Codex hooks
+
+```bash
+uv run zerknij codex-hooks install
+```
+
+- Adds seven entries to `~/.codex/hooks.json` (`SessionStart`, `UserPromptSubmit`, `PermissionRequest`, `PostToolUse`, `Stop`, `Interrupt`, `SessionEnd`), each running `~/.config/zerknij/codex-hook.sh <event>` with a 5 s timeout. Other keys, groups and other people's hooks stay.
+- Before every change it writes a copy `hooks.json.bak-<time>`, byte-identical to the original; running it again duplicates nothing ("już zainstalowane", already installed, no new copy).
+- An invalid `hooks.json` is left untouched; the command prints its path and what is wrong.
+- The script forwards the hook body to the daemon (`POST /hooks/codex`, at most 1 s), prints `{}` for `Stop` and nothing for the other events, and always exits with code 0.
+
+**Trust the hooks in Codex.** Codex skips new or changed hooks until you accept them: run `codex`, type `/hooks` and accept the Zerknij hooks. Zerknij never writes this trust itself. Changing the entries (e.g. `uninstall` and `install` again) may ask for trust again.
+
+`uv run zerknij codex-hooks uninstall` removes only the Zerknij entries (with a copy) and the `codex-hook.sh` script.
+
+### Check
+
+`uv run zerknij doctor` has five Codex lines:
+
+- `codex: program`: the version from `codex --version`.
+- `codex: limity` (limits): the 5-hour and weekly windows; `—` for a window the plan does not have.
+- `codex: hooki` (hooks): ✔ `7 hooków, skrypt …`; ✘ names the missing events, a stale script (after changing `api.listen`), or a missing `curl`.
+- `codex: zaufanie hooków` (hook trust), read from `hooks/list` of the app-server: ✔ `zaufane (7)`; ✘ `niezaufane: …` (not trusted yet) or `zmienione od zaufania: …` (changed since trusted) means accepting them in `/hooks`; `Codex nie widzi hooków Zerknij` means Codex does not list them (run `codex-hooks install`, check `codex_home`).
+- `codex: demon` (the Codex background daemon): ✔ `połączono` (connected) or `brak gniazda (Codex w tle nie działa)` (no socket, Codex not running in the background); ✘ when the socket does not answer.
+
+### Troubleshooting (Codex)
+
+- **`Codex: nie znaleziono programu`** (program not found): a wrong path in `codex.codex_command`; the service does not see nvm's `PATH`.
+- **`Codex: app-server zakończył się`** (app-server exited) with an npm `codex` given alone: `/usr/bin/env node` found a system Node that is too old; use the list `[node, codex]`.
+- **`Codex: brak logowania`** (not logged in): log in to Codex (`codex login` in a terminal).
+- **Sessions do not show up:** `codex: hooki` and `codex: zaufanie hooków` in `doctor`. Usually `codex-hooks install` again and accepting the hooks in `/hooks` is enough.
+- **A stopped daemon does not disturb Codex:** the hook script waits for the daemon at most 1 s and always exits with code 0.

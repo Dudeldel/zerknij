@@ -17,6 +17,7 @@ from zerknij.core.sections import SecretsModel
 from zerknij.modules.codex.appserver import AppServerClient, client_version
 from zerknij.modules.codex.checks import codex_checks
 from zerknij.modules.codex.config import CODEX_SECTION, CodexConfig
+from zerknij.modules.codex.hooks import CODEX_HOOKS_COMMAND
 from zerknij.modules.codex.routes import codex_hook_routes
 from zerknij.modules.codex.sessions import CodexSessionsSource
 from zerknij.modules.codex.sessions_logic import FINISHED, NEEDS_INPUT, CodexSessionsData
@@ -70,4 +71,5 @@ MODULE: Module[CodexConfig, SecretsModel] = Module(
     ),
     # No fields while locked: the project name is content.
     events=(EventSpec(FINISHED), EventSpec(NEEDS_INPUT)),
+    commands=(CODEX_HOOKS_COMMAND,),
 )

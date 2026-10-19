@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """A fake `codex` program for tests: `--version` and `app-server` replaying recorded exchanges.
 
-Usage: `fake_codex.py [--scenario NAME] [--pid-file PATH] [--record PATH] <codex arguments>`.
+Usage: `fake_codex.py [--scenario NAME] [--pid-file PATH] [--record PATH] [--hook-script PATH]
+<codex arguments>`.
 Its own options come before the Codex arguments; without `--scenario` it plays `success`.
 
 - `--version` prints `codex-cli 0.159.3`.
 - `app-server` reads JSONL requests on stdin and answers them from
   `tests/modules/codex/recordings/<scenario>.jsonl`: each request is matched with the recorded
   `send` of the same method, and the `recv` lines after that `send` (up to the next one) are
-  written back, the response `id` set to the live request id. The `hooks_*` scenarios answer
-  `initialize` from `success.jsonl` and `hooks/list` from `hooks_list_<status>.json`
-  (`hooks_missing`: no hooks). Further scenarios are synthesized: `hang` (reads stdin, never
+  written back, the response `id` set to the live request id; a request with no recorded
+  `send` gets the error -32601 (method not found). The `hooks_*` scenarios answer
+  as `success.jsonl` and `hooks/list` from `hooks_list_<status>.json`
+  (`hooks_missing`: no hooks); with `--hook-script PATH` the recorded probe commands
+  (`/home/user/bin/probe_hook.py <Event>`) name that script instead, as zerknij's own entries
+  would (`<quoted PATH> <Event>`). Further scenarios are synthesized: `hang` (reads stdin, never
   answers), `exit_early` (exits after the first request), `garbage` (a non-JSON line),
   `long_line` (a line over 1 MiB), `other_error` (code -32603 with the logged-out phrase) and
   `invalid_request` (code -32600 without it).
@@ -24,6 +28,7 @@ Its own options come before the Codex arguments; without `--scenario` it plays `
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -33,7 +38,7 @@ from typing import Any
 RECORDINGS = Path(__file__).resolve().parents[1] / "modules" / "codex" / "recordings"
 VERSION = "codex-cli 0.159.3"
 MARKER = "SEKRET"
-OWN_OPTIONS = ("--scenario", "--pid-file", "--record")
+OWN_OPTIONS = ("--scenario", "--pid-file", "--record", "--hook-script")
 SYNTHETIC = ("hang", "exit_early", "garbage", "long_line", "other_error", "invalid_request")
 # Error code and message of the synthesized error scenarios.
 ERRORS = {
@@ -41,7 +46,10 @@ ERRORS = {
     "invalid_request": (-32600, f"{MARKER} invalid request"),
 }
 HOOK_SCENARIOS = ("hooks_untrusted", "hooks_trusted", "hooks_modified", "hooks_missing")
+# The probe script D0 recorded `hooks/list` with.
+PROBE_SCRIPT = "/home/user/bin/probe_hook.py"
 LONG_LINE_BYTES = 2 * 1024 * 1024
+METHOD_NOT_FOUND = -32601
 
 
 def fake_codex_command(scenario: str = "success", *options: str) -> list[str]:
@@ -71,25 +79,36 @@ def _replies_by_method(entries: list[dict[str, Any]]) -> dict[str, list[dict[str
     return replies
 
 
-def _hooks_reply(scenario: str) -> dict[str, Any]:
+def _hooks_reply(scenario: str, hook_script: str | None) -> dict[str, Any]:
     if scenario == "hooks_missing":
         result = {"data": [{"cwd": "/", "hooks": [], "warnings": [], "errors": []}]}
         return {"id": 0, "result": result}
     status = scenario.removeprefix("hooks_")
     entry = json.loads((RECORDINGS / f"hooks_list_{status}.json").read_text(encoding="utf-8"))
     message: dict[str, Any] = entry["msg"]
+    if hook_script is not None:
+        for listed in message["result"]["data"]:
+            for hook in listed["hooks"]:
+                event = hook["command"].removeprefix(f"{PROBE_SCRIPT} ")
+                hook["command"] = f"{shlex.quote(hook_script)} {event}"
     return message
 
 
-def _scripted_replies(scenario: str) -> dict[str, list[dict[str, Any]]]:
+def _scripted_replies(scenario: str, hook_script: str | None) -> dict[str, list[dict[str, Any]]]:
     if scenario in HOOK_SCENARIOS:
         replies = _replies_by_method(_load_jsonl("success"))
-        return {"initialize": replies["initialize"], "hooks/list": [_hooks_reply(scenario)]}
+        return {**replies, "hooks/list": [_hooks_reply(scenario, hook_script)]}
     return _replies_by_method(_load_jsonl(scenario))
 
 
 def _answer(replies: dict[str, list[dict[str, Any]]], request: dict[str, Any]) -> None:
-    for message in replies.get(request.get("method", ""), []):
+    method = request.get("method", "")
+    if method not in replies and "id" in request:
+        # A request the scenario has no recording for gets JSON-RPC's "Method not found" at once
+        # (e.g. the `hooks/list` of `doctor` in a limits scenario), instead of a timeout.
+        _write({"error": {"code": METHOD_NOT_FOUND, "message": "unknown"}, "id": request["id"]})
+        return
+    for message in replies.get(method, []):
         if "method" not in message and "id" in request:
             message = {**message, "id": request["id"]}
         _write(message)
@@ -114,7 +133,9 @@ def _synthetic(scenario: str, request: dict[str, Any]) -> None:
         _write({"error": {"code": code, "message": message}, "id": request["id"]})
 
 
-def _app_server(scenario: str, pid_file: str | None, record: str | None) -> None:
+def _app_server(
+    scenario: str, pid_file: str | None, record: str | None, hook_script: str | None
+) -> None:
     if pid_file is not None:
         child = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(60)"],
@@ -125,7 +146,7 @@ def _app_server(scenario: str, pid_file: str | None, record: str | None) -> None
         Path(pid_file).write_text(f"{os.getpid()}\n{child.pid}\n", encoding="utf-8")
     sys.stderr.write(f"2026-10-19T10:00:00Z INFO codex_app_server: {MARKER} account details\n")
     sys.stderr.flush()
-    replies = {} if scenario in SYNTHETIC else _scripted_replies(scenario)
+    replies = {} if scenario in SYNTHETIC else _scripted_replies(scenario, hook_script)
     for line in sys.stdin:
         request = json.loads(line)
         if record is not None:
@@ -157,7 +178,7 @@ def main(argv: list[str]) -> int:
         print(VERSION)
         return 0
     if argv == ["app-server"]:
-        _app_server(scenario, pid_file, record)
+        _app_server(scenario, pid_file, record, options.get("--hook-script"))
         return 0
     sys.stderr.write(f"fake codex: unexpected arguments {argv}\n")
     return 2

@@ -26,6 +26,8 @@ from zerknij.logging_setup import SecretMasker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.claude.hooks import HOOK_EVENTS
 from zerknij.modules.claude.routes import HOOK_PATH
+from zerknij.modules.codex.hooks import HOOK_EVENTS as CODEX_HOOK_EVENTS
+from zerknij.modules.codex.routes import HOOK_PATH as CODEX_HOOK_PATH
 from zerknij.modules.google import GOOGLE_SECTION
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
@@ -436,6 +438,104 @@ def test_claude_hooks_with_unreadable_config_use_the_default_api_address(
     (tmp_path / "config" / "config.yaml").write_text("api: [zepsute\n", encoding="utf-8")
     assert main(["claude-hooks", "install"]) == 0
     assert f"http://127.0.0.1:8765{HOOK_PATH}" in script.read_text(encoding="utf-8")
+
+
+TRUST_LINES = (
+    "Zaufaj hookom w Codex: uruchom codex, wpisz /hooks i zaakceptuj hooki Zerknij.\n"
+    "Do tego czasu Codex je pomija, a zerknij doctor pokazuje ✘ przy „codex: zaufanie hooków”.\n"
+)
+
+
+def test_codex_hooks_install_and_uninstall(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "config"))
+    hooks_file = tmp_path / "codex" / "hooks.json"  # `CODEX_HOME` from conftest.py
+    script = tmp_path / "config" / "codex-hook.sh"
+    events = ", ".join(CODEX_HOOK_EVENTS)
+    assert main(["codex-hooks", "install"]) == 0
+    out, err = capsys.readouterr()
+    assert out == (
+        f"Dodano hooki Zerknij w {hooks_file}: {events}\n"
+        f"Skrypt hooka: {script} (zapisany)\n" + TRUST_LINES
+    )
+    assert err == (
+        f"Uwaga: brak {tmp_path / 'config' / 'api_token'};"
+        " hook zacznie działać po pierwszym `zerknij run`\n"
+    )
+    assert f"http://127.0.0.1:8765{CODEX_HOOK_PATH}" in script.read_text(encoding="utf-8")
+
+    (tmp_path / "config" / "api_token").write_text(TOKEN + "\n", encoding="ascii")
+    assert main(["codex-hooks", "install"]) == 0
+    out, err = capsys.readouterr()
+    assert out == (
+        f"Hooki Zerknij już zainstalowane w {hooks_file}\nSkrypt hooka: {script}\n" + TRUST_LINES
+    )
+    assert err == ""
+
+    assert main(["codex-hooks", "uninstall"]) == 0
+    out, err = capsys.readouterr()
+    (backup,) = hooks_file.parent.glob("hooks.json.bak-*")
+    assert out == (
+        f"Usunięto wpisy hooków Zerknij z {hooks_file}: {len(CODEX_HOOK_EVENTS)}\n"
+        f"Kopia poprzedniej wersji: {backup}\n"
+        f"Usunięto skrypt {script}\n"
+    )
+    assert json.loads(hooks_file.read_text(encoding="utf-8")) == {}
+    assert not script.exists()
+
+    assert main(["codex-hooks", "uninstall"]) == 0
+    assert capsys.readouterr().out == f"Brak hooków Zerknij w {hooks_file}\n"
+
+
+def test_codex_hooks_install_into_a_user_file_shows_the_backup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "config"))
+    hooks_file = tmp_path / "codex" / "hooks.json"
+    hooks_file.parent.mkdir()
+    hooks_file.write_text('{"hooks": {}}\n', encoding="utf-8")
+    assert main(["codex-hooks", "install"]) == 0
+    (backup,) = hooks_file.parent.glob("hooks.json.bak-*")
+    assert f"\nKopia poprzedniej wersji: {backup}\n" in capsys.readouterr().out
+
+
+def test_codex_hooks_follow_the_configured_codex_home(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "config"))
+    (tmp_path / "config").mkdir(mode=0o700)
+    (tmp_path / "config" / "config.yaml").write_text(
+        f"version: 2\ncodex:\n  codex_home: {tmp_path / 'moj-codex'}\n", encoding="utf-8"
+    )
+    assert main(["codex-hooks", "install"]) == 0
+    assert (tmp_path / "moj-codex" / "hooks.json").is_file()
+    assert not (tmp_path / "codex").exists()
+
+
+def test_codex_hooks_with_a_bad_hooks_file_exit_1(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "config"))
+    hooks_file = tmp_path / "codex" / "hooks.json"
+    hooks_file.parent.mkdir()
+    hooks_file.write_text('{"hooks": ', encoding="utf-8")
+    for operation in ("install", "uninstall"):
+        assert main(["codex-hooks", operation]) == 1
+        out, err = capsys.readouterr()
+        assert out == ""
+        assert err == f"{hooks_file}: niepoprawny JSON (linia 1, kolumna 11); plik bez zmian\n"
+    assert hooks_file.read_text(encoding="utf-8") == '{"hooks": '
+    assert not (tmp_path / "config" / "codex-hook.sh").exists()
+
+
+def test_codex_hooks_help_comes_with_the_module_commands(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    build_parser().print_help()
+    out = capsys.readouterr().out
+    assert "dodaj lub usuń hooki Codex" in out
+    assert out.index("codex-hooks") > out.index("claude-hooks")
 
 
 def test_command_context_reads_the_client_url_on_demand(

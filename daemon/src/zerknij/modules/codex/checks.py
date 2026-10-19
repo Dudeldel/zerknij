@@ -1,20 +1,39 @@
-"""`doctor` lines of the Codex module: the program and its version, the limits and the Codex
-daemon.
+"""`doctor` lines of the Codex module: the program and its version, the limits, the hooks in
+`hooks.json`, their trust in Codex, and the Codex daemon.
 
-They start the configured program (`--version`, and one short-lived app-server for the
-limits), make one handshake with the Codex daemon's socket, and write nothing.
+They start the configured program (`--version`, and short-lived app-servers for the limits and
+`hooks/list`), make one handshake with the Codex daemon's socket, and write nothing: not
+`hooks.json`, not the hook script, and never hook trust.
 """
 
+import shutil
+from pathlib import Path
+from typing import Any
+
+from zerknij import paths
+from zerknij.core import hook_files
 from zerknij.core.checks import Check
 from zerknij.core.clock import WEEKDAYS_SHORT_PL
 from zerknij.core.errors import SourceFailure
 from zerknij.core.modules import DoctorCheck
-from zerknij.modules.codex.appserver import AppServerClient, client_version, codex_version
+from zerknij.modules.codex import hooks
+from zerknij.modules.codex.appserver import (
+    BAD_RESPONSE,
+    AppServerClient,
+    client_version,
+    codex_version,
+)
 from zerknij.modules.codex.config import CodexConfig
 from zerknij.modules.codex.usage import UsageWindow, parse_rate_limits
 from zerknij.modules.codex.watcher import daemon_socket, probe_daemon
 
 MISSING = "—"
+HOOKS_HINT = "(zerknij codex-hooks install)"
+TRUST_HINT = "uruchom codex, wpisz /hooks i zaakceptuj"
+TRUSTED = "trusted"
+MODIFIED = "modified"
+# `hooks/list` lists user hooks for any directory (D0, L7); `/` is the one D0 tried.
+TRUST_CWD = Path("/")
 
 
 def _percent(window: UsageWindow | None) -> str:
@@ -67,10 +86,100 @@ async def check_codex_daemon(config: CodexConfig) -> Check:
     return Check(name, False, f"gniazdo nie odpowiada ({probe.error})")
 
 
-def codex_checks(config: CodexConfig, *, client_url: str) -> list[DoctorCheck]:
-    """The module's `doctor` checks in order (program, limits, daemon), one line each.
+def _script() -> Path:
+    # Absolute as in `codex-hooks install` (Codex runs the hook in the session directory).
+    return paths.codex_hook_script().absolute()
 
-    `client_url` is for the hook checks that come later.
+
+def check_codex_hooks(config: CodexConfig, client_url: str) -> Check:
+    """Entries in `hooks.json` and the script as `codex-hooks install` would leave them now."""
+    name = "codex: hooki"
+    script = _script()
+    try:
+        document = hooks.load_hooks(hooks.hooks_file(config.home()))
+    except hooks.HooksError as exc:
+        return Check(name, False, str(exc))
+    present = hooks.installed_events(document, script)
+    missing = [event for event in hooks.HOOK_EVENTS if event not in present]
+    if missing:
+        return Check(name, False, f"brak hooków: {', '.join(missing)} {HOOKS_HINT}")
+    expected = hooks.hook_script(paths.api_token_file().absolute(), hooks.hook_url(client_url))
+    if not hook_files.script_is_current(script, expected):
+        return Check(name, False, f"skrypt {script} nieaktualny {HOOKS_HINT}")
+    if shutil.which("curl") is None:
+        return Check(name, False, "brak curl w PATH")
+    return Check(name, True, f"{len(hooks.HOOK_EVENTS)} hooków, skrypt {script}")
+
+
+def _event_names() -> dict[str, str]:
+    """`hooks/list` names events in camelCase (`permissionRequest`)."""
+    return {event[0].lower() + event[1:]: event for event in hooks.HOOK_EVENTS}
+
+
+def _our_statuses(result: dict[str, Any], script: Path) -> dict[str, set[str]] | None:
+    """The `trustStatus` values of our hooks by event; None for an unexpected shape.
+
+    Other hooks, and entries of an unexpected shape inside the lists, are not ours and are
+    skipped; nothing from them goes further.
+    """
+    data = result.get("data")
+    if not isinstance(data, list):
+        return None
+    names = _event_names()
+    statuses: dict[str, set[str]] = {}
+    for listed in data:
+        if not isinstance(listed, dict):
+            continue
+        entries = listed.get("hooks")
+        if not isinstance(entries, list):
+            return None
+        for hook in entries:
+            if not isinstance(hook, dict) or hook.get("handlerType") != "command":
+                continue
+            event_name = hook.get("eventName")
+            event = names.get(event_name) if isinstance(event_name, str) else None
+            if event is None or hook.get("command") != hooks.hook_command(script, event):
+                continue
+            status = hook.get("trustStatus")
+            statuses.setdefault(event, set()).add(status if isinstance(status, str) else "")
+    return statuses
+
+
+def trust_check(result: dict[str, Any], script: Path) -> Check:
+    """The `codex: zaufanie hooków` line from the `result` of `hooks/list`."""
+    name = "codex: zaufanie hooków"
+    statuses = _our_statuses(result, script)
+    if statuses is None:
+        return Check(name, False, BAD_RESPONSE)
+    seen = [event for event in hooks.HOOK_EVENTS if event in statuses]
+    # Any status other than trusted or modified (untrusted, or one Codex adds later) is untrusted.
+    untrusted = [event for event in seen if statuses[event] - {TRUSTED, MODIFIED}]
+    modified = [event for event in seen if event not in untrusted and MODIFIED in statuses[event]]
+    problems = []
+    if untrusted:
+        problems.append(f"niezaufane: {', '.join(untrusted)}")
+    if modified:
+        problems.append(f"zmienione od zaufania: {', '.join(modified)}")
+    if problems:
+        return Check(name, False, f"{'; '.join(problems)}; {TRUST_HINT}")
+    if len(seen) < len(hooks.HOOK_EVENTS):
+        return Check(name, False, f"Codex nie widzi hooków Zerknij {HOOKS_HINT}")
+    return Check(name, True, f"zaufane ({len(seen)})")
+
+
+async def check_codex_hook_trust(config: CodexConfig) -> Check:
+    """Trust as Codex reports it in `hooks/list`; zerknij never reads or writes it itself."""
+    client = AppServerClient(config.codex_command, codex_home=config.codex_home)
+    try:
+        result = await client.hooks_list(TRUST_CWD)
+    except SourceFailure as exc:
+        return Check("codex: zaufanie hooków", False, exc.message)
+    return trust_check(result, _script())
+
+
+def codex_checks(config: CodexConfig, *, client_url: str) -> list[DoctorCheck]:
+    """The module's `doctor` checks in order (program, limits, hooks, hook trust, daemon), one
+    line each.
     """
 
     async def program() -> list[Check]:
@@ -79,7 +188,13 @@ def codex_checks(config: CodexConfig, *, client_url: str) -> list[DoctorCheck]:
     async def usage() -> list[Check]:
         return [await check_codex_usage(config)]
 
+    async def hooks_installed() -> list[Check]:
+        return [check_codex_hooks(config, client_url)]
+
+    async def hook_trust() -> list[Check]:
+        return [await check_codex_hook_trust(config)]
+
     async def daemon() -> list[Check]:
         return [await check_codex_daemon(config)]
 
-    return [program, usage, daemon]
+    return [program, usage, hooks_installed, hook_trust, daemon]

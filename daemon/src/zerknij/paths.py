@@ -71,3 +71,7 @@ def codex_home() -> Path:
     if override:
         return Path(override)
     return Path.home() / ".codex"
+
+
+def codex_hook_script() -> Path:
+    return config_dir() / "codex-hook.sh"

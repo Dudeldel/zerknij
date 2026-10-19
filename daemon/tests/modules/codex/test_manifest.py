@@ -4,6 +4,7 @@ from zerknij.core.modules import EventSpec, TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.codex import CODEX_SECTION, MODULE, _sessions_count
 from zerknij.modules.codex.config import CodexConfig
+from zerknij.modules.codex.hooks import CODEX_HOOKS_COMMAND
 from zerknij.modules.codex.sessions_logic import CodexSessionsData
 from zerknij.modules.codex.usage import CodexUsageData
 
@@ -30,7 +31,7 @@ def test_manifest() -> None:
     assert MODULE.provides == ()
     assert MODULE.requires == ()
     assert MODULE.optional_requires == ()
-    assert MODULE.commands == ()
+    assert MODULE.commands == (CODEX_HOOKS_COMMAND,)
     assert MODULE.setup is None
 
 

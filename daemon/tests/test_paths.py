@@ -103,3 +103,11 @@ def test_codex_home_defaults_to_home(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     monkeypatch.delenv("CODEX_HOME")
     assert paths.codex_home() == Path.home() / ".codex"
     assert paths.codex_home() == tmp_path / "home" / ".codex"
+
+
+def test_codex_hook_script_lives_in_the_config_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert paths.codex_hook_script() == tmp_path / "home" / ".config" / "zerknij" / "codex-hook.sh"
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "cfg"))
+    assert paths.codex_hook_script() == tmp_path / "cfg" / "codex-hook.sh"
