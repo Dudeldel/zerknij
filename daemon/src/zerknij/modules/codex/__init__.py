@@ -1,5 +1,6 @@
 """Codex: plan limits from a short-lived `codex app-server` (`codex_usage`), and Codex CLI
-sessions from hooks through `POST /hooks/codex` (`codex_sessions`).
+sessions from hooks through `POST /hooks/codex` (`codex_sessions`), enriched by a passive
+connection to the Codex daemon's socket (questions that fire no hook).
 
 The module never reads Codex's login: the app-server does, in its own process. The sessions live
 in the module's own `codex_sessions` table of the state database, created at build time
@@ -13,7 +14,7 @@ import structlog
 
 from zerknij.core.modules import EventSpec, Module, ModuleContext, ModuleParts, TopicSpec
 from zerknij.core.sections import SecretsModel
-from zerknij.modules.codex.appserver import AppServerClient
+from zerknij.modules.codex.appserver import AppServerClient, client_version
 from zerknij.modules.codex.checks import codex_checks
 from zerknij.modules.codex.config import CODEX_SECTION, CodexConfig
 from zerknij.modules.codex.routes import codex_hook_routes
@@ -21,6 +22,7 @@ from zerknij.modules.codex.sessions import CodexSessionsSource
 from zerknij.modules.codex.sessions_logic import FINISHED, NEEDS_INPUT, CodexSessionsData
 from zerknij.modules.codex.store import CodexSessionStore
 from zerknij.modules.codex.usage import CodexUsageData, CodexUsageSource
+from zerknij.modules.codex.watcher import daemon_socket
 
 __all__ = ["CODEX_SECTION", "MODULE"]
 
@@ -40,7 +42,15 @@ def _build(ctx: ModuleContext[CodexConfig, SecretsModel]) -> ModuleParts:
         # The database is a cache: the sessions still work in memory (the source logs each
         # failed read and write).
         log.warning("codex_session_table_failed", error=type(exc).__name__)
-    sessions = CodexSessionsSource(ctx.store, ctx.events, table, ctx.clock, max_items=ctx.max_items)
+    sessions = CodexSessionsSource(
+        ctx.store,
+        ctx.events,
+        table,
+        ctx.clock,
+        max_items=ctx.max_items,
+        daemon_socket=daemon_socket(ctx.config.home()),
+        client_version=client_version(),
+    )
     client = AppServerClient(ctx.config.codex_command, codex_home=ctx.config.codex_home)
     return ModuleParts(
         sources=[sessions, CodexUsageSource(client, ctx.config)],

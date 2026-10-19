@@ -1,16 +1,18 @@
-"""`doctor` lines of the Codex module: the program and its version, and the limits.
+"""`doctor` lines of the Codex module: the program and its version, the limits and the Codex
+daemon.
 
 They start the configured program (`--version`, and one short-lived app-server for the
-limits) and write nothing.
+limits), make one handshake with the Codex daemon's socket, and write nothing.
 """
 
 from zerknij.core.checks import Check
 from zerknij.core.clock import WEEKDAYS_SHORT_PL
 from zerknij.core.errors import SourceFailure
 from zerknij.core.modules import DoctorCheck
-from zerknij.modules.codex.appserver import AppServerClient, codex_version
+from zerknij.modules.codex.appserver import AppServerClient, client_version, codex_version
 from zerknij.modules.codex.config import CodexConfig
 from zerknij.modules.codex.usage import UsageWindow, parse_rate_limits
+from zerknij.modules.codex.watcher import daemon_socket, probe_daemon
 
 MISSING = "—"
 
@@ -54,8 +56,19 @@ async def check_codex_usage(config: CodexConfig) -> Check:
     return Check(name, True, detail)
 
 
+async def check_codex_daemon(config: CodexConfig) -> Check:
+    """The Codex daemon's socket; a missing one only means Codex does not run in the background."""
+    name = "codex: demon"
+    probe = await probe_daemon(daemon_socket(config.home()), client_version=client_version())
+    if probe.outcome == "connected":
+        return Check(name, True, "połączono")
+    if probe.outcome == "missing":
+        return Check(name, True, "brak gniazda (Codex w tle nie działa)")
+    return Check(name, False, f"gniazdo nie odpowiada ({probe.error})")
+
+
 def codex_checks(config: CodexConfig, *, client_url: str) -> list[DoctorCheck]:
-    """The module's `doctor` checks in order (program, limits), one line each.
+    """The module's `doctor` checks in order (program, limits, daemon), one line each.
 
     `client_url` is for the hook checks that come later.
     """
@@ -66,4 +79,7 @@ def codex_checks(config: CodexConfig, *, client_url: str) -> list[DoctorCheck]:
     async def usage() -> list[Check]:
         return [await check_codex_usage(config)]
 
-    return [program, usage]
+    async def daemon() -> list[Check]:
+        return [await check_codex_daemon(config)]
+
+    return [program, usage, daemon]

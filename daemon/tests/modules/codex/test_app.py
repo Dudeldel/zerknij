@@ -8,6 +8,7 @@ from typing import Any
 import aiohttp
 
 from tests.helpers.fake_codex import MARKER, fake_codex_command
+from tests.helpers.fake_codex_daemon import FakeCodexDaemon, short_codex_home
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.wait import wait_until
 from tests.test_app import (
@@ -230,3 +231,67 @@ async def test_sessions_survive_a_daemon_restart(tmp_path: Path) -> None:
     finally:
         await second.stop()
     assert MARKER.encode() not in db_path.read_bytes()
+
+
+# --- needs input from the Codex daemon (task D4) ------------------------------------------------
+
+THREAD = "00000000-0000-7000-8000-000000000001"
+
+
+async def test_codex_daemon_question_reaches_ws_client(private_bus: str, tmp_path: Path) -> None:
+    desktop = await export_desktop(private_bus)
+    assert desktop.session is not None
+    project = tmp_path / "projekt"
+    (project / ".git").mkdir(parents=True)
+    received: list[dict[str, Any]] = []
+    with short_codex_home() as home:
+        async with FakeCodexDaemon(home) as fake:
+            daemon = make_daemon(
+                private_bus,
+                tmp_path / "state.db",
+                codex=CodexConfig(codex_command=fake_codex_command("success"), codex_home=home),
+            )
+            await daemon.start()
+            try:
+                base = f"http://127.0.0.1:{daemon.server.bound_port}"
+                async with (
+                    aiohttp.ClientSession(headers=AUTH) as http,
+                    http.ws_connect(f"{base}/api/v1/ws") as ws,
+                ):
+
+                    async def until(
+                        predicate: Callable[[dict[str, Any]], bool],
+                    ) -> dict[str, Any]:
+                        while True:
+                            message: dict[str, Any] = json.loads(await ws.receive_str(timeout=5))
+                            received.append(message)
+                            if predicate(message):
+                                return message
+
+                    def session_state(state: str) -> Callable[[dict[str, Any]], bool]:
+                        def predicate(message: dict[str, Any]) -> bool:
+                            if not sessions_topic(message):
+                                return False
+                            sessions = message["state"]["data"]["sessions"]
+                            return [s["state"] for s in sessions] == [state]
+
+                        return predicate
+
+                    await until(snapshot_with_session("active"))
+                    await fake.wait_connected()
+                    await post_hook(http, base, "UserPromptSubmit", project, session_id=THREAD)
+                    await until(session_state("working"))
+                    await fake.status(THREAD, "active", ["waitingOnUserInput"])
+                    waiting = await until(session_state("waiting_input"))
+                    assert waiting["state"]["data"]["sessions"][0]["project"] == "projekt"
+                    await fake.status(THREAD, "active", ["waitingOnApproval"])
+                    await post_hook(http, base, "PermissionRequest", project, session_id=THREAD)
+                    await fake.status(THREAD, "active", [])
+                    await until(session_state("working"))
+            finally:
+                await daemon.stop()
+                desktop.bus.disconnect()
+    needs_input = [m for m in received if is_event("codex.needs_input")(m)]
+    assert [m["data"] for m in needs_input] == [{"session_id": THREAD, "project": "projekt"}]
+    state = daemon.store.get("codex_sessions")
+    assert state is not None and state.status == TopicStatus.OK

@@ -56,7 +56,7 @@ def app_server_error(code: int) -> str:
     return f"Codex: błąd app-server ({code})"
 
 
-def _client_version() -> str:
+def client_version() -> str:
     try:
         return metadata.version("zerknij")
     except metadata.PackageNotFoundError:
@@ -244,7 +244,7 @@ class AppServerClient:
         self, process: asyncio.subprocess.Process, method: str, params: dict[str, Any] | None
     ) -> dict[str, Any]:
         assert process.stdout is not None
-        client_info = {"name": "zerknij", "version": _client_version()}
+        client_info = {"name": "zerknij", "version": client_version()}
         await _send(
             process,
             {"id": _INITIALIZE_ID, "method": "initialize", "params": {"clientInfo": client_info}},

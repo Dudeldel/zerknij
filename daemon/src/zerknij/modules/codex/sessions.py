@@ -1,13 +1,18 @@
-"""`codex_sessions` topic: Codex CLI sessions from hooks.
+"""`codex_sessions` topic: Codex CLI sessions from hooks, enriched by the Codex daemon.
 
-The source polls nothing: hooks call `handle_hook` (from the event loop thread), and `run` only
-publishes the saved sessions and removes expired ones. State is also kept in SQLite (the module's
-`codex_sessions` table) so that a daemon restart does not lose sessions.
+The source polls nothing: hooks call `handle_hook` (from the event loop thread), and `run`
+publishes the saved sessions, removes expired ones and runs the Codex daemon watcher, which calls
+`handle_thread_status`, `handle_thread_closed` and `daemon_lost`. The join key is the thread id,
+equal to the hooks' `session_id` (D0, L6); threads not known from hooks are ignored. State is
+also kept in SQLite (the module's `codex_sessions` table) so that a daemon restart does not lose
+sessions; a state the Codex daemon set comes back as working, since nothing would clear it.
 """
 
+import asyncio
 import sqlite3
 from collections.abc import Callable
 from functools import partial
+from pathlib import Path
 
 import structlog
 
@@ -22,10 +27,15 @@ from zerknij.modules.codex.sessions_logic import (
     CodexSessionItem,
     CodexSessionsData,
     CodexSessionState,
+    Outcome,
+    ThreadStatus,
+    after_daemon_lost,
     apply_hook,
+    apply_thread_status,
     is_expired,
 )
 from zerknij.modules.codex.store import CodexSessionRow, CodexSessionStore
+from zerknij.modules.codex.watcher import CodexDaemonWatcher
 
 log = structlog.get_logger(__name__)
 
@@ -44,6 +54,8 @@ class CodexSessionsSource(EventSource):
         *,
         max_items: int,
         prune_period_s: float = PRUNE_PERIOD_S,
+        daemon_socket: Path | None = None,
+        client_version: str = "0",
     ) -> None:
         self._store = store
         self._events = events
@@ -51,6 +63,8 @@ class CodexSessionsSource(EventSource):
         self._clock = clock
         self._max_items = max_items
         self._prune_period_s = prune_period_s
+        self._daemon_socket = daemon_socket  # None: no watcher
+        self._client_version = client_version
         self._sessions: dict[str, CodexSession] = {}
         self._load()
 
@@ -66,9 +80,13 @@ class CodexSessionsSource(EventSource):
             except ValueError:
                 log.warning("codex_session_row_skipped", session_id=row.id, error="UnknownState")
                 continue
-            self._sessions[row.id] = CodexSession(
+            loaded = CodexSession(
                 row.id, row.project, state, row.since, row.last_event_at, row.daemon_flag
             )
+            session = after_daemon_lost(loaded, now=self._clock.now())
+            self._sessions[row.id] = session
+            if session != loaded:
+                self._persist(partial(self._table.upsert, _row(session)))
 
     def handle_hook(self, hook: CodexHook) -> None:
         """Applies a hook: in-memory state, SQLite, topic and event, before returning.
@@ -79,13 +97,49 @@ class CodexSessionsSource(EventSource):
         changed = self._prune()
         current = self._sessions.get(hook.session_id)
         outcome = apply_hook(current, hook, now=self._clock.now(), project_of=project_name)
+        self._apply(hook.session_id, current, outcome, changed=changed)
+
+    def handle_thread_status(self, thread_id: str, status: ThreadStatus) -> None:
+        """Applies a thread status from the Codex daemon to a session known from hooks."""
+        changed = self._prune()
+        current = self._sessions.get(thread_id)
+        if current is None:
+            if changed:
+                self._publish()
+            return
+        outcome = apply_thread_status(current, status, now=self._clock.now())
+        self._apply(thread_id, current, outcome, changed=changed)
+
+    def handle_thread_closed(self, thread_id: str) -> None:
+        """A thread the Codex daemon closed: its session is removed at once, as on `SessionEnd`."""
+        changed = self._prune()
+        current = self._sessions.get(thread_id)
+        self._apply(thread_id, current, Outcome(None, None), changed=changed)
+
+    def daemon_lost(self) -> None:
+        """The Codex daemon is gone: the states it set go back to working (no event)."""
+        now = self._clock.now()
+        changed = False
+        for session_id, session in list(self._sessions.items()):
+            restored = after_daemon_lost(session, now=now)
+            if restored != session:
+                self._sessions[session_id] = restored
+                self._persist(partial(self._table.upsert, _row(restored)))
+                changed = True
+        if changed:
+            self._publish()
+
+    def _apply(
+        self, session_id: str, current: CodexSession | None, outcome: Outcome, *, changed: bool
+    ) -> None:
+        """Stores an outcome (memory, SQLite, topic), then emits its event."""
         if outcome.session is None:
             if current is not None:
-                del self._sessions[hook.session_id]
-                self._persist(partial(self._table.delete, hook.session_id))
+                del self._sessions[session_id]
+                self._persist(partial(self._table.delete, session_id))
                 changed = True
         elif outcome.session != current:
-            self._sessions[hook.session_id] = outcome.session
+            self._sessions[session_id] = outcome.session
             self._persist(partial(self._table.upsert, _row(outcome.session)))
             changed = True
         if changed:
@@ -99,6 +153,23 @@ class CodexSessionsSource(EventSource):
     async def run(self, ctx: SourceContext) -> None:
         self._prune()
         self._publish()
+        if self._daemon_socket is None:
+            await self._prune_loop(ctx)
+            return
+        watcher = CodexDaemonWatcher(
+            self._daemon_socket,
+            on_status=self.handle_thread_status,
+            on_closed=self.handle_thread_closed,
+            on_lost=self.daemon_lost,
+            client_version=self._client_version,
+        )
+        # The watcher never raises: only the prune loop can end this, and then the watcher is
+        # cancelled with it (as on stop).
+        async with asyncio.TaskGroup() as group:
+            group.create_task(watcher.run(), name="codex-daemon-watcher")
+            await self._prune_loop(ctx)
+
+    async def _prune_loop(self, ctx: SourceContext) -> None:
         while True:
             await ctx.sleep(self._prune_period_s)
             if self._prune():

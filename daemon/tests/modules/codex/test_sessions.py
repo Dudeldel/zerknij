@@ -1,4 +1,5 @@
-"""`codex_sessions` source: publishing, events, persistence, both expiries and SQLite failures."""
+"""`codex_sessions` source: publishing, events, persistence, both expiries, SQLite failures and
+statuses from the Codex daemon."""
 
 import asyncio
 import sqlite3
@@ -12,6 +13,7 @@ import pytest
 import structlog
 
 from tests.helpers.clock import FakeClock
+from tests.helpers.fake_codex_daemon import FakeCodexDaemon, short_codex_home
 from tests.helpers.wait import wait_until
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus, EventSubscription
@@ -19,7 +21,7 @@ from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.core.topics import TopicStatus
 from zerknij.modules.codex.sessions import PRUNE_PERIOD_S, CodexSessionsSource
-from zerknij.modules.codex.sessions_logic import CodexHook
+from zerknij.modules.codex.sessions_logic import CodexHook, ThreadStatus
 from zerknij.modules.codex.store import CodexSessionRow, CodexSessionStore
 
 TOPIC = "codex_sessions"
@@ -57,6 +59,7 @@ def build(
     *,
     max_items: int = 20,
     prune_period_s: float = 3600.0,
+    daemon_socket: Path | None = None,
 ) -> Rig:
     clock = clock or FakeClock()
     db = db or Database(None)
@@ -65,7 +68,14 @@ def build(
     events = EventBus(clock)
     supervisor = Supervisor(store, events, clock)
     source = CodexSessionsSource(
-        store, events, sessions, clock, max_items=max_items, prune_period_s=prune_period_s
+        store,
+        events,
+        sessions,
+        clock,
+        max_items=max_items,
+        prune_period_s=prune_period_s,
+        daemon_socket=daemon_socket,
+        client_version="1.2.3",
     )
     supervisor.add(source)
     return Rig(clock, db, sessions, store, events, supervisor, source)
@@ -417,3 +427,176 @@ async def test_unreadable_rows_are_skipped(tmp_path: Path, started: list[Rig]) -
     assert all(set(e) == {"event", "log_level", "session_id", "error"} for e in skipped)
     assert "SEKRET" not in repr(logs)
     db.close()
+
+
+# --- statuses from the Codex daemon (task D4) ---------------------------------------------------
+
+WAITING = ThreadStatus("active", frozenset({"waitingOnUserInput"}))
+ACTIVE = ThreadStatus("active", frozenset())
+
+
+def kinds(subscription: EventSubscription) -> list[str]:
+    return [event.kind for event in drain(subscription)]
+
+
+def states(rig: Rig) -> dict[str, str]:
+    return {item["id"]: item["state"] for item in rig.sessions()}
+
+
+async def test_needs_input_once_permission_then_flag() -> None:
+    rig = build()
+    subscription = rig.events.subscribe()
+    rig.source.handle_hook(hook("UserPromptSubmit"))
+    rig.source.handle_hook(hook("PermissionRequest"))
+    rig.source.handle_thread_status("s1", ThreadStatus("active", frozenset({"waitingOnApproval"})))
+    assert states(rig) == {"s1": "waiting_input"}
+    assert kinds(subscription) == ["codex.needs_input"]
+
+
+async def test_needs_input_once_flag_then_permission() -> None:
+    rig = build()
+    subscription = rig.events.subscribe()
+    rig.source.handle_hook(hook("UserPromptSubmit"))
+    rig.source.handle_thread_status("s1", WAITING)
+    rig.source.handle_hook(hook("PermissionRequest"))
+    assert states(rig) == {"s1": "waiting_input"}
+    events = drain(subscription)
+    assert [(e.kind, e.data) for e in events] == [
+        ("codex.needs_input", {"session_id": "s1", "project": "repo"})
+    ]
+
+
+async def test_flag_clears_to_working(tmp_path: Path) -> None:
+    db = Database(tmp_path / "state.db")
+    rig = build(db=db)
+    rig.source.handle_hook(hook("UserPromptSubmit"))
+    rig.clock.advance(5)
+    rig.source.handle_thread_status("s1", WAITING)
+    [stored] = table(db).load()
+    assert (stored.state, stored.daemon_flag) == ("waiting_input", True)
+    rig.clock.advance(5)
+    rig.source.handle_thread_status("s1", ACTIVE)
+    assert rig.sessions() == [
+        {"id": "s1", "project": "repo", "state": "working", "since": rig.clock.now().isoformat()}
+    ]
+    [stored] = table(db).load()
+    assert (stored.state, stored.daemon_flag) == ("working", False)
+    db.close()
+
+
+async def test_status_for_an_unknown_thread_is_ignored() -> None:
+    rig = build()
+    subscription = rig.events.subscribe()
+    rig.source.handle_thread_status("helper-thread", WAITING)
+    rig.source.handle_thread_closed("helper-thread")
+    state = rig.store.get(TOPIC)
+    assert state is None or state.data is None
+    assert drain(subscription) == []
+    assert rig.table.load() == []
+
+
+async def test_status_for_an_expired_session_is_ignored() -> None:
+    rig = build()
+    subscription = rig.events.subscribe()
+    rig.source.handle_hook(hook("Stop"))
+    rig.clock.advance(30 * 60)
+    rig.source.handle_thread_status("s1", WAITING)
+    assert rig.sessions() == []
+    assert drain(subscription) == []
+
+
+async def test_thread_closed_removes_the_session(tmp_path: Path) -> None:
+    db = Database(tmp_path / "state.db")
+    rig = build(db=db)
+    rig.source.handle_hook(hook("UserPromptSubmit", session_id="a"))
+    rig.source.handle_hook(hook("UserPromptSubmit", session_id="b"))
+    rig.source.handle_thread_closed("a")
+    assert rig.ids() == ["b"]
+    assert [row.id for row in table(db).load()] == ["b"]
+    db.close()
+
+
+async def test_lost_connection_returns_flagged_sessions_to_working(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = Database(tmp_path / "state.db")
+    rig = build(db=db)
+    rig.source.handle_hook(hook("UserPromptSubmit", session_id="flagged"))
+    rig.source.handle_thread_status("flagged", WAITING)
+    rig.source.handle_hook(hook("PermissionRequest", session_id="hooked"))
+    rig.source.handle_hook(hook("Stop", session_id="done"))
+    publishes: list[str] = []
+    original = rig.store.publish
+
+    def counting(name: str, data: Any) -> None:
+        publishes.append(name)
+        original(name, data)
+
+    monkeypatch.setattr(rig.store, "publish", counting)
+    subscription = rig.events.subscribe()
+    rig.clock.advance(7)
+    rig.source.daemon_lost()
+    assert states(rig) == {"flagged": "working", "hooked": "waiting_input", "done": "done"}
+    assert publishes == [TOPIC]
+    assert drain(subscription) == []
+    flags = {row.id: (row.state, row.daemon_flag) for row in table(db).load()}
+    assert flags["flagged"] == ("working", False)
+    [flagged] = [item for item in rig.sessions() if item["id"] == "flagged"]
+    assert flagged["since"] == rig.clock.now().isoformat()
+
+    rig.source.daemon_lost()  # nothing flagged any more: no publish
+    assert publishes == [TOPIC]
+    db.close()
+
+
+async def test_flag_on_load_returns_to_working(tmp_path: Path, started: list[Rig]) -> None:
+    db = Database(tmp_path / "state.db")
+    clock = FakeClock()
+    earlier = clock.now() - timedelta(minutes=5)
+    table(db).upsert(
+        CodexSessionRow("s1", "repo", "waiting_input", earlier, earlier, daemon_flag=True)
+    )
+    table(db).upsert(CodexSessionRow("s2", "repo", "waiting_input", earlier, earlier))
+    rig = build(clock, db)
+    await run(rig, started)
+    assert states(rig) == {"s1": "working", "s2": "waiting_input"}
+    rows = {row.id: (row.state, row.daemon_flag) for row in table(db).load()}
+    assert rows == {"s1": ("working", False), "s2": ("waiting_input", False)}
+    db.close()
+
+
+async def test_watcher_feeds_the_source(started: list[Rig]) -> None:
+    with short_codex_home() as home:
+        async with FakeCodexDaemon(home) as fake:
+            rig = build(daemon_socket=fake.socket)
+            subscription = rig.events.subscribe()
+            await run(rig, started)
+            await fake.wait_connected()
+            rig.source.handle_hook(hook("UserPromptSubmit"))
+            await fake.status("s1", "active", ["waitingOnUserInput"])
+            await wait_until(lambda: states(rig) == {"s1": "waiting_input"})
+            await fake.status("s1", "active", ["waitingOnApproval"])
+            await fake.status("s1", "active", [])
+            await wait_until(lambda: states(rig) == {"s1": "working"})
+            assert kinds(subscription) == ["codex.needs_input"]
+            await fake.status("s1", "active", ["waitingOnUserInput"])
+            await wait_until(lambda: states(rig) == {"s1": "waiting_input"})
+            await fake.stop()
+            await wait_until(lambda: states(rig) == {"s1": "working"})
+
+
+async def test_watcher_failure_never_errors_the_topic(started: list[Rig]) -> None:
+    with short_codex_home() as home:
+        async with FakeCodexDaemon(home) as fake:
+            rig = build(daemon_socket=fake.socket)
+            await run(rig, started)
+            await fake.wait_connected()
+            await fake.send_text("{nie json")
+            await fake.send({"id": 1, "method": "item/tool/requestUserInput"})
+            fake.drop(partial_frame=True)
+            await wait_until(lambda: fake.connections == 1 and fake.closed_connections == 1)
+            await fake.stop()
+            await asyncio.sleep(0.05)
+            assert _ok(rig)
+            rig.source.handle_hook(hook("UserPromptSubmit"))
+            assert states(rig) == {"s1": "working"}
