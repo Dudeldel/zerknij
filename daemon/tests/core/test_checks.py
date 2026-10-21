@@ -59,3 +59,15 @@ def test_from_message_keeps_the_message_code_and_parameters() -> None:
     check = Check.from_message("check_name.thing", True, message, name_params={"id": "7"})
     assert (check.code, dict(check.params)) == ("check.found", {"count": 2, "where": "tu"})
     assert render_check(check, TEXTS).detail == "znaleziono 2 w tu"
+
+
+def test_check_copies_its_parameters_and_is_not_hashable() -> None:
+    where = ["a", "b"]
+    params = {"count": 1, "where": where}
+    check = Check("check_name.fixed", True, "check.found", params)
+    where.append("c")
+    params["count"] = 2
+    assert render_check(check, TEXTS).detail == "znaleziono 1 w a/b"
+    assert isinstance(check.params, dict) and check.params["where"] == ("a", "b")
+    with pytest.raises(TypeError):
+        hash(check)

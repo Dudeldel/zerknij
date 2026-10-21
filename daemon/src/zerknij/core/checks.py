@@ -6,10 +6,20 @@ runtime failure (a `SourceFailure`, a platform error) is passed through `check.m
 `Check.plain` wraps a finished text for lines not converted to codes yet.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from zerknij.core.i18n import Message, Param, Texts
+
+
+def _copy_params(params: Mapping[str, Param]) -> dict[str, Param]:
+    return {
+        name: value
+        if isinstance(value, str | Message) or not isinstance(value, Sequence)
+        else tuple(value)
+        for name, value in params.items()
+    }
 
 
 @dataclass(frozen=True)
@@ -21,6 +31,15 @@ class Check:
     hint_code: str | None = None
     hint_params: Mapping[str, Param] = field(default_factory=dict)
     name_params: Mapping[str, Param] = field(default_factory=dict)
+
+    # Parameters may hold lists, so a check is not hashable (as `Message`).
+    __hash__: ClassVar[None] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        # Plain copies (lists become tuples), so the caller's dicts and lists cannot change what
+        # the check renders.
+        for attribute in ("params", "hint_params", "name_params"):
+            object.__setattr__(self, attribute, _copy_params(getattr(self, attribute)))
 
     @classmethod
     def plain(cls, name: str, ok: bool, detail: str) -> "Check":

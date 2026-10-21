@@ -1,6 +1,6 @@
 {
   "check.api_bad_json": "{url}: the response is not valid JSON",
-  "check.api_not_zerknij": "{url}: the response is not the zerknij protocol",
+  "check.api_not_zerknij": "{url}: the response is not in the zerknij protocol",
   "check.api_session": "{url}, session: {state}, lock detection: {sources}",
   "check.api_timeout": "{url}: no response within {seconds} s",
   "check.build_failed": "build error: {error}",
@@ -26,7 +26,7 @@
   "check.usb_connected": "connected: {port}, firmware {firmware}",
   "check.usb_connected_since": "connected: {port}, firmware {firmware}, since {since}",
   "check.usb_disabled": "disabled (display_usb.enabled: false)",
-  "check.usb_permission": "no access to port {port}: the udev rule from docs/setup.md",
+  "check.usb_permission": "no access to port {port}: add the udev rule from docs/setup.md",
   "check.usb_searching": "no board connected",
   "check.usb_version": "the board has an incompatible link version: flash the current firmware",
   "check_name.api_token": "API token",

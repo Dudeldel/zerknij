@@ -161,6 +161,27 @@ async def test_check_daemon_rejects_foreign_service(
     assert line(await check_daemon(api, TOKEN)) == f"✘ API daemona: {api.client_url}: {detail}"
 
 
+async def test_check_daemon_without_current_health_says_no_current_data(
+    aiohttp_server: AiohttpServer,
+) -> None:
+    body = {
+        "topics": {
+            "session": {"data": {"state": "active"}},
+            "health": {"status": "stale", "data": {"session_detection": {"logind": "ok"}}},
+        }
+    }
+
+    async def state(_request: web.Request) -> web.Response:
+        return web.json_response(body)
+
+    app = web.Application()
+    app.router.add_get("/api/v1/state", state)
+    server = await aiohttp_server(app)
+    api = ApiConfig(listen=f"127.0.0.1:{server.port}")
+    detail = f"{api.client_url}, sesja: active, wykrywanie blokady: brak aktualnych danych"
+    assert line(await check_daemon(api, TOKEN)) == f"✘ API daemona: {detail}"
+
+
 async def test_run_checks_is_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """`doctor` creates nothing, not even the token (only `run` does that)."""
     config_dir, state_dir = tmp_path / "config", tmp_path / "state"
