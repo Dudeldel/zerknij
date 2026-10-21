@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 import zerknij
 from zerknij.config import (
@@ -23,7 +23,7 @@ from zerknij.config import (
     validate_config_raw,
 )
 from zerknij.core.i18n import Message, Texts
-from zerknij.core.model import FieldError, custom_error, field_errors
+from zerknij.core.model import FieldError, custom_error, error_lines, field_errors
 from zerknij.i18n import core_catalog, load_texts, module_catalog
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 from zerknij.secrets import (
@@ -197,13 +197,8 @@ def source_codes() -> set[str]:
     return codes
 
 
-def _render_params(params: Mapping[str, Any]) -> dict[str, Any]:
-    """The parameters as the panel's `Message` takes them: a float is formatted into a `str`."""
-    return {k: f"{v:g}" if isinstance(v, float) else v for k, v in params.items()}
-
-
 def _message(error: FieldError) -> Message:
-    return Message(error.code, _render_params(error.params))
+    return Message(error.code, error.params)
 
 
 def _config_errors(raw: Mapping[str, Any]) -> list[FieldError]:
@@ -275,6 +270,37 @@ def test_a_custom_error_reaches_field_errors_without_the_input() -> None:
         "code": "core.error.listen_format",
         "params": {"listen": "'SENTINEL'"},
     }
+
+
+@pytest.mark.parametrize(
+    "bound", [30.0, 0.5, 1e-7, 1e22, 2.0**60, 123456789.125, -0.0, 1.5e300, -1e-9], ids=repr
+)
+def test_a_float_param_is_written_as_pydantic_writes_it(bound: float) -> None:
+    class Model(BaseModel):
+        x: float = Field(ge=bound)
+
+    with pytest.raises(ValidationError) as info:
+        Model(x=-1e308)
+    (error,) = field_errors(info.value)
+    assert error.code == "greater_than_equal"
+    (text,) = error.params.values()
+    assert isinstance(text, str)
+    assert error.message == f"Input should be greater than or equal to {text}"
+    assert (
+        PL.render(Message(f"error.{error.code}", error.params))
+        == f"Wartość musi być nie mniejsza niż {text}"
+    )
+
+
+def test_params_are_strings_safe_ints_and_lists_only() -> None:
+    from zerknij.core.model import _param
+
+    assert _param(True) == "True"
+    assert _param(2**60) == str(2**60)
+    assert _param(-(2**53 - 1)) == -(2**53 - 1)
+    assert _param(7) == 7
+    assert _param(("a", "b")) == ["a", "b"]
+    assert _param(object) == str(object)
 
 
 def test_field_errors_leave_out_exceptions_and_inputs() -> None:
@@ -389,13 +415,13 @@ def _invalid_inputs(model: type[BaseModel], fields: Sequence[str]) -> Iterator[A
 
 def _config_models() -> list[tuple[type[BaseModel], list[str]]]:
     core = [name for name in Config.model_fields if name not in ("sections", "switched_off")]
-    roots: list[type[BaseModel]] = []
+    roots: list[type[BaseModel]] = [Config]
     for spec in SECTIONS:
         roots.append(spec.model)
         if spec.secrets_model is not None:
             roots.append(spec.secrets_model)
     models = [model for root in roots for model in _model_tree(root)]
-    unique = list(dict.fromkeys(models))
+    unique = [model for model in dict.fromkeys(models) if model not in (Config, BaseModel)]
     return [(Config, core), *((model, list(model.model_fields)) for model in unique)]
 
 
@@ -444,9 +470,14 @@ def test_reachable_pydantic_codes_have_texts() -> None:
     # The context fills the text: a placeholder the context lacks is an error.
     for code in builtin:
         for error in reached[code][:50]:
-            message = Message(f"error.{code}", _render_params(error.params))
+            message = Message(f"error.{code}", error.params)
             for texts in (PL, EN):
-                assert texts.render(message), (code, error.params)
+                assert texts.render(message) != message.code, (code, error.params)
+            # A number in the context is written as pydantic writes it in `msg`.
+            for name, value in error.params.items():
+                if isinstance(value, int) or name in ("ge", "gt", "le", "lt"):
+                    assert str(value) in error.message, (code, name, error.message)
+                    assert str(value) in PL.render(message)
     # The switch of a section (`enabled`) is a strict bool.
     (switch,) = [
         error
@@ -525,13 +556,6 @@ def test_a_secrets_path_shows_only_known_keys() -> None:
 # --- the same errors as the CLI prints ------------------------------------------------------
 
 
-def _lines(errors: Sequence[FieldError]) -> list[str]:
-    return [
-        f"  - {'.'.join(str(part) for part in error.path) or '(całość)'}: {error.message}"
-        for error in errors
-    ]
-
-
 MANY: dict[str, Any] = {
     "version": 2,
     "api": {"listen": "nohost", "max_items": 0},
@@ -562,7 +586,7 @@ def test_validate_config_raw_matches_config_from_raw(raw: Mapping[str, Any]) -> 
         if errors[0].code.startswith("core.error.config_version"):
             assert message == f"cfg: {errors[0].message}"
         else:
-            assert message == "\n".join(["cfg: błędy konfiguracji:", *_lines(errors)])
+            assert message == "\n".join(["cfg: błędy konfiguracji:", *error_lines(errors)])
     else:
         assert config is not None and not errors
         assert built == config

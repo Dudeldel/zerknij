@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal, get_args
 import yaml
 from pydantic import BaseModel, Field, ValidationError
 
-from zerknij.core.model import FieldError, field_errors
+from zerknij.core.model import FieldError, error_lines, field_errors
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.sections import S, SecretsModel, SectionSpec
 
@@ -98,12 +98,6 @@ def _required(config: "Config", specs: list[SectionSpec[Any, Any]]) -> list[tupl
 
 def _location(loc: tuple[int | str, ...], known: frozenset[str]) -> tuple[str, ...]:
     return tuple(str(part) if part in known else _UNKNOWN_KEY for part in loc)
-
-
-def _error_lines(errors: list[FieldError]) -> list[str]:
-    return [
-        f"  - {'.'.join(map(str, error.path)) or '(całość)'}: {error.message}" for error in errors
-    ]
 
 
 def load_secrets(path: Path, config: "Config") -> Secrets:
@@ -253,5 +247,5 @@ def secrets_from_raw(
     if secrets is None:
         if errors[0].code == "core.error.secrets_version":
             raise SecretsError(f"{source}: {errors[0].message}")
-        raise SecretsError("\n".join([f"{source}: błędy w pliku sekretów:", *_error_lines(errors)]))
+        raise SecretsError("\n".join([f"{source}: błędy w pliku sekretów:", *error_lines(errors)]))
     return secrets

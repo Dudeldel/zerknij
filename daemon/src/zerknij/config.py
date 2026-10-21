@@ -19,7 +19,7 @@ from pydantic import (
 )
 
 from zerknij.core.i18n import DEFAULT_LANGUAGE, Language
-from zerknij.core.model import FieldError, custom_error, field_errors
+from zerknij.core.model import FieldError, custom_error, error_lines, field_errors
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.modules import DEFAULT_LISTEN
 from zerknij.core.sections import C, SectionSpec
@@ -166,15 +166,8 @@ _ENABLED = TypeAdapter(StrictBool)
 _VERSION_CODES = frozenset({"core.error.config_version", "core.error.config_version_type"})
 
 
-def _error_lines(errors: Sequence[FieldError]) -> list[str]:
-    return [
-        f"  - {'.'.join(str(part) for part in error.path) or '(całość)'}: {error.message}"
-        for error in errors
-    ]
-
-
 def _key(key: object) -> str | int:
-    return key if isinstance(key, str | int) else str(key)
+    return key if isinstance(key, str | int) and not isinstance(key, bool) else str(key)
 
 
 def validate_config_raw(
@@ -268,7 +261,7 @@ def config_from_raw(
     if config is None or errors:
         if errors and errors[0].code in _VERSION_CODES:
             raise ConfigError(f"{source}: {errors[0].message}")
-        raise ConfigError("\n".join([f"{source}: błędy konfiguracji:", *_error_lines(errors)]))
+        raise ConfigError("\n".join([f"{source}: błędy konfiguracji:", *error_lines(errors)]))
     return config
 
 

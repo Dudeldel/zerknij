@@ -7,8 +7,10 @@ text catalogs by code; the catalog text equals `message` with its braces written
 grammar (`zerknij.core.i18n`).
 """
 
+import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -61,7 +63,10 @@ def located_error(
 
 
 type Loc = tuple[str | int, ...]
-type ParamValue = str | int | float | list[str]
+type ParamValue = str | int | list[str]
+
+# The largest `int` the JS renderer reads without a loss (as in `zerknij.core.i18n`).
+_MAX_SAFE_INT = 2**53 - 1
 
 
 @dataclass(frozen=True)
@@ -74,16 +79,40 @@ class FieldError:
 
     path: Loc
     code: str
-    params: Mapping[str, ParamValue] = field(default_factory=dict)
-    message: str = ""
+    params: Mapping[str, ParamValue]
+    message: str
 
     def to_json(self) -> dict[str, Any]:
         return {"path": list(self.path), "code": self.code, "params": dict(self.params)}
 
 
+def error_lines(errors: Sequence[FieldError]) -> list[str]:
+    """The lines of a CLI error list: `  - <path>: <message>`, in order."""
+    return [
+        f"  - {'.'.join(str(part) for part in error.path) or '(całość)'}: {error.message}"
+        for error in errors
+    ]
+
+
+def _float_text(value: float) -> str:
+    """A float as pydantic prints it in `msg`: `30.0` is `30`, `1e-07` is `0.0000001`."""
+    if not math.isfinite(value):
+        return str(value)
+    return format(Decimal(repr(value)), "f").removesuffix(".0")
+
+
 def _param(value: Any) -> ParamValue:
-    if isinstance(value, str | int | float):
+    """A `ctx` value as a parameter `Texts` renders: `str`, safe `int` or a list of `str`.
+
+    A float is written as pydantic writes it in `msg`; a `bool`, an unsafe `int` and anything
+    else become a `str`.
+    """
+    if isinstance(value, str):
         return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value if abs(value) <= _MAX_SAFE_INT else str(value)
+    if isinstance(value, float):
+        return _float_text(value)
     if isinstance(value, list | tuple) and all(isinstance(item, str) for item in value):
         return list(value)
     return str(value)
