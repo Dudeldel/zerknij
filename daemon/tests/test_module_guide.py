@@ -33,6 +33,7 @@ from zerknij.core.modules import (
 from zerknij.core.sections import SectionSpec
 from zerknij.core.supervisor import SourceContext
 from zerknij.i18n import core_catalog
+from zerknij.settings.shapes import Shape
 
 DAEMON = Path(__file__).resolve().parents[1]
 REPO = DAEMON.parent
@@ -320,6 +321,15 @@ def test_sections_are_numbered_in_order(guide: str) -> None:
 )
 def test_claude_md_links_the_guide(claude_md: Path, link: str) -> None:
     assert f"`{link}`" in claude_md.read_text(encoding="utf-8")
+
+
+def test_config_section_and_template_list_the_settings_shapes(guide: str) -> None:
+    section = guide.split("## 3. ", 1)[1].split("\n## 4. ", 1)[0]
+    template = (DAEMON / "src/zerknij/modules/_template/config.py").read_text(encoding="utf-8")
+    template_doc = ast.get_docstring(ast.parse(template)) or ""
+    for text in (section, template_doc):
+        listed = set(inline_spans(text))
+        assert [shape.value for shape in Shape if shape.value not in listed] == []
 
 
 # --- the checker itself ---

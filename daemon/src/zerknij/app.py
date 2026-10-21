@@ -4,6 +4,7 @@ import asyncio
 import inspect
 import signal
 import sqlite3
+import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,7 @@ from zerknij.platform import Capability, Platform, current_platform
 from zerknij.secrets import Secrets
 from zerknij.settings import settings_routes
 from zerknij.settings.access import load_cookie_key
+from zerknij.settings.api import SettingsApi
 from zerknij.sources.clock import ClockSource
 from zerknij.sources.health import (
     DaemonHealth,
@@ -81,8 +83,12 @@ class Daemon:
         modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
         platform: Platform | None = None,
         state_dir: Path | None = None,
+        config_path: Path | None = None,
+        secrets_path: Path | None = None,
     ) -> None:
         self.config = config
+        # Random per daemon process: the panel tells a restarted daemon by it.
+        self.instance = uuid.uuid4().hex
         self.platform = platform if platform is not None else current_platform()
         self.secrets = secrets or Secrets()
         if session_source is None and self.platform.session_lock is None:
@@ -174,6 +180,17 @@ class Daemon:
                     clock=self.clock,
                     texts=Texts(config.ui.language, core_catalog(config.ui.language)),
                     listen_host=config.api.host,
+                    api=SettingsApi(
+                        modules=modules,
+                        config=config,
+                        resolution=self.resolution,
+                        built=[built.module.id for built in self.built],
+                        registry=self.registry,
+                        service=self.platform.service,
+                        config_path=config_path or paths.config_file(),
+                        secrets_path=secrets_path or paths.secrets_file(),
+                        instance=self.instance,
+                    ),
                 ),
             ],
         )

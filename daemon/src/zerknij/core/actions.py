@@ -62,6 +62,10 @@ class ActionRegistry:
     def names(self) -> list[str]:
         return sorted(self._actions)
 
+    def params_model(self, name: str) -> type[BaseModel]:
+        """The parameter model of the action `name`; `KeyError` when it is not registered."""
+        return self._actions[name].params_model
+
     async def invoke(self, name: str, params: dict[str, Any], *, active: bool) -> dict[str, Any]:
         if not active:
             raise ActionError("locked", "Komputer jest zablokowany")

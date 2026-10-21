@@ -113,6 +113,10 @@ class Texts:
         """The raw text of `key`; `KeyError` when missing."""
         return self._entries[key]
 
+    def entries(self) -> dict[str, str]:
+        """Every key with its raw text (a copy), e.g. for the panel to render on its own."""
+        return dict(self._entries)
+
     def render(self, message: Message) -> str:
         template = self._entries.get(message.code)
         if template is None:

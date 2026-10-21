@@ -33,6 +33,7 @@ from zerknij.secrets import (
     secrets_from_raw,
     validate_secrets_raw,
 )
+from zerknij.settings.files import CONFIG_UNREADABLE, SECRETS_UNREADABLE
 
 SRC = Path(zerknij.__file__).resolve().parent
 EXAMPLE_SECTION = TEMPLATE_MODULE.section
@@ -165,6 +166,8 @@ SECRETS_CASES: dict[str, dict[str, Any]] = {
 }
 # Not a validator's: the config needs a secret the file lacks.
 OTHER_CODES = {"core.error.secret_required"}
+# Not a validator's either: the settings panel cannot read a file (`zerknij.settings.files`).
+FILE_CODES = {CONFIG_UNREADABLE, SECRETS_UNREADABLE}
 
 
 def _consts(tree: ast.Module) -> dict[str, str]:
@@ -322,6 +325,7 @@ def test_every_custom_code_has_both_texts() -> None:
         | set(CONFIG_CASES)
         | set(SECRETS_CASES)
         | OTHER_CODES
+        | FILE_CODES
         | {"core.error.unknown_key"}
     )
     for texts in (PL, EN):

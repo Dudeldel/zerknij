@@ -4,6 +4,8 @@ The lists are a closed vocabulary. The display knows the same names from
 `protocol/macro_icons.json`, and treats a name outside the list as absent (`null`).
 """
 
+from dataclasses import dataclass
+
 from zerknij.contracts.browser import TAB_GROUP_COLORS
 
 # The order matters only for `protocol/macro_icons.json` and the list in the documentation (the
@@ -74,3 +76,15 @@ BUILTIN_LOOKS: dict[str, tuple[str, str]] = {
     "standup": ("record_voice_over", "purple"),
     "branch.open_ticket": ("confirmation_number", "blue"),
 }
+
+
+@dataclass(frozen=True)
+class MacroLook:
+    """What the panel's macro editor needs to offer and check (`MACRO_LOOK` in the package)."""
+
+    icons: tuple[str, ...]
+    colors: tuple[str, ...]
+    favorites_max: int
+    id_pattern: str  # a JS-compatible regular expression
+    builtin_ids: tuple[str, ...]
+    step_kinds: tuple[str, ...]

@@ -1,0 +1,1535 @@
+{
+  "core": {
+    "readonly": [
+      "api.listen",
+      "api.allow_lan"
+    ],
+    "schema": {
+      "$defs": {
+        "ApiConfig": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_lan": {
+              "default": false,
+              "title": "Allow Lan",
+              "type": "boolean"
+            },
+            "listen": {
+              "default": "127.0.0.1:8765",
+              "title": "Listen",
+              "type": "string"
+            },
+            "max_items": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Max Items",
+              "type": "integer"
+            }
+          },
+          "title": "ApiConfig",
+          "type": "object"
+        },
+        "DisplayUsbConfig": {
+          "additionalProperties": false,
+          "description": "Display board over USB (`/dev/ttyACM*`, 303a:1001).\n\nWith `false` the daemon does not touch serial ports or sysfs.",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "title": "Enabled",
+              "type": "boolean"
+            }
+          },
+          "title": "DisplayUsbConfig",
+          "type": "object"
+        },
+        "LoggingConfig": {
+          "additionalProperties": false,
+          "properties": {
+            "level": {
+              "default": "INFO",
+              "enum": [
+                "DEBUG",
+                "INFO",
+                "WARNING",
+                "ERROR"
+              ],
+              "title": "Level",
+              "type": "string"
+            }
+          },
+          "title": "LoggingConfig",
+          "type": "object"
+        },
+        "PrivacyConfig": {
+          "additionalProperties": false,
+          "properties": {
+            "show_counts": {
+              "default": true,
+              "title": "Show Counts",
+              "type": "boolean"
+            }
+          },
+          "title": "PrivacyConfig",
+          "type": "object"
+        },
+        "UiConfig": {
+          "additionalProperties": false,
+          "description": "Display client: directory with the built `index.html`, served under `/ui/`.",
+          "properties": {
+            "dir": {
+              "anyOf": [
+                {
+                  "format": "path",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Dir"
+            },
+            "language": {
+              "default": "pl",
+              "enum": [
+                "pl",
+                "en"
+              ],
+              "title": "Language",
+              "type": "string"
+            }
+          },
+          "title": "UiConfig",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "api": {
+          "$ref": "#/$defs/ApiConfig",
+          "default": {
+            "allow_lan": false,
+            "listen": "127.0.0.1:8765",
+            "max_items": 20
+          }
+        },
+        "display_usb": {
+          "$ref": "#/$defs/DisplayUsbConfig",
+          "default": {
+            "enabled": true
+          }
+        },
+        "logging": {
+          "$ref": "#/$defs/LoggingConfig",
+          "default": {
+            "level": "INFO"
+          }
+        },
+        "privacy": {
+          "$ref": "#/$defs/PrivacyConfig",
+          "default": {
+            "show_counts": true
+          }
+        },
+        "ui": {
+          "$ref": "#/$defs/UiConfig",
+          "default": {
+            "dir": null,
+            "language": "pl"
+          }
+        }
+      },
+      "title": "CoreConfig",
+      "type": "object"
+    }
+  },
+  "macro_look": {
+    "builtin_ids": [
+      "standup",
+      "branch.open_ticket"
+    ],
+    "colors": [
+      "grey",
+      "blue",
+      "red",
+      "yellow",
+      "green",
+      "pink",
+      "purple",
+      "cyan",
+      "orange"
+    ],
+    "favorites_max": 3,
+    "icons": [
+      "mail",
+      "chat",
+      "forum",
+      "sms",
+      "event",
+      "schedule",
+      "videocam",
+      "music_note",
+      "mic",
+      "lock",
+      "task_alt",
+      "refresh",
+      "open_in_new",
+      "bolt",
+      "rocket_launch",
+      "record_voice_over",
+      "confirmation_number",
+      "merge",
+      "smart_toy",
+      "sync",
+      "history",
+      "apps",
+      "language",
+      "link",
+      "home",
+      "work",
+      "code",
+      "terminal",
+      "folder",
+      "description",
+      "bug_report",
+      "build",
+      "settings",
+      "search",
+      "cloud",
+      "database",
+      "dns",
+      "shopping_cart",
+      "payments",
+      "receipt_long",
+      "account_balance",
+      "school",
+      "star",
+      "favorite",
+      "bookmark",
+      "calendar_month",
+      "call",
+      "groups",
+      "person",
+      "photo_camera",
+      "monitoring",
+      "dashboard",
+      "map"
+    ],
+    "id_pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+    "step_kinds": [
+      "launch",
+      "browser.tab_group",
+      "browser.tabs",
+      "terminal",
+      "action",
+      "wait"
+    ]
+  },
+  "sections": [
+    {
+      "editor": "form",
+      "id": "weather",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "interval_s": {
+            "default": 900,
+            "minimum": 60,
+            "title": "Interval S",
+            "type": "number"
+          },
+          "latitude": {
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Longitude",
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "WeatherConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "atlassian",
+      "schema": {
+        "$defs": {
+          "BitbucketConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "interval_s": {
+                "default": 120,
+                "minimum": 60,
+                "title": "Interval S",
+                "type": "number"
+              },
+              "repos": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Repos",
+                "type": "array"
+              },
+              "workspace": {
+                "title": "Workspace",
+                "type": "string"
+              }
+            },
+            "required": [
+              "workspace",
+              "repos"
+            ],
+            "title": "BitbucketConfig",
+            "type": "object"
+          },
+          "BranchConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "ticket_regex": {
+                "default": "^([A-Z][A-Z0-9]+-\\d+)",
+                "title": "Ticket Regex",
+                "type": "string"
+              }
+            },
+            "title": "BranchConfig",
+            "type": "object"
+          },
+          "JiraConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "api_base": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Api Base"
+              },
+              "interval_s": {
+                "default": 60,
+                "minimum": 30,
+                "title": "Interval S",
+                "type": "number"
+              },
+              "site": {
+                "title": "Site",
+                "type": "string"
+              },
+              "statuses": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Statuses",
+                "type": "array"
+              },
+              "transitions_allowed": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "title": "Transitions Allowed",
+                "type": "array"
+              }
+            },
+            "required": [
+              "site",
+              "statuses"
+            ],
+            "title": "JiraConfig",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Jira, Bitbucket and the working repo of this machine (`branch.*` actions).",
+        "properties": {
+          "bitbucket": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/BitbucketConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "branch": {
+            "$ref": "#/$defs/BranchConfig",
+            "default": {
+              "ticket_regex": "^([A-Z][A-Z0-9]+-\\d+)"
+            }
+          },
+          "dev_repo": {
+            "anyOf": [
+              {
+                "format": "path",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dev Repo"
+          },
+          "jira": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/JiraConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "AtlassianSection",
+        "type": "object"
+      },
+      "secret_fields": [
+        "jira.api_token",
+        "bitbucket.api_token"
+      ],
+      "secrets_schema": {
+        "$defs": {
+          "AtlassianCredentials": {
+            "additionalProperties": false,
+            "properties": {
+              "api_token": {
+                "format": "password",
+                "title": "Api Token",
+                "type": "string",
+                "writeOnly": true,
+                "x-zerknij-secret": true
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              }
+            },
+            "required": [
+              "email",
+              "api_token"
+            ],
+            "title": "AtlassianCredentials",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "bitbucket": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AtlassianCredentials"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jira": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AtlassianCredentials"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "AtlassianSecrets",
+        "type": "object"
+      }
+    },
+    {
+      "editor": "form",
+      "id": "google",
+      "schema": {
+        "$defs": {
+          "CalendarConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "account": {
+                "default": "work",
+                "enum": [
+                  "work",
+                  "private"
+                ],
+                "title": "Account",
+                "type": "string"
+              },
+              "remind_minutes": {
+                "default": [
+                  5,
+                  1
+                ],
+                "items": {
+                  "maximum": 1440,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "title": "Remind Minutes",
+                "type": "array"
+              }
+            },
+            "title": "CalendarConfig",
+            "type": "object"
+          },
+          "ChatConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "account": {
+                "default": "work",
+                "enum": [
+                  "work",
+                  "private"
+                ],
+                "title": "Account",
+                "type": "string"
+              },
+              "interval_s": {
+                "default": 60,
+                "minimum": 30,
+                "title": "Interval S",
+                "type": "number"
+              },
+              "lookback_days": {
+                "default": 7,
+                "maximum": 30,
+                "minimum": 1,
+                "title": "Lookback Days",
+                "type": "integer"
+              },
+              "url_dm": {
+                "default": "https://chat.google.com/app/chat/{id}",
+                "title": "Url Dm",
+                "type": "string"
+              },
+              "url_space": {
+                "default": "https://chat.google.com/app/chat/{id}",
+                "title": "Url Space",
+                "type": "string"
+              }
+            },
+            "title": "ChatConfig",
+            "type": "object"
+          },
+          "GoogleAccountConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "title": "Email",
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ],
+            "title": "GoogleAccountConfig",
+            "type": "object"
+          },
+          "TasksConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "account": {
+                "default": "private",
+                "enum": [
+                  "work",
+                  "private"
+                ],
+                "title": "Account",
+                "type": "string"
+              },
+              "interval_s": {
+                "default": 300,
+                "minimum": 60,
+                "title": "Interval S",
+                "type": "number"
+              },
+              "lists": {
+                "anyOf": [
+                  {
+                    "const": "all",
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                ],
+                "default": "all",
+                "title": "Lists"
+              }
+            },
+            "title": "TasksConfig",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Google accounts and the calendar, chat and tasks read from them.",
+        "properties": {
+          "accounts": {
+            "additionalProperties": {
+              "$ref": "#/$defs/GoogleAccountConfig"
+            },
+            "default": {},
+            "minProperties": 1,
+            "propertyNames": {
+              "enum": [
+                "work",
+                "private"
+              ]
+            },
+            "title": "Accounts",
+            "type": "object"
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CalendarConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "chat": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ChatConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "tasks": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TasksConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "GoogleSection",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "claude",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "ccusage_command": {
+            "default": [
+              "/home/user/.nvm/versions/node/v20.20.2/bin/node",
+              "/home/user/.nvm/versions/node/v20.20.2/bin/ccusage"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Ccusage Command",
+            "type": "array"
+          },
+          "credentials_file": {
+            "default": "/home/user/.claude/.credentials.json",
+            "format": "path",
+            "title": "Credentials File",
+            "type": "string"
+          },
+          "stats_interval_s": {
+            "default": 600,
+            "minimum": 60,
+            "title": "Stats Interval S",
+            "type": "number"
+          },
+          "usage_interval_s": {
+            "default": 120,
+            "minimum": 60,
+            "title": "Usage Interval S",
+            "type": "number"
+          }
+        },
+        "title": "ClaudeConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "codex",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "codex_command": {
+            "default": [
+              "codex"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Codex Command",
+            "type": "array"
+          },
+          "codex_home": {
+            "anyOf": [
+              {
+                "format": "path",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Codex Home"
+          },
+          "usage_interval_s": {
+            "default": 300,
+            "minimum": 60,
+            "title": "Usage Interval S",
+            "type": "number"
+          }
+        },
+        "title": "CodexConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "browser",
+      "schema": {
+        "$defs": {
+          "BrowserWatch": {
+            "additionalProperties": false,
+            "description": "Patterns of tabs reported by the Chrome extension (§12, §13); lists may be empty.",
+            "properties": {
+              "messenger": {
+                "default": [
+                  "https://www.facebook.com/messages/*"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "title": "Messenger",
+                "type": "array"
+              },
+              "whatsapp": {
+                "default": [
+                  "https://web.whatsapp.com/*"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "title": "Whatsapp",
+                "type": "array"
+              }
+            },
+            "title": "BrowserWatch",
+            "type": "object"
+          },
+          "MeetConfig": {
+            "additionalProperties": false,
+            "description": "Microphone and camera when auto-joining Meet (`meet.join`, §13).",
+            "properties": {
+              "camera": {
+                "default": false,
+                "title": "Camera",
+                "type": "boolean"
+              },
+              "microphone": {
+                "default": false,
+                "title": "Microphone",
+                "type": "boolean"
+              }
+            },
+            "title": "MeetConfig",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "chrome_command": {
+            "default": [
+              "google-chrome"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Chrome Command",
+            "type": "array"
+          },
+          "meet": {
+            "$ref": "#/$defs/MeetConfig",
+            "default": {
+              "camera": false,
+              "microphone": false
+            }
+          },
+          "unread_regex": {
+            "default": "\\((\\d+)\\)",
+            "title": "Unread Regex",
+            "type": "string"
+          },
+          "watch": {
+            "$ref": "#/$defs/BrowserWatch",
+            "default": {
+              "messenger": [
+                "https://www.facebook.com/messages/*"
+              ],
+              "whatsapp": [
+                "https://web.whatsapp.com/*"
+              ]
+            }
+          }
+        },
+        "title": "BrowserConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "mail",
+      "schema": {
+        "$defs": {
+          "MailAccountConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "webmail": {
+                "anyOf": [
+                  {
+                    "const": "gmail",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/WebmailUrlConfig"
+                  }
+                ],
+                "title": "Webmail"
+              }
+            },
+            "required": [
+              "email",
+              "label",
+              "webmail"
+            ],
+            "title": "MailAccountConfig",
+            "type": "object"
+          },
+          "WebmailUrlConfig": {
+            "additionalProperties": false,
+            "description": "Fixed address of a webmail inbox (Outlook, Poczta): no link to the message (§17).",
+            "properties": {
+              "url": {
+                "title": "Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "title": "WebmailUrlConfig",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/$defs/MailAccountConfig"
+            },
+            "minItems": 1,
+            "title": "Accounts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "title": "MailConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "media",
+      "schema": {
+        "additionalProperties": false,
+        "description": "MPRIS player watched by the `media` topic (name without the bus prefix).",
+        "properties": {
+          "player": {
+            "default": "spotify",
+            "title": "Player",
+            "type": "string"
+          }
+        },
+        "title": "MediaConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "mic",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "MicConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "system",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "SystemConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "discord",
+      "schema": {
+        "additionalProperties": false,
+        "description": "Discord (snap): argv of the `discord.open` action; notifications and the counter come from\nthe session bus.",
+        "properties": {
+          "command": {
+            "default": [
+              "discord"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Command",
+            "type": "array"
+          }
+        },
+        "title": "DiscordConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    },
+    {
+      "editor": "macros",
+      "id": "macros",
+      "schema": {
+        "$defs": {
+          "ActionStep": {
+            "additionalProperties": false,
+            "properties": {
+              "continue_on_error": {
+                "default": false,
+                "title": "Continue On Error",
+                "type": "boolean"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "params": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Params",
+                "type": "object"
+              },
+              "timeout_s": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "maximum": 600.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Timeout S"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "title": "ActionStep",
+            "type": "object"
+          },
+          "BrowserTab": {
+            "additionalProperties": false,
+            "description": "Card of the `browser.tabs` step; in YAML just the address or a map `{url, title}`.\n\n`title` is a fragment of the tab title (case-insensitive), e.g. a Gmail account address:\ntabs of two accounts differ after the redirect only by the `/u/<n>/` number.",
+            "properties": {
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Title"
+              },
+              "url": {
+                "title": "Url",
+                "type": "string"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "title": "BrowserTab",
+            "type": "object"
+          },
+          "BrowserTabsStep": {
+            "additionalProperties": false,
+            "description": "Chrome tabs without a group: existing ones stay open, missing ones are added (no\nduplicates).",
+            "properties": {
+              "continue_on_error": {
+                "default": false,
+                "title": "Continue On Error",
+                "type": "boolean"
+              },
+              "tabs": {
+                "items": {
+                  "$ref": "#/$defs/BrowserTab"
+                },
+                "title": "Tabs",
+                "type": "array"
+              },
+              "timeout_s": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "maximum": 600.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Timeout S"
+              }
+            },
+            "required": [
+              "tabs"
+            ],
+            "title": "BrowserTabsStep",
+            "type": "object"
+          },
+          "LaunchStep": {
+            "additionalProperties": false,
+            "properties": {
+              "argv": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Argv",
+                "type": "array"
+              },
+              "continue_on_error": {
+                "default": false,
+                "title": "Continue On Error",
+                "type": "boolean"
+              },
+              "env": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "title": "Env",
+                "type": "object"
+              },
+              "skip_if_running": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Skip If Running"
+              },
+              "timeout_s": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "maximum": 600.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Timeout S"
+              }
+            },
+            "required": [
+              "argv"
+            ],
+            "title": "LaunchStep",
+            "type": "object"
+          },
+          "MacroBoardConfig": {
+            "additionalProperties": false,
+            "description": "Macro board on the display: favorite macros (state rows on the Macros screen, in that\norder).",
+            "properties": {
+              "favorites": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "title": "Favorites",
+                "type": "array"
+              }
+            },
+            "title": "MacroBoardConfig",
+            "type": "object"
+          },
+          "MacroConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "color": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Color"
+              },
+              "icon": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Icon"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "steps": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/LaunchStep",
+                      "x-zerknij-tag": "launch"
+                    },
+                    {
+                      "$ref": "#/$defs/TabGroupStep",
+                      "x-zerknij-tag": "browser.tab_group"
+                    },
+                    {
+                      "$ref": "#/$defs/BrowserTabsStep",
+                      "x-zerknij-tag": "browser.tabs"
+                    },
+                    {
+                      "$ref": "#/$defs/TerminalStep",
+                      "x-zerknij-tag": "terminal"
+                    },
+                    {
+                      "$ref": "#/$defs/ActionStep",
+                      "x-zerknij-tag": "action"
+                    },
+                    {
+                      "$ref": "#/$defs/WaitStep",
+                      "x-zerknij-tag": "wait"
+                    }
+                  ],
+                  "x-zerknij-tags": [
+                    "launch",
+                    "browser.tab_group",
+                    "browser.tabs",
+                    "terminal",
+                    "action",
+                    "wait"
+                  ]
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "title": "Steps",
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "steps"
+            ],
+            "title": "MacroConfig",
+            "type": "object"
+          },
+          "StandupConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "author_email": {
+                "title": "Author Email",
+                "type": "string"
+              },
+              "exclude_branches": {
+                "default": [
+                  "origin/HEAD",
+                  "origin/master",
+                  "origin/main",
+                  "origin/develop",
+                  "origin/stable*",
+                  "origin/release*"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "title": "Exclude Branches",
+                "type": "array"
+              },
+              "from_status": {
+                "default": "In Dev",
+                "title": "From Status",
+                "type": "string"
+              },
+              "repos": {
+                "items": {
+                  "format": "path",
+                  "type": "string"
+                },
+                "title": "Repos",
+                "type": "array"
+              },
+              "to_status": {
+                "default": "To Test",
+                "title": "To Status",
+                "type": "string"
+              },
+              "workdays": {
+                "default": [
+                  "mon",
+                  "tue",
+                  "wed",
+                  "thu",
+                  "fri"
+                ],
+                "items": {
+                  "enum": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "type": "string"
+                },
+                "title": "Workdays",
+                "type": "array"
+              }
+            },
+            "required": [
+              "repos",
+              "author_email"
+            ],
+            "title": "StandupConfig",
+            "type": "object"
+          },
+          "TabGroupStep": {
+            "additionalProperties": false,
+            "properties": {
+              "color": {
+                "title": "Color",
+                "type": "string"
+              },
+              "continue_on_error": {
+                "default": false,
+                "title": "Continue On Error",
+                "type": "boolean"
+              },
+              "timeout_s": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "maximum": 600.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Timeout S"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "urls": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Urls",
+                "type": "array"
+              }
+            },
+            "required": [
+              "title",
+              "color",
+              "urls"
+            ],
+            "title": "TabGroupStep",
+            "type": "object"
+          },
+          "TerminalStep": {
+            "additionalProperties": false,
+            "properties": {
+              "continue_on_error": {
+                "default": false,
+                "title": "Continue On Error",
+                "type": "boolean"
+              },
+              "tabs": {
+                "items": {
+                  "$ref": "#/$defs/TerminalTab"
+                },
+                "maxItems": 10,
+                "minItems": 1,
+                "title": "Tabs",
+                "type": "array"
+              },
+              "timeout_s": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "maximum": 600.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Timeout S"
+              }
+            },
+            "required": [
+              "tabs"
+            ],
+            "title": "TerminalStep",
+            "type": "object"
+          },
+          "TerminalTab": {
+            "additionalProperties": false,
+            "properties": {
+              "command": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Command"
+              },
+              "cwd": {
+                "format": "path",
+                "title": "Cwd",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cwd"
+            ],
+            "title": "TerminalTab",
+            "type": "object"
+          },
+          "WaitStep": {
+            "additionalProperties": false,
+            "properties": {
+              "continue_on_error": {
+                "default": false,
+                "title": "Continue On Error",
+                "type": "boolean"
+              },
+              "seconds": {
+                "exclusiveMinimum": 0,
+                "maximum": 300,
+                "title": "Seconds",
+                "type": "number"
+              },
+              "timeout_s": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "maximum": 600.0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Timeout S"
+              }
+            },
+            "required": [
+              "seconds"
+            ],
+            "title": "WaitStep",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Macros, the macro board on the display and the built-in standup macro.",
+        "properties": {
+          "board": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MacroBoardConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/MacroConfig"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "standup": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StandupConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "MacrosSection",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
+    }
+  ],
+  "template": {
+    "editor": "form",
+    "id": "example",
+    "schema": {
+      "additionalProperties": false,
+      "properties": {
+        "interval_s": {
+          "default": 300,
+          "minimum": 30,
+          "title": "Interval S",
+          "type": "number"
+        },
+        "url": {
+          "default": "https://api.example.com/status",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "title": "ExampleConfig",
+      "type": "object"
+    },
+    "secret_fields": [
+      "api_token"
+    ],
+    "secrets_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "api_token": {
+          "format": "password",
+          "title": "Api Token",
+          "type": "string",
+          "writeOnly": true,
+          "x-zerknij-secret": true
+        }
+      },
+      "required": [
+        "api_token"
+      ],
+      "title": "ExampleSecrets",
+      "type": "object"
+    }
+  }
+}

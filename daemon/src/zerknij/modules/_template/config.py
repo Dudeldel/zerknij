@@ -1,4 +1,13 @@
-"""The `example` config section: change the fields, their validation and the required secrets."""
+"""The `example` config section: change the fields, their validation and the required secrets.
+
+The settings panel renders the section's form from its JSON Schema, so every field needs one of
+the shapes of `zerknij.settings.shapes` (`tests/settings/test_shapes_contract.py`): `string`,
+`path`, `integer`, `number`, `boolean`, `enum` (`Literal`), `string_list`, `number_list`,
+`object_list` (a list of nested models), `object` (a nested model), `secret` (`SecretStr`, in
+`secrets.py`), `optional` (`X | None`), `fixed_key_map` (`dict[Literal[...], Model]`),
+`constant_or` (`Literal[...] | X`) and `tagged_union_list` (a list of a tagged union written as
+`{kind: {fields}}`). A `default_factory` is called for the form's default.
+"""
 
 from pydantic import Field, field_validator
 

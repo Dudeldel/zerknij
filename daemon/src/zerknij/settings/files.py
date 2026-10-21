@@ -1,0 +1,94 @@
+"""Reading `config.yaml` and `secrets.yaml` as they are for the settings panel, with a revision.
+
+The panel edits the raw files (YAML stays the source of truth), so they are read on every request.
+The revision covers both files' bytes, so a save can tell a hand edit made while the panel was
+open (plan, note 19). A missing file reads as an empty mapping and has its own revision part.
+
+Errors never carry file content: a YAML error's text quotes the line (in `secrets.yaml` possibly
+a token), so a `SettingsFileError` names only the file.
+"""
+
+import hashlib
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+__all__ = [
+    "CONFIG_UNREADABLE",
+    "SECRETS_UNREADABLE",
+    "RawFiles",
+    "SettingsFileError",
+    "read_raw_files",
+    "revision",
+]
+
+CONFIG_UNREADABLE = "core.error.config_unreadable"
+SECRETS_UNREADABLE = "core.error.secrets_unreadable"
+
+
+class SettingsFileError(Exception):
+    """A file the panel cannot read or parse; `code` and `params` as for the catalog."""
+
+    def __init__(self, code: str, params: Mapping[str, str | int]) -> None:
+        super().__init__(code)
+        self.code = code
+        self.params = dict(params)
+
+    def to_json(self) -> dict[str, Any]:
+        return {"code": self.code, "params": dict(self.params)}
+
+
+@dataclass(frozen=True)
+class RawFiles:
+    config: dict[str, Any]
+    secrets: dict[str, Any] = field(repr=False)
+    revision: str
+
+
+def _part(data: bytes | None) -> bytes:
+    if data is None:
+        return b"\x00"
+    return b"\x01" + len(data).to_bytes(8, "big") + data
+
+
+def revision(config_bytes: bytes | None, secrets_bytes: bytes | None) -> str:
+    """SHA-256 over both files, each length-prefixed (`None`: the file does not exist)."""
+    return hashlib.sha256(_part(config_bytes) + _part(secrets_bytes)).hexdigest()
+
+
+def _read(path: Path, code: str) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise SettingsFileError(code, {"path": str(path)}) from None
+
+
+def _parse(data: bytes | None, path: Path, code: str) -> dict[str, Any]:
+    if data is None:
+        return {}
+    try:
+        raw = yaml.safe_load(data.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError, ValueError):
+        # `ValueError`: PyYAML's constructor on a value like a bad date; its text quotes it.
+        raise SettingsFileError(code, {"path": str(path)}) from None
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise SettingsFileError(code, {"path": str(path)})
+    return raw
+
+
+def read_raw_files(config_path: Path, secrets_path: Path) -> RawFiles:
+    """Both files' top-level mappings as parsed and their revision; `SettingsFileError`."""
+    config_bytes = _read(config_path, CONFIG_UNREADABLE)
+    secrets_bytes = _read(secrets_path, SECRETS_UNREADABLE)
+    return RawFiles(
+        config=_parse(config_bytes, config_path, CONFIG_UNREADABLE),
+        secrets=_parse(secrets_bytes, secrets_path, SECRETS_UNREADABLE),
+        revision=revision(config_bytes, secrets_bytes),
+    )

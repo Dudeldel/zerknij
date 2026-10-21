@@ -74,12 +74,15 @@ class Panel:
         cookie: str | None = None,
         cookie_port: int | None = None,
         headers: Mapping[str, str] | None = None,
+        body: bytes | None = None,
     ) -> Reply:
         sent = dict(headers or {})
         if cookie is not None:
             sent["Cookie"] = f"{cookie_name(cookie_port or self.port)}={cookie}"
         url = f"http://{self.own}{path}"
-        async with self.http.request(method, url, headers=sent, allow_redirects=False) as response:
+        async with self.http.request(
+            method, url, headers=sent, data=body, allow_redirects=False
+        ) as response:
             raw = [(k.decode("latin-1"), v.decode("latin-1")) for k, v in response.raw_headers]
             return Reply(response.status, response.headers, raw, await response.text())
 
@@ -371,7 +374,7 @@ async def test_api_requires_cookie(panel: Panel) -> None:
         assert body["error"]["code"] == "unauthorized"
         assert body["error"]["message"] == PL["panel.session_missing"]
     cookie, session = await panel.session()
-    reply = await panel.request("GET", "/api/v1/settings/config", cookie=cookie, headers=session)
+    reply = await panel.request("GET", "/api/v1/settings/nope", cookie=cookie, headers=session)
     assert reply.status == 404
     assert reply.json()["error"]["code"] == "not_found"
 
@@ -721,7 +724,7 @@ async def test_api_requires_session_header(panel: Panel) -> None:
     reply = await panel.request("GET", "/api/v1/settings/config", headers=session)
     assert reply.status == 401
     reply = await panel.request("GET", "/api/v1/settings/config", cookie=cookie, headers=session)
-    assert reply.status == 404
+    assert reply.status == 200
     # The code endpoint keeps the API token and needs no session header.
     assert (await panel.request("POST", "/api/v1/settings/code", headers=AUTH)).status == 200
 
@@ -739,7 +742,7 @@ async def test_session_header_is_bound_to_the_session(panel: Panel) -> None:
         reply = await panel.request(
             "GET", "/api/v1/settings/config", cookie=cookie, headers=session
         )
-        assert reply.status == 404
+        assert reply.status == 200
 
 
 async def test_static_needs_no_session_header(panel: Panel) -> None:

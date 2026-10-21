@@ -11,14 +11,31 @@ from zerknij.core.sections import SecretsModel
 from zerknij.core.store import StateStore
 from zerknij.modules.macros.actions import register_macro_actions
 from zerknij.modules.macros.checks import macros_checks
-from zerknij.modules.macros.config import MACROS_SECTION, MacrosSection
+from zerknij.modules.macros.config import (
+    BUILTIN_MACRO_IDS,
+    MACRO_ID_PATTERN,
+    MACROS_SECTION,
+    STEP_KINDS,
+    MacrosSection,
+)
 from zerknij.modules.macros.engine import TOPIC, MacroEngine
+from zerknij.modules.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS, MacroLook
 from zerknij.modules.macros.model import MacrosData
 from zerknij.modules.macros.standup import StandupMacro, ticket_pattern
 from zerknij.modules.macros.steps import StepsMacro, branch_macros, step_executors
 from zerknij.platform.base import Capability
 
-__all__ = ["MACROS_SECTION", "MODULE"]
+__all__ = ["MACROS_SECTION", "MACRO_LOOK", "MODULE", "MacroLook"]
+
+# For the settings panel's macro editor: the look vocabulary and the shape of macro ids.
+MACRO_LOOK = MacroLook(
+    icons=MACRO_ICONS,
+    colors=MACRO_COLORS,
+    favorites_max=FAVORITES_MAX,
+    id_pattern=MACRO_ID_PATTERN,
+    builtin_ids=BUILTIN_MACRO_IDS,
+    step_kinds=STEP_KINDS,
+)
 
 
 def _topic_data(store: StateStore) -> dict[str, Any] | None:
