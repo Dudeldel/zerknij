@@ -26,9 +26,10 @@ from zerknij.modules.macros import MACRO_LOOK
 from zerknij.modules.macros.config import MacroBoardConfig, StandupConfig
 from zerknij.settings.api import SCHEMA_PATH, core_model
 from zerknij.settings.schema_export import secret_paths, section_schema
-from zerknij.settings.shapes import Shape, shape_of, unsupported_paths
+from zerknij.settings.shapes import Shape, _children, shape_of, unsupported_paths
 
 FIXTURE = Path(__file__).parents[1] / "settings_ui" / "fixtures" / "schema.json"
+SHAPES_FIXTURE = FIXTURE.with_name("shapes.json")
 
 
 def test_every_builtin_section_renders_from_shapes() -> None:
@@ -185,12 +186,48 @@ def _fixture(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     }
 
 
+def _dump(value: Any) -> str:
+    return json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+
+
 def test_schema_fixture_is_current(monkeypatch: pytest.MonkeyPatch) -> None:
-    text = json.dumps(_fixture(monkeypatch), indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+    text = _dump(_fixture(monkeypatch))
     if os.environ.get("ZERKNIJ_UPDATE_FIXTURES") == "1":
         FIXTURE.parent.mkdir(exist_ok=True)
         FIXTURE.write_text(text, encoding="utf-8")
     assert FIXTURE.read_text(encoding="utf-8") == text, (
         "the schema fixture is out of date: ZERKNIJ_UPDATE_FIXTURES=1 uv run pytest "
+        "tests/settings/test_shapes_contract.py"
+    )
+
+
+def _kinds(node: dict[str, Any], root: dict[str, Any], path: str) -> list[list[str]]:
+    """`[path, kind]` of `node` and everything below it, parents first (`unsupported` for None)."""
+    shape = shape_of(node, root)
+    found = [[path, "unsupported" if shape is None else shape.value]]
+    if shape is not None:
+        for child_path, child in _children(node, root, shape, path):
+            found += _kinds(child, root, child_path)
+    return found
+
+
+def test_shapes_fixture_is_current(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The kinds `shapes.py` gives every node of the schema fixture, for the JS classifier's test.
+
+    Read from the fixture file's schemas (keys sorted), as the JS test reads them.
+    """
+    schemas = json.loads(_dump(_fixture(monkeypatch)))
+    expected: dict[str, list[list[str]]] = {"core": _kinds(*[schemas["core"]["schema"]] * 2, "")}
+    for entry in [*schemas["sections"], schemas["template"]]:
+        key = "template" if entry is schemas["template"] else entry["id"]
+        expected[key] = _kinds(entry["schema"], entry["schema"], "")
+        if entry["secrets_schema"] is not None:
+            secrets = entry["secrets_schema"]
+            expected[f"{key}.secrets"] = _kinds(secrets, secrets, "")
+    text = _dump(expected)
+    if os.environ.get("ZERKNIJ_UPDATE_FIXTURES") == "1":
+        SHAPES_FIXTURE.write_text(text, encoding="utf-8")
+    assert SHAPES_FIXTURE.read_text(encoding="utf-8") == text, (
+        "the shapes fixture is out of date: ZERKNIJ_UPDATE_FIXTURES=1 uv run pytest "
         "tests/settings/test_shapes_contract.py"
     )

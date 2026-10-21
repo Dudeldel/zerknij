@@ -1,0 +1,100 @@
+// Validation errors (`{path, code, params}`, `POST /api/v1/settings/validate` and the save) mapped
+// onto the fields of a form. No DOM and no framework.
+//
+// A field is addressed by its path inside the section, as instance path: field names, list
+// indexes, fixed map keys and the tag of a union variant, joined with "." (`joinPath`):
+// `accounts.0.email`, `items.2.steps.1.launch.argv`. The panel looks a field's errors up under
+// the same key.
+
+export function joinPath(segments) {
+  return segments.map(String).join(".");
+}
+
+const isIndex = (segment) =>
+  typeof segment === "number" || (typeof segment === "string" && /^\d+$/.test(segment));
+
+// Follows `segments` down a described form from `node` as far as it knows them; returns how many
+// segments it consumed. Optional nodes are transparent, so is a constant-or node's inner node.
+function consumed(node, segments) {
+  let used = 0;
+  while (used < segments.length) {
+    const segment = segments[used];
+    const next = step(node, segment);
+    if (next === null) break;
+    used += next.skip;
+    node = next.node;
+  }
+  return used;
+}
+
+// The node below `node` for `segment`, and how many segments it takes (`skip`), or null.
+function step(node, segment) {
+  switch (node.kind) {
+    case "object": {
+      const found = node.children.find((c) => c.name === String(segment));
+      return found ? { node: found, skip: 1 } : null;
+    }
+    case "optional":
+    case "constant_or":
+      return step(node.inner, segment);
+    case "fixed_key_map":
+      return node.keys.includes(String(segment)) ? { node: node.item, skip: 1 } : null;
+    case "string_list":
+    case "number_list":
+    case "object_list":
+    case "tagged_union_list":
+      return isIndex(segment) ? { node: rowNode(node), skip: 1 } : null;
+    case "tag_row": {
+      const variant = node.variants[String(segment)];
+      return variant ? { node: variant, skip: 1 } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+// What an index of a list leads to: the item, or for a tagged list a row that wants a tag next.
+function rowNode(list) {
+  return list.kind === "tagged_union_list"
+    ? { kind: "tag_row", variants: list.variants }
+    : list.item;
+}
+
+function empty() {
+  return { byField: {}, section: [], other: [] };
+}
+
+function place(result, root, segments, error) {
+  const key = joinPath(segments.slice(0, consumed(root, segments)));
+  if (key === "") result.section.push(error);
+  else (result.byField[key] ??= []).push(error);
+}
+
+// `nodes`: `{id, config, secrets}`: the section's id (null for the core keys, whose paths have no
+// section prefix), the root nodes of its config form and of its secrets form (null without one;
+// `describeSection` of each). `errors` are the `{path, code, params}` of the whole config.
+//
+// Returns `{byField, section, other}`: `byField` maps a field key to its errors; an index maps to
+// its row and a path the form does not know to its nearest known ancestor; `section` holds what
+// has no field (the section itself, an unknown key at its top); `other` the errors of another
+// section, kept apart so none is dropped. A secrets error (`["secrets", <id>, ...]`) maps like a
+// config one, under the field's path in the secrets form.
+export function mapErrors(errors, nodes) {
+  const { id, config, secrets } = nodes;
+  const result = empty();
+  for (const error of errors) {
+    const [first, second, ...below] = error.path;
+    if (first === "secrets" && id !== null) {
+      if (second !== id) result.other.push(error);
+      else if (secrets === null) result.section.push(error);
+      else place(result, secrets, below, error);
+    } else if (id === null) {
+      place(result, config, error.path, error);
+    } else if (first === id) {
+      place(result, config, error.path.slice(1), error);
+    } else {
+      result.other.push(error);
+    }
+  }
+  return result;
+}
