@@ -6,9 +6,10 @@ never reaches the browser.
 
 Every other panel request goes through `SettingsGuard` (plan, note 7): the connection must arrive
 on 127.0.0.1 with `Host: 127.0.0.1:<port>` (DNS rebinding), any `Origin` must be
-`http://127.0.0.1:<port>` and a request other than GET or HEAD must carry it, and the session
-cookie must be valid. `<port>` is the request's local port, so the rule holds with `api.listen`
-on `127.0.0.1:<port>` and on `0.0.0.0:<port>`.
+`http://127.0.0.1:<port>` and a request other than GET or HEAD must carry it, a `Sec-Fetch-Site`
+must be `same-origin` or `none` (except on the login), and the session cookie must be valid.
+`<port>` is the request's local port, so the rule holds with `api.listen` on `127.0.0.1:<port>`
+and on `0.0.0.0:<port>`.
 
 Codes expire by `clock.monotonic()`. A cookie carries its expiry as Unix seconds from
 `clock.now()`, so it stays valid across daemon restarts (the key is in the state directory).
@@ -25,7 +26,7 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.typedefs import Handler
 
-from zerknij.api.auth import ensure_secret_file, token_exempt
+from zerknij.api.auth import SecretLabel, ensure_secret_file, token_exempt
 from zerknij.api.server import error_response
 from zerknij.core.clock import Clock
 from zerknij.core.i18n import Message, Texts
@@ -55,6 +56,7 @@ MAX_CODES = 8
 SESSION_TTL_S = 12 * 3600
 KEY_FILE_NAME = "settings-cookie.key"
 KEY_MIN_LENGTH = 32
+KEY_LABEL = SecretLabel("klucz", "klucza")
 
 PANEL_HOST = "127.0.0.1"
 # `api.listen` hosts on which the panel is reachable at http://127.0.0.1:<port> (plan, note 17).
@@ -69,12 +71,14 @@ BAD_HOST_MESSAGE = "Panel ustawień działa tylko pod adresem http://127.0.0.1"
 BAD_ORIGIN_MESSAGE = "Niedozwolone pochodzenie żądania (Origin)"
 # Methods a browser sends without `Origin` on a same-origin request (Fetch standard).
 SAFE_METHODS = frozenset({"GET", "HEAD"})
+# `Sec-Fetch-Site` values of requests the panel itself makes, or the user does by hand.
+OWN_FETCH_SITES = frozenset({"same-origin", "none"})
 
 # The session id of a request that passed the guard with a cookie.
 SESSION_KEY = web.RequestKey("zerknij_settings_session", str)
 
 _CODE_MAX_LENGTH = 128
-_COOKIE_VALUE = re.compile(r"([A-Za-z0-9_-]{22})\.([0-9]{1,12})\.([0-9a-f]{64})", re.ASCII)
+_COOKIE_VALUE = re.compile(r"([A-Za-z0-9_-]{22})\.([1-9][0-9]{0,11})\.([0-9a-f]{64})", re.ASCII)
 
 
 def cookie_name(port: int) -> str:
@@ -92,6 +96,7 @@ def load_cookie_key(state_dir: Path) -> bytes:
         state_dir / KEY_FILE_NAME,
         new_value=lambda: secrets.token_urlsafe(32),
         min_length=KEY_MIN_LENGTH,
+        label=KEY_LABEL,
     )
     return value.encode("ascii")
 
@@ -196,11 +201,22 @@ class SettingsGuard:
             cookies = self._cookies[port] = SessionCookies(port_key, self._clock)
         return cookies
 
-    def protect(self, handler: Handler, *, api: bool = False, session: bool = True) -> Handler:
-        """`handler` behind the guard, marked token-exempt; `api` picks JSON over pages."""
+    def protect(
+        self,
+        handler: Handler,
+        *,
+        api: bool = False,
+        session: bool = True,
+        cross_site: bool = False,
+    ) -> Handler:
+        """`handler` behind the guard, marked token-exempt; `api` picks JSON over pages.
+
+        `cross_site` lets a request that a browser marks as coming from another site
+        (`Sec-Fetch-Site`) through: only the login, which arrives from the `file://` start page.
+        """
 
         async def guarded(request: web.Request) -> web.StreamResponse:
-            rejected = self._reject(request, api=api, session=session)
+            rejected = self._reject(request, api=api, session=session, cross_site=cross_site)
             response = rejected if rejected is not None else await handler(request)
             response.headers.update(self._headers)
             return response
@@ -216,7 +232,9 @@ class SettingsGuard:
             charset="utf-8",
         )
 
-    def _reject(self, request: web.Request, *, api: bool, session: bool) -> web.Response | None:
+    def _reject(
+        self, request: web.Request, *, api: bool, session: bool, cross_site: bool
+    ) -> web.Response | None:
         port = _local_port(request)
         own = f"{PANEL_HOST}:{port}"
         if (
@@ -229,6 +247,11 @@ class SettingsGuard:
         if any(origin != f"http://{own}" for origin in origins) or (
             not origins and request.method not in SAFE_METHODS
         ):
+            return error_response("bad_origin", BAD_ORIGIN_MESSAGE, status=403)
+        # Defence in depth next to SameSite and Origin: a browser that sends `Sec-Fetch-Site`
+        # says where the request comes from.
+        sites = request.headers.getall("Sec-Fetch-Site", [])
+        if not cross_site and any(site not in OWN_FETCH_SITES for site in sites):
             return error_response("bad_origin", BAD_ORIGIN_MESSAGE, status=403)
         if not session:
             return None
@@ -307,5 +330,5 @@ def access_routes(
 
     return [
         web.post(CODE_PATH, issue_code),
-        web.get(LOGIN_PATH, guard.protect(login, session=False)),
+        web.get(LOGIN_PATH, guard.protect(login, session=False, cross_site=True)),
     ]

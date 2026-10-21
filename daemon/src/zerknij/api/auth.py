@@ -10,6 +10,7 @@ import secrets
 import stat
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 from aiohttp import web
 from aiohttp.typedefs import Handler, Middleware
@@ -25,16 +26,26 @@ class TokenFileError(Exception):
     pass
 
 
+class SecretLabel(NamedTuple):
+    """What a secret file holds, in the two Polish cases its error messages need."""
+
+    nominative: str
+    genitive: str
+
+
+TOKEN_LABEL = SecretLabel("token", "tokenu")
+
+
 def read_api_token(path: Path) -> str:
     """Reads the token, requiring mode 0600.
 
     A missing file is FileNotFoundError (doctor and the CLI then hint at the first `run`), any other
     problem with the file is TokenFileError.
     """
-    return _read_secret_file(path, min_length=MIN_TOKEN_LENGTH)
+    return _read_secret_file(path, min_length=MIN_TOKEN_LENGTH, label=TOKEN_LABEL)
 
 
-def _read_secret_file(path: Path, *, min_length: int) -> str:
+def _read_secret_file(path: Path, *, min_length: int, label: SecretLabel) -> str:
     try:
         mode = stat.S_IMODE(path.stat().st_mode)
         if mode & 0o077:
@@ -43,22 +54,27 @@ def _read_secret_file(path: Path, *, min_length: int) -> str:
     except FileNotFoundError:
         raise
     except OSError as exc:
-        raise TokenFileError(f"{path}: nie można odczytać tokenu ({exc.strerror})") from exc
+        raise TokenFileError(
+            f"{path}: nie można odczytać {label.genitive} ({exc.strerror})"
+        ) from exc
     except UnicodeDecodeError as exc:
-        raise TokenFileError(f"{path}: token zawiera znaki spoza ASCII") from exc
+        raise TokenFileError(f"{path}: {label.nominative} zawiera znaki spoza ASCII") from exc
     if len(value) < min_length:
-        raise TokenFileError(f"{path}: token krótszy niż {min_length} znaków")
+        raise TokenFileError(f"{path}: {label.nominative} krótszy niż {min_length} znaków")
     return value
 
 
-def ensure_secret_file(path: Path, *, new_value: Callable[[], str], min_length: int) -> str:
+def ensure_secret_file(
+    path: Path, *, new_value: Callable[[], str], min_length: int, label: SecretLabel
+) -> str:
     """Returns the value of an existing 0600 secret file, or creates the file with `new_value()`.
 
-    The rules and messages are the API token's (`read_api_token`): mode 0600, ASCII, at least
-    `min_length` characters; a new file is created exclusively, in a 0700 directory.
+    The rules are the API token's (`read_api_token`): mode 0600, ASCII, at least `min_length`
+    characters; a new file is created exclusively, in a 0700 directory. Messages name the file's
+    content by `label`.
     """
     try:
-        return _read_secret_file(path, min_length=min_length)
+        return _read_secret_file(path, min_length=min_length, label=label)
     except FileNotFoundError:
         pass
     value = new_value()
@@ -66,21 +82,28 @@ def ensure_secret_file(path: Path, *, new_value: Callable[[], str], min_length: 
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except OSError as exc:
-        raise TokenFileError(f"{path}: nie można utworzyć pliku tokenu ({exc.strerror})") from exc
+        raise TokenFileError(
+            f"{path}: nie można utworzyć pliku {label.genitive} ({exc.strerror})"
+        ) from exc
     try:
         with os.fdopen(fd, "w", encoding="ascii") as handle:
             handle.write(value + "\n")
     except OSError as exc:
         # An empty file would block every following start ("token shorter…").
         path.unlink(missing_ok=True)
-        raise TokenFileError(f"{path}: nie można zapisać tokenu ({exc.strerror})") from exc
+        raise TokenFileError(
+            f"{path}: nie można zapisać {label.genitive} ({exc.strerror})"
+        ) from exc
     return value
 
 
 def ensure_api_token(path: Path) -> str:
     """Returns the existing token or creates a new one (32 bytes, urlsafe) in a 0600 file."""
     return ensure_secret_file(
-        path, new_value=lambda: secrets.token_urlsafe(32), min_length=MIN_TOKEN_LENGTH
+        path,
+        new_value=lambda: secrets.token_urlsafe(32),
+        min_length=MIN_TOKEN_LENGTH,
+        label=TOKEN_LABEL,
     )
 
 

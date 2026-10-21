@@ -1,6 +1,7 @@
 """Settings panel access: login code, session cookie, Host and Origin (plan S9, note 7)."""
 
 import asyncio
+import errno
 import re
 import stat
 from collections.abc import AsyncIterator, Mapping
@@ -519,3 +520,124 @@ async def test_pages_follow_ui_language(tmp_path: Path, http: aiohttp.ClientSess
             assert '<html lang="en">' in index.text
         finally:
             await daemon.stop()
+
+
+def test_cookie_expiry_must_be_canonical() -> None:
+    cookies = SessionCookies(b"k" * 32, FakeClock())
+    value = cookies.issue()
+    session_id, expiry, mac = value.split(".")
+    assert cookies.verify(value) == session_id
+    # The MAC covers the expiry as a number, so a zero-padded copy must not pass as the same value.
+    assert cookies.verify(f"{session_id}.0{expiry}.{mac}") is None
+    assert cookies.verify(f"{session_id}.00{expiry}.{mac}") is None
+    assert cookies.verify(f"{session_id}.0.{mac}") is None
+
+
+class StubTransport:
+    def __init__(self, sockname: tuple[str, int]) -> None:
+        self.sockname = sockname
+
+    def get_extra_info(self, name: str, default: object = None) -> object:
+        return self.sockname if name == "sockname" else default
+
+    def is_closing(self) -> bool:
+        return False
+
+
+async def test_zero_listen_serves_only_connections_on_127_0_0_1() -> None:
+    from aiohttp.test_utils import make_mocked_request
+    from aiohttp.web import Request, Response, StreamResponse
+
+    from zerknij.config import ApiConfig
+    from zerknij.core.i18n import Texts
+    from zerknij.settings.access import SettingsGuard, panel_available
+
+    port = 8765
+    assert panel_available(ApiConfig(listen=f"0.0.0.0:{port}", allow_lan=True).host)
+    assert panel_available(ApiConfig(listen=f"127.0.0.1:{port}").host)
+    for listen in (f"192.168.1.5:{port}", f"[::1]:{port}", f"localhost:{port}"):
+        assert not panel_available(ApiConfig(listen=listen, allow_lan=True).host), listen
+
+    guard = SettingsGuard(b"k" * 32, FakeClock(), texts=Texts("pl", PL), headers={})
+
+    async def ok(_request: Request) -> StreamResponse:
+        return Response(text="ok")
+
+    protected = guard.protect(ok)
+    cookie = f"{cookie_name(port)}={guard.cookies(port).issue()}"
+
+    async def status(sockname: tuple[str, int], host: str) -> tuple[int, str]:
+        request = make_mocked_request(
+            "GET",
+            "/settings/",
+            headers={"Host": host, "Cookie": cookie},
+            transport=StubTransport(sockname),  # type: ignore[arg-type]
+        )
+        response = await protected(request)
+        assert isinstance(response, Response)
+        return response.status, response.text or ""
+
+    assert await status(("127.0.0.1", port), f"127.0.0.1:{port}") == (200, "ok")
+    # A LAN connection to a 0.0.0.0 socket, even with a forged Host.
+    for host in (f"127.0.0.1:{port}", f"192.168.1.5:{port}"):
+        code, text = await status(("192.168.1.5", port), host)
+        assert code == 403 and '"bad_host"' in text, host
+
+
+async def test_cross_site_fetch_rejected(panel: Panel) -> None:
+    cookie = await panel.cookie()
+    for site in ("cross-site", "same-site", "bogus", ""):
+        for method, path, origin in (
+            ("GET", "/settings/", {}),
+            ("GET", "/settings/app.js", {}),
+            ("GET", "/api/v1/settings/config", {}),
+            ("POST", "/api/v1/settings/config", {"Origin": panel.origin}),
+        ):
+            reply = await panel.request(
+                method, path, cookie=cookie, headers={"Sec-Fetch-Site": site, **origin}
+            )
+            assert reply.status == 403, (site, method, path)
+            assert reply.json()["error"]["code"] == "bad_origin"
+    for site in ("same-origin", "none"):
+        reply = await panel.request(
+            "GET", "/settings/", cookie=cookie, headers={"Sec-Fetch-Site": site}
+        )
+        assert reply.status == 200, site
+    # The login comes from the `file://` start page: Chrome marks it cross-site.
+    for site in ("cross-site", "none", "same-origin"):
+        reply = await panel.request(
+            "GET", f"/settings/login?code={await panel.code()}", headers={"Sec-Fetch-Site": site}
+        )
+        assert reply.status == 200, site
+
+
+def test_key_file_errors_name_the_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from zerknij.api.auth import TokenFileError
+    from zerknij.settings.access import load_cookie_key
+
+    key = tmp_path / KEY_FILE_NAME
+    key.write_text("krotki\n", encoding="ascii")
+    key.chmod(0o600)
+    with pytest.raises(TokenFileError) as short:
+        load_cookie_key(tmp_path)
+    assert str(short.value) == f"{key}: klucz krótszy niż 32 znaków"
+    key.write_bytes("ż".encode() * 40)
+    with pytest.raises(TokenFileError) as non_ascii:
+        load_cookie_key(tmp_path)
+    assert str(non_ascii.value) == f"{key}: klucz zawiera znaki spoza ASCII"
+    (tmp_path / "file").write_text("x", encoding="ascii")
+    with pytest.raises(TokenFileError) as unreadable:
+        load_cookie_key(tmp_path / "file")
+    assert str(unreadable.value) == (
+        f"{tmp_path / 'file' / KEY_FILE_NAME}: nie można odczytać klucza (Not a directory)"
+    )
+
+    def refuse(*args: Any, **kwargs: Any) -> int:
+        raise OSError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr("zerknij.api.auth.os.open", refuse)
+    with pytest.raises(TokenFileError) as uncreatable:
+        load_cookie_key(tmp_path / "new")
+    assert str(uncreatable.value) == (
+        f"{tmp_path / 'new' / KEY_FILE_NAME}: nie można utworzyć pliku klucza (Permission denied)"
+    )

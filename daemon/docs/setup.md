@@ -450,7 +450,9 @@ uv run zerknij settings     # "Otwieram panel ustawień w przeglądarce"
 
 The command asks the running daemon for a one-time login code (API token, valid 60 s, single use) and opens the browser of `zerknij ui` (`browser.chrome_command`) in a normal window at the file `~/.local/state/zerknij/settings-start.html` (0600), which sends the browser to `/settings/login?code=…`. The daemon swaps the code for a session cookie (`HttpOnly`, `SameSite=Strict`, 12 h, named after the port), signed with the key in `~/.local/state/zerknij/settings-cookie.key`, so a session survives a daemon restart. The API token never reaches the browser. Deleting the key file and restarting the daemon ends every panel session.
 
-The panel answers only at `127.0.0.1:<port>`: a request with another `Host` (`localhost`, a LAN address, another name) gets 403 `bad_host`, a request with a foreign `Origin` (or a change without `Origin`) 403 `bad_origin`.
+The panel answers only at `127.0.0.1:<port>`: a request with another `Host` (`localhost`, a LAN address, another name) gets 403 `bad_host`; a request with a foreign `Origin`, a change without `Origin`, or a `Sec-Fetch-Site` other than `same-origin` or `none` (the login excepted) gets 403 `bad_origin`.
+
+Browsers do not isolate cookies by port, so the browser also sends the session cookie to every other port on 127.0.0.1 it visits, where another local program listening there could obtain it.
 
 ### Troubleshooting (settings panel)
 

@@ -133,3 +133,31 @@ async def test_non_utf8_authorization_header_gives_401(client: TestClient[Any, A
     writer.close()
     await writer.wait_closed()
     assert status_line.startswith(b"HTTP/1.1 401")
+
+
+def test_token_file_messages_are_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "api_token"
+    path.write_text("krotki")
+    path.chmod(0o600)
+    with pytest.raises(TokenFileError) as short:
+        read_api_token(path)
+    assert str(short.value) == f"{path}: token krótszy niż 32 znaków"
+    path.write_bytes("ż".encode() * 40)
+    with pytest.raises(TokenFileError) as non_ascii:
+        read_api_token(path)
+    assert str(non_ascii.value) == f"{path}: token zawiera znaki spoza ASCII"
+    (tmp_path / "file").write_text("x")
+    under_file = tmp_path / "file" / "api_token"
+    with pytest.raises(TokenFileError) as unreadable:
+        ensure_api_token(under_file)
+    assert str(unreadable.value) == f"{under_file}: nie można odczytać tokenu (Not a directory)"
+
+    def refuse(*args: Any, **kwargs: Any) -> NoReturn:
+        raise OSError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr("zerknij.api.auth.os.open", refuse)
+    with pytest.raises(TokenFileError) as uncreatable:
+        ensure_api_token(tmp_path / "new" / "api_token")
+    assert str(uncreatable.value) == (
+        f"{tmp_path / 'new' / 'api_token'}: nie można utworzyć pliku tokenu (Permission denied)"
+    )
