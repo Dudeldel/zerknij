@@ -89,7 +89,9 @@ async def test_timeout_kills_and_reaps_the_process(
 async def test_cancellation_kills_and_reaps_the_process(tmp_path: Path) -> None:
     launcher_ = install(tmp_path, SLEEPING_PGREP)
     task = asyncio.create_task(launcher_.is_running("Discord"))
-    await wait_until(lambda: (tmp_path / "pid").exists() and bool((tmp_path / "pid").read_text()))
+    await wait_until(
+        lambda: (tmp_path / "pid").exists() and bool((tmp_path / "pid").read_text(encoding="utf-8"))
+    )
     pid = int((tmp_path / "pid").read_text(encoding="utf-8"))
     task.cancel()
     with pytest.raises(asyncio.CancelledError):

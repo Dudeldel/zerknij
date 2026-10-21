@@ -100,7 +100,7 @@ class Fake:
     def entries(self) -> list[dict[str, Any]]:
         if not self.record.exists():
             return []
-        return [json.loads(line) for line in self.record.read_text().splitlines()]
+        return [json.loads(line) for line in self.record.read_text(encoding="utf-8").splitlines()]
 
     def pids(self) -> list[int]:
         found: list[int] = []
@@ -124,7 +124,7 @@ def fake(tmp_path: Path) -> Iterator[Fake]:
 def _alive(pid: int) -> bool:
     """The process exists and is not a zombie (`Z`); a missing `/proc/<pid>` means reaped."""
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except (FileNotFoundError, ProcessLookupError):
         return False
     return stat.rsplit(")", 1)[1].split()[0] != "Z"
@@ -170,7 +170,7 @@ def test_defaults() -> None:
 
 
 def _report() -> Any:
-    return json.loads(FIXTURE.read_text())
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
 def test_summarize_fixture() -> None:
@@ -328,7 +328,7 @@ async def test_stderr_goes_to_log_only(fake: Fake) -> None:
 
 async def test_stderr_logged_is_truncated(fake: Fake) -> None:
     command = fake.write("exit", code=1)
-    fake.path.write_text(fake.path.read_text().replace(MARKER, MARKER + "y" * 5000))
+    fake.path.write_text(fake.path.read_text(encoding="utf-8").replace(MARKER, MARKER + "y" * 5000))
     with structlog.testing.capture_logs() as logs:
         await _failure(CcusageClient(command))
     [failed] = [entry for entry in logs if entry["event"] == "ccusage_failed"]

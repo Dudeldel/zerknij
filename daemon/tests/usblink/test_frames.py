@@ -9,6 +9,7 @@ in `frames.py`.
 import json
 import random
 import struct
+import sys
 import time
 import zlib
 from dataclasses import asdict
@@ -415,6 +416,8 @@ def test_two_megabyte_frame_is_fast(kind: str, limit_s: float) -> None:
         out = FrameDecoder(DEVICE_MAX_PAYLOAD).feed(frame)
         best = min(best, time.perf_counter() - start)
         assert out == [Frame(FrameType.ART_REPLY, payload)]
+    # GitHub's Windows runners take about 1.5 times as long as the development machines.
+    limit_s *= 2 if sys.platform == "win32" else 1
     assert best < limit_s, best
 
 

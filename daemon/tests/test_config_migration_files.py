@@ -49,7 +49,7 @@ def _snapshot(directory: Path) -> dict[str, tuple[bytes | str, int]]:
 
 def test_v1_config_is_rewritten_with_backup(files: tuple[Path, Path]) -> None:
     config, secrets = files
-    original = _write(config, (FIXTURES / "config_v1_full.yaml").read_text(), 0o640)
+    original = _write(config, (FIXTURES / "config_v1_full.yaml").read_text(encoding="utf-8"), 0o640)
     reference = config.with_name("reference.yaml")
     reference.write_bytes(original)
     backup = config.with_name("config.yaml.bak-v1")
@@ -75,7 +75,7 @@ def test_v1_config_is_rewritten_with_backup(files: tuple[Path, Path]) -> None:
 
 def test_migrated_config_is_left_alone_next_time(files: tuple[Path, Path]) -> None:
     config, secrets = files
-    _write(config, (FIXTURES / "config_v1_minimal.yaml").read_text(), 0o600)
+    _write(config, (FIXTURES / "config_v1_minimal.yaml").read_text(encoding="utf-8"), 0o600)
     assert len(migrate_files(config, secrets)) == 1
     before = _snapshot(config.parent)
 
@@ -377,7 +377,7 @@ def test_symlinked_v2_config_is_fine(files: tuple[Path, Path], tmp_path: Path) -
     _write(target, CONFIG_V2, 0o600)
     config.symlink_to(target)
     assert migrate_files(config, secrets) == []
-    assert config.is_symlink() and target.read_text() == CONFIG_V2
+    assert config.is_symlink() and target.read_text(encoding="utf-8") == CONFIG_V2
 
 
 @pytest.mark.parametrize("name", ["config.yaml", "secrets.yaml"])

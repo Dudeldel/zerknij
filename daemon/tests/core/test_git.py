@@ -75,7 +75,7 @@ async def test_timeout_kills_process(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     with pytest.raises(GitError) as info:
         await current_branch(tmp_path)
     assert "brak odpowiedzi" in str(info.value)
-    pid = int(pid_file.read_text())
+    pid = int(pid_file.read_text(encoding="utf-8"))
     # Process killed and reaped: kill(pid, 0) must no longer find it (not a zombie).
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)

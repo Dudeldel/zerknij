@@ -15,7 +15,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _load(name: str) -> dict:
-    return yaml.safe_load((FIXTURES / name).read_text())
+    return yaml.safe_load((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 def test_full_fixture_keys_land_at_their_v2_place() -> None:

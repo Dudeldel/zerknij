@@ -87,7 +87,7 @@ class FakeSystemdRun:
         """Calls recorded by the fake; complete once `launch` has waited for it to finish."""
         if not self.record.exists():
             return []
-        return [json.loads(line) for line in self.record.read_text().splitlines()]
+        return [json.loads(line) for line in self.record.read_text(encoding="utf-8").splitlines()]
 
     def recorded_pids(self) -> list[int]:
         return [call["pid"] for call in self.calls()]
@@ -116,7 +116,7 @@ class FakeSystemdRun:
 def proc_state(pid: int) -> str | None:
     """Process state from /proc/<pid>/stat (`Z` is a zombie); None when there is no process."""
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except (FileNotFoundError, ProcessLookupError):
         return None
     return stat.rsplit(")", 1)[1].split()[0]

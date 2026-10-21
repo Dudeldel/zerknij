@@ -508,7 +508,11 @@ async def test_record_has_no_token_or_error_body_in_output(
     code, _ = await run_record(respx_mock, out, project, desc_ok=False)
     assert code == 0
     captured = capsys.readouterr()
-    for text in [captured.out, captured.err, *(p.read_text() for p in out.iterdir())]:
+    for text in [
+        captured.out,
+        captured.err,
+        *(p.read_text(encoding="utf-8") for p in out.iterdir()),
+    ]:
         assert TOKEN not in text
         assert SECRET_BODY not in text
 
@@ -595,7 +599,7 @@ def test_main_record_uses_account_from_config(
     assert read_dir(out)["me.json"] == {"user": f"users/{SUB}"}
     assert len(fake.requests) == 5
     for path in out.iterdir():
-        assert OLD_TOKEN not in path.read_text()
+        assert OLD_TOKEN not in path.read_text(encoding="utf-8")
 
 
 def test_select_spaces_keeps_each_type_and_recency() -> None:
@@ -852,7 +856,7 @@ async def test_anonymize_removes_stale_recording_files(
 async def test_anonymize_rejects_changed_summary(
     recording: Path, tmp_path: Path, project: Path
 ) -> None:
-    summary = json.loads((recording / "summary.json").read_text())
+    summary = json.loads((recording / "summary.json").read_text(encoding="utf-8"))
     summary["messages_total"] = 99
     (recording / "summary.json").write_text(json.dumps(summary))
     out = tmp_path / "wyjscie"

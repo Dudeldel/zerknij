@@ -190,7 +190,7 @@ def test_hooks_stale_script(change: str) -> None:
     if change == "mode":
         script().chmod(0o755)
     elif change == "content":
-        script().write_text(script().read_text() + "# zmiana\n")
+        script().write_text(script().read_text(encoding="utf-8") + "# zmiana\n")
     else:
         script().unlink()
     assert check_codex_hooks(CodexConfig(), CLIENT_URL) == stale_script()

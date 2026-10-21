@@ -214,7 +214,7 @@ def test_check_claude_hooks_stale_script(change: str) -> None:
     if change == "mode":
         script.chmod(0o755)
     elif change == "content":
-        script.write_text(script.read_text() + "# zmiana\n")
+        script.write_text(script.read_text(encoding="utf-8") + "# zmiana\n")
     else:
         script.unlink()
     assert check_claude_hooks(DEFAULT_URL) == Check("claude: hooki", False, stale_script_detail())

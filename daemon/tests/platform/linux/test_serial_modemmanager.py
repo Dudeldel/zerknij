@@ -110,7 +110,9 @@ def test_modemmanager_active_uses_command_output(tmp_path: Path) -> None:
     script.write_text('#!/bin/sh\necho "$*" > "$0.args"\necho active\n', encoding="utf-8")
     script.chmod(0o700)
     assert serial.modemmanager_active((str(script), "is-active", "ModemManager"))
-    assert (tmp_path / "fake-systemctl.args").read_text().strip() == "is-active ModemManager"
+    assert (tmp_path / "fake-systemctl.args").read_text(
+        encoding="utf-8"
+    ).strip() == "is-active ModemManager"
     script.write_text("#!/bin/sh\necho inactive\nexit 3\n", encoding="utf-8")
     assert not serial.modemmanager_active((str(script), "is-active", "ModemManager"))
     assert not serial.modemmanager_active(("/nonexistent/systemctl",))
