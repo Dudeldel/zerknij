@@ -5,7 +5,7 @@
   "macros.error.env_name": "niepoprawna nazwa zmiennej środowiskowej",
   "macros.error.exclude_branches": "exclude_branches: wzorzec jak origin/master, bez refs/ i spacji",
   "macros.error.favorite_duplicate": "id {macro_id} powtarza się",
-  "macros.error.favorite_unknown": "nieznane makro {macro_id}",
+  "macros.error.favorite_unknown": "nieznane makro {macro_ids|; nieznane makro }",
   "macros.error.invalid_email": "niepoprawny adres e-mail: {value}",
   "macros.error.invalid_step": "krok musi być mapą z jednym kluczem: launch, browser.tab_group, browser.tabs, terminal, action albo wait",
   "macros.error.macro_color": "nieznany kolor {value}; dozwolone: {allowed}",

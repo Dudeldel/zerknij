@@ -5,7 +5,7 @@
   "macros.error.env_name": "invalid environment variable name",
   "macros.error.exclude_branches": "exclude_branches: a pattern like origin/master, without refs/ and spaces",
   "macros.error.favorite_duplicate": "id {macro_id} appears twice",
-  "macros.error.favorite_unknown": "unknown macro {macro_id}",
+  "macros.error.favorite_unknown": "unknown macro {macro_ids|; unknown macro }",
   "macros.error.invalid_email": "invalid e-mail address: {value}",
   "macros.error.invalid_step": "a step must be a map with one key: launch, browser.tab_group, browser.tabs, terminal, action or wait",
   "macros.error.macro_color": "unknown color {value}; allowed: {allowed}",

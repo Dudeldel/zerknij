@@ -251,7 +251,7 @@ def test_custom_codes(code: str) -> None:
     for error in errors:
         assert PL.render(_message(error)) == error.message
         assert EN.render(_message(error))  # the same parameters fill the English text
-        assert all(isinstance(v, str | int) for v in error.params.values())
+        assert all(isinstance(v, str | int | list) for v in error.params.values())
         json.dumps(error.to_json())
 
 
@@ -575,11 +575,34 @@ def test_the_cli_text_of_a_config_with_many_errors() -> None:
     assert text.startswith("cfg: błędy konfiguracji:\n  - api.max_items: Input should be")
     assert "  - nope: nieznany klucz" in text
     assert "  - media.enabled: Input should be a valid boolean" in text
-    assert "  - macros.board.favorites: nieznane makro zzz\n" in text
-    assert "  - macros.board.favorites: nieznane makro yyy\n" in text
+    assert "  - macros.board.favorites: nieznane makro zzz; nieznane makro yyy\n" in text
     assert "  - discord.extra: Extra inputs are not permitted" in text
     assert "  - ui.dir: ui.dir musi być ścieżką bezwzględną (albo zaczynać się od ~)" in text
     assert text.index("api.max_items") < text.index("nope") < text.index("claude.usage_interval_s")
+
+
+def test_several_unknown_favorites_are_one_error_and_one_line() -> None:
+    raw = {"macros": {"board": {"favorites": ["zzz", "standup", "yyy"]}}}
+    (error,) = _config_errors(raw)
+    assert error.path == ("macros", "board", "favorites")
+    assert error.params == {"macro_ids": ["zzz", "yyy"]}
+    assert error.to_json()["params"] == {"macro_ids": ["zzz", "yyy"]}
+    assert error.message == "nieznane makro zzz; nieznane makro yyy"
+    assert PL.render(_message(error)) == "nieznane makro zzz; nieznane makro yyy"
+    assert EN.render(_message(error)) == "unknown macro zzz; unknown macro yyy"
+    with pytest.raises(ConfigError) as info:
+        config_from_raw({"version": 2, **raw}, source="cfg", sections=SECTIONS)
+    assert str(info.value) == (
+        "cfg: błędy konfiguracji:\n  - macros.board.favorites: "
+        "nieznane makro zzz; nieznane makro yyy"
+    )
+
+
+def test_a_brace_in_a_favorite_is_not_filled_in() -> None:
+    raw = {"macros": {"board": {"favorites": ["{macro_ids}", "q"]}}}
+    (error,) = _config_errors(raw)
+    assert error.message == "nieznane makro {macro_ids}; nieznane makro q"
+    assert PL.render(_message(error)) == error.message
 
 
 def test_the_secrets_texts_are_kept() -> None:

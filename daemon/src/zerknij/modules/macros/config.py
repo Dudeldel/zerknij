@@ -9,7 +9,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import Discriminator, Field, Tag, field_validator, model_validator
 
 from zerknij.contracts.browser import TAB_GROUP_COLORS
-from zerknij.core.model import Strict, custom_error, located_error
+from zerknij.core.model import Joined, Strict, custom_error, located_error
 from zerknij.core.sections import SecretsModel, SectionSpec
 from zerknij.core.urls import is_web_url
 from zerknij.modules.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
@@ -474,20 +474,15 @@ class MacrosSection(Strict):
         if self.board is None:
             return self
         known = {macro.id for macro in self.items} | set(BUILTIN_MACRO_IDS)
-        errors = [
-            (
-                ("board", "favorites"),
-                custom_error(
-                    "macros.error.favorite_unknown",
-                    "nieznane makro {macro_id}",
-                    macro_id=macro_id,
-                ),
+        unknown = [macro_id for macro_id in self.board.favorites if macro_id not in known]
+        if unknown:
+            # One error for all of them, on one line; the catalog text joins the same way.
+            error = custom_error(
+                "macros.error.favorite_unknown",
+                "nieznane makro {macro_ids}",
+                macro_ids=Joined(unknown, "; nieznane makro "),
             )
-            for macro_id in self.board.favorites
-            if macro_id not in known
-        ]
-        if errors:
-            raise located_error(type(self).__name__, *errors)
+            raise located_error(type(self).__name__, (("board", "favorites"), error))
         return self
 
 

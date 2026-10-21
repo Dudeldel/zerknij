@@ -7,7 +7,7 @@ text catalogs by code; the catalog text equals `message` with its braces written
 grammar (`zerknij.core.i18n`).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -21,7 +21,22 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-def custom_error(code: str, message: str, **params: str | int) -> PydanticCustomError:
+class Joined(list[str]):
+    """A list parameter for `custom_error`: pydantic fills it into `message` joined by `sep`.
+
+    The catalog text writes the same join as `{name|SEP}`. Pydantic fills a placeholder with
+    the `str` of the value in one pass, so a `{name}` inside an item stays as it is.
+    """
+
+    def __init__(self, items: Iterable[str], sep: str = ", ") -> None:
+        super().__init__(items)
+        self.sep = sep
+
+    def __str__(self) -> str:
+        return self.sep.join(self)
+
+
+def custom_error(code: str, message: str, **params: str | int | Joined) -> PydanticCustomError:
     """A validation error of type `code` whose text is `message` with its `{param}` filled in.
 
     pydantic fills `{name}` by plain replacement and has no escapes: a literal brace in `message`
@@ -46,7 +61,7 @@ def located_error(
 
 
 type Loc = tuple[str | int, ...]
-type ParamValue = str | int | float
+type ParamValue = str | int | float | list[str]
 
 
 @dataclass(frozen=True)
@@ -69,6 +84,8 @@ class FieldError:
 def _param(value: Any) -> ParamValue:
     if isinstance(value, str | int | float):
         return value
+    if isinstance(value, list | tuple) and all(isinstance(item, str) for item in value):
+        return list(value)
     return str(value)
 
 
