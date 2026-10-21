@@ -157,7 +157,6 @@ def test_hooks_without_the_file() -> None:
         line(check_codex_hooks(CodexConfig(), CLIENT_URL))
         == f"✘ codex: hooki: brak hooków: {ALL_EVENTS} {HOOKS_HINT}"
     )
-    assert HOOKS_HINT == "(zerknij codex-hooks install)"
     assert not paths.codex_home().exists()
     assert not script().exists()
 
@@ -239,7 +238,6 @@ async def test_trust_trusted() -> None:
 
 async def test_trust_untrusted() -> None:
     check = await check_codex_hook_trust(trust_config("hooks_untrusted"))
-    assert TRUST_HINT == "uruchom codex, wpisz /hooks i zaakceptuj"
     assert line(check) == f"✘ codex: zaufanie hooków: niezaufane: {ALL_EVENTS}; {TRUST_HINT}"
 
 

@@ -139,6 +139,8 @@ TOPIC_CHECKS: dict[str, TopicCheck] = {
     "chat": _check_chat,
     "tasks": _check_tasks,
 }
+# The three tables above must list the same topics.
+assert set(TOPIC_CHECKS) == set(DISABLED_TOPICS) == set(TOPICS)
 
 
 async def _check_topic(

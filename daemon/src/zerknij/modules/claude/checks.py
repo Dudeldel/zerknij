@@ -12,9 +12,9 @@ import httpx
 from zerknij import paths
 from zerknij.core import hook_files
 from zerknij.core.checks import Check
-from zerknij.core.clock import TZ, WEEKDAYS_SHORT_PL, Clock
+from zerknij.core.clock import TZ, Clock
 from zerknij.core.errors import SourceFailure
-from zerknij.core.i18n import Param
+from zerknij.core.i18n import Message, Param
 from zerknij.core.modules import DoctorCheck
 from zerknij.modules.claude import hooks
 from zerknij.modules.claude.ccusage import CcusageClient
@@ -29,6 +29,17 @@ from zerknij.modules.claude.usage import (
 
 MISSING = "—"
 
+# Short weekday names by `datetime.weekday()`; literal codes, as the check-code scan requires.
+WEEKDAYS = (
+    Message("core.weekday_short.0"),
+    Message("core.weekday_short.1"),
+    Message("core.weekday_short.2"),
+    Message("core.weekday_short.3"),
+    Message("core.weekday_short.4"),
+    Message("core.weekday_short.5"),
+    Message("core.weekday_short.6"),
+)
+
 
 def _percent(window: UsageWindow | None) -> str:
     if window is None or window.used_pct is None:
@@ -36,12 +47,14 @@ def _percent(window: UsageWindow | None) -> str:
     return f"{window.used_pct:.0f}%"
 
 
-def _reset(window: UsageWindow | None, *, with_weekday: bool) -> str:
+def _reset(window: UsageWindow | None, *, with_weekday: bool) -> str | Message:
     if window is None or window.resets_at is None:
         return MISSING
     moment = window.resets_at
     clock = moment.strftime("%H:%M")
-    return f"{WEEKDAYS_SHORT_PL[moment.weekday()]} {clock}" if with_weekday else clock
+    if with_weekday:
+        return Message("core.weekday_time", {"day": WEEKDAYS[moment.weekday()], "time": clock})
+    return clock
 
 
 def _valid_until(expires_at: datetime | None) -> str:
