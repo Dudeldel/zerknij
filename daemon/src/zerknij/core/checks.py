@@ -3,7 +3,6 @@
 `name` and `code` (and `hint_code`) are catalog keys (`check_name.*`, `check.*` or a module's
 `<id>.*`), `params` fill their placeholders (see `zerknij.core.i18n`). Text that comes from a
 runtime failure (a `SourceFailure`, a platform error) is passed through `check.message`.
-`Check.plain` wraps a finished text for lines not converted to codes yet.
 """
 
 from collections.abc import Mapping, Sequence
@@ -40,13 +39,6 @@ class Check:
         # the check renders.
         for attribute in ("params", "hint_params", "name_params"):
             object.__setattr__(self, attribute, _copy_params(getattr(self, attribute)))
-
-    @classmethod
-    def plain(cls, name: str, ok: bool, detail: str) -> "Check":
-        """A line whose name and detail are finished text (transitional)."""
-        return cls(
-            "check_name.plain", ok, "check.plain", {"detail": detail}, name_params={"name": name}
-        )
 
     @classmethod
     def from_message(

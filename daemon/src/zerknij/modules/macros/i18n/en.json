@@ -3,7 +3,7 @@
   "macros.check.favorites": "{published}",
   "macros.check.favorites_none": "none (only \"All\")",
   "macros.check.favorites_skipped": "{published}; skipped: {skipped}",
-  "macros.check.fix_skip_if_running": "skip_if_running {name}: {candidates} is running, fix the name",
+  "macros.check.fix_skip_if_running": "skip_if_running {name}: running: {candidates}; fix the name",
   "macros.check.kind_unavailable": "{kind}: unavailable",
   "macros.check.main_like_branches": "{repo}: {count} branches without a ticket key outside exclude_branches, e.g. {examples}",
   "macros.check.no_directory": "terminal: no directory {path}",

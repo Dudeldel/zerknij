@@ -46,12 +46,10 @@ def test_hint_joins_with_one_space(capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().out == "✘ stała: zepsute napraw: uruchom\n✔ stała: zepsute\n"
 
 
-def test_plain_renders_its_text() -> None:
-    check = Check.plain("pogoda: {x}", False, "Open-Meteo: HTTP 503 {braces}")
-    assert render_check(check, load_texts("pl")) == CheckLine(
-        "pogoda: {x}", False, "Open-Meteo: HTTP 503 {braces}", None
-    )
-    assert render_check(check, load_texts("en")).detail == "Open-Meteo: HTTP 503 {braces}"
+def test_runtime_message_renders_as_it_is_in_every_language() -> None:
+    check = Check("check_name.config", False, "check.message", {"message": "Open-Meteo: {braces}"})
+    assert render_check(check, load_texts("pl")).detail == "Open-Meteo: {braces}"
+    assert render_check(check, load_texts("en")).detail == "Open-Meteo: {braces}"
 
 
 def test_from_message_keeps_the_message_code_and_parameters() -> None:

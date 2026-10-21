@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from tests.helpers.checks import stub_check
 from tests.helpers.doctor_lines import lines
 from tests.helpers.serial import pty_pair
 from tests.test_app import make_daemon
@@ -58,7 +59,7 @@ async def test_doctor_default_platform_uses_guarded_serial_ports(
         return await original(self)
 
     async def fake_check(_config: Any, **_: Any) -> Check:
-        return Check.plain("fake", True, "fake")
+        return stub_check("fake", True, "fake")
 
     config_dir = tmp_path / "config"
     config_dir.mkdir()

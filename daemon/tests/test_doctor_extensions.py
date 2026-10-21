@@ -9,6 +9,7 @@ import yaml
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
+from tests.helpers.checks import stub_check
 from tests.helpers.doctor_lines import lines, names
 from tests.test_app import FAKE_CCUSAGE, TOKEN
 from zerknij import paths
@@ -137,7 +138,7 @@ async def test_run_checks_lists_extensions_right_after_daemon_api(
     monkeypatch.setattr(shutil, "which", lambda name: None)
 
     async def no_usage(_config: Any, **_: Any) -> Check:
-        return Check.plain("claude: limity", True, "fake")
+        return stub_check("claude: limity", True, "fake")
 
     monkeypatch.setattr(claude_checks, "check_claude_usage", no_usage)
     paths.api_token_file().write_text(TOKEN, encoding="utf-8")

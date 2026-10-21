@@ -17,6 +17,7 @@ from tests.helpers.bitbucket_fixtures import (
     repo_page,
     user_body,
 )
+from tests.helpers.checks import stub_check
 from tests.helpers.doctor_lines import line, names
 from zerknij import cli, doctor
 from zerknij.cli import build_parser, main
@@ -334,7 +335,7 @@ def test_doctor_passes_flag_to_run_checks(monkeypatch: pytest.MonkeyPatch) -> No
 
     async def fake_run_checks(*, discover_repos: bool = False) -> list[Check]:
         seen.append(discover_repos)
-        return [Check.plain("x", True, "ok")]
+        return [stub_check("x", True, "ok")]
 
     monkeypatch.setattr(doctor, "run_checks", fake_run_checks)
     # Real logging setup caches loggers, which would hide them from later `capture_logs`.

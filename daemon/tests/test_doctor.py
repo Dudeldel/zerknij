@@ -12,6 +12,7 @@ import yaml
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
+from tests.helpers.checks import stub_check
 from tests.helpers.clock import FakeClock
 from tests.helpers.doctor_lines import line, name, names
 from tests.helpers.fake_dbus import export_desktop
@@ -215,7 +216,7 @@ class FixedLock:
         raise AssertionError("doctor does not lock the screen")
 
     async def diagnose(self) -> list[Check]:
-        return [Check.plain("blokada: test", True, "a"), Check.plain("blokada: test 2", False, "b")]
+        return [stub_check("blokada: test", True, "a"), stub_check("blokada: test 2", False, "b")]
 
 
 async def test_run_checks_lists_the_platform_lock_diagnosis(
@@ -271,7 +272,7 @@ class FixedService:
         raise AssertionError("doctor does not restart the service")
 
     async def diagnose(self) -> list[Check]:
-        return [Check.plain("usługa: test", True, "a")]
+        return [stub_check("usługa: test", True, "a")]
 
 
 async def test_run_checks_lists_the_platform_service_diagnosis(
@@ -297,8 +298,8 @@ async def test_run_checks_reports_missing_service_installer(
 
 
 def test_print_checks_marks_and_exit_code(capsys: pytest.CaptureFixture[str]) -> None:
-    good = Check.plain("config", True, "/x/config.yaml")
-    bad = Check.plain("pogoda", False, "Open-Meteo: HTTP 503")
+    good = Check("check_name.config", True, "check.path", {"path": "/x/config.yaml"})
+    bad = Check("weather.check_name", False, "check.message", {"message": "Open-Meteo: HTTP 503"})
     assert print_checks([good]) == 0
     assert print_checks([good, bad]) == 1
     assert capsys.readouterr().out.splitlines() == [

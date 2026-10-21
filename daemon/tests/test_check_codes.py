@@ -10,6 +10,7 @@ zerknij (`DISCOVERY_NAME`); its key is looked up in the catalogs of the module t
 
 import ast
 import importlib
+from collections import Counter
 from collections.abc import Iterator
 from functools import cache
 from pathlib import Path
@@ -17,6 +18,7 @@ from pathlib import Path
 import pytest
 
 import zerknij
+from zerknij.core.checks import Check
 from zerknij.core.i18n import LANGUAGES
 from zerknij.i18n import core_catalog, module_catalog
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
@@ -64,10 +66,36 @@ def _argument(node: ast.Call, position: int, keyword: str) -> ast.expr | None:
     return next((kw.value for kw in node.keywords if kw.arg == keyword), None)
 
 
-@cache
-def _constants(path: Path) -> dict[str, tuple[Path, str]]:
-    """Module-level string constants a file defines or imports from zerknij, with their home."""
-    tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+def _binding_counts(tree: ast.Module) -> Counter[str]:
+    """How often each name is bound anywhere in the file: stores (assignments, `+=`, annotated
+    ones, loop and `with` targets, `:=`), imports, definitions, parameters and `except ... as`.
+    """
+    counts: Counter[str] = Counter()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store | ast.Del):
+            counts[node.id] += 1
+        elif isinstance(node, ast.alias):
+            counts[node.asname or node.name.split(".")[0]] += 1
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            counts[node.name] += 1
+        elif isinstance(node, ast.arg):
+            counts[node.arg] += 1
+        elif isinstance(node, ast.ExceptHandler | ast.MatchAs | ast.MatchStar) and node.name:
+            counts[node.name] += 1
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            counts[node.rest] += 1
+    return counts
+
+
+def _constants_in(path: Path, source: str) -> dict[str, tuple[Path, str]]:
+    """String constants of a file, with the file whose module owns each.
+
+    A name counts only when it is bound exactly once in the whole file: at module level, either by
+    `NAME = "literal"` or by an import from zerknij of a `str`. Anything else (`X = "a" + "b"`, a
+    second assignment, `global X` in a function, `X += ...`) is not a constant.
+    """
+    tree = ast.parse(source, str(path))
+    counts = _binding_counts(tree)
     found: dict[str, tuple[Path, str]] = {}
     for node in tree.body:
         if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "zerknij":
@@ -85,7 +113,12 @@ def _constants(path: Path) -> dict[str, tuple[Path, str]]:
             and isinstance(node.value.value, str)
         ):
             found[node.targets[0].id] = (path, node.value.value)
-    return found
+    return {name: home for name, home in found.items() if counts[name] == 1}
+
+
+@cache
+def _constants(path: Path) -> dict[str, tuple[Path, str]]:
+    return _constants_in(path, path.read_text(encoding="utf-8"))
 
 
 def _literal(path: Path, expr: ast.expr) -> tuple[Path, str] | None:
@@ -208,3 +241,43 @@ def test_constant_names_resolve_to_their_keys_but_variables_do_not() -> None:
     constant, variable = (call.args[0] for call in ast.walk(tree) if isinstance(call, ast.Call))
     assert _literal(checks, constant) == (checks, "atlassian.check_name.repo_discovery")
     assert _literal(checks, variable) is None
+
+
+@pytest.mark.parametrize(
+    ("source", "accepted"),
+    [
+        ('X = "a"\n', True),
+        ('X = "a" + "b"\n', False),
+        ('X = "a"\nX = "b"\n', False),
+        ('X = "a"\ndef f():\n    global X\n    X = "b"\n', False),
+        ('X = "a"\nX += "b"\n', False),
+        ('X = "a"\nX: str = "b"\n', False),
+        ('X = "a"\nfor X in "b":\n    pass\n', False),
+        ('X = "a"\ndef f(X):\n    return X\n', False),
+        ('X = "a"\ndef X():\n    pass\n', False),
+        ("X = 1\n", False),
+    ],
+)
+def test_a_constant_is_bound_once_to_a_string_literal(source: str, accepted: bool) -> None:
+    path = Path("x.py")
+    assert ("X" in _constants_in(path, source)) is accepted
+
+
+def test_no_plain_checks_left() -> None:
+    """`Check.plain` and its transitional catalog keys are gone."""
+    assert not hasattr(Check, "plain")
+    for language in LANGUAGES:
+        catalog = core_catalog(language)
+        assert "check.plain" not in catalog
+        assert "check_name.plain" not in catalog
+    found = [
+        f"{path.relative_to(SRC.parent.parent)}:{node.lineno}"
+        for root in (SRC, Path(__file__).parent)
+        for path in sorted(root.rglob("*.py"))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Attribute)
+        and node.attr == "plain"
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "Check"
+    ]
+    assert found == []
