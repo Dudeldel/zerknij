@@ -1,10 +1,12 @@
 """The text renderer: placeholder grammar shared with the JS twin (`tests/fixtures/i18n_vectors.json`)."""
 
+import copy as copy_module
 import json
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from pydantic import BaseModel
 from structlog.testing import capture_logs
 
 from zerknij.core.i18n import (
@@ -128,16 +130,34 @@ def test_message_to_json_nested() -> None:
     }
 
 
-def test_message_params_are_a_read_only_copy() -> None:
-    params: dict[str, Param] = {"x": "1"}
+def test_message_params_are_a_copy() -> None:
+    items = ["a", "b"]
+    params: dict[str, Param] = {"x": "1", "items": items}
     message = Message("k.a", params)
     params["x"] = "2"
     params["y"] = "3"
-    assert Texts("en", {"k.a": "{x}"}).render(message) == "1"
-    assert dict(message.params) == {"x": "1"}
-    with pytest.raises(TypeError):
-        message.params["x"] = "2"  # type: ignore[index]
-    assert message == Message("k.a", {"x": "1"})
+    items.append("c")
+    assert Texts("en", {"k.a": "{x} {items}"}).render(message) == "1 a, b"
+    assert dict(message.params) == {"x": "1", "items": ("a", "b")}
+    assert message == Message("k.a", {"x": "1", "items": ["a", "b"]})
+
+
+def test_message_survives_deepcopy() -> None:
+    message = Message("k.a", {"inner": Message("k.b", {"n": 1}), "items": ["x", Message("k.c")]})
+    copy = copy_module.deepcopy(message)
+    assert copy == message
+    assert copy is not message
+    assert copy.to_json() == message.to_json()
+
+
+class _Holder(BaseModel):
+    message: Message
+
+
+def test_message_in_a_pydantic_model_serialises() -> None:
+    message = Message("k.a", {"n": 1, "items": ["x", Message("k.c")]})
+    dumped = json.loads(_Holder(message=message).model_dump_json())
+    assert dumped["message"]["code"] == "k.a"
 
 
 def test_message_is_not_hashable() -> None:

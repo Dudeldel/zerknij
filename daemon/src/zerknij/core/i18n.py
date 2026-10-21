@@ -27,7 +27,6 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from types import MappingProxyType
 from typing import Any, ClassVar, Literal
 
 import structlog
@@ -74,8 +73,15 @@ class Message:
     __hash__: ClassVar[None] = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
-        # A read-only copy: the caller's dict does not change what the message renders.
-        object.__setattr__(self, "params", MappingProxyType(dict(self.params)))
+        # A plain copy (lists become tuples): the caller's dict and lists do not change what the
+        # message renders, and `deepcopy`, `pickle` and pydantic still work on it.
+        copied = {
+            name: value
+            if isinstance(value, str | Message) or not isinstance(value, Sequence)
+            else tuple(value)
+            for name, value in self.params.items()
+        }
+        object.__setattr__(self, "params", copied)
 
     def to_json(self) -> dict[str, Any]:
         return {
