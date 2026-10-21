@@ -8,6 +8,11 @@ Every other panel request goes through `SettingsGuard` (plan, note 7): the conne
 on 127.0.0.1 with `Host: 127.0.0.1:<port>` (DNS rebinding), any `Origin` must be
 `http://127.0.0.1:<port>` and a request other than GET or HEAD must carry it, a `Sec-Fetch-Site`
 must be `same-origin` or `none` (except on the login), and the session cookie must be valid.
+A request to the settings API (`/api/v1/settings/*`) also needs `X-Zerknij-Session`, a value bound
+to the cookie's session that never travels in a cookie: browsers send cookies to every port on
+127.0.0.1, so another local listener could obtain the cookie. The login page hands the value to
+the panel in the URL fragment of its refresh (`/settings/#s=<value>`); the panel keeps it in
+`sessionStorage`, which is per origin, so per port.
 `<port>` is the request's local port, so the rule holds with `api.listen` on `127.0.0.1:<port>`
 and on `0.0.0.0:<port>`.
 
@@ -15,6 +20,7 @@ Codes expire by `clock.monotonic()`. A cookie carries its expiry as Unix seconds
 `clock.now()`, so it stays valid across daemon restarts (the key is in the state directory).
 """
 
+import base64
 import hashlib
 import hmac
 import re
@@ -39,6 +45,7 @@ __all__ = [
     "MAX_CODES",
     "PANEL_HOST",
     "PANEL_UNAVAILABLE_MESSAGE",
+    "SESSION_HEADER",
     "SESSION_KEY",
     "SESSION_TTL_S",
     "LoginCodes",
@@ -66,6 +73,9 @@ PANEL_UNAVAILABLE_MESSAGE = "Panel ustawień wymaga api.listen na 127.0.0.1 albo
 CODE_PATH = "/api/v1/settings/code"
 LOGIN_PATH = "/settings/login"
 PANEL_PATH = "/settings/"
+# The panel's URL fragment parameter and request header with the session value (`header_value`).
+SESSION_FRAGMENT = "s"
+SESSION_HEADER = "X-Zerknij-Session"
 
 BAD_HOST_MESSAGE = "Panel ustawień działa tylko pod adresem http://127.0.0.1"
 BAD_ORIGIN_MESSAGE = "Niedozwolone pochodzenie żądania (Origin)"
@@ -162,6 +172,16 @@ class SessionCookies:
             return None
         return session_id
 
+    def header_value(self, session_id: str) -> str:
+        """The `X-Zerknij-Session` value of `session_id`: base64url HMAC, without padding."""
+        mac = hmac.new(self._key, f"hdr:{session_id}".encode("ascii"), hashlib.sha256).digest()
+        return base64.urlsafe_b64encode(mac).rstrip(b"=").decode("ascii")
+
+    def verify_header(self, session_id: str, value: str) -> bool:
+        """True when `value` is the header value of `session_id` (constant-time compare)."""
+        expected = self.header_value(session_id).encode("ascii")
+        return hmac.compare_digest(expected, value.encode("utf-8", "surrogatepass"))
+
     def _mac(self, session_id: str, expiry: int) -> str:
         message = f"{session_id}.{expiry}".encode("ascii")
         return hmac.new(self._key, message, hashlib.sha256).hexdigest()
@@ -181,7 +201,8 @@ class SettingsGuard:
     """Host, Origin and session checks of the panel's routes (`protect`).
 
     `headers` (the panel's security headers) go on every response of a protected route, and
-    `texts` gives the server-rendered pages their text.
+    `texts` gives the server-rendered pages their text. `api` routes also need the session
+    header (`SESSION_HEADER`).
     """
 
     def __init__(
@@ -257,6 +278,10 @@ class SettingsGuard:
             return None
         value = request.cookies.get(cookie_name(port))
         session_id = self.cookies(port).verify(value) if value is not None else None
+        if session_id is not None and api:
+            headers = request.headers.getall(SESSION_HEADER, [])
+            if len(headers) != 1 or not self.cookies(port).verify_header(session_id, headers[0]):
+                session_id = None
         if session_id is None:
             if api:
                 message = self.texts.render(Message("panel.session_missing"))
@@ -312,15 +337,21 @@ def access_routes(
         # Not a 303: the browser arrives here from the `file://` start page, a cross-site
         # navigation, and a redirect would keep the chain cross-site, so Chrome would not send the
         # new `SameSite=Strict` cookie to `/settings/`. A navigation started by this page is
-        # same-site and carries it.
+        # same-site and carries it. Its fragment carries the session header value to the panel
+        # (never sent to a server, so it leaves the panel's origin in no request).
+        cookies = guard.cookies(port)
+        cookie = cookies.issue()
+        session_id = cookies.verify(cookie)
+        assert session_id is not None
+        target = f"{PANEL_PATH}#{SESSION_FRAGMENT}={cookies.header_value(session_id)}"
         response = web.Response(
-            text=render_page(guard.texts, None, refresh_to=PANEL_PATH),
+            text=render_page(guard.texts, None, refresh_to=target),
             content_type="text/html",
             charset="utf-8",
         )
         response.set_cookie(
             cookie_name(port),
-            guard.cookies(port).issue(),
+            cookie,
             max_age=SESSION_TTL_S,
             path="/",
             httponly=True,

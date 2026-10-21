@@ -2,9 +2,18 @@
 // index.html. The pages and forms come later; the title is the one the daemon put in index.html.
 import { h, render } from "preact";
 import { useEffect } from "preact/hooks";
+import { startSession, windowStorage } from "./lib/session.js";
 import htm from "./vendor/htm.module.js";
 
 const html = htm.bind(h);
+
+// Every settings API request goes through `api` (it adds the session header).
+const api = startSession({
+  location: window.location,
+  history: window.history,
+  storage: windowStorage(window),
+  fetch: window.fetch.bind(window),
+});
 
 function App({ title }) {
   useEffect(() => {
@@ -13,4 +22,4 @@ function App({ title }) {
   return html`<main><h1>${title}</h1></main>`;
 }
 
-render(html`<${App} title=${document.title} />`, document.getElementById("app"));
+render(html`<${App} title=${document.title} api=${api} />`, document.getElementById("app"));

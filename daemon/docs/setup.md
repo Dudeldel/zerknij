@@ -452,11 +452,11 @@ The command asks the running daemon for a one-time login code (API token, valid 
 
 The panel answers only at `127.0.0.1:<port>`: a request with another `Host` (`localhost`, a LAN address, another name) gets 403 `bad_host`; a request with a foreign `Origin`, a change without `Origin`, or a `Sec-Fetch-Site` other than `same-origin` or `none` (the login excepted) gets 403 `bad_origin`.
 
-Browsers do not isolate cookies by port, so the browser also sends the session cookie to every other port on 127.0.0.1 it visits, where another local program listening there could obtain it.
+Browsers do not isolate cookies by port, so the session cookie also reaches other programs listening on 127.0.0.1. The cookie alone opens only the panel's static files: API calls also need the per-tab session value (`X-Zerknij-Session`), which the login hands to the panel in the URL fragment and which never leaves the panel's origin (it lives in the tab's `sessionStorage`). A new tab therefore needs `zerknij settings` again.
 
 ### Troubleshooting (settings panel)
 
-- **"Sesja panelu wygasła albo nie istnieje"** (the session expired or does not exist): the session is older than 12 h, the key file was deleted, or the page was opened by hand. Run `uv run zerknij settings` again.
+- **"Sesja panelu wygasła albo nie istnieje"** (the session expired or does not exist): the session is older than 12 h, the key file was deleted, or the page was opened by hand or in a new tab (the session value lives in one tab). Run `uv run zerknij settings` again.
 - **"Kod logowania jest nieważny albo został już użyty"** (invalid or used login code): the start page was opened more than 60 s after `zerknij settings`, or a second time. Run the command again.
 - **403 `bad_host`:** the address in the browser is not `http://127.0.0.1:<port>` (e.g. `localhost`). Open the panel with `uv run zerknij settings`.
 - **"Daemon nie odpowiada: …"** or **"Daemon odrzucił token …"**: as for `zerknij state`; check `systemctl --user status zerknij`.

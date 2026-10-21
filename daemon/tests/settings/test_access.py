@@ -23,6 +23,7 @@ from zerknij.settings.access import (
     CODE_TTL_S,
     KEY_FILE_NAME,
     MAX_CODES,
+    SESSION_HEADER,
     SESSION_TTL_S,
     LoginCodes,
     SessionCookies,
@@ -94,9 +95,23 @@ class Panel:
         return await self.request("GET", f"/settings/login?code={code}")
 
     async def cookie(self) -> str:
+        return (await self.session())[0]
+
+    async def session(self) -> tuple[str, dict[str, str]]:
+        """A logged-in session: the cookie and the session header the panel sends with it."""
         reply = await self.login(await self.code())
         assert reply.status == 200, reply.text
-        return set_cookie(reply, self.port)["value"]
+        return set_cookie(reply, self.port)["value"], {SESSION_HEADER: fragment_value(reply)}
+
+
+_REFRESH = re.compile(r'<meta http-equiv="refresh" content="0; url=/settings/#s=([A-Za-z0-9_-]+)">')
+
+
+def fragment_value(reply: Reply) -> str:
+    """The session header value in the fragment of the login page's refresh."""
+    match = _REFRESH.search(reply.text)
+    assert match is not None, reply.text
+    return match.group(1)
 
 
 def set_cookie(reply: Reply, port: int) -> dict[str, str]:
@@ -228,8 +243,8 @@ async def test_login_redirects_to_settings(panel: Panel) -> None:
     reply = await panel.login(await panel.code())
     assert reply.status == 200
     assert reply.headers["Content-Type"] == "text/html; charset=utf-8"
-    assert '<meta http-equiv="refresh" content="0; url=/settings/">' in reply.text
-    assert '<a href="/settings/">' in reply.text
+    value = fragment_value(reply)
+    assert f'<a href="/settings/#s={value}">' in reply.text
     cookie = set_cookie(reply, panel.port)["value"]
     index = await panel.request("GET", "/settings/", cookie=cookie)
     assert index.status == 200
@@ -355,8 +370,8 @@ async def test_api_requires_cookie(panel: Panel) -> None:
         assert body["ok"] is False
         assert body["error"]["code"] == "unauthorized"
         assert body["error"]["message"] == PL["panel.session_missing"]
-    cookie = await panel.cookie()
-    reply = await panel.request("GET", "/api/v1/settings/config", cookie=cookie)
+    cookie, session = await panel.session()
+    reply = await panel.request("GET", "/api/v1/settings/config", cookie=cookie, headers=session)
     assert reply.status == 404
     assert reply.json()["error"]["code"] == "not_found"
 
@@ -379,13 +394,18 @@ async def test_cookie_does_not_open_the_token_api(panel: Panel) -> None:
 
 
 async def test_post_without_origin_rejected(panel: Panel) -> None:
-    cookie = await panel.cookie()
+    cookie, session = await panel.session()
     for method in ("POST", "PUT", "DELETE", "PATCH"):
-        reply = await panel.request(method, "/api/v1/settings/config", cookie=cookie)
+        reply = await panel.request(
+            method, "/api/v1/settings/config", cookie=cookie, headers=session
+        )
         assert reply.status == 403, method
         assert reply.json()["error"]["code"] == "bad_origin"
     reply = await panel.request(
-        "POST", "/api/v1/settings/config", cookie=cookie, headers={"Origin": panel.origin}
+        "POST",
+        "/api/v1/settings/config",
+        cookie=cookie,
+        headers={"Origin": panel.origin, **session},
     )
     assert reply.status == 404  # past the guard
 
@@ -641,3 +661,104 @@ def test_key_file_errors_name_the_key(tmp_path: Path, monkeypatch: pytest.Monkey
     assert str(uncreatable.value) == (
         f"{tmp_path / 'new' / KEY_FILE_NAME}: nie można utworzyć pliku klucza (Permission denied)"
     )
+
+
+# --- session header -----------------------------------------------------------------------------
+
+
+async def test_login_page_carries_the_fragment(panel: Panel) -> None:
+    reply = await panel.login(await panel.code())
+    value = fragment_value(reply)
+    assert re.fullmatch(r"[A-Za-z0-9_-]{43}", value)  # base64url of an HMAC-SHA256, no padding
+    assert value not in set_cookie(reply, panel.port)["raw"]
+    assert fragment_value(await panel.login(await panel.code())) != value
+
+
+def test_session_header_value_is_an_hmac_of_the_session_id() -> None:
+    import base64
+    import hashlib
+    import hmac
+
+    cookies = SessionCookies(b"k" * 32, FakeClock())
+    session_id = cookies.verify(cookies.issue())
+    assert session_id is not None
+    mac = hmac.new(b"k" * 32, f"hdr:{session_id}".encode(), hashlib.sha256).digest()
+    value = base64.urlsafe_b64encode(mac).rstrip(b"=").decode()
+    assert cookies.header_value(session_id) == value
+    assert cookies.verify_header(session_id, value)
+    assert not cookies.verify_header(session_id, value[:-1])
+    assert not cookies.verify_header(session_id, "\udc80" + value[1:])
+    assert not cookies.verify_header("x" + session_id[1:], value)
+    assert SessionCookies(b"j" * 32, FakeClock()).header_value(session_id) != value
+
+
+async def test_api_requires_session_header(panel: Panel) -> None:
+    cookie, session = await panel.session()
+    wrong = ({}, {SESSION_HEADER: ""}, {SESSION_HEADER: session[SESSION_HEADER][:-1] + "A"})
+    for headers in wrong:
+        for method in ("GET", "POST", "PUT"):
+            reply = await panel.request(
+                method,
+                "/api/v1/settings/config",
+                cookie=cookie,
+                headers={"Origin": panel.origin, **headers},
+            )
+            assert reply.status == 401, (method, headers)
+            body = reply.json()
+            assert body["error"]["code"] == "unauthorized"
+            assert body["error"]["message"] == PL["panel.session_missing"]
+    # Twice the right value is not one value.
+    async with panel.http.get(
+        f"{panel.origin}/api/v1/settings/config",
+        headers=[  # type: ignore[arg-type]
+            ("Cookie", f"{cookie_name(panel.port)}={cookie}"),
+            (SESSION_HEADER, session[SESSION_HEADER]),
+            (SESSION_HEADER, session[SESSION_HEADER]),
+        ],
+    ) as response:
+        assert response.status == 401
+    # The header without the cookie opens nothing either.
+    reply = await panel.request("GET", "/api/v1/settings/config", headers=session)
+    assert reply.status == 401
+    reply = await panel.request("GET", "/api/v1/settings/config", cookie=cookie, headers=session)
+    assert reply.status == 404
+    # The code endpoint keeps the API token and needs no session header.
+    assert (await panel.request("POST", "/api/v1/settings/code", headers=AUTH)).status == 200
+
+
+async def test_session_header_is_bound_to_the_session(panel: Panel) -> None:
+    first_cookie, first = await panel.session()
+    second_cookie, second = await panel.session()
+    assert first != second
+    for cookie, session in ((first_cookie, second), (second_cookie, first)):
+        reply = await panel.request(
+            "GET", "/api/v1/settings/config", cookie=cookie, headers=session
+        )
+        assert reply.status == 401
+    for cookie, session in ((first_cookie, first), (second_cookie, second)):
+        reply = await panel.request(
+            "GET", "/api/v1/settings/config", cookie=cookie, headers=session
+        )
+        assert reply.status == 404
+
+
+async def test_static_needs_no_session_header(panel: Panel) -> None:
+    cookie = await panel.cookie()
+    for path in ("/settings/", "/settings/app.js", "/settings/lib/session.js"):
+        reply = await panel.request("GET", path, cookie=cookie)
+        assert reply.status == 200, path
+
+
+async def test_session_header_never_in_cookies(panel: Panel) -> None:
+    reply = await panel.login(await panel.code())
+    value = fragment_value(reply)
+    set_cookies = [v for name, v in reply.raw_headers if name.lower() == "set-cookie"]
+    assert set_cookies and all(value not in header for header in set_cookies)
+    cookie = set_cookie(reply, panel.port)["value"]
+    session = {SESSION_HEADER: value}
+    for path in ("/settings/", "/settings/app.js", "/api/v1/settings/config"):
+        reply = await panel.request("GET", path, cookie=cookie, headers=session)
+        assert all(
+            value not in v for name, v in reply.raw_headers if name.lower() == "set-cookie"
+        ), path
+        assert value not in reply.text, path
