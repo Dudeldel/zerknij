@@ -140,11 +140,10 @@ class Daemon:
         self.hub = ClientHub(self.store, self.events, self.gate, self.registry, version=__version__)
         # Cover art: one `MediaArt` for the HTTP route and the USB link (shared memory of the last
         # cover).
-        media = self.platform.media
         self.media_art = MediaArt(
             self.new_http_client(),
             self._media_art_url,
-            local_art=None if media is None else media.art,
+            local_art=None if self.platform.media is None else self._platform_art,
         )
         # USB display (ESP display plan, D4): a daemon task alongside the server, not a source.
         self.usb_link: UsbDisplayLink | None = None
@@ -256,6 +255,12 @@ class Daemon:
         state = self.store.get("media")
         value = None if state is None or state.data is None else state.data.get("art_url")
         return value if isinstance(value, str) else None
+
+    async def _platform_art(self, art_url: str) -> tuple[bytes, str]:
+        """Art the platform holds (`MediaControl.art`); only used when the platform has `media`."""
+        media = self.platform.media
+        assert media is not None
+        return await media.art(art_url)
 
     def new_http_client(self) -> httpx.AsyncClient:
         """Own HTTP client for one integration (spec §11); `_release` closes all of them."""
