@@ -59,6 +59,7 @@ def test_unread_regex_without_group_is_rejected(tmp_path: Path) -> None:
         load_config(write(tmp_path, "browser:\n  unread_regex: '\\d+'\n"))
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_still_loads() -> None:
     config = load_config(REPO / "config.example.yaml")
     browser = config.section(BROWSER_SECTION)

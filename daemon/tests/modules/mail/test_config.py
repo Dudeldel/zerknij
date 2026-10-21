@@ -103,6 +103,7 @@ def test_account_for(tmp_path: Path) -> None:
     assert mail.account_for("nieznany@example.invalid") is None
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_mail() -> None:
     config = load_config(REPO / "config.example.yaml")
     mail = config.section(MAIL_SECTION)

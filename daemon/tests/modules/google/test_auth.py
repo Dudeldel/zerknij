@@ -189,6 +189,7 @@ def test_read_directory_is_invalid(tmp_path: Path) -> None:
     assert excinfo.value.problem == "invalid"
 
 
+@pytest.mark.linux_only  # no FIFOs on Windows
 def test_read_fifo_is_invalid_without_blocking(tmp_path: Path) -> None:
     path = tmp_path / "token-work.json"
     os.mkfifo(path, 0o600)

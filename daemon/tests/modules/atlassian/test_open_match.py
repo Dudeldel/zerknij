@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 import respx
 
 from tests.helpers.bitbucket_fixtures import CREDENTIALS, WORKSPACE, pr_page, pull_request
@@ -61,6 +62,7 @@ async def invoke(registry: ActionRegistry, name: str, params: dict[str, Any] | N
     await registry.invoke(name, params or {}, active=True)
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 @respx.mock
 async def test_open_pr_without_pr_uses_full_new_pr_url_as_match(tmp_path: Path) -> None:
     respx.get(ALPHA_PULLS).mock(return_value=httpx.Response(200, json=pr_page([])))
@@ -71,6 +73,7 @@ async def test_open_pr_without_pr_uses_full_new_pr_url_as_match(tmp_path: Path) 
     assert opener.matches == [expected]
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 @respx.mock
 async def test_open_pr_existing_pr_uses_default_match(tmp_path: Path) -> None:
     respx.get(ALPHA_PULLS).mock(return_value=httpx.Response(200, json=pr_page([pull_request(7)])))

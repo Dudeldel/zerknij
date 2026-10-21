@@ -1,6 +1,7 @@
 """Rewriting v1 config and secrets files to v2 on disk (`migrate_files`)."""
 
 import os
+import re
 import shutil
 import stat
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.helpers.config import absolute_paths
 from zerknij import config_migration
 from zerknij.config import ConfigError, config_from_raw, load_config
 from zerknij.config_migration import migrate_files
@@ -49,7 +51,11 @@ def _snapshot(directory: Path) -> dict[str, tuple[bytes | str, int]]:
 
 def test_v1_config_is_rewritten_with_backup(files: tuple[Path, Path]) -> None:
     config, secrets = files
-    original = _write(config, (FIXTURES / "config_v1_full.yaml").read_text(encoding="utf-8"), 0o640)
+    original = _write(
+        config,
+        absolute_paths((FIXTURES / "config_v1_full.yaml").read_text(encoding="utf-8")),
+        0o640,
+    )
     reference = config.with_name("reference.yaml")
     reference.write_bytes(original)
     backup = config.with_name("config.yaml.bak-v1")
@@ -151,7 +157,7 @@ def test_invalid_v1_config_is_not_rewritten(files: tuple[Path, Path]) -> None:
     _write(config, "api:\n  listen: 127.0.0.1:8765\nunknown_key: 1\n", 0o600)
     before = _snapshot(config.parent)
 
-    with pytest.raises(ConfigError, match=f"{config}: błędy konfiguracji"):
+    with pytest.raises(ConfigError, match=f"{re.escape(str(config))}: błędy konfiguracji"):
         migrate_files(config, secrets)
     assert _snapshot(config.parent) == before
 

@@ -18,6 +18,8 @@ from zerknij.modules.atlassian.config import BranchConfig
 from zerknij.modules.macros.config import DEFAULT_EXCLUDE_BRANCHES
 from zerknij.modules.macros.standup import parse_pushes
 
+pytestmark = pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
+
 ME = "ja@example.invalid"
 SINCE = datetime(2026, 10, 2, 0, 0, tzinfo=TZ)
 BEFORE = "2026-10-01T12:00:00+02:00"

@@ -7,6 +7,7 @@ import pytest
 import yaml
 from pydantic import BaseModel
 
+from tests.helpers.config import absolute_paths
 from tests.helpers.sample_modules import sample_module
 from zerknij.config import (
     Config,
@@ -69,7 +70,7 @@ macros:
 
 
 def raw(text: str) -> dict[str, Any]:
-    data = yaml.safe_load(text)
+    data = yaml.safe_load(absolute_paths(text))
     assert isinstance(data, dict)
     return data
 

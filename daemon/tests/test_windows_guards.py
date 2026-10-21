@@ -4,6 +4,7 @@ real home directory."""
 import asyncio
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -67,7 +68,7 @@ def test_executable_argument_does_not_bypass_the_guard() -> None:
 
 def test_other_programs_run_for_real() -> None:
     result = subprocess.run(
-        [os.environ["COMSPEC"], "/c", "echo", "real"], capture_output=True, text=True, check=False
+        [sys.executable, "-c", "print('real')"], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0
     assert result.stdout.strip() == "real"

@@ -186,6 +186,7 @@ async def test_open_params_are_strict(build: Build, params: dict[str, Any]) -> N
 # branch.open_pr
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_opens_existing_pr(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -200,6 +201,7 @@ async def test_open_pr_opens_existing_pr(
     )
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_without_pr_opens_new_pr_page(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -211,6 +213,7 @@ async def test_open_pr_without_pr_opens_new_pr_page(
     ]
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_encodes_slash_in_branch(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -222,6 +225,7 @@ async def test_open_pr_encodes_slash_in_branch(
     ]
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_escapes_quote_in_query(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -233,6 +237,7 @@ async def test_open_pr_escapes_quote_in_query(
     )
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_foreign_origin_is_unavailable_without_request(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -242,6 +247,7 @@ async def test_open_pr_foreign_origin_is_unavailable_without_request(
     assert env.opener.urls == []
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_detached_head_is_unavailable(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -257,6 +263,7 @@ async def test_open_pr_without_dev_repo_is_unavailable(build: Build) -> None:
     assert (await error_of(build(dev_repo=None), "branch.open_pr")).code == "unavailable"
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_missing_repo_is_not_found(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -268,6 +275,7 @@ async def test_open_pr_missing_repo_is_not_found(
     assert env.opener.urls == []
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_server_error_is_failed_without_body(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -278,6 +286,7 @@ async def test_open_pr_server_error_is_failed_without_body(
     assert env.opener.urls == []
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_launch_error_is_failed(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -288,6 +297,7 @@ async def test_open_pr_launch_error_is_failed(
     assert (error.code, error.message) == ("failed", "Chrome nie wystartował")
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_pr_odd_shape_is_failed(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:

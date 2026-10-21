@@ -175,6 +175,7 @@ def test_missing_file(tmp_path: Path) -> None:
         load_config(tmp_path / "brak.yaml")
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_is_valid() -> None:
     config = load_config(REPO / "config.example.yaml")
     weather = config.section(WEATHER_SECTION)
@@ -183,6 +184,7 @@ def test_example_config_is_valid() -> None:
     assert browser.chrome_command == ["google-chrome"]
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_is_v2_and_matches_the_migrated_v1_fixture() -> None:
     text = (REPO / "config.example.yaml").read_text(encoding="utf-8")
     assert yaml.safe_load(text)["version"] == 2

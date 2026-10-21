@@ -59,6 +59,7 @@ def test_ticket_key_pattern() -> None:
     assert not re.fullmatch(TICKET_KEY_PATTERN, "DEMO-٣")  # Arabic-Indic digit
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_branch_ticket_from_repo(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, "DEMO-101-opis")
     assert await branch_ticket(repo, DEFAULT_REGEX) == "DEMO-101"
@@ -66,6 +67,7 @@ async def test_branch_ticket_from_repo(tmp_path: Path) -> None:
 
 
 # Git rejects `?` and `..` in branch names, so on a real repo only the names git accepts will do.
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 @pytest.mark.parametrize("branch", ["demo-1--a", "DEMO-1&x=1--a", "DEMO-1#frag--a"])
 async def test_branch_ticket_unsafe_branch(tmp_path: Path, branch: str) -> None:
     repo = make_repo(tmp_path, branch)
@@ -74,6 +76,7 @@ async def test_branch_ticket_unsafe_branch(tmp_path: Path, branch: str) -> None:
     assert info.value.code == "no_ticket_in_branch"
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_branch_without_key(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, "main")
     with pytest.raises(ActionError) as info:
@@ -82,6 +85,7 @@ async def test_branch_without_key(tmp_path: Path) -> None:
     assert info.value.message == "Gałąź main nie zawiera klucza ticketu"
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_detached_head(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, "DEMO-101")
     run_git(repo, *IDENTITY, "commit", "--allow-empty", "-m", "x")
@@ -114,6 +118,7 @@ async def test_missing_dev_repo() -> None:
         )
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_nonexistent_dir_is_failed(tmp_path: Path) -> None:
     missing = tmp_path / "nie-ma"
     for call in (
@@ -154,12 +159,14 @@ def test_parse_bitbucket_remote_rejects(url: str) -> None:
     assert parse_bitbucket_remote(url) is None
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_dev_remote(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, "main")
     run_git(repo, "remote", "add", "origin", "git@bitbucket.org:demo-ws/alpha.git")
     assert await dev_remote(repo) == BitbucketRemote("demo-ws", "alpha")
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_dev_remote_outside_bitbucket(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, "main")
     run_git(repo, "remote", "add", "origin", "git@github.com:demo-ws/alpha.git")
@@ -171,6 +178,7 @@ async def test_dev_remote_outside_bitbucket(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_dev_remote_without_origin(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, "main")
     with pytest.raises(ActionError) as info:

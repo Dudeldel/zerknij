@@ -69,6 +69,7 @@ def test_empty_ccusage_command_message_is_readable(tmp_path: Path) -> None:
     assert "Value error" not in str(excinfo.value)
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_has_claude_section() -> None:
     claude = load_config(REPO / "config.example.yaml").section(CLAUDE_SECTION)
     assert claude.credentials_file == Path.home() / ".claude" / ".credentials.json"

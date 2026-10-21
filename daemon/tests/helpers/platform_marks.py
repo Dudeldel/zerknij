@@ -11,16 +11,9 @@ from pathlib import Path
 # Test files (path relative to `daemon/tests`, POSIX form) that fail on Windows until the task
 # that ports the code under test lands. Each task removes its entries.
 WINDOWS_PENDING: dict[str, str] = {
-    "core/test_git.py": "W2",
-    "core/test_git_standup.py": "W2",
-    "modules/atlassian/test_bitbucket_actions.py": "W2",
-    "modules/atlassian/test_branch.py": "W2",
     "modules/atlassian/test_checks_bitbucket.py": "W2",
-    "modules/atlassian/test_checks_dev_repo.py": "W2",
     "modules/atlassian/test_checks_jira.py": "W2",
     "modules/atlassian/test_discover_repos.py": "W2",
-    "modules/atlassian/test_jira_actions.py": "W2",
-    "modules/atlassian/test_open_match.py": "W2",
     "modules/weather/test_checks.py": "W2",
     "platform/test_paths.py": "W2",
     "platform/test_processes.py": "W2",
@@ -39,6 +32,7 @@ WINDOWS_PENDING: dict[str, str] = {
     "modules/google/test_http.py": "W3",
     "modules/google/test_login.py": "W3",
     "modules/google/test_tasks_client.py": "W3",
+    "test_config_migration_files.py": "W3",
     "test_doctor_secrets.py": "W3",
     "test_legacy.py": "W3",
     "test_secrets.py": "W3",
@@ -53,16 +47,6 @@ WINDOWS_PENDING: dict[str, str] = {
     "modules/codex/test_sessions.py": "W15",
     "modules/codex/test_usage.py": "W15",
     "modules/codex/test_watcher.py": "W15",
-    "modules/browser/test_config.py": "W16",
-    "modules/claude/test_config.py": "W16",
-    "modules/discord/test_config.py": "W16",
-    "modules/google/test_config.py": "W16",
-    "modules/mail/test_config.py": "W16",
-    "test_config.py": "W16",
-    "test_config_m7.py": "W16",
-    "test_config_migration_files.py": "W16",
-    "test_config_ui.py": "W16",
-    "test_config_v2.py": "W16",
 }
 
 

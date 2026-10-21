@@ -9,6 +9,8 @@ import pytest
 from zerknij.core import git
 from zerknij.core.git import GitError, current_branch, remote_url
 
+pytestmark = pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
+
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 
 
