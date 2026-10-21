@@ -49,7 +49,7 @@ def fetch(path: Path, sha256: str) -> bytes:
     if not path.exists():
         SRC.mkdir(parents=True, exist_ok=True)
         url = f"{MS_BASE}/{quote(path.name, safe=',')}"
-        with urllib.request.urlopen(url) as response:
+        with urllib.request.urlopen(url, timeout=60) as response:
             data = response.read()
         digest = hashlib.sha256(data).hexdigest()
         if digest != sha256:
@@ -118,13 +118,13 @@ def main() -> None:
     font = TTFont(FONT_FILE)
     location = {axis.axisTag: axis.defaultValue for axis in font["fvar"].axes}
     OUT.mkdir(parents=True, exist_ok=True)
+    for stale in OUT.glob("*.svg"):
+        if stale.stem not in names:
+            stale.unlink()
     for name in names:
         (OUT / f"{name}.svg").write_text(
             icon_svg(font, name, table[name], location), encoding="utf-8", newline="\n"
         )
-    for stale in OUT.glob("*.svg"):
-        if stale.stem not in names:
-            stale.unlink()
     print(f"Done: {len(names)} icons in {OUT}")
 
 

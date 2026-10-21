@@ -21,5 +21,9 @@ Material Symbols Rounded, Apache-2.0 (<https://github.com/google/material-design
 `variablefont/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf`, SHA-256
 `95b24392bb49efd1bc3e92cff4e2452ad094461bab7c97e7d8723fab97e330ca`): paths generated from the
 font by `display/tools/gen_macro_icon_svgs.py`, the same font and instance the display's icon
-font is converted from (`display/tools/gen-fonts.sh`). The Apache-2.0 text is not copied here;
-it is in the upstream repository at that commit (`LICENSE`).
+font is converted from (`display/tools/gen-fonts.sh`). The licence text is a verbatim copy of
+`LICENSE` from the repository at that commit
+(<https://raw.githubusercontent.com/google/material-design-icons/737e3324305806514d7909874fa1818ae1808232/LICENSE>)
+in `vendor/LICENSE-material-symbols.txt`
+(SHA-256 `58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd`, pinned by
+`tests/settings/test_vendor.py`); like the other licence texts it is not served.
