@@ -1,9 +1,13 @@
 """Installing the daemon as a user service started with the graphical session (spec §4.5)."""
 
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from zerknij.core.checks import Check
+
+# Who restarts the daemon: the service manager (the process is stopped from outside and
+# started again) or the process itself (re-executes).
+RestartBy = Literal["manager", "self"]
 
 
 class ServiceError(Exception):
@@ -35,6 +39,17 @@ class ServiceInstaller(Protocol):
 
         Its process holds the API port and the USB link. On failure it stays in place and
         ServiceError is raised.
+        """
+        ...
+
+    def runs_this_process(self) -> bool:
+        """Whether this process is the one the service manager started (False when unknown)."""
+        ...
+
+    def restart(self) -> RestartBy:
+        """Asks the service manager to restart the daemon, without waiting for it.
+
+        The calling process may be stopped before this returns. Raises ServiceError.
         """
         ...
 

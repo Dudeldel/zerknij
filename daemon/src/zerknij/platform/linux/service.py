@@ -1,12 +1,13 @@
 """The daemon's `systemd --user` unit (spec §4.5) and the unit from before the rename (issue #3)."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
 from zerknij.core.checks import Check
 from zerknij.platform import paths as platform_paths
-from zerknij.platform.service import ServiceError
+from zerknij.platform.service import RestartBy, ServiceError
 
 UNIT_NAME = "zerknij.service"
 LEGACY_UNIT = "deskstation.service"
@@ -20,6 +21,8 @@ TEMPLATE = """\
 Description=Zerknij daemon
 PartOf=graphical-session.target
 After=graphical-session.target
+# Restarts from the settings panel must not trip the default 5 starts per 10 s.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart={exec_start}
@@ -76,6 +79,31 @@ class LinuxServiceInstaller:
         except OSError as exc:
             raise ServiceError(f"Nie można usunąć {path}: {exc.strerror or exc}") from None
         return [f"Usunięto {path} (usługa zatrzymana i wyłączona)"]
+
+    def runs_this_process(self) -> bool:
+        command = [self._systemctl, "--user", "show", "--property=MainPID", "--value", UNIT_NAME]
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=SYSTEMCTL_TIMEOUT_S,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if result.returncode != 0:
+            return False
+        try:
+            return int(result.stdout.strip()) == os.getpid()
+        except ValueError:
+            return False
+
+    def restart(self) -> RestartBy:
+        # `--no-block`: called from inside the unit, systemd stops this process within
+        # milliseconds, so waiting for the job to finish would never return.
+        self._systemctl_user("--no-block", "restart", UNIT_NAME)
+        return "manager"
 
     async def diagnose(self) -> list[Check]:
         return [self._check_service()]

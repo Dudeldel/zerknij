@@ -1,5 +1,6 @@
 """The `systemd --user` unit, retiring the pre-rename unit and the doctor check (spec §4.4, §4.5)."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -238,3 +239,77 @@ async def test_diagnose_without_systemctl(monkeypatch: pytest.MonkeyPatch) -> No
     assert await LinuxServiceInstaller().diagnose() == [
         Check("usługa systemd", False, "brak systemctl")
     ]
+
+
+def write_systemctl(tmp_path: Path, body: str) -> Path:
+    """A fake `systemctl` script that logs its arguments to `calls` next to it, then runs `body`."""
+    script = tmp_path / "fake-bin" / "systemctl"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text(
+        f'#!/bin/sh\necho "$@" >> "{script.parent}/calls"\n{body}\n',
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    return script
+
+
+def recorded_calls(script: Path) -> list[str]:
+    return (script.parent / "calls").read_text(encoding="utf-8").splitlines()
+
+
+def test_unit_does_not_hit_the_start_limit() -> None:
+    # Restarts from the settings panel must not trip the default 5 starts per 10 s.
+    unit = render_unit(Path("/opt/ds/.venv/bin/zerknij"))
+    section = unit.split("[Unit]\n", 1)[1].split("\n[", 1)[0]
+    assert "StartLimitIntervalSec=0\n" in section + "\n"
+
+
+def test_runs_this_process_compares_main_pid(tmp_path: Path) -> None:
+    own = write_systemctl(tmp_path, f"echo {os.getpid()}")
+    installer = LinuxServiceInstaller(systemctl=str(own))
+    assert installer.runs_this_process() is True
+    assert recorded_calls(own) == [f"--user show --property=MainPID --value {UNIT_NAME}"]
+
+    other = write_systemctl(tmp_path / "other", f"echo {os.getpid() + 1}")
+    assert LinuxServiceInstaller(systemctl=str(other)).runs_this_process() is False
+    stopped = write_systemctl(tmp_path / "stopped", "echo 0")
+    assert LinuxServiceInstaller(systemctl=str(stopped)).runs_this_process() is False
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["echo failed >&2; exit 1", f"echo {os.getpid()}; exit 3", "echo not-a-pid", "exit 0"],
+    ids=["error", "error-with-pid", "garbage", "empty"],
+)
+def test_runs_this_process_false_on_error_or_timeout(tmp_path: Path, body: str) -> None:
+    script = write_systemctl(tmp_path, body)
+    assert LinuxServiceInstaller(systemctl=str(script)).runs_this_process() is False
+
+
+def test_runs_this_process_false_on_timeout_and_missing_systemctl(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(linux_service, "SYSTEMCTL_TIMEOUT_S", 0.2)
+    hanging = write_systemctl(tmp_path, "exec sleep 5")
+    assert LinuxServiceInstaller(systemctl=str(hanging)).runs_this_process() is False
+    missing = LinuxServiceInstaller(systemctl=str(tmp_path / "no-such-systemctl"))
+    assert missing.runs_this_process() is False
+
+
+def test_restart_is_a_no_block_restart_of_the_unit(tmp_path: Path) -> None:
+    script = write_systemctl(tmp_path, "exit 0")
+    assert LinuxServiceInstaller(systemctl=str(script)).restart() == "manager"
+    assert recorded_calls(script) == [f"--user --no-block restart {UNIT_NAME}"]
+
+
+def test_restart_failure_is_service_error(tmp_path: Path) -> None:
+    script = write_systemctl(tmp_path, "exit 3")
+    with pytest.raises(ServiceError) as excinfo:
+        LinuxServiceInstaller(systemctl=str(script)).restart()
+    assert excinfo.value.message == (
+        f"`{script} --user --no-block restart {UNIT_NAME}` zakończyło się kodem 3"
+    )
+    missing = LinuxServiceInstaller(systemctl=str(tmp_path / "no-such-systemctl"))
+    with pytest.raises(ServiceError) as excinfo:
+        missing.restart()
+    assert excinfo.value.message.startswith("Nie można uruchomić `")

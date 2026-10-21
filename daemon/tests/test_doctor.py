@@ -33,6 +33,7 @@ from zerknij.doctor import (
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.claude.usage import USAGE_URL
+from zerknij.platform.service import RestartBy
 from zerknij.platform.session_lock import SessionLockSink
 from zerknij.sources.session import OK, UNAVAILABLE
 
@@ -242,6 +243,12 @@ class FixedService:
 
     def retire_legacy(self) -> list[str]:
         raise AssertionError("doctor does not retire the old service")
+
+    def runs_this_process(self) -> bool:
+        raise AssertionError("doctor does not ask who runs the process")
+
+    def restart(self) -> RestartBy:
+        raise AssertionError("doctor does not restart the service")
 
     async def diagnose(self) -> list[Check]:
         return [Check("usługa: test", True, "a")]
