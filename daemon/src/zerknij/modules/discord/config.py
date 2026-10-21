@@ -2,7 +2,7 @@
 
 from pydantic import Field, field_validator
 
-from zerknij.core.model import Strict
+from zerknij.core.model import Strict, custom_error
 from zerknij.core.sections import SecretsModel, SectionSpec
 
 
@@ -17,8 +17,9 @@ class DiscordConfig(Strict):
     @classmethod
     def _check_command(cls, value: list[str]) -> list[str]:
         if not value or any(not part or "\0" in part for part in value):
-            raise ValueError(
-                "discord.command musi być niepustą listą niepustych napisów bez znaku NUL"
+            raise custom_error(
+                "discord.error.command",
+                "discord.command musi być niepustą listą niepustych napisów bez znaku NUL",
             )
         return value
 

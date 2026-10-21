@@ -1,3 +1,4 @@
 {
+  "codex.error.codex_command": "codex_command must be a non-empty string or a list of non-empty strings",
   "codex.name": "Codex"
 }

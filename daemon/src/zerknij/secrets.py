@@ -7,6 +7,7 @@ name of an unknown key is replaced with a fixed string (without a space after th
 becomes the key name).
 """
 
+import dataclasses
 import stat
 from collections.abc import Mapping
 from pathlib import Path
@@ -15,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal, get_args
 import yaml
 from pydantic import BaseModel, Field, ValidationError
 
+from zerknij.core.model import FieldError, field_errors
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.sections import S, SecretsModel, SectionSpec
 
@@ -94,9 +96,14 @@ def _required(config: "Config", specs: list[SectionSpec[Any, Any]]) -> list[tupl
     return required
 
 
-def _location(loc: tuple[int | str, ...], known: frozenset[str]) -> str:
-    parts = [str(part) if part in known else _UNKNOWN_KEY for part in loc]
-    return ".".join(parts) or "(całość)"
+def _location(loc: tuple[int | str, ...], known: frozenset[str]) -> tuple[str, ...]:
+    return tuple(str(part) if part in known else _UNKNOWN_KEY for part in loc)
+
+
+def _error_lines(errors: list[FieldError]) -> list[str]:
+    return [
+        f"  - {'.'.join(map(str, error.path)) or '(całość)'}: {error.message}" for error in errors
+    ]
 
 
 def load_secrets(path: Path, config: "Config") -> Secrets:
@@ -127,11 +134,7 @@ def load_secrets(path: Path, config: "Config") -> Secrets:
     except UnicodeDecodeError:
         raise SecretsError(f"{path}: nie można odczytać pliku (kodowanie inne niż UTF-8)") from None
     secrets = _parse(path, text, specs)
-    missing = [
-        f"{section}.{name}"
-        for section, name in required
-        if getattr(secrets.sections.get(section), name, None) is None
-    ]
+    missing = [f"{error.path[0]}.{error.path[1]}" for error in missing_secrets(config, secrets)]
     if missing:
         raise SecretsError(f"{path}: brak sekcji {' i '.join(missing)} (wymaga jej config.yaml)")
     return secrets
@@ -162,6 +165,79 @@ def parse_secrets_text(path: Path, text: str) -> dict[str, Any]:
     return raw
 
 
+def missing_secrets(
+    config: "Config", secrets: Secrets, *, specs: list[SectionSpec[Any, Any]] | None = None
+) -> list[FieldError]:
+    """The secrets the enabled sections need and `secrets` lacks (`core.error.secret_required`)."""
+    if specs is None:
+        specs = _secrets_specs()
+    return [
+        FieldError(
+            (section, name),
+            "core.error.secret_required",
+            {"section": section, "field": name},
+            f"brak sekcji {section}.{name} (wymaga jej config.yaml)",
+        )
+        for section, name in _required(config, specs)
+        if getattr(secrets.sections.get(section), name, None) is None
+    ]
+
+
+def validate_secrets_raw(
+    raw: Mapping[str, Any],
+    *,
+    specs: list[SectionSpec[Any, Any]] | None = None,
+) -> tuple[Secrets | None, list[FieldError]]:
+    """Validate a raw secrets mapping (v1 is migrated in memory): the secrets, or the errors.
+
+    `specs` are the sections with secrets (default: every known section that has a
+    `secrets_model`). No error holds a value of the file: a key that no model knows is shown as
+    `(nieznany klucz)` in the path, and a bad `version` (`core.error.secrets_version`, the only
+    error then) has no parameters. The result is `(None, errors)` or `(secrets, [])`.
+    """
+    # Imported here: config_migration imports config, which imports this module.
+    from zerknij.config_migration import migrate_secrets_1_to_2
+
+    if specs is None:
+        specs = _secrets_specs()
+    version = raw.get("version", 1)
+    if isinstance(version, bool) or not isinstance(version, int) or version not in (1, 2):
+        # Without the value: it is file content.
+        error = FieldError(
+            ("version",),
+            "core.error.secrets_version",
+            {},
+            "nieobsługiwana wersja pliku sekretów (obsługiwane: 1, 2)",
+        )
+        return None, [error]
+    if version == 1:
+        raw = migrate_secrets_1_to_2(raw)
+    by_id = {spec.id: spec for spec in specs}
+    known = _known_keys(specs)
+    errors: list[FieldError] = []
+    sections: dict[str, SecretsModel] = {}
+    for key, value in raw.items():
+        if key == "version":
+            continue
+        spec = by_id.get(key)
+        if spec is None or spec.secrets_model is None:
+            path = _location((key,), known)
+            errors.append(FieldError(path, "extra_forbidden", {}, "Extra inputs are not permitted"))
+            continue
+        if value is None:
+            continue  # an empty section is an absent one
+        try:
+            sections[key] = spec.secrets_model.model_validate(value)
+        except ValidationError as exc:
+            errors += [
+                dataclasses.replace(error, path=_location(error.path, known))
+                for error in field_errors(exc, (key,))
+            ]
+    if errors:
+        return None, errors
+    return Secrets(sections=sections), []
+
+
 def secrets_from_raw(
     raw: Mapping[str, Any],
     *,
@@ -173,36 +249,9 @@ def secrets_from_raw(
     `source` names the file in errors; `specs` are the sections with secrets (default: every
     known section that has a `secrets_model`).
     """
-    # Imported here: config_migration imports config, which imports this module.
-    from zerknij.config_migration import migrate_secrets_1_to_2
-
-    if specs is None:
-        specs = _secrets_specs()
-    version = raw.get("version", 1)
-    if isinstance(version, bool) or not isinstance(version, int) or version not in (1, 2):
-        # Without the value: it is file content.
-        raise SecretsError(f"{source}: nieobsługiwana wersja pliku sekretów (obsługiwane: 1, 2)")
-    if version == 1:
-        raw = migrate_secrets_1_to_2(raw)
-    by_id = {spec.id: spec for spec in specs}
-    known = _known_keys(specs)
-    lines: list[str] = []
-    sections: dict[str, SecretsModel] = {}
-    for key, value in raw.items():
-        if key == "version":
-            continue
-        spec = by_id.get(key)
-        if spec is None or spec.secrets_model is None:
-            lines.append(f"  - {_location((key,), known)}: Extra inputs are not permitted")
-            continue
-        if value is None:
-            continue  # an empty section is an absent one
-        try:
-            sections[key] = spec.secrets_model.model_validate(value)
-        except ValidationError as exc:
-            for err in exc.errors(include_input=False, include_context=False, include_url=False):
-                msg = err["msg"].removeprefix("Value error, ")
-                lines.append(f"  - {_location((key, *err['loc']), known)}: {msg}")
-    if lines:
-        raise SecretsError("\n".join([f"{source}: błędy w pliku sekretów:", *lines]))
-    return Secrets(sections=sections)
+    secrets, errors = validate_secrets_raw(raw, specs=specs)
+    if secrets is None:
+        if errors[0].code == "core.error.secrets_version":
+            raise SecretsError(f"{source}: {errors[0].message}")
+        raise SecretsError("\n".join([f"{source}: błędy w pliku sekretów:", *_error_lines(errors)]))
+    return secrets

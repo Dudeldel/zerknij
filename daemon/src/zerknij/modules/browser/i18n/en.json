@@ -1,3 +1,7 @@
 {
+  "browser.error.chrome_command": "chrome_command must be a non-empty list of non-empty strings",
+  "browser.error.regex_invalid": "invalid regular expression: {reason}",
+  "browser.error.unread_regex_group": "the expression must have a group with the number, e.g. \\((\\d+)\\)",
+  "browser.error.watch_pattern": "invalid pattern {pattern}: expected https://host/path, e.g. https://www.facebook.com/messages/*",
   "browser.name": "Browser"
 }

@@ -19,6 +19,7 @@ from pydantic import (
 )
 
 from zerknij.core.i18n import DEFAULT_LANGUAGE, Language
+from zerknij.core.model import FieldError, custom_error, field_errors
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.modules import DEFAULT_LISTEN
 from zerknij.core.sections import C, SectionSpec
@@ -38,7 +39,11 @@ def _split_listen(listen: str) -> tuple[str, int]:
     """Split host:port (IPv6 in square brackets); ValueError on a malformed value."""
     match = _LISTEN_RE.fullmatch(listen)
     if match is None or int(match["port"]) > 65535:
-        raise ValueError(f"api.listen musi mieć postać host:port, jest {listen!r}")
+        raise custom_error(
+            "core.error.listen_format",
+            "api.listen musi mieć postać host:port, jest {listen}",
+            listen=repr(listen),
+        )
     return match["v6"] or match["host"], int(match["port"])
 
 
@@ -71,9 +76,11 @@ class ApiConfig(_Strict):
         except ValueError:
             loopback = host.lower() == "localhost"
         if not loopback and not self.allow_lan:
-            raise ValueError(
-                f"api.listen={self.listen!r} nie jest adresem lokalnym; "
-                "ustaw api.allow_lan: true, jeśli to zamierzone"
+            raise custom_error(
+                "core.error.listen_not_local",
+                "api.listen={listen} nie jest adresem lokalnym; "
+                "ustaw api.allow_lan: true, jeśli to zamierzone",
+                listen=repr(self.listen),
             )
         return self
 
@@ -99,7 +106,10 @@ class UiConfig(_Strict):
             return None
         value = value.expanduser()
         if not value.is_absolute():
-            raise ValueError("ui.dir musi być ścieżką bezwzględną (albo zaczynać się od ~)")
+            raise custom_error(
+                "core.error.ui_dir_absolute",
+                "ui.dir musi być ścieżką bezwzględną (albo zaczynać się od ~)",
+            )
         return value
 
 
@@ -152,14 +162,95 @@ class Config(_Strict):
 
 _CORE_KEYS = frozenset(Config.model_fields) - {"sections", "switched_off"}
 _ENABLED = TypeAdapter(StrictBool)
+# A bad `version` is reported alone, as a whole-config message.
+_VERSION_CODES = frozenset({"core.error.config_version", "core.error.config_version_type"})
 
 
-def _error_lines(exc: ValidationError, prefix: tuple[str, ...] = ()) -> list[str]:
-    lines = []
-    for err in exc.errors():
-        loc = ".".join(str(part) for part in (*prefix, *err["loc"])) or "(całość)"
-        lines.append(f"  - {loc}: {err['msg'].removeprefix('Value error, ')}")
-    return lines
+def _error_lines(errors: Sequence[FieldError]) -> list[str]:
+    return [
+        f"  - {'.'.join(str(part) for part in error.path) or '(całość)'}: {error.message}"
+        for error in errors
+    ]
+
+
+def _key(key: object) -> str | int:
+    return key if isinstance(key, str | int) else str(key)
+
+
+def validate_config_raw(
+    raw: Mapping[str, Any],
+    *,
+    sections: Sequence[SectionSpec[Any, Any]] | None = None,
+) -> tuple[Config | None, list[FieldError]]:
+    """Validate a raw config (v1 is migrated in memory): the config, or every error as a code.
+
+    `sections` are the known sections (default `known_sections()`). A bad `version` is the only
+    error returned (`core.error.config_version`, `core.error.config_version_type`); the others
+    come in the order the CLI prints them. The result is `(None, errors)` or `(config, [])`.
+    """
+    # Imported here: config_migration imports ConfigError from this module.
+    from zerknij.config_migration import CONFIG_VERSION, config_version, migrate_config_1_to_2
+
+    try:
+        version = config_version(raw)
+    except ConfigError as exc:
+        error = FieldError(
+            ("version",),
+            "core.error.config_version_type",
+            {"version": repr(raw["version"])},
+            str(exc),
+        )
+        return None, [error]
+    if version == 1:
+        raw = migrate_config_1_to_2(raw)
+    elif version != CONFIG_VERSION:
+        error = FieldError(
+            ("version",),
+            "core.error.config_version",
+            {"version": str(version), "supported": CONFIG_VERSION},
+            f"nieobsługiwana wersja konfiguracji {version} (obsługiwana: {CONFIG_VERSION})",
+        )
+        return None, [error]
+    specs = {spec.id: spec for spec in (known_sections() if sections is None else sections)}
+    errors: list[FieldError] = []
+    config: Config | None = None
+    try:
+        config = Config.model_validate({k: v for k, v in raw.items() if k in _CORE_KEYS})
+    except ValidationError as exc:
+        errors += field_errors(exc)
+    models: dict[str, BaseModel] = {}
+    switched_off: set[str] = set()
+    for key, value in raw.items():
+        if key in _CORE_KEYS:
+            continue
+        spec = specs.get(key)
+        if spec is None:
+            errors.append(FieldError((_key(key),), "core.error.unknown_key", {}, "nieznany klucz"))
+            continue
+        if isinstance(value, Mapping) and "enabled" in value:
+            # The switch belongs to every section, not to its model; a switched-off section's
+            # other keys are kept in the file but not validated.
+            switch = value["enabled"]
+            value = {k: v for k, v in value.items() if k != "enabled"}
+            try:
+                enabled = _ENABLED.validate_python(switch)
+            except ValidationError as exc:
+                errors += field_errors(exc, (key, "enabled"))
+            else:
+                if not enabled:
+                    switched_off.add(key)
+                    continue
+        if value is None and not spec.default_enabled:
+            continue  # an empty optional section is an absent one
+        try:
+            models[key] = spec.model.model_validate(value)
+        except ValidationError as exc:
+            errors += field_errors(exc, (key,))
+    if errors or config is None:
+        return None, errors
+    return config.model_copy(
+        update={"sections": models, "switched_off": frozenset(switched_off)}
+    ), []
 
 
 def config_from_raw(
@@ -173,58 +264,12 @@ def config_from_raw(
     `source` names the config in errors; `sections` are the known sections
     (default `known_sections()`).
     """
-    # Imported here: config_migration imports ConfigError from this module.
-    from zerknij.config_migration import CONFIG_VERSION, config_version, migrate_config_1_to_2
-
-    try:
-        version = config_version(raw)
-    except ConfigError as exc:
-        raise ConfigError(f"{source}: {exc}") from exc
-    if version == 1:
-        raw = migrate_config_1_to_2(raw)
-    elif version != CONFIG_VERSION:
-        raise ConfigError(
-            f"{source}: nieobsługiwana wersja konfiguracji {version} "
-            f"(obsługiwana: {CONFIG_VERSION})"
-        )
-    specs = {spec.id: spec for spec in (known_sections() if sections is None else sections)}
-    lines: list[str] = []
-    config: Config | None = None
-    try:
-        config = Config.model_validate({k: v for k, v in raw.items() if k in _CORE_KEYS})
-    except ValidationError as exc:
-        lines += _error_lines(exc)
-    models: dict[str, BaseModel] = {}
-    switched_off: set[str] = set()
-    for key, value in raw.items():
-        if key in _CORE_KEYS:
-            continue
-        spec = specs.get(key)
-        if spec is None:
-            lines.append(f"  - {key}: nieznany klucz")
-            continue
-        if isinstance(value, Mapping) and "enabled" in value:
-            # The switch belongs to every section, not to its model; a switched-off section's
-            # other keys are kept in the file but not validated.
-            switch = value["enabled"]
-            value = {k: v for k, v in value.items() if k != "enabled"}
-            try:
-                enabled = _ENABLED.validate_python(switch)
-            except ValidationError as exc:
-                lines += _error_lines(exc, (key, "enabled"))
-            else:
-                if not enabled:
-                    switched_off.add(key)
-                    continue
-        if value is None and not spec.default_enabled:
-            continue  # an empty optional section is an absent one
-        try:
-            models[key] = spec.model.model_validate(value)
-        except ValidationError as exc:
-            lines += _error_lines(exc, (key,))
-    if lines or config is None:
-        raise ConfigError("\n".join([f"{source}: błędy konfiguracji:", *lines]))
-    return config.model_copy(update={"sections": models, "switched_off": frozenset(switched_off)})
+    config, errors = validate_config_raw(raw, sections=sections)
+    if config is None or errors:
+        if errors and errors[0].code in _VERSION_CODES:
+            raise ConfigError(f"{source}: {errors[0].message}")
+        raise ConfigError("\n".join([f"{source}: błędy konfiguracji:", *_error_lines(errors)]))
+    return config
 
 
 def load_config(path: Path) -> Config:

@@ -8,6 +8,8 @@ import re
 from collections.abc import Mapping, Sequence
 from urllib.parse import urlsplit
 
+from zerknij.core.model import custom_error
+
 # Tab pattern: https only, a lowercase host with at least one dot (optionally `*.` at the start), no
 # port, path from `/`, in the path `*` is any string, no spaces and `#`. Host `*` (all sites) is not
 # allowed: the extension would report every tab (§12).
@@ -17,11 +19,15 @@ _HTTPS_PREFIX = "https://"
 
 
 def check_pattern(pattern: str) -> str:
-    """Returns the pattern when it matches `WATCH_PATTERN_RE`; otherwise `ValueError`."""
+    """The pattern when it matches `WATCH_PATTERN_RE`; otherwise a `browser.error.watch_pattern`
+    error (a `ValueError`).
+    """
     if WATCH_PATTERN_RE.fullmatch(pattern) is None:
-        raise ValueError(
-            f"niepoprawny wzorzec {pattern!r}: oczekiwano https://host/ścieżka, "
-            "np. https://www.facebook.com/messages/*"
+        raise custom_error(
+            "browser.error.watch_pattern",
+            "niepoprawny wzorzec {pattern}: oczekiwano https://host/ścieżka, "
+            "np. https://www.facebook.com/messages/*",
+            pattern=repr(pattern),
         )
     return pattern
 

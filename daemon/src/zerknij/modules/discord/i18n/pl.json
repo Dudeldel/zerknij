@@ -1,3 +1,4 @@
 {
+  "discord.error.command": "discord.command musi być niepustą listą niepustych napisów bez znaku NUL",
   "discord.name": "Discord"
 }

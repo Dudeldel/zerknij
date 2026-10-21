@@ -1,3 +1,7 @@
 {
+  "browser.error.chrome_command": "chrome_command musi być niepustą listą niepustych napisów",
+  "browser.error.regex_invalid": "niepoprawne wyrażenie regularne: {reason}",
+  "browser.error.unread_regex_group": "wyrażenie musi mieć grupę z liczbą, np. \\((\\d+)\\)",
+  "browser.error.watch_pattern": "niepoprawny wzorzec {pattern}: oczekiwano https://host/ścieżka, np. https://www.facebook.com/messages/*",
   "browser.name": "Przeglądarka"
 }

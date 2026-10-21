@@ -1,3 +1,12 @@
 {
+  "atlassian.error.https_base_url": "must be an address https://host[/path], without a query or a fragment",
+  "atlassian.error.no_whitespace": "must be a non-empty string without whitespace",
+  "atlassian.error.regex_invalid": "invalid regular expression: {reason}",
+  "atlassian.error.repo_duplicate": "a repo appears twice in the list",
+  "atlassian.error.repo_slug": "every repo must be a slug (letters, digits, _ . -)",
+  "atlassian.error.repos_empty": "repos must be a non-empty list",
+  "atlassian.error.statuses": "statuses must be a non-empty list of non-empty strings",
+  "atlassian.error.ticket_regex_group": "the expression must have a group with the ticket key, e.g. ^([A-Z]+-\\d+)",
+  "atlassian.error.workspace_slug": "workspace must be a slug (letters, digits, _ . -)",
   "atlassian.name": "Atlassian"
 }

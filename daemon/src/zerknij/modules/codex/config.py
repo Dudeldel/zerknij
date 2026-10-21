@@ -6,10 +6,11 @@ from typing import Any
 from pydantic import Field, field_validator
 
 from zerknij import paths
-from zerknij.core.model import Strict
+from zerknij.core.model import Strict, custom_error
 from zerknij.core.sections import SecretsModel, SectionSpec
 
 COMMAND_MESSAGE = "codex_command musi być niepustym napisem albo listą niepustych napisów"
+COMMAND_CODE = "codex.error.codex_command"
 
 
 class CodexConfig(Strict):
@@ -28,7 +29,7 @@ class CodexConfig(Strict):
     @classmethod
     def _check_command(cls, value: list[str]) -> list[str]:
         if not value or "" in value:
-            raise ValueError(COMMAND_MESSAGE)
+            raise custom_error(COMMAND_CODE, COMMAND_MESSAGE)
         return value
 
     @field_validator("codex_home")

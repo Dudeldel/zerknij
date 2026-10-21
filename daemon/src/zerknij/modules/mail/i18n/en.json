@@ -1,3 +1,7 @@
 {
+  "mail.error.email_duplicate": "the e-mail address appears twice in the list: {email}",
+  "mail.error.invalid_email": "invalid e-mail address: {value}",
+  "mail.error.label_blank": "label must not be empty",
+  "mail.error.webmail_url": "the webmail address must start with https:// and have a host name: {value}",
   "mail.name": "Mail"
 }

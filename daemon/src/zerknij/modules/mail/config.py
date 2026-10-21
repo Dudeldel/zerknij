@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 
-from zerknij.core.model import Strict
+from zerknij.core.model import Strict, custom_error
 from zerknij.core.sections import SecretsModel, SectionSpec
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
@@ -26,8 +26,10 @@ class WebmailUrlConfig(Strict):
             or not value.isprintable()
             or " " in value
         ):
-            raise ValueError(
-                f"adres webmaila musi zaczynać się od https:// i mieć nazwę hosta: {value!r}"
+            raise custom_error(
+                "mail.error.webmail_url",
+                "adres webmaila musi zaczynać się od https:// i mieć nazwę hosta: {value}",
+                value=repr(value),
             )
         # The address stays unchanged (the trailing `/` stays).
         return value
@@ -42,14 +44,18 @@ class MailAccountConfig(Strict):
     @classmethod
     def _check_email(cls, value: str) -> str:
         if _EMAIL_RE.fullmatch(value) is None:
-            raise ValueError(f"niepoprawny adres e-mail: {value!r}")
+            raise custom_error(
+                "mail.error.invalid_email",
+                "niepoprawny adres e-mail: {value}",
+                value=repr(value),
+            )
         return value
 
     @field_validator("label")
     @classmethod
     def _check_label(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("label nie może być pusty")
+            raise custom_error("mail.error.label_blank", "label nie może być pusty")
         return value
 
 
@@ -62,7 +68,11 @@ class MailConfig(Strict):
         for account in self.accounts:
             key = account.email.casefold()
             if key in seen:
-                raise ValueError(f"adres e-mail powtarza się na liście: {account.email!r}")
+                raise custom_error(
+                    "mail.error.email_duplicate",
+                    "adres e-mail powtarza się na liście: {email}",
+                    email=repr(account.email),
+                )
             seen.add(key)
         return self
 

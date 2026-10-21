@@ -2,7 +2,7 @@
 
 from pydantic import Field, field_validator
 
-from zerknij.core.model import Strict
+from zerknij.core.model import Strict, custom_error
 from zerknij.core.sections import SectionSpec
 from zerknij.core.urls import is_web_url
 from zerknij.modules._template.secrets import ExampleSecrets
@@ -16,7 +16,9 @@ class ExampleConfig(Strict):
     @classmethod
     def _check_url(cls, value: str) -> str:
         if not is_web_url(value):
-            raise ValueError("musi być adresem http lub https z nazwą hosta")
+            raise custom_error(
+                "example.error.web_url", "musi być adresem http lub https z nazwą hosta"
+            )
         return value
 
 

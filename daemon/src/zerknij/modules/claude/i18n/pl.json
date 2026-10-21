@@ -1,3 +1,4 @@
 {
+  "claude.error.ccusage_command": "ccusage_command musi być niepustą listą niepustych napisów",
   "claude.name": "Claude"
 }

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
-from zerknij.core.model import Strict, located_error, value_error
+from zerknij.core.model import Strict, custom_error, located_error
 from zerknij.core.sections import SecretsModel, SectionSpec
 
 GoogleAccountName = Literal["work", "private"]
@@ -21,7 +21,11 @@ class GoogleAccountConfig(Strict):
     @classmethod
     def _check_email(cls, value: str) -> str:
         if _EMAIL_RE.fullmatch(value) is None:
-            raise ValueError(f"niepoprawny adres e-mail: {value!r}")
+            raise custom_error(
+                "google.error.invalid_email",
+                "niepoprawny adres e-mail: {value}",
+                value=repr(value),
+            )
         return value
 
 
@@ -35,14 +39,19 @@ class CalendarConfig(Strict):
     @classmethod
     def _check_remind_minutes(cls, value: list[int]) -> list[int]:
         if len(set(value)) != len(value):
-            raise ValueError("remind_minutes nie może zawierać powtórzeń")
+            raise custom_error(
+                "google.error.remind_minutes_duplicate",
+                "remind_minutes nie może zawierać powtórzeń",
+            )
         return value
 
 
 def _check_url_template(value: str) -> str:
     if not value.startswith("https://") or value.count("{id}") != 1:
-        raise ValueError(
-            f"adres musi zaczynać się od https:// i zawierać {{id}} dokładnie raz: {value!r}"
+        raise custom_error(
+            "google.error.url_template",
+            "adres musi zaczynać się od https:// i zawierać {id} dokładnie raz: {value}",
+            value=repr(value),
         )
     return value
 
@@ -70,7 +79,10 @@ class TasksConfig(Strict):
     @classmethod
     def _check_lists(cls, value: Literal["all"] | list[str]) -> Literal["all"] | list[str]:
         if isinstance(value, list) and (not value or any(not name.strip() for name in value)):
-            raise ValueError('lists to "all" albo niepusta lista niepustych tytułów list')
+            raise custom_error(
+                "google.error.lists",
+                'lists to "all" albo niepusta lista niepustych tytułów list',
+            )
         return value
 
 
@@ -92,7 +104,11 @@ class GoogleSection(Strict):
         errors: list[tuple[tuple[str, ...], PydanticCustomError]] = [
             (
                 (name, "account"),
-                value_error(f"konto {section.account} nie ma wpisu w google.accounts"),
+                custom_error(
+                    "google.error.account_missing",
+                    "konto {account} nie ma wpisu w google.accounts",
+                    account=section.account,
+                ),
             )
             for name, section in (
                 ("calendar", self.calendar),

@@ -1,3 +1,8 @@
 {
+  "google.error.account_missing": "account {account} has no entry in google.accounts",
+  "google.error.invalid_email": "invalid e-mail address: {value}",
+  "google.error.lists": "lists is \"all\" or a non-empty list of non-empty list titles",
+  "google.error.remind_minutes_duplicate": "remind_minutes must not contain duplicates",
+  "google.error.url_template": "the address must start with https:// and contain {{id}} exactly once: {value}",
   "google.name": "Google"
 }

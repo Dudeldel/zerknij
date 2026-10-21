@@ -5,7 +5,7 @@ from pathlib import Path
 from pydantic import Field, field_validator
 
 from zerknij import paths
-from zerknij.core.model import Strict
+from zerknij.core.model import Strict, custom_error
 from zerknij.core.sections import SecretsModel, SectionSpec
 
 _NVM_NODE_BIN = ".nvm/versions/node/v20.20.2/bin"
@@ -41,7 +41,10 @@ class ClaudeConfig(Strict):
     @classmethod
     def _check_ccusage_command(cls, value: list[str]) -> list[str]:
         if not value or "" in value:
-            raise ValueError("ccusage_command musi być niepustą listą niepustych napisów")
+            raise custom_error(
+                "claude.error.ccusage_command",
+                "ccusage_command musi być niepustą listą niepustych napisów",
+            )
         return value
 
 

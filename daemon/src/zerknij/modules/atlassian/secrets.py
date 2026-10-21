@@ -6,7 +6,7 @@ import re
 import httpx
 from pydantic import SecretStr, field_validator
 
-from zerknij.core.model import Strict
+from zerknij.core.model import Strict, custom_error
 from zerknij.core.sections import SecretsModel
 
 _NO_WHITESPACE_RE = re.compile(r"\S+")
@@ -20,14 +20,18 @@ class AtlassianCredentials(Strict):
     @classmethod
     def _check_email(cls, value: str) -> str:
         if not _NO_WHITESPACE_RE.fullmatch(value):
-            raise ValueError("musi być niepustym napisem bez białych znaków")
+            raise custom_error(
+                "atlassian.error.no_whitespace", "musi być niepustym napisem bez białych znaków"
+            )
         return value
 
     @field_validator("api_token")
     @classmethod
     def _check_api_token(cls, value: SecretStr) -> SecretStr:
         if not _NO_WHITESPACE_RE.fullmatch(value.get_secret_value()):
-            raise ValueError("musi być niepustym napisem bez białych znaków")
+            raise custom_error(
+                "atlassian.error.no_whitespace", "musi być niepustym napisem bez białych znaków"
+            )
         return value
 
     def basic_auth(self) -> httpx.BasicAuth:

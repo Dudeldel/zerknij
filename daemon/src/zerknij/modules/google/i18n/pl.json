@@ -1,3 +1,8 @@
 {
+  "google.error.account_missing": "konto {account} nie ma wpisu w google.accounts",
+  "google.error.invalid_email": "niepoprawny adres e-mail: {value}",
+  "google.error.lists": "lists to \"all\" albo niepusta lista niepustych tytułów list",
+  "google.error.remind_minutes_duplicate": "remind_minutes nie może zawierać powtórzeń",
+  "google.error.url_template": "adres musi zaczynać się od https:// i zawierać {{id}} dokładnie raz: {value}",
   "google.name": "Google"
 }

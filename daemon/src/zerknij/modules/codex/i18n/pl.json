@@ -1,3 +1,4 @@
 {
+  "codex.error.codex_command": "codex_command musi być niepustym napisem albo listą niepustych napisów",
   "codex.name": "Codex"
 }

@@ -1,3 +1,4 @@
 {
+  "media.error.player_name": "invalid MPRIS player name",
   "media.name": "Music"
 }

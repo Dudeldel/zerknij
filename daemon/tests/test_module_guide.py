@@ -80,6 +80,7 @@ REQUIRED_NAMES = frozenset(
         "CommandSpec",
         "ModuleContext",
         "ModuleParts",
+        "custom_error",
     }
 )
 

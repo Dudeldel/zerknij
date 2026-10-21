@@ -1,3 +1,4 @@
 {
+  "example.error.web_url": "musi być adresem http lub https z nazwą hosta",
   "example.name": "Przykład"
 }

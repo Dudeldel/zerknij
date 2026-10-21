@@ -9,7 +9,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import Discriminator, Field, Tag, field_validator, model_validator
 
 from zerknij.contracts.browser import TAB_GROUP_COLORS
-from zerknij.core.model import Strict, located_error, value_error
+from zerknij.core.model import Strict, custom_error, located_error
 from zerknij.core.sections import SecretsModel, SectionSpec
 from zerknij.core.urls import is_web_url
 from zerknij.modules.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
@@ -57,6 +57,7 @@ _ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*", re.ASCII)
 _ACTION_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
 # A process name in the kernel has at most 15 characters, and `pgrep -x` compares exactly that.
 _PROCESS_NAME_MAX = 15
+STEP_SHAPE_CODE = "macros.error.invalid_step"
 _STEP_SHAPE_MESSAGE = (
     "krok musi być mapą z jednym kluczem: launch, browser.tab_group, browser.tabs, terminal, "
     "action albo wait"
@@ -86,21 +87,25 @@ class StandupConfig(Strict):
             or any(not repo.is_absolute() for repo in repos)
             or len(set(repos)) != len(repos)
         ):
-            raise ValueError("repos: ścieżki bezwzględne, bez powtórzeń")
+            raise custom_error(
+                "macros.error.repos_paths", "repos: ścieżki bezwzględne, bez powtórzeń"
+            )
         return repos
 
     @field_validator("author_email")
     @classmethod
     def _check_author_email(cls, value: str) -> str:
         if _EMAIL_RE.fullmatch(value) is None:
-            raise ValueError(f"niepoprawny adres e-mail: {value}")
+            raise custom_error(
+                "macros.error.invalid_email", "niepoprawny adres e-mail: {value}", value=value
+            )
         return value
 
     @field_validator("from_status", "to_status")
     @classmethod
     def _check_status(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("nazwa statusu nie może być pusta")
+            raise custom_error("macros.error.status_blank", "nazwa statusu nie może być pusta")
         return value
 
     @field_validator("exclude_branches")
@@ -112,14 +117,19 @@ class StandupConfig(Strict):
             or pattern.startswith(("-", "refs/"))
             for pattern in value
         ):
-            raise ValueError("exclude_branches: wzorzec jak origin/master, bez refs/ i spacji")
+            raise custom_error(
+                "macros.error.exclude_branches",
+                "exclude_branches: wzorzec jak origin/master, bez refs/ i spacji",
+            )
         return value
 
     @field_validator("workdays")
     @classmethod
     def _check_workdays(cls, value: list[Weekday]) -> list[Weekday]:
         if not value or len(set(value)) != len(value):
-            raise ValueError("workdays: co najmniej jeden dzień, bez powtórzeń")
+            raise custom_error(
+                "macros.error.workdays", "workdays: co najmniej jeden dzień, bez powtórzeń"
+            )
         return value
 
 
@@ -157,7 +167,7 @@ class LaunchStep(_Step):
     @classmethod
     def _check_argv(cls, value: list[str]) -> list[str]:
         if not value or any(not arg or "\0" in arg for arg in value):
-            raise ValueError("argv: niepuste elementy bez znaku NUL")
+            raise custom_error("macros.error.argv", "argv: niepuste elementy bez znaku NUL")
         return value
 
     @field_validator("skip_if_running")
@@ -168,9 +178,11 @@ class LaunchStep(_Step):
             or "/" in value
             or any(char.isspace() or not char.isprintable() for char in value)
         ):
-            raise ValueError(
-                f"skip_if_running: najwyżej {_PROCESS_NAME_MAX} znaków (pgrep -x porównuje "
-                f"nazwę procesu obciętą przez jądro do {_PROCESS_NAME_MAX} znaków)"
+            raise custom_error(
+                "macros.error.skip_if_running",
+                "skip_if_running: najwyżej {max} znaków (pgrep -x porównuje "
+                "nazwę procesu obciętą przez jądro do {max} znaków)",
+                max=_PROCESS_NAME_MAX,
             )
         return value
 
@@ -180,7 +192,7 @@ class LaunchStep(_Step):
         if any(
             _ENV_NAME_RE.fullmatch(name) is None or "\0" in text for name, text in value.items()
         ):
-            raise ValueError("niepoprawna nazwa zmiennej środowiskowej")
+            raise custom_error("macros.error.env_name", "niepoprawna nazwa zmiennej środowiskowej")
         return value
 
 
@@ -195,21 +207,28 @@ class TabGroupStep(_Step):
     @classmethod
     def _check_title(cls, value: str) -> str:
         if not 1 <= len(value) <= 64 or not value.isprintable():
-            raise ValueError("title: 1–64 drukowalne znaki")
+            raise custom_error("macros.error.tab_group_title", "title: 1–64 drukowalne znaki")
         return value
 
     @field_validator("color")
     @classmethod
     def _check_color(cls, value: str) -> str:
         if value not in TAB_GROUP_COLORS:
-            raise ValueError(f"nieznany kolor {value}; dozwolone: {', '.join(TAB_GROUP_COLORS)}")
+            raise custom_error(
+                "macros.error.tab_group_color",
+                "nieznany kolor {value}; dozwolone: {allowed}",
+                allowed=", ".join(TAB_GROUP_COLORS),
+                value=value,
+            )
         return value
 
     @field_validator("urls")
     @classmethod
     def _check_urls(cls, value: list[str]) -> list[str]:
         if not 1 <= len(value) <= 20 or not all(is_web_url(url) for url in value):
-            raise ValueError("urls: oczekiwano 1–20 adresów http(s)")
+            raise custom_error(
+                "macros.error.tab_group_urls", "urls: oczekiwano 1–20 adresów http(s)"
+            )
         return value
 
 
@@ -232,7 +251,7 @@ class BrowserTab(Strict):
     @classmethod
     def _check_url(cls, value: str) -> str:
         if not is_web_url(value):
-            raise ValueError("url: oczekiwano adresu http(s)")
+            raise custom_error("macros.error.tab_url", "url: oczekiwano adresu http(s)")
         return value
 
     @field_validator("title")
@@ -241,7 +260,11 @@ class BrowserTab(Strict):
         if value is not None and (
             not 1 <= len(value) <= _BROWSER_TAB_TITLE_MAX or not value.isprintable()
         ):
-            raise ValueError(f"title: 1–{_BROWSER_TAB_TITLE_MAX} drukowalne znaki")
+            raise custom_error(
+                "macros.error.tab_title",
+                "title: 1–{max} drukowalne znaki",
+                max=_BROWSER_TAB_TITLE_MAX,
+            )
         return value
 
 
@@ -258,7 +281,9 @@ class BrowserTabsStep(_Step):
     @classmethod
     def _check_tabs(cls, value: list[BrowserTab]) -> list[BrowserTab]:
         if not 1 <= len(value) <= _BROWSER_TABS_MAX:
-            raise ValueError(f"tabs: oczekiwano 1–{_BROWSER_TABS_MAX} kart")
+            raise custom_error(
+                "macros.error.tabs_count", "tabs: oczekiwano 1–{max} kart", max=_BROWSER_TABS_MAX
+            )
         return value
 
 
@@ -271,14 +296,14 @@ class TerminalTab(Strict):
     def _check_cwd(cls, value: Path) -> Path:
         cwd = value.expanduser()
         if not cwd.is_absolute() or not str(cwd).isprintable():
-            raise ValueError("cwd musi być ścieżką bezwzględną")
+            raise custom_error("macros.error.cwd", "cwd musi być ścieżką bezwzględną")
         return cwd
 
     @field_validator("command")
     @classmethod
     def _check_command(cls, value: str | None) -> str | None:
         if value is not None and (not value.strip() or any(char in value for char in "\n\r\0")):
-            raise ValueError("command: jedna niepusta linia")
+            raise custom_error("macros.error.tab_command", "command: jedna niepusta linia")
         return value
 
 
@@ -298,7 +323,7 @@ class ActionStep(_Step):
     @classmethod
     def _check_name(cls, value: str) -> str:
         if _ACTION_NAME_RE.fullmatch(value) is None:
-            raise ValueError("niepoprawna nazwa akcji")
+            raise custom_error("macros.error.action_name", "niepoprawna nazwa akcji")
         return value
 
 
@@ -310,7 +335,9 @@ class WaitStep(_Step):
     @model_validator(mode="after")
     def _check_timeout(self) -> "WaitStep":
         if self.timeout_s is not None and self.timeout_s <= self.seconds:
-            raise ValueError("timeout_s musi być większy niż seconds")
+            raise custom_error(
+                "macros.error.wait_timeout", "timeout_s musi być większy niż seconds"
+            )
         return self
 
     def _default_timeout_s(self) -> float:
@@ -339,7 +366,7 @@ _StepField = Annotated[
     | Annotated[ActionStep, Tag("action")]
     | Annotated[WaitStep, Tag("wait")],
     Discriminator(
-        _step_tag, custom_error_type="invalid_step", custom_error_message=_STEP_SHAPE_MESSAGE
+        _step_tag, custom_error_type=STEP_SHAPE_CODE, custom_error_message=_STEP_SHAPE_MESSAGE
     ),
 ]
 
@@ -355,9 +382,13 @@ class MacroConfig(Strict):
     @classmethod
     def _check_id(cls, value: str) -> str:
         if len(value) > MACRO_ID_MAX or _MACRO_ID_RE.fullmatch(value) is None:
-            raise ValueError("niepoprawne id makra")
+            raise custom_error("macros.error.macro_id", "niepoprawne id makra")
         if value in BUILTIN_MACRO_IDS:
-            raise ValueError(f"id {value} jest zarezerwowane dla makra wbudowanego")
+            raise custom_error(
+                "macros.error.macro_id_reserved",
+                "id {value} jest zarezerwowane dla makra wbudowanego",
+                value=value,
+            )
         return value
 
     @field_validator("label")
@@ -365,21 +396,33 @@ class MacroConfig(Strict):
     def _check_label(cls, value: str) -> str:
         label = value.strip()
         if not 1 <= len(label) <= 64:
-            raise ValueError("label nie może być pusty ani dłuższy niż 64 znaki")
+            raise custom_error(
+                "macros.error.macro_label", "label nie może być pusty ani dłuższy niż 64 znaki"
+            )
         return label
 
     @field_validator("icon")
     @classmethod
     def _check_icon(cls, value: str | None) -> str | None:
         if value is not None and value not in MACRO_ICONS:
-            raise ValueError(f"nieznana ikona {value}; dozwolone: {', '.join(MACRO_ICONS)}")
+            raise custom_error(
+                "macros.error.macro_icon",
+                "nieznana ikona {value}; dozwolone: {allowed}",
+                allowed=", ".join(MACRO_ICONS),
+                value=value,
+            )
         return value
 
     @field_validator("color")
     @classmethod
     def _check_color(cls, value: str | None) -> str | None:
         if value is not None and value not in MACRO_COLORS:
-            raise ValueError(f"nieznany kolor {value}; dozwolone: {', '.join(MACRO_COLORS)}")
+            raise custom_error(
+                "macros.error.macro_color",
+                "nieznany kolor {value}; dozwolone: {allowed}",
+                allowed=", ".join(MACRO_COLORS),
+                value=value,
+            )
         return value
 
 
@@ -396,7 +439,11 @@ class MacroBoardConfig(Strict):
         seen: set[str] = set()
         for macro_id in value:
             if macro_id in seen:
-                raise ValueError(f"id {macro_id} powtarza się")
+                raise custom_error(
+                    "macros.error.favorite_duplicate",
+                    "id {macro_id} powtarza się",
+                    macro_id=macro_id,
+                )
             seen.add(macro_id)
         return value
 
@@ -414,7 +461,11 @@ class MacrosSection(Strict):
         seen: set[str] = set()
         for macro in value:
             if macro.id in seen:
-                raise ValueError(f"id makra {macro.id} powtarza się")
+                raise custom_error(
+                    "macros.error.macro_duplicate",
+                    "id makra {macro_id} powtarza się",
+                    macro_id=macro.id,
+                )
             seen.add(macro.id)
         return value
 
@@ -423,15 +474,20 @@ class MacrosSection(Strict):
         if self.board is None:
             return self
         known = {macro.id for macro in self.items} | set(BUILTIN_MACRO_IDS)
-        unknown = [
-            f"nieznane makro {macro_id}"
+        errors = [
+            (
+                ("board", "favorites"),
+                custom_error(
+                    "macros.error.favorite_unknown",
+                    "nieznane makro {macro_id}",
+                    macro_id=macro_id,
+                ),
+            )
             for macro_id in self.board.favorites
             if macro_id not in known
         ]
-        if unknown:
-            raise located_error(
-                type(self).__name__, (("board", "favorites"), value_error("; ".join(unknown)))
-            )
+        if errors:
+            raise located_error(type(self).__name__, *errors)
         return self
 
 

@@ -1,3 +1,7 @@
 {
+  "mail.error.email_duplicate": "adres e-mail powtarza się na liście: {email}",
+  "mail.error.invalid_email": "niepoprawny adres e-mail: {value}",
+  "mail.error.label_blank": "label nie może być pusty",
+  "mail.error.webmail_url": "adres webmaila musi zaczynać się od https:// i mieć nazwę hosta: {value}",
   "mail.name": "Poczta"
 }
