@@ -223,10 +223,10 @@ class SettingsGuard:
 
         return token_exempt(guarded)
 
-    def page(self, key: str, *, status: int) -> web.Response:
-        """A server-rendered panel page with the catalog text `key`."""
+    def page(self, message: Message, *, status: int) -> web.Response:
+        """A server-rendered panel page with the text of `message`."""
         return web.Response(
-            text=render_page(self.texts, key),
+            text=render_page(self.texts, message),
             status=status,
             content_type="text/html",
             charset="utf-8",
@@ -261,13 +261,13 @@ class SettingsGuard:
             if api:
                 message = self.texts.render(Message("panel.session_missing"))
                 return error_response("unauthorized", message, status=401)
-            return self.page("panel.session_missing", status=401)
+            return self.page(Message("panel.session_missing"), status=401)
         request[SESSION_KEY] = session_id
         return None
 
 
-def render_page(texts: Texts, key: str | None, *, refresh_to: str | None = None) -> str:
-    """A minimal page (no scripts, no styles) with the panel title and the text `key`.
+def render_page(texts: Texts, message: Message | None, *, refresh_to: str | None = None) -> str:
+    """A minimal page (no scripts, no styles) with the panel title and the text of `message`.
 
     With `refresh_to`, the page navigates there at once (`<meta http-equiv="refresh">`) and links
     to it instead of a text.
@@ -279,7 +279,7 @@ def render_page(texts: Texts, key: str | None, *, refresh_to: str | None = None)
         refresh = f'<meta http-equiv="refresh" content="0; url={target}">'
         body = f'<a href="{target}">{title}</a>'
     else:
-        body = escape(texts.render(Message(key))) if key is not None else ""
+        body = escape(texts.render(message)) if message is not None else ""
     return (
         "<!doctype html>\n"
         f'<html lang="{escape(texts.language)}">\n'
@@ -308,7 +308,7 @@ def access_routes(
         port = _local_port(request)
         assert port is not None  # the guard checked it
         if not codes.redeem(request.query.get("code", "")):
-            return guard.page("panel.code_invalid", status=403)
+            return guard.page(Message("panel.code_invalid"), status=403)
         # Not a 303: the browser arrives here from the `file://` start page, a cross-site
         # navigation, and a redirect would keep the chain cross-site, so Chrome would not send the
         # new `SameSite=Strict` cookie to `/settings/`. A navigation started by this page is
