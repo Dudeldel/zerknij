@@ -150,3 +150,35 @@ def test_apply_secret_changes(
     assert apply_secret_changes(raw, changes) == expected
     assert repr(raw) == before  # the input is not changed
     assert "v" not in repr(SecretChange("a", ("j",), "set", "secret-value")).replace("'set'", "")
+
+
+async def test_validate_reads_only_the_secrets_file(open_api: OpenApi, config_dir: Path) -> None:
+    api = await open_api()
+    # The config comes from the body: a broken `config.yaml` does not matter here.
+    (config_dir / "config.yaml").write_text("weather: [\n", encoding="utf-8")
+    reply = await api.post(VALIDATE_PATH, {"config": {"version": 2}})
+    assert (reply.status, reply.json()) == (200, {"ok": True, "errors": []})
+    (config_dir / "secrets.yaml").write_text("atlassian: [\n", encoding="utf-8")
+    reply = await api.post(VALIDATE_PATH, {"config": {"version": 2}})
+    assert reply.status == 409
+    assert reply.json()["error"]["code"] == "core.error.secrets_unreadable"
+
+
+async def test_deeply_nested_json_is_a_bad_request(open_api: OpenApi) -> None:
+    api = await open_api()
+    depth = 100_000
+    bodies = [
+        b"[" * depth + b"]" * depth,
+        b'{"config": {"weather": ' + b'{"a": ' * depth + b"1" + b"}" * depth + b"}}",
+    ]
+    for body in bodies:
+        reply = await api.post(VALIDATE_PATH, body)
+        assert reply.status == 400
+        assert reply.json()["error"]["code"] == "bad_request"
+    # Deep but within the parser's limit: still an answer, not a crash.
+    nested: Any = 1
+    for _ in range(400):
+        nested = {"a": nested}
+    reply = await api.post(VALIDATE_PATH, {"config": {"version": 2, "weather": nested}})
+    assert reply.status in (200, 400)
+    assert (await api.post(VALIDATE_PATH, {"config": {"version": 2}})).json()["ok"] is True

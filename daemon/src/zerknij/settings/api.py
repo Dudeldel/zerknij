@@ -5,7 +5,17 @@
 - `GET /api/v1/settings/config`: both files as they are, with their revision; secret fields only
   as `set` or `unset`, and of the secrets files' other keys only the fields the models know.
 - `POST /api/v1/settings/validate`: the posted config and the secrets file with the posted changes
-  applied in memory, checked as the daemon checks them at start.
+  applied in memory, checked as the daemon checks them at start (only `secrets.yaml` is read).
+
+The schema's `state`, `runs` and `reason` describe the running process (the config it started
+with and what the loader made of it), while `/config` describes the files now: the panel takes a
+section's on/off state for editing from `/config` (S12, S13), and the schema's for "runs now".
+
+Error bodies come in two shapes:
+
+- a file that cannot be read or parsed: 409 `{error: {code, params}}` (catalog code and params);
+- a malformed request (400) and the guard's rejections (401, 403):
+  `{ok: false, error: {code, message}}`, as the rest of the API.
 
 No response holds a secret value: secret fields are never read into a response, and the values
 of posted secret changes are never echoed (error parameters that would quote one are masked) or
@@ -37,7 +47,12 @@ from zerknij.i18n import load_texts
 from zerknij.modules.macros import MACRO_LOOK
 from zerknij.platform.service import ServiceInstaller
 from zerknij.secrets import missing_secrets, validate_secrets_raw
-from zerknij.settings.files import RawFiles, SettingsFileError, read_raw_files
+from zerknij.settings.files import (
+    RawFiles,
+    SettingsFileError,
+    read_raw_files,
+    read_raw_secrets,
+)
 from zerknij.settings.schema_export import is_secret, object_schema, secret_paths, section_schema
 
 __all__ = [
@@ -403,14 +418,19 @@ class SettingsApi:
     async def validate(self, request: web.Request) -> web.StreamResponse:
         try:
             raw_config, changes = self._changes(await request.json())
-        except (ValueError, _BadRequest):
+        except (ValueError, RecursionError, _BadRequest):
+            # `RecursionError`: JSON nested deeper than the parser's recursion limit.
             return error_response("bad_request", BAD_REQUEST_MESSAGE, status=400)
         try:
-            files = await asyncio.to_thread(self._read)
+            file_secrets = await asyncio.to_thread(read_raw_secrets, self._secrets_path)
         except SettingsFileError as exc:
             return web.json_response({"error": exc.to_json()}, status=409)
-        raw_secrets = apply_secret_changes(_v2_secrets(files.secrets), changes)
-        errors = self._errors(raw_config, raw_secrets)
+        raw_secrets = apply_secret_changes(_v2_secrets(file_secrets), changes)
+        try:
+            errors = self._errors(raw_config, raw_secrets)
+        except RecursionError:
+            # A config nested deep enough for the copies and checks to hit the recursion limit.
+            return error_response("bad_request", BAD_REQUEST_MESSAGE, status=400)
         hidden = [change.value for change in changes if change.value]
         payload = [_masked(error, hidden).to_json() for error in errors]
         return web.json_response({"ok": not payload, "errors": payload})

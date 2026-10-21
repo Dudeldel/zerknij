@@ -22,6 +22,7 @@ __all__ = [
     "RawFiles",
     "SettingsFileError",
     "read_raw_files",
+    "read_raw_secrets",
     "revision",
 ]
 
@@ -92,3 +93,8 @@ def read_raw_files(config_path: Path, secrets_path: Path) -> RawFiles:
         secrets=_parse(secrets_bytes, secrets_path, SECRETS_UNREADABLE),
         revision=revision(config_bytes, secrets_bytes),
     )
+
+
+def read_raw_secrets(secrets_path: Path) -> dict[str, Any]:
+    """The secrets file's top-level mapping alone (no revision); `SettingsFileError`."""
+    return _parse(_read(secrets_path, SECRETS_UNREADABLE), secrets_path, SECRETS_UNREADABLE)
