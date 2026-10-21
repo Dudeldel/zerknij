@@ -8,6 +8,7 @@ from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
 from zerknij.core.git import GitError, current_branch, remote_url
 from zerknij.core.http import make_http_client
+from zerknij.core.i18n import Message, Param
 from zerknij.modules.atlassian.bitbucket import BitbucketClient
 from zerknij.modules.atlassian.branch import parse_bitbucket_remote
 from zerknij.modules.atlassian.config import AtlassianSection
@@ -19,7 +20,8 @@ from zerknij.modules.atlassian.jira import (
 )
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
 
-DISCOVERY_NAME = "Bitbucket: repo z review (30 dni)"
+# Catalog key of the discovery line's name ("Bitbucket: repos with my review (30 days)").
+DISCOVERY_NAME = "atlassian.check_name.repo_discovery"
 # The `optional_checks` key that `doctor --discover-repos` runs.
 DISCOVER_REPOS = "discover-repos"
 DISCOVERY_DAYS = 30
@@ -30,28 +32,49 @@ async def check_jira(atlassian: AtlassianSection, secrets: AtlassianSecrets | No
     """Status names from `atlassian.jira.statuses` and one search (spec §7.4)."""
     jira = atlassian.jira
     if jira is None:
-        return [Check.plain("Jira", True, "wyłączona (brak sekcji atlassian.jira)")]
+        return [Check("atlassian.check_name.jira", True, "atlassian.check.jira_disabled")]
     credentials = secrets.jira if secrets is not None else None
     if credentials is None:
-        return [Check.plain("Jira", False, "pominięto: brak poświadczeń z secrets.yaml")]
+        return [Check("atlassian.check_name.jira", False, "atlassian.check.skipped_no_credentials")]
     async with make_http_client() as http:
         client = JiraClient(http, api_url=jira.api_url, credentials=credentials)
         try:
             unknown = find_unknown_statuses(jira.statuses, await client.status_names())
         except SourceFailure as exc:
-            statuses = Check.plain("Jira: statusy", False, exc.message)
+            statuses = Check(
+                "atlassian.check_name.jira_statuses",
+                False,
+                "check.message",
+                {"message": exc.message},
+            )
         else:
             if unknown:
-                statuses = Check.plain("Jira: statusy", False, format_unknown_statuses(unknown))
+                statuses = Check(
+                    "atlassian.check_name.jira_statuses",
+                    False,
+                    "check.message",
+                    {"message": format_unknown_statuses(unknown)},
+                )
             else:
-                detail = f"{len(jira.statuses)} nazw z atlassian.jira.statuses istnieje"
-                statuses = Check.plain("Jira: statusy", True, detail)
+                statuses = Check(
+                    "atlassian.check_name.jira_statuses",
+                    True,
+                    "atlassian.check.jira_statuses_ok",
+                    {"count": len(jira.statuses)},
+                )
         try:
             issues = await client.search(build_jql(jira.statuses))
         except SourceFailure as exc:
-            search = Check.plain("Jira", False, exc.message)
+            search = Check(
+                "atlassian.check_name.jira", False, "check.message", {"message": exc.message}
+            )
         else:
-            search = Check.plain("Jira", True, f"{len(issues)} ticketów, API: {jira.api_url}")
+            search = Check(
+                "atlassian.check_name.jira",
+                True,
+                "atlassian.check.jira_search_ok",
+                {"count": len(issues), "api_url": jira.api_url},
+            )
     return [statuses, search]
 
 
@@ -59,29 +82,33 @@ async def check_dev_repo(atlassian: AtlassianSection) -> Check:
     """`dev_repo`: branch, ticket from the branch and origin (the `branch.*` actions and
     `"@branch"`).
     """
-    name = "dev_repo"
     if atlassian.dev_repo is None:
-        return Check.plain(
-            name,
-            True,
-            'brak atlassian.dev_repo w config.yaml (akcje branch.* i "@branch" niedostępne)',
-        )
+        return Check("atlassian.check_name.dev_repo", True, "atlassian.check.no_dev_repo")
     try:
         branch = await current_branch(atlassian.dev_repo)
     except GitError as exc:
-        return Check.plain(name, False, str(exc))
+        return Check("atlassian.check_name.dev_repo", False, "check.message", {"message": str(exc)})
     ticket = ticket_from_branch(branch, atlassian.branch.pattern) if branch else None
     try:
         remote = parse_bitbucket_remote(await remote_url(atlassian.dev_repo))
     except GitError:  # no origin
         remote = None
-    detail = f"{f'gałąź {branch}' if branch else 'odłączony HEAD'}, ticket {ticket or 'brak'}, "
+    head = (
+        Message("atlassian.check.on_branch", {"branch": branch})
+        if branch
+        else Message("atlassian.check.detached_head")
+    )
+    params: dict[str, Param] = {"head": head, "ticket": ticket or Message("check.none")}
     if remote is not None:
-        return Check.plain(name, True, f"{detail}origin: {remote.workspace}/{remote.repo}")
-    detail += "origin poza Bitbucketem"
+        params["origin"] = f"{remote.workspace}/{remote.repo}"
+        return Check(
+            "atlassian.check_name.dev_repo", True, "atlassian.check.dev_repo_origin", params
+        )
     if atlassian.bitbucket is not None:
-        return Check.plain(name, False, f"{detail}; branch.open_pr nie zadziała")
-    return Check.plain(name, True, detail)
+        return Check(
+            "atlassian.check_name.dev_repo", False, "atlassian.check.dev_repo_foreign_no_pr", params
+        )
+    return Check("atlassian.check_name.dev_repo", True, "atlassian.check.dev_repo_foreign", params)
 
 
 async def check_bitbucket(
@@ -90,10 +117,12 @@ async def check_bitbucket(
     """One query for PRs to review in every repo from `atlassian.bitbucket.repos` (spec §7.5)."""
     bitbucket = atlassian.bitbucket
     if bitbucket is None:
-        return [Check.plain("Bitbucket", True, "wyłączony (brak sekcji atlassian.bitbucket)")]
+        return [Check("atlassian.check_name.bitbucket", True, "atlassian.check.bitbucket_disabled")]
     credentials = secrets.bitbucket if secrets is not None else None
     if credentials is None:
-        return [Check.plain("Bitbucket", False, "pominięto: brak poświadczeń z secrets.yaml")]
+        return [
+            Check("atlassian.check_name.bitbucket", False, "atlassian.check.skipped_no_credentials")
+        ]
     async with make_http_client() as http:
         client = BitbucketClient(http, credentials=credentials)
         try:
@@ -102,8 +131,22 @@ async def check_bitbucket(
             for repo in bitbucket.repos:
                 count += len(await client.review_prs(bitbucket.workspace, repo, uuid))
         except SourceFailure as exc:
-            return [Check.plain("Bitbucket", False, exc.message)]
-    return [Check.plain("Bitbucket", True, f"{count} PR do review w {len(bitbucket.repos)} repo")]
+            return [
+                Check(
+                    "atlassian.check_name.bitbucket",
+                    False,
+                    "check.message",
+                    {"message": exc.message},
+                )
+            ]
+    return [
+        Check(
+            "atlassian.check_name.bitbucket",
+            True,
+            "atlassian.check.bitbucket_ok",
+            {"count": count, "repos": len(bitbucket.repos)},
+        )
+    ]
 
 
 async def check_repo_discovery(
@@ -115,13 +158,12 @@ async def check_repo_discovery(
     """Workspace repos with my review in the last 30 days that are not in
     `atlassian.bitbucket.repos`.
     """
-    name = DISCOVERY_NAME
     bitbucket = atlassian.bitbucket
     if bitbucket is None:
-        return Check.plain(name, False, "pominięto: brak sekcji atlassian.bitbucket w config.yaml")
+        return Check(DISCOVERY_NAME, False, "atlassian.check.no_bitbucket_section")
     credentials = secrets.bitbucket if secrets is not None else None
     if credentials is None:
-        return Check.plain(name, False, "pominięto: brak poświadczeń z secrets.yaml")
+        return Check(DISCOVERY_NAME, False, "atlassian.check.skipped_no_credentials")
     since = (now or datetime.now(UTC)).astimezone(UTC) - timedelta(days=DISCOVERY_DAYS)
     limit = asyncio.Semaphore(DISCOVERY_CONCURRENCY)
     async with make_http_client() as http:
@@ -138,7 +180,7 @@ async def check_repo_discovery(
             tasks = [asyncio.create_task(reviewed(slug, uuid)) for slug in slugs]
             hits = await asyncio.gather(*tasks)
         except SourceFailure as exc:
-            return Check.plain(name, False, exc.message)
+            return Check(DISCOVERY_NAME, False, "check.message", {"message": exc.message})
         finally:
             # After the first error there is no point in running the remaining queries (the client
             # is closing).
@@ -147,11 +189,15 @@ async def check_repo_discovery(
             await asyncio.gather(*tasks, return_exceptions=True)
     found = [slug for slug, hit in zip(slugs, hits, strict=True) if hit]
     if not found:
-        return Check.plain(name, True, f"brak repo z review w {DISCOVERY_DAYS} dniach")
-    detail = f"repo z review: {', '.join(found)}"
+        return Check(
+            DISCOVERY_NAME, True, "atlassian.check.discovery_none", {"days": DISCOVERY_DAYS}
+        )
     missing = [slug for slug in found if slug not in bitbucket.repos]
     if missing:
-        return Check.plain(
-            name, False, f"{detail}; brak w atlassian.bitbucket.repos: {', '.join(missing)}"
+        return Check(
+            DISCOVERY_NAME,
+            False,
+            "atlassian.check.discovery_missing",
+            {"found": found, "missing": missing},
         )
-    return Check.plain(name, True, f"{detail}; wszystkie w atlassian.bitbucket.repos")
+    return Check(DISCOVERY_NAME, True, "atlassian.check.discovery_listed", {"found": found})

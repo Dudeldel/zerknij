@@ -7,6 +7,7 @@ or `✘`), the name, `: `, the detail and, after one space, the hint when there 
 from collections.abc import Iterable
 
 from zerknij.core.checks import Check, render_check
+from zerknij.core.i18n import Message
 from zerknij.doctor import format_line
 from zerknij.i18n import load_texts
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
@@ -30,3 +31,8 @@ def name(check: Check) -> str:
 
 def names(checks: Iterable[Check]) -> list[str]:
     return [name(check) for check in checks]
+
+
+def text(message: Message) -> str:
+    """A message as `line` renders its detail (Polish)."""
+    return load_texts("pl").render(message)

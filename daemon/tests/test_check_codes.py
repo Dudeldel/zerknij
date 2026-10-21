@@ -2,14 +2,17 @@
 
 An AST scan of every file under `src/zerknij`: the `name`, `code` and `hint_code` of `Check(...)`,
 the name of `Check.from_message(...)` and the code of `Message(...)` must be literals found in the
-catalogs of the file's own module (files under `modules/<package>/`) or of the core. `Check.plain`
-and the renderers (`core/checks.py`, `core/i18n.py`) build codes from variables by design.
+catalogs of the file's own module (files under `modules/<package>/`) or of the core. The renderers
+(`core/checks.py`, `core/i18n.py`) build codes from variables by design. A bare name is allowed when
+it is a module-level constant holding a string literal, defined in the file or imported from
+zerknij (`DISCOVERY_NAME`); its key is looked up in the catalogs of the module that defines it.
 """
 
 import ast
+import importlib
 from collections.abc import Iterator
+from functools import cache
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -59,6 +62,39 @@ def _argument(node: ast.Call, position: int, keyword: str) -> ast.expr | None:
     if len(node.args) > position and not isinstance(node.args[position], ast.Starred):
         return node.args[position]
     return next((kw.value for kw in node.keywords if kw.arg == keyword), None)
+
+
+@cache
+def _constants(path: Path) -> dict[str, tuple[Path, str]]:
+    """Module-level string constants a file defines or imports from zerknij, with their home."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+    found: dict[str, tuple[Path, str]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "zerknij":
+            module = importlib.import_module(node.module or "")
+            for alias in node.names:
+                value = getattr(module, alias.name, None)
+                if isinstance(value, str) and module.__file__ is not None:
+                    # A package re-exports it: the module catalog of the package owns the key.
+                    found[alias.asname or alias.name] = (Path(module.__file__), value)
+        elif (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            found[node.targets[0].id] = (path, node.value.value)
+    return found
+
+
+def _literal(path: Path, expr: ast.expr) -> tuple[Path, str] | None:
+    """The key an expression names (and the file whose module owns it), or None."""
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return path, expr.value
+    if isinstance(expr, ast.Name) and expr.id.isupper():
+        return _constants(path).get(expr.id)
+    return None
 
 
 def _scan(path: Path, source: str) -> Iterator[Site]:
@@ -115,7 +151,7 @@ def test_codes_are_literals() -> None:
     bad = [
         f"{path.relative_to(SRC)}:{line} {what}: {ast.unparse(expr)}"
         for path, line, what, expr in _sites()
-        if not (isinstance(expr, ast.Constant) and isinstance(expr.value, str))
+        if _literal(path, expr) is None
     ]
     assert bad == []
 
@@ -123,10 +159,11 @@ def test_codes_are_literals() -> None:
 def test_every_literal_check_code_has_both_texts() -> None:
     missing: list[str] = []
     for path, line, what, expr in _sites():
-        if not (isinstance(expr, ast.Constant) and isinstance(expr.value, str)):
+        found = _literal(path, expr)
+        if found is None:
             continue  # reported by test_codes_are_literals
-        key: Any = expr.value
-        catalogs = _catalogs(path)
+        home, key = found
+        catalogs = _catalogs(path) + ([] if home == path else _catalogs(home))
         for language in LANGUAGES:
             if not any(key in catalog[language] for catalog in catalogs):
                 missing.append(f"{path.relative_to(SRC)}:{line} {what}: {key!r} lacks {language}")
@@ -163,3 +200,11 @@ def test_scan_flags_variables_unpacking_and_aliases_but_not_dbus_messages() -> N
         (8, "Message unpacked arguments"),
         (9, "Check.from_message name"),
     ]
+
+
+def test_constant_names_resolve_to_their_keys_but_variables_do_not() -> None:
+    checks = SRC / "modules" / "atlassian" / "checks.py"
+    tree = ast.parse("Check(DISCOVERY_NAME, True, 'x')\nCheck(name, True, 'x')\n")
+    constant, variable = (call.args[0] for call in ast.walk(tree) if isinstance(call, ast.Call))
+    assert _literal(checks, constant) == (checks, "atlassian.check_name.repo_discovery")
+    assert _literal(checks, variable) is None

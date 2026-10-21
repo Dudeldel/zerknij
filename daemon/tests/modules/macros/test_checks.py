@@ -15,7 +15,7 @@ import pytest
 import respx
 
 from tests.helpers.config import make_config, make_secrets
-from tests.helpers.doctor_lines import line, name, names
+from tests.helpers.doctor_lines import line, name, names, text
 from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
 from tests.helpers.fake_proc import add_process
 from tests.helpers.jira_fixtures import ALL_STATUSES, CREDENTIALS, SITE, jira_config, status_list
@@ -634,7 +634,7 @@ async def test_without_systemctl_terminal_path_is_used_with_a_caveat(
     )
     assert (
         line(check)
-        == f"✘ makro startup: brakprogramu-ds: nie ma w PATH powłoki logowania; {macro_checks.UNKNOWN_SERVICE_PATH}"
+        == f"✘ makro startup: brakprogramu-ds: nie ma w PATH powłoki logowania; {text(macro_checks.UNKNOWN_SERVICE_PATH)}"
     )
 
 

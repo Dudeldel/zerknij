@@ -513,14 +513,7 @@ async def run_checks(
         checks.extend(await check_display_usb(api, token, serial=platform.serial))
     if discover_repos and config is None:
         # Without a config no module is built, so the discovery says why it did not run.
-        checks.append(
-            Check(
-                "check_name.plain",
-                False,
-                "check.skipped_config",
-                name_params={"name": DISCOVERY_NAME},
-            )
-        )
+        checks.append(Check(DISCOVERY_NAME, False, "check.skipped_config"))
     checks.extend(optional)  # the modules' checks for `--discover-repos`
     return checks
 
