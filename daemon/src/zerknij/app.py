@@ -34,6 +34,7 @@ from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.hubs.base import ExtensionHub
+from zerknij.i18n import load_texts
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.secrets import Secrets
@@ -176,7 +177,13 @@ class Daemon:
         self.services: Mapping[ServiceKey[Any], object] = {
             key: service for built in self.built for key, service in built.parts.services.items()
         }
-        reasons = {disabled.module.id: disabled.reason for disabled in self.resolution.disabled}
+        # A topic's `disabled` reason is Polish text on the wire (the core catalog is enough: the
+        # reasons are core codes).
+        texts = load_texts("pl", ())
+        reasons = {
+            disabled.module.id: texts.render(disabled.reason)
+            for disabled in self.resolution.disabled
+        }
         parts_of = {built.module.id: built.parts for built in self.built}
         for module in modules:
             parts = parts_of.get(module.id)

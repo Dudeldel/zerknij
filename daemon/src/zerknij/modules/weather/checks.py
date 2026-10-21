@@ -15,5 +15,5 @@ async def check_weather(
         raw = await client.forecast(config.latitude, config.longitude)
         data = parse_forecast(raw, clock.now())
     except SourceFailure as exc:
-        return [Check("pogoda", False, exc.message)]
-    return [Check("pogoda", True, f"{data.temp_c:.1f} °C, {data.description}")]
+        return [Check.plain("pogoda", False, exc.message)]
+    return [Check.plain("pogoda", True, f"{data.temp_c:.1f} °C, {data.description}")]

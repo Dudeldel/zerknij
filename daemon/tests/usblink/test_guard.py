@@ -58,7 +58,7 @@ async def test_doctor_default_platform_uses_guarded_serial_ports(
         return await original(self)
 
     async def fake_check(_config: Any, **_: Any) -> Check:
-        return Check("fake", True, "fake")
+        return Check.plain("fake", True, "fake")
 
     config_dir = tmp_path / "config"
     config_dir.mkdir()

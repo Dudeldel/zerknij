@@ -1,10 +1,59 @@
-"""Result of one `zerknij doctor` check."""
+"""Result of one `zerknij doctor` check: catalog codes with parameters, rendered per language.
 
-from dataclasses import dataclass
+`name` and `code` (and `hint_code`) are catalog keys (`check_name.*`, `check.*` or a module's
+`<id>.*`), `params` fill their placeholders (see `zerknij.core.i18n`). Text that comes from a
+runtime failure (a `SourceFailure`, a platform error) is passed through `check.message`.
+`Check.plain` wraps a finished text for lines not converted to codes yet.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+from zerknij.core.i18n import Message, Param, Texts
 
 
 @dataclass(frozen=True)
 class Check:
     name: str
     ok: bool
+    code: str
+    params: Mapping[str, Param] = field(default_factory=dict)
+    hint_code: str | None = None
+    hint_params: Mapping[str, Param] = field(default_factory=dict)
+    name_params: Mapping[str, Param] = field(default_factory=dict)
+
+    @classmethod
+    def plain(cls, name: str, ok: bool, detail: str) -> "Check":
+        """A line whose name and detail are finished text (transitional)."""
+        return cls(
+            "check_name.plain", ok, "check.plain", {"detail": detail}, name_params={"name": name}
+        )
+
+    @classmethod
+    def from_message(
+        cls, name: str, ok: bool, message: Message, name_params: Mapping[str, Param] | None = None
+    ) -> "Check":
+        """A line whose detail is `message` (e.g. the reason a module is disabled)."""
+        return cls(name, ok, message.code, message.params, name_params=name_params or {})
+
+
+@dataclass(frozen=True)
+class CheckLine:
+    """A check as text: what `zerknij doctor` prints, in one language."""
+
+    name: str
+    ok: bool
     detail: str
+    hint: str | None
+
+
+def render_check(check: Check, texts: Texts) -> CheckLine:
+    hint = None
+    if check.hint_code is not None:
+        hint = texts.render(Message(check.hint_code, check.hint_params))
+    return CheckLine(
+        name=texts.render(Message(check.name, check.name_params)),
+        ok=check.ok,
+        detail=texts.render(Message(check.code, check.params)),
+        hint=hint,
+    )

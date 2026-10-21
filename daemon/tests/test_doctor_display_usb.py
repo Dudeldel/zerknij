@@ -247,11 +247,11 @@ async def run_with_daemon(
     monkeypatch.setattr(shutil, "which", lambda name: None)
 
     async def no_usage(_config: Any, **_: Any) -> Check:
-        return Check("claude: limity", True, "fake")
+        return Check.plain("claude: limity", True, "fake")
 
     class NoService:
         async def diagnose(self) -> list[Check]:
-            return [Check("usługa systemd", True, "fake")]
+            return [Check.plain("usługa systemd", True, "fake")]
 
     monkeypatch.setattr(claude_checks, "check_claude_usage", no_usage)
     if with_token:
@@ -337,7 +337,7 @@ class FixedSerial:
 async def test_run_checks_lists_the_platform_serial_diagnosis(
     aiohttp_server: AiohttpServer, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    modemmanager = Check("ekran USB: ModemManager", False, "fake")
+    modemmanager = Check.plain("ekran USB: ModemManager", False, "fake")
     checks = await run_with_daemon(
         aiohttp_server,
         monkeypatch,

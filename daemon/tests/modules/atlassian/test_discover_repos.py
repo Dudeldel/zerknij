@@ -334,7 +334,7 @@ def test_doctor_passes_flag_to_run_checks(monkeypatch: pytest.MonkeyPatch) -> No
 
     async def fake_run_checks(*, discover_repos: bool = False) -> list[Check]:
         seen.append(discover_repos)
-        return [Check("x", True, "ok")]
+        return [Check.plain("x", True, "ok")]
 
     monkeypatch.setattr(doctor, "run_checks", fake_run_checks)
     # Real logging setup caches loggers, which would hide them from later `capture_logs`.

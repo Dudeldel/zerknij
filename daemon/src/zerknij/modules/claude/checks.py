@@ -65,14 +65,14 @@ async def check_claude_usage(
         raw = await AnthropicUsageClient(http_factory()).fetch(credentials.access_token)
         data = parse_usage(raw)
     except SourceFailure as exc:
-        return Check(name, False, exc.message)
+        return Check.plain(name, False, exc.message)
     session, weekly = data.session_5h, data.weekly
     detail = (
         f"5h: {_percent(session)} (reset {_reset(session, with_weekday=False)}), "
         f"tydzień: {_percent(weekly)} (reset {_reset(weekly, with_weekday=True)}), "
         f"token ważny do {_valid_until(credentials.expires_at)}"
     )
-    return Check(name, True, detail)
+    return Check.plain(name, True, detail)
 
 
 async def check_ccusage(config: ClaudeConfig, *, clock: Clock) -> Check:
@@ -80,13 +80,13 @@ async def check_ccusage(config: ClaudeConfig, *, clock: Clock) -> Check:
     try:
         stats = await CcusageClient(config.ccusage_command).stats(clock.now().date())
     except SourceFailure as exc:
-        return Check(name, False, exc.message)
+        return Check.plain(name, False, exc.message)
     tokens = f"{stats.today.tokens:,}".replace(",", " ")
     detail = (
         f"dziś: {tokens} tokenów, ${stats.today.cost_usd:.2f}; "
         f"miesiąc: ${stats.month.cost_usd:.2f} (szacunek po cenach API)"
     )
-    return Check(name, True, detail)
+    return Check.plain(name, True, detail)
 
 
 def check_claude_hooks(client_url: str) -> Check:
@@ -98,17 +98,17 @@ def check_claude_hooks(client_url: str) -> Check:
     try:
         document = hooks.load_settings(paths.claude_settings_file())
     except hooks.HooksError as exc:
-        return Check(name, False, str(exc))
+        return Check.plain(name, False, str(exc))
     present = hooks.installed_events(document, hooks.hook_command(script))
     missing = [event for event in hooks.HOOK_EVENTS if event not in present]
     if missing:
-        return Check(name, False, f"brak hooków: {', '.join(missing)} {HOOKS_HINT}")
+        return Check.plain(name, False, f"brak hooków: {', '.join(missing)} {HOOKS_HINT}")
     expected = hooks.hook_script(paths.api_token_file().absolute(), hooks.hook_url(client_url))
     if not hook_files.script_is_current(script, expected):
-        return Check(name, False, f"skrypt {script} nieaktualny {HOOKS_HINT}")
+        return Check.plain(name, False, f"skrypt {script} nieaktualny {HOOKS_HINT}")
     if shutil.which("curl") is None:
-        return Check(name, False, "brak curl w PATH")
-    return Check(name, True, f"{len(hooks.HOOK_EVENTS)} hooków, skrypt {script}")
+        return Check.plain(name, False, "brak curl w PATH")
+    return Check.plain(name, True, f"{len(hooks.HOOK_EVENTS)} hooków, skrypt {script}")
 
 
 def claude_checks(

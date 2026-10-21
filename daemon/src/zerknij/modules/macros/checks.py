@@ -169,9 +169,9 @@ async def check_macro(
                     report.problem(f"terminal: brak katalogu {tab.cwd}")
     name = f"makro {macro.id}"
     if report.problems:
-        return Check(name, False, "; ".join([*report.problems, *report.caveats]))
+        return Check.plain(name, False, "; ".join([*report.problems, *report.caveats]))
     detail = "; ".join([*report.notes, *report.caveats]) or f"{len(macro.steps)} kroków"
-    return Check(name, True, detail)
+    return Check.plain(name, True, detail)
 
 
 def _excluded(ref: str, patterns: list[str]) -> bool:
@@ -228,8 +228,8 @@ async def check_standup(
             if problem is not None:
                 report.problem(problem)
     if report.problems:
-        return Check("standup", False, "; ".join(report.problems))
-    return Check("standup", True, "; ".join(report.notes) or f"{len(standup.repos)} repo")
+        return Check.plain("standup", False, "; ".join(report.problems))
+    return Check.plain("standup", True, "; ".join(report.notes) or f"{len(standup.repos)} repo")
 
 
 def check_favorites(macros: MacrosSection, branch_actions: Collection[str]) -> Check:
@@ -255,7 +255,7 @@ def check_favorites(macros: MacrosSection, branch_actions: Collection[str]) -> C
     detail = ", ".join(published) or "brak (tylko „Wszystkie”)"
     if skipped:
         detail += f"; pominięte: {', '.join(skipped)}"
-    return Check("ulubione makra", True, detail)
+    return Check.plain("ulubione makra", True, detail)
 
 
 def macros_checks(

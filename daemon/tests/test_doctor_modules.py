@@ -32,7 +32,7 @@ from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability
 from zerknij.secrets import Secrets
 
-SERVICE = Check("usługa systemd", True, "fake")
+SERVICE = Check.plain("usługa systemd", True, "fake")
 # Module lines start right after lock detection (one line on the fake platform).
 FIRST_MODULE_LINE = 4
 
@@ -54,7 +54,9 @@ def use_config(
     config = config.model_copy(
         update={"display_usb": config.display_usb.model_copy(update={"enabled": False})}
     )
-    monkeypatch.setattr(doctor, "check_config", lambda: (Check("config", True, "test"), config))
+    monkeypatch.setattr(
+        doctor, "check_config", lambda: (Check.plain("config", True, "test"), config)
+    )
 
 
 def module_lines(checks: list[Check], count: int) -> list[Check]:
@@ -74,8 +76,8 @@ def checks_build(*checks: Check) -> Any:
 async def test_module_checks_come_after_lock_detection_and_before_the_service_check(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    first = Check("sample: a", True, "a")
-    second = Check("sample: b", False, "b")
+    first = Check.plain("sample: a", True, "a")
+    second = Check.plain("sample: b", False, "b")
     module = sample_module("sample", build=checks_build(first, second))
     use_config(monkeypatch, tmp_path, [module], "sample")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
@@ -96,7 +98,7 @@ async def test_module_checks_come_after_lock_detection_and_before_the_service_ch
 async def test_without_modules_the_output_is_unchanged(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    module = sample_module("sample", build=checks_build(Check("sample: a", True, "a")))
+    module = sample_module("sample", build=checks_build(Check.plain("sample: a", True, "a")))
     use_config(monkeypatch, tmp_path, [module], "sample")
     platform = fake_platform(service=FixedService())
     with_module = await run_checks(platform=platform, modules=[module])
@@ -107,10 +109,10 @@ async def test_without_modules_the_output_is_unchanged(
 async def test_disabled_modules_give_one_line_each(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    unused = sample_module("unused", build=checks_build(Check("unused: x", True, "x")))
+    unused = sample_module("unused", build=checks_build(Check.plain("unused: x", True, "x")))
     blocked = sample_module(
         "blocked",
-        build=checks_build(Check("blocked: x", True, "x")),
+        build=checks_build(Check.plain("blocked: x", True, "x")),
         requires_platform=[Capability.Terminal],
     )
     use_config(monkeypatch, tmp_path, [unused, blocked], "blocked")
@@ -126,7 +128,7 @@ async def test_disabled_modules_give_one_line_each(
 async def test_raising_check_becomes_an_error_line_and_the_rest_still_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    after = Check("sample: after", True, "ok")
+    after = Check.plain("sample: after", True, "ok")
 
     def build(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
         async def broken() -> list[Check]:
@@ -154,11 +156,11 @@ async def test_checks_run_in_registry_order_after_building_in_service_order(
 
     def consumer(ctx: ModuleContext[Any, Any]) -> ModuleParts:
         built.append("consumer")
-        return checks_build(Check("consumer", True, ctx.service(key)))(ctx)
+        return checks_build(Check.plain("consumer", True, ctx.service(key)))(ctx)
 
     def provider(ctx: ModuleContext[Any, Any]) -> ModuleParts:
         built.append("provider")
-        parts = checks_build(Check("provider", True, "p"))(ctx)
+        parts = checks_build(Check.plain("provider", True, "p"))(ctx)
         return ModuleParts(services={key: "w"}, checks=parts.checks)
 
     modules = [
@@ -251,7 +253,7 @@ async def test_build_failure_checks_and_closes_the_modules_built_before_it(
 
     def built(_ctx: ModuleContext[Any, Any]) -> ModuleParts:
         async def check() -> list[Check]:
-            return [Check("built", True, "ok")]
+            return [Check.plain("built", True, "ok")]
 
         async def async_closer() -> None:
             calls.append("close.b")
@@ -264,7 +266,7 @@ async def test_build_failure_checks_and_closes_the_modules_built_before_it(
     modules = [
         sample_module("built", build=built),
         sample_module("broken", build=broken),
-        sample_module("later", build=checks_build(Check("later", True, "ok"))),
+        sample_module("later", build=checks_build(Check.plain("later", True, "ok"))),
     ]
     use_config(monkeypatch, tmp_path, modules, "built", "broken", "later")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=modules)
@@ -279,14 +281,16 @@ async def test_build_failure_checks_and_closes_the_modules_built_before_it(
 async def test_switched_off_module_gives_its_reason_with_ok(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    module = sample_module("sample", build=checks_build(Check("sample: a", True, "a")))
+    module = sample_module("sample", build=checks_build(Check.plain("sample: a", True, "a")))
     use_config(monkeypatch, tmp_path, [module])
     switched = config_from_raw(
         {"version": 2, "display_usb": {"enabled": False}, "sample": {"enabled": False}},
         source="test",
         sections=[module.section],
     )
-    monkeypatch.setattr(doctor, "check_config", lambda: (Check("config", True, "test"), switched))
+    monkeypatch.setattr(
+        doctor, "check_config", lambda: (Check.plain("config", True, "test"), switched)
+    )
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
     assert lines(module_lines(checks, 1)) == [
         "✔ moduł sample: Wyłączony w config.yaml (enabled: false)"
@@ -316,7 +320,7 @@ def optional_build(regular: Check, *optional: Check) -> Any:
             return list(optional)
 
         async def other() -> list[Check]:
-            return [Check("other option", True, "never")]
+            return [Check.plain("other option", True, "never")]
 
         return ModuleParts(
             checks=[run], optional_checks={"discover-repos": discover, "other": other}
@@ -332,7 +336,8 @@ async def test_optional_checks_run_only_with_discover_repos_after_the_regular_ch
         raise KeyError("x")
 
     first = sample_module(
-        "first", build=optional_build(Check("first", True, "r"), Check("first: d", True, "d"))
+        "first",
+        build=optional_build(Check.plain("first", True, "r"), Check.plain("first: d", True, "d")),
     )
     second = sample_module(
         "second",
@@ -385,7 +390,7 @@ async def test_without_secrets_modules_needing_them_are_skipped() -> None:
 
     secret = secret_module("secret", required=("token",), built=built)
     needy = sample_module("needy", build=record("needy"), requires=[NEEDS])
-    plain = sample_module("plain", build=checks_build(Check("plain: a", True, "a")))
+    plain = sample_module("plain", build=checks_build(Check.plain("plain: a", True, "a")))
     modules = [secret, needy, plain]
     config = sample_config(modules, sections=["secret", "needy", "plain"])
     checks, _ = await doctor.module_checks(config, None, fake_platform(), modules)
@@ -424,6 +429,8 @@ async def test_module_context_gets_the_client_url_of_the_config_api(
     assert config is not None
     api = config.api.model_copy(update={"listen": "127.0.0.1:9123"})
     configured = config.model_copy(update={"api": api})
-    monkeypatch.setattr(doctor, "check_config", lambda: (Check("config", True, "t"), configured))
+    monkeypatch.setattr(
+        doctor, "check_config", lambda: (Check.plain("config", True, "t"), configured)
+    )
     await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
     assert seen == ["http://127.0.0.1:9123"]

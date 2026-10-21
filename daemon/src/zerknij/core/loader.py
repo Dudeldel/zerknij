@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from zerknij.config import Config
+from zerknij.core.i18n import Message
 from zerknij.core.modules import Module, ModuleContext, ModuleParts, ServiceKey
 from zerknij.platform.base import Platform
 
@@ -14,7 +15,7 @@ from zerknij.platform.base import Platform
 @dataclass(frozen=True)
 class Disabled:
     module: Module[Any, Any]
-    reason: str
+    reason: Message
     ok: bool  # True: switched off by the config; False: cannot run here
 
 
@@ -36,18 +37,20 @@ def _providers(modules: Sequence[Module[Any, Any]]) -> dict[ServiceKey[Any], Mod
     return providers
 
 
-SWITCHED_OFF_REASON = "Wyłączony w config.yaml (enabled: false)"
+SWITCHED_OFF_REASON = Message("disabled.switched_off")
 
 
 def _static_reason(module: Module[Any, Any], config: Config, platform: Platform) -> Disabled | None:
     if module.section.id in config.switched_off:
         return Disabled(module, SWITCHED_OFF_REASON, ok=True)
     if config.section(module.section) is None:
-        return Disabled(module, f"Brak sekcji {module.section.id} w config.yaml", ok=True)
+        reason = Message("disabled.no_section", {"section": module.section.id})
+        return Disabled(module, reason, ok=True)
     available = platform.available()
     for capability in sorted(module.requires_platform):
         if capability not in available:
-            return Disabled(module, f"Wymaga {capability}, niedostępne na tej platformie", ok=False)
+            reason = Message("disabled.no_capability", {"capability": str(capability)})
+            return Disabled(module, reason, ok=False)
     return None
 
 
@@ -77,13 +80,13 @@ def _build_order(
     return tuple(order)
 
 
-def _service_reason(key: ServiceKey[Any], provider: Module[Any, Any] | None) -> str:
+def _service_reason(key: ServiceKey[Any], provider: Module[Any, Any] | None) -> Message:
     if provider is None:
-        return f"Wymaga {key.name}, którego nie dostarcza żaden moduł"
-    return f"Wymaga {key.name} z modułu {provider.id}, który jest wyłączony"
+        return Message("disabled.no_service", {"service": key.name})
+    return Message("disabled.service_off", {"service": key.name, "provider": provider.id})
 
 
-def missing_service_reason(key: ServiceKey[Any], resolution: Resolution) -> str:
+def missing_service_reason(key: ServiceKey[Any], resolution: Resolution) -> Message:
     """Why something that requires `key` cannot run, worded as `resolve` words it for a module.
 
     For a service that no built module provides: its provider is disabled, or there is none.

@@ -121,7 +121,7 @@ class LinuxServiceInstaller:
     def _check_service(self) -> Check:
         name = "usługa systemd"
         if shutil.which(self._systemctl) is None:
-            return Check(name, False, "brak systemctl")
+            return Check.plain(name, False, "brak systemctl")
         try:
             result = subprocess.run(
                 [self._systemctl, "--user", "is-active", UNIT_NAME],
@@ -131,11 +131,11 @@ class LinuxServiceInstaller:
                 timeout=SYSTEMCTL_TIMEOUT_S,
             )
         except subprocess.TimeoutExpired:
-            return Check(name, False, f"systemctl nie odpowiada w {SYSTEMCTL_TIMEOUT_S:g} s")
+            return Check.plain(name, False, f"systemctl nie odpowiada w {SYSTEMCTL_TIMEOUT_S:g} s")
         state = result.stdout.strip() or "unknown"
         detail = f"{UNIT_NAME}: {state}"
         if state in SERVICE_STATES_WITH_LOGS:
             detail += " (logi: journalctl --user -u zerknij)"
         elif state != "active":
             detail += " (instalacja: zerknij install-service)"
-        return Check(name, state == "active", detail)
+        return Check.plain(name, state == "active", detail)

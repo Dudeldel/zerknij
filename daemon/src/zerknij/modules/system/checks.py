@@ -15,12 +15,12 @@ async def check_system_stats(stats: SystemStats | None) -> Check:
     name = "statystyki komputera"
     # The loader guarantees the capability; the branch stays for direct callers and tests.
     if stats is None:
-        return Check(name, False, f"Brak {Capability.SystemStats} na tej platformie")
+        return Check.plain(name, False, f"Brak {Capability.SystemStats} na tej platformie")
     try:
         detail = await asyncio.to_thread(stats.describe)
     except StatsError as exc:
-        return Check(name, False, str(exc))
-    return Check(name, True, detail)
+        return Check.plain(name, False, str(exc))
+    return Check.plain(name, True, detail)
 
 
 def system_checks(stats: SystemStats) -> list[DoctorCheck]:

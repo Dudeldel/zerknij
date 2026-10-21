@@ -18,6 +18,7 @@ import structlog
 from tests.helpers.config import make_config
 from tests.helpers.fake_dbus import UID, export_desktop
 from tests.helpers.platform import fake_platform
+from tests.helpers.texts import pl
 from tests.helpers.wait import wait_until
 from tests.modules.weather.test_source import forecast
 from zerknij import app
@@ -428,7 +429,7 @@ def test_platform_without_app_launcher_disables_its_modules_and_the_daemon_start
     platform = fake_platform(session_lock=object(), notifications=object())
     daemon = Daemon(config, token=TOKEN, db_path=tmp_path / "state.db", platform=platform)
     try:
-        disabled = {d.module.id: d.reason for d in daemon.resolution.disabled}
+        disabled = {d.module.id: pl(d.reason) for d in daemon.resolution.disabled}
         assert disabled["browser"] == "Wymaga AppLauncher, niedostępne na tej platformie"
         assert disabled["discord"] == "Wymaga AppLauncher, niedostępne na tej platformie"
         # The macros run without it: a `launch` step has no executor ("krok niedostępny").

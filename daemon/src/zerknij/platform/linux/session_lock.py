@@ -231,17 +231,19 @@ class LinuxSessionLock:
                 connect(self._system_address, BusType.SYSTEM), self._timeout_s
             )
         except TimeoutError:
-            return Check(name, False, f"szyna systemowa nie odpowiada w {self._timeout_s:g} s")
+            return Check.plain(
+                name, False, f"szyna systemowa nie odpowiada w {self._timeout_s:g} s"
+            )
         except Exception as exc:
-            return Check(name, False, f"brak szyny systemowej: {exc}")
+            return Check.plain(name, False, f"brak szyny systemowej: {exc}")
         try:
             path = await _resolve_graphical_session(bus, self._uid, timeout_s=self._timeout_s)
             if path is None:
-                return Check(name, False, "nie znaleziono sesji graficznej użytkownika")
+                return Check.plain(name, False, "nie znaleziono sesji graficznej użytkownika")
             locked = await _locked_hint(bus, path, timeout_s=self._timeout_s)
-            return Check(name, True, f"sesja {path}, LockedHint={locked}")
+            return Check.plain(name, True, f"sesja {path}, LockedHint={locked}")
         except DBusCallError as exc:
-            return Check(name, False, str(exc))
+            return Check.plain(name, False, str(exc))
         finally:
             bus.disconnect()
 
@@ -252,14 +254,14 @@ class LinuxSessionLock:
                 connect(self._session_address, BusType.SESSION), self._timeout_s
             )
         except TimeoutError:
-            return Check(name, False, f"szyna sesji nie odpowiada w {self._timeout_s:g} s")
+            return Check.plain(name, False, f"szyna sesji nie odpowiada w {self._timeout_s:g} s")
         except Exception as exc:
-            return Check(name, False, f"brak szyny sesji: {exc}")
+            return Check.plain(name, False, f"brak szyny sesji: {exc}")
         try:
             active = await _gnome_active(bus, timeout_s=self._timeout_s)
-            return Check(name, True, f"GetActive={active}")
+            return Check.plain(name, True, f"GetActive={active}")
         except DBusCallError as exc:
-            return Check(name, False, str(exc))
+            return Check.plain(name, False, str(exc))
         finally:
             bus.disconnect()
 

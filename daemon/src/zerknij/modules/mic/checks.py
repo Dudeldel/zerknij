@@ -9,13 +9,13 @@ from zerknij.platform.microphone import Microphone, MicrophoneError
 async def check_mic(microphone: Microphone | None) -> Check:
     # The loader guarantees the capability; the branch stays for direct callers and tests.
     if microphone is None:
-        return Check("mic", False, f"Brak {Capability.Microphone} na tej platformie")
+        return Check.plain("mic", False, f"Brak {Capability.Microphone} na tej platformie")
     try:
         source = await microphone.default_source()
         muted = await microphone.is_muted()
     except MicrophoneError as exc:
-        return Check("mic", False, exc.message)
-    return Check("mic", True, f"{source}, wyciszony: {'tak' if muted else 'nie'}")
+        return Check.plain("mic", False, exc.message)
+    return Check.plain("mic", True, f"{source}, wyciszony: {'tak' if muted else 'nie'}")
 
 
 def mic_checks(microphone: Microphone) -> list[DoctorCheck]:

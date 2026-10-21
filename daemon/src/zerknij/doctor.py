@@ -17,11 +17,12 @@ from zerknij import paths
 from zerknij.api.auth import TokenFileError, read_api_token
 from zerknij.config import ApiConfig, Config, ConfigError, load_config
 from zerknij.core.actions import ActionRegistry
-from zerknij.core.checks import Check
+from zerknij.core.checks import Check, CheckLine, render_check
 from zerknij.core.clock import TZ, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
+from zerknij.core.i18n import Message, Param, Texts
 from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
 from zerknij.core.modules import (
     DoctorCheck,
@@ -33,6 +34,7 @@ from zerknij.core.modules import (
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
+from zerknij.i18n import load_texts
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.atlassian import DISCOVERY_NAME
@@ -54,8 +56,8 @@ def check_config() -> tuple[Check, Config | None]:
     try:
         config = load_config(path)
     except ConfigError as exc:
-        return Check("config", False, str(exc)), None
-    return Check("config", True, str(path)), config
+        return Check("check_name.config", False, "check.message", {"message": str(exc)}), None
+    return Check("check_name.config", True, "check.path", {"path": str(path)}), config
 
 
 def check_token() -> tuple[Check, str | None]:
@@ -63,30 +65,38 @@ def check_token() -> tuple[Check, str | None]:
     try:
         token = read_api_token(path)
     except FileNotFoundError:
-        return Check("token API", False, f"brak {path}; powstanie przy pierwszym `run`"), None
+        return Check(
+            "check_name.api_token", False, "check.token_missing", {"path": str(path)}
+        ), None
     except TokenFileError as exc:
-        return Check("token API", False, str(exc)), None
-    return Check("token API", True, str(path)), token
+        return Check("check_name.api_token", False, "check.message", {"message": str(exc)}), None
+    return Check("check_name.api_token", True, "check.path", {"path": str(path)}), token
 
 
 def check_secrets(config: Config | None) -> tuple[Check, Secrets | None]:
     """`secrets.yaml` (spec §4.3): mode 0600 and the sections required by the config."""
-    name = "sekrety"
     if config is None:
-        return Check(name, False, "pominięto: błąd config.yaml"), None
+        return Check("check_name.secrets", False, "check.skipped_config"), None
     path = paths.secrets_file()
     try:
         secrets = load_secrets(path, config)
         mode = stat.S_IMODE(path.stat().st_mode)
     except SecretsError as exc:
-        return Check(name, False, str(exc)), None
+        return Check("check_name.secrets", False, "check.message", {"message": str(exc)}), None
     except FileNotFoundError:
-        detail = f"brak {path} (niepotrzebny: żadna sekcja config.yaml go nie wymaga)"
-        return Check(name, True, detail), secrets
+        return Check(
+            "check_name.secrets", True, "check.secrets_absent", {"path": str(path)}
+        ), secrets
     except OSError as exc:
-        return Check(name, False, f"{path}: nie można odczytać pliku ({exc.strerror})"), None
-    sections = ", ".join(_present_secrets(secrets)) or "brak"
-    return Check(name, True, f"{path} ({mode:04o}, sekcje: {sections})"), secrets
+        params = {"path": str(path), "reason": str(exc.strerror)}
+        return Check("check_name.secrets", False, "check.secrets_unreadable", params), None
+    present = _present_secrets(secrets)
+    params_present: dict[str, Param] = {
+        "path": str(path),
+        "mode": f"{mode:04o}",
+        "sections": present or Message("check.none"),
+    }
+    return Check("check_name.secrets", True, "check.secrets_present", params_present), secrets
 
 
 def _present_secrets(secrets: Secrets) -> list[str]:
@@ -100,7 +110,6 @@ def _present_secrets(secrets: Secrets) -> list[str]:
 
 
 async def check_daemon(api: ApiConfig, token: str) -> Check:
-    name = "API daemona"
     url = api.client_url
     headers = {"Authorization": f"Bearer {token}"}
     timeout = aiohttp.ClientTimeout(total=API_TIMEOUT_S)
@@ -110,24 +119,30 @@ async def check_daemon(api: ApiConfig, token: str) -> Check:
             http.get(f"{url}/api/v1/state") as response,
         ):
             if response.status != 200:
-                return Check(name, False, f"HTTP {response.status}")
+                return Check(
+                    "check_name.daemon_api", False, "check.http_status", {"status": response.status}
+                )
             body = await response.json()
     except TimeoutError:
-        return Check(name, False, f"{url}: brak odpowiedzi w {API_TIMEOUT_S:g} s")
+        params: dict[str, Param] = {"url": url, "seconds": f"{API_TIMEOUT_S:g}"}
+        return Check("check_name.daemon_api", False, "check.api_timeout", params)
     except aiohttp.ClientError as exc:
-        return Check(name, False, f"{url}: {exc}")
+        params = {"url": url, "message": str(exc)}
+        return Check("check_name.daemon_api", False, "check.url_message", params)
     except ValueError:
-        return Check(name, False, f"{url}: odpowiedź nie jest poprawnym JSON-em")
+        return Check("check_name.daemon_api", False, "check.api_bad_json", {"url": url})
     try:
         state, detection = _session_and_detection(body)
     except (LookupError, TypeError, AttributeError):
-        return Check(name, False, f"{url}: odpowiedź spoza protokołu zerknij")
+        return Check("check_name.daemon_api", False, "check.api_not_zerknij", {"url": url})
+    sources: list[str] | Message
     if detection:
-        sources = ", ".join(f"{source}={status}" for source, status in detection.items())
+        sources = [f"{source}={status}" for source, status in detection.items()]
     else:
-        sources = "brak aktualnych danych"
+        sources = Message("check.no_current_data")
     ok = state not in ("unknown", "?") and bool(detection) and set(detection.values()) == {"ok"}
-    return Check(name, ok, f"{url}, sesja: {state}, wykrywanie blokady: {sources}")
+    params = {"url": url, "state": state, "sources": sources}
+    return Check("check_name.daemon_api", ok, "check.api_session", params)
 
 
 async def _fetch_state(api: ApiConfig, token: str) -> Any | None:
@@ -186,7 +201,6 @@ def _display_usb_check(body: Any, serial: SerialPorts | None) -> Check:
     if health["status"] != "ok":
         raise ValueError("health nieaktualny")
     entry = DisplayUsbHealth.model_validate(health["data"]["display_usb"])
-    name = "ekran USB"
     # `port` and `firmware` come from the daemon's response and reach the terminal: only a known
     # shape (without serial ports on the platform, none).
     port = MISSING
@@ -196,17 +210,18 @@ def _display_usb_check(body: Any, serial: SerialPorts | None) -> Check:
         # With `connected` the `port` field is the port of the connected board, not the one without
         # access.
         shown = port if entry.state != "connected" else MISSING
-        return Check(name, False, f"brak dostępu do portu {shown}: reguła udev z docs/setup.md")
+        return Check("check_name.display_usb", False, "check.usb_permission", {"port": shown})
     if entry.problem == "version":
-        return Check(name, False, "płytka z niezgodną wersją łącza: wgraj aktualny firmware")
+        return Check("check_name.display_usb", False, "check.usb_version")
     if entry.state == "disabled":
-        return Check(name, True, "wyłączony (display_usb.enabled: false)")
+        return Check("check_name.display_usb", True, "check.usb_disabled")
     if entry.state == "searching":
-        return Check(name, True, "brak podłączonej płytki")
-    detail = f"podłączony: {port}, firmware {safe_firmware(entry.firmware) or MISSING}"
+        return Check("check_name.display_usb", True, "check.usb_searching")
+    params: dict[str, Param] = {"port": port, "firmware": safe_firmware(entry.firmware) or MISSING}
     if entry.since is not None:
-        detail += f", od {entry.since.astimezone(TZ).strftime('%H:%M')}"
-    return Check(name, True, detail)
+        params["since"] = entry.since.astimezone(TZ).strftime("%H:%M")
+        return Check("check_name.display_usb", True, "check.usb_connected_since", params)
+    return Check("check_name.display_usb", True, "check.usb_connected", params)
 
 
 def _extension_checks(body: Any) -> list[Check]:
@@ -215,13 +230,28 @@ def _extension_checks(body: Any) -> list[Check]:
         return []
     checks = []
     for name, entry in sorted(health["data"]["extensions"].items()):
-        label = f"rozszerzenie {name}"
         if entry["connected"]:
-            checks.append(Check(label, True, f"połączone, wersja {entry['version']}"))
+            params: dict[str, Param] = {"version": str(entry["version"])}
+            checks.append(
+                Check(
+                    "check_name.extension",
+                    True,
+                    "check.extension_connected",
+                    params,
+                    name_params={"name": str(name)},
+                )
+            )
             continue
         since = datetime.fromisoformat(entry["since"]).astimezone(TZ).strftime("%Y-%m-%d %H:%M")
-        detail = f"niepołączone od {since}; instrukcja: docs/setup.md"
-        checks.append(Check(label, False, detail))
+        checks.append(
+            Check(
+                "check_name.extension",
+                False,
+                "check.extension_disconnected",
+                {"since": since},
+                name_params={"name": str(name)},
+            )
+        )
     return checks
 
 
@@ -240,10 +270,6 @@ def _session_and_detection(body: Any) -> tuple[str, dict[str, str]]:
     return str(session.get("state", "?")), {str(k): str(v) for k, v in detection.items()}
 
 
-def _module_line(module: Module[Any, Any]) -> str:
-    return f"moduł {module.id}"
-
-
 async def _run_module_checks(
     module: Module[Any, Any], checks: Iterable[DoctorCheck]
 ) -> list[Check]:
@@ -253,18 +279,24 @@ async def _run_module_checks(
             results.extend(await check())
         except Exception as exc:
             results.append(
-                Check(_module_line(module), False, f"błąd kontroli: {type(exc).__name__}")
+                Check(
+                    "check_name.module",
+                    False,
+                    "check.check_failed",
+                    {"error": type(exc).__name__},
+                    name_params={"id": module.id},
+                )
             )
     return results
 
 
-def _skipped_without_secrets(resolution: Resolution, config: Config) -> dict[str, str]:
+def _skipped_without_secrets(resolution: Resolution, config: Config) -> dict[str, Message]:
     """Enabled modules not built because secrets.yaml failed to load, with the reason.
 
     A module is skipped when its configured section requires secrets (`required_secrets`); a
     module that requires a service of a skipped one is skipped too (in build order).
     """
-    skipped: dict[str, str] = {}
+    skipped: dict[str, Message] = {}
     providers: dict[ServiceKey[Any], str] = {}
     for module in resolution.enabled:
         spec = module.section
@@ -274,11 +306,11 @@ def _skipped_without_secrets(resolution: Resolution, config: Config) -> dict[str
             and section is not None
             and spec.required_secrets(section)
         ):
-            skipped[module.id] = "pominięto: błąd secrets.yaml"
+            skipped[module.id] = Message("check.skipped_secrets")
         else:
             blocking = next((providers[key] for key in module.requires if key in providers), None)
             if blocking is not None:
-                skipped[module.id] = f"pominięto: błąd modułu {blocking}"
+                skipped[module.id] = Message("check.skipped_module", {"id": blocking})
         if module.id in skipped:
             providers.update(dict.fromkeys(module.provides, module.id))
     return skipped
@@ -349,12 +381,23 @@ async def module_checks(
         )
 
     lines: dict[str, list[Check]] = {
-        disabled.module.id: [Check(_module_line(disabled.module), disabled.ok, disabled.reason)]
+        disabled.module.id: [
+            Check.from_message(
+                "check_name.module",
+                disabled.ok,
+                disabled.reason,
+                name_params={"id": disabled.module.id},
+            )
+        ]
         for disabled in resolution.disabled
     }
     lines.update(
         {
-            module.id: [Check(_module_line(module), False, skipped[module.id])]
+            module.id: [
+                Check.from_message(
+                    "check_name.module", False, skipped[module.id], name_params={"id": module.id}
+                )
+            ]
             for module in modules
             if module.id in skipped
         }
@@ -366,17 +409,27 @@ async def module_checks(
             build_modules(resolution, context, into=built)
         except Exception as exc:
             failed = building[-1]
-            detail = (
-                str(exc)
+            failure = (
+                Message("check.message", {"message": str(exc)})
                 if isinstance(exc, ModuleConfigError)
-                else f"błąd budowy: {type(exc).__name__}"
+                else Message("check.build_failed", {"error": type(exc).__name__})
             )
-            lines[failed.id] = [Check(_module_line(failed), False, detail)]
+            lines[failed.id] = [
+                Check.from_message(
+                    "check_name.module", False, failure, name_params={"id": failed.id}
+                )
+            ]
             done = {item.module.id for item in built}
             for module in resolution.enabled:
                 if module.id not in lines and module.id not in done:
                     lines[module.id] = [
-                        Check(_module_line(module), False, f"pominięto: błąd modułu {failed.id}")
+                        Check(
+                            "check_name.module",
+                            False,
+                            "check.skipped_module",
+                            {"id": failed.id},
+                            name_params={"id": module.id},
+                        )
                     ]
         for item in built:
             lines[item.module.id] = await _run_module_checks(item.module, item.parts.checks)
@@ -423,7 +476,7 @@ async def run_checks(
     if platform.session_lock is not None:
         checks.extend(await platform.session_lock.diagnose())
     else:
-        checks.append(Check("blokada", False, "Brak wykrywania blokady na tej platformie"))
+        checks.append(Check("check_name.lock", False, "check.no_lock_detection"))
     if config is not None:
         # Module checks (registry order, `weather` first, `macros` last) right after lock
         # detection, then the USB display.
@@ -435,13 +488,23 @@ async def run_checks(
                 checks.extend(await platform.serial.diagnose())
             else:
                 checks.append(
-                    Check("ekran USB", False, f"Brak {Capability.SerialPorts} na tej platformie")
+                    Check(
+                        "check_name.display_usb",
+                        False,
+                        "check.no_capability",
+                        {"capability": str(Capability.SerialPorts)},
+                    )
                 )
     if platform.service is not None:
         checks.extend(await platform.service.diagnose())
     else:
         checks.append(
-            Check("usługa", False, f"Brak {Capability.ServiceInstaller} na tej platformie")
+            Check(
+                "check_name.service",
+                False,
+                "check.no_capability",
+                {"capability": str(Capability.ServiceInstaller)},
+            )
         )
     if token is not None:
         api = config.api if config else ApiConfig()
@@ -450,13 +513,27 @@ async def run_checks(
         checks.extend(await check_display_usb(api, token, serial=platform.serial))
     if discover_repos and config is None:
         # Without a config no module is built, so the discovery says why it did not run.
-        checks.append(Check(DISCOVERY_NAME, False, "pominięto: błąd config.yaml"))
+        checks.append(
+            Check(
+                "check_name.plain",
+                False,
+                "check.skipped_config",
+                name_params={"name": DISCOVERY_NAME},
+            )
+        )
     checks.extend(optional)  # the modules' checks for `--discover-repos`
     return checks
 
 
-def print_checks(checks: list[Check]) -> int:
+def format_line(line: CheckLine) -> str:
+    """The line `zerknij doctor` prints: mark, name, detail and, after one space, the hint."""
+    mark = "✔" if line.ok else "✘"
+    text = f"{mark} {line.name}: {line.detail}"
+    return text if line.hint is None else f"{text} {line.hint}"
+
+
+def print_checks(checks: Sequence[Check], texts: Texts | None = None) -> int:
+    texts = texts if texts is not None else load_texts("pl")
     for check in checks:
-        mark = "✔" if check.ok else "✘"
-        print(f"{mark} {check.name}: {check.detail}")
+        print(format_line(render_check(check, texts)))
     return 0 if all(check.ok for check in checks) else 1

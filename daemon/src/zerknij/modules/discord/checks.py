@@ -16,14 +16,14 @@ async def check_discord(notifications: NotificationMonitor | None) -> Check:
     name = "Discord"
     # The loader guarantees the capability; the branch stays for direct callers and tests.
     if notifications is None:
-        return Check(name, False, f"Brak {Capability.NotificationMonitor} na tej platformie")
+        return Check.plain(name, False, f"Brak {Capability.NotificationMonitor} na tej platformie")
     try:
         running = await notifications.app_running(DISCORD_COMM)
     except NotificationMonitorError as exc:
         if exc.kind == DENIED:
-            return Check(name, False, f"odmowa monitora szyny DBus ({exc.detail})")
-        return Check(name, False, NO_SESSION_BUS)
-    return Check(name, True, "Discord uruchomiony" if running else "Discord nie działa")
+            return Check.plain(name, False, f"odmowa monitora szyny DBus ({exc.detail})")
+        return Check.plain(name, False, NO_SESSION_BUS)
+    return Check.plain(name, True, "Discord uruchomiony" if running else "Discord nie działa")
 
 
 def discord_checks(notifications: NotificationMonitor) -> list[DoctorCheck]:

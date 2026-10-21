@@ -1,17 +1,18 @@
 """The lines `zerknij doctor` prints, for tests that assert on rendered text.
 
-`line` is exactly what `zerknij.doctor.print_checks` prints for one check: the mark (`✔` or `✘`),
-the name, `: ` and the detail.
+`line` is exactly what `zerknij.doctor.print_checks` prints for one check (Polish): the mark (`✔`
+or `✘`), the name, `: `, the detail and, after one space, the hint when there is one.
 """
 
 from collections.abc import Iterable
 
-from zerknij.core.checks import Check
+from zerknij.core.checks import Check, render_check
+from zerknij.doctor import format_line
+from zerknij.i18n import load_texts
 
 
 def line(check: Check) -> str:
-    mark = "✔" if check.ok else "✘"
-    return f"{mark} {check.name}: {check.detail}"
+    return format_line(render_check(check, load_texts("pl")))
 
 
 def lines(checks: Iterable[Check]) -> list[str]:
@@ -20,7 +21,7 @@ def lines(checks: Iterable[Check]) -> list[str]:
 
 def name(check: Check) -> str:
     """The name part of `line(check)`."""
-    return check.name
+    return render_check(check, load_texts("pl")).name
 
 
 def names(checks: Iterable[Check]) -> list[str]:

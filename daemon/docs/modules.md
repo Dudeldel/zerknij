@@ -210,7 +210,7 @@ Never import `zerknij.platform.linux`: `tests/test_platform_boundary.py` fails o
 
 ## 9. Doctor checks and CLI commands
 
-Doctor checks are `async` functions without arguments returning a list of `Check(name, ok, detail)` (`src/zerknij/core/checks.py`), returned in `ModuleParts.checks`; bind their arguments with `functools.partial`, as the template does with `check_example`. `zerknij doctor` builds every enabled module as the daemon does, on an in-memory database and core objects that never start, then runs the checks; so `build` must not start tasks, open connections or call the service. A module that does not run gets one line with its reason instead. `ModuleParts.optional_checks` maps a doctor option to a check run only with it (today only `--discover-repos`, Atlassian).
+Doctor checks are `async` functions without arguments returning a list of `Check` (`src/zerknij/core/checks.py`: catalog codes with parameters; `Check.plain(name, ok, detail)` for a finished text, transitional), returned in `ModuleParts.checks`; bind their arguments with `functools.partial`, as the template does with `check_example`. `zerknij doctor` builds every enabled module as the daemon does, on an in-memory database and core objects that never start, then runs the checks; so `build` must not start tasks, open connections or call the service. A module that does not run gets one line with its reason instead. `ModuleParts.optional_checks` maps a doctor option to a check run only with it (today only `--discover-repos`, Atlassian).
 
 A CLI command is a `CommandSpec` in the manifest's `commands`:
 

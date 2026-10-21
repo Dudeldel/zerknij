@@ -5,8 +5,11 @@ from pydantic import BaseModel
 
 from tests.helpers.platform import fake_platform
 from tests.helpers.sample_modules import sample_config, sample_module
+from tests.helpers.texts import pl
 from zerknij.config import config_from_raw
+from zerknij.core.i18n import Message
 from zerknij.core.loader import (
+    SWITCHED_OFF_REASON,
     BuiltModule,
     Disabled,
     Resolution,
@@ -33,7 +36,7 @@ def _ids(modules: tuple[Module[Any, Any], ...]) -> list[str]:
 
 
 def _reasons(resolution: Resolution) -> dict[str, tuple[str, bool]]:
-    return {d.module.id: (d.reason, d.ok) for d in resolution.disabled}
+    return {d.module.id: (pl(d.reason), d.ok) for d in resolution.disabled}
 
 
 def test_module_with_section_is_enabled() -> None:
@@ -46,7 +49,10 @@ def test_module_with_section_is_enabled() -> None:
 def test_missing_section_disables_with_ok() -> None:
     modules = [sample_module("alpha"), sample_module("beta", default_enabled=True)]
     resolution = resolve(modules, sample_config(modules, sections=[]), fake_platform())
-    assert resolution.disabled == (Disabled(modules[0], "Brak sekcji alpha w config.yaml", True),)
+    assert resolution.disabled == (
+        Disabled(modules[0], Message("disabled.no_section", {"section": "alpha"}), True),
+    )
+    assert pl(resolution.disabled[0].reason) == "Brak sekcji alpha w config.yaml"
     assert resolution.enabled == (modules[1],)
 
 
@@ -82,12 +88,12 @@ def test_missing_service_reason_matches_the_resolution() -> None:
     provider = sample_module("browser", provides=[OPENER])
     modules = [provider]
     switched_off = resolve(modules, sample_config(modules, sections=[]), fake_platform())
-    assert missing_service_reason(OPENER, switched_off) == (
-        "Wymaga UrlOpener z modułu browser, który jest wyłączony"
-    )
-    assert missing_service_reason(OPENER, _resolve([])) == (
-        "Wymaga UrlOpener, którego nie dostarcza żaden moduł"
-    )
+    off = missing_service_reason(OPENER, switched_off)
+    assert off == Message("disabled.service_off", {"service": "UrlOpener", "provider": "browser"})
+    assert pl(off) == "Wymaga UrlOpener z modułu browser, który jest wyłączony"
+    none = missing_service_reason(OPENER, _resolve([]))
+    assert none == Message("disabled.no_service", {"service": "UrlOpener"})
+    assert pl(none) == "Wymaga UrlOpener, którego nie dostarcza żaden moduł"
 
 
 def test_disabling_cascades() -> None:
@@ -217,9 +223,8 @@ def test_switched_off_module_is_disabled_with_ok(default_enabled: bool) -> None:
         sections=[module.section, other.section],
     )
     resolution = resolve([module, other], config, fake_platform())
-    assert resolution.disabled == (
-        Disabled(module, "Wyłączony w config.yaml (enabled: false)", True),
-    )
+    assert resolution.disabled == (Disabled(module, SWITCHED_OFF_REASON, True),)
+    assert pl(SWITCHED_OFF_REASON) == "Wyłączony w config.yaml (enabled: false)"
     assert resolution.enabled == (other,)
 
 

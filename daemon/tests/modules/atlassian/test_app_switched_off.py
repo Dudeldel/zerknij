@@ -5,6 +5,7 @@ from pathlib import Path
 from tests.helpers.bitbucket_fixtures import bitbucket_config
 from tests.helpers.jira_fixtures import jira_config
 from tests.helpers.macros import macro_ids, start_macros
+from tests.helpers.texts import pl
 from tests.test_app import NO_BUS, RecordingFactory, make_daemon
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.core.topics import TopicStatus
@@ -27,7 +28,7 @@ def test_configured_parts_without_secrets_do_not_stop_the_start(tmp_path: Path) 
     )
     try:
         disabled = {d.module.id: d for d in daemon.resolution.disabled}
-        assert disabled["atlassian"].reason == SERVICE_REASON
+        assert pl(disabled["atlassian"].reason) == SERVICE_REASON
         assert disabled["atlassian"].ok is False
         for topic in ("jira", "bitbucket"):
             state = daemon.store.get(topic)

@@ -14,14 +14,14 @@ async def check_media(config: MediaConfig, media: MediaControl | None) -> Check:
     name = f"media ({config.player})"
     # The loader guarantees the capability; the branch stays for direct callers and tests.
     if media is None:
-        return Check(name, False, f"Brak {Capability.MediaControl} na tej platformie")
+        return Check.plain(name, False, f"Brak {Capability.MediaControl} na tej platformie")
     try:
         running = await media.player_running(config.player)
     except MediaError:
-        return Check(name, False, NO_SESSION_BUS)
+        return Check.plain(name, False, NO_SESSION_BUS)
     if not running:
-        return Check(name, True, "odtwarzacz nie działa (temat media: available false)")
-    return Check(name, True, "odtwarzacz działa")
+        return Check.plain(name, True, "odtwarzacz nie działa (temat media: available false)")
+    return Check.plain(name, True, "odtwarzacz działa")
 
 
 def media_checks(config: MediaConfig, media: MediaControl) -> list[DoctorCheck]:

@@ -137,7 +137,7 @@ async def test_run_checks_lists_extensions_right_after_daemon_api(
     monkeypatch.setattr(shutil, "which", lambda name: None)
 
     async def no_usage(_config: Any, **_: Any) -> Check:
-        return Check("claude: limity", True, "fake")
+        return Check.plain("claude: limity", True, "fake")
 
     monkeypatch.setattr(claude_checks, "check_claude_usage", no_usage)
     paths.api_token_file().write_text(TOKEN, encoding="utf-8")

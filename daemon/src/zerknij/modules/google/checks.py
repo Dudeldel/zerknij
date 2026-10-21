@@ -57,12 +57,12 @@ async def _check_account(
     check_name = f"google ({name})"
     problem = _client_file_problem(name)
     if problem is not None:
-        return Check(check_name, False, problem)
+        return Check.plain(check_name, False, problem)
     try:
         await account.access_token(required_scopes(google, name))
     except SourceFailure as exc:
-        return Check(check_name, False, exc.message)
-    return Check(check_name, True, f"{google.accounts[name].email}, uprawnienia: OK")
+        return Check.plain(check_name, False, exc.message)
+    return Check.plain(check_name, True, f"{google.accounts[name].email}, uprawnienia: OK")
 
 
 async def _check_calendar(
@@ -71,7 +71,9 @@ async def _check_calendar(
     now = SystemClock().now()
     raw = await CalendarClient(http, account).events(now - LOOKBACK, now + LOOKAHEAD)
     meetings = parse_events(raw, now)
-    return Check(CHECK_NAMES["calendar"], True, f"{len(meetings)} spotkań z Meet w ciągu 24 h")
+    return Check.plain(
+        CHECK_NAMES["calendar"], True, f"{len(meetings)} spotkań z Meet w ciągu 24 h"
+    )
 
 
 async def _check_chat(
@@ -79,7 +81,7 @@ async def _check_chat(
 ) -> Check:
     # 404 (no Chat App) is a SourceFailure with a hint from the client.
     spaces = await ChatClient(http, account).list_spaces()
-    return Check(CHECK_NAMES["chat"], True, f"{len(spaces)} przestrzeni")
+    return Check.plain(CHECK_NAMES["chat"], True, f"{len(spaces)} przestrzeni")
 
 
 async def _check_tasks(
@@ -95,8 +97,8 @@ async def _check_tasks(
         unknown = [title for title in tasks.lists if title not in titles]
         if unknown:
             detail = f"nieznane listy: {', '.join(unknown)}; dostępne: {', '.join(titles)}"
-            return Check(CHECK_NAMES["tasks"], False, detail)
-    return Check(CHECK_NAMES["tasks"], True, f"{len(lists)} list")
+            return Check.plain(CHECK_NAMES["tasks"], False, detail)
+    return Check.plain(CHECK_NAMES["tasks"], True, f"{len(lists)} list")
 
 
 TOPIC_CHECKS: dict[str, TopicCheck] = {
@@ -116,7 +118,7 @@ async def _check_topic(
         try:
             return await TOPIC_CHECKS[topic](google, http, account)
         except SourceFailure as exc:
-            return Check(CHECK_NAMES[topic], False, exc.message)
+            return Check.plain(CHECK_NAMES[topic], False, exc.message)
 
 
 async def google_checks(
@@ -133,7 +135,7 @@ async def google_checks(
     names = _used_accounts(google)
     if not names:
         detail = "wyłączone (brak sekcji google.calendar, google.chat i google.tasks)"
-        return [Check("google", True, detail)]
+        return [Check.plain("google", True, detail)]
     checks: list[Check] = []
     working: dict[str, GoogleAccount] = {}
     for name in names:
@@ -145,7 +147,7 @@ async def google_checks(
                 working[topic] = account
     for topic, check_name in CHECK_NAMES.items():
         if getattr(google, topic) is None:
-            checks.append(Check(check_name, True, f"wyłączony (brak sekcji google.{topic})"))
+            checks.append(Check.plain(check_name, True, f"wyłączony (brak sekcji google.{topic})"))
         elif topic in working:
             checks.append(await _check_topic(google, topic, working[topic], http_factory))
     return checks

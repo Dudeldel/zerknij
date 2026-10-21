@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers.texts import pl
 from tests.modules.google.test_app import google_sections
 from tests.test_app import NO_BUS, RecordingFactory, make_daemon
 from zerknij.core.topics import TopicStatus
@@ -25,7 +26,7 @@ def test_without_the_browser_google_is_disabled_with_the_service_reason(tmp_path
     )
     try:
         disabled = {d.module.id: d for d in daemon.resolution.disabled}
-        assert disabled["google"].reason == SERVICE_REASON
+        assert pl(disabled["google"].reason) == SERVICE_REASON
         assert disabled["google"].ok is False
         for topic in GOOGLE_TOPICS:
             state = daemon.store.get(topic)
@@ -45,7 +46,7 @@ def test_google_switched_off_disables_its_topics(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db", **sections)
     try:
         disabled = {d.module.id: d for d in daemon.resolution.disabled}
-        assert disabled["google"].reason == SWITCHED_OFF_REASON
+        assert pl(disabled["google"].reason) == SWITCHED_OFF_REASON
         assert disabled["google"].ok is True
         for topic in GOOGLE_TOPICS:
             state = daemon.store.get(topic)

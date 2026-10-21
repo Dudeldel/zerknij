@@ -10,5 +10,5 @@ async def check_example(client: ExampleClient) -> list[Check]:
     try:
         items = parse_items(await client.fetch_status())
     except SourceFailure as exc:
-        return [Check("example", False, exc.message)]
-    return [Check("example", True, f"elementów: {len(items)}")]
+        return [Check.plain("example", False, exc.message)]
+    return [Check.plain("example", True, f"elementów: {len(items)}")]
