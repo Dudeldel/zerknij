@@ -1,5 +1,9 @@
 """Low-level DBus calls without introspection (dbus-fast)."""
 
+import sys
+
+assert sys.platform == "linux"
+
 import asyncio
 import contextlib
 from collections.abc import Sequence

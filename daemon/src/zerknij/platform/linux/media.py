@@ -7,6 +7,10 @@ Track titles, artists and albums are content (§6): the module does not log them
 build error messages from them.
 """
 
+import sys
+
+assert sys.platform == "linux"
+
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field

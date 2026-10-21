@@ -7,6 +7,10 @@ translate its output, and the parser reads the English `Mute: yes` and
 characters) goes only to the log.
 """
 
+import sys
+
+assert sys.platform == "linux"
+
 import asyncio
 import contextlib
 import os

@@ -13,6 +13,10 @@ is read.
 "Round half up" roundings are done on integers wherever possible.
 """
 
+import sys
+
+assert sys.platform == "linux"
+
 import os
 import re
 from collections.abc import Callable, Sequence

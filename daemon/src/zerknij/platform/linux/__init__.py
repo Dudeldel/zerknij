@@ -1,5 +1,9 @@
 """Linux implementation of the platform capabilities."""
 
+import sys
+
+assert sys.platform == "linux"
+
 from collections.abc import Callable
 from typing import Any
 

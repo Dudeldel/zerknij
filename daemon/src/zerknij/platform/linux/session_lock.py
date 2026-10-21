@@ -10,6 +10,10 @@ Fail-closed (spec §6), i.e. no failure or race yields `active`:
 - signals are accepted only from the current owner of the service name and from the proper path.
 """
 
+import sys
+
+assert sys.platform == "linux"
+
 import asyncio
 import os
 from collections import Counter

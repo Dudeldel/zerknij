@@ -1,5 +1,9 @@
 """The daemon's `systemd --user` unit (spec §4.5) and the unit from before the rename (issue #3)."""
 
+import sys
+
+assert sys.platform == "linux"
+
 import shutil
 import subprocess
 from pathlib import Path

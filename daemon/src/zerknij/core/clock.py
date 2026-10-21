@@ -1,9 +1,10 @@
 """Time source: real in the daemon, controlled in tests."""
 
-import time
 from datetime import datetime
 from typing import Protocol
 from zoneinfo import ZoneInfo
+
+from zerknij.platform.clock import boot_monotonic
 
 TZ_NAME = "Europe/Warsaw"
 TZ = ZoneInfo(TZ_NAME)
@@ -22,6 +23,4 @@ class SystemClock:
         return datetime.now(TZ)
 
     def monotonic(self) -> float:
-        # CLOCK_BOOTTIME also counts sleep time: the "once per 5 s" limit (spec §11) is wall-clock
-        # time, so a refresh after wake-up is not lost.
-        return time.clock_gettime(time.CLOCK_BOOTTIME)
+        return boot_monotonic()

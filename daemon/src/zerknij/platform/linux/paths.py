@@ -1,5 +1,9 @@
 """XDG base directories."""
 
+import sys
+
+assert sys.platform == "linux"
+
 import os
 from pathlib import Path
 

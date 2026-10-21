@@ -22,6 +22,10 @@ hung board, run in a thread (`asyncio.to_thread`): the open with `tcsetattr`
 
 from __future__ import annotations
 
+import sys
+
+assert sys.platform == "linux"
+
 import asyncio
 import errno
 import fcntl

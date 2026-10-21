@@ -1,5 +1,9 @@
 """Process groups: a new session per child (pgid equal to pid), SIGKILL for the whole group."""
 
+import sys
+
+assert sys.platform == "linux"
+
 import asyncio
 import contextlib
 import os

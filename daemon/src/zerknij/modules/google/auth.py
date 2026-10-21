@@ -93,7 +93,7 @@ def read_token_file(path: Path) -> dict[str, Any]:
     `O_NONBLOCK`: a FIFO under the token path does not block the open, it just ends as "invalid".
     """
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
     except FileNotFoundError:
         raise GoogleTokenError("missing") from None
     except OSError:
@@ -126,7 +126,9 @@ def write_token_file(path: Path, info: Mapping[str, Any]) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     data = json.dumps(dict(info), indent=2, sort_keys=True).encode("utf-8")
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600)
+    fd = os.open(
+        temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0), 0o600
+    )
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)

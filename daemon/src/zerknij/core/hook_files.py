@@ -314,7 +314,7 @@ def _write_temp(directory: Path, name: str, data: bytes, mode: int) -> Path:
     fd, temp = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as handle:
-            os.fchmod(handle.fileno(), mode)
+            os.fchmod(handle.fileno(), mode)  # type: ignore[attr-defined, unused-ignore]  # windows-pending: W3
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
@@ -374,7 +374,8 @@ def _backup(settings_file: Path, original: _Original, now: datetime) -> Path:
             ) from None
         try:
             with os.fdopen(fd, "wb") as handle:
-                os.fchmod(handle.fileno(), original.mode)  # unaffected by umask
+                # unaffected by umask
+                os.fchmod(handle.fileno(), original.mode)  # type: ignore[attr-defined, unused-ignore]  # windows-pending: W3
                 handle.write(original.data)
                 handle.flush()
                 os.fsync(handle.fileno())

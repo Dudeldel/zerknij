@@ -7,6 +7,10 @@ transport kills the running process on close) and no thread waiting on `wait()` 
 the daemon's shutdown until the application ends).
 """
 
+import sys
+
+assert sys.platform == "linux"
+
 import asyncio
 import contextlib
 import ctypes

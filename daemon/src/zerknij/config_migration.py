@@ -310,7 +310,7 @@ def _write_backup(rewrite: _Rewrite) -> Path:
             raise rewrite.error(_backup_failed(path, backup, exc)) from None
         try:
             with os.fdopen(fd, "wb") as handle:
-                os.fchmod(handle.fileno(), rewrite.backup_mode)
+                os.fchmod(handle.fileno(), rewrite.backup_mode)  # type: ignore[attr-defined, unused-ignore]  # windows-pending: W3
                 handle.write(rewrite.original)
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -331,7 +331,7 @@ def _write_new(directory: Path, name: str, data: bytes, mode: int) -> Path:
     fd, temp = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".tmp")  # mode 0600
     try:
         with os.fdopen(fd, "wb") as handle:
-            os.fchmod(handle.fileno(), mode)
+            os.fchmod(handle.fileno(), mode)  # type: ignore[attr-defined, unused-ignore]  # windows-pending: W3
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())

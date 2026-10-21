@@ -138,15 +138,15 @@ def _make_dirs(directory: Path, mode: int) -> str | None:
 
 
 def _open_new(path: Path, mode: int) -> IO[str]:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
-    os.fchmod(fd, mode)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
+    os.fchmod(fd, mode)  # type: ignore[attr-defined, unused-ignore]  # windows-pending: W3
     return os.fdopen(fd, "w", encoding="utf-8")
 
 
 def _write_file(path: Path, text: str, mode: int) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), mode)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        os.fchmod(handle.fileno(), mode)
+        os.fchmod(handle.fileno(), mode)  # type: ignore[attr-defined, unused-ignore]  # windows-pending: W3
         handle.write(text)
 
 

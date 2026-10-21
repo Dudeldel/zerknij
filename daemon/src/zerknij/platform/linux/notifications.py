@@ -10,6 +10,10 @@
 Summaries, bodies and process names are not logged: logs carry only exception class names.
 """
 
+import sys
+
+assert sys.platform == "linux"
+
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
