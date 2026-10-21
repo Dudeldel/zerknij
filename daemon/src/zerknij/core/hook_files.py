@@ -15,13 +15,14 @@ import itertools
 import json
 import math
 import os
-import stat
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from zerknij.platform import private_files
 
 FILE_MODE = 0o600
 DIR_MODE = 0o700
@@ -153,8 +154,8 @@ def script_is_current(script: Path, content: str) -> bool:
     """The script has exactly `content` and `SCRIPT_MODE` (what `install` would leave now)."""
     try:
         with script.open("rb") as handle:
-            mode = stat.S_IMODE(os.fstat(handle.fileno()).st_mode)
-            return mode == SCRIPT_MODE and handle.read() == content.encode("utf-8")
+            current = private_files.has_mode(handle.fileno(), SCRIPT_MODE)
+            return current and handle.read() == content.encode("utf-8")
     except OSError:
         return False
 
@@ -301,7 +302,13 @@ def _read(path: Path) -> _Original | None:
     """Bytes and mode of the file (through the symlink to the target); a missing file is None."""
     try:
         with path.open("rb") as handle:
-            mode = stat.S_IMODE(os.fstat(handle.fileno()).st_mode)
+            # Permission bits as they are. An owner-only file has no group and other bits on
+            # Linux already; on Windows (where the bits are only the read-only flag) clearing them
+            # makes `apply_mode` keep the copy and the rewrite owner-only too, while any other
+            # file keeps the inherited ACL.
+            mode = os.fstat(handle.fileno()).st_mode & 0o7777
+            if private_files.is_private(handle.fileno()):
+                mode &= ~0o077
             return _Original(handle.read(), mode)
     except FileNotFoundError:
         return None
@@ -310,11 +317,13 @@ def _read(path: Path) -> _Original | None:
 
 
 def _write_temp(directory: Path, name: str, data: bytes, mode: int) -> Path:
-    """Temporary file next to the target (same filesystem for `os.replace`) with mode `mode`."""
+    """Temporary file next to the target (same filesystem for `os.replace`) with mode `mode`
+    (`private_files.apply_mode`).
+    """
     fd, temp = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as handle:
-            os.fchmod(handle.fileno(), mode)  # type: ignore[attr-defined, unused-ignore]  # windows-pending: W3
+            private_files.apply_mode(handle.fileno(), mode)
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
@@ -328,8 +337,8 @@ def _save_script(script_file: Path, content: str) -> bool:
     data = content.encode("utf-8")
     try:
         with script_file.open("rb") as handle:
-            mode = stat.S_IMODE(os.fstat(handle.fileno()).st_mode)
-            if mode == SCRIPT_MODE and handle.read() == data:
+            current = private_files.has_mode(handle.fileno(), SCRIPT_MODE)
+            if current and handle.read() == data:
                 return False
     except OSError:
         pass  # missing or unreadable: the write below will say what is wrong
@@ -375,7 +384,7 @@ def _backup(settings_file: Path, original: _Original, now: datetime) -> Path:
         try:
             with os.fdopen(fd, "wb") as handle:
                 # unaffected by umask
-                os.fchmod(handle.fileno(), original.mode)  # type: ignore[attr-defined, unused-ignore]  # windows-pending: W3
+                private_files.apply_mode(handle.fileno(), original.mode)
                 handle.write(original.data)
                 handle.flush()
                 os.fsync(handle.fileno())

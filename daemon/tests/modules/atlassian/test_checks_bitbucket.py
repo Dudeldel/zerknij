@@ -21,6 +21,7 @@ from zerknij.modules.atlassian.bitbucket import API
 from zerknij.modules.atlassian.checks import check_bitbucket
 from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
+from zerknij.platform import private_files
 
 SECRETS = AtlassianSecrets(bitbucket=CREDENTIALS)
 ALPHA = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"
@@ -89,7 +90,7 @@ async def test_run_checks_runs_bitbucket_after_dev_repo(
         "bitbucket:\n  email: ktos@example.invalid\n  api_token: test-token-bb-123\n",
         encoding="utf-8",
     )
-    secrets_file.chmod(0o600)
+    private_files.restrict(secrets_file)
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")

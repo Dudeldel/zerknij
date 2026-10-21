@@ -136,6 +136,7 @@ async def test_publish_survives_persistence_failure(clock: FakeClock) -> None:
     assert batch["weather"].data == {"n": 7}
 
 
+@pytest.mark.linux_only  # file modes; Windows: test_private_files_windows.py
 def test_file_database_creates_private_directory_and_file(tmp_path: Path) -> None:
     path = tmp_path / "state" / "state.db"
     db = Database(path)
@@ -146,6 +147,7 @@ def test_file_database_creates_private_directory_and_file(tmp_path: Path) -> Non
         db.close()
 
 
+@pytest.mark.linux_only  # file modes; Windows: test_private_files_windows.py
 def test_file_database_fixes_permissions_of_existing_file(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     path.touch()
@@ -157,6 +159,7 @@ def test_file_database_fixes_permissions_of_existing_file(tmp_path: Path) -> Non
         db.close()
 
 
+@pytest.mark.linux_only  # file modes; Windows: test_private_files_windows.py
 def test_file_database_wal_files_are_private(tmp_path: Path) -> None:
     path = tmp_path / "state" / "state.db"
     db = Database(path)
@@ -303,6 +306,7 @@ def corrupt_copies(directory: Path) -> list[Path]:
     return list(directory.glob("state.db.corrupt-*"))
 
 
+@pytest.mark.linux_only  # asserts file modes too
 def test_garbage_database_file_is_moved_aside_and_recreated(
     tmp_path: Path, clock: FakeClock
 ) -> None:

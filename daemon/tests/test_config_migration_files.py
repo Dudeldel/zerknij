@@ -13,6 +13,7 @@ from tests.helpers.config import absolute_paths
 from zerknij import config_migration
 from zerknij.config import ConfigError, config_from_raw, load_config
 from zerknij.config_migration import migrate_files
+from zerknij.platform import private_files
 from zerknij.secrets import SecretsError, load_secrets, secrets_from_raw
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -30,7 +31,7 @@ def files(tmp_path: Path) -> tuple[Path, Path]:
 
 def _write(path: Path, text: str, mode: int) -> bytes:
     path.write_text(text, encoding="utf-8")
-    path.chmod(mode)
+    private_files.apply_mode(path, mode)
     return path.read_bytes()
 
 
@@ -49,6 +50,7 @@ def _snapshot(directory: Path) -> dict[str, tuple[bytes | str, int]]:
     return result
 
 
+@pytest.mark.linux_only  # file modes
 def test_v1_config_is_rewritten_with_backup(files: tuple[Path, Path]) -> None:
     config, secrets = files
     original = _write(
@@ -89,6 +91,7 @@ def test_migrated_config_is_left_alone_next_time(files: tuple[Path, Path]) -> No
     assert _snapshot(config.parent) == before
 
 
+@pytest.mark.linux_only  # file modes and the umask
 def test_mode_is_kept_whatever_the_umask(files: tuple[Path, Path]) -> None:
     config, secrets = files
     _write(config, "api:\n  listen: 127.0.0.1:8765\n", 0o664)
@@ -100,6 +103,7 @@ def test_mode_is_kept_whatever_the_umask(files: tuple[Path, Path]) -> None:
     assert _mode(config) == _mode(config.with_name("config.yaml.bak-v1")) == 0o664
 
 
+@pytest.mark.linux_only  # creating a symlink needs a privilege on Windows (WinError 1314)
 def test_taken_backup_names_are_never_overwritten(files: tuple[Path, Path]) -> None:
     config, secrets = files
     original = _write(config, "api:\n  listen: 127.0.0.1:8765\n", 0o600)
@@ -212,6 +216,7 @@ def test_text_that_does_not_round_trip_is_not_written(
     assert _snapshot(config.parent) == before
 
 
+@pytest.mark.linux_only  # file modes; Windows: test_v1_secrets_are_rewritten_owner_only
 def test_v1_secrets_are_rewritten_with_private_backup(files: tuple[Path, Path]) -> None:
     config, secrets = files
     original = _write(secrets, SECRETS_V1, 0o600)
@@ -233,6 +238,7 @@ def test_v1_secrets_are_rewritten_with_private_backup(files: tuple[Path, Path]) 
     assert _mode(secrets) == _mode(backup) == 0o600
 
 
+@pytest.mark.linux_only  # file modes
 def test_v1_secrets_backup_is_private_even_if_name_taken(files: tuple[Path, Path]) -> None:
     config, secrets = files
     _write(secrets, SECRETS_V1, 0o400)
@@ -244,6 +250,35 @@ def test_v1_secrets_backup_is_private_even_if_name_taken(files: tuple[Path, Path
     assert backup.read_bytes() == SECRETS_V1.encode()
     assert _mode(backup) == 0o600
     assert _mode(secrets) == 0o600
+
+
+@pytest.mark.windows_only
+def test_v1_secrets_are_rewritten_owner_only(files: tuple[Path, Path]) -> None:
+    config, secrets = files
+    original = _write(secrets, SECRETS_V1, 0o600)
+    secrets.with_name("secrets.yaml.bak-v1").write_bytes(b"older\n")
+
+    report = migrate_files(config, secrets)
+
+    backup = secrets.with_name("secrets.yaml.bak-v1.2")
+    assert report == [f"Sekrety przepisane do wersji 2: {secrets} (kopia: {backup})"]
+    assert backup.read_bytes() == original
+    assert private_files.is_private(backup)
+    assert private_files.is_private(secrets)
+    assert load_secrets(secrets, config_from_raw({}, source="test")).sections
+
+
+@pytest.mark.windows_only
+def test_exposed_secrets_are_left_for_the_loader(files: tuple[Path, Path]) -> None:
+    config, secrets = files
+    _write(secrets, SECRETS_V1, 0o644)  # the directory's inherited ACL
+    before = _snapshot(secrets.parent)
+
+    assert migrate_files(config, secrets) == []
+    assert _snapshot(secrets.parent) == before
+    assert not private_files.is_private(secrets)
+    with pytest.raises(SecretsError, match="icacls"):
+        load_secrets(secrets, config_from_raw({}, source="test"))
 
 
 def test_v2_secrets_are_untouched(files: tuple[Path, Path]) -> None:
@@ -310,6 +345,7 @@ def test_unknown_versions_and_broken_files_are_left_for_the_loaders(
     assert _snapshot(config.parent) == before
 
 
+@pytest.mark.linux_only  # Linux mode in the message; Windows: test_exposed_secrets_are_left_for_the_loader
 @pytest.mark.parametrize("text", [SECRETS_V1, "jira: [unclosed\n"])
 def test_secrets_readable_by_others_are_left_for_the_loader(
     files: tuple[Path, Path], text: str
@@ -349,6 +385,7 @@ def test_both_files_are_reported_in_order(files: tuple[Path, Path]) -> None:
     ]
 
 
+@pytest.mark.linux_only  # creating a symlink needs a privilege on Windows (WinError 1314)
 def test_symlinked_v1_config_is_refused(files: tuple[Path, Path], tmp_path: Path) -> None:
     config, secrets = files
     target = tmp_path / "dotfiles" / "config.yaml"
@@ -364,6 +401,7 @@ def test_symlinked_v1_config_is_refused(files: tuple[Path, Path], tmp_path: Path
     assert list(target.parent.iterdir()) == [target]
 
 
+@pytest.mark.linux_only  # creating a symlink needs a privilege on Windows (WinError 1314)
 def test_symlinked_v1_secrets_are_refused(files: tuple[Path, Path], tmp_path: Path) -> None:
     config, secrets = files
     target = tmp_path / "secrets-real.yaml"
@@ -377,6 +415,7 @@ def test_symlinked_v1_secrets_are_refused(files: tuple[Path, Path], tmp_path: Pa
     assert [p.name for p in secrets.parent.iterdir()] == ["secrets.yaml"]
 
 
+@pytest.mark.linux_only  # creating a symlink needs a privilege on Windows (WinError 1314)
 def test_symlinked_v2_config_is_fine(files: tuple[Path, Path], tmp_path: Path) -> None:
     config, secrets = files
     target = tmp_path / "real.yaml"
@@ -386,6 +425,7 @@ def test_symlinked_v2_config_is_fine(files: tuple[Path, Path], tmp_path: Path) -
     assert config.is_symlink() and target.read_text(encoding="utf-8") == CONFIG_V2
 
 
+@pytest.mark.linux_only  # chmod 0 only sets the read-only attribute on Windows
 @pytest.mark.parametrize("name", ["config.yaml", "secrets.yaml"])
 def test_unreadable_files_are_left_for_the_loaders(files: tuple[Path, Path], name: str) -> None:
     config, secrets = files
@@ -459,6 +499,7 @@ def test_fsync_failure_leaves_original_and_no_backup(
     assert _snapshot(config.parent) == before
 
 
+@pytest.mark.linux_only  # a 0500 directory is not read-only on Windows
 def test_read_only_directory_leaves_original(files: tuple[Path, Path]) -> None:
     config, secrets = files
     _write(config, "api:\n  listen: 127.0.0.1:8765\n", 0o600)

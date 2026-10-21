@@ -5,7 +5,6 @@ hook script.
 """
 
 import inspect
-import stat
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
@@ -36,7 +35,7 @@ from zerknij.core.supervisor import Supervisor
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.atlassian import DISCOVERY_NAME
-from zerknij.platform import Capability, Platform, current_platform
+from zerknij.platform import Capability, Platform, current_platform, private_files
 from zerknij.platform.serial import SerialPorts
 from zerknij.secrets import Secrets, SecretsError, load_secrets
 from zerknij.sources.health import DisplayUsbHealth
@@ -70,14 +69,16 @@ def check_token() -> tuple[Check, str | None]:
 
 
 def check_secrets(config: Config | None) -> tuple[Check, Secrets | None]:
-    """`secrets.yaml` (spec §4.3): mode 0600 and the sections required by the config."""
+    """`secrets.yaml` (spec §4.3): owner-only (mode 0600) and the sections required by the
+    config.
+    """
     name = "sekrety"
     if config is None:
         return Check(name, False, "pominięto: błąd config.yaml"), None
     path = paths.secrets_file()
     try:
         secrets = load_secrets(path, config)
-        mode = stat.S_IMODE(path.stat().st_mode)
+        permissions = private_files.describe(path, padded=True)
     except SecretsError as exc:
         return Check(name, False, str(exc)), None
     except FileNotFoundError:
@@ -86,7 +87,7 @@ def check_secrets(config: Config | None) -> tuple[Check, Secrets | None]:
     except OSError as exc:
         return Check(name, False, f"{path}: nie można odczytać pliku ({exc.strerror})"), None
     sections = ", ".join(_present_secrets(secrets)) or "brak"
-    return Check(name, True, f"{path} ({mode:04o}, sekcje: {sections})"), secrets
+    return Check(name, True, f"{path} ({permissions}, sekcje: {sections})"), secrets
 
 
 def _present_secrets(secrets: Secrets) -> list[str]:

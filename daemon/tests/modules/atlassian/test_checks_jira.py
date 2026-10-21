@@ -25,6 +25,7 @@ from zerknij.modules.atlassian import MODULE
 from zerknij.modules.atlassian.checks import check_jira
 from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
+from zerknij.platform import private_files
 from zerknij.secrets import Secrets
 
 SECRETS = AtlassianSecrets(jira=CREDENTIALS)
@@ -111,7 +112,7 @@ async def test_run_checks_runs_jira_first_in_the_module(
     secrets_file.write_text(
         "jira:\n  email: ktos@example.invalid\n  api_token: test-token-jira-123\n", encoding="utf-8"
     )
-    secrets_file.chmod(0o600)
+    private_files.restrict(secrets_file)
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")

@@ -1,9 +1,9 @@
 """`zerknij ui` (display, spec display §3.2): an 800x480 Chrome window with the display client.
 
 The token does not go into Chrome's argv (the process list is visible to other users of the
-machine). Chrome gets the address of the `ui-start.html` file (0600, in the state directory), which
-redirects to the daemon's `/ui/?token=…`. The file stays on disk: Chrome reads it after the program
-starts.
+machine). Chrome gets the address of the `ui-start.html` file (owner-only, in the state directory),
+which redirects to the daemon's `/ui/?token=…`. The file stays on disk: Chrome reads it after the
+program starts.
 """
 
 import json
@@ -16,6 +16,7 @@ from zerknij import paths
 from zerknij.api.ui import MISSING_UI_MESSAGE
 from zerknij.config import Config
 from zerknij.modules.browser import BROWSER_SECTION
+from zerknij.platform import private_files
 from zerknij.platform.launcher import AppLauncher
 
 UI_START_FILE = "ui-start.html"
@@ -37,12 +38,13 @@ def _start_page(url: str) -> str:
 
 
 def _write_private_atomic(target: Path, text: str) -> None:
-    """Write through a temporary 0600 file in the same directory and `os.replace`."""
+    """Write through a temporary owner-only file in the same directory and `os.replace`."""
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     temp = target.with_name(f".{target.name}.{secrets.token_hex(4)}.tmp")
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            private_files.restrict(temp)  # before the token is written
             handle.write(text)
         os.replace(temp, target)
     except BaseException:

@@ -17,12 +17,14 @@ from zerknij.api.auth import (
     read_api_token,
     token_matches,
 )
+from zerknij.platform import private_files
 
 TOKEN = "t" * 40
 
 AiohttpClient = Callable[[web.Application], Awaitable[TestClient[Any, Any]]]
 
 
+@pytest.mark.linux_only  # file mode; Windows: test_new_api_token_is_owner_only
 def test_creates_token_file_with_mode_0600(tmp_path: Path) -> None:
     path = tmp_path / "cfg" / "api_token"
     token = ensure_api_token(path)
@@ -31,10 +33,11 @@ def test_creates_token_file_with_mode_0600(tmp_path: Path) -> None:
     assert ensure_api_token(path) == token
 
 
+@pytest.mark.linux_only  # Linux mode in the message; Windows: test_private_files_windows.py
 def test_rejects_group_readable_token(tmp_path: Path) -> None:
     path = tmp_path / "api_token"
     path.write_text("x" * 40)
-    path.chmod(0o644)
+    private_files.apply_mode(path, 0o644)
     with pytest.raises(TokenFileError, match="600"):
         read_api_token(path)
 
@@ -42,7 +45,7 @@ def test_rejects_group_readable_token(tmp_path: Path) -> None:
 def test_rejects_short_token(tmp_path: Path) -> None:
     path = tmp_path / "api_token"
     path.write_text("krotki")
-    path.chmod(0o600)
+    private_files.restrict(path)
     with pytest.raises(TokenFileError, match="krótszy"):
         read_api_token(path)
 
@@ -62,6 +65,7 @@ def test_missing_token_file_stays_file_not_found(tmp_path: Path) -> None:
 def test_unreadable_token_path_is_token_file_error(tmp_path: Path) -> None:
     path = tmp_path / "api_token"
     path.mkdir(mode=0o700)
+    private_files.apply_mode(path, 0o700)
     with pytest.raises(TokenFileError, match="nie można odczytać"):
         read_api_token(path)
     with pytest.raises(TokenFileError, match="nie można odczytać"):
@@ -71,11 +75,12 @@ def test_unreadable_token_path_is_token_file_error(tmp_path: Path) -> None:
 def test_non_ascii_token_is_token_file_error(tmp_path: Path) -> None:
     path = tmp_path / "api_token"
     path.write_bytes("ż".encode() * 40)
-    path.chmod(0o600)
+    private_files.restrict(path)
     with pytest.raises(TokenFileError, match="spoza ASCII"):
         read_api_token(path)
 
 
+@pytest.mark.linux_only  # creating a symlink needs a privilege on Windows (WinError 1314)
 def test_ensure_maps_create_error_to_token_file_error(tmp_path: Path) -> None:
     path = tmp_path / "api_token"
     path.symlink_to(tmp_path / "nie_ma")  # dangling symlink: O_EXCL refuses to create

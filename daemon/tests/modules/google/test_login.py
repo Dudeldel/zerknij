@@ -25,6 +25,7 @@ from zerknij.modules.google.auth import (
     write_token_file,
 )
 from zerknij.modules.google.login import auth_google
+from zerknij.platform import private_files
 
 ACCESS_TOKEN = "ya29.SYNTETYCZNY-ACCESS-TOKEN"
 REFRESH_TOKEN = "1//SYNTETYCZNY-REFRESH-TOKEN"
@@ -112,7 +113,7 @@ def config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for account in ("work", "private"):
         client = directory / "google" / f"client-{account}.json"
         client.write_text(json.dumps({"installed": {"client_secret": CLIENT_SECRET}}))
-        client.chmod(0o600)
+        private_files.restrict(client)
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(directory))
     monkeypatch.delenv(RELAX, raising=False)
     return directory
@@ -126,6 +127,7 @@ def assert_no_secrets(capsys: pytest.CaptureFixture[str]) -> str:
     return output
 
 
+@pytest.mark.linux_only  # asserts the file mode too
 def test_success_writes_token_file(config_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     factory = FakeFactory(credentials())
     assert auth_google("work", command_context(), flow_factory=factory) == 0
@@ -305,12 +307,32 @@ def test_oauth_errors_hide_server_text(
     assert not paths.google_token_file("work").exists()
 
 
+@pytest.mark.linux_only  # Linux mode in the message
 def test_client_file_with_wrong_mode(config_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     client = paths.google_client_file("work")
     client.chmod(0o644)
     factory = FakeFactory(credentials())
     assert auth_google("work", command_context(), flow_factory=factory) == 1
     assert f"chmod 600 {client}" in capsys.readouterr().err
+    assert factory.calls == []
+
+
+@pytest.mark.windows_only
+def test_client_file_with_inherited_acl(
+    config_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = paths.google_client_file("work")
+    plain = client.with_name("plain.json")
+    plain.write_bytes(client.read_bytes())  # the directory's inherited ACL
+    os.replace(plain, client)
+    factory = FakeFactory(credentials())
+    assert auth_google("work", command_context(), flow_factory=factory) == 1
+    err = capsys.readouterr().err
+    assert (
+        f"{client} ma uprawnienia z dostępem dla innych (ACL); wymagane tylko dla właściciela"
+        in err
+    )
+    assert f'icacls "{client}" /inheritance:r /grant:r ' in err
     assert factory.calls == []
 
 

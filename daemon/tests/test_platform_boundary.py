@@ -14,7 +14,12 @@ from pathlib import Path, PurePosixPath
 SRC = Path(__file__).resolve().parents[1] / "src" / "zerknij"
 
 FORBIDDEN_MODULES = frozenset({"dbus_fast", "termios", "fcntl", "ctypes", "pwd", "grp"})
-FORBIDDEN_OS_ATTRS = frozenset({"killpg", "setsid", "getuid", "statvfs", "sysconf", "getpgid"})
+FORBIDDEN_OS_ATTRS = frozenset(
+    {"killpg", "setsid", "getuid", "statvfs", "sysconf", "getpgid", "chmod", "fchmod", "lchmod"}
+)
+# Permission bits and `chmod` go through `zerknij.platform.private_files` (ACLs on Windows).
+FORBIDDEN_STAT_ATTRS = frozenset({"S_IMODE"})
+FORBIDDEN_METHODS = frozenset({"chmod"})
 FORBIDDEN_PREFIXES = ("/proc", "/sys/", "/dev/tty")
 FORBIDDEN_COMMANDS = frozenset(
     {"systemctl", "systemd-run", "pactl", "pgrep", "gnome-terminal", "journalctl"}
@@ -24,6 +29,7 @@ FORBIDDEN_COMMANDS = frozenset(
 WINDOWS_MODULES = frozenset(
     {
         "pywintypes",
+        "ntsecuritycon",
         "pythoncom",
         "winrt",
         "comtypes",
@@ -84,7 +90,9 @@ def find_windows_imports(source: str, relative: str) -> set[str]:
 
 
 def find_violations(source: str) -> set[str]:
-    """Violations in one module: imports, `os.<attr>` and `"<string>"`."""
+    """Violations in one module: imports, `os.<attr>`, `stat.S_IMODE`, `<anything>.chmod(…)` and
+    `"<string>"`.
+    """
     found: set[str] = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
@@ -126,6 +134,12 @@ def find_violations(source: str) -> set[str]:
                 found.update(
                     f"os.{alias.name}" for alias in node.names if alias.name in FORBIDDEN_OS_ATTRS
                 )
+            elif node.module == "stat":
+                found.update(
+                    f"stat.{alias.name}"
+                    for alias in node.names
+                    if alias.name in FORBIDDEN_STAT_ATTRS
+                )
         elif (
             isinstance(node, ast.Attribute)
             and isinstance(node.value, ast.Name)
@@ -133,6 +147,20 @@ def find_violations(source: str) -> set[str]:
             and node.attr in FORBIDDEN_OS_ATTRS
         ):
             found.add(f"os.{node.attr}")
+        elif (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "stat"
+            and node.attr in FORBIDDEN_STAT_ATTRS
+        ):
+            found.add(f"stat.{node.attr}")
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in FORBIDDEN_METHODS
+            and not (isinstance(node.func.value, ast.Name) and node.func.value.id == "os")
+        ):
+            found.add(f".{node.func.attr}()")
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             value = node.value
             if value.startswith(FORBIDDEN_PREFIXES) or value in FORBIDDEN_COMMANDS:
@@ -235,7 +263,7 @@ def test_checker_finds_windows_imports_outside_platform_windows() -> None:
         "import psutil\n"
         "import serial.tools.list_ports\n"
         "from comtypes import CoInitialize\n"
-        "import msvcrt, winreg, pythoncom, pywintypes, pycaw, _winapi\n"
+        "import msvcrt, winreg, pythoncom, pywintypes, pycaw, _winapi, ntsecuritycon\n"
         "import os, json\n"
         "import zerknij.platform.windows_like\n"
     )
@@ -252,6 +280,7 @@ def test_checker_finds_windows_imports_outside_platform_windows() -> None:
         "import pywintypes",
         "import pycaw",
         "import _winapi",
+        "import ntsecuritycon",
     }
     for relative in ("platform/stats.py", "platform/linux/stats.py", "modules/system/source.py"):
         assert find_windows_imports(source, relative) == expected, relative
@@ -280,3 +309,20 @@ def test_checker_allows_only_windows_platform_from_the_windows_package() -> None
         "import zerknij.platform.windows",
         "from zerknij.platform import windows",
     }
+
+
+def test_checker_finds_chmod_and_imode() -> None:
+    source = (
+        "import os, stat\n"
+        "from pathlib import Path\n"
+        "os.chmod('x', 0o600)\n"
+        "os.fchmod(3, 0o600)\n"
+        "MODE = stat.S_IMODE(0o100644)\n"
+        "Path('x').chmod(0o600)\n"
+    )
+    assert find_violations(source) == {"os.chmod", "os.fchmod", "stat.S_IMODE", ".chmod()"}
+    assert find_violations("from os import lchmod\nfrom stat import S_IMODE\n") == {
+        "os.lchmod",
+        "stat.S_IMODE",
+    }
+    assert find_violations("import os\nos.lchmod('x', 0o600)\npath.chmod\n") == {"os.lchmod"}

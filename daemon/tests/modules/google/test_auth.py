@@ -22,6 +22,7 @@ from zerknij.modules.google.auth import (
     write_token_file,
 )
 from zerknij.modules.google.config import GOOGLE_SECTION
+from zerknij.platform import private_files
 
 ACCOUNTS = {"work": {"email": "a@example.com"}, "private": {"email": "b@example.com"}}
 DEFAULT_SPLIT = make_config(google={"accounts": ACCOUNTS}, calendar={}, chat={}, tasks={}).section(
@@ -89,6 +90,7 @@ def test_calendar_on_private_moves_its_scope() -> None:
     assert required_scopes(config, "work") == SCOPES_IDENTITY
 
 
+@pytest.mark.linux_only  # file modes; Windows: tests/test_private_files_windows.py
 def test_write_creates_0700_dir_and_0600_file(tmp_path: Path) -> None:
     path = tmp_path / "google" / "token-work.json"
     write_token_file(path, TOKEN_INFO)
@@ -99,6 +101,7 @@ def test_write_creates_0700_dir_and_0600_file(tmp_path: Path) -> None:
     assert os.listdir(path.parent) == ["token-work.json"]
 
 
+@pytest.mark.linux_only  # directory modes
 def test_write_keeps_mode_of_existing_dir(tmp_path: Path) -> None:
     directory = tmp_path / "google"
     directory.mkdir(mode=0o755)
@@ -107,6 +110,7 @@ def test_write_keeps_mode_of_existing_dir(tmp_path: Path) -> None:
     assert stat.S_IMODE(directory.stat().st_mode) == 0o755
 
 
+@pytest.mark.linux_only  # asserts the file mode too
 def test_write_replaces_existing_file(tmp_path: Path) -> None:
     path = tmp_path / "token-work.json"
     write_token_file(path, TOKEN_INFO)
@@ -137,6 +141,7 @@ def test_read_missing_file(tmp_path: Path) -> None:
     assert excinfo.value.mode is None
 
 
+@pytest.mark.linux_only  # Linux mode in the message
 @pytest.mark.parametrize("mode", [0o644, 0o640, 0o604, 0o660])
 def test_read_rejects_group_or_other_bits(tmp_path: Path, mode: int) -> None:
     path = tmp_path / "token-work.json"
@@ -144,7 +149,8 @@ def test_read_rejects_group_or_other_bits(tmp_path: Path, mode: int) -> None:
     path.chmod(mode)
     with pytest.raises(GoogleTokenError) as excinfo:
         read_token_file(path)
-    assert (excinfo.value.problem, excinfo.value.mode) == ("mode", mode)
+    assert (excinfo.value.problem, excinfo.value.mode) == ("mode", f"{mode:o}")
+    assert str(excinfo.value) == f"plik tokenu ma za szerokie uprawnienia ({mode:o}, wymagane 600)"
 
 
 @pytest.mark.parametrize(
@@ -172,6 +178,7 @@ def test_read_requires_keys(tmp_path: Path, key: str) -> None:
 def test_read_rejects_broken_content_without_echoing_it(tmp_path: Path, content: bytes) -> None:
     path = tmp_path / "token-work.json"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
+    private_files.apply_mode(fd, 0o600)
     os.write(fd, content)
     os.close(fd)
     with pytest.raises(GoogleTokenError) as excinfo:

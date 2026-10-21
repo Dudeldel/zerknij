@@ -4,8 +4,6 @@ The result goes only to the user's terminal, so it may carry Tasks list names; e
 from `SourceFailure` anyway (without response content and secrets).
 """
 
-import os
-import stat
 from collections.abc import Awaitable, Callable
 
 import httpx
@@ -21,6 +19,7 @@ from zerknij.modules.google.calendar import LOOKAHEAD, LOOKBACK, CalendarClient,
 from zerknij.modules.google.chat import ChatClient
 from zerknij.modules.google.config import GoogleAccountName, GoogleSection
 from zerknij.modules.google.tasks import TasksClient
+from zerknij.platform import private_files
 
 AccountFactory = Callable[[GoogleAccountName], GoogleAccount]
 TopicCheck = Callable[[GoogleSection, httpx.AsyncClient, GoogleAccount], Awaitable[Check]]
@@ -41,13 +40,14 @@ def _used_accounts(google: GoogleSection) -> list[GoogleAccountName]:
 def _client_file_problem(name: GoogleAccountName) -> str | None:
     path = paths.google_client_file(name)
     try:
-        mode = stat.S_IMODE(os.stat(path).st_mode)
+        correct = private_files.has_mode(path, 0o600)
+        permissions = "" if correct else private_files.describe(path)
     except FileNotFoundError:
         return f"brak pliku klienta OAuth {path} (zob. docs/setup.md)"
     except OSError as exc:
         return f"nieczytelny plik klienta OAuth {path}: {exc.strerror or type(exc).__name__}"
-    if mode != 0o600:
-        return f"plik klienta {path} ma uprawnienia {mode:o}: chmod 600 {path}"
+    if not correct:
+        return f"plik klienta {path} ma uprawnienia {permissions}: {private_files.fix_hint(path)}"
     return None
 
 

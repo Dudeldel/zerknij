@@ -3,7 +3,8 @@
 The token file (`paths.google_token_file`) is a single JSON map: keys from
 `google.oauth2.credentials.Credentials.to_json()`, where `scopes` are the granted scopes,
 plus `email` and `sub` from the ID token. It carries the refresh token and `client_secret`, so
-mode 0600, and the file content never reaches exceptions.
+it is owner-only (mode 0600, an owner-only ACL on Windows), and the file content never reaches
+exceptions.
 """
 
 import json
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any, Literal, TypeGuard
 
 from zerknij.modules.google.config import GoogleAccountName, GoogleSection
+from zerknij.platform import private_files
 
 SCOPE_CALENDAR = "https://www.googleapis.com/auth/calendar.readonly"
 SCOPES_CHAT = (
@@ -47,12 +49,15 @@ _PROBLEM_MESSAGES: dict[TokenProblem, str] = {
 
 
 class GoogleTokenError(Exception):
-    """A problem with the token file; the message is constant, without the file content."""
+    """A problem with the token file; the message is constant, without the file content.
 
-    def __init__(self, problem: TokenProblem, *, mode: int | None = None) -> None:
+    `mode` is the file's permissions as `private_files.describe` gives them (octal on Linux).
+    """
+
+    def __init__(self, problem: TokenProblem, *, mode: str | None = None) -> None:
         message = _PROBLEM_MESSAGES[problem]
         if mode is not None:
-            message = f"{message} ({mode:o}, wymagane 600)"
+            message = f"{message} ({mode}, wymagane {private_files.required()})"
         super().__init__(message)
         self.problem: TokenProblem = problem
         self.mode = mode
@@ -88,7 +93,8 @@ def _valid_token_info(info: object) -> TypeGuard[dict[str, Any]]:
 
 
 def read_token_file(path: Path) -> dict[str, Any]:
-    """Reads the token file, requiring a mode without group and other bits.
+    """Reads the token file, requiring an owner-only file (a mode without group and other bits,
+    an owner-only ACL on Windows).
 
     `O_NONBLOCK`: a FIFO under the token path does not block the open, it just ends as "invalid".
     """
@@ -101,9 +107,8 @@ def read_token_file(path: Path) -> dict[str, Any]:
     try:
         with os.fdopen(fd, "rb") as handle:
             status = os.fstat(handle.fileno())
-            mode = stat.S_IMODE(status.st_mode)
-            if mode & 0o077:
-                raise GoogleTokenError("mode", mode=mode)
+            if not private_files.is_private(handle.fileno()):
+                raise GoogleTokenError("mode", mode=private_files.describe(handle.fileno()))
             if not stat.S_ISREG(status.st_mode):
                 raise GoogleTokenError("invalid")
             raw = handle.read()
@@ -119,7 +124,7 @@ def read_token_file(path: Path) -> dict[str, Any]:
 
 
 def write_token_file(path: Path, info: Mapping[str, Any]) -> None:
-    """Atomic write: a 0600 temporary file in the same directory, then `os.replace`.
+    """Atomic write: an owner-only temporary file in the same directory, then `os.replace`.
 
     On error the previous file stays, and the temporary file is removed.
     """
@@ -131,6 +136,7 @@ def write_token_file(path: Path, info: Mapping[str, Any]) -> None:
     )
     try:
         with os.fdopen(fd, "wb") as handle:
+            private_files.restrict(temporary)  # before the token is written
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())

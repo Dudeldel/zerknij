@@ -38,6 +38,7 @@ from zerknij.modules.google.account import GoogleAccount
 from zerknij.modules.google.auth import SCOPES_CHAT
 from zerknij.modules.google.config import GOOGLE_SECTION
 from zerknij.modules.google.http import error_reasons, google_request
+from zerknij.platform import private_files
 
 CHAT_API = "https://chat.googleapis.com/v1"
 SERVICE = "Google Chat"
@@ -344,7 +345,7 @@ def _create_dirs(directory: Path, mode: int) -> str | None:
     try:
         for path in planned:
             path.mkdir(mode=mode)
-            path.chmod(mode)
+            private_files.apply_mode(path, mode)
     except OSError as exc:
         return f"nie można utworzyć {directory} ({type(exc).__name__})"
     return None
@@ -353,7 +354,7 @@ def _create_dirs(directory: Path, mode: int) -> str | None:
 def _write_private(path: Path, text: str) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        os.fchmod(handle.fileno(), 0o600)  # type: ignore[attr-defined, unused-ignore]  # windows-pending: W3
+        private_files.apply_mode(handle.fileno(), 0o600)
         handle.write(text)
 
 

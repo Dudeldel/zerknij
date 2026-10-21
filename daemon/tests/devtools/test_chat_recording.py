@@ -17,6 +17,7 @@ from zerknij.devtools import chat_recording
 from zerknij.devtools.chat_recording import anonymize, main, record, select_spaces
 from zerknij.logging_setup import masker
 from zerknij.modules.google.auth import SCOPES_CHAT, SCOPES_IDENTITY, write_token_file
+from zerknij.platform import private_files
 
 TOKEN = "ya29.ATRAPA-TOKEN-chat"
 SUB = "111222333444"
@@ -341,6 +342,7 @@ def expected_files(count: int) -> set[str]:
 # --- record ---
 
 
+@pytest.mark.linux_only  # directory and file modes
 async def test_record_writes_private_files(
     respx_mock: respx.MockRouter, tmp_path: Path, project: Path
 ) -> None:
@@ -361,6 +363,18 @@ async def test_record_writes_private_files(
     assert files["space-3-readstate.json"] == READSTATES["AAAAdmJan"]
     assert files["space-4-readstate.json"] == READSTATES["AAAAgrupa"]
     assert files["space-1-recent.json"] == RECENT["AAAAzespol"]
+
+
+@pytest.mark.windows_only
+async def test_record_writes_owner_only_files(
+    respx_mock: respx.MockRouter, tmp_path: Path, project: Path
+) -> None:
+    out = tmp_path / "nagrania" / "glebiej" / "chat"
+    code, _ = await run_record(respx_mock, out, project)
+    assert code == 0
+    assert {p.name for p in out.iterdir()} == expected_files(4)
+    for path in (out, out.parent, out.parent.parent, *out.iterdir()):
+        assert private_files.is_private(path), path
 
 
 async def test_record_sends_exact_params(
@@ -531,6 +545,7 @@ async def test_record_refuses_out_inside_project(
     assert not (project / "tests").exists()
 
 
+@pytest.mark.linux_only  # creating a symlink needs a privilege on Windows (WinError 1314)
 async def test_record_refuses_symlink_into_project(
     respx_mock: respx.MockRouter, tmp_path: Path, project: Path
 ) -> None:
@@ -613,6 +628,7 @@ def test_select_spaces_keeps_each_type_and_recency() -> None:
     assert len(select_spaces(SPACES, 6)) == 4
 
 
+@pytest.mark.linux_only  # directory and file modes
 async def test_record_keeps_mode_of_existing_out(
     respx_mock: respx.MockRouter, tmp_path: Path, project: Path
 ) -> None:
@@ -648,6 +664,7 @@ async def test_record_refuses_non_directory_out(
     assert blocker.read_text(encoding="utf-8") == "nie katalog"
 
 
+@pytest.mark.linux_only  # a 0500 directory is not read-only on Windows
 async def test_record_refuses_unwritable_out_before_requests(
     respx_mock: respx.MockRouter,
     tmp_path: Path,
@@ -873,6 +890,7 @@ def test_anonymize_refuses_input_inside_project(tmp_path: Path, project: Path) -
     assert not out.exists()
 
 
+@pytest.mark.linux_only  # creating a symlink needs a privilege on Windows (WinError 1314)
 async def test_anonymize_refuses_out_same_as_or_inside_input(
     recording: Path, tmp_path: Path, project: Path
 ) -> None:

@@ -4,6 +4,7 @@ The database is a cache, so its corruption must not stop the daemon: a corrupted
 (`state.db.corrupt-<time>`) and created anew, and an unreadable topic row is skipped.
 """
 
+import contextlib
 import json
 import os
 import sqlite3
@@ -13,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import structlog
+
+from zerknij.platform import private_files
 
 log = structlog.get_logger(__name__)
 
@@ -55,9 +58,10 @@ def _create_schema(conn: sqlite3.Connection) -> None:
 
 
 def _open_file(path: Path) -> sqlite3.Connection:
-    # File with 0600 permissions from the start; chmod fixes an existing file that has others.
+    # File with 0600 permissions from the start; `restrict` fixes an existing file that has others
+    # (and makes a new one owner-only on Windows, where the mode does not).
     os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
-    os.chmod(path, 0o600)
+    private_files.restrict(path)
     # Only this process writes, so a short timeout does not block the event loop.
     conn = sqlite3.connect(str(path), timeout=0.1)
     try:
@@ -68,11 +72,23 @@ def _open_file(path: Path) -> sqlite3.Connection:
         problems = [row[0] for row in conn.execute("PRAGMA quick_check")]
         if problems != ["ok"]:
             raise _CorruptFileError(problems[0])
+        _restrict_companions(path)
         _create_schema(conn)
     except BaseException:
         conn.close()
         raise
     return conn
+
+
+def _restrict_companions(path: Path) -> None:
+    """The `-wal` and `-shm` files hold the same data as the database: owner-only too.
+
+    SQLite creates them on the first read in WAL mode (so before anything is written here) with
+    the database's mode on Linux, but with the directory's inherited ACL on Windows.
+    """
+    for suffix in ("-wal", "-shm"):
+        with contextlib.suppress(FileNotFoundError):
+            private_files.restrict(path.with_name(path.name + suffix))
 
 
 def _move_aside(path: Path) -> Path:

@@ -9,7 +9,6 @@ import argparse
 import base64
 import json
 import os
-import stat
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -27,6 +26,7 @@ from zerknij.modules.google.auth import (
     write_token_file,
 )
 from zerknij.modules.google.config import GOOGLE_SECTION, GoogleAccountName
+from zerknij.platform import private_files
 
 CONSENT_TIMEOUT_S = 300
 PERMISSIONS_URL = "https://myaccount.google.com/permissions"
@@ -114,7 +114,8 @@ def auth_google(
 
     client_file = paths.google_client_file(account)
     try:
-        mode = stat.S_IMODE(client_file.stat().st_mode)
+        correct = private_files.has_mode(client_file, 0o600)
+        permissions = "" if correct else private_files.describe(client_file)
     except FileNotFoundError:
         return _fail(
             f"Brak pliku klienta OAuth {client_file}. Pobierz JSON klienta typu Desktop app "
@@ -122,9 +123,10 @@ def auth_google(
         )
     except OSError as exc:
         return _fail(f"{client_file}: nie można odczytać pliku ({exc.strerror})")
-    if mode != 0o600:
+    if not correct:
         return _fail(
-            f"{client_file} ma uprawnienia {mode:o}; wymagane 600: chmod 600 {client_file}"
+            f"{client_file} ma uprawnienia {permissions}; wymagane {private_files.required()}: "
+            f"{private_files.fix_hint(client_file)}"
         )
 
     scopes = required_scopes(google, account)

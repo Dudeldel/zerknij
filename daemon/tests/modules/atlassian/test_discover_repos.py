@@ -27,6 +27,7 @@ from zerknij.modules.atlassian.bitbucket import API, BitbucketClient
 from zerknij.modules.atlassian.checks import check_repo_discovery
 from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
+from zerknij.platform import private_files
 
 REPOS = f"{API}/repositories/{WORKSPACE}"
 SECRETS = AtlassianSecrets(bitbucket=CREDENTIALS)
@@ -299,7 +300,7 @@ def setup_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "bitbucket:\n  email: ktos@example.invalid\n  api_token: test-token-bb-123\n",
         encoding="utf-8",
     )
-    secrets_file.chmod(0o600)
+    private_files.restrict(secrets_file)
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")

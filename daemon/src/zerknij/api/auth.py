@@ -3,11 +3,12 @@
 import hmac
 import os
 import secrets
-import stat
 from pathlib import Path
 
 from aiohttp import web
 from aiohttp.typedefs import Handler, Middleware
+
+from zerknij.platform import private_files
 
 MIN_TOKEN_LENGTH = 32
 UNAUTHORIZED_TEXT = "Brak lub niepoprawny token"
@@ -20,15 +21,17 @@ class TokenFileError(Exception):
 
 
 def read_api_token(path: Path) -> str:
-    """Reads the token, requiring mode 0600.
+    """Reads the token, requiring an owner-only file (mode 0600, an owner-only ACL on Windows).
 
     A missing file is FileNotFoundError (doctor and the CLI then hint at the first `run`), any other
     problem with the file is TokenFileError.
     """
     try:
-        mode = stat.S_IMODE(path.stat().st_mode)
-        if mode & 0o077:
-            raise TokenFileError(f"{path} ma uprawnienia {mode:o}; wymagane 600 (chmod 600 {path})")
+        if not private_files.is_private(path):
+            raise TokenFileError(
+                f"{path} ma uprawnienia {private_files.describe(path)}; "
+                f"wymagane {private_files.required()} ({private_files.fix_hint(path)})"
+            )
         token = path.read_text(encoding="ascii").strip()
     except FileNotFoundError:
         raise
@@ -42,7 +45,7 @@ def read_api_token(path: Path) -> str:
 
 
 def ensure_api_token(path: Path) -> str:
-    """Returns the existing token or creates a new one (32 bytes, urlsafe) in a 0600 file."""
+    """Returns the existing token or creates a new one (32 bytes, urlsafe) in an owner-only file."""
     try:
         return read_api_token(path)
     except FileNotFoundError:
@@ -55,6 +58,7 @@ def ensure_api_token(path: Path) -> str:
         raise TokenFileError(f"{path}: nie można utworzyć pliku tokenu ({exc.strerror})") from exc
     try:
         with os.fdopen(fd, "w", encoding="ascii") as handle:
+            private_files.restrict(path)  # before the token is written
             handle.write(token + "\n")
     except OSError as exc:
         # An empty file would block every following start ("token shorter…").
