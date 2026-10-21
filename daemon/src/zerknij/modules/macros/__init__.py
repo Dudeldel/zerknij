@@ -87,6 +87,7 @@ def _build(ctx: ModuleContext[MacrosSection, SecretsModel]) -> ModuleParts:
 MODULE: Module[MacrosSection, SecretsModel] = Module(
     id="macros",
     name="Makra",
+    package=__name__,
     section=MACROS_SECTION,
     build=_build,
     topics=(TopicSpec(TOPIC, MacrosData),),

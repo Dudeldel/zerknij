@@ -23,6 +23,7 @@ def _build(ctx: ModuleContext[MailConfig, SecretsModel]) -> ModuleParts:
 MODULE: Module[MailConfig, SecretsModel] = Module(
     id="mail",
     name="Poczta",
+    package=__name__,
     section=MAIL_SECTION,
     build=_build,
     # M5 (Thunderbird): sum of unread in the Odebrane (Inbox) folders of the accounts from the

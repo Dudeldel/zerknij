@@ -32,6 +32,7 @@ def sample_module(*topics: TopicSpec, events: tuple[EventSpec, ...] = ()) -> Mod
     return Module(
         id="sample",
         name="Sample",
+        package=__name__,
         section=SectionSpec("sample", SampleConfig),
         build=_build,
         topics=topics,

@@ -23,6 +23,7 @@ def _build(ctx: ModuleContext[WeatherConfig, SecretsModel]) -> ModuleParts:
 MODULE: Module[WeatherConfig, SecretsModel] = Module(
     id="weather",
     name="Pogoda",
+    package=__name__,
     section=WEATHER_SECTION,
     build=_build,
     topics=(TopicSpec("weather", WeatherData, lock="visible"),),

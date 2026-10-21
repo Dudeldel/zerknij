@@ -18,6 +18,7 @@ from pydantic import (
     model_validator,
 )
 
+from zerknij.core.i18n import DEFAULT_LANGUAGE, Language
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.modules import DEFAULT_LISTEN
 from zerknij.core.sections import C, SectionSpec
@@ -89,6 +90,7 @@ class UiConfig(_Strict):
     """Display client: directory with the built `index.html`, served under `/ui/`."""
 
     dir: Path | None = None
+    language: Language = DEFAULT_LANGUAGE
 
     @field_validator("dir")
     @classmethod

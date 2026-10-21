@@ -32,6 +32,7 @@ browser:
 # `uv run zerknij ui` otwiera okno Chrome 800x480 (token trafia do Chrome przez plik 0600).
 ui:
   dir: ~/Desktop/zerknij/display/build-web
+  # language: pl                    # język tekstów panelu ustawień: pl (domyślnie) albo en
 
 # Ekran na płytce ESP32-S3 przez kabel USB: daemon co 2 s szuka portu /dev/ttyACM* płytki
 # (303a:1001) i łączy się bez tokenu (treść poza `active` i tak ukrywa bramka). Przy `false`

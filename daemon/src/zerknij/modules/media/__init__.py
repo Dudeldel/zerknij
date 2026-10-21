@@ -22,6 +22,7 @@ def _build(ctx: ModuleContext[MediaConfig, SecretsModel]) -> ModuleParts:
 MODULE: Module[MediaConfig, SecretsModel] = Module(
     id="media",
     name="Muzyka",
+    package=__name__,
     section=MEDIA_SECTION,
     build=_build,
     # M7: hidden while locked (titles are content).

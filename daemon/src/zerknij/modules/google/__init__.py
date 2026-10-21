@@ -134,6 +134,7 @@ def _build(ctx: ModuleContext[GoogleSection, SecretsModel]) -> ModuleParts:
 MODULE: Module[GoogleSection, SecretsModel] = Module(
     id="google",
     name="Google",
+    package=__name__,
     section=GOOGLE_SECTION,
     build=_build,
     topics=(

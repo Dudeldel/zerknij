@@ -142,6 +142,7 @@ def _build(ctx: ModuleContext[AtlassianSection, AtlassianSecrets]) -> ModulePart
 MODULE: Module[AtlassianSection, AtlassianSecrets] = Module(
     id="atlassian",
     name="Atlassian",
+    package=__name__,
     section=ATLASSIAN_SECTION,
     build=_build,
     topics=(

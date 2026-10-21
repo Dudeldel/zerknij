@@ -95,6 +95,17 @@ def test_module_manifest_is_valid(module: Module[Any, Any]) -> None:
         assert _resolves_to(topic.model), topic.name
 
 
+@pytest.mark.parametrize(
+    "module", (*BUILTIN_MODULES, TEMPLATE_MODULE), ids=_ids((*BUILTIN_MODULES, TEMPLATE_MODULE))
+)
+def test_module_package_is_its_import_name(module: Module[Any, Any]) -> None:
+    assert (
+        module.package
+        == f"zerknij.modules.{'_template' if module is TEMPLATE_MODULE else module.id}"
+    )
+    assert importlib.import_module(module.package).MODULE is module
+
+
 def test_module_ids_are_unique() -> None:
     ids = _ids(MODULES)
     assert len(set(ids)) == len(ids)

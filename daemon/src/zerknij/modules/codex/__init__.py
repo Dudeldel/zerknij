@@ -63,6 +63,7 @@ def _build(ctx: ModuleContext[CodexConfig, SecretsModel]) -> ModuleParts:
 MODULE: Module[CodexConfig, SecretsModel] = Module(
     id="codex",
     name="Codex",
+    package=__name__,
     section=CODEX_SECTION,
     build=_build,
     topics=(

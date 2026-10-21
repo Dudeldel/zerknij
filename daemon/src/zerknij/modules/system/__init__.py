@@ -19,6 +19,7 @@ def _build(ctx: ModuleContext[SystemConfig, SecretsModel]) -> ModuleParts:
 MODULE: Module[SystemConfig, SecretsModel] = Module(
     id="system",
     name="Komputer",
+    package=__name__,
     section=SYSTEM_SECTION,
     build=_build,
     # Hidden while locked; volatile: kept only in memory, process names never reach SQLite.

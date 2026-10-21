@@ -150,6 +150,8 @@ class ModuleConfigError(Exception):
 class Module(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shared with the module
     id: str
     name: str
+    # The module's import name (manifests pass `__name__`); its text catalogs are in `i18n/`.
+    package: str
     section: SectionSpec[C, S]
     build: Callable[[ModuleContext[C, S]], ModuleParts]
     topics: tuple[TopicSpec, ...] = ()

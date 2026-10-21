@@ -304,7 +304,7 @@ def test_core_names_are_imported_from_where_the_guide_says(guide: str) -> None:
 
 def test_sections_are_numbered_in_order(guide: str) -> None:
     numbers = [int(n) for n in re.findall(r"^## (\d+)\. ", guide, re.MULTILINE)]
-    assert numbers == list(range(1, 14))
+    assert numbers == list(range(1, 15))
 
 
 @pytest.mark.parametrize(

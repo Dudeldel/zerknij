@@ -1,0 +1,120 @@
+[
+  {
+    "name": "plain text",
+    "catalog": {"a.plain": "Hello"},
+    "code": "a.plain",
+    "params": {},
+    "expected": "Hello"
+  },
+  {
+    "name": "one param",
+    "catalog": {"a.one": "Port {port} is busy"},
+    "code": "a.one",
+    "params": {"port": 8765},
+    "expected": "Port 8765 is busy"
+  },
+  {
+    "name": "several params and a repeated one",
+    "catalog": {"a.many": "{who} wrote {what} to {who}"},
+    "code": "a.many",
+    "params": {"who": "Ala", "what": "a letter"},
+    "expected": "Ala wrote a letter to Ala"
+  },
+  {
+    "name": "unused param is ignored",
+    "catalog": {"a.unused": "No placeholders"},
+    "code": "a.unused",
+    "params": {"extra": "x"},
+    "expected": "No placeholders"
+  },
+  {
+    "name": "non-ASCII text",
+    "catalog": {"a.pl": "Brak sekcji {name} w pliku"},
+    "code": "a.pl",
+    "params": {"name": "żółć"},
+    "expected": "Brak sekcji żółć w pliku"
+  },
+  {
+    "name": "list with the default separator",
+    "catalog": {"a.list": "Missing: {keys}"},
+    "code": "a.list",
+    "params": {"keys": ["a", "b", "c"]},
+    "expected": "Missing: a, b, c"
+  },
+  {
+    "name": "list with a custom separator",
+    "catalog": {"a.sep": "Missing: {keys|; }."},
+    "code": "a.sep",
+    "params": {"keys": ["a", "b", "c"]},
+    "expected": "Missing: a; b; c."
+  },
+  {
+    "name": "empty list",
+    "catalog": {"a.empty": "[{keys}]"},
+    "code": "a.empty",
+    "params": {"keys": []},
+    "expected": "[]"
+  },
+  {
+    "name": "one-element list",
+    "catalog": {"a.single": "[{keys|; }]"},
+    "code": "a.single",
+    "params": {"keys": ["only"]},
+    "expected": "[only]"
+  },
+  {
+    "name": "separator on a scalar is ignored",
+    "catalog": {"a.scalar": "{name|; }"},
+    "code": "a.scalar",
+    "params": {"name": "x"},
+    "expected": "x"
+  },
+  {
+    "name": "escaped braces",
+    "catalog": {"a.esc": "{{literal}} and {{{name}}}"},
+    "code": "a.esc",
+    "params": {"name": "x"},
+    "expected": "{literal} and {x}"
+  },
+  {
+    "name": "braces that are not a placeholder stay literal",
+    "catalog": {"a.lone": "a { b } c } d {1x}"},
+    "code": "a.lone",
+    "params": {},
+    "expected": "a { b } c } d {1x}"
+  },
+  {
+    "name": "nested message",
+    "catalog": {"a.outer": "Failed: {reason}", "a.inner": "port {port}"},
+    "code": "a.outer",
+    "params": {"reason": {"code": "a.inner", "params": {"port": 1}}},
+    "expected": "Failed: port 1"
+  },
+  {
+    "name": "nested message in a list",
+    "catalog": {"a.outer": "Problems: {items|; }", "a.inner": "port {port}"},
+    "code": "a.outer",
+    "params": {
+      "items": [
+        "plain",
+        {"code": "a.inner", "params": {"port": 1}},
+        {"code": "a.inner", "params": {"port": 2}}
+      ]
+    },
+    "expected": "Problems: plain; port 1; port 2"
+  },
+  {
+    "name": "nested message with a missing key renders the key",
+    "catalog": {"a.outer": "Failed: {reason}"},
+    "code": "a.outer",
+    "params": {"reason": {"code": "a.nowhere", "params": {}}},
+    "expected": "Failed: a.nowhere"
+  },
+  {
+    "name": "missing key renders the key",
+    "catalog": {"a.plain": "Hello"},
+    "code": "a.nowhere",
+    "params": {"x": 1},
+    "expected": "a.nowhere"
+  }
+]

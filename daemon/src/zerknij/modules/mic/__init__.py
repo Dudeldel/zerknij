@@ -22,6 +22,7 @@ def _build(ctx: ModuleContext[MicConfig, SecretsModel]) -> ModuleParts:
 MODULE: Module[MicConfig, SecretsModel] = Module(
     id="mic",
     name="Mikrofon",
+    package=__name__,
     section=MIC_SECTION,
     build=_build,
     # M7: hidden while locked.

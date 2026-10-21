@@ -45,6 +45,7 @@ def _build(ctx: ModuleContext[BrowserConfig, SecretsModel]) -> ModuleParts:
 MODULE: Module[BrowserConfig, SecretsModel] = Module(
     id="browser",
     name="Przeglądarka",
+    package=__name__,
     section=BROWSER_SECTION,
     build=_build,
     # M4: sum of unread counts from the tab titles of both messengers.

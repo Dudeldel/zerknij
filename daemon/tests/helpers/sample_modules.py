@@ -32,6 +32,7 @@ def sample_module(
     return Module(
         id=id,
         name=id.capitalize(),
+        package=__name__,
         section=SectionSpec(id, SampleConfig, default_enabled=default_enabled),
         build=build,
         topics=tuple(topics),

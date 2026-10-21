@@ -25,6 +25,18 @@ def test_relative_dir_is_rejected() -> None:
         UiConfig(dir=Path("display/build-web"))
 
 
+def test_language_defaults_to_pl() -> None:
+    assert UiConfig().language == "pl"
+    assert Config().ui.language == "pl"
+    assert Config.model_validate({"ui": {"language": "en"}}).ui.language == "en"
+
+
+@pytest.mark.parametrize("value", ["de", "PL", "", None, 1])
+def test_language_rejects_other_values(value: object) -> None:
+    with pytest.raises(ValidationError, match="language"):
+        Config.model_validate({"ui": {"language": value}})
+
+
 def test_unknown_key_is_rejected() -> None:
     with pytest.raises(ValidationError):
         Config.model_validate({"ui": {"dir": "/tmp/x", "port": 1}})

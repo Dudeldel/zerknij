@@ -26,6 +26,7 @@ def _build(ctx: ModuleContext[DiscordConfig, SecretsModel]) -> ModuleParts:
 MODULE: Module[DiscordConfig, SecretsModel] = Module(
     id="discord",
     name="Discord",
+    package=__name__,
     section=DISCORD_SECTION,
     build=_build,
     # While locked only the counter from LauncherEntry (without it the sum of the conversations'

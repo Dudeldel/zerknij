@@ -39,6 +39,7 @@ def _build(ctx: ModuleContext[ExampleConfig, ExampleSecrets]) -> ModuleParts:
 MODULE: Module[ExampleConfig, ExampleSecrets] = Module(
     id="example",
     name="Przykład",
+    package=__name__,
     section=EXAMPLE_SECTION,
     build=_build,
     topics=(TopicSpec("example", ExampleData, lock="counter", count=example_count),),

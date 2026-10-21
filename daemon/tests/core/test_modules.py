@@ -42,6 +42,7 @@ def make_module(**overrides: Any) -> Module[Any, Any]:
     fields: dict[str, Any] = {
         "id": "sample",
         "name": "Sample",
+        "package": __name__,
         "section": SectionSpec("sample", SampleConfig),
         "build": _build,
         "topics": (TopicSpec("sample", SampleTopic),),
