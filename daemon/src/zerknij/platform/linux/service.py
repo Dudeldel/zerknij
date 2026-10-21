@@ -138,6 +138,8 @@ class LinuxServiceInstaller:
             )
         state = result.stdout.strip() or "unknown"
         params = {"unit": UNIT_NAME, "state": state}
+        # One literal `Check(...)` per hint: `tests/test_check_codes.py` accepts only literal codes,
+        # so the hint code cannot be a variable.
         if state in SERVICE_STATES_WITH_LOGS:
             return Check(
                 "check_name.systemd_service",

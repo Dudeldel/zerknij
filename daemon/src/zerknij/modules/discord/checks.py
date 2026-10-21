@@ -24,12 +24,12 @@ async def check_discord(notifications: NotificationMonitor | None) -> Check:
     except NotificationMonitorError as exc:
         if exc.kind == DENIED:
             return Check(
-                "discord.check_name", False, "discord.check_denied", {"detail": exc.detail}
+                "discord.check_name", False, "discord.check.denied", {"detail": exc.detail}
             )
         return Check("discord.check_name", False, "check.no_session_bus")
     if running:
-        return Check("discord.check_name", True, "discord.check_running")
-    return Check("discord.check_name", True, "discord.check_not_running")
+        return Check("discord.check_name", True, "discord.check.running")
+    return Check("discord.check_name", True, "discord.check.not_running")
 
 
 def discord_checks(notifications: NotificationMonitor) -> list[DoctorCheck]:

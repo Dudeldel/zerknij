@@ -1,8 +1,8 @@
 {
-  "discord.check_denied": "access to the DBus bus monitor was denied ({detail})",
+  "discord.check.denied": "access to the DBus bus monitor was denied ({detail})",
+  "discord.check.not_running": "Discord is not running",
+  "discord.check.running": "Discord is running",
   "discord.check_name": "Discord",
-  "discord.check_not_running": "Discord is not running",
-  "discord.check_running": "Discord is running",
   "discord.error.command": "discord.command must be a non-empty list of non-empty strings without a NUL character",
   "discord.name": "Discord"
 }

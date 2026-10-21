@@ -21,9 +21,9 @@ async def check_mic(microphone: Microphone | None) -> Check:
         muted = await microphone.is_muted()
     except MicrophoneError as exc:
         return Check("mic.check_name", False, "check.message", {"message": exc.message})
-    answer = Message("mic.check_yes") if muted else Message("mic.check_no")
+    answer = Message("mic.check.yes") if muted else Message("mic.check.no")
     params: dict[str, Param] = {"source": source, "muted": answer}
-    return Check("mic.check_name", True, "mic.check_default_source", params)
+    return Check("mic.check_name", True, "mic.check.default_source", params)
 
 
 def mic_checks(microphone: Microphone) -> list[DoctorCheck]:

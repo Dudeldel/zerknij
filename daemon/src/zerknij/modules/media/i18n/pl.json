@@ -1,7 +1,7 @@
 {
+  "media.check.not_running": "odtwarzacz nie działa (temat media: available false)",
+  "media.check.running": "odtwarzacz działa",
   "media.check_name": "media ({player})",
-  "media.check_not_running": "odtwarzacz nie działa (temat media: available false)",
-  "media.check_running": "odtwarzacz działa",
   "media.error.player_name": "niepoprawna nazwa odtwarzacza MPRIS",
   "media.name": "Muzyka"
 }

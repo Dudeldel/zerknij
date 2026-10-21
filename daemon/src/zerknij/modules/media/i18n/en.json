@@ -1,7 +1,7 @@
 {
+  "media.check.not_running": "the player is not running (media topic: available false)",
+  "media.check.running": "the player is running",
   "media.check_name": "media ({player})",
-  "media.check_not_running": "the player is not running (media topic: available false)",
-  "media.check_running": "the player is running",
   "media.error.player_name": "invalid MPRIS player name",
   "media.name": "Music"
 }

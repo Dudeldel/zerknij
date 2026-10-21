@@ -24,8 +24,8 @@ async def check_media(config: MediaConfig, media: MediaControl | None) -> Check:
     except MediaError:
         return Check("media.check_name", False, "check.no_session_bus", name_params=name_params)
     if not running:
-        return Check("media.check_name", True, "media.check_not_running", name_params=name_params)
-    return Check("media.check_name", True, "media.check_running", name_params=name_params)
+        return Check("media.check_name", True, "media.check.not_running", name_params=name_params)
+    return Check("media.check_name", True, "media.check.running", name_params=name_params)
 
 
 def media_checks(config: MediaConfig, media: MediaControl) -> list[DoctorCheck]:

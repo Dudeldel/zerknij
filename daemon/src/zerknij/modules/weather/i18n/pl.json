@@ -1,5 +1,5 @@
 {
-  "weather.check_forecast": "{temp} °C, {description}",
+  "weather.check.forecast": "{temp} °C, {description}",
   "weather.check_name": "pogoda",
   "weather.name": "Pogoda"
 }

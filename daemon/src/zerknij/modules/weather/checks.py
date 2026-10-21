@@ -17,4 +17,4 @@ async def check_weather(
     except SourceFailure as exc:
         return [Check("weather.check_name", False, "check.message", {"message": exc.message})]
     params = {"temp": f"{data.temp_c:.1f}", "description": data.description}
-    return [Check("weather.check_name", True, "weather.check_forecast", params)]
+    return [Check("weather.check_name", True, "weather.check.forecast", params)]

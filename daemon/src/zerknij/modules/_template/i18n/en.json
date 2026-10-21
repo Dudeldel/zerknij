@@ -1,5 +1,5 @@
 {
-  "example.check_items": "items: {count}",
+  "example.check.items": "items: {count}",
   "example.check_name": "example",
   "example.error.web_url": "must be an http or https address with a host name",
   "example.name": "Example"
