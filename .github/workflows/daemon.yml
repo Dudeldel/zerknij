@@ -48,3 +48,7 @@ jobs:
       - name: Extension tests
         working-directory: daemon/extensions
         run: node --test
+
+      - name: Settings panel tests
+        working-directory: daemon/tests/settings_ui
+        run: node --test

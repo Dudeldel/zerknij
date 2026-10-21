@@ -24,6 +24,7 @@ from zerknij.secrets import SecretsError, load_secrets
 # aiohttp's default 5 min, because an action may run up to its limit in the registry.
 STATE_TIMEOUT_S = 10.0
 HTTP_UNAUTHORIZED = 401
+HTTP_CONFLICT = 409
 
 type _Subparsers = argparse._SubParsersAction[argparse.ArgumentParser]
 
@@ -56,6 +57,7 @@ def build_parser(
     )
     sub.add_parser("install-service", help="zainstaluj i uruchom unit systemd --user")
     sub.add_parser("ui", help="otwórz ekran (klient display) w oknie Chrome 800x480")
+    sub.add_parser("settings", help="otwórz panel ustawień w przeglądarce")
     add_module_commands(sub, modules)
     return parser
 
@@ -132,7 +134,15 @@ def _run() -> int:
     configure_logging(config.logging.level)
     masker.add(token, *secrets.mask_values())
     try:
-        asyncio.run(run_daemon(config, token=token, secrets=secrets, db_path=paths.state_db_file()))
+        asyncio.run(
+            run_daemon(
+                config,
+                token=token,
+                secrets=secrets,
+                db_path=paths.state_db_file(),
+                state_dir=paths.state_dir(),
+            )
+        )
     except ModuleStartupError as exc:
         print(exc, file=sys.stderr)
         return 2  # a configuration problem, as for ConfigError
@@ -162,6 +172,51 @@ def _ui() -> int:
         print(exc, file=sys.stderr)
         return 1
     print("Otwieram ekran w Chrome")
+    return 0
+
+
+async def _settings() -> int:
+    """A login code from the daemon (API token), then the panel through a private start page."""
+    from zerknij.platform import Capability, current_platform
+    from zerknij.platform.launcher import LaunchError
+    from zerknij.settings.access import CODE_PATH, PANEL_UNAVAILABLE_MESSAGE, panel_available
+    from zerknij.ui_launch import UiLaunchError, open_settings
+
+    launcher = current_platform().launcher
+    if launcher is None:
+        print(f"Brak {Capability.AppLauncher} na tej platformie", file=sys.stderr)
+        return 1
+    try:
+        config = load_config(paths.config_file())
+    except ConfigError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if not panel_available(config.api.host):
+        print(PANEL_UNAVAILABLE_MESSAGE, file=sys.stderr)
+        return 1
+    token = read_api_token(paths.api_token_file())
+    headers = {"Authorization": f"Bearer {token}"}
+    timeout = aiohttp.ClientTimeout(total=STATE_TIMEOUT_S)
+    async with (
+        aiohttp.ClientSession(headers=headers, timeout=timeout) as http,
+        http.post(f"{config.api.client_url}{CODE_PATH}") as response,
+    ):
+        if response.status == HTTP_CONFLICT:
+            # The running daemon listens elsewhere than the config file says now.
+            print(PANEL_UNAVAILABLE_MESSAGE, file=sys.stderr)
+            return 1
+        response.raise_for_status()
+        body = await response.json()
+    code = body.get("code") if isinstance(body, dict) else None
+    if not isinstance(code, str) or not code:
+        print("Odpowiedź daemona nie zawiera kodu logowania", file=sys.stderr)
+        return 1
+    try:
+        await open_settings(config, code, launcher=launcher)
+    except (UiLaunchError, LaunchError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print("Otwieram panel ustawień w przeglądarce")
     return 0
 
 
@@ -304,6 +359,8 @@ def main(
             return asyncio.run(_state(args.topic))
         if args.command == "action":
             return asyncio.run(_action(args.name, args.params))
+        if args.command == "settings":
+            return asyncio.run(_settings())
         return asyncio.run(_watch(args.topics))
     except FileNotFoundError:
         print(f"Brak {paths.api_token_file()}; czy daemon był uruchomiony?", file=sys.stderr)

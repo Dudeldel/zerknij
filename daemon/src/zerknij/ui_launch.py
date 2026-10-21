@@ -1,9 +1,10 @@
-"""`zerknij ui` (display, spec display §3.2): an 800x480 Chrome window with the display client.
+"""`zerknij ui` (display, spec display §3.2): an 800x480 Chrome window with the display client;
+`zerknij settings`: the settings panel in a normal browser window.
 
-The token does not go into Chrome's argv (the process list is visible to other users of the
-machine). Chrome gets the address of the `ui-start.html` file (0600, in the state directory), which
-redirects to the daemon's `/ui/?token=…`. The file stays on disk: Chrome reads it after the program
-starts.
+The token and the panel's login code do not go into Chrome's argv (the process list is visible to
+other users of the machine). Chrome gets the address of a start file (0600, in the state
+directory): `ui-start.html` redirects to the daemon's `/ui/?token=…`, `settings-start.html` to
+`/settings/login?code=…`. The file stays on disk: Chrome reads it after the program starts.
 """
 
 import json
@@ -17,11 +18,20 @@ from zerknij.api.ui import MISSING_UI_MESSAGE
 from zerknij.config import Config
 from zerknij.modules.browser import BROWSER_SECTION
 from zerknij.platform.launcher import AppLauncher
+from zerknij.settings.access import LOGIN_PATH, PANEL_HOST
 
 UI_START_FILE = "ui-start.html"
+SETTINGS_START_FILE = "settings-start.html"
 WINDOW_SIZE = "800,480"
 
-__all__ = ["MISSING_UI_MESSAGE", "UI_START_FILE", "UiLaunchError", "open_ui"]
+__all__ = [
+    "MISSING_UI_MESSAGE",
+    "SETTINGS_START_FILE",
+    "UI_START_FILE",
+    "UiLaunchError",
+    "open_settings",
+    "open_ui",
+]
 
 
 class UiLaunchError(Exception):
@@ -57,13 +67,32 @@ async def open_ui(config: Config, token: str, *, launcher: AppLauncher) -> Path:
         raise UiLaunchError(MISSING_UI_MESSAGE)
     start = paths.state_dir() / UI_START_FILE
     url = f"{config.api.client_url}/ui/?token={quote(token, safe='')}"
+    _write_start_page(start, url)
+    await launcher.launch(
+        [*_chrome_command(config), f"--app={start.as_uri()}", f"--window-size={WINDOW_SIZE}"]
+    )
+    return start
+
+
+async def open_settings(config: Config, code: str, *, launcher: AppLauncher) -> Path:
+    """Writes `settings-start.html` (the login code inside) and opens it in a normal browser
+    window; returns the file path. The panel is always at `http://127.0.0.1:<port>`.
+    """
+    start = paths.state_dir() / SETTINGS_START_FILE
+    url = f"http://{PANEL_HOST}:{config.api.port}{LOGIN_PATH}?code={quote(code, safe='')}"
+    _write_start_page(start, url)
+    await launcher.launch([*_chrome_command(config), start.as_uri()])
+    return start
+
+
+def _write_start_page(start: Path, url: str) -> None:
     try:
         _write_private_atomic(start, _start_page(url))
     except OSError as exc:
         raise UiLaunchError(f"Nie można zapisać {start}: {exc.strerror}") from exc
+
+
+def _chrome_command(config: Config) -> list[str]:
     # The browser module switched off (`enabled: false`) still leaves the default Chrome command.
     browser = config.section(BROWSER_SECTION) or BROWSER_SECTION.model()
-    await launcher.launch(
-        [*browser.chrome_command, f"--app={start.as_uri()}", f"--window-size={WINDOW_SIZE}"]
-    )
-    return start
+    return list(browser.chrome_command)

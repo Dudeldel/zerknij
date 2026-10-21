@@ -440,6 +440,25 @@ The "ekran USB" line is one of: disabled, no board connected, connected (port, f
 - **Link logs:** `journalctl --user -u zerknij | grep usb_display`. Link events carry only fixed fields (event, port, codes, numbers), never frame content.
 - **A second board or a second session:** the board gets a `busy` reply (close with code 4002) when another one is already connected.
 
+## Settings panel
+
+The daemon serves a settings panel under `http://127.0.0.1:<port>/settings/` (its files ship in the package, `src/zerknij/settings_ui/`, so it needs no `ui.dir`). It works when `api.listen` is `127.0.0.1:<port>` or `0.0.0.0:<port>`; otherwise `zerknij settings` answers "Panel ustawień wymaga api.listen na 127.0.0.1 albo 0.0.0.0". Its texts follow `ui.language` (`pl` or `en`).
+
+```bash
+uv run zerknij settings     # "Otwieram panel ustawień w przeglądarce"
+```
+
+The command asks the running daemon for a one-time login code (API token, valid 60 s, single use) and opens the browser of `zerknij ui` (`browser.chrome_command`) in a normal window at the file `~/.local/state/zerknij/settings-start.html` (0600), which sends the browser to `/settings/login?code=…`. The daemon swaps the code for a session cookie (`HttpOnly`, `SameSite=Strict`, 12 h, named after the port), signed with the key in `~/.local/state/zerknij/settings-cookie.key`, so a session survives a daemon restart. The API token never reaches the browser. Deleting the key file and restarting the daemon ends every panel session.
+
+The panel answers only at `127.0.0.1:<port>`: a request with another `Host` (`localhost`, a LAN address, another name) gets 403 `bad_host`, a request with a foreign `Origin` (or a change without `Origin`) 403 `bad_origin`.
+
+### Troubleshooting (settings panel)
+
+- **"Sesja panelu wygasła albo nie istnieje"** (the session expired or does not exist): the session is older than 12 h, the key file was deleted, or the page was opened by hand. Run `uv run zerknij settings` again.
+- **"Kod logowania jest nieważny albo został już użyty"** (invalid or used login code): the start page was opened more than 60 s after `zerknij settings`, or a second time. Run the command again.
+- **403 `bad_host`:** the address in the browser is not `http://127.0.0.1:<port>` (e.g. `localhost`). Open the panel with `uv run zerknij settings`.
+- **"Daemon nie odpowiada: …"** or **"Daemon odrzucił token …"**: as for `zerknij state`; check `systemctl --user status zerknij`.
+
 ## Day to day
 
 | What | Command |
@@ -464,6 +483,7 @@ The "ekran USB" line is one of: disabled, no board connected, connected (port, f
 | play and pause | `uv run zerknij action media.play_pause` |
 | mute the microphone | `uv run zerknij action mic.toggle_mute` |
 | display in an 800×480 Chrome window | `uv run zerknij ui` |
+| settings panel in the browser | `uv run zerknij settings` |
 | USB board and ModemManager state | `uv run zerknij doctor` ("ekran USB" lines) |
 
 ## Files
@@ -478,6 +498,8 @@ The "ekran USB" line is one of: disabled, no board connected, connected (port, f
 | `~/.config/zerknij/google/token-{work,private}.json` | Google account token (with refresh token), written by `zerknij auth google` | 0600 |
 | `~/.local/state/zerknij/state.db` | SQLite: last good state of topics, sets of seen IDs | 0600 |
 | `~/.local/state/zerknij/ui-start.html` | redirect with the token for the display window (from `zerknij ui`) | 0600 |
+| `~/.local/state/zerknij/settings-start.html` | redirect with the one-time login code for the settings panel (from `zerknij settings`) | 0600 |
+| `~/.local/state/zerknij/settings-cookie.key` | key signing the settings panel's session cookies, generated on first start | 0600 |
 | `~/.config/systemd/user/zerknij.service` | service unit (from `install-service`) | 0644 |
 | `~/.config/zerknij/claude-hook.sh` | Claude Code hook script (from `claude-hooks install`) | 0700 |
 | `~/.claude/settings.json.bak-<time>` | copy of `settings.json` before every change by `claude-hooks` | mode of the original |

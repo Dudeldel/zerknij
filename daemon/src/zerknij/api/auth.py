@@ -1,9 +1,14 @@
-"""API token (spec §5.1, §12): a 0600 file, required on every endpoint."""
+"""API token (spec §5.1, §12): a 0600 file, required on every endpoint but the settings panel's.
+
+The settings panel (`zerknij.settings`) authenticates with its own session cookie; its route
+handlers are marked with `token_exempt`.
+"""
 
 import hmac
 import os
 import secrets
 import stat
+from collections.abc import Callable
 from pathlib import Path
 
 from aiohttp import web
@@ -13,6 +18,7 @@ MIN_TOKEN_LENGTH = 32
 UNAUTHORIZED_TEXT = "Brak lub niepoprawny token"
 # API application token for code that runs before the middlewares (e.g. `Expect` handling).
 API_TOKEN_KEY = web.AppKey("zerknij_api_token", str)
+_TOKEN_EXEMPT_ATTR = "_zerknij_token_exempt"
 
 
 class TokenFileError(Exception):
@@ -25,29 +31,37 @@ def read_api_token(path: Path) -> str:
     A missing file is FileNotFoundError (doctor and the CLI then hint at the first `run`), any other
     problem with the file is TokenFileError.
     """
+    return _read_secret_file(path, min_length=MIN_TOKEN_LENGTH)
+
+
+def _read_secret_file(path: Path, *, min_length: int) -> str:
     try:
         mode = stat.S_IMODE(path.stat().st_mode)
         if mode & 0o077:
             raise TokenFileError(f"{path} ma uprawnienia {mode:o}; wymagane 600 (chmod 600 {path})")
-        token = path.read_text(encoding="ascii").strip()
+        value = path.read_text(encoding="ascii").strip()
     except FileNotFoundError:
         raise
     except OSError as exc:
         raise TokenFileError(f"{path}: nie można odczytać tokenu ({exc.strerror})") from exc
     except UnicodeDecodeError as exc:
         raise TokenFileError(f"{path}: token zawiera znaki spoza ASCII") from exc
-    if len(token) < MIN_TOKEN_LENGTH:
-        raise TokenFileError(f"{path}: token krótszy niż {MIN_TOKEN_LENGTH} znaków")
-    return token
+    if len(value) < min_length:
+        raise TokenFileError(f"{path}: token krótszy niż {min_length} znaków")
+    return value
 
 
-def ensure_api_token(path: Path) -> str:
-    """Returns the existing token or creates a new one (32 bytes, urlsafe) in a 0600 file."""
+def ensure_secret_file(path: Path, *, new_value: Callable[[], str], min_length: int) -> str:
+    """Returns the value of an existing 0600 secret file, or creates the file with `new_value()`.
+
+    The rules and messages are the API token's (`read_api_token`): mode 0600, ASCII, at least
+    `min_length` characters; a new file is created exclusively, in a 0700 directory.
+    """
     try:
-        return read_api_token(path)
+        return _read_secret_file(path, min_length=min_length)
     except FileNotFoundError:
         pass
-    token = secrets.token_urlsafe(32)
+    value = new_value()
     try:
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -55,12 +69,19 @@ def ensure_api_token(path: Path) -> str:
         raise TokenFileError(f"{path}: nie można utworzyć pliku tokenu ({exc.strerror})") from exc
     try:
         with os.fdopen(fd, "w", encoding="ascii") as handle:
-            handle.write(token + "\n")
+            handle.write(value + "\n")
     except OSError as exc:
         # An empty file would block every following start ("token shorter…").
         path.unlink(missing_ok=True)
         raise TokenFileError(f"{path}: nie można zapisać tokenu ({exc.strerror})") from exc
-    return token
+    return value
+
+
+def ensure_api_token(path: Path) -> str:
+    """Returns the existing token or creates a new one (32 bytes, urlsafe) in a 0600 file."""
+    return ensure_secret_file(
+        path, new_value=lambda: secrets.token_urlsafe(32), min_length=MIN_TOKEN_LENGTH
+    )
 
 
 def request_token(request: web.Request) -> str | None:
@@ -85,9 +106,26 @@ def request_authorized(request: web.Request) -> bool:
     return token_matches(request_token(request), request.app[API_TOKEN_KEY])
 
 
+def token_exempt(handler: Handler) -> Handler:
+    """Marks a route handler that checks access itself (the settings panel's `SettingsGuard`).
+
+    `auth_middleware` lets requests routed to such a handler through without the token. The mark
+    is on the matched route, not on a path prefix: a request that matches no route still needs the
+    token.
+    """
+    setattr(handler, _TOKEN_EXEMPT_ATTR, True)
+    return handler
+
+
+def is_token_exempt(handler: object) -> bool:
+    return getattr(handler, _TOKEN_EXEMPT_ATTR, False) is True
+
+
 def auth_middleware(expected: str) -> Middleware:
     @web.middleware
     async def middleware(request: web.Request, handler: Handler) -> web.StreamResponse:
+        if is_token_exempt(request.match_info.handler):
+            return await handler(request)
         if not token_matches(request_token(request), expected):
             raise web.HTTPUnauthorized(text=UNAUTHORIZED_TEXT)
         return await handler(request)

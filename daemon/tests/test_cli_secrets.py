@@ -107,4 +107,4 @@ def test_valid_secrets_go_to_daemon_and_masker(
     assert local.mask_text(EMAIL) == MASK
     assert local.mask_text(base64.b64encode(f"{EMAIL}:{JIRA_TOKEN}".encode()).decode()) == MASK
     assert local.mask_text(kwargs["token"]) == MASK
-    assert set(kwargs) == {"token", "secrets", "db_path"}
+    assert set(kwargs) == {"token", "secrets", "db_path", "state_dir"}

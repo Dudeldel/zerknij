@@ -1,0 +1,311 @@
+"""Access to the settings panel: a one-time login code, a signed session cookie and the guard.
+
+`zerknij settings` (which holds the API token) asks for a code at `POST /api/v1/settings/code`,
+and the browser exchanges it at `GET /settings/login?code=…` for the session cookie. The API token
+never reaches the browser.
+
+Every other panel request goes through `SettingsGuard` (plan, note 7): the connection must arrive
+on 127.0.0.1 with `Host: 127.0.0.1:<port>` (DNS rebinding), any `Origin` must be
+`http://127.0.0.1:<port>` and a request other than GET or HEAD must carry it, and the session
+cookie must be valid. `<port>` is the request's local port, so the rule holds with `api.listen`
+on `127.0.0.1:<port>` and on `0.0.0.0:<port>`.
+
+Codes expire by `clock.monotonic()`. A cookie carries its expiry as Unix seconds from
+`clock.now()`, so it stays valid across daemon restarts (the key is in the state directory).
+"""
+
+import hashlib
+import hmac
+import re
+import secrets
+from collections.abc import Mapping
+from html import escape
+from pathlib import Path
+
+from aiohttp import web
+from aiohttp.typedefs import Handler
+
+from zerknij.api.auth import ensure_secret_file, token_exempt
+from zerknij.api.server import error_response
+from zerknij.core.clock import Clock
+from zerknij.core.i18n import Message, Texts
+
+__all__ = [
+    "CODE_PATH",
+    "CODE_TTL_S",
+    "KEY_FILE_NAME",
+    "LOGIN_PATH",
+    "MAX_CODES",
+    "PANEL_HOST",
+    "PANEL_UNAVAILABLE_MESSAGE",
+    "SESSION_KEY",
+    "SESSION_TTL_S",
+    "LoginCodes",
+    "SessionCookies",
+    "SettingsGuard",
+    "access_routes",
+    "cookie_name",
+    "load_cookie_key",
+    "panel_available",
+    "render_page",
+]
+
+CODE_TTL_S = 60
+MAX_CODES = 8
+SESSION_TTL_S = 12 * 3600
+KEY_FILE_NAME = "settings-cookie.key"
+KEY_MIN_LENGTH = 32
+
+PANEL_HOST = "127.0.0.1"
+# `api.listen` hosts on which the panel is reachable at http://127.0.0.1:<port> (plan, note 17).
+PANEL_LISTEN_HOSTS = frozenset({"127.0.0.1", "0.0.0.0"})
+PANEL_UNAVAILABLE_MESSAGE = "Panel ustawień wymaga api.listen na 127.0.0.1 albo 0.0.0.0"
+
+CODE_PATH = "/api/v1/settings/code"
+LOGIN_PATH = "/settings/login"
+PANEL_PATH = "/settings/"
+
+BAD_HOST_MESSAGE = "Panel ustawień działa tylko pod adresem http://127.0.0.1"
+BAD_ORIGIN_MESSAGE = "Niedozwolone pochodzenie żądania (Origin)"
+# Methods a browser sends without `Origin` on a same-origin request (Fetch standard).
+SAFE_METHODS = frozenset({"GET", "HEAD"})
+
+# The session id of a request that passed the guard with a cookie.
+SESSION_KEY = web.RequestKey("zerknij_settings_session", str)
+
+_CODE_MAX_LENGTH = 128
+_COOKIE_VALUE = re.compile(r"([A-Za-z0-9_-]{22})\.([0-9]{1,12})\.([0-9a-f]{64})", re.ASCII)
+
+
+def cookie_name(port: int) -> str:
+    """Cookies do not tell ports apart, so instances on other ports use other names."""
+    return f"zerknij_settings_{port}"
+
+
+def panel_available(listen_host: str) -> bool:
+    return listen_host in PANEL_LISTEN_HOSTS
+
+
+def load_cookie_key(state_dir: Path) -> bytes:
+    """The cookie signing key from `state_dir` (created on first use, 0600); TokenFileError."""
+    value = ensure_secret_file(
+        state_dir / KEY_FILE_NAME,
+        new_value=lambda: secrets.token_urlsafe(32),
+        min_length=KEY_MIN_LENGTH,
+    )
+    return value.encode("ascii")
+
+
+class LoginCodes:
+    """One-time login codes: single use, valid `CODE_TTL_S`, at most `MAX_CODES` (oldest dropped).
+
+    Codes are kept by their SHA-256, so looking one up says nothing about the stored ones.
+    """
+
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+        self._expiry: dict[bytes, float] = {}  # insertion order: oldest first
+
+    def issue(self) -> str:
+        self._purge()
+        while len(self._expiry) >= MAX_CODES:
+            del self._expiry[next(iter(self._expiry))]
+        code = secrets.token_urlsafe(32)
+        self._expiry[_digest(code)] = self._clock.monotonic() + CODE_TTL_S
+        return code
+
+    def redeem(self, code: str) -> bool:
+        """True once for a valid code; the code is gone afterwards."""
+        self._purge()
+        if not code.isascii() or len(code) > _CODE_MAX_LENGTH:
+            return False
+        return self._expiry.pop(_digest(code), None) is not None
+
+    def _purge(self) -> None:
+        now = self._clock.monotonic()
+        for digest in [d for d, expiry in self._expiry.items() if expiry <= now]:
+            del self._expiry[digest]
+
+
+def _digest(code: str) -> bytes:
+    return hashlib.sha256(code.encode("ascii")).digest()
+
+
+class SessionCookies:
+    """Session cookie values `<session id>.<expiry>.<HMAC-SHA256>`, signed with `key`."""
+
+    def __init__(self, key: bytes, clock: Clock) -> None:
+        self._key = key
+        self._clock = clock
+
+    def issue(self) -> str:
+        session_id = secrets.token_urlsafe(16)
+        expiry = int(self._clock.now().timestamp()) + SESSION_TTL_S
+        return f"{session_id}.{expiry}.{self._mac(session_id, expiry)}"
+
+    def verify(self, value: str) -> str | None:
+        """The session id of a valid, unexpired value, or None."""
+        match = _COOKIE_VALUE.fullmatch(value)
+        if match is None:
+            return None
+        session_id, expiry_text, mac = match.groups()
+        expiry = int(expiry_text)
+        if not hmac.compare_digest(self._mac(session_id, expiry), mac):
+            return None
+        now = self._clock.now().timestamp()
+        if not now < expiry <= now + SESSION_TTL_S:
+            return None
+        return session_id
+
+    def _mac(self, session_id: str, expiry: int) -> str:
+        message = f"{session_id}.{expiry}".encode("ascii")
+        return hmac.new(self._key, message, hashlib.sha256).hexdigest()
+
+
+def _local_port(request: web.Request) -> int | None:
+    """The port of a connection that arrived on 127.0.0.1, else None."""
+    transport = request.transport
+    sockname = transport.get_extra_info("sockname") if transport is not None else None
+    if not isinstance(sockname, tuple) or len(sockname) < 2 or sockname[0] != PANEL_HOST:
+        return None
+    port = sockname[1]
+    return port if isinstance(port, int) else None
+
+
+class SettingsGuard:
+    """Host, Origin and session checks of the panel's routes (`protect`).
+
+    `headers` (the panel's security headers) go on every response of a protected route, and
+    `texts` gives the server-rendered pages their text.
+    """
+
+    def __init__(
+        self, key: bytes, clock: Clock, *, texts: Texts, headers: Mapping[str, str]
+    ) -> None:
+        self._key = key
+        self._clock = clock
+        self.texts = texts
+        self._headers = dict(headers)
+        self._cookies: dict[int, SessionCookies] = {}
+
+    def cookies(self, port: int) -> SessionCookies:
+        """The cookies of the instance on `port`, signed with a key derived for that port."""
+        cookies = self._cookies.get(port)
+        if cookies is None:
+            port_key = hmac.new(self._key, f"port:{port}".encode(), hashlib.sha256).digest()
+            cookies = self._cookies[port] = SessionCookies(port_key, self._clock)
+        return cookies
+
+    def protect(self, handler: Handler, *, api: bool = False, session: bool = True) -> Handler:
+        """`handler` behind the guard, marked token-exempt; `api` picks JSON over pages."""
+
+        async def guarded(request: web.Request) -> web.StreamResponse:
+            rejected = self._reject(request, api=api, session=session)
+            response = rejected if rejected is not None else await handler(request)
+            response.headers.update(self._headers)
+            return response
+
+        return token_exempt(guarded)
+
+    def page(self, key: str, *, status: int) -> web.Response:
+        """A server-rendered panel page with the catalog text `key`."""
+        return web.Response(
+            text=render_page(self.texts, key),
+            status=status,
+            content_type="text/html",
+            charset="utf-8",
+        )
+
+    def _reject(self, request: web.Request, *, api: bool, session: bool) -> web.Response | None:
+        port = _local_port(request)
+        own = f"{PANEL_HOST}:{port}"
+        if (
+            port is None
+            or request.headers.getall("Host", []) != [own]
+            or not request.raw_path.startswith("/")
+        ):
+            return error_response("bad_host", BAD_HOST_MESSAGE, status=403)
+        origins = request.headers.getall("Origin", [])
+        if any(origin != f"http://{own}" for origin in origins) or (
+            not origins and request.method not in SAFE_METHODS
+        ):
+            return error_response("bad_origin", BAD_ORIGIN_MESSAGE, status=403)
+        if not session:
+            return None
+        value = request.cookies.get(cookie_name(port))
+        session_id = self.cookies(port).verify(value) if value is not None else None
+        if session_id is None:
+            if api:
+                message = self.texts.render(Message("panel.session_missing"))
+                return error_response("unauthorized", message, status=401)
+            return self.page("panel.session_missing", status=401)
+        request[SESSION_KEY] = session_id
+        return None
+
+
+def render_page(texts: Texts, key: str | None, *, refresh_to: str | None = None) -> str:
+    """A minimal page (no scripts, no styles) with the panel title and the text `key`.
+
+    With `refresh_to`, the page navigates there at once (`<meta http-equiv="refresh">`) and links
+    to it instead of a text.
+    """
+    title = escape(texts.render(Message("panel.title")))
+    refresh = ""
+    if refresh_to is not None:
+        target = escape(refresh_to)
+        refresh = f'<meta http-equiv="refresh" content="0; url={target}">'
+        body = f'<a href="{target}">{title}</a>'
+    else:
+        body = escape(texts.render(Message(key))) if key is not None else ""
+    return (
+        "<!doctype html>\n"
+        f'<html lang="{escape(texts.language)}">\n'
+        '<head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"{refresh}<title>{title}</title></head>\n"
+        f"<body><main><h1>{title}</h1><p>{body}</p></main></body>\n"
+        "</html>\n"
+    )
+
+
+def access_routes(
+    guard: SettingsGuard, codes: LoginCodes, *, listen_host: str
+) -> list[web.RouteDef]:
+    """The code endpoint (API token, not guarded) and the login endpoint (guarded, no cookie)."""
+
+    async def issue_code(_request: web.Request) -> web.StreamResponse:
+        if not panel_available(listen_host):
+            return error_response("panel_unavailable", PANEL_UNAVAILABLE_MESSAGE, status=409)
+        return web.json_response(
+            {"code": codes.issue(), "expires_in": CODE_TTL_S},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    async def login(request: web.Request) -> web.StreamResponse:
+        port = _local_port(request)
+        assert port is not None  # the guard checked it
+        if not codes.redeem(request.query.get("code", "")):
+            return guard.page("panel.code_invalid", status=403)
+        # Not a 303: the browser arrives here from the `file://` start page, a cross-site
+        # navigation, and a redirect would keep the chain cross-site, so Chrome would not send the
+        # new `SameSite=Strict` cookie to `/settings/`. A navigation started by this page is
+        # same-site and carries it.
+        response = web.Response(
+            text=render_page(guard.texts, None, refresh_to=PANEL_PATH),
+            content_type="text/html",
+            charset="utf-8",
+        )
+        response.set_cookie(
+            cookie_name(port),
+            guard.cookies(port).issue(),
+            max_age=SESSION_TTL_S,
+            path="/",
+            httponly=True,
+            samesite="Strict",
+        )
+        return response
+
+    return [
+        web.post(CODE_PATH, issue_code),
+        web.get(LOGIN_PATH, guard.protect(login, session=False)),
+    ]

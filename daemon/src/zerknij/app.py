@@ -12,10 +12,11 @@ import httpx
 import structlog
 from aiohttp import web
 
-from zerknij import __version__, logging_setup
+from zerknij import __version__, logging_setup, paths
 from zerknij.actions.refresh import register_refresh
 from zerknij.actions.session import register_session_actions
 from zerknij.api import server as api_server
+from zerknij.api.auth import TokenFileError
 from zerknij.api.clients import ClientHub
 from zerknij.api.media_art import MediaArt, media_art_routes
 from zerknij.api.server import ApiServer
@@ -27,6 +28,7 @@ from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
+from zerknij.core.i18n import Texts
 from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
 from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ModuleParts, ServiceKey
 from zerknij.core.privacy import PrivacyGate
@@ -34,10 +36,12 @@ from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
 from zerknij.hubs.base import ExtensionHub
-from zerknij.i18n import load_texts
+from zerknij.i18n import core_catalog, load_texts
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability, Platform, current_platform
 from zerknij.secrets import Secrets
+from zerknij.settings import settings_routes
+from zerknij.settings.access import load_cookie_key
 from zerknij.sources.clock import ClockSource
 from zerknij.sources.health import (
     DaemonHealth,
@@ -76,6 +80,7 @@ class Daemon:
         extension_hubs: Sequence[ExtensionHub] = (),
         modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
         platform: Platform | None = None,
+        state_dir: Path | None = None,
     ) -> None:
         self.config = config
         self.platform = platform if platform is not None else current_platform()
@@ -90,6 +95,11 @@ class Daemon:
         self.extensions: dict[str, ExtensionHub] = {}
         for hub in extension_hubs:
             self._add_extension(hub)
+        # The settings panel's cookie key: before the database, so a failure leaves nothing open.
+        try:
+            settings_key = load_cookie_key(state_dir or paths.state_dir())
+        except TokenFileError as exc:
+            raise StartupError(str(exc)) from exc
         self.clock = clock or SystemClock()
         try:
             self.db = Database(db_path)
@@ -159,6 +169,12 @@ class Daemon:
                 *ui_routes(config.ui.dir / "index.html" if config.ui.dir else None),
                 *media_art_routes(self.media_art, self.hub.active),
                 *self._module_routes,
+                *settings_routes(
+                    key=settings_key,
+                    clock=self.clock,
+                    texts=Texts(config.ui.language, core_catalog(config.ui.language)),
+                    listen_host=config.api.host,
+                ),
             ],
         )
         self._started = False
@@ -418,9 +434,11 @@ async def _close_http_clients(clients: Sequence[httpx.AsyncClient]) -> None:
             log.warning("http_client_close_failed", exc_info=True)
 
 
-async def run_daemon(config: Config, *, token: str, secrets: Secrets, db_path: Path) -> None:
+async def run_daemon(
+    config: Config, *, token: str, secrets: Secrets, db_path: Path, state_dir: Path
+) -> None:
     """Runs until SIGTERM or SIGINT. When it cannot start, it raises StartupError."""
-    daemon = Daemon(config, token=token, db_path=db_path, secrets=secrets)
+    daemon = Daemon(config, token=token, db_path=db_path, secrets=secrets, state_dir=state_dir)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):

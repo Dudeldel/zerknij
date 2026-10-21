@@ -89,6 +89,7 @@ def make_daemon(
     clock: Clock | None = None,
     platform: Platform | None = None,
     modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
+    state_dir: Path | None = None,
     **sections: Any,
 ) -> Daemon:
     # `sections`: any other Config fields passed by name, e.g. browser=BrowserConfig(...); a
@@ -112,6 +113,7 @@ def make_daemon(
         extension_hubs=extension_hubs,
         modules=modules,
         platform=platform if platform is not None else private_bus_platform(private_bus),
+        state_dir=state_dir,
     )
 
 
@@ -601,7 +603,11 @@ async def test_run_daemon_stops_gracefully_on_signal(
     monkeypatch.setattr(app, "Daemon", RecordedDaemon)
     config = make_config(api=ApiConfig(listen="127.0.0.1:0"), claude=fake_claude())
     db_path = tmp_path / "state.db"
-    task = asyncio.create_task(run_daemon(config, token=TOKEN, secrets=Secrets(), db_path=db_path))
+    task = asyncio.create_task(
+        run_daemon(
+            config, token=TOKEN, secrets=Secrets(), db_path=db_path, state_dir=tmp_path / "state"
+        )
+    )
     try:
         # `active` only after the sources start, and signal handling is set up before the start.
         await wait_until(lambda: bool(daemons) and daemons[0].hub.active(), timeout=3)

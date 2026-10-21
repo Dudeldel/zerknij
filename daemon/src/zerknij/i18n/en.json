@@ -98,5 +98,8 @@
   "error.path_type": "Expected a path",
   "error.string_type": "Expected text",
   "error.too_long": "Too many items: at most {max_length}, got {actual_length}",
-  "error.too_short": "Too few items: at least {min_length}, got {actual_length}"
+  "error.too_short": "Too few items: at least {min_length}, got {actual_length}",
+  "panel.code_invalid": "The login code is invalid or already used. Run `zerknij settings` again.",
+  "panel.session_missing": "The panel session has expired or does not exist. Run `zerknij settings`.",
+  "panel.title": "Zerknij: settings"
 }

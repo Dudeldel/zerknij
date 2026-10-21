@@ -1,0 +1,14 @@
+# Third-party code in the settings panel
+
+The panel has no build step: these files are copied verbatim, without edits, from the npm
+tarballs below (the tarball checked against its npm `integrity`, each file against its SHA-256).
+The licence texts are in `vendor/`. None of the files in this table, nor this file, is served by
+the daemon except the three `.js` modules.
+
+| Package | Version | Licence | Tarball | npm `integrity` | Files (tarball → panel, SHA-256) |
+|---|---|---|---|---|---|
+| preact | 10.29.8 | MIT (`vendor/LICENSE-preact.txt`) | https://registry.npmjs.org/preact/-/preact-10.29.8.tgz | `sha512-ej2aVZ+vZ8WO7tvlQWRM9N63A0KzF9q4mWJfDUHgYaIofWY9hu74QdnQrjoPMmZi2/nZ5gN0bJCQF49xQqx09Q==` | `package/dist/preact.module.js` → `vendor/preact.module.js` (`c30e721ebfdc6e2ad4c18c14d2dfb82667829c8aec27de1207774e3fc16858a8`); `package/hooks/dist/hooks.module.js` → `vendor/hooks.module.js` (`a6ee626f2d01570592dd569a792e3f050154aa02890eead8c223fa3ed5aa3d5a`); `package/LICENSE` → `vendor/LICENSE-preact.txt` (`1fe6958409c8c257a70c587a18b6f7f412b179b456630790d30b2ec9a8e4b7d4`) |
+| htm | 3.1.1 | Apache-2.0 (`vendor/LICENSE-htm.txt`) | https://registry.npmjs.org/htm/-/htm-3.1.1.tgz | `sha512-983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==` | `package/dist/htm.module.js` → `vendor/htm.module.js` (`ab33dd3f38059b9be4d5f5350128eefb2356639c4e0bbe9d9e8b3ba75847e9e4`); `package/LICENSE` → `vendor/LICENSE-htm.txt` (`740725f7252e750af735d0028cc534970772f513331e9f68150fede8fb3ce00f`) |
+
+The panel binds htm to Preact's `h` itself (`htm.bind(h)` in `app.js`); `htm/preact` is not
+vendored. `tests/settings/test_vendor.py` pins the SHA-256 of every vendored file.
