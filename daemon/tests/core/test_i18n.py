@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from structlog.testing import capture_logs
@@ -25,13 +25,15 @@ VECTORS: list[dict[str, Any]] = json.loads(
 
 
 def _param(raw: Any) -> Param:
-    """A JSON parameter as the renderer takes it (an object is a nested message)."""
+    """A JSON parameter as the renderer takes it (an object is a nested message).
+
+    Nothing is filtered or converted: a value the renderer must reject reaches it as it is.
+    """
     if isinstance(raw, dict):
         return Message(raw["code"], {k: _param(v) for k, v in raw["params"].items()})
     if isinstance(raw, list):
-        return [p for p in (_param(item) for item in raw) if isinstance(p, str | Message)]
-    assert isinstance(raw, str | int)
-    return raw
+        return cast("Param", [_param(item) for item in raw])
+    return cast("Param", raw)
 
 
 def test_languages() -> None:
@@ -43,7 +45,12 @@ def test_languages() -> None:
 def test_vectors(case: dict[str, Any]) -> None:
     texts = Texts("pl", case["catalog"])
     message = Message(case["code"], {k: _param(v) for k, v in case["params"].items()})
-    assert texts.render(message) == case["expected"]
+    if "error" in case:
+        problem = {"missing_param": "missing parameter", "unsupported_value": "unsupported"}
+        with pytest.raises(TextsError, match=problem[case["error"]]):
+            texts.render(message)
+    else:
+        assert texts.render(message) == case["expected"]
 
 
 def test_list_param_default_and_custom_separator() -> None:
@@ -121,6 +128,23 @@ def test_message_to_json_nested() -> None:
     }
 
 
+def test_message_params_are_a_read_only_copy() -> None:
+    params: dict[str, Param] = {"x": "1"}
+    message = Message("k.a", params)
+    params["x"] = "2"
+    params["y"] = "3"
+    assert Texts("en", {"k.a": "{x}"}).render(message) == "1"
+    assert dict(message.params) == {"x": "1"}
+    with pytest.raises(TypeError):
+        message.params["x"] = "2"  # type: ignore[index]
+    assert message == Message("k.a", {"x": "1"})
+
+
+def test_message_is_not_hashable() -> None:
+    with pytest.raises(TypeError):
+        hash(Message("k.a"))
+
+
 def test_message_without_params_has_empty_params() -> None:
     assert Message("k.a").to_json() == {"code": "k.a", "params": {}}
 
@@ -140,6 +164,9 @@ def test_merge_accepts_prefixed_keys() -> None:
         ({}, {"weather": {"weathers.name": "x"}}, "weathers.name"),
         ({}, {"weather": {"weather": "x"}}, "weather"),
         ({"check.a": 1}, {}, "check.a"),
+        # A module id that is a core prefix would make a key valid in both catalogs.
+        ({}, {"check": {"check.name": "b"}}, "'check'"),
+        ({}, {"check_name": {"check_name.x": "b"}}, "'check_name'"),
     ],
 )
 def test_merge_rejects_keys_outside_their_prefix(
@@ -147,9 +174,3 @@ def test_merge_rejects_keys_outside_their_prefix(
 ) -> None:
     with pytest.raises(TextsError, match=problem):
         merge_catalogs("pl", core, modules)
-
-
-def test_merge_rejects_a_duplicate_key() -> None:
-    # A module id that is also a core prefix makes the same key valid in both catalogs.
-    with pytest.raises(TextsError, match=r"check\.name"):
-        merge_catalogs("pl", {"check.name": "a"}, {"check": {"check.name": "b"}})

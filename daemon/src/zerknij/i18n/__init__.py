@@ -19,9 +19,18 @@ __all__ = ["core_catalog", "load_texts", "module_catalog"]
 _cache: dict[tuple[Language, tuple[tuple[str, str], ...]], Texts] = {}
 
 
+def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key {key!r}")
+        result[key] = value
+    return result
+
+
 def _read(path: Traversable, label: str) -> dict[str, str]:
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_duplicates)
     except (OSError, ValueError) as exc:
         raise TextsError(f"{label}: cannot read the catalog ({exc})") from exc
     if not isinstance(raw, dict) or not all(isinstance(text, str) for text in raw.values()):
@@ -43,6 +52,11 @@ def load_texts(language: Language, modules: Sequence[Module[Any, Any]] = BUILTIN
     cache_key = (language, tuple((module.id, module.package) for module in modules))
     texts = _cache.get(cache_key)
     if texts is None:
+        ids = [module.id for module in modules]
+        if len(set(ids)) != len(ids):
+            raise TextsError(
+                f"duplicate module ids: {sorted({i for i in ids if ids.count(i) > 1})}"
+            )
         catalogs: Mapping[str, Mapping[str, str]] = {
             module.id: module_catalog(module, language) for module in modules
         }

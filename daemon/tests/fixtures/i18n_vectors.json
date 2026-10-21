@@ -1,120 +1,364 @@
 [
   {
     "name": "plain text",
-    "catalog": {"a.plain": "Hello"},
+    "catalog": {
+      "a.plain": "Hello"
+    },
     "code": "a.plain",
     "params": {},
     "expected": "Hello"
   },
   {
     "name": "one param",
-    "catalog": {"a.one": "Port {port} is busy"},
+    "catalog": {
+      "a.one": "Port {port} is busy"
+    },
     "code": "a.one",
-    "params": {"port": 8765},
+    "params": {
+      "port": 8765
+    },
     "expected": "Port 8765 is busy"
   },
   {
     "name": "several params and a repeated one",
-    "catalog": {"a.many": "{who} wrote {what} to {who}"},
+    "catalog": {
+      "a.many": "{who} wrote {what} to {who}"
+    },
     "code": "a.many",
-    "params": {"who": "Ala", "what": "a letter"},
+    "params": {
+      "who": "Ala",
+      "what": "a letter"
+    },
     "expected": "Ala wrote a letter to Ala"
   },
   {
     "name": "unused param is ignored",
-    "catalog": {"a.unused": "No placeholders"},
+    "catalog": {
+      "a.unused": "No placeholders"
+    },
     "code": "a.unused",
-    "params": {"extra": "x"},
+    "params": {
+      "extra": "x"
+    },
     "expected": "No placeholders"
   },
   {
     "name": "non-ASCII text",
-    "catalog": {"a.pl": "Brak sekcji {name} w pliku"},
+    "catalog": {
+      "a.pl": "Brak sekcji {name} w pliku"
+    },
     "code": "a.pl",
-    "params": {"name": "żółć"},
+    "params": {
+      "name": "żółć"
+    },
     "expected": "Brak sekcji żółć w pliku"
   },
   {
     "name": "list with the default separator",
-    "catalog": {"a.list": "Missing: {keys}"},
+    "catalog": {
+      "a.list": "Missing: {keys}"
+    },
     "code": "a.list",
-    "params": {"keys": ["a", "b", "c"]},
+    "params": {
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
     "expected": "Missing: a, b, c"
   },
   {
     "name": "list with a custom separator",
-    "catalog": {"a.sep": "Missing: {keys|; }."},
+    "catalog": {
+      "a.sep": "Missing: {keys|; }."
+    },
     "code": "a.sep",
-    "params": {"keys": ["a", "b", "c"]},
+    "params": {
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
     "expected": "Missing: a; b; c."
   },
   {
     "name": "empty list",
-    "catalog": {"a.empty": "[{keys}]"},
+    "catalog": {
+      "a.empty": "[{keys}]"
+    },
     "code": "a.empty",
-    "params": {"keys": []},
+    "params": {
+      "keys": []
+    },
     "expected": "[]"
   },
   {
     "name": "one-element list",
-    "catalog": {"a.single": "[{keys|; }]"},
+    "catalog": {
+      "a.single": "[{keys|; }]"
+    },
     "code": "a.single",
-    "params": {"keys": ["only"]},
+    "params": {
+      "keys": [
+        "only"
+      ]
+    },
     "expected": "[only]"
   },
   {
     "name": "separator on a scalar is ignored",
-    "catalog": {"a.scalar": "{name|; }"},
+    "catalog": {
+      "a.scalar": "{name|; }"
+    },
     "code": "a.scalar",
-    "params": {"name": "x"},
+    "params": {
+      "name": "x"
+    },
     "expected": "x"
   },
   {
     "name": "escaped braces",
-    "catalog": {"a.esc": "{{literal}} and {{{name}}}"},
+    "catalog": {
+      "a.esc": "{{literal}} and {{{name}}}"
+    },
     "code": "a.esc",
-    "params": {"name": "x"},
+    "params": {
+      "name": "x"
+    },
     "expected": "{literal} and {x}"
   },
   {
     "name": "braces that are not a placeholder stay literal",
-    "catalog": {"a.lone": "a { b } c } d {1x}"},
+    "catalog": {
+      "a.lone": "a { b } c } d {1x}"
+    },
     "code": "a.lone",
     "params": {},
     "expected": "a { b } c } d {1x}"
   },
   {
     "name": "nested message",
-    "catalog": {"a.outer": "Failed: {reason}", "a.inner": "port {port}"},
+    "catalog": {
+      "a.outer": "Failed: {reason}",
+      "a.inner": "port {port}"
+    },
     "code": "a.outer",
-    "params": {"reason": {"code": "a.inner", "params": {"port": 1}}},
+    "params": {
+      "reason": {
+        "code": "a.inner",
+        "params": {
+          "port": 1
+        }
+      }
+    },
     "expected": "Failed: port 1"
   },
   {
     "name": "nested message in a list",
-    "catalog": {"a.outer": "Problems: {items|; }", "a.inner": "port {port}"},
+    "catalog": {
+      "a.outer": "Problems: {items|; }",
+      "a.inner": "port {port}"
+    },
     "code": "a.outer",
     "params": {
       "items": [
         "plain",
-        {"code": "a.inner", "params": {"port": 1}},
-        {"code": "a.inner", "params": {"port": 2}}
+        {
+          "code": "a.inner",
+          "params": {
+            "port": 1
+          }
+        },
+        {
+          "code": "a.inner",
+          "params": {
+            "port": 2
+          }
+        }
       ]
     },
     "expected": "Problems: plain; port 1; port 2"
   },
   {
     "name": "nested message with a missing key renders the key",
-    "catalog": {"a.outer": "Failed: {reason}"},
+    "catalog": {
+      "a.outer": "Failed: {reason}"
+    },
     "code": "a.outer",
-    "params": {"reason": {"code": "a.nowhere", "params": {}}},
+    "params": {
+      "reason": {
+        "code": "a.nowhere",
+        "params": {}
+      }
+    },
     "expected": "Failed: a.nowhere"
   },
   {
     "name": "missing key renders the key",
-    "catalog": {"a.plain": "Hello"},
+    "catalog": {
+      "a.plain": "Hello"
+    },
     "code": "a.nowhere",
-    "params": {"x": 1},
+    "params": {
+      "x": 1
+    },
     "expected": "a.nowhere"
+  },
+  {
+    "name": "largest safe integer",
+    "catalog": {
+      "a.n": "{n}"
+    },
+    "code": "a.n",
+    "params": {
+      "n": 9007199254740991
+    },
+    "expected": "9007199254740991"
+  },
+  {
+    "name": "smallest safe integer",
+    "catalog": {
+      "a.n": "{n}"
+    },
+    "code": "a.n",
+    "params": {
+      "n": -9007199254740991
+    },
+    "expected": "-9007199254740991"
+  },
+  {
+    "name": "error: missing param",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {},
+    "error": "missing_param"
+  },
+  {
+    "name": "error: missing param next to a given one",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {
+      "y": "1"
+    },
+    "error": "missing_param"
+  },
+  {
+    "name": "error: boolean",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {
+      "x": true
+    },
+    "error": "unsupported_value"
+  },
+  {
+    "name": "error: float",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {
+      "x": 1.5
+    },
+    "error": "unsupported_value"
+  },
+  {
+    "name": "error: null",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {
+      "x": null
+    },
+    "error": "unsupported_value"
+  },
+  {
+    "name": "error: integer above the safe range",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {
+      "x": 9007199254740992
+    },
+    "error": "unsupported_value"
+  },
+  {
+    "name": "error: integer below the safe range",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {
+      "x": -9007199254740992
+    },
+    "error": "unsupported_value"
+  },
+  {
+    "name": "error: list with an integer",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {
+      "x": [
+        1,
+        "a"
+      ]
+    },
+    "error": "unsupported_value"
+  },
+  {
+    "name": "error: list with a boolean",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {
+      "x": [
+        "a",
+        false
+      ]
+    },
+    "error": "unsupported_value"
+  },
+  {
+    "name": "error: list with a nested list",
+    "catalog": {
+      "a.e": "v={x}"
+    },
+    "code": "a.e",
+    "params": {
+      "x": [
+        [
+          "a"
+        ]
+      ]
+    },
+    "error": "unsupported_value"
+  },
+  {
+    "name": "error: missing param inside a nested message",
+    "catalog": {
+      "a.e": "v={x}",
+      "a.inner": "port {port}"
+    },
+    "code": "a.e",
+    "params": {
+      "x": {
+        "code": "a.inner",
+        "params": {}
+      }
+    },
+    "error": "missing_param"
   }
 ]

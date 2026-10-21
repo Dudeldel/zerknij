@@ -2,13 +2,14 @@
 
 import json
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from zerknij.core.i18n import CORE_KEY_PREFIXES, LANGUAGES, Language, TextsError
 from zerknij.core.modules import Module
-from zerknij.i18n import core_catalog, load_texts, module_catalog
+from zerknij.i18n import _read, core_catalog, load_texts, module_catalog
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 
 MODULES = (*BUILTIN_MODULES, TEMPLATE_MODULE)
@@ -80,3 +81,23 @@ def test_load_texts_for_a_module_without_catalogs_fails() -> None:
     broken = dataclasses.replace(BUILTIN_MODULES[0], package="zerknij.core")
     with pytest.raises(TextsError, match=r"zerknij\.core"):
         load_texts("pl", (broken,))
+
+
+def test_duplicate_module_ids_are_rejected() -> None:
+    with pytest.raises(TextsError, match="duplicate module ids"):
+        load_texts("pl", (BUILTIN_MODULES[0], BUILTIN_MODULES[0]))
+
+
+def test_duplicate_keys_in_a_catalog_are_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "pl.json"
+    path.write_text('{"a.x": "1", "a.x": "2"}\n', encoding="utf-8")
+    with pytest.raises(TextsError, match=r"duplicate key 'a\.x'"):
+        _read(path, "test")
+
+
+def test_a_catalog_must_be_a_flat_object_of_texts(tmp_path: Path) -> None:
+    for content in ('["a"]', '{"a.x": 1}', "{", ""):
+        path = tmp_path / "pl.json"
+        path.write_text(content, encoding="utf-8")
+        with pytest.raises(TextsError):
+            _read(path, "test")

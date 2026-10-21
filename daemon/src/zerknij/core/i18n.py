@@ -9,8 +9,17 @@ A catalog is a flat `{key: text}` mapping per language. A text has placeholders:
 - `{{` and `}}`: a literal `{` and `}`.
 
 Anything else with a brace stays literal. Floats, dates and octal modes are formatted by the
-caller into a `str`. The JS renderer of the panel follows this grammar exactly; the cases both
-sides pass are in `tests/fixtures/i18n_vectors.json`.
+caller into a `str`. The JS renderer of the panel follows this grammar and these rules exactly;
+the cases both sides pass are in `tests/fixtures/i18n_vectors.json`.
+
+Failure rules (a JS twin must copy them):
+
+- a placeholder whose parameter is missing raises `TextsError` (also inside a nested message);
+- a parameter that is not a `str`, an `int`, a `Message` or a list raises `TextsError`: `bool`,
+  floats and `None` included; an `int` outside the JS safe-integer range, +-(2^53 - 1), too;
+- a list item that is not a `str` or a `Message` raises `TextsError`;
+- a code missing from the catalog renders as the code itself (and is logged once), whatever the
+  parameters.
 """
 
 from __future__ import annotations
@@ -18,7 +27,8 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from types import MappingProxyType
+from typing import Any, ClassVar, Literal
 
 import structlog
 
@@ -42,6 +52,8 @@ CORE_KEY_PREFIXES: tuple[str, ...] = (
 
 type Param = str | int | Message | Sequence[str | Message]
 
+# The largest `int` the JS renderer reads without a loss: 2^53 - 1.
+MAX_SAFE_INT = 2**53 - 1
 DEFAULT_SEPARATOR = ", "
 # One token per match, tried left to right: an escaped brace or a placeholder.
 _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z_][A-Za-z0-9_]*)(?:\|([^}]*))?\}")
@@ -57,6 +69,13 @@ class Message:
 
     code: str
     params: Mapping[str, Param] = field(default_factory=dict)
+
+    # Parameters may hold lists, so a message is not hashable.
+    __hash__: ClassVar[None] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        # A read-only copy: the caller's dict does not change what the message renders.
+        object.__setattr__(self, "params", MappingProxyType(dict(self.params)))
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -115,6 +134,8 @@ class Texts:
         if isinstance(value, str):
             return value
         if isinstance(value, int) and not isinstance(value, bool):
+            if abs(value) > MAX_SAFE_INT:
+                raise TextsError(f"{message.code}: unsupported value for parameter {name!r}")
             return str(value)
         if isinstance(value, Sequence):
             return separator.join(self._item(message, name, item) for item in value)
@@ -135,8 +156,8 @@ def merge_catalogs(
 ) -> Texts:
     """The core catalog and the module catalogs (by module id) as one `Texts`.
 
-    Core keys must carry a core prefix and a module's keys the prefix `<id>.`; a key in two
-    catalogs is an error.
+    Core keys must carry a core prefix and a module's keys the prefix `<id>.`, which must not be
+    a core prefix (so no key can be in two catalogs).
     """
     entries: dict[str, str] = {}
 
@@ -147,13 +168,13 @@ def merge_catalogs(
             )
         if not isinstance(text, str):
             raise TextsError(f"{language}: {owner} key {key!r} is not text")
-        if key in entries:
-            raise TextsError(f"{language}: duplicate key {key!r}")
         entries[key] = text
 
     for key, text in core.items():
         add("core", key, text, CORE_KEY_PREFIXES)
     for module_id, catalog in modules.items():
+        if f"{module_id}." in CORE_KEY_PREFIXES:
+            raise TextsError(f"{language}: module id {module_id!r} collides with a core key prefix")
         for key, text in catalog.items():
             add(f"module {module_id}", key, text, (f"{module_id}.",))
     return Texts(language, entries)

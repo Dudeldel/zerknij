@@ -64,7 +64,7 @@ cp -r src/zerknij/modules/_template src/zerknij/modules/<id>
 cp -r tests/modules/_template tests/modules/<id>
 rm -rf src/zerknij/modules/<id>/__pycache__ tests/modules/<id>/__pycache__
 perl -pi -e 's/_template/<id>/g; s/EXAMPLE/<ID>/g; s/Example/<Id>/g; s/example(?!\.com)/<id>/g' src/zerknij/modules/<id>/*.py src/zerknij/modules/<id>/i18n/*.json tests/modules/<id>/*.py
-grep -rn --include='*.py' 'TEMPLATE_MODULE\|example\|Przykład' src/zerknij/modules/<id> tests/modules/<id> | grep -v 'example\.com'
+grep -rn --include='*.py' --include='*.json' 'TEMPLATE_MODULE\|example\|Przykład' src/zerknij/modules/<id> tests/modules/<id> | grep -v 'example\.com'
 uv run ruff check --fix src tests
 uv run ruff format src tests
 ```
@@ -73,7 +73,7 @@ The perl line replaces the package name and `example`, `Example`, `EXAMPLE` ever
 
 - Every copied file's docstring: each one says what to change in that file; rewrite them all to describe the module.
 - The generic item wording the rename leaves: `<Id>Item`, `item_url`, `parse_items`, the Polish texts with "element" ("brak elementu…", "elementów: …") and the test data; rename them to the module's domain.
-- `src/zerknij/modules/<id>/__init__.py`: `name=` and `package=__name__` (the module's human-readable Polish name; the daemon does not show it anywhere yet, `zerknij doctor` names modules by id).
+- `src/zerknij/modules/<id>/__init__.py`: `name=` (the module's human-readable Polish name; the daemon does not show it anywhere yet, `zerknij doctor` names modules by id); `package=__name__` stays as is.
 - `src/zerknij/modules/<id>/i18n/pl.json` and `en.json`: the module's name in both languages, under the key `<id>.name` (the Polish one equals `name=`; section 13).
 - `src/zerknij/modules/<id>/config.py`: the default `url` (the real endpoint) and the fields (section 3). The tests follow the default: `test_app.py` mocks `URL` from `test_source.py` and builds the config without `url`, so change `URL` in `test_source.py` and the expected default in `test_config.py` together with it.
 - `src/zerknij/modules/<id>/client.py`: `SERVICE` is the service name used in every error message.
@@ -298,7 +298,7 @@ ctest --test-dir build-host --output-on-failure
 The settings panel shows texts in Polish and English (`ui.language`, default `pl`). They live in flat JSON catalogs, one per language: the core's in `src/zerknij/i18n/` and the module's in `src/zerknij/modules/<id>/i18n/` (`pl.json`, `en.json`; `Module.package`, the import name your manifest passes as `package=__name__`, tells the loader where they are). The CLI output is not translated.
 
 - A catalog is a flat `{key: text}` object, canonical: sorted keys, 2-space indent, no ASCII escapes, a trailing newline. Both languages have the same keys.
-- Every key of a module starts with `<id>.` and the catalog starts with `<id>.name`, the module's name (in Polish equal to `Module.name`). A key outside the prefix, or a duplicate, fails the load with `TextsError`; the core's keys start with `panel.`, `wizard.`, `error.`, `core.`, `check.`, `check_name.`, `disabled.` or `display_usb.`.
+- Every key of a module starts with `<id>.` and the catalog has `<id>.name`, the module's name (in Polish equal to `Module.name`). A key outside the prefix, or a duplicate, fails the load with `TextsError`; the core's keys start with `panel.`, `wizard.`, `error.`, `core.`, `check.`, `check_name.`, `disabled.` or `display_usb.`.
 - Code refers to a text by a `Message(code, params)` from `zerknij.core.i18n` (`to_json()` sends it to the panel); `load_texts(language)` from `zerknij.i18n` gives the `Texts` that renders it with `render(message)`. A missing key renders as the key and logs `i18n_missing_key` once; a missing parameter is a `TextsError`.
 - Placeholders: `{name}`; a list parameter is joined with `, ` or with the separator after a bar, `{name|; }`; `{{` and `}}` are literal braces; a `Message` parameter is rendered recursively in the same language. Floats, dates and octal modes are formatted by the caller into a `str`. The same grammar is rendered by the panel's JS; `tests/fixtures/i18n_vectors.json` holds the cases both sides pass.
 
