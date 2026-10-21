@@ -12,3 +12,14 @@ the daemon except the three `.js` modules.
 
 The panel binds htm to Preact's `h` itself (`htm.bind(h)` in `app.js`); `htm/preact` is not
 vendored. `tests/settings/test_vendor.py` pins the SHA-256 of every vendored file.
+
+## Macro icons
+
+`icons/<name>.svg` (one per name in `protocol/macro_icons.json`, served by the panel) are drawn from
+Material Symbols Rounded, Apache-2.0 (<https://github.com/google/material-design-icons>, commit
+`737e3324305806514d7909874fa1818ae1808232`,
+`variablefont/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf`, SHA-256
+`95b24392bb49efd1bc3e92cff4e2452ad094461bab7c97e7d8723fab97e330ca`): paths generated from the
+font by `display/tools/gen_macro_icon_svgs.py`, the same font and instance the display's icon
+font is converted from (`display/tools/gen-fonts.sh`). The Apache-2.0 text is not copied here;
+it is in the upstream repository at that commit (`LICENSE`).
