@@ -1,13 +1,15 @@
 """Platform skeleton: capabilities, `current_platform()`, `linux_platform()` overrides."""
 
+import sys
+
 import pytest
 
 from tests.helpers.platform import fake_platform
 from zerknij.platform import Capability, Platform, current_platform
-from zerknij.platform import linux as linux_platform_module
-from zerknij.platform.linux import linux_platform
 
-pytestmark = pytest.mark.linux_only
+if sys.platform == "linux":
+    from zerknij.platform import linux as linux_platform_module
+    from zerknij.platform.linux import linux_platform
 
 
 def test_available_lists_only_fields_that_are_set() -> None:
@@ -29,16 +31,23 @@ def test_capability_value_is_the_readable_name() -> None:
     assert f"Brak {Capability.NotificationMonitor}" == "Brak NotificationMonitor"
 
 
+@pytest.mark.linux_only
 def test_current_platform_on_linux() -> None:
     assert current_platform().name == "linux"
 
 
+@pytest.mark.windows_only
+def test_current_platform_on_windows() -> None:
+    assert current_platform().name == "windows"
+
+
 def test_current_platform_rejects_other_systems(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("sys.platform", "win32")
-    with pytest.raises(RuntimeError, match="win32"):
+    monkeypatch.setattr("sys.platform", "darwin")
+    with pytest.raises(RuntimeError, match="darwin"):
         current_platform()
 
 
+@pytest.mark.linux_only
 def test_linux_platform_override_replaces_capability() -> None:
     fake = object()
     platform = linux_platform(media=fake)
@@ -46,6 +55,7 @@ def test_linux_platform_override_replaces_capability() -> None:
     assert platform.media is fake
 
 
+@pytest.mark.linux_only
 def test_linux_platform_builds_no_default_for_an_override(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -59,6 +69,7 @@ def test_linux_platform_builds_no_default_for_an_override(
     assert platform.stats is None
 
 
+@pytest.mark.linux_only
 def test_linux_platform_rejects_unknown_override() -> None:
     with pytest.raises(TypeError):
         linux_platform(teleport=object())

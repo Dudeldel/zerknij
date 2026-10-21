@@ -75,3 +75,10 @@ def codex_home() -> Path:
 
 def codex_hook_script() -> Path:
     return config_dir() / "codex-hook.sh"
+
+
+def log_file() -> Path | None:
+    """The daemon's log file; `None` where stdout goes to a journal (Linux)."""
+    if platform_paths.uses_journal():
+        return None
+    return state_dir() / "logs" / "zerknij.log"

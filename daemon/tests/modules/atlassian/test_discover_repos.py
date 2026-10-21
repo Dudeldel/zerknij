@@ -17,6 +17,7 @@ from tests.helpers.bitbucket_fixtures import (
     repo_page,
     user_body,
 )
+from tests.helpers.platform import fake_platform
 from zerknij import cli, doctor
 from zerknij.cli import build_parser, main
 from zerknij.core.checks import Check
@@ -313,7 +314,8 @@ async def test_run_checks_adds_discovery_at_end_only_on_flag(
     mock_workspace(respx_mock, ["alpha", "beta"])
     respx_mock.get(pulls("alpha")).mock(return_value=MISS)
     respx_mock.get(pulls("beta")).mock(return_value=MISS)
-    checks = await run_checks(discover_repos=flag) if flag else await run_checks()
+    platform = fake_platform(launcher=object())
+    checks = await run_checks(discover_repos=flag, platform=platform)
     names = [check.name for check in checks]
     assert (NAME in names) is flag
     if flag:
@@ -335,7 +337,7 @@ def test_doctor_passes_flag_to_run_checks(monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(doctor, "run_checks", fake_run_checks)
     # Real logging setup caches loggers, which would hide them from later `capture_logs`.
-    monkeypatch.setattr(cli, "configure_logging", lambda level: None)
+    monkeypatch.setattr(cli, "configure_logging", lambda level, *, log_file=None: None)
     assert main(["doctor", "--discover-repos"]) == 0
     assert main(["doctor"]) == 0
     assert seen == [True, False]

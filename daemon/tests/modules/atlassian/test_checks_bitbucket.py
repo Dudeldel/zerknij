@@ -14,6 +14,7 @@ from tests.helpers.bitbucket_fixtures import (
     pull_request,
     user_body,
 )
+from tests.helpers.platform import fake_platform
 from zerknij.core.checks import Check
 from zerknij.doctor import run_checks
 from zerknij.modules.atlassian.bitbucket import API
@@ -94,7 +95,7 @@ async def test_run_checks_runs_bitbucket_after_dev_repo(
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)
-    names = [check.name for check in await run_checks()]
+    names = [check.name for check in await run_checks(platform=fake_platform(launcher=object()))]
     # The module's own lines in order; where the module sits is the registry's (`FINAL_ORDER`).
     jira = names.index("Jira")
     assert names[jira : jira + 3] == ["Jira", "dev_repo", "Bitbucket"]

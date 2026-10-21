@@ -33,6 +33,7 @@ from zerknij.doctor import (
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.claude.usage import USAGE_URL
+from zerknij.platform import paths as platform_paths
 from zerknij.platform.session_lock import SessionLockSink
 from zerknij.sources.session import OK, UNAVAILABLE
 
@@ -269,6 +270,27 @@ async def test_run_checks_reports_missing_service_installer(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     checks = await run_checks(platform=fake_platform())
     assert checks[-1] == Check("usługa", False, "Brak ServiceInstaller na tej platformie")
+
+
+async def test_log_line_without_journal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    config_dir, state_dir = tmp_path / "config", tmp_path / "state"
+    config_dir.mkdir()
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(state_dir))
+    monkeypatch.setattr(platform_paths, "uses_journal", lambda: False)
+    checks = await run_checks(platform=fake_platform(service=FixedService()))
+    service = checks.index(Check("usługa: test", True, "a"))
+    assert checks[service + 1] == Check("logi", True, str(state_dir / "logs" / "zerknij.log"))
+
+
+async def test_no_log_line_with_journal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(platform_paths, "uses_journal", lambda: True)
+    checks = await run_checks(platform=fake_platform(service=FixedService()))
+    assert "logi" not in [check.name for check in checks]
 
 
 def test_print_checks_marks_and_exit_code(capsys: pytest.CaptureFixture[str]) -> None:

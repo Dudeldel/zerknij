@@ -443,6 +443,9 @@ async def run_checks(
         checks.append(
             Check("usługa", False, f"Brak {Capability.ServiceInstaller} na tej platformie")
         )
+    log_file = paths.log_file()
+    if log_file is not None:
+        checks.append(Check("logi", True, str(log_file)))
     if token is not None:
         api = config.api if config else ApiConfig()
         checks.append(await check_daemon(api, token))

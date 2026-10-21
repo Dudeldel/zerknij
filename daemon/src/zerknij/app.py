@@ -2,7 +2,6 @@
 
 import asyncio
 import inspect
-import signal
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
@@ -36,6 +35,7 @@ from zerknij.core.supervisor import Supervisor
 from zerknij.hubs.base import ExtensionHub
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability, Platform, current_platform
+from zerknij.platform.processes import install_stop_handlers
 from zerknij.secrets import Secrets
 from zerknij.sources.clock import ClockSource
 from zerknij.sources.health import (
@@ -412,12 +412,13 @@ async def _close_http_clients(clients: Sequence[httpx.AsyncClient]) -> None:
 
 
 async def run_daemon(config: Config, *, token: str, secrets: Secrets, db_path: Path) -> None:
-    """Runs until SIGTERM or SIGINT. When it cannot start, it raises StartupError."""
+    """Runs until it is asked to stop (SIGTERM or SIGINT; Ctrl+C or Ctrl+Break on Windows).
+
+    When it cannot start, it raises StartupError.
+    """
     daemon = Daemon(config, token=token, db_path=db_path, secrets=secrets)
     stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, stop.set)
+    install_stop_handlers(asyncio.get_running_loop(), stop.set)
     await daemon.start()
     await stop.wait()
     try:

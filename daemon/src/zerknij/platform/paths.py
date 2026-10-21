@@ -10,6 +10,10 @@ def _backend() -> ModuleType:
         from zerknij.platform.linux import paths
 
         return paths
+    if sys.platform == "win32":
+        from zerknij.platform.windows import paths as windows_paths
+
+        return windows_paths
     raise RuntimeError(f"Nieobsługiwana platforma: {sys.platform}")
 
 
@@ -26,6 +30,20 @@ def state_home() -> Path:
 
 
 def user_unit_dir() -> Path:
-    """Directory of the user's service units."""
+    """Directory of the user's service units (systemd; Windows has none)."""
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError(f"Nieobsługiwana platforma: {sys.platform}")
     result: Path = _backend().user_unit_dir()
+    return result
+
+
+def uses_journal() -> bool:
+    """Whether the daemon's stdout goes to the system journal (Linux) rather than a log file."""
+    result: bool = _backend().uses_journal()
+    return result
+
+
+def daemon_executable(prefix: Path) -> Path:
+    """The daemon's executable for the service, from the venv prefix (`sys.prefix`)."""
+    result: Path = _backend().daemon_executable(prefix)
     return result

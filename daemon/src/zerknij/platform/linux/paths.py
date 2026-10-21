@@ -18,3 +18,12 @@ def state_home() -> Path:
 
 def user_unit_dir() -> Path:
     return config_home() / "systemd" / "user"
+
+
+def uses_journal() -> bool:
+    """Whether stdout goes to a journal: yes, under systemd."""
+    return True
+
+
+def daemon_executable(prefix: Path) -> Path:
+    return prefix / "bin" / "zerknij"

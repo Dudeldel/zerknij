@@ -6,6 +6,8 @@ import pytest
 
 from zerknij.platform import paths
 
+pytestmark = pytest.mark.linux_only
+
 
 def test_config_home_and_unit_dir_follow_xdg(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -39,3 +41,12 @@ def test_state_home_defaults_to_home(monkeypatch: pytest.MonkeyPatch, value: str
     else:
         monkeypatch.setenv("XDG_STATE_HOME", value)
     assert paths.state_home() == Path.home() / ".local" / "state"
+
+
+def test_linux_daemon_executable_is_bin_zerknij() -> None:
+    prefix = Path("/opt/zerknij/.venv")
+    assert paths.daemon_executable(prefix) == prefix / "bin" / "zerknij"
+
+
+def test_linux_uses_journal() -> None:
+    assert paths.uses_journal() is True

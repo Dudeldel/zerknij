@@ -1,0 +1,25 @@
+"""`windows_platform()` (`zerknij.platform.windows.factory`)."""
+
+import pytest
+
+from zerknij.platform import Capability
+from zerknij.platform.windows import windows_platform
+
+pytestmark = pytest.mark.windows_only
+
+
+def test_windows_platform_name() -> None:
+    platform = windows_platform()
+    assert platform.name == "windows"
+
+
+def test_override_replaces_capability() -> None:
+    fake = object()
+    platform = windows_platform(media=fake)
+    assert platform.media is fake
+    assert Capability.MediaControl in platform.available()
+
+
+def test_unknown_override_rejected() -> None:
+    with pytest.raises(TypeError):
+        windows_platform(teleport=object())

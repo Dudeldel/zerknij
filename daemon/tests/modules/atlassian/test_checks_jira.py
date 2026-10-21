@@ -17,6 +17,7 @@ from tests.helpers.jira_fixtures import (
     search_page,
     status_list,
 )
+from tests.helpers.platform import fake_platform
 from zerknij.core.checks import Check
 from zerknij.doctor import module_checks, run_checks
 from zerknij.modules import browser
@@ -24,7 +25,6 @@ from zerknij.modules.atlassian import MODULE
 from zerknij.modules.atlassian.checks import check_jira
 from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
-from zerknij.platform import current_platform
 from zerknij.secrets import Secrets
 
 SECRETS = AtlassianSecrets(jira=CREDENTIALS)
@@ -117,7 +117,7 @@ async def test_run_checks_runs_jira_first_in_the_module(
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)
-    names = [check.name for check in await run_checks()]
+    names = [check.name for check in await run_checks(platform=fake_platform(launcher=object()))]
     # The module's own lines in order; where the module sits is the registry's (`FINAL_ORDER`).
     statuses = names.index("Jira: statusy")
     assert names[statuses : statuses + 4] == ["Jira: statusy", "Jira", "dev_repo", "Bitbucket"]
@@ -130,12 +130,12 @@ async def test_module_without_credentials_gives_the_module_line() -> None:
     config = make_config(jira=jira_config())
     modules = [browser.MODULE, MODULE]
     checks, optional = await module_checks(
-        config, None, current_platform(), modules, options=["discover-repos"]
+        config, None, fake_platform(launcher=object()), modules, options=["discover-repos"]
     )
     assert checks == [Check("moduł atlassian", False, "pominięto: błąd secrets.yaml")]
     assert optional == []
     checks, optional = await module_checks(
-        config, Secrets(), current_platform(), modules, options=["discover-repos"]
+        config, Secrets(), fake_platform(launcher=object()), modules, options=["discover-repos"]
     )
     assert checks == [Check("moduł atlassian", False, "Brak sekcji atlassian.jira w secrets.yaml")]
     assert optional == []
@@ -146,7 +146,10 @@ async def test_without_secrets_dev_repo_only_still_runs_the_checks(tmp_path: Pat
     skip the module.
     """
     checks, _ = await module_checks(
-        make_config(dev_repo=tmp_path), None, current_platform(), [browser.MODULE, MODULE]
+        make_config(dev_repo=tmp_path),
+        None,
+        fake_platform(launcher=object()),
+        [browser.MODULE, MODULE],
     )
     assert [check.name for check in checks] == ["Jira", "dev_repo", "Bitbucket"]
 
@@ -155,7 +158,9 @@ async def test_module_runs_the_checks_in_order(respx_mock: respx.MockRouter) -> 
     mock_ok(respx_mock)
     config = make_config(jira=jira_config())
     secrets = make_secrets(jira=CREDENTIALS)
-    checks, _ = await module_checks(config, secrets, current_platform(), [browser.MODULE, MODULE])
+    checks, _ = await module_checks(
+        config, secrets, fake_platform(launcher=object()), [browser.MODULE, MODULE]
+    )
     assert checks == [
         Check("Jira: statusy", True, "3 nazw z atlassian.jira.statuses istnieje"),
         Check("Jira", True, f"2 ticketów, API: {SITE}"),

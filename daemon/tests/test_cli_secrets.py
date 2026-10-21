@@ -36,7 +36,7 @@ def fake_run(monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict[str, Any]], Sec
 
     local = SecretMasker()
     monkeypatch.setattr("zerknij.app.run_daemon", run_daemon)
-    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level, *, log_file=None: None)
     monkeypatch.setattr("zerknij.cli.masker", local)
     return calls, local
 

@@ -1,44 +1,67 @@
 import os
-import pwd
+import sys
 from pathlib import Path
 
 import pytest
 
 from zerknij import paths
+from zerknij.platform import paths as platform_paths
+
+if sys.platform == "linux":
+    import pwd
+
+# The platform's base-directory variable and the default below the home directory.
+if sys.platform == "win32":
+    CONFIG_VAR, CONFIG_DEFAULT = "APPDATA", ("AppData", "Roaming")
+    STATE_VAR, STATE_DEFAULT = "LOCALAPPDATA", ("AppData", "Local")
+    REAL_HOME = Path.home()  # before the autouse fixture points `USERPROFILE` at `tmp_path`
+else:
+    CONFIG_VAR, CONFIG_DEFAULT = "XDG_CONFIG_HOME", (".config",)
+    STATE_VAR, STATE_DEFAULT = "XDG_STATE_HOME", (".local", "state")
 
 
-def test_config_dir_override_wins_over_xdg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def real_home() -> Path:
+    if sys.platform == "win32":
+        return REAL_HOME
+    return Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+def test_config_dir_override_wins_over_the_base(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "override"))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv(CONFIG_VAR, str(tmp_path / "base"))
     assert paths.config_dir() == tmp_path / "override"
 
 
 def test_config_dir_ignores_empty_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", "")
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-    assert paths.config_dir() == tmp_path / "xdg" / "zerknij"
+    monkeypatch.setenv(CONFIG_VAR, str(tmp_path / "base"))
+    assert paths.config_dir() == tmp_path / "base" / "zerknij"
 
 
-def test_config_dir_defaults_to_home(tmp_path: Path) -> None:
-    assert paths.config_dir() == Path.home() / ".config" / "zerknij"
-    assert paths.config_dir() == tmp_path / "home" / ".config" / "zerknij"
+def test_config_dir_defaults_to_the_profile(tmp_path: Path) -> None:
+    assert paths.config_dir() == Path.home().joinpath(*CONFIG_DEFAULT, "zerknij")
+    assert paths.config_dir() == tmp_path.joinpath("home", *CONFIG_DEFAULT, "zerknij")
 
 
-def test_state_dir_override_wins_over_xdg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_state_dir_override_wins_over_the_base(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "override"))
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv(STATE_VAR, str(tmp_path / "base"))
     assert paths.state_dir() == tmp_path / "override"
 
 
 def test_state_dir_ignores_empty_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", "")
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg"))
-    assert paths.state_dir() == tmp_path / "xdg" / "zerknij"
+    monkeypatch.setenv(STATE_VAR, str(tmp_path / "base"))
+    assert paths.state_dir() == tmp_path / "base" / "zerknij"
 
 
-def test_state_dir_defaults_to_home(tmp_path: Path) -> None:
-    assert paths.state_dir() == Path.home() / ".local" / "state" / "zerknij"
-    assert paths.state_dir() == tmp_path / "home" / ".local" / "state" / "zerknij"
+def test_state_dir_defaults_to_the_profile(tmp_path: Path) -> None:
+    assert paths.state_dir() == Path.home().joinpath(*STATE_DEFAULT, "zerknij")
+    assert paths.state_dir() == tmp_path.joinpath("home", *STATE_DEFAULT, "zerknij")
 
 
 def test_files_live_in_their_dirs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -80,12 +103,12 @@ def test_claude_files_live_in_their_dirs(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
 
 def test_claude_settings_file_is_not_in_the_real_home(tmp_path: Path) -> None:
-    real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
     settings = paths.claude_settings_file()
     assert settings == tmp_path / "claude" / "settings.json"
-    assert not settings.is_relative_to(real_home / ".claude")
+    assert not settings.is_relative_to(real_home() / ".claude")
     assert (
-        paths.claude_hook_script() == tmp_path / "home" / ".config" / "zerknij" / "claude-hook.sh"
+        paths.claude_hook_script()
+        == tmp_path.joinpath("home", *CONFIG_DEFAULT, "zerknij") / "claude-hook.sh"
     )
 
 
@@ -108,6 +131,20 @@ def test_codex_home_defaults_to_home(monkeypatch: pytest.MonkeyPatch, tmp_path: 
 def test_codex_hook_script_lives_in_the_config_dir(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    assert paths.codex_hook_script() == tmp_path / "home" / ".config" / "zerknij" / "codex-hook.sh"
+    config = tmp_path.joinpath("home", *CONFIG_DEFAULT, "zerknij")
+    assert paths.codex_hook_script() == config / "codex-hook.sh"
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "cfg"))
     assert paths.codex_hook_script() == tmp_path / "cfg" / "codex-hook.sh"
+
+
+def test_log_file_is_none_with_journal(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform_paths, "uses_journal", lambda: True)
+    assert paths.log_file() is None
+
+
+def test_log_file_under_state_dir_without_journal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(platform_paths, "uses_journal", lambda: False)
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    assert paths.log_file() == tmp_path / "state" / "logs" / "zerknij.log"

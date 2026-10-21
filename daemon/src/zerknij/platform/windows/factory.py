@@ -1,0 +1,46 @@
+"""The Windows `Platform`: every capability by default, replaceable by field name."""
+
+import sys
+
+assert sys.platform == "win32"
+
+from collections.abc import Callable
+from typing import Any
+
+from zerknij.platform.base import Platform
+
+
+def build(**overrides: Any) -> Platform:
+    """Every Windows capability; `overrides` replace individual ones by field name.
+
+    Defaults are built only when not overridden. Capabilities are filled in by their tasks;
+    until then each defaults to `None`, which disables the modules that require it.
+    """
+    session_lock = _pick(overrides, "session_lock", lambda: None)
+    media = _pick(overrides, "media", lambda: None)
+    microphone = _pick(overrides, "microphone", lambda: None)
+    launcher = _pick(overrides, "launcher", lambda: None)
+    terminal = _pick(overrides, "terminal", lambda: None)
+    service = _pick(overrides, "service", lambda: None)
+    stats = _pick(overrides, "stats", lambda: None)
+    serial = _pick(overrides, "serial", lambda: None)
+    notifications = _pick(overrides, "notifications", lambda: None)
+    if overrides:
+        raise TypeError(f"Unknown platform capabilities: {', '.join(sorted(overrides))}")
+    return Platform(
+        name="windows",
+        session_lock=session_lock,
+        media=media,
+        microphone=microphone,
+        launcher=launcher,
+        terminal=terminal,
+        service=service,
+        stats=stats,
+        serial=serial,
+        notifications=notifications,
+    )
+
+
+def _pick[T](overrides: dict[str, Any], name: str, build: Callable[[], T]) -> T | Any:
+    """The override for `name` (removed from `overrides`), otherwise a freshly built default."""
+    return overrides.pop(name) if name in overrides else build()

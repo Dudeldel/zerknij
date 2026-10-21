@@ -2,6 +2,7 @@ import json
 import logging
 import types
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -14,6 +15,8 @@ from pydantic import BaseModel
 from zerknij.logging_setup import (
     AIOHTTP_SERVER_LOGGERS,
     HANDLER_NAME,
+    LOG_BACKUPS,
+    LOG_MAX_BYTES,
     MASK,
     SecretMasker,
     configure_logging,
@@ -527,3 +530,90 @@ def test_configure_installs_the_filter_once_on_aiohttp_server_loggers(
     finally:
         for name in AIOHTTP_SERVER_LOGGERS:
             logging.getLogger(name).removeFilter(http_parser_error_filter)
+
+
+@pytest.fixture
+def file_logging() -> Iterator[Callable[..., None]]:
+    """Calls `configure_logging` with a log file and restores the logging state afterwards."""
+    root = logging.getLogger()
+    root_level = root.level
+    pinned_levels = {name: logging.getLogger(name).level for name in PINNED_LOGGERS}
+    before = list(root.handlers)
+
+    def _configure(path: Path | None, level: str = "INFO") -> None:
+        configure_logging(level, log_file=path)
+        global_masker.add(SECRET)
+
+    yield _configure
+
+    structlog.reset_defaults()
+    for handler in [h for h in root.handlers if h not in before]:
+        root.removeHandler(handler)
+        handler.close()
+    root.setLevel(root_level)
+    for name, level in pinned_levels.items():
+        logging.getLogger(name).setLevel(level)
+    global_masker.clear()
+
+
+def read_log(path: Path) -> list[dict[str, Any]]:
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+    return parse(path.read_text(encoding="utf-8"))
+
+
+def test_log_file_gets_masked_json_lines(
+    file_logging: Callable[..., None], capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    path = tmp_path / "logs" / "zerknij.log"
+    file_logging(path)
+    structlog.get_logger("zerknij.test").info("wywołanie żółć", url=f"http://x/?k={SECRET}")
+    logging.getLogger("aiohttp.server").error("x ?token=%s", SECRET)
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+    assert SECRET not in path.read_text(encoding="utf-8")
+    first, second = read_log(path)
+    assert first["event"] == "wywołanie żółć"
+    assert first["url"] == f"http://x/?k={MASK}"
+    assert first["logger"] == "zerknij.test"
+    assert second["event"] == f"x ?token={MASK}"
+    assert second["logger"] == "aiohttp.server"
+
+
+def test_log_file_rotates_by_size(
+    file_logging: Callable[..., None], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert LOG_MAX_BYTES == 5 * 1024 * 1024
+    assert LOG_BACKUPS == 3
+    monkeypatch.setattr("zerknij.logging_setup.LOG_MAX_BYTES", 2000)
+    path = tmp_path / "zerknij.log"
+    file_logging(path)
+    log = structlog.get_logger("zerknij.test")
+    for index in range(60):
+        log.info("wiersz", index=index, padding="x" * 100)
+    names = sorted(entry.name for entry in tmp_path.glob("zerknij.log*"))
+    assert names == ["zerknij.log", "zerknij.log.1", "zerknij.log.2", "zerknij.log.3"]
+
+
+def test_stdout_unchanged_without_log_file(
+    file_logging: Callable[..., None], capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    file_logging(None)
+    structlog.get_logger("zerknij.test").info("na stdout")
+    (record,) = parse(capsys.readouterr().out)
+    assert record["event"] == "na stdout"
+    assert list(tmp_path.rglob("*.log")) == []
+
+
+def test_reconfigure_replaces_the_file_handler(
+    file_logging: Callable[..., None], tmp_path: Path
+) -> None:
+    first, second = tmp_path / "first.log", tmp_path / "second.log"
+    file_logging(first)
+    file_logging(second)
+    handlers = [h for h in logging.getLogger().handlers if h.get_name() == HANDLER_NAME]
+    assert len(handlers) == 1
+    structlog.get_logger("zerknij.test").info("po zmianie")
+    assert [record["event"] for record in read_log(second)] == ["po zmianie"]
+    assert not first.exists() or first.read_text(encoding="utf-8") == ""

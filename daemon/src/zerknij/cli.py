@@ -6,9 +6,11 @@ import json
 import sys
 from collections.abc import Sequence
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import aiohttp
+import structlog
 
 from zerknij import paths
 from zerknij.api.auth import TokenFileError, ensure_api_token, read_api_token
@@ -54,7 +56,7 @@ def build_parser(
             " w atlassian.bitbucket.repos"
         ),
     )
-    sub.add_parser("install-service", help="zainstaluj i uruchom unit systemd --user")
+    sub.add_parser("install-service", help="zainstaluj i uruchom usługę daemona")
     sub.add_parser("ui", help="otwórz ekran (klient display) w oknie Chrome 800x480")
     add_module_commands(sub, modules)
     return parser
@@ -110,6 +112,11 @@ def _run() -> int:
     from zerknij.app import ModuleStartupError, StartupError, run_daemon
     from zerknij.platform import current_platform
 
+    # Without a journal (`pythonw.exe` has no stdout) logging goes to the file before anything
+    # else runs, startup errors included.
+    log_file = paths.log_file()
+    if log_file is not None:
+        configure_logging("INFO", log_file=log_file)
     service = current_platform().service
     if service is not None and service.legacy_installed():
         # An old daemon may still be running on the old directories: we do not touch them from under
@@ -127,19 +134,27 @@ def _run() -> int:
         secrets = load_secrets(paths.secrets_file(), config)
         token = ensure_api_token(paths.api_token_file())
     except (ConfigError, SecretsError, TokenFileError) as exc:
-        print(exc, file=sys.stderr)
-        return 2
-    configure_logging(config.logging.level)
+        return _startup_failed(exc, 2, log_file)
+    if log_file is None:
+        configure_logging(config.logging.level)
+    else:
+        configure_logging(config.logging.level, log_file=log_file)
     masker.add(token, *secrets.mask_values())
     try:
         asyncio.run(run_daemon(config, token=token, secrets=secrets, db_path=paths.state_db_file()))
     except ModuleStartupError as exc:
-        print(exc, file=sys.stderr)
-        return 2  # a configuration problem, as for ConfigError
+        return _startup_failed(exc, 2, log_file)  # a configuration problem, as for ConfigError
     except StartupError as exc:
-        print(exc, file=sys.stderr)
-        return 1
+        return _startup_failed(exc, 1, log_file)
     return 0
+
+
+def _startup_failed(exc: Exception, code: int, log_file: Path | None) -> int:
+    """Reports a startup error on stderr and, when logging goes to a file, in the log too."""
+    print(exc, file=sys.stderr)
+    if log_file is not None:
+        structlog.get_logger("zerknij.cli").error("startup_failed", error=str(exc))
+    return code
 
 
 def _ui() -> int:

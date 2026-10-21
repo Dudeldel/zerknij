@@ -11,14 +11,10 @@ from pathlib import Path
 # Test files (path relative to `daemon/tests`, POSIX form) that fail on Windows until the task
 # that ports the code under test lands. Each task removes its entries.
 WINDOWS_PENDING: dict[str, str] = {
-    "modules/atlassian/test_checks_bitbucket.py": "W2",
-    "modules/atlassian/test_checks_jira.py": "W2",
-    "modules/atlassian/test_discover_repos.py": "W2",
-    "modules/weather/test_checks.py": "W2",
-    "platform/test_paths.py": "W2",
-    "platform/test_processes.py": "W2",
-    "test_cli_secrets.py": "W2",
-    "test_paths.py": "W2",
+    "modules/atlassian/test_checks_bitbucket.py": "W3",
+    "modules/atlassian/test_checks_jira.py": "W3",
+    "modules/atlassian/test_discover_repos.py": "W3",
+    "test_cli_secrets.py": "W3",
     "api/test_auth.py": "W3",
     "core/test_hook_files.py": "W3",
     "core/test_store.py": "W3",

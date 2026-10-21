@@ -61,12 +61,9 @@ async def test_weather_line_follows_lock_detection(
     monkeypatch.setattr(shutil, "which", lambda name: None)
     respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
     names = [check.name for check in await run_checks()]
-    assert names[:5] == [
-        "config",
-        "token API",
-        "sekrety",
-        "blokada: logind",
-        "blokada: GNOME ScreenSaver",
-    ]
-    assert names.index("pogoda") > 4
+    assert names[:3] == ["config", "token API", "sekrety"]
+    lock_lines = [name for name in names if name.startswith("blokada")]
+    assert lock_lines  # the platform's own lines (logind and GNOME on Linux)
+    assert names[3 : 3 + len(lock_lines)] == lock_lines
+    assert names.index("pogoda") > 2 + len(lock_lines)
     assert "moduł weather" not in names

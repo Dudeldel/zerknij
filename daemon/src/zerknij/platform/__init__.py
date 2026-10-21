@@ -13,4 +13,8 @@ def current_platform() -> Platform:
         from zerknij.platform.linux import linux_platform
 
         return linux_platform()
+    if sys.platform == "win32":
+        from zerknij.platform.windows import windows_platform
+
+        return windows_platform()
     raise RuntimeError(f"Nieobsługiwana platforma: {sys.platform}")
