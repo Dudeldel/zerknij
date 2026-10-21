@@ -1,3 +1,4 @@
+## token with the wrong mode
 ✘ config: <tmp>/config/config.yaml: błędy konfiguracji:
   - weather.latitude: Input should be less than or equal to 90
   - foo: nieznany klucz
@@ -6,3 +7,13 @@
 ✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
 ✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
 ✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
+## valid token
+✘ config: <tmp>/config/config.yaml: błędy konfiguracji:
+  - weather.latitude: Input should be less than or equal to 90
+  - foo: nieznany klucz
+✔ token API: <tmp>/config/api_token
+✘ sekrety: pominięto: błąd config.yaml
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
+✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]

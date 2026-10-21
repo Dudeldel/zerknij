@@ -5,6 +5,12 @@ runs what `zerknij doctor` runs after the file migration: `print_checks(await ru
 The text is compared with `tests/golden/doctor/<scenario>.txt` after the temporary directory and
 the ports of the local servers are replaced by `<tmp>` and `<port>`. `ZERKNIJ_UPDATE_GOLDEN=1`
 rewrites the golden files instead of comparing.
+
+The scenarios borrow fixtures from other test modules (the atlassian `test_discover_repos`, the
+claude `test_checks` and `test_usage`, the google `test_checks`, the weather `test_source`), so
+editing those changes the goldens. `short_codex_home()` lives outside `tmp_path` because a Unix
+socket path must be short. The conftest guards are not part of any golden: the platform comes
+with a fake `pactl`, fake stats and a fake ModemManager unless a scenario passes its own.
 """
 
 import dataclasses
@@ -36,7 +42,7 @@ from tests.helpers.fake_codex import fake_codex_command
 from tests.helpers.fake_codex_daemon import short_codex_home, socket_path
 from tests.helpers.fake_dbus import UID, FakeDiscordApp, export_desktop
 from tests.helpers.fake_mpris import ExportPlayer
-from tests.helpers.fake_pactl import install_fake_pactl
+from tests.helpers.fake_pactl import FakePactl, install_fake_pactl
 from tests.helpers.fake_sysstats import add_hwmon, add_net, minimal_tree
 from tests.helpers.google import EMAIL
 from tests.helpers.jira_fixtures import (
@@ -55,6 +61,7 @@ from tests.modules.claude.test_usage import write_credentials
 from tests.modules.google.test_checks import install_account, install_client, mock_apis
 from tests.modules.weather.test_source import forecast
 from zerknij import doctor, paths
+from zerknij.config import ApiConfig
 from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ModuleParts
 from zerknij.doctor import print_checks, run_checks
 from zerknij.logging_setup import masker
@@ -111,6 +118,7 @@ class Env:
         monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(self.config_dir))
         monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
         self.no_bus = f"unix:path={tmp_path}/no-bus"
+        self._pactl: FakePactl | None = None
 
     def config(self, config: dict[str, Any] | str) -> None:
         """Writes `config.yaml`. A mapping without `api` gets a port nobody listens on, so that
@@ -159,14 +167,31 @@ class Env:
         self.ports.add(port)
         return port
 
+    def pactl(self) -> FakePactl:
+        """The fake `pactl` of this scenario (installed once)."""
+        if self._pactl is None:
+            self._pactl = install_fake_pactl(self.tmp, self.monkeypatch)
+        return self._pactl
+
     def platform(
         self, *, bus: str | None = None, systemctl: str = "inactive", **overrides: Any
     ) -> Platform:
         """The Linux platform on the fake `bus` (none: a bus that does not exist) with a fake
-        `systemctl`; `overrides` replace capabilities, `None` removes one.
+        `systemctl`, `pactl`, stats and ModemManager; `overrides` replace capabilities, `None`
+        removes one.
         """
         address = bus or self.no_bus
-        overrides.setdefault("service", LinuxServiceInstaller(systemctl=self.systemctl(systemctl)))
+        if "service" not in overrides:
+            overrides["service"] = LinuxServiceInstaller(systemctl=self.systemctl(systemctl))
+        if "microphone" not in overrides:
+            overrides["microphone"] = self.pactl().microphone()
+        if "stats" not in overrides:
+            overrides["stats"] = fake_stats(self)
+        if "serial" not in overrides:
+            overrides["serial"] = LinuxSerialPorts(
+                modemmanager_command=(self.systemctl("inactive", name="mm"), "is-active", "mm"),
+                rule_dirs=(self.tmp / "no-rules",),
+            )
         return linux_platform(
             uid=UID, system_bus_address=address, session_bus_address=address, **overrides
         )
@@ -184,6 +209,15 @@ class Env:
 def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, respx_mock: respx.MockRouter) -> Env:
     """The scenario's files; HTTP goes only through `env.http` (a request without a route fails)."""
     return Env(monkeypatch, tmp_path, respx_mock)
+
+
+@pytest.fixture(autouse=True)
+def closed_default_api(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`doctor` falls back to the default `api` (the real service's port) when the config is
+    missing or broken: point that default at a port nobody listens on.
+    """
+    port = env.free_port()
+    monkeypatch.setattr(doctor, "ApiConfig", lambda: ApiConfig(listen=f"127.0.0.1:{port}"))
 
 
 def without(platform: Platform, *fields: str) -> Platform:
@@ -231,13 +265,25 @@ async def test_no_config(env: Env, capsys: pytest.CaptureFixture[str]) -> None:
 async def test_config_error(env: Env, capsys: pytest.CaptureFixture[str]) -> None:
     env.config("version: 2\nweather:\n  latitude: 99\n  longitude: 21\nfoo: 1\n")
     env.token(mode=0o644)
-    text, code = await report(env, capsys, env.platform())
+    platform = env.platform()
+    unreadable_token, code = await report(env, capsys, platform)
     assert code == 1
-    compare("config_error", text)
+    # A readable token with a broken config: the daemon check falls back to the default `api`.
+    env.token()
+    default_api, code = await report(env, capsys, platform)
+    assert code == 1
+    compare(
+        "config_error",
+        parts(("token with the wrong mode", unreadable_token), ("valid token", default_api)),
+    )
 
 
 async def test_defaults_only(env: Env, capsys: pytest.CaptureFixture[str]) -> None:
-    """Core keys only: the modules enabled by default run on fakes, the daemon is not running."""
+    """Core keys only: the modules enabled by default run on fakes, the daemon is not running.
+
+    `claude` keeps its default `ccusage_command` (nvm paths under the scenario's `HOME`, which do
+    not exist), so its ccusage line says the program cannot start: that is the intended content.
+    """
     env.config({})
     env.token()
     env.curl(present=True)
@@ -548,8 +594,7 @@ async def test_all_ok(
     env.token()
     env.curl(present=True)
     install_claude_hooks(env, port)
-    pactl = install_fake_pactl(env.tmp, monkeypatch)
-    pactl.set_state(source="alsa_input.test", muted=False)
+    env.pactl().set_state(source="alsa_input.test", muted=False)
     desktop = await export_desktop(private_bus)
     assert desktop.session is not None
     await players("org.mpris.MediaPlayer2.spotify")
@@ -669,7 +714,7 @@ async def test_all_failing(
     env.ports.add(port)
     env.token()
     env.curl(present=False)
-    install_fake_pactl(env.tmp, monkeypatch).set_state(mode="fail")
+    env.pactl().set_state(mode="fail")
     repos = env.tmp / "repos"
     plain_dir = repos / "plain"
     plain_dir.mkdir(parents=True)

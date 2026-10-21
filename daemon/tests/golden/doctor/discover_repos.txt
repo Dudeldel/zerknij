@@ -15,8 +15,8 @@
 ✔ moduł codex: Brak sekcji codex w config.yaml
 ✔ moduł mail: Brak sekcji mail w config.yaml
 ✘ media (spotify): brak szyny sesji DBus
-✘ mic: pactl: kod wyjścia 97
-✔ statystyki komputera: temperatura CPU: brak czujnika; sieć: brak interfejsów fizycznych; dysk <tmp>/guard-sysstats/disk: <pct>%
+✔ mic: alsa_input.test, wyciszony: nie
+✔ statystyki komputera: temperatura CPU: coretemp: Package id 0; sieć: enp0s31f6, wlp0s20f3; dysk <tmp>/stats/disk: <pct>%
 ✔ moduł discord: Brak sekcji discord w config.yaml
 ✔ ulubione makra: brak (tylko „Wszystkie”)
 ✔ ekran USB: ModemManager: nieaktywny
