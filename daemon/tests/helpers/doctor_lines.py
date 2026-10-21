@@ -9,10 +9,14 @@ from collections.abc import Iterable
 from zerknij.core.checks import Check, render_check
 from zerknij.doctor import format_line
 from zerknij.i18n import load_texts
+from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
+
+# The template module is not built in, but its checks are tested here too.
+MODULES = (*BUILTIN_MODULES, TEMPLATE_MODULE)
 
 
 def line(check: Check) -> str:
-    return format_line(render_check(check, load_texts("pl")))
+    return format_line(render_check(check, load_texts("pl", MODULES)))
 
 
 def lines(checks: Iterable[Check]) -> list[str]:
@@ -21,7 +25,7 @@ def lines(checks: Iterable[Check]) -> list[str]:
 
 def name(check: Check) -> str:
     """The name part of `line(check)`."""
-    return render_check(check, load_texts("pl")).name
+    return render_check(check, load_texts("pl", MODULES)).name
 
 
 def names(checks: Iterable[Check]) -> list[str]:

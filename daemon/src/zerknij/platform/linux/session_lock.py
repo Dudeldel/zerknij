@@ -225,43 +225,60 @@ class LinuxSessionLock:
         return [await self._diagnose_logind(), await self._diagnose_gnome()]
 
     async def _diagnose_logind(self) -> Check:
-        name = "blokada: logind"
         try:
             bus = await asyncio.wait_for(
                 connect(self._system_address, BusType.SYSTEM), self._timeout_s
             )
         except TimeoutError:
-            return Check.plain(
-                name, False, f"szyna systemowa nie odpowiada w {self._timeout_s:g} s"
+            return Check(
+                "check_name.lock_logind",
+                False,
+                "check.system_bus_timeout",
+                {"seconds": f"{self._timeout_s:g}"},
             )
         except Exception as exc:
-            return Check.plain(name, False, f"brak szyny systemowej: {exc}")
+            return Check(
+                "check_name.lock_logind", False, "check.system_bus_missing", {"error": str(exc)}
+            )
         try:
             path = await _resolve_graphical_session(bus, self._uid, timeout_s=self._timeout_s)
             if path is None:
-                return Check.plain(name, False, "nie znaleziono sesji graficznej użytkownika")
+                return Check("check_name.lock_logind", False, "check.logind_no_session")
             locked = await _locked_hint(bus, path, timeout_s=self._timeout_s)
-            return Check.plain(name, True, f"sesja {path}, LockedHint={locked}")
+            return Check(
+                "check_name.lock_logind",
+                True,
+                "check.logind_session",
+                {"path": str(path), "locked": str(locked)},
+            )
         except DBusCallError as exc:
-            return Check.plain(name, False, str(exc))
+            return Check("check_name.lock_logind", False, "check.message", {"message": str(exc)})
         finally:
             bus.disconnect()
 
     async def _diagnose_gnome(self) -> Check:
-        name = "blokada: GNOME ScreenSaver"
         try:
             bus = await asyncio.wait_for(
                 connect(self._session_address, BusType.SESSION), self._timeout_s
             )
         except TimeoutError:
-            return Check.plain(name, False, f"szyna sesji nie odpowiada w {self._timeout_s:g} s")
+            return Check(
+                "check_name.lock_gnome",
+                False,
+                "check.session_bus_timeout",
+                {"seconds": f"{self._timeout_s:g}"},
+            )
         except Exception as exc:
-            return Check.plain(name, False, f"brak szyny sesji: {exc}")
+            return Check(
+                "check_name.lock_gnome", False, "check.session_bus_missing", {"error": str(exc)}
+            )
         try:
             active = await _gnome_active(bus, timeout_s=self._timeout_s)
-            return Check.plain(name, True, f"GetActive={active}")
+            return Check(
+                "check_name.lock_gnome", True, "check.gnome_active", {"active": str(active)}
+            )
         except DBusCallError as exc:
-            return Check.plain(name, False, str(exc))
+            return Check("check_name.lock_gnome", False, "check.message", {"message": str(exc)})
         finally:
             bus.disconnect()
 

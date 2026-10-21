@@ -1,3 +1,5 @@
 {
+  "weather.check_forecast": "{temp} °C, {description}",
+  "weather.check_name": "weather",
   "weather.name": "Weather"
 }

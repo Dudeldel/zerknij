@@ -1,4 +1,8 @@
 {
+  "discord.check_denied": "odmowa monitora szyny DBus ({detail})",
+  "discord.check_name": "Discord",
+  "discord.check_not_running": "Discord nie działa",
+  "discord.check_running": "Discord uruchomiony",
   "discord.error.command": "discord.command musi być niepustą listą niepustych napisów bez znaku NUL",
   "discord.name": "Discord"
 }

@@ -1,3 +1,7 @@
 {
+  "mic.check_default_source": "{source}, wyciszony: {muted}",
+  "mic.check_name": "mic",
+  "mic.check_no": "nie",
+  "mic.check_yes": "tak",
   "mic.name": "Mikrofon"
 }

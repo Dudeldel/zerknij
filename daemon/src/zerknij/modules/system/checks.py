@@ -12,15 +12,19 @@ async def check_system_stats(stats: SystemStats | None) -> Check:
     """Temperature sensor, network interfaces and disk of the `system` topic (file reads in a
     thread).
     """
-    name = "statystyki komputera"
     # The loader guarantees the capability; the branch stays for direct callers and tests.
     if stats is None:
-        return Check.plain(name, False, f"Brak {Capability.SystemStats} na tej platformie")
+        return Check(
+            "system.check_name",
+            False,
+            "check.no_capability",
+            {"capability": str(Capability.SystemStats)},
+        )
     try:
         detail = await asyncio.to_thread(stats.describe)
     except StatsError as exc:
-        return Check.plain(name, False, str(exc))
-    return Check.plain(name, True, detail)
+        return Check("system.check_name", False, "check.message", {"message": str(exc)})
+    return Check("system.check_name", True, "check.message", {"message": detail})
 
 
 def system_checks(stats: SystemStats) -> list[DoctorCheck]:

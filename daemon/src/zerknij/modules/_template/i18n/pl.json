@@ -1,4 +1,6 @@
 {
+  "example.check_items": "elementów: {count}",
+  "example.check_name": "example",
   "example.error.web_url": "musi być adresem http lub https z nazwą hosta",
   "example.name": "Przykład"
 }

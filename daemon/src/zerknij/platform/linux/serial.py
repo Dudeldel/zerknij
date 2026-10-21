@@ -556,11 +556,8 @@ class LinuxSerialPorts:
 
     def _check_modemmanager(self) -> Check:
         """ModemManager must not probe the board (303a): inactive or a udev rule skips it."""
-        name = "ekran USB: ModemManager"
         if not modemmanager_active(self.modemmanager_command):
-            return Check.plain(name, True, "nieaktywny")
+            return Check("check_name.usb_modemmanager", True, "check.modemmanager_inactive")
         if _has_ignore_rule(self.rule_dirs):
-            return Check.plain(name, True, "reguła udev obecna")
-        return Check.plain(
-            name, False, "ModemManager może sondować płytkę: brak reguły udev (docs/setup.md)"
-        )
+            return Check("check_name.usb_modemmanager", True, "check.udev_rule_present")
+        return Check("check_name.usb_modemmanager", False, "check.modemmanager_no_rule")

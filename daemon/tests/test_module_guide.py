@@ -32,6 +32,7 @@ from zerknij.core.modules import (
 )
 from zerknij.core.sections import SectionSpec
 from zerknij.core.supervisor import SourceContext
+from zerknij.i18n import core_catalog
 
 DAEMON = Path(__file__).resolve().parents[1]
 REPO = DAEMON.parent
@@ -322,6 +323,15 @@ def test_claude_md_links_the_guide(claude_md: Path, link: str) -> None:
 
 
 # --- the checker itself ---
+
+
+def test_doctor_section_shows_the_coded_form_with_existing_keys(guide: str) -> None:
+    section = guide.split("## 9. ", 1)[1].split("\n## 10. ", 1)[0]
+    assert "Check.plain" not in section
+    core = core_catalog("pl")
+    keys = [span for span in inline_spans(section) if re.fullmatch(r"check\.[a-z_]+", span)]
+    assert keys
+    assert [key for key in keys if key not in core] == []
 
 
 def test_checker_reports_what_does_not_exist() -> None:
