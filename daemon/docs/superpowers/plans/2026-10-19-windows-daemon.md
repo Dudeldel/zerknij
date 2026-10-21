@@ -1094,3 +1094,14 @@ The board checks of #36 are in W8.
 ## Live check results
 
 Appended by W0 and by each Latitude task (W6–W17): per check, the outcome and the fallback chosen.
+
+### W0: setup notes
+
+The plan's Latitude is not available. The Windows tasks run on a desktop PC (`DESKTOP-CVPD676`), the only machine; the pc30/Linux tasks W1–W5 ran there too, with the Linux half checked by the `daemon` CI job.
+
+- Windows 11 Home 25H2, build 26200.9711 (the registry's `ProductName` still says "Windows 10 Home"); Microsoft account.
+- `powercfg /a`: Standby (S3), Hibernate, Hybrid Sleep, Fast Startup; no Modern Standby (S0 Low Power Idle).
+- Sign-in after sleep ("If you've been away…"): not recorded yet.
+- Git for Windows 2.44.0, uv 0.13.4, Python 3.12.15 (uv-managed); checkout at `C:\Users\HARDPC\Desktop\zerknij`, not OneDrive-synced.
+- Chrome and Thunderbird installed (App Paths), Edge preinstalled; Spotify is the Microsoft Store version (`SpotifyAB.SpotifyMusic_zpdnekdrzrea0`); Windows Terminal 1.24.12741.0.
+- Missing: Node.js and ccusage (needed by W14), Codex CLI (W15), the board on USB (W8 and #36 on the board).
