@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers.doctor_lines import line, lines
 from zerknij.core.checks import Check
 from zerknij.platform.linux import serial
 from zerknij.platform.linux.serial import LinuxSerialPorts
@@ -42,13 +43,13 @@ async def diagnose(tmp_path: Path, dirs: list[Path], *, active: bool) -> Check:
 
 async def test_modemmanager_inactive_is_ok(tmp_path: Path) -> None:
     check = await diagnose(tmp_path, rule_dirs(tmp_path), active=False)
-    assert check == Check("ekran USB: ModemManager", True, "nieaktywny")
+    assert line(check) == "✔ ekran USB: ModemManager: nieaktywny"
 
 
 async def test_modemmanager_active_with_rule_is_ok(tmp_path: Path) -> None:
     dirs = rule_dirs(tmp_path, **{"70_zerknij_esp.rules": f"# komentarz\n{RULE}\n"})
     check = await diagnose(tmp_path, dirs, active=True)
-    assert check == Check("ekran USB: ModemManager", True, "reguła udev obecna")
+    assert line(check) == "✔ ekran USB: ModemManager: reguła udev obecna"
 
 
 async def test_modemmanager_rule_in_second_directory_counts(tmp_path: Path) -> None:
@@ -71,10 +72,9 @@ async def test_modemmanager_rule_in_second_directory_counts(tmp_path: Path) -> N
 async def test_modemmanager_active_without_rule_fails(tmp_path: Path, content: str) -> None:
     dirs = rule_dirs(tmp_path, **{"70_x.rules": content})
     check = await diagnose(tmp_path, dirs, active=True)
-    assert check == Check(
-        "ekran USB: ModemManager",
-        False,
-        "ModemManager może sondować płytkę: brak reguły udev (docs/setup.md)",
+    assert (
+        line(check)
+        == "✘ ekran USB: ModemManager: ModemManager może sondować płytkę: brak reguły udev (docs/setup.md)"
     )
 
 
@@ -95,7 +95,7 @@ async def test_modemmanager_defaults_are_guarded(tmp_path: Path) -> None:
     ports = LinuxSerialPorts()
     assert ports.modemmanager_command == ("/nonexistent/zerknij-systemctl",)
     assert all(tmp_path in directory.parents for directory in ports.rule_dirs)
-    assert await ports.diagnose() == [Check("ekran USB: ModemManager", True, "nieaktywny")]
+    assert lines(await ports.diagnose()) == ["✔ ekran USB: ModemManager: nieaktywny"]
 
 
 def test_modemmanager_real_defaults() -> None:

@@ -9,6 +9,7 @@ import yaml
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
+from tests.helpers.doctor_lines import line, lines, names
 from tests.helpers.platform import fake_platform
 from tests.test_app import FAKE_CCUSAGE, TOKEN
 from zerknij import paths
@@ -54,27 +55,19 @@ async def serve_json(
     [
         (
             {"state": "disabled"},
-            Check("ekran USB", True, "wyłączony (display_usb.enabled: false)"),
+            "✔ ekran USB: wyłączony (display_usb.enabled: false)",
         ),
         (
             {"state": "searching"},
-            Check("ekran USB", True, "brak podłączonej płytki"),
+            "✔ ekran USB: brak podłączonej płytki",
         ),
         (
             {"state": "searching", "port": "/dev/ttyACM0", "problem": "permission"},
-            Check(
-                "ekran USB",
-                False,
-                "brak dostępu do portu /dev/ttyACM0: reguła udev z docs/setup.md",
-            ),
+            "✘ ekran USB: brak dostępu do portu /dev/ttyACM0: reguła udev z docs/setup.md",
         ),
         (
             {"state": "searching", "port": "/dev/ttyACM0", "problem": "version"},
-            Check(
-                "ekran USB",
-                False,
-                "płytka z niezgodną wersją łącza: wgraj aktualny firmware",
-            ),
+            "✘ ekran USB: płytka z niezgodną wersją łącza: wgraj aktualny firmware",
         ),
         (
             {
@@ -83,16 +76,16 @@ async def serve_json(
                 "firmware": "0.1.0",
                 "since": SINCE,
             },
-            Check("ekran USB", True, "podłączony: /dev/ttyACM1, firmware 0.1.0, od 12:15"),
+            "✔ ekran USB: podłączony: /dev/ttyACM1, firmware 0.1.0, od 12:15",
         ),
     ],
     ids=["disabled", "searching", "permission", "version", "connected"],
 )
 async def test_check_display_usb_line_per_state(
-    aiohttp_server: AiohttpServer, display_usb: dict[str, Any], expected: Check
+    aiohttp_server: AiohttpServer, display_usb: dict[str, Any], expected: str
 ) -> None:
     api = await serve_json(aiohttp_server, state_body(display_usb))
-    assert await check_display_usb(api, TOKEN, serial=LinuxSerialPorts()) == [expected]
+    assert lines(await check_display_usb(api, TOKEN, serial=LinuxSerialPorts())) == [expected]
 
 
 @pytest.mark.parametrize(
@@ -100,11 +93,7 @@ async def test_check_display_usb_line_per_state(
     [
         (
             {"state": "connected", "port": "/dev/ttyACM1", "firmware": "1", "problem": "version"},
-            Check(
-                "ekran USB",
-                False,
-                "płytka z niezgodną wersją łącza: wgraj aktualny firmware",
-            ),
+            "✘ ekran USB: płytka z niezgodną wersją łącza: wgraj aktualny firmware",
         ),
         (
             # `port` is the connected board's port, not the inaccessible one: no number is shown
@@ -114,20 +103,16 @@ async def test_check_display_usb_line_per_state(
                 "firmware": "1",
                 "problem": "permission",
             },
-            Check(
-                "ekran USB",
-                False,
-                "brak dostępu do portu —: reguła udev z docs/setup.md",
-            ),
+            "✘ ekran USB: brak dostępu do portu —: reguła udev z docs/setup.md",
         ),
     ],
     ids=["connected-version", "connected-permission"],
 )
 async def test_check_display_usb_connected_with_problem_fails(
-    aiohttp_server: AiohttpServer, display_usb: dict[str, Any], expected: Check
+    aiohttp_server: AiohttpServer, display_usb: dict[str, Any], expected: str
 ) -> None:
     api = await serve_json(aiohttp_server, state_body(display_usb))
-    assert await check_display_usb(api, TOKEN, serial=LinuxSerialPorts()) == [expected]
+    assert lines(await check_display_usb(api, TOKEN, serial=LinuxSerialPorts())) == [expected]
 
 
 @pytest.mark.parametrize(
@@ -148,7 +133,7 @@ async def test_check_display_usb_distrusts_foreign_port(
     [check] = await check_display_usb(
         await serve_json(aiohttp_server, body), TOKEN, serial=LinuxSerialPorts()
     )
-    assert check == Check("ekran USB", True, "podłączony: —, firmware 1.0")
+    assert line(check) == "✔ ekran USB: podłączony: —, firmware 1.0"
 
 
 async def test_check_display_usb_filters_firmware_escape_sequences(
@@ -160,7 +145,7 @@ async def test_check_display_usb_filters_firmware_escape_sequences(
         await serve_json(aiohttp_server, body), TOKEN, serial=LinuxSerialPorts()
     )
     expected = "]0;evilv1" + "x" * 23  # without control characters, at most 32 characters
-    assert check == Check("ekran USB", True, f"podłączony: /dev/ttyACM2, firmware {expected}")
+    assert line(check) == f"✔ ekran USB: podłączony: /dev/ttyACM2, firmware {expected}"
 
 
 async def test_check_display_usb_firmware_without_printable_chars_is_missing(
@@ -170,7 +155,7 @@ async def test_check_display_usb_firmware_without_printable_chars_is_missing(
     [check] = await check_display_usb(
         await serve_json(aiohttp_server, body), TOKEN, serial=LinuxSerialPorts()
     )
-    assert check == Check("ekran USB", True, "podłączony: /dev/ttyACM2, firmware —")
+    assert line(check) == "✔ ekran USB: podłączony: /dev/ttyACM2, firmware —"
 
 
 async def test_check_display_usb_sends_token(aiohttp_server: AiohttpServer) -> None:
@@ -223,7 +208,7 @@ async def test_check_display_usb_never_echoes_foreign_text(
     checks = await check_display_usb(
         await serve_json(aiohttp_server, body), TOKEN, serial=LinuxSerialPorts()
     )
-    assert all("sekret-xyz" not in check.detail for check in checks)
+    assert all("sekret-xyz" not in line(check) for check in checks)
 
 
 # --- run_checks ---------------------------------------------------------------------------------
@@ -283,11 +268,11 @@ async def test_run_checks_lists_display_usb_after_extensions(
     checks = await run_with_daemon(
         aiohttp_server, monkeypatch, tmp_path, display_usb={"state": "searching"}
     )
-    names = [check.name for check in checks]
-    daemon_at = names.index("API daemona")
-    assert names[daemon_at : daemon_at + 2] == ["API daemona", "ekran USB"]
-    assert "ekran USB: ModemManager" in names
-    assert dict((c.name, c.detail) for c in checks)["ekran USB: ModemManager"] == "nieaktywny"
+    found = names(checks)
+    daemon_at = found.index("API daemona")
+    assert found[daemon_at : daemon_at + 2] == ["API daemona", "ekran USB"]
+    assert "ekran USB: ModemManager" in found
+    assert "✔ ekran USB: ModemManager: nieaktywny" in lines(checks)
 
 
 async def test_run_checks_skips_modemmanager_when_display_usb_disabled(
@@ -300,9 +285,9 @@ async def test_run_checks_skips_modemmanager_when_display_usb_disabled(
         display_usb={"state": "disabled"},
         enabled=False,
     )
-    names = [check.name for check in checks]
-    assert "ekran USB" in names
-    assert "ekran USB: ModemManager" not in names
+    found = names(checks)
+    assert "ekran USB" in found
+    assert "ekran USB: ModemManager" not in found
 
 
 async def test_run_checks_has_no_display_usb_line_when_health_is_stale(
@@ -315,8 +300,8 @@ async def test_run_checks_has_no_display_usb_line_when_health_is_stale(
         display_usb={"state": "searching"},
         status="stale",
     )
-    names = [check.name for check in checks]
-    assert "ekran USB" not in names
+    found = names(checks)
+    assert "ekran USB" not in found
 
 
 async def test_run_checks_lists_modemmanager_without_token(
@@ -330,10 +315,10 @@ async def test_run_checks_lists_modemmanager_without_token(
         display_usb={"state": "searching"},
         with_token=False,
     )
-    names = [check.name for check in checks]
-    assert "API daemona" not in names
-    assert "ekran USB" not in names
-    assert "ekran USB: ModemManager" in names
+    found = names(checks)
+    assert "API daemona" not in found
+    assert "ekran USB" not in found
+    assert "ekran USB: ModemManager" in found
 
 
 class FixedSerial:
@@ -352,16 +337,16 @@ class FixedSerial:
 async def test_run_checks_lists_the_platform_serial_diagnosis(
     aiohttp_server: AiohttpServer, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    line = Check("ekran USB: ModemManager", False, "fake")
+    modemmanager = Check("ekran USB: ModemManager", False, "fake")
     checks = await run_with_daemon(
         aiohttp_server,
         monkeypatch,
         tmp_path,
         display_usb={"state": "connected", "port": "/dev/fixed0", "firmware": "1"},
-        serial=FixedSerial([line]),
+        serial=FixedSerial([modemmanager]),
     )
-    assert line in checks
-    assert Check("ekran USB", True, "podłączony: /dev/fixed0, firmware 1") in checks
+    assert line(modemmanager) in lines(checks)
+    assert "✔ ekran USB: podłączony: /dev/fixed0, firmware 1" in lines(checks)
 
 
 async def test_run_checks_reports_missing_serial_ports(
@@ -370,9 +355,9 @@ async def test_run_checks_reports_missing_serial_ports(
     checks = await run_with_daemon(
         aiohttp_server, monkeypatch, tmp_path, display_usb={"state": "searching"}, serial=None
     )
-    names = [check.name for check in checks]
-    assert "ekran USB: ModemManager" not in names
-    assert Check("ekran USB", False, "Brak SerialPorts na tej platformie") in checks
+    found = names(checks)
+    assert "ekran USB: ModemManager" not in found
+    assert "✘ ekran USB: Brak SerialPorts na tej platformie" in lines(checks)
 
 
 async def test_run_checks_without_serial_ports_skips_the_line_when_display_usb_disabled(
@@ -386,7 +371,7 @@ async def test_run_checks_without_serial_ports_skips_the_line_when_display_usb_d
         enabled=False,
         serial=None,
     )
-    assert all("SerialPorts" not in check.detail for check in checks)
+    assert all("SerialPorts" not in line(check) for check in checks)
 
 
 async def test_check_display_usb_without_serial_ports_shows_no_port(
@@ -394,4 +379,4 @@ async def test_check_display_usb_without_serial_ports_shows_no_port(
 ) -> None:
     body = state_body({"state": "connected", "port": "/dev/ttyACM2", "firmware": "1.0"})
     [check] = await check_display_usb(await serve_json(aiohttp_server, body), TOKEN, serial=None)
-    assert check == Check("ekran USB", True, "podłączony: —, firmware 1.0")
+    assert line(check) == "✔ ekran USB: podłączony: —, firmware 1.0"

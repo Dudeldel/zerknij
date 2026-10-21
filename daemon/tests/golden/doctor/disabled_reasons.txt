@@ -1,0 +1,45 @@
+## provider switched off
+✔ config: <tmp>/config/config.yaml
+✔ token API: <tmp>/config/api_token
+✔ sekrety: <tmp>/config/secrets.yaml (0600, sekcje: atlassian.jira)
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✔ moduł weather: Brak sekcji weather w config.yaml
+✘ moduł atlassian: Wymaga UrlOpener z modułu browser, który jest wyłączony
+✘ moduł google: Wymaga UrlOpener z modułu browser, który jest wyłączony
+✘ claude: limity: Brak pliku poświadczeń Claude Code, zaloguj się w Claude Code
+✘ claude: ccusage: ccusage: nie można uruchomić (FileNotFoundError)
+✘ claude: hooki: brak hooków: SessionStart, UserPromptSubmit, Notification, PostToolUse, Stop, SessionEnd (zerknij claude-hooks install)
+✔ moduł codex: Brak sekcji codex w config.yaml
+✔ moduł browser: Wyłączony w config.yaml (enabled: false)
+✘ moduł mail: Wymaga UrlOpener z modułu browser, który jest wyłączony
+✘ media (spotify): brak szyny sesji DBus
+✘ moduł mic: Wymaga Microphone, niedostępne na tej platformie
+✔ moduł system: Wyłączony w config.yaml (enabled: false)
+✘ moduł discord: Wymaga NotificationMonitor, niedostępne na tej platformie
+✔ ulubione makra: brak (tylko „Wszystkie”)
+✔ ekran USB: ModemManager: nieaktywny
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
+✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]
+## no provider
+✔ config: <tmp>/config/config.yaml
+✔ token API: <tmp>/config/api_token
+✔ sekrety: <tmp>/config/secrets.yaml (0600, sekcje: atlassian.jira)
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✔ moduł weather: Brak sekcji weather w config.yaml
+✘ moduł atlassian: Wymaga UrlOpener, którego nie dostarcza żaden moduł
+✘ moduł google: Wymaga UrlOpener, którego nie dostarcza żaden moduł
+✘ claude: limity: Brak pliku poświadczeń Claude Code, zaloguj się w Claude Code
+✘ claude: ccusage: ccusage: nie można uruchomić (FileNotFoundError)
+✘ claude: hooki: brak hooków: SessionStart, UserPromptSubmit, Notification, PostToolUse, Stop, SessionEnd (zerknij claude-hooks install)
+✔ moduł codex: Brak sekcji codex w config.yaml
+✘ moduł mail: Wymaga UrlOpener, którego nie dostarcza żaden moduł
+✘ media (spotify): brak szyny sesji DBus
+✘ moduł mic: Wymaga Microphone, niedostępne na tej platformie
+✔ moduł system: Wyłączony w config.yaml (enabled: false)
+✘ moduł discord: Wymaga NotificationMonitor, niedostępne na tej platformie
+✔ ulubione makra: brak (tylko „Wszystkie”)
+✔ ekran USB: ModemManager: nieaktywny
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
+✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]

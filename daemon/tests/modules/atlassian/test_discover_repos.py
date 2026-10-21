@@ -17,6 +17,7 @@ from tests.helpers.bitbucket_fixtures import (
     repo_page,
     user_body,
 )
+from tests.helpers.doctor_lines import line, names
 from zerknij import cli, doctor
 from zerknij.cli import build_parser, main
 from zerknij.core.checks import Check
@@ -175,16 +176,17 @@ def mock_workspace(respx_mock: respx.MockRouter, slugs: list[str]) -> None:
 
 
 async def test_discovery_without_section() -> None:
-    assert await check_repo_discovery(AtlassianSection(), SECRETS, now=NOW) == Check(
-        NAME, False, "pominięto: brak sekcji atlassian.bitbucket w config.yaml"
+    assert (
+        line(await check_repo_discovery(AtlassianSection(), SECRETS, now=NOW))
+        == f"✘ {NAME}: pominięto: brak sekcji atlassian.bitbucket w config.yaml"
     )
 
 
 async def test_discovery_without_credentials() -> None:
     config = AtlassianSection(bitbucket=bitbucket_config())
-    expected = Check(NAME, False, "pominięto: brak poświadczeń z secrets.yaml")
-    assert await check_repo_discovery(config, None, now=NOW) == expected
-    assert await check_repo_discovery(config, AtlassianSecrets(), now=NOW) == expected
+    expected = f"✘ {NAME}: pominięto: brak poświadczeń z secrets.yaml"
+    assert line(await check_repo_discovery(config, None, now=NOW)) == expected
+    assert line(await check_repo_discovery(config, AtlassianSecrets(), now=NOW)) == expected
 
 
 async def test_discovery_reports_repo_missing_from_config(respx_mock: respx.MockRouter) -> None:
@@ -195,8 +197,9 @@ async def test_discovery_reports_repo_missing_from_config(respx_mock: respx.Mock
     check = await check_repo_discovery(
         AtlassianSection(bitbucket=bitbucket_config()), SECRETS, now=NOW
     )
-    assert check == Check(
-        NAME, False, "repo z review: alpha, gamma; brak w atlassian.bitbucket.repos: gamma"
+    assert (
+        line(check)
+        == f"✘ {NAME}: repo z review: alpha, gamma; brak w atlassian.bitbucket.repos: gamma"
     )
     params = alpha.calls.last.request.url.params
     assert params["q"].endswith("updated_on > 2026-09-01T12:00:00+00:00")
@@ -211,8 +214,9 @@ async def test_discovery_all_hits_configured(respx_mock: respx.MockRouter) -> No
     check = await check_repo_discovery(
         AtlassianSection(bitbucket=bitbucket_config()), SECRETS, now=NOW
     )
-    assert check == Check(
-        NAME, True, "repo z review: alpha, beta; wszystkie w atlassian.bitbucket.repos"
+    assert (
+        line(check)
+        == f"✔ {NAME}: repo z review: alpha, beta; wszystkie w atlassian.bitbucket.repos"
     )
 
 
@@ -223,7 +227,7 @@ async def test_discovery_no_hits(respx_mock: respx.MockRouter) -> None:
     check = await check_repo_discovery(
         AtlassianSection(bitbucket=bitbucket_config()), SECRETS, now=NOW
     )
-    assert check == Check(NAME, True, "brak repo z review w 30 dniach")
+    assert line(check) == f"✔ {NAME}: brak repo z review w 30 dniach"
 
 
 async def test_discovery_error_has_no_partial_list(respx_mock: respx.MockRouter) -> None:
@@ -236,10 +240,10 @@ async def test_discovery_error_has_no_partial_list(respx_mock: respx.MockRouter)
         AtlassianSection(bitbucket=bitbucket_config()), SECRETS, now=NOW
     )
     assert not check.ok
-    assert check.name == NAME
-    assert "429" in check.detail
-    assert "alpha" not in check.detail
-    assert "SEKRET" not in check.detail
+    assert line(check).startswith(f"✘ {NAME}: ")
+    assert "429" in line(check)
+    assert "alpha" not in line(check)
+    assert "SEKRET" not in line(check)
 
 
 async def test_discovery_workspace_failure(respx_mock: respx.MockRouter) -> None:
@@ -247,9 +251,8 @@ async def test_discovery_workspace_failure(respx_mock: respx.MockRouter) -> None
     check = await check_repo_discovery(
         AtlassianSection(bitbucket=bitbucket_config()), SECRETS, now=NOW
     )
-    assert not check.ok
-    assert check.detail.startswith("Bitbucket: HTTP 401")
-    assert "SEKRET" not in check.detail
+    assert line(check).startswith(f"✘ {NAME}: Bitbucket: HTTP 401")
+    assert "SEKRET" not in line(check)
 
 
 async def test_discovery_runs_at_most_four_requests_at_once(
@@ -314,10 +317,10 @@ async def test_run_checks_adds_discovery_at_end_only_on_flag(
     respx_mock.get(pulls("alpha")).mock(return_value=MISS)
     respx_mock.get(pulls("beta")).mock(return_value=MISS)
     checks = await run_checks(discover_repos=flag) if flag else await run_checks()
-    names = [check.name for check in checks]
-    assert (NAME in names) is flag
+    found = names(checks)
+    assert (NAME in found) is flag
     if flag:
-        assert names[-1] == NAME
+        assert found[-1] == NAME
 
 
 def test_parser_has_discover_repos_flag() -> None:
@@ -352,4 +355,4 @@ async def test_run_checks_with_flag_and_broken_config_skips_discovery(
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     checks = await run_checks(discover_repos=True)
-    assert checks[-1] == Check(NAME, False, "pominięto: błąd config.yaml")
+    assert line(checks[-1]) == f"✘ {NAME}: pominięto: błąd config.yaml"

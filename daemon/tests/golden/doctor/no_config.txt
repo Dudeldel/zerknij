@@ -1,0 +1,6 @@
+✘ config: Brak pliku konfiguracji <tmp>/config/config.yaml (wzór: config.example.yaml)
+✘ token API: brak <tmp>/config/api_token; powstanie przy pierwszym `run`
+✘ sekrety: pominięto: błąd config.yaml
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)

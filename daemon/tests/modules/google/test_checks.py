@@ -11,6 +11,7 @@ import pytest
 import respx
 
 from tests.helpers import config as config_helper
+from tests.helpers.doctor_lines import line, lines, name, names
 from tests.helpers.google import EMAIL, FakeRefresh, token_info
 from tests.helpers.platform import fake_platform
 from tests.helpers.tasks import task_list
@@ -142,16 +143,16 @@ def mock_apis(router: respx.MockRouter) -> None:
 
 
 def by_name(checks: list[Check]) -> dict[str, Check]:
-    names = [check.name for check in checks]
-    assert len(names) == len(set(names)), names
-    return {check.name: check for check in checks}
+    found = names(checks)
+    assert len(found) == len(set(found)), found
+    return {name(check): check for check in checks}
 
 
 async def test_without_google_sections_one_disabled_entry(config_dir: Path) -> None:
     google = GoogleSection(accounts={"work": GoogleAccountConfig(email=EMAIL)})
     checks = await google_checks(google, account_factory=fake_accounts(google))
-    assert checks == [
-        Check("google", True, "wyłączone (brak sekcji google.calendar, google.chat i google.tasks)")
+    assert lines(checks) == [
+        "✔ google: wyłączone (brak sekcji google.calendar, google.chat i google.tasks)"
     ]
 
 
@@ -163,11 +164,11 @@ async def test_all_ok(config_dir: Path, respx_mock: respx.MockRouter) -> None:
     checks = await google_checks(
         config, http_factory=factory, account_factory=fake_accounts(config)
     )
-    assert checks == [
-        Check("google (work)", True, f"{EMAIL}, uprawnienia: OK"),
-        Check("kalendarz", True, "2 spotkań z Meet w ciągu 24 h"),
-        Check("chat", True, "3 przestrzeni"),
-        Check("tasks", True, "2 list"),
+    assert lines(checks) == [
+        f"✔ google (work): {EMAIL}, uprawnienia: OK",
+        "✔ kalendarz: 2 spotkań z Meet w ciągu 24 h",
+        "✔ chat: 3 przestrzeni",
+        "✔ tasks: 2 list",
     ]
     assert len(factory.clients) == 3
     assert all(client.is_closed for client in factory.clients)
@@ -181,7 +182,7 @@ async def test_two_accounts_each_checked(config_dir: Path, respx_mock: respx.Moc
     checks = await google_checks(
         config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
     )
-    assert [check.name for check in checks] == [
+    assert names(checks) == [
         "google (work)",
         "google (private)",
         "kalendarz",
@@ -189,7 +190,10 @@ async def test_two_accounts_each_checked(config_dir: Path, respx_mock: respx.Moc
         "tasks",
     ]
     assert all(check.ok for check in checks)
-    assert by_name(checks)["google (private)"].detail == f"{PRIVATE_EMAIL}, uprawnienia: OK"
+    assert (
+        line(by_name(checks)["google (private)"])
+        == f"✔ google (private): {PRIVATE_EMAIL}, uprawnienia: OK"
+    )
 
 
 async def test_missing_client_file(config_dir: Path) -> None:
@@ -200,10 +204,20 @@ async def test_missing_client_file(config_dir: Path) -> None:
         config, http_factory=factory, account_factory=fake_accounts(config)
     )
     [check] = checks
-    assert (check.name, check.ok) == ("google (work)", False)
-    assert str(paths.google_client_file("work")) in check.detail
-    assert "docs/setup.md" in check.detail
+    assert line(check).startswith("✘ google (work): ")
+    assert str(paths.google_client_file("work")) in line(check)
+    assert "docs/setup.md" in line(check)
     assert factory.clients == []
+
+
+async def test_unreadable_client_file(config_dir: Path) -> None:
+    (config_dir / "google").write_text("", encoding="utf-8")  # the client file's parent is a file
+    config = make_config()
+    [check] = await google_checks(
+        config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
+    )
+    path = paths.google_client_file("work")
+    assert line(check) == f"✘ google (work): nieczytelny plik klienta OAuth {path}: Not a directory"
 
 
 async def test_client_file_with_wrong_mode(config_dir: Path) -> None:
@@ -213,8 +227,8 @@ async def test_client_file_with_wrong_mode(config_dir: Path) -> None:
     [check] = await google_checks(
         config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
     )
-    assert (check.name, check.ok) == ("google (work)", False)
-    assert f"chmod 600 {path}" in check.detail
+    assert line(check).startswith("✘ google (work): ")
+    assert f"chmod 600 {path}" in line(check)
 
 
 async def test_account_failure_uses_source_failure_message(config_dir: Path) -> None:
@@ -224,10 +238,9 @@ async def test_account_failure_uses_source_failure_message(config_dir: Path) -> 
     google = make_config()
     accounts = fake_accounts(google, refresh=None)
     [check] = await google_checks(google, http_factory=factory, account_factory=accounts)
-    assert check == Check(
-        "google (work)",
-        False,
-        "Google (work): brak tokenu, uruchom zerknij auth google --account work",
+    assert (
+        line(check)
+        == "✘ google (work): Google (work): brak tokenu, uruchom zerknij auth google --account work"
     )
     assert factory.clients == []
 
@@ -242,7 +255,7 @@ async def test_failing_account_skips_only_its_topics(
     checks = await google_checks(
         config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
     )
-    assert [(check.name, check.ok) for check in checks] == [
+    assert [(name(check), check.ok) for check in checks] == [
         ("google (work)", True),
         ("google (private)", False),
         ("kalendarz", True),
@@ -261,7 +274,7 @@ async def test_account_with_missing_scopes(config_dir: Path) -> None:
         config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
     )
     assert not check.ok
-    assert "token bez wymaganych uprawnień" in check.detail
+    assert "token bez wymaganych uprawnień" in line(check)
 
 
 async def test_chat_404_points_to_chat_app(config_dir: Path, respx_mock: respx.MockRouter) -> None:
@@ -276,7 +289,7 @@ async def test_chat_404_points_to_chat_app(config_dir: Path, respx_mock: respx.M
             config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
         )
     )
-    assert checks["chat"] == Check("chat", False, NO_CHAT_APP)
+    assert line(checks["chat"]) == f"✘ chat: {NO_CHAT_APP}"
     assert checks["kalendarz"].ok and checks["tasks"].ok
 
 
@@ -291,9 +304,7 @@ async def test_unknown_task_lists_named_with_available(
             config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
         )
     )
-    assert checks["tasks"] == Check(
-        "tasks", False, "nieznane listy: Zakupy, Inne; dostępne: Praca, Dom"
-    )
+    assert line(checks["tasks"]) == "✘ tasks: nieznane listy: Zakupy, Inne; dostępne: Praca, Dom"
 
 
 async def test_known_task_lists_are_ok(config_dir: Path, respx_mock: respx.MockRouter) -> None:
@@ -305,7 +316,7 @@ async def test_known_task_lists_are_ok(config_dir: Path, respx_mock: respx.MockR
             config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
         )
     )
-    assert checks["tasks"] == Check("tasks", True, "2 list")
+    assert line(checks["tasks"]) == "✔ tasks: 2 list"
 
 
 async def test_topic_error_uses_source_failure_message_without_body(
@@ -319,8 +330,8 @@ async def test_topic_error_uses_source_failure_message_without_body(
     checks = by_name(
         await google_checks(config, http_factory=factory, account_factory=fake_accounts(config))
     )
-    assert checks["kalendarz"] == Check("kalendarz", False, "Google Calendar: HTTP 500")
-    assert all(SECRET not in check.detail for check in checks.values())
+    assert line(checks["kalendarz"]) == "✘ kalendarz: Google Calendar: HTTP 500"
+    assert all(SECRET not in line(check) for check in checks.values())
     assert all(client.is_closed for client in factory.clients)
 
 
@@ -331,11 +342,11 @@ async def test_disabled_topics_are_listed(config_dir: Path, respx_mock: respx.Mo
     checks = await google_checks(
         config, http_factory=RecordingFactory(), account_factory=fake_accounts(config)
     )
-    assert checks == [
-        Check("google (work)", True, f"{EMAIL}, uprawnienia: OK"),
-        Check("kalendarz", True, "wyłączony (brak sekcji google.calendar)"),
-        Check("chat", True, "3 przestrzeni"),
-        Check("tasks", True, "wyłączony (brak sekcji google.tasks)"),
+    assert lines(checks) == [
+        f"✔ google (work): {EMAIL}, uprawnienia: OK",
+        "✔ kalendarz: wyłączony (brak sekcji google.calendar)",
+        "✔ chat: 3 przestrzeni",
+        "✔ tasks: wyłączony (brak sekcji google.tasks)",
     ]
 
 
@@ -347,9 +358,9 @@ async def test_run_checks_includes_google_after_atlassian(
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-google-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-google-session")
     monkeypatch.setattr(shutil, "which", lambda name: None)
-    names = [check.name for check in await doctor.run_checks()]
+    found = names(await doctor.run_checks())
     # The google module (here its line without the section) right after the atlassian one.
-    assert names[names.index("moduł atlassian") + 1] == "moduł google"
+    assert found[found.index("moduł atlassian") + 1] == "moduł google"
 
 
 async def test_without_secrets_google_is_still_checked(config_dir: Path) -> None:
@@ -361,8 +372,7 @@ async def test_without_secrets_google_is_still_checked(config_dir: Path) -> None
     )
     platform = fake_platform(launcher=cast(Any, object()))  # browser needs one; never launched
     checks, _ = await doctor.module_checks(config, None, platform, BUILTIN_MODULES)
-    assert (
-        Check("google", True, "wyłączone (brak sekcji google.calendar, google.chat i google.tasks)")
-        in checks
+    assert "✔ google: wyłączone (brak sekcji google.calendar, google.chat i google.tasks)" in lines(
+        checks
     )
-    assert [check for check in checks if check.name == "moduł google"] == []
+    assert [check for check in checks if name(check) == "moduł google"] == []

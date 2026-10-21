@@ -15,6 +15,7 @@ import pytest
 import respx
 
 from tests.helpers.config import make_config, make_secrets
+from tests.helpers.doctor_lines import line, name, names
 from tests.helpers.fake_pactl import install_fake_pactl, pid_gone
 from tests.helpers.fake_proc import add_process
 from tests.helpers.jira_fixtures import ALL_STATUSES, CREDENTIALS, SITE, jira_config, status_list
@@ -173,9 +174,9 @@ async def test_is_repo_without_git_program_is_git_error(
 async def test_macro_without_the_capability() -> None:
     steps = ({"launch": {"argv": ["sh"]}}, {"wait": {"seconds": 1}})
     check = await check_macro(macro(*steps), launcher=None, terminal=None)
-    assert check == Check("makro startup", False, "Brak AppLauncher na tej platformie")
+    assert line(check) == "✘ makro startup: Brak AppLauncher na tej platformie"
     check = await check_macro(macro({"wait": {"seconds": 1}}), launcher=None, terminal=None)
-    assert check == Check("makro startup", True, "1 kroków")
+    assert line(check) == "✔ makro startup: 1 kroków"
 
 
 async def test_macro_terminal_without_the_capability(
@@ -183,16 +184,21 @@ async def test_macro_terminal_without_the_capability(
 ) -> None:
     step = {"terminal": {"tabs": [{"cwd": str(tmp_path)}]}}
     check = await check_macro(macro(step), launcher=launcher, terminal=None)
-    assert check == Check("makro startup", False, "Brak Terminal na tej platformie")
+    assert line(check) == "✘ makro startup: Brak Terminal na tej platformie"
 
 
 async def test_macro_with_missing_program(launcher: LinuxLauncher) -> None:
     check = await check_macro(
         macro({"launch": {"argv": ["brakprogramu-ds"]}}), launcher=launcher, terminal=None
     )
-    assert check.name == "makro startup"
-    assert not check.ok
-    assert "brakprogramu-ds: nie ma w PATH powłoki logowania" in check.detail
+    assert line(check).startswith("✘ makro startup: ")
+    assert "brakprogramu-ds: nie ma w PATH powłoki logowania" in line(check)
+
+
+async def test_macro_skip_if_running_without_launcher() -> None:
+    step = {"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}
+    check = await check_macro(macro(step), launcher=None, terminal=None)
+    assert line(check) == "✘ makro startup: Brak AppLauncher na tej platformie"
 
 
 async def test_macro_with_program_in_path(launcher: LinuxLauncher) -> None:
@@ -201,7 +207,7 @@ async def test_macro_with_program_in_path(launcher: LinuxLauncher) -> None:
         launcher=launcher,
         terminal=None,
     )
-    assert check == Check("makro startup", True, "2 kroków")
+    assert line(check) == "✔ makro startup: 2 kroków"
 
 
 async def test_macro_running_skip_name_is_a_note(tmp_path: Path, launcher: LinuxLauncher) -> None:
@@ -211,7 +217,7 @@ async def test_macro_running_skip_name_is_a_note(tmp_path: Path, launcher: Linux
         launcher=launcher,
         terminal=None,
     )
-    assert check == Check("makro startup", True, "Discord: działa")
+    assert line(check) == "✔ makro startup: Discord: działa"
 
 
 async def test_macro_wrong_skip_name_with_running_candidate(
@@ -222,9 +228,8 @@ async def test_macro_wrong_skip_name_with_running_candidate(
     add_process(proc, 4243, comm="bash")
     step = {"launch": {"argv": ["keepass2"], "skip_if_running": "KeePass"}}
     check = await check_macro(macro(step), launcher=launcher, terminal=None)
-    assert check.name == "makro startup"
-    assert not check.ok
-    assert "skip_if_running KeePass: działa keepass2, popraw nazwę" in check.detail
+    assert line(check).startswith("✘ makro startup: ")
+    assert "skip_if_running KeePass: działa keepass2, popraw nazwę" in line(check)
 
 
 async def test_macro_short_skip_name_does_not_match_substrings(
@@ -234,7 +239,7 @@ async def test_macro_short_skip_name_does_not_match_substrings(
     add_process(proc, 4242, comm="gsd-clipboard")
     step = {"launch": {"argv": ["true"], "skip_if_running": "cli"}}
     check = await check_macro(macro(step), launcher=launcher, terminal=None)
-    assert check == Check("makro startup", True, "cli: aplikacja nie działa, nazwy nie sprawdzono")
+    assert line(check) == "✔ makro startup: cli: aplikacja nie działa, nazwy nie sprawdzono"
 
 
 async def test_macro_keepass_as_cli_with_clipboard_process(
@@ -251,8 +256,8 @@ async def test_macro_keepass_as_cli_with_clipboard_process(
     install_systemctl(tmp_path, f"{bin_dir}:{os.environ['PATH']}")
     report_step = {"launch": {"argv": ["keepass2"], "skip_if_running": "cli"}}
     check = await check_macro(macro(report_step), launcher=launcher, terminal=None)
-    assert "skip_if_running" not in check.detail
-    assert "cli: aplikacja nie działa, nazwy nie sprawdzono" in check.detail
+    assert "skip_if_running" not in line(check)
+    assert "cli: aplikacja nie działa, nazwy nie sprawdzono" in line(check)
 
 
 async def test_macro_short_argv_does_not_match_substrings(
@@ -262,7 +267,7 @@ async def test_macro_short_argv_does_not_match_substrings(
     add_process(proc, 4243, comm="bash")
     step = {"launch": {"argv": ["sh"], "skip_if_running": "Zle"}}
     check = await check_macro(macro(step), launcher=launcher, terminal=None)
-    assert check == Check("makro startup", True, "Zle: aplikacja nie działa, nazwy nie sprawdzono")
+    assert line(check) == "✔ makro startup: Zle: aplikacja nie działa, nazwy nie sprawdzono"
 
 
 async def test_macro_candidate_by_argv_basename(
@@ -273,7 +278,7 @@ async def test_macro_candidate_by_argv_basename(
     step = {"launch": {"argv": ["/usr/bin/keepass2"], "skip_if_running": "Zle"}}
     check = await check_macro(macro(step), launcher=launcher, terminal=None)
     assert not check.ok
-    assert "skip_if_running Zle: działa keepass2, popraw nazwę" in check.detail
+    assert "skip_if_running Zle: działa keepass2, popraw nazwę" in line(check)
 
 
 async def test_macro_app_not_running_is_a_note(
@@ -283,9 +288,7 @@ async def test_macro_app_not_running_is_a_note(
     add_process(proc, 4243, comm="bash")
     step = {"launch": {"argv": ["true"], "skip_if_running": "KeePass"}}
     check = await check_macro(macro(step), launcher=launcher, terminal=None)
-    assert check == Check(
-        "makro startup", True, "KeePass: aplikacja nie działa, nazwy nie sprawdzono"
-    )
+    assert line(check) == "✔ makro startup: KeePass: aplikacja nie działa, nazwy nie sprawdzono"
 
 
 async def test_macro_pgrep_failure_is_a_problem(proc: Path, tmp_path: Path) -> None:
@@ -293,8 +296,9 @@ async def test_macro_pgrep_failure_is_a_problem(proc: Path, tmp_path: Path) -> N
         pgrep=str(tmp_path / "brak-pgrep"), proc=proc, systemctl=str(tmp_path / "fake-systemctl")
     )
     step = {"launch": {"argv": ["sh"], "skip_if_running": "Discord"}}
-    assert await check_macro(macro(step), launcher=launcher, terminal=None) == Check(
-        "makro startup", False, "pgrep: brak programu"
+    assert (
+        line(await check_macro(macro(step), launcher=launcher, terminal=None))
+        == "✘ makro startup: pgrep: brak programu"
     )
 
 
@@ -303,15 +307,14 @@ async def test_macro_terminal_with_missing_cwd(tmp_path: Path, launcher: LinuxLa
     step = {"terminal": {"tabs": [{"cwd": str(tmp_path)}, {"cwd": str(missing)}]}}
     check = await check_macro(macro(step), launcher=launcher, terminal=LinuxTerminal(launcher))
     assert not check.ok
-    assert f"terminal: brak katalogu {missing}" in check.detail
+    assert f"terminal: brak katalogu {missing}" in line(check)
 
 
 async def test_macro_terminal_ok(tmp_path: Path, launcher: LinuxLauncher) -> None:
     # The test guard puts `gnome-terminal` in PATH, so the login shell finds it.
     step = {"terminal": {"tabs": [{"cwd": str(tmp_path), "command": "claude"}]}}
-    assert await check_macro(
-        macro(step), launcher=launcher, terminal=LinuxTerminal(launcher)
-    ) == Check("makro startup", True, "1 kroków")
+    check = await check_macro(macro(step), launcher=launcher, terminal=LinuxTerminal(launcher))
+    assert line(check) == "✔ makro startup: 1 kroków"
 
 
 async def test_macro_problems_are_joined_and_hide_notes(
@@ -328,10 +331,9 @@ async def test_macro_problems_are_joined_and_hide_notes(
         launcher=launcher,
         terminal=LinuxTerminal(launcher),
     )
-    assert check == Check(
-        "makro startup",
-        False,
-        f"brakprogramu-ds: nie ma w PATH powłoki logowania; terminal: brak katalogu {missing}",
+    assert (
+        line(check)
+        == f"✘ makro startup: brakprogramu-ds: nie ma w PATH powłoki logowania; terminal: brak katalogu {missing}"
     )
 
 
@@ -353,19 +355,17 @@ def jira_search(http: httpx.AsyncClient) -> JiraSearch:
 async def test_standup_patterns_and_branches_without_ticket(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, REFS)
     check = await check_standup(standup([repo]), branch=None, jira=None)
-    assert check.name == "standup"
-    assert not check.ok
-    assert "wzorce bez gałęzi: origin/HEAD, origin/main, origin/release*" in check.detail
-    assert "hotfix" not in check.detail  # notes do not go into the result with problems
+    assert line(check).startswith("✘ standup: ")
+    assert "wzorce bez gałęzi: origin/HEAD, origin/main, origin/release*" in line(check)
+    assert "hotfix" not in line(check)  # notes do not go into the result with problems
 
 
 async def test_standup_note_lists_branches_without_ticket(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
     check = await check_standup(standup([repo]), branch=None, jira=None)
-    assert check == Check(
-        "standup",
-        True,
-        "app: 1 gałęzi bez klucza ticketu poza exclude_branches, np. hotfix-abc",
+    assert (
+        line(check)
+        == "✔ standup: app: 1 gałęzi bez klucza ticketu poza exclude_branches, np. hotfix-abc"
     )
 
 
@@ -373,18 +373,27 @@ async def test_standup_note_has_at_most_ten_examples(tmp_path: Path) -> None:
     extra = [f"origin/x{n:02d}" for n in range(12)]
     repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1", *extra])
     check = await check_standup(standup([repo]), branch=None, jira=None)
-    assert check.ok
     examples = ", ".join(["hotfix-abc", *(f"x{n:02d}" for n in range(9))])
-    assert check.detail == (
-        f"app: 13 gałęzi bez klucza ticketu poza exclude_branches, np. {examples}"
+    assert line(check) == (
+        f"✔ standup: app: 13 gałęzi bez klucza ticketu poza exclude_branches, np. {examples}"
     )
+
+
+async def test_standup_repo_with_missing_git_program(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(git, "GIT", str(tmp_path / "nie-ma-takiego-git"))
+    repo = tmp_path / "app"
+    repo.mkdir()
+    check = await check_standup(standup([repo]), branch=None, jira=None)
+    assert line(check) == f"✘ standup: {repo}: git: brak programu git"
 
 
 async def test_standup_repo_that_is_not_git(tmp_path: Path) -> None:
     plain = tmp_path / "zwykly"
     plain.mkdir()
     check = await check_standup(standup([plain]), branch=None, jira=None)
-    assert check == Check("standup", False, f"{plain}: to nie jest repozytorium git")
+    assert line(check) == f"✘ standup: {plain}: to nie jest repozytorium git"
 
 
 async def test_standup_unknown_statuses_from_jira(
@@ -398,8 +407,8 @@ async def test_standup_unknown_statuses_from_jira(
     async with httpx.AsyncClient() as http:
         check = await check_standup(standup([repo]), branch=None, jira=jira_search(http))
     assert not check.ok
-    assert 'Jira: nieznane nazwy statusów: "To Test"' in check.detail
-    assert "SEKRET" not in check.detail
+    assert 'Jira: nieznane nazwy statusów: "To Test"' in line(check)
+    assert "SEKRET" not in line(check)
 
 
 async def test_standup_known_statuses(tmp_path: Path, respx_mock: respx.MockRouter) -> None:
@@ -422,8 +431,8 @@ async def test_standup_jira_error_is_a_problem(
     async with httpx.AsyncClient() as http:
         check = await check_standup(standup([repo]), branch=None, jira=jira_search(http))
     assert not check.ok
-    assert "503" in check.detail
-    assert "SEKRET" not in check.detail
+    assert "503" in line(check)
+    assert "SEKRET" not in line(check)
 
 
 # --- the module's lines (as `doctor` runs them) ---
@@ -447,8 +456,7 @@ async def test_desktop_checks_order(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         ],
         standup=standup([repo]),
     )
-    names = [check.name for check in await module_lines(config, linux_platform())]
-    assert names == [
+    assert names(await module_lines(config, linux_platform())) == [
         "makro startup",
         "makro drugie",
         "ulubione makra",
@@ -461,8 +469,7 @@ async def test_desktop_checks_without_macros_and_standup(
 ) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     install_fake_pactl(tmp_path, monkeypatch)
-    names = [check.name for check in await module_lines(Config(), linux_platform())]
-    assert names == ["ulubione makra"]
+    assert names(await module_lines(Config(), linux_platform())) == ["ulubione makra"]
 
 
 # --- favorite macros ---
@@ -489,15 +496,17 @@ def test_favorites_from_config() -> None:
         macros=wait_macros("startup", "lock", "jira"),
         macro_board=MacroBoardConfig(favorites=["jira", "startup"]),
     )
-    assert check_favorites(section(config), branch_actions(config)) == Check(
-        "ulubione makra", True, "jira, startup"
+    assert (
+        line(check_favorites(section(config), branch_actions(config)))
+        == "✔ ulubione makra: jira, startup"
     )
 
 
 def test_favorites_without_board_are_first_three_available() -> None:
     config = make_config(macros=wait_macros("a", "b", "c", "d"))
-    assert check_favorites(section(config), branch_actions(config)) == Check(
-        "ulubione makra", True, "a, b, c"
+    assert (
+        line(check_favorites(section(config), branch_actions(config)))
+        == "✔ ulubione makra: a, b, c"
     )
 
 
@@ -507,15 +516,17 @@ def test_favorites_default_counts_builtin_after_config_macros() -> None:
         standup=standup([Path("/r")]),
         jira=jira_config(),
     )
-    assert check_favorites(section(config), branch_actions(config)) == Check(
-        "ulubione makra", True, "a, b, standup"
+    assert (
+        line(check_favorites(section(config), branch_actions(config)))
+        == "✔ ulubione makra: a, b, standup"
     )
 
 
 def test_favorites_default_with_jira_only_ends_with_open_ticket() -> None:
     config = make_config(macros=wait_macros("a"), jira=jira_config())
-    assert check_favorites(section(config), branch_actions(config)) == Check(
-        "ulubione makra", True, "a, branch.open_ticket"
+    assert (
+        line(check_favorites(section(config), branch_actions(config)))
+        == "✔ ulubione makra: a, branch.open_ticket"
     )
 
 
@@ -524,8 +535,9 @@ def test_favorites_skip_standup_without_section() -> None:
         macros=wait_macros("demo"),
         macro_board=MacroBoardConfig(favorites=["standup", "demo"]),
     )
-    assert check_favorites(section(config), branch_actions(config)) == Check(
-        "ulubione makra", True, "demo; pominięte: standup (brak sekcji standup)"
+    assert (
+        line(check_favorites(section(config), branch_actions(config)))
+        == "✔ ulubione makra: demo; pominięte: standup (brak sekcji standup)"
     )
 
 
@@ -534,8 +546,9 @@ def test_favorites_skip_open_ticket_without_jira() -> None:
         macros=wait_macros("demo"),
         macro_board=MacroBoardConfig(favorites=["demo", "branch.open_ticket"]),
     )
-    assert check_favorites(section(config), branch_actions(config)) == Check(
-        "ulubione makra", True, "demo; pominięte: branch.open_ticket (brak sekcji atlassian.jira)"
+    assert (
+        line(check_favorites(section(config), branch_actions(config)))
+        == "✔ ulubione makra: demo; pominięte: branch.open_ticket (brak sekcji atlassian.jira)"
     )
 
 
@@ -544,30 +557,32 @@ def test_favorites_builtin_with_its_section_is_kept() -> None:
         standup=standup([Path("/r")]),
         macro_board=MacroBoardConfig(favorites=["standup"]),
     )
-    assert check_favorites(section(config), branch_actions(config)) == Check(
-        "ulubione makra", True, "standup"
+    assert (
+        line(check_favorites(section(config), branch_actions(config)))
+        == "✔ ulubione makra: standup"
     )
 
 
 def test_favorites_empty_list() -> None:
     config = make_config(macros=wait_macros("a"), macro_board=MacroBoardConfig(favorites=[]))
-    assert check_favorites(section(config), branch_actions(config)) == Check(
-        "ulubione makra", True, "brak (tylko „Wszystkie”)"
+    assert (
+        line(check_favorites(section(config), branch_actions(config)))
+        == "✔ ulubione makra: brak (tylko „Wszystkie”)"
     )
 
 
 def test_favorites_all_skipped_has_no_published_ids() -> None:
     config = make_config(macro_board=MacroBoardConfig(favorites=["standup"]))
-    assert check_favorites(section(config), branch_actions(config)) == Check(
-        "ulubione makra",
-        True,
-        "brak (tylko „Wszystkie”); pominięte: standup (brak sekcji standup)",
+    assert (
+        line(check_favorites(section(config), branch_actions(config)))
+        == "✔ ulubione makra: brak (tylko „Wszystkie”); pominięte: standup (brak sekcji standup)"
     )
 
 
 def test_favorites_without_any_macros() -> None:
-    assert check_favorites(MacrosSection(), frozenset()) == Check(
-        "ulubione makra", True, "brak (tylko „Wszystkie”)"
+    assert (
+        line(check_favorites(MacrosSection(), frozenset()))
+        == "✔ ulubione makra: brak (tylko „Wszystkie”)"
     )
 
 
@@ -593,7 +608,7 @@ async def test_program_only_in_terminal_path_is_a_problem(
     check = await check_macro(
         macro({"launch": {"argv": ["ds-z-terminala"]}}), launcher=launcher, terminal=None
     )
-    assert check == Check("makro startup", False, "ds-z-terminala: nie ma w PATH powłoki logowania")
+    assert line(check) == "✘ makro startup: ds-z-terminala: nie ma w PATH powłoki logowania"
 
 
 async def test_program_in_service_path_is_ok(
@@ -604,7 +619,7 @@ async def test_program_in_service_path_is_ok(
     check = await check_macro(
         macro({"launch": {"argv": ["ds-z-terminala"]}}), launcher=launcher, terminal=None
     )
-    assert check == Check("makro startup", True, "1 kroków")
+    assert line(check) == "✔ makro startup: 1 kroków"
 
 
 async def test_without_systemctl_terminal_path_is_used_with_a_caveat(
@@ -617,10 +632,9 @@ async def test_without_systemctl_terminal_path_is_used_with_a_caveat(
         launcher=launcher,
         terminal=None,
     )
-    assert check == Check(
-        "makro startup",
-        False,
-        f"brakprogramu-ds: nie ma w PATH powłoki logowania; {macro_checks.UNKNOWN_SERVICE_PATH}",
+    assert (
+        line(check)
+        == f"✘ makro startup: brakprogramu-ds: nie ma w PATH powłoki logowania; {macro_checks.UNKNOWN_SERVICE_PATH}"
     )
 
 
@@ -634,9 +648,7 @@ async def test_hanging_login_shell_is_killed_with_its_group(
     check = await check_macro(
         macro({"launch": {"argv": ["cokolwiek"]}}), launcher=launcher, terminal=None
     )
-    assert check == Check(
-        "makro startup", False, "cokolwiek: powłoka logowania nie odpowiada w 0.5 s"
-    )
+    assert line(check) == "✘ makro startup: cokolwiek: powłoka logowania nie odpowiada w 0.5 s"
     child = int(pid_file.read_text(encoding="utf-8"))
     await wait_until(lambda: pid_gone(child), timeout=3)
 
@@ -649,9 +661,7 @@ async def test_generic_launcher_in_argv_does_not_give_candidates(
     add_process(proc, 4244, comm="bashtop")
     step = {"launch": {"argv": ["bash", "-c", "true"], "skip_if_running": "Aplikacja"}}
     check = await check_macro(macro(step), launcher=launcher, terminal=None)
-    assert check == Check(
-        "makro startup", True, "Aplikacja: aplikacja nie działa, nazwy nie sprawdzono"
-    )
+    assert line(check) == "✔ makro startup: Aplikacja: aplikacja nie działa, nazwy nie sprawdzono"
 
 
 # --- step kinds without an executor ---
@@ -666,8 +676,8 @@ async def test_macro_step_kind_without_executor_is_unavailable() -> None:
     check = await check_macro(
         macro(*steps), launcher=None, terminal=None, available={"action", "wait"}
     )
-    assert check == Check(
-        "makro startup", False, "browser.tabs: niedostępny; browser.tab_group: niedostępny"
+    assert (
+        line(check) == "✘ makro startup: browser.tabs: niedostępny; browser.tab_group: niedostępny"
     )
 
 
@@ -679,7 +689,7 @@ async def test_unavailable_kind_is_reported_once_without_its_other_checks(
         {"launch": {"argv": ["inny-brak-ds"]}},
     )
     check = await check_macro(macro(*steps), launcher=launcher, terminal=None, available={"wait"})
-    assert check == Check("makro startup", False, "launch: niedostępny")
+    assert line(check) == "✘ makro startup: launch: niedostępny"
 
 
 # --- the module's lines with the atlassian services ---
@@ -700,10 +710,9 @@ class Branch:
 async def test_standup_uses_the_branch_info_pattern(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
     check = await check_standup(standup([repo]), branch=Branch(), jira=None)
-    assert check == Check(
-        "standup",
-        True,
-        "app: 2 gałęzi bez klucza ticketu poza exclude_branches, np. DEMO-1-x, hotfix-abc",
+    assert (
+        line(check)
+        == "✔ standup: app: 2 gałęzi bez klucza ticketu poza exclude_branches, np. DEMO-1-x, hotfix-abc"
     )
 
 
@@ -713,8 +722,9 @@ def test_favorites_follow_the_branch_actions() -> None:
         macro_board=MacroBoardConfig(favorites=["demo", "branch.open_ticket"]),
     )
     actions = Branch().branch_actions()
-    assert check_favorites(section(config), actions) == Check(
-        "ulubione makra", True, "demo, branch.open_ticket"
+    assert (
+        line(check_favorites(section(config), actions))
+        == "✔ ulubione makra: demo, branch.open_ticket"
     )
 
 
@@ -742,9 +752,10 @@ async def test_module_lines_with_atlassian_services(
     regular, _ = await module_checks(
         config, make_secrets(jira=CREDENTIALS), linux_platform(), modules
     )
-    by_name = {check.name: check for check in regular}
-    assert by_name["makro demo"] == Check("makro demo", True, "1 kroków")
-    assert by_name["ulubione makra"] == Check("ulubione makra", True, "branch.open_ticket, demo")
-    assert by_name["standup"].ok is False
-    assert by_name["standup"].detail.startswith('Jira: nieznane nazwy statusów: "To Test"')
-    assert [check.name for check in regular][-3:] == ["makro demo", "ulubione makra", "standup"]
+    by_name = {name(check): check for check in regular}
+    assert line(by_name["makro demo"]) == "✔ makro demo: 1 kroków"
+    assert line(by_name["ulubione makra"]) == "✔ ulubione makra: branch.open_ticket, demo"
+    assert line(by_name["standup"]).startswith(
+        '✘ standup: Jira: nieznane nazwy statusów: "To Test"'
+    )
+    assert names(regular)[-3:] == ["makro demo", "ulubione makra", "standup"]

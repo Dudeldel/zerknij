@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from zerknij.core.checks import Check
+from tests.helpers.doctor_lines import lines
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux import service as linux_service
 from zerknij.platform.linux.service import UNIT_NAME, LinuxServiceInstaller, render_unit
@@ -214,8 +214,9 @@ async def test_diagnose_reads_is_active(
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(subprocess, "run", fake_run)
     state = stdout.strip()
-    assert await LinuxServiceInstaller().diagnose() == [
-        Check("usługa systemd", ok, f"zerknij.service: {state}{hint}")
+    mark = "✔" if ok else "✘"
+    assert lines(await LinuxServiceInstaller().diagnose()) == [
+        f"{mark} usługa systemd: zerknij.service: {state}{hint}"
     ]
     [(command, kwargs)] = calls
     assert command == ["systemctl", "--user", "is-active", "zerknij.service"]
@@ -228,17 +229,15 @@ async def test_diagnose_survives_hanging_systemctl(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(subprocess, "run", hanging_run)
-    assert await LinuxServiceInstaller().diagnose() == [
-        Check("usługa systemd", False, "systemctl nie odpowiada w 5 s")
+    assert lines(await LinuxServiceInstaller().diagnose()) == [
+        "✘ usługa systemd: systemctl nie odpowiada w 5 s"
     ]
 
 
 async def test_diagnose_without_systemctl(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: None)
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("systemctl"))
-    assert await LinuxServiceInstaller().diagnose() == [
-        Check("usługa systemd", False, "brak systemctl")
-    ]
+    assert lines(await LinuxServiceInstaller().diagnose()) == ["✘ usługa systemd: brak systemctl"]
 
 
 def write_systemctl(tmp_path: Path, body: str) -> Path:

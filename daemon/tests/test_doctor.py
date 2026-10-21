@@ -13,6 +13,7 @@ from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
 from tests.helpers.clock import FakeClock
+from tests.helpers.doctor_lines import line, name, names
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.platform import fake_platform
 from tests.helpers.wait import wait_until
@@ -58,7 +59,7 @@ def test_check_token_without_file_does_not_create_it(
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     check, token = check_token()
     assert (check.ok, token) == (False, None)
-    assert "powstanie przy pierwszym `run`" in check.detail
+    assert "powstanie przy pierwszym `run`" in line(check)
     assert list(config_dir.iterdir()) == []
 
 
@@ -69,8 +70,8 @@ def test_check_token_reports_wrong_mode(monkeypatch: pytest.MonkeyPatch, tmp_pat
     path.chmod(0o644)
     check, token = check_token()
     assert (check.ok, token) == (False, None)
-    assert "ma uprawnienia 644" in check.detail
-    assert TOKEN not in check.detail
+    assert "ma uprawnienia 644" in line(check)
+    assert TOKEN not in line(check)
 
 
 async def test_check_daemon_reports_lock_detection_of_daemon(
@@ -86,7 +87,7 @@ async def test_check_daemon_reports_lock_detection_of_daemon(
     finally:
         await daemon.stop()
     detail = f"{api.client_url}, sesja: active, wykrywanie blokady: logind=ok, gnome=ok"
-    assert check == Check("API daemona", True, detail)
+    assert line(check) == f"✔ API daemona: {detail}"
 
 
 async def test_check_daemon_fails_when_fallback_detection_is_down(
@@ -104,7 +105,7 @@ async def test_check_daemon_fails_when_fallback_detection_is_down(
     finally:
         await daemon.stop()
     assert not check.ok
-    assert check.detail.endswith("sesja: active, wykrywanie blokady: logind=ok, gnome=unavailable")
+    assert line(check).endswith("sesja: active, wykrywanie blokady: logind=ok, gnome=unavailable")
 
 
 async def test_check_daemon_fails_without_lock_detection(tmp_path: Path) -> None:
@@ -117,8 +118,8 @@ async def test_check_daemon_fails_without_lock_detection(tmp_path: Path) -> None
     finally:
         await daemon.stop()
     assert not check.ok
-    assert "sesja: unknown" in check.detail
-    assert rejected == Check("API daemona", False, "HTTP 401")
+    assert "sesja: unknown" in line(check)
+    assert line(rejected) == "✘ API daemona: HTTP 401"
 
 
 async def test_check_daemon_not_running() -> None:
@@ -127,7 +128,7 @@ async def test_check_daemon_not_running() -> None:
         free_port = probe.getsockname()[1]
     check = await check_daemon(ApiConfig(listen=f"127.0.0.1:{free_port}"), TOKEN)
     assert not check.ok
-    assert check.detail.startswith(f"http://127.0.0.1:{free_port}: Cannot connect")
+    assert line(check).startswith(f"✘ API daemona: http://127.0.0.1:{free_port}: Cannot connect")
 
 
 async def test_check_daemon_does_not_hang_on_silent_port(
@@ -136,7 +137,7 @@ async def test_check_daemon_does_not_hang_on_silent_port(
     monkeypatch.setattr(doctor, "API_TIMEOUT_S", 0.2)
     check = await check_daemon(ApiConfig(listen=f"127.0.0.1:{silent_port}"), TOKEN)
     url = f"http://127.0.0.1:{silent_port}"
-    assert check == Check("API daemona", False, f"{url}: brak odpowiedzi w 0.2 s")
+    assert line(check) == f"✘ API daemona: {url}: brak odpowiedzi w 0.2 s"
 
 
 @pytest.mark.parametrize(
@@ -157,9 +158,7 @@ async def test_check_daemon_rejects_foreign_service(
     app.router.add_get("/api/v1/state", state)
     server = await aiohttp_server(app)
     api = ApiConfig(listen=f"127.0.0.1:{server.port}")
-    assert await check_daemon(api, TOKEN) == Check(
-        "API daemona", False, f"{api.client_url}: {detail}"
-    )
+    assert line(await check_daemon(api, TOKEN)) == f"✘ API daemona: {api.client_url}: {detail}"
 
 
 async def test_run_checks_is_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -172,7 +171,7 @@ async def test_run_checks_is_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     monkeypatch.setattr(shutil, "which", lambda name: None)
     checks = await run_checks()
-    assert [check.name for check in checks] == [
+    assert names(checks) == [
         "config",
         "token API",
         "sekrety",
@@ -207,7 +206,7 @@ async def test_run_checks_lists_the_platform_lock_diagnosis(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(state_dir))
     monkeypatch.setattr(shutil, "which", lambda name: None)
     checks = await run_checks(platform=fake_platform(session_lock=FixedLock()))
-    assert [check.name for check in checks][:5] == [
+    assert names(checks)[:5] == [
         "config",
         "token API",
         "sekrety",
@@ -225,8 +224,8 @@ async def test_run_checks_reports_missing_lock_detection(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(state_dir))
     monkeypatch.setattr(shutil, "which", lambda name: None)
     checks = await run_checks(platform=fake_platform())
-    assert checks[3] == Check("blokada", False, "Brak wykrywania blokady na tej platformie")
-    assert [check.name for check in checks][:4] == ["config", "token API", "sekrety", "blokada"]
+    assert line(checks[3]) == "✘ blokada: Brak wykrywania blokady na tej platformie"
+    assert names(checks)[:4] == ["config", "token API", "sekrety", "blokada"]
 
 
 class FixedService:
@@ -262,7 +261,7 @@ async def test_run_checks_lists_the_platform_service_diagnosis(
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     checks = await run_checks(platform=fake_platform(service=FixedService()))
-    assert checks[-1] == Check("usługa: test", True, "a")
+    assert line(checks[-1]) == "✔ usługa: test: a"
 
 
 async def test_run_checks_reports_missing_service_installer(
@@ -273,7 +272,7 @@ async def test_run_checks_reports_missing_service_installer(
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     checks = await run_checks(platform=fake_platform())
-    assert checks[-1] == Check("usługa", False, "Brak ServiceInstaller na tej platformie")
+    assert line(checks[-1]) == "✘ usługa: Brak ServiceInstaller na tej platformie"
 
 
 def test_print_checks_marks_and_exit_code(capsys: pytest.CaptureFixture[str]) -> None:
@@ -357,7 +356,7 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
         for module in BUILTIN_MODULES
         for line in BUILT_LINES.get(module.id, [f"moduł {module.id}"])
     ]
-    assert [check.name for check in checks] == [
+    assert names(checks) == [
         "config",
         "token API",
         "sekrety",
@@ -367,10 +366,10 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
         "ekran USB: ModemManager",
         "usługa systemd",
     ]
-    by_name = {check.name: check for check in checks}
+    by_name = {name(check): check for check in checks}
     assert by_name["claude: limity"].ok and by_name["claude: ccusage"].ok
     # No session bus in this test: the module's line reports it.
-    assert by_name["Discord"].detail == "brak szyny sesji DBus"
+    assert line(by_name["Discord"]) == "✘ Discord: brak szyny sesji DBus"
     assert route.call_count == 1
     assert tree(config_dir, claude_dir, Path.home()) == before
     assert not state_dir.exists()

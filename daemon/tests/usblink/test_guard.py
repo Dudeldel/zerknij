@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from tests.helpers.doctor_lines import lines
 from tests.helpers.serial import pty_pair
 from tests.test_app import make_daemon
 from zerknij import doctor
@@ -72,7 +73,7 @@ async def test_doctor_default_platform_uses_guarded_serial_ports(
     checks = await doctor.run_checks()
     assert len(seen) == 1
     assert_guarded(seen[0], tmp_path)
-    assert Check("ekran USB: ModemManager", True, "nieaktywny") in checks
+    assert "✔ ekran USB: ModemManager: nieaktywny" in lines(checks)
 
 
 @pytest.mark.parametrize("path", ["/dev/ttyACM0", "/dev/ttyUSB3", "/dev/../dev/ttyACM1"])

@@ -8,11 +8,11 @@ import pytest
 import respx
 
 from tests.helpers.config import make_config
+from tests.helpers.doctor_lines import line, lines, names
 from tests.helpers.platform import fake_platform
 from tests.modules.weather.test_source import forecast
 from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
 from zerknij import __version__
-from zerknij.core.checks import Check
 from zerknij.doctor import module_checks, run_checks
 from zerknij.modules.weather import MODULE
 from zerknij.modules.weather.client import FORECAST_URL
@@ -24,7 +24,7 @@ async def test_check_weather_uses_integration_http_client(respx_mock: respx.Mock
     """Weather in `doctor` goes through `make_http_client` (daemon User-Agent, timeouts)."""
     route = respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
     checks, _ = await module_checks(CONFIG, None, fake_platform(), [MODULE])
-    assert checks == [Check("pogoda", True, "15.9 °C, bezchmurnie")]
+    assert lines(checks) == ["✔ pogoda: 15.9 °C, bezchmurnie"]
     assert route.calls.last.request.headers["User-Agent"] == f"zerknij/{__version__}"
 
 
@@ -34,14 +34,13 @@ async def test_check_weather_failure_gives_the_source_message(
     respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(503, text="SEKRET"))
     checks, _ = await module_checks(CONFIG, None, fake_platform(), [MODULE])
     assert len(checks) == 1
-    assert (checks[0].name, checks[0].ok) == ("pogoda", False)
-    assert checks[0].detail.startswith("Open-Meteo: ")
-    assert "SEKRET" not in checks[0].detail
+    assert line(checks[0]).startswith("✘ pogoda: Open-Meteo: ")
+    assert "SEKRET" not in line(checks[0])
 
 
 async def test_without_section_the_module_line_names_it() -> None:
     checks, _ = await module_checks(make_config(), None, fake_platform(), [MODULE])
-    assert checks == [Check("moduł weather", True, "Brak sekcji weather w config.yaml")]
+    assert lines(checks) == ["✔ moduł weather: Brak sekcji weather w config.yaml"]
 
 
 async def test_weather_line_follows_lock_detection(
@@ -59,13 +58,13 @@ async def test_weather_line_follows_lock_detection(
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     monkeypatch.setattr(shutil, "which", lambda name: None)
     respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
-    names = [check.name for check in await run_checks()]
-    assert names[:5] == [
+    found = names(await run_checks())
+    assert found[:5] == [
         "config",
         "token API",
         "sekrety",
         "blokada: logind",
         "blokada: GNOME ScreenSaver",
     ]
-    assert names.index("pogoda") > 4
-    assert "moduł weather" not in names
+    assert found.index("pogoda") > 4
+    assert "moduł weather" not in found

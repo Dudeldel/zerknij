@@ -1,0 +1,34 @@
+✔ config: <tmp>/config/config.yaml
+✔ token API: <tmp>/config/api_token
+✔ sekrety: <tmp>/config/secrets.yaml (0600, sekcje: atlassian.jira, atlassian.bitbucket)
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✘ pogoda: Open-Meteo: HTTP 503
+✘ Jira: statusy: Jira: HTTP 401, sprawdź atlassian.jira w secrets.yaml; token z zakresami wymaga atlassian.jira.api_base z api.atlassian.com
+✘ Jira: Jira: HTTP 401, sprawdź atlassian.jira w secrets.yaml; token z zakresami wymaga atlassian.jira.api_base z api.atlassian.com
+✘ dev_repo: git: kod wyjścia 128
+✘ Bitbucket: Bitbucket demo-ws/alpha: HTTP 404
+✔ google (work): a@example.com, uprawnienia: OK
+✘ google (private): Google (private): brak tokenu, uruchom zerknij auth google --account private
+✘ kalendarz: Google Calendar: HTTP 500
+✘ chat: Google Chat: HTTP 404 (brak konfiguracji Chat App w Google Cloud, zob. docs/setup.md)
+✘ claude: limity: Anthropic: HTTP 401
+✘ claude: ccusage: ccusage: kod wyjścia 1
+✘ claude: hooki: brak hooków: SessionStart, UserPromptSubmit, Notification, PostToolUse, Stop, SessionEnd (zerknij claude-hooks install)
+✘ codex: program: Codex: nie znaleziono programu
+✘ codex: limity: Codex: nie znaleziono programu
+✘ codex: hooki: brak hooków: SessionStart, UserPromptSubmit, PermissionRequest, PostToolUse, Stop, Interrupt, SessionEnd (zerknij codex-hooks install)
+✘ codex: zaufanie hooków: Codex: nie znaleziono programu
+✘ codex: demon: gniazdo nie odpowiada (ConnectionRefusedError)
+✘ media (spotify): brak szyny sesji DBus
+✘ mic: pactl: kod wyjścia 1
+✘ statystyki komputera: Brak odczytu /proc/stat
+✘ Discord: brak szyny sesji DBus
+✘ makro startup: brak-programu: nie znaleziono w PATH; skip_if_running slack: działa Slack, popraw nazwę; terminal: brak katalogu <tmp>/brak-katalogu
+✔ ulubione makra: startup, branch.open_ticket
+✘ standup: <tmp>/repos/plain: to nie jest repozytorium git; Jira: HTTP 401, sprawdź atlassian.jira w secrets.yaml; token z zakresami wymaga atlassian.jira.api_base z api.atlassian.com
+✘ ekran USB: ModemManager: ModemManager może sondować płytkę: brak reguły udev (docs/setup.md)
+✘ usługa systemd: zerknij.service: failed (logi: journalctl --user -u zerknij)
+✘ API daemona: http://127.0.0.1:<port>, sesja: active, wykrywanie blokady: logind=ok, gnome=unavailable
+✘ rozszerzenie chrome: niepołączone od 2026-10-02 12:15; instrukcja: docs/setup.md
+✘ ekran USB: brak dostępu do portu /dev/ttyACM0: reguła udev z docs/setup.md

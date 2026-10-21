@@ -7,6 +7,7 @@ import pytest
 from tests.helpers.bitbucket_fixtures import CREDENTIALS as BITBUCKET_CREDENTIALS
 from tests.helpers.bitbucket_fixtures import bitbucket_config
 from tests.helpers.config import make_secrets
+from tests.helpers.doctor_lines import line
 from tests.helpers.jira_fixtures import CREDENTIALS as JIRA_CREDENTIALS
 from tests.helpers.jira_fixtures import jira_config
 from tests.helpers.mail import mail_config
@@ -17,7 +18,6 @@ from tests.modules.google.test_app import (
 from tests.test_app import NO_BUS, WEATHER, make_daemon
 from zerknij.app import Daemon
 from zerknij.contracts.browser import URL_OPENER
-from zerknij.core.checks import Check
 from zerknij.core.topics import TopicStatus
 from zerknij.modules import mail, weather
 from zerknij.modules.macros.config import MacroConfig
@@ -73,8 +73,9 @@ async def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path
         (tabs_line, _favorites) = [
             line for check in daemon.module("macros").checks for line in await check()
         ]
-        assert tabs_line == Check(
-            "makro karty", False, "browser.tab_group: niedostępny; browser.tabs: niedostępny"
+        assert (
+            line(tabs_line)
+            == "✘ makro karty: browser.tab_group: niedostępny; browser.tabs: niedostępny"
         )
         # Modules without their sections keep their own reasons.
         assert disabled_reason(daemon, "jira") == "Brak sekcji atlassian w config.yaml"

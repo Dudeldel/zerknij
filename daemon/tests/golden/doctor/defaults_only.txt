@@ -1,0 +1,21 @@
+✔ config: <tmp>/config/config.yaml
+✔ token API: <tmp>/config/api_token
+✔ sekrety: brak <tmp>/config/secrets.yaml (niepotrzebny: żadna sekcja config.yaml go nie wymaga)
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✔ moduł weather: Brak sekcji weather w config.yaml
+✔ moduł atlassian: Brak sekcji atlassian w config.yaml
+✔ moduł google: Brak sekcji google w config.yaml
+✘ claude: limity: Brak pliku poświadczeń Claude Code, zaloguj się w Claude Code
+✘ claude: ccusage: ccusage: nie można uruchomić (FileNotFoundError)
+✘ claude: hooki: brak hooków: SessionStart, UserPromptSubmit, Notification, PostToolUse, Stop, SessionEnd (zerknij claude-hooks install)
+✔ moduł codex: Brak sekcji codex w config.yaml
+✔ moduł mail: Brak sekcji mail w config.yaml
+✘ media (spotify): brak szyny sesji DBus
+✘ mic: pactl: kod wyjścia 97
+✔ statystyki komputera: temperatura CPU: brak czujnika; sieć: brak interfejsów fizycznych; dysk <tmp>/guard-sysstats/disk: <pct>%
+✔ moduł discord: Brak sekcji discord w config.yaml
+✔ ulubione makra: brak (tylko „Wszystkie”)
+✔ ekran USB: ModemManager: nieaktywny
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
+✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]

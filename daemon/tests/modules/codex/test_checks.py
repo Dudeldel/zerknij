@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from tests.helpers.doctor_lines import line, lines, names
 from tests.helpers.fake_codex import VERSION, fake_codex_command
 from tests.helpers.fake_codex_daemon import FakeCodexDaemon, short_codex_home
 from zerknij import paths
@@ -31,7 +32,7 @@ from zerknij.modules.codex.checks import (
 from zerknij.modules.codex.config import CodexConfig
 
 CLIENT_URL = "http://127.0.0.1:8765"
-NO_DAEMON = Check("codex: demon", True, "brak gniazda (Codex w tle nie działa)")
+NO_DAEMON = "✔ codex: demon: brak gniazda (Codex w tle nie działa)"
 
 
 async def run(config: CodexConfig) -> list[Check]:
@@ -43,33 +44,31 @@ async def run(config: CodexConfig) -> list[Check]:
 
 async def test_program_and_limits_ok() -> None:
     checks = await run(CodexConfig(codex_command=fake_codex_command("success")))
-    assert checks[:2] == [
-        Check("codex: program", True, VERSION),
-        Check("codex: limity", True, "5h: 12% (reset 16:07), tydzień: 0% (reset pn 11:47)"),
+    assert lines(checks[:2]) == [
+        f"✔ codex: program: {VERSION}",
+        "✔ codex: limity: 5h: 12% (reset 16:07), tydzień: 0% (reset pn 11:47)",
     ]
-    assert checks[-1] == NO_DAEMON
+    assert line(checks[-1]) == NO_DAEMON
 
 
 async def test_weekly_only_shows_a_dash_for_five_hours() -> None:
     checks = await run(CodexConfig(codex_command=fake_codex_command("weekly_only")))
-    assert checks[1] == Check(
-        "codex: limity", True, "5h: — (reset —), tydzień: 0% (reset pn 11:47)"
-    )
+    assert line(checks[1]) == "✔ codex: limity: 5h: — (reset —), tydzień: 0% (reset pn 11:47)"
 
 
 async def test_limits_error_has_the_source_message() -> None:
     checks = await run(CodexConfig(codex_command=fake_codex_command("not_logged_in")))
     assert checks[0].ok is True
-    assert checks[1] == Check("codex: limity", False, NOT_LOGGED_IN)
+    assert line(checks[1]) == f"✘ codex: limity: {NOT_LOGGED_IN}"
 
 
 async def test_program_missing(tmp_path: Path) -> None:
     checks = await run(CodexConfig(codex_command=[str(tmp_path / "brak-codex")]))
-    assert checks[:2] == [
-        Check("codex: program", False, NOT_FOUND),
-        Check("codex: limity", False, NOT_FOUND),
+    assert lines(checks[:2]) == [
+        f"✘ codex: program: {NOT_FOUND}",
+        f"✘ codex: limity: {NOT_FOUND}",
     ]
-    assert checks[3:] == [Check("codex: zaufanie hooków", False, NOT_FOUND), NO_DAEMON]
+    assert lines(checks[3:]) == [f"✘ codex: zaufanie hooków: {NOT_FOUND}", NO_DAEMON]
 
 
 async def test_limits_use_the_configured_codex_home(tmp_path: Path) -> None:
@@ -88,7 +87,7 @@ async def test_daemon_connected() -> None:
         config = CodexConfig(codex_command=fake_codex_command("success"), codex_home=home)
         async with FakeCodexDaemon(home) as fake:
             checks = await run(config)
-        assert checks[-1] == Check("codex: demon", True, "połączono")
+        assert line(checks[-1]) == "✔ codex: demon: połączono"
         assert [message.get("method") for message in fake.received] == [
             "initialize",
             "initialized",
@@ -98,7 +97,7 @@ async def test_daemon_connected() -> None:
 async def test_daemon_socket_missing_is_information(tmp_path: Path) -> None:
     config = CodexConfig(codex_command=fake_codex_command("success"), codex_home=tmp_path)
     checks = await run(config)
-    assert checks[-1] == NO_DAEMON
+    assert line(checks[-1]) == NO_DAEMON
 
 
 async def test_daemon_not_answering() -> None:
@@ -109,9 +108,7 @@ async def test_daemon_not_answering() -> None:
         with socket.socket(socket.AF_UNIX) as stale:
             stale.bind(str(path))  # left by a daemon that is gone: connections are refused
             checks = await run(config)
-    assert checks[-1] == Check(
-        "codex: demon", False, "gniazdo nie odpowiada (ConnectionRefusedError)"
-    )
+    assert line(checks[-1]) == "✘ codex: demon: gniazdo nie odpowiada (ConnectionRefusedError)"
 
 
 # --- hooks ---
@@ -136,8 +133,8 @@ def with_curl(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
 
 
-def stale_script() -> Check:
-    return Check("codex: hooki", False, f"skrypt {script()} nieaktualny {HOOKS_HINT}")
+def stale_script() -> str:
+    return f"✘ codex: hooki: skrypt {script()} nieaktualny {HOOKS_HINT}"
 
 
 ALL_EVENTS = (
@@ -148,15 +145,17 @@ ALL_EVENTS = (
 @pytest.mark.usefixtures("with_curl")
 def test_hooks_after_install() -> None:
     install_hooks()
-    assert check_codex_hooks(CodexConfig(), CLIENT_URL) == Check(
-        "codex: hooki", True, f"7 hooków, skrypt {script()}"
+    assert (
+        line(check_codex_hooks(CodexConfig(), CLIENT_URL))
+        == f"✔ codex: hooki: 7 hooków, skrypt {script()}"
     )
 
 
 @pytest.mark.usefixtures("with_curl")
 def test_hooks_without_the_file() -> None:
-    assert check_codex_hooks(CodexConfig(), CLIENT_URL) == Check(
-        "codex: hooki", False, f"brak hooków: {ALL_EVENTS} {HOOKS_HINT}"
+    assert (
+        line(check_codex_hooks(CodexConfig(), CLIENT_URL))
+        == f"✘ codex: hooki: brak hooków: {ALL_EVENTS} {HOOKS_HINT}"
     )
     assert HOOKS_HINT == "(zerknij codex-hooks install)"
     assert not paths.codex_home().exists()
@@ -171,8 +170,9 @@ def test_hooks_missing_some_events() -> None:
     del document["hooks"]["Stop"]
     del document["hooks"]["Interrupt"]
     hooks_file.write_text(json.dumps(document), encoding="utf-8")
-    assert check_codex_hooks(CodexConfig(), CLIENT_URL) == Check(
-        "codex: hooki", False, f"brak hooków: Stop, Interrupt {HOOKS_HINT}"
+    assert (
+        line(check_codex_hooks(CodexConfig(), CLIENT_URL))
+        == f"✘ codex: hooki: brak hooków: Stop, Interrupt {HOOKS_HINT}"
     )
 
 
@@ -180,7 +180,10 @@ def test_hooks_missing_some_events() -> None:
 def test_hooks_read_the_configured_codex_home(tmp_path: Path) -> None:
     install_hooks()
     other = CodexConfig(codex_home=tmp_path / "inny-codex")
-    assert check_codex_hooks(other, CLIENT_URL).detail == f"brak hooków: {ALL_EVENTS} {HOOKS_HINT}"
+    assert (
+        line(check_codex_hooks(other, CLIENT_URL))
+        == f"✘ codex: hooki: brak hooków: {ALL_EVENTS} {HOOKS_HINT}"
+    )
 
 
 @pytest.mark.usefixtures("with_curl")
@@ -193,13 +196,13 @@ def test_hooks_stale_script(change: str) -> None:
         script().write_text(script().read_text() + "# zmiana\n")
     else:
         script().unlink()
-    assert check_codex_hooks(CodexConfig(), CLIENT_URL) == stale_script()
+    assert line(check_codex_hooks(CodexConfig(), CLIENT_URL)) == stale_script()
 
 
 @pytest.mark.usefixtures("with_curl")
 def test_hooks_script_for_another_api_address() -> None:
     install_hooks()
-    assert check_codex_hooks(CodexConfig(), "http://127.0.0.1:9999") == stale_script()
+    assert line(check_codex_hooks(CodexConfig(), "http://127.0.0.1:9999")) == stale_script()
 
 
 @pytest.mark.usefixtures("with_curl")
@@ -207,10 +210,9 @@ def test_hooks_bad_json() -> None:
     hooks_file = hooks.hooks_file(paths.codex_home())
     hooks_file.parent.mkdir(parents=True)
     hooks_file.write_text('{"hooks": ', encoding="utf-8")
-    assert check_codex_hooks(CodexConfig(), CLIENT_URL) == Check(
-        "codex: hooki",
-        False,
-        f"{hooks_file}: niepoprawny JSON (linia 1, kolumna 11); plik bez zmian",
+    assert (
+        line(check_codex_hooks(CodexConfig(), CLIENT_URL))
+        == f"✘ codex: hooki: {hooks_file}: niepoprawny JSON (linia 1, kolumna 11); plik bez zmian"
     )
     assert hooks_file.read_text(encoding="utf-8") == '{"hooks": '
 
@@ -218,9 +220,7 @@ def test_hooks_bad_json() -> None:
 def test_hooks_without_curl(monkeypatch: pytest.MonkeyPatch) -> None:
     install_hooks()
     monkeypatch.setattr(shutil, "which", lambda name: None)
-    assert check_codex_hooks(CodexConfig(), CLIENT_URL) == Check(
-        "codex: hooki", False, "brak curl w PATH"
-    )
+    assert line(check_codex_hooks(CodexConfig(), CLIENT_URL)) == "✘ codex: hooki: brak curl w PATH"
 
 
 # --- hook trust ---
@@ -234,45 +234,38 @@ def trust_config(scenario: str, *options: str) -> CodexConfig:
 
 async def test_trust_trusted() -> None:
     check = await check_codex_hook_trust(trust_config("hooks_trusted"))
-    assert check == Check("codex: zaufanie hooków", True, "zaufane (7)")
+    assert line(check) == "✔ codex: zaufanie hooków: zaufane (7)"
 
 
 async def test_trust_untrusted() -> None:
     check = await check_codex_hook_trust(trust_config("hooks_untrusted"))
     assert TRUST_HINT == "uruchom codex, wpisz /hooks i zaakceptuj"
-    assert check == Check(
-        "codex: zaufanie hooków", False, f"niezaufane: {ALL_EVENTS}; {TRUST_HINT}"
-    )
+    assert line(check) == f"✘ codex: zaufanie hooków: niezaufane: {ALL_EVENTS}; {TRUST_HINT}"
 
 
 async def test_trust_modified() -> None:
     check = await check_codex_hook_trust(trust_config("hooks_modified"))
-    assert check == Check(
-        "codex: zaufanie hooków",
-        False,
-        f"zmienione od zaufania: Interrupt, SessionEnd; {TRUST_HINT}",
+    assert (
+        line(check)
+        == f"✘ codex: zaufanie hooków: zmienione od zaufania: Interrupt, SessionEnd; {TRUST_HINT}"
     )
 
 
 async def test_trust_missing() -> None:
     check = await check_codex_hook_trust(trust_config("hooks_missing"))
-    assert check == Check(
-        "codex: zaufanie hooków", False, f"Codex nie widzi hooków Zerknij {HOOKS_HINT}"
-    )
+    assert line(check) == f"✘ codex: zaufanie hooków: Codex nie widzi hooków Zerknij {HOOKS_HINT}"
 
 
 async def test_trust_ignores_other_scripts() -> None:
     # The recorded probe hooks are trusted, but they are not zerknij's.
     config = CodexConfig(codex_command=fake_codex_command("hooks_trusted"))
     check = await check_codex_hook_trust(config)
-    assert check == Check(
-        "codex: zaufanie hooków", False, f"Codex nie widzi hooków Zerknij {HOOKS_HINT}"
-    )
+    assert line(check) == f"✘ codex: zaufanie hooków: Codex nie widzi hooków Zerknij {HOOKS_HINT}"
 
 
 async def test_trust_app_server_error_is_the_client_message() -> None:
     check = await check_codex_hook_trust(trust_config("other_error"))
-    assert check == Check("codex: zaufanie hooków", False, app_server_error(-32603))
+    assert line(check) == f"✘ codex: zaufanie hooków: {app_server_error(-32603)}"
 
 
 async def test_trust_asks_for_user_hooks_with_the_configured_codex_home(tmp_path: Path) -> None:
@@ -305,8 +298,9 @@ def all_trusted() -> list[dict[str, Any]]:
 
 def test_trust_with_some_hooks_missing() -> None:
     result = {"data": [{"cwd": "/", "hooks": all_trusted()[:-1]}]}
-    assert trust_check(result, script()) == Check(
-        "codex: zaufanie hooków", False, f"Codex nie widzi hooków Zerknij {HOOKS_HINT}"
+    assert (
+        line(trust_check(result, script()))
+        == f"✘ codex: zaufanie hooków: Codex nie widzi hooków Zerknij {HOOKS_HINT}"
     )
 
 
@@ -315,29 +309,28 @@ def test_trust_reports_untrusted_and_modified_together() -> None:
         listed(event, {"Stop": "untrusted", "SessionEnd": "modified"}.get(event, "trusted"))
         for event in hooks.HOOK_EVENTS
     ]
-    assert trust_check({"data": [{"hooks": entries}]}, script()) == Check(
-        "codex: zaufanie hooków",
-        False,
-        f"niezaufane: Stop; zmienione od zaufania: SessionEnd; {TRUST_HINT}",
+    assert (
+        line(trust_check({"data": [{"hooks": entries}]}, script()))
+        == f"✘ codex: zaufanie hooków: niezaufane: Stop; zmienione od zaufania: SessionEnd; {TRUST_HINT}"
     )
 
 
 def test_trust_counts_an_unknown_status_as_untrusted() -> None:
     entries = [*all_trusted()[:-1], listed("SessionEnd", "nowy-status")]
     check = trust_check({"data": [{"hooks": entries}]}, script())
-    assert check.detail == f"niezaufane: SessionEnd; {TRUST_HINT}"
+    assert line(check) == f"✘ codex: zaufanie hooków: niezaufane: SessionEnd; {TRUST_HINT}"
 
 
 def test_trust_counts_managed_as_trusted() -> None:
     entries = [*all_trusted()[:-1], listed("SessionEnd", "managed")]
     check = trust_check({"data": [{"hooks": entries}]}, script())
-    assert check == Check("codex: zaufanie hooków", True, "zaufane (7)")
+    assert line(check) == "✔ codex: zaufanie hooków: zaufane (7)"
 
 
 def test_trust_takes_the_worst_status_of_repeated_hooks() -> None:
     data = [{"hooks": all_trusted()}, {"hooks": [listed("Stop", "modified")]}]
     check = trust_check({"data": data}, script())
-    assert check.detail == f"zmienione od zaufania: Stop; {TRUST_HINT}"
+    assert line(check) == f"✘ codex: zaufanie hooków: zmienione od zaufania: Stop; {TRUST_HINT}"
 
 
 def test_trust_ignores_hooks_under_another_event_or_handler() -> None:
@@ -348,7 +341,7 @@ def test_trust_ignores_hooks_under_another_event_or_handler() -> None:
         {"eventName": 1, "command": None},
     ]
     check = trust_check({"data": [{"hooks": [*all_trusted(), *foreign]}]}, script())
-    assert check == Check("codex: zaufanie hooków", True, "zaufane (7)")
+    assert line(check) == "✔ codex: zaufanie hooków: zaufane (7)"
 
 
 @pytest.mark.parametrize(
@@ -362,14 +355,14 @@ def test_trust_ignores_hooks_under_another_event_or_handler() -> None:
     ],
 )
 def test_trust_unexpected_shape(result: dict[str, Any]) -> None:
-    assert trust_check(result, script()) == Check("codex: zaufanie hooków", False, BAD_RESPONSE)
+    assert line(trust_check(result, script())) == f"✘ codex: zaufanie hooków: {BAD_RESPONSE}"
 
 
 @pytest.mark.usefixtures("with_curl")
 async def test_module_checks_in_order() -> None:
     install_hooks()
     checks = await run(trust_config("hooks_trusted"))
-    assert [check.name for check in checks] == [
+    assert names(checks) == [
         "codex: program",
         "codex: limity",
         "codex: hooki",
@@ -378,7 +371,7 @@ async def test_module_checks_in_order() -> None:
     ]
     # The daemon line's outcomes are in the `test_daemon_*` tests (`tmp_path` is too long for a
     # socket path).
-    assert checks[2:4] == [
-        Check("codex: hooki", True, f"7 hooków, skrypt {script()}"),
-        Check("codex: zaufanie hooków", True, "zaufane (7)"),
+    assert lines(checks[2:4]) == [
+        f"✔ codex: hooki: 7 hooków, skrypt {script()}",
+        "✔ codex: zaufanie hooków: zaufane (7)",
     ]

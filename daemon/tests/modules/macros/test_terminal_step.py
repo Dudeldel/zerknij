@@ -13,6 +13,7 @@ import pytest
 from structlog.testing import capture_logs
 
 from tests.helpers.config import make_config
+from tests.helpers.doctor_lines import line, name
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.fake_proc import add_process, add_tab, add_terminal_server
 from tests.helpers.macros import macros_info
@@ -365,7 +366,7 @@ def terminal_macro(cwd: Path) -> MacroConfig:
 
 
 async def macro_lines(daemon: Daemon) -> list[Check]:
-    return [line for check in daemon.module("macros").checks for line in await check()]
+    return [result for check in daemon.module("macros").checks for result in await check()]
 
 
 async def test_daemon_registers_terminal_executor(tmp_path: Path) -> None:
@@ -373,9 +374,9 @@ async def test_daemon_registers_terminal_executor(tmp_path: Path) -> None:
 
     daemon = make_daemon(NO_BUS, tmp_path / "state.db", macros=[terminal_macro(tmp_path)])
     try:
-        (line, _favorites) = await macro_lines(daemon)
-        assert line.name == "makro startup"
-        assert "terminal: niedostępny" not in line.detail
+        (macro_line, _favorites) = await macro_lines(daemon)
+        assert name(macro_line) == "makro startup"
+        assert "terminal: niedostępny" not in line(macro_line)
     finally:
         await daemon.stop()
 
@@ -395,8 +396,8 @@ async def test_daemon_without_terminal_has_no_terminal_step(
     )
     await daemon.start()
     try:
-        (line, _favorites) = await macro_lines(daemon)
-        assert line == Check("makro startup", False, "terminal: niedostępny")
+        (macro_line, _favorites) = await macro_lines(daemon)
+        assert line(macro_line) == "✘ makro startup: terminal: niedostępny"
         await wait_until(functools.partial(session_active, daemon), timeout=3)
         result = await daemon.registry.invoke("macro.run", {"id": "startup"}, active=True)
         unavailable = {"code": "failed", "message": "terminal: krok niedostępny"}
@@ -431,4 +432,4 @@ async def test_module_without_terminal_and_launcher_reports_the_steps() -> None:
         ]
     )
     regular, _ = await module_checks(config, None, fake_platform(), (MODULE,))
-    assert regular[0] == Check("makro startup", False, "launch: niedostępny; terminal: niedostępny")
+    assert line(regular[0]) == "✘ makro startup: launch: niedostępny; terminal: niedostępny"

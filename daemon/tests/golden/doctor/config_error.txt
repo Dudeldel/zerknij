@@ -1,0 +1,8 @@
+✘ config: <tmp>/config/config.yaml: błędy konfiguracji:
+  - weather.latitude: Input should be less than or equal to 90
+  - foo: nieznany klucz
+✘ token API: <tmp>/config/api_token ma uprawnienia 644; wymagane 600 (chmod 600 <tmp>/config/api_token)
+✘ sekrety: pominięto: błąd config.yaml
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)

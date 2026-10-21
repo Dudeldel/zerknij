@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from zerknij.core.checks import Check
+from tests.helpers.doctor_lines import lines
 from zerknij.platform.launcher import LaunchError, ProcessCheckError
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.microphone import MicrophoneError
@@ -53,12 +53,8 @@ async def test_platform_launcher_runs_the_guard() -> None:
 async def test_platform_service_runs_the_guard() -> None:
     service = linux_platform().service
     assert service is not None
-    assert await service.diagnose() == [
-        Check(
-            "usługa systemd",
-            False,
-            "zerknij.service: unknown (instalacja: zerknij install-service)",
-        )
+    assert lines(await service.diagnose()) == [
+        "✘ usługa systemd: zerknij.service: unknown (instalacja: zerknij install-service)"
     ]
 
 

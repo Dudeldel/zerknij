@@ -11,6 +11,7 @@ import pytest
 import respx
 
 from tests.helpers.clock import FakeClock
+from tests.helpers.doctor_lines import line, name
 from tests.modules.claude.test_usage import EXPIRED_AT, write_credentials
 from tests.modules.claude.test_usage import TOKEN as CLAUDE_TOKEN
 from tests.modules.claude.test_usage import fixture as usage_fixture
@@ -85,8 +86,8 @@ async def test_check_claude_usage_reports_limits_without_token(
     route = respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage_fixture()))
     check = await usage_check(claude_config(credentials), fixed_clock)
     detail = "5h: 23% (reset 16:00), tydzień: 42% (reset wt 11:00), token ważny do 2026-10-01 18:00"
-    assert check == Check("claude: limity", True, detail)
-    assert CLAUDE_TOKEN not in check.detail
+    assert line(check) == f"✔ claude: limity: {detail}"
+    assert CLAUDE_TOKEN not in line(check)
     assert route.call_count == 1
     assert route.calls.last.request.headers["Authorization"] == f"Bearer {CLAUDE_TOKEN}"
     assert masker.mask_text(CLAUDE_TOKEN) != CLAUDE_TOKEN
@@ -104,7 +105,7 @@ async def test_check_claude_usage_shows_dash_for_missing_values(
     respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage))
     check = await usage_check(claude_config(credentials), fixed_clock)
     detail = "5h: — (reset —), tydzień: 42% (reset —), token ważny do —"
-    assert check == Check("claude: limity", True, detail)
+    assert line(check) == f"✔ claude: limity: {detail}"
 
 
 @pytest.mark.usefixtures("clean_masker")
@@ -114,7 +115,7 @@ async def test_check_claude_usage_expired_token_makes_no_request(
     credentials = tmp_path / ".credentials.json"
     write_credentials(credentials, expires_at=EXPIRED_AT)
     check = await usage_check(claude_config(credentials), fixed_clock)
-    assert check == Check("claude: limity", False, EXPIRED_MESSAGE)
+    assert line(check) == f"✘ claude: limity: {EXPIRED_MESSAGE}"
     assert len(respx_mock.calls) == 0  # an unmocked request would be a test error anyway
 
 
@@ -128,7 +129,7 @@ async def test_check_claude_usage_http_401(
         return_value=httpx.Response(401, text=f"zły token {CLAUDE_TOKEN}")
     )
     check = await usage_check(claude_config(credentials), fixed_clock)
-    assert check == Check("claude: limity", False, "Anthropic: HTTP 401")
+    assert line(check) == "✘ claude: limity: Anthropic: HTTP 401"
 
 
 @pytest.mark.usefixtures("clean_masker")
@@ -136,7 +137,7 @@ async def test_check_claude_usage_without_credentials_file(
     tmp_path: Path, respx_mock: respx.MockRouter, fixed_clock: FakeClock
 ) -> None:
     check = await usage_check(claude_config(tmp_path / "brak.json"), fixed_clock)
-    assert check == Check("claude: limity", False, MISSING_MESSAGE)
+    assert line(check) == f"✘ claude: limity: {MISSING_MESSAGE}"
     assert len(respx_mock.calls) == 0
 
 
@@ -145,13 +146,13 @@ async def test_check_ccusage_reports_costs(tmp_path: Path) -> None:
     command = fake_ccusage(tmp_path, f"cat '{CCUSAGE_FIXTURE}'")
     check = await check_ccusage(claude_config(tmp_path / "c.json", command), clock=clock)
     detail = "dziś: 300 000 tokenów, $1.25; miesiąc: $13.60 (szacunek po cenach API)"
-    assert check == Check("claude: ccusage", True, detail)
+    assert line(check) == f"✔ claude: ccusage: {detail}"
 
 
 async def test_check_ccusage_exit_code(tmp_path: Path) -> None:
     command = fake_ccusage(tmp_path, "echo tajne >&2; exit 1")
     check = await check_ccusage(claude_config(tmp_path / "c.json", command), clock=FakeClock())
-    assert check == Check("claude: ccusage", False, "ccusage: kod wyjścia 1")
+    assert line(check) == "✘ claude: ccusage: ccusage: kod wyjścia 1"
 
 
 def install_hooks() -> None:
@@ -181,14 +182,15 @@ DEFAULT_URL = ApiConfig().client_url
 def test_check_claude_hooks_after_install() -> None:
     install_hooks()
     detail = f"6 hooków, skrypt {paths.claude_hook_script().absolute()}"
-    assert check_claude_hooks(DEFAULT_URL) == Check("claude: hooki", True, detail)
+    assert line(check_claude_hooks(DEFAULT_URL)) == f"✔ claude: hooki: {detail}"
 
 
 @pytest.mark.usefixtures("with_curl")
 def test_check_claude_hooks_without_settings() -> None:
     events = "SessionStart, UserPromptSubmit, Notification, PostToolUse, Stop, SessionEnd"
-    assert check_claude_hooks(DEFAULT_URL) == Check(
-        "claude: hooki", False, f"brak hooków: {events} {HOOKS_HINT}"
+    assert (
+        line(check_claude_hooks(DEFAULT_URL))
+        == f"✘ claude: hooki: brak hooków: {events} {HOOKS_HINT}"
     )
     assert not paths.claude_settings_file().exists()
     assert not paths.claude_hook_script().exists()
@@ -201,8 +203,8 @@ def test_check_claude_hooks_missing_stop() -> None:
     document = json.loads(settings.read_text(encoding="utf-8"))
     del document["hooks"]["Stop"]
     settings.write_text(json.dumps(document), encoding="utf-8")
-    assert check_claude_hooks(DEFAULT_URL) == Check(
-        "claude: hooki", False, f"brak hooków: Stop {HOOKS_HINT}"
+    assert (
+        line(check_claude_hooks(DEFAULT_URL)) == f"✘ claude: hooki: brak hooków: Stop {HOOKS_HINT}"
     )
 
 
@@ -217,14 +219,14 @@ def test_check_claude_hooks_stale_script(change: str) -> None:
         script.write_text(script.read_text() + "# zmiana\n")
     else:
         script.unlink()
-    assert check_claude_hooks(DEFAULT_URL) == Check("claude: hooki", False, stale_script_detail())
+    assert line(check_claude_hooks(DEFAULT_URL)) == f"✘ claude: hooki: {stale_script_detail()}"
 
 
 @pytest.mark.usefixtures("with_curl")
 def test_check_claude_hooks_script_for_other_api_address() -> None:
     install_hooks()
     check = check_claude_hooks(ApiConfig(listen="127.0.0.1:9999").client_url)
-    assert check == Check("claude: hooki", False, stale_script_detail())
+    assert line(check) == f"✘ claude: hooki: {stale_script_detail()}"
 
 
 @pytest.mark.usefixtures("with_curl")
@@ -234,14 +236,14 @@ def test_check_claude_hooks_bad_json() -> None:
     settings.write_text('{"hooks": ', encoding="utf-8")
     with pytest.raises(claude_hooks.HooksError) as info:
         claude_hooks.load_settings(settings)
-    assert check_claude_hooks(DEFAULT_URL) == Check("claude: hooki", False, str(info.value))
+    assert line(check_claude_hooks(DEFAULT_URL)) == f"✘ claude: hooki: {info.value!s}"
     assert settings.read_text(encoding="utf-8") == '{"hooks": '
 
 
 def test_check_claude_hooks_without_curl(monkeypatch: pytest.MonkeyPatch) -> None:
     install_hooks()
     monkeypatch.setattr(shutil, "which", lambda name: None)
-    assert check_claude_hooks(DEFAULT_URL) == Check("claude: hooki", False, "brak curl w PATH")
+    assert line(check_claude_hooks(DEFAULT_URL)) == "✘ claude: hooki: brak curl w PATH"
 
 
 @pytest.mark.usefixtures("clean_masker", "with_curl")
@@ -267,10 +269,10 @@ async def test_module_checks_are_one_line_each_in_todays_order(
         client_url=DEFAULT_URL,
     )
     assert issued == []  # a client only when the limits check runs
-    lines = [line for check in checks for line in await check()]
+    found = [result for check in checks for result in await check()]
     for client in issued:
         await client.aclose()
-    assert [(line.name, line.ok) for line in lines] == [
+    assert [(name(result), result.ok) for result in found] == [
         ("claude: limity", True),
         ("claude: ccusage", True),
         ("claude: hooki", True),

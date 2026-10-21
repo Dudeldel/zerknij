@@ -1,0 +1,35 @@
+✔ config: <tmp>/config/config.yaml
+✔ token API: <tmp>/config/api_token
+✔ sekrety: <tmp>/config/secrets.yaml (0600, sekcje: atlassian.jira, atlassian.bitbucket)
+✔ blokada: logind: sesja /org/freedesktop/login1/session/_32, LockedHint=False
+✔ blokada: GNOME ScreenSaver: GetActive=False
+✔ pogoda: 15.9 °C, bezchmurnie
+✔ Jira: statusy: 3 nazw z atlassian.jira.statuses istnieje
+✔ Jira: 2 ticketów, API: https://demo.atlassian.net
+✔ dev_repo: gałąź DEMO-101-opis, ticket DEMO-101, origin: demo-ws/alpha
+✔ Bitbucket: 3 PR do review w 2 repo
+✔ google (work): a@example.com, uprawnienia: OK
+✔ kalendarz: 2 spotkań z Meet w ciągu 24 h
+✔ chat: 3 przestrzeni
+✔ tasks: 2 list
+✔ claude: limity: 5h: 23% (reset 16:00), tydzień: 42% (reset wt 11:00), token ważny do 2026-10-01 18:00
+✔ claude: ccusage: dziś: 300 000 tokenów, $1.25; miesiąc: $14.10 (szacunek po cenach API)
+✔ claude: hooki: 6 hooków, skrypt <tmp>/config/claude-hook.sh
+✔ codex: program: codex-cli 0.159.3
+✔ codex: limity: 5h: 12% (reset 16:07), tydzień: 0% (reset pn 11:47)
+✔ codex: hooki: 7 hooków, skrypt <tmp>/config/codex-hook.sh
+✔ codex: zaufanie hooków: zaufane (7)
+✔ codex: demon: brak gniazda (Codex w tle nie działa)
+✔ media (spotify): odtwarzacz działa
+✔ mic: alsa_input.test, wyciszony: nie
+✔ statystyki komputera: temperatura CPU: coretemp: Package id 0; sieć: enp0s31f6, wlp0s20f3; dysk <tmp>/stats/disk: <pct>%
+✔ Discord: Discord uruchomiony
+✔ makro startup: slack: działa
+✔ ulubione makra: startup, standup
+✔ standup: standup: 1 gałęzi bez klucza ticketu poza exclude_branches, np. hotfix-abc
+✔ ekran USB: ModemManager: nieaktywny
+✔ usługa systemd: zerknij.service: active
+✔ API daemona: http://127.0.0.1:<port>, sesja: active, wykrywanie blokady: logind=ok, gnome=ok
+✔ rozszerzenie chrome: połączone, wersja 0.1.0
+✔ rozszerzenie thunderbird: połączone, wersja 0.2.0
+✔ ekran USB: podłączony: /dev/ttyACM0, firmware 0.1.0, od 12:15

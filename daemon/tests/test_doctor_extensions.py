@@ -9,6 +9,7 @@ import yaml
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
+from tests.helpers.doctor_lines import lines, names
 from tests.test_app import FAKE_CCUSAGE, TOKEN
 from zerknij import paths
 from zerknij.config import ApiConfig
@@ -60,13 +61,9 @@ async def test_check_extensions_lists_connected_and_disconnected_alphabetically(
         }
     )
     api = await serve_json(aiohttp_server, body)
-    assert await check_extensions(api, TOKEN) == [
-        Check("rozszerzenie chrome", True, "połączone, wersja 0.1.0"),
-        Check(
-            "rozszerzenie thunderbird",
-            False,
-            "niepołączone od 2026-10-02 12:15; instrukcja: docs/setup.md",
-        ),
+    assert lines(await check_extensions(api, TOKEN)) == [
+        "✔ rozszerzenie chrome: połączone, wersja 0.1.0",
+        "✘ rozszerzenie thunderbird: niepołączone od 2026-10-02 12:15; instrukcja: docs/setup.md",
     ]
 
 
@@ -145,6 +142,6 @@ async def test_run_checks_lists_extensions_right_after_daemon_api(
     monkeypatch.setattr(claude_checks, "check_claude_usage", no_usage)
     paths.api_token_file().write_text(TOKEN, encoding="utf-8")
     paths.api_token_file().chmod(0o600)
-    names = [check.name for check in await run_checks()]
-    daemon_at = names.index("API daemona")
-    assert names[daemon_at : daemon_at + 2] == ["API daemona", "rozszerzenie chrome"]
+    found = names(await run_checks())
+    daemon_at = found.index("API daemona")
+    assert found[daemon_at : daemon_at + 2] == ["API daemona", "rozszerzenie chrome"]

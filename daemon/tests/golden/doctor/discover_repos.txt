@@ -1,0 +1,39 @@
+## repos found
+✔ config: <tmp>/config/config.yaml
+✘ token API: brak <tmp>/config/api_token; powstanie przy pierwszym `run`
+✔ sekrety: <tmp>/config/secrets.yaml (0600, sekcje: atlassian.bitbucket)
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✔ moduł weather: Brak sekcji weather w config.yaml
+✔ Jira: wyłączona (brak sekcji atlassian.jira)
+✔ dev_repo: brak atlassian.dev_repo w config.yaml (akcje branch.* i "@branch" niedostępne)
+✔ Bitbucket: 1 PR do review w 2 repo
+✔ moduł google: Brak sekcji google w config.yaml
+✘ claude: limity: Brak pliku poświadczeń Claude Code, zaloguj się w Claude Code
+✘ claude: ccusage: ccusage: nie można uruchomić (FileNotFoundError)
+✘ claude: hooki: brak hooków: SessionStart, UserPromptSubmit, Notification, PostToolUse, Stop, SessionEnd (zerknij claude-hooks install)
+✔ moduł codex: Brak sekcji codex w config.yaml
+✔ moduł mail: Brak sekcji mail w config.yaml
+✘ media (spotify): brak szyny sesji DBus
+✘ mic: pactl: kod wyjścia 97
+✔ statystyki komputera: temperatura CPU: brak czujnika; sieć: brak interfejsów fizycznych; dysk <tmp>/guard-sysstats/disk: <pct>%
+✔ moduł discord: Brak sekcji discord w config.yaml
+✔ ulubione makra: brak (tylko „Wszystkie”)
+✔ ekran USB: ModemManager: nieaktywny
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
+✘ Bitbucket: repo z review (30 dni): repo z review: alpha, gamma; brak w atlassian.bitbucket.repos: gamma
+## no config
+✘ config: <tmp>/config/config.yaml: niepoprawny YAML: while parsing a flow sequence
+  in "<unicode string>", line 1, column 6:
+    api: [unclosed
+         ^
+expected ',' or ']', but got '<stream end>'
+  in "<unicode string>", line 2, column 1:
+    
+    ^
+✘ token API: brak <tmp>/config/api_token; powstanie przy pierwszym `run`
+✘ sekrety: pominięto: błąd config.yaml
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
+✘ Bitbucket: repo z review (30 dni): pominięto: błąd config.yaml

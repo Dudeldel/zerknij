@@ -1,0 +1,43 @@
+## ModuleConfigError
+✔ config: <tmp>/config/config.yaml
+✔ token API: <tmp>/config/api_token
+✔ sekrety: brak <tmp>/config/secrets.yaml (niepotrzebny: żadna sekcja config.yaml go nie wymaga)
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✘ moduł weather: Zła współrzędna w sekcji weather
+✔ moduł atlassian: Brak sekcji atlassian w config.yaml
+✔ moduł google: Brak sekcji google w config.yaml
+✘ moduł claude: pominięto: błąd modułu weather
+✔ moduł codex: Brak sekcji codex w config.yaml
+✘ moduł browser: pominięto: błąd modułu weather
+✔ moduł mail: Brak sekcji mail w config.yaml
+✘ moduł media: pominięto: błąd modułu weather
+✘ moduł mic: pominięto: błąd modułu weather
+✘ moduł system: pominięto: błąd modułu weather
+✔ moduł discord: Brak sekcji discord w config.yaml
+✘ moduł macros: pominięto: błąd modułu weather
+✔ ekran USB: ModemManager: nieaktywny
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
+✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]
+## RuntimeError
+✔ config: <tmp>/config/config.yaml
+✔ token API: <tmp>/config/api_token
+✔ sekrety: brak <tmp>/config/secrets.yaml (niepotrzebny: żadna sekcja config.yaml go nie wymaga)
+✘ blokada: logind: brak szyny systemowej: [Errno 2] No such file or directory
+✘ blokada: GNOME ScreenSaver: brak szyny sesji: [Errno 2] No such file or directory
+✔ pogoda: 15.9 °C, bezchmurnie
+✔ moduł atlassian: Brak sekcji atlassian w config.yaml
+✔ moduł google: Brak sekcji google w config.yaml
+✘ claude: limity: Brak pliku poświadczeń Claude Code, zaloguj się w Claude Code
+✘ claude: ccusage: ccusage: nie można uruchomić (FileNotFoundError)
+✘ claude: hooki: brak hooków: SessionStart, UserPromptSubmit, Notification, PostToolUse, Stop, SessionEnd (zerknij claude-hooks install)
+✔ moduł codex: Brak sekcji codex w config.yaml
+✔ moduł mail: Brak sekcji mail w config.yaml
+✘ media (spotify): brak szyny sesji DBus
+✘ moduł mic: błąd budowy: RuntimeError
+✘ moduł system: pominięto: błąd modułu mic
+✔ moduł discord: Brak sekcji discord w config.yaml
+✘ moduł macros: pominięto: błąd modułu mic
+✔ ekran USB: ModemManager: nieaktywny
+✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
+✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]

@@ -10,6 +10,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
+from tests.helpers.doctor_lines import line, lines, name, names
 from tests.helpers.platform import fake_platform
 from tests.helpers.sample_modules import SampleConfig, sample_config, sample_module
 from zerknij import doctor
@@ -78,10 +79,9 @@ async def test_module_checks_come_after_lock_detection_and_before_the_service_ch
     module = sample_module("sample", build=checks_build(first, second))
     use_config(monkeypatch, tmp_path, [module], "sample")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
-    names = [check.name for check in checks]
     # The place of the weather line: the first module's lines follow lock detection, then the
     # other modules' (none here), then the service check.
-    assert names[:7] == [
+    assert names(checks)[:7] == [
         "config",
         "token API",
         "sekrety",
@@ -90,7 +90,7 @@ async def test_module_checks_come_after_lock_detection_and_before_the_service_ch
         "sample: b",
         "usługa systemd",
     ]
-    assert module_lines(checks, 2) == [first, second]
+    assert lines(module_lines(checks, 2)) == ["✔ sample: a: a", "✘ sample: b: b"]
 
 
 async def test_without_modules_the_output_is_unchanged(
@@ -101,7 +101,7 @@ async def test_without_modules_the_output_is_unchanged(
     platform = fake_platform(service=FixedService())
     with_module = await run_checks(platform=platform, modules=[module])
     without = await run_checks(platform=platform, modules=())
-    assert [c for c in with_module if c.name != "sample: a"] == without
+    assert lines(c for c in with_module if name(c) != "sample: a") == lines(without)
 
 
 async def test_disabled_modules_give_one_line_each(
@@ -117,9 +117,9 @@ async def test_disabled_modules_give_one_line_each(
     checks = await run_checks(
         platform=fake_platform(service=FixedService()), modules=[unused, blocked]
     )
-    assert module_lines(checks, 2) == [
-        Check("moduł unused", True, "Brak sekcji unused w config.yaml"),
-        Check("moduł blocked", False, "Wymaga Terminal, niedostępne na tej platformie"),
+    assert lines(module_lines(checks, 2)) == [
+        "✔ moduł unused: Brak sekcji unused w config.yaml",
+        "✘ moduł blocked: Wymaga Terminal, niedostępne na tej platformie",
     ]
 
 
@@ -140,9 +140,9 @@ async def test_raising_check_becomes_an_error_line_and_the_rest_still_run(
     module = sample_module("sample", build=build)
     use_config(monkeypatch, tmp_path, [module], "sample")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
-    assert module_lines(checks, 2) == [
-        Check("moduł sample", False, "błąd kontroli: KeyError"),
-        after,
+    assert lines(module_lines(checks, 2)) == [
+        "✘ moduł sample: błąd kontroli: KeyError",
+        "✔ sample: after: ok",
     ]
 
 
@@ -168,10 +168,7 @@ async def test_checks_run_in_registry_order_after_building_in_service_order(
     use_config(monkeypatch, tmp_path, modules, "consumer", "provider")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=modules)
     assert built == ["provider", "consumer"]
-    assert module_lines(checks, 2) == [
-        Check("consumer", True, "w"),
-        Check("provider", True, "p"),
-    ]
+    assert lines(module_lines(checks, 2)) == ["✔ consumer: w", "✔ provider: p"]
 
 
 class SampleData(BaseModel):
@@ -244,7 +241,7 @@ async def test_module_config_error_is_a_line_for_that_module(
     module = sample_module("sample", build=broken)
     use_config(monkeypatch, tmp_path, [module], "sample")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
-    assert module_lines(checks, 1) == [Check("moduł sample", False, "Zły adres w sekcji sample")]
+    assert lines(module_lines(checks, 1)) == ["✘ moduł sample: Zły adres w sekcji sample"]
 
 
 async def test_build_failure_checks_and_closes_the_modules_built_before_it(
@@ -271,10 +268,10 @@ async def test_build_failure_checks_and_closes_the_modules_built_before_it(
     ]
     use_config(monkeypatch, tmp_path, modules, "built", "broken", "later")
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=modules)
-    assert module_lines(checks, 3) == [
-        Check("built", True, "ok"),
-        Check("moduł broken", False, "Zły adres w sekcji broken"),
-        Check("moduł later", False, "pominięto: błąd modułu broken"),
+    assert lines(module_lines(checks, 3)) == [
+        "✔ built: ok",
+        "✘ moduł broken: Zły adres w sekcji broken",
+        "✘ moduł later: pominięto: błąd modułu broken",
     ]
     assert calls == ["close.b", "close.a"]
 
@@ -291,8 +288,8 @@ async def test_switched_off_module_gives_its_reason_with_ok(
     )
     monkeypatch.setattr(doctor, "check_config", lambda: (Check("config", True, "test"), switched))
     checks = await run_checks(platform=fake_platform(service=FixedService()), modules=[module])
-    assert module_lines(checks, 1) == [
-        Check("moduł sample", True, "Wyłączony w config.yaml (enabled: false)")
+    assert lines(module_lines(checks, 1)) == [
+        "✔ moduł sample: Wyłączony w config.yaml (enabled: false)"
     ]
 
 
@@ -306,7 +303,7 @@ async def test_builtin_module_lines_follow_the_registry_order() -> None:
     regular, optional = await doctor.module_checks(
         switched, Secrets(), fake_platform(), BUILTIN_MODULES
     )
-    assert [check.name for check in regular] == [f"moduł {m.id}" for m in BUILTIN_MODULES]
+    assert names(regular) == [f"moduł {m.id}" for m in BUILTIN_MODULES]
     assert optional == []
 
 
@@ -345,14 +342,14 @@ async def test_optional_checks_run_only_with_discover_repos_after_the_regular_ch
     use_config(monkeypatch, tmp_path, modules, "first", "second")
     platform = fake_platform(service=FixedService())
     plain = await run_checks(platform=platform, modules=modules)
-    assert [c.name for c in plain if c.name in {"first: d", "other option"}] == []
+    assert [c for c in names(plain) if c in {"first: d", "other option"}] == []
     discovering = await run_checks(discover_repos=True, platform=platform, modules=modules)
-    assert discovering[: len(plain)] == plain
-    assert [c.name for c in discovering[len(plain) :]] == [
+    assert lines(discovering[: len(plain)]) == lines(plain)
+    assert names(discovering[len(plain) :]) == [
         "first: d",
         "moduł second",
     ]
-    assert discovering[-1] == Check("moduł second", False, "błąd kontroli: KeyError")
+    assert line(discovering[-1]) == "✘ moduł second: błąd kontroli: KeyError"
 
 
 class SampleSecrets(SecretsModel):
@@ -392,10 +389,10 @@ async def test_without_secrets_modules_needing_them_are_skipped() -> None:
     modules = [secret, needy, plain]
     config = sample_config(modules, sections=["secret", "needy", "plain"])
     checks, _ = await doctor.module_checks(config, None, fake_platform(), modules)
-    assert checks == [
-        Check("moduł secret", False, "pominięto: błąd secrets.yaml"),
-        Check("moduł needy", False, "pominięto: błąd modułu secret"),
-        Check("plain: a", True, "a"),
+    assert lines(checks) == [
+        "✘ moduł secret: pominięto: błąd secrets.yaml",
+        "✘ moduł needy: pominięto: błąd modułu secret",
+        "✔ plain: a: a",
     ]
     assert built == []
     # Secrets that loaded (even without this section) build the module as the daemon would.

@@ -14,7 +14,7 @@ from tests.helpers.bitbucket_fixtures import (
     pull_request,
     user_body,
 )
-from zerknij.core.checks import Check
+from tests.helpers.doctor_lines import line, lines, names
 from zerknij.doctor import run_checks
 from zerknij.modules.atlassian.bitbucket import API
 from zerknij.modules.atlassian.checks import check_bitbucket
@@ -35,42 +35,41 @@ def mock_ok(respx_mock: respx.MockRouter) -> None:
 
 
 async def test_without_section_is_disabled() -> None:
-    assert await check_bitbucket(AtlassianSection(), SECRETS) == [
-        Check("Bitbucket", True, "wyłączony (brak sekcji atlassian.bitbucket)")
+    assert lines(await check_bitbucket(AtlassianSection(), SECRETS)) == [
+        "✔ Bitbucket: wyłączony (brak sekcji atlassian.bitbucket)"
     ]
 
 
 async def test_without_credentials_is_skipped() -> None:
     config = AtlassianSection(bitbucket=bitbucket_config())
-    expected = [Check("Bitbucket", False, "pominięto: brak poświadczeń z secrets.yaml")]
-    assert await check_bitbucket(config, None) == expected
-    assert await check_bitbucket(config, AtlassianSecrets()) == expected
+    expected = ["✘ Bitbucket: pominięto: brak poświadczeń z secrets.yaml"]
+    assert lines(await check_bitbucket(config, None)) == expected
+    assert lines(await check_bitbucket(config, AtlassianSecrets())) == expected
 
 
 async def test_counts_prs_across_repos(respx_mock: respx.MockRouter) -> None:
     mock_ok(respx_mock)
-    assert await check_bitbucket(AtlassianSection(bitbucket=bitbucket_config()), SECRETS) == [
-        Check("Bitbucket", True, "3 PR do review w 2 repo")
-    ]
+    assert lines(
+        await check_bitbucket(AtlassianSection(bitbucket=bitbucket_config()), SECRETS)
+    ) == ["✔ Bitbucket: 3 PR do review w 2 repo"]
 
 
 async def test_missing_repo_names_it(respx_mock: respx.MockRouter) -> None:
     respx_mock.get(f"{API}/user").mock(return_value=httpx.Response(200, json=user_body()))
     respx_mock.get(ALPHA).mock(return_value=httpx.Response(200, json=pr_page([])))
     respx_mock.get(BETA).mock(return_value=httpx.Response(404, text="SEKRET"))
-    assert await check_bitbucket(AtlassianSection(bitbucket=bitbucket_config()), SECRETS) == [
-        Check("Bitbucket", False, "Bitbucket demo-ws/beta: HTTP 404")
-    ]
+    assert lines(
+        await check_bitbucket(AtlassianSection(bitbucket=bitbucket_config()), SECRETS)
+    ) == ["✘ Bitbucket: Bitbucket demo-ws/beta: HTTP 404"]
 
 
 async def test_unauthorized_has_hint_and_no_body(respx_mock: respx.MockRouter) -> None:
     respx_mock.get(f"{API}/user").mock(return_value=httpx.Response(401, text="SEKRET"))
     (check,) = await check_bitbucket(AtlassianSection(bitbucket=bitbucket_config()), SECRETS)
-    assert not check.ok
-    assert check.detail.startswith(
-        "Bitbucket: HTTP 401, sprawdź atlassian.bitbucket w secrets.yaml"
+    assert line(check).startswith(
+        "✘ Bitbucket: Bitbucket: HTTP 401, sprawdź atlassian.bitbucket w secrets.yaml"
     )
-    assert "SEKRET" not in check.detail
+    assert "SEKRET" not in line(check)
 
 
 async def test_run_checks_runs_bitbucket_after_dev_repo(
@@ -94,7 +93,7 @@ async def test_run_checks_runs_bitbucket_after_dev_repo(
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)
-    names = [check.name for check in await run_checks()]
+    found = names(await run_checks())
     # The module's own lines in order; where the module sits is the registry's (`FINAL_ORDER`).
-    jira = names.index("Jira")
-    assert names[jira : jira + 3] == ["Jira", "dev_repo", "Bitbucket"]
+    jira = found.index("Jira")
+    assert found[jira : jira + 3] == ["Jira", "dev_repo", "Bitbucket"]

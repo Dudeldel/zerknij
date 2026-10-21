@@ -11,8 +11,8 @@ from collections.abc import Iterator
 
 import pytest
 
+from tests.helpers.doctor_lines import line, lines
 from tests.helpers.fake_dbus import SESSION_PATH, UID, export_desktop
-from zerknij.core.checks import Check
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.session_lock import LinuxSessionLock
 from zerknij.platform.session_lock import SessionLock
@@ -51,10 +51,21 @@ async def test_diagnosis_reads_fake_desktop(
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", private_bus)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
     await export_desktop(private_bus)
-    assert await LinuxSessionLock(uid=UID).diagnose() == [
-        Check("blokada: logind", True, f"sesja {SESSION_PATH}, LockedHint=False"),
-        Check("blokada: GNOME ScreenSaver", True, "GetActive=False"),
+    assert lines(await LinuxSessionLock(uid=UID).diagnose()) == [
+        f"✔ blokada: logind: sesja {SESSION_PATH}, LockedHint=False",
+        "✔ blokada: GNOME ScreenSaver: GetActive=False",
     ]
+
+
+async def test_diagnosis_without_graphical_session_fails(
+    private_bus: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", private_bus)
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
+    await export_desktop(private_bus, display=("", "/"), sessions=[])
+    logind_check, gnome_check = await LinuxSessionLock(uid=UID).diagnose()
+    assert line(logind_check) == "✘ blokada: logind: nie znaleziono sesji graficznej użytkownika"
+    assert line(gnome_check) == "✔ blokada: GNOME ScreenSaver: GetActive=False"
 
 
 async def test_diagnosis_without_services_fails(
@@ -63,8 +74,8 @@ async def test_diagnosis_without_services_fails(
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", private_bus)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", private_bus)
     logind_check, gnome_check = await LinuxSessionLock(uid=UID).diagnose()
-    assert not logind_check.ok and "ServiceUnknown" in logind_check.detail
-    assert not gnome_check.ok and "ServiceUnknown" in gnome_check.detail
+    assert not logind_check.ok and "ServiceUnknown" in line(logind_check)
+    assert not gnome_check.ok and "ServiceUnknown" in line(gnome_check)
 
 
 async def test_unresponsive_bus_does_not_hang_diagnosis(
@@ -73,7 +84,7 @@ async def test_unresponsive_bus_does_not_hang_diagnosis(
     _sock, path = silent_socket
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", f"unix:path={path}")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={path}")
-    assert await LinuxSessionLock(uid=UID, call_timeout_s=0.2).diagnose() == [
-        Check("blokada: logind", False, "szyna systemowa nie odpowiada w 0.2 s"),
-        Check("blokada: GNOME ScreenSaver", False, "szyna sesji nie odpowiada w 0.2 s"),
+    assert lines(await LinuxSessionLock(uid=UID, call_timeout_s=0.2).diagnose()) == [
+        "✘ blokada: logind: szyna systemowa nie odpowiada w 0.2 s",
+        "✘ blokada: GNOME ScreenSaver: szyna sesji nie odpowiada w 0.2 s",
     ]
