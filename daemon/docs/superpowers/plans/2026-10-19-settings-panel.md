@@ -66,6 +66,16 @@ Items 1–14 are places where the spec differs from the code (the plan follows t
 - **Q1 (before S20):** may `mail.accounts` be empty, so that the mail wizard can start the module before choosing accounts (note 10)? Default if confirmed: yes. If not: the mail wizard starts with a `form` for one account typed by hand, saves, then offers the add-on's other accounts.
 - **Q2 (at S25, only if the Codex plan's F1 is not on `main` yet):** does S25 wait for S19, or does S19 follow after S25 (then #53 and #48 stay open until S19)?
 
+Answers and decisions during implementation (2026-10-21):
+
+- **Q1:** yes, `mail.accounts` may be empty.
+- **Q2:** moot: the Codex plan was on `main` before this plan started, so S19 does not wait for anything.
+- **L1c:** `StartLimitIntervalSec=0` in `[Unit]` of the unit template (S8; see "Live check results").
+- **Login answers a page, not a 303 (S9).** After the cross-site chain from the `file://` start page, Chrome does not send the fresh `SameSite=Strict` cookie on a redirect to `/settings/`. A successful login answers 200 with the cookie and a page with `<meta http-equiv="refresh">` to `/settings/` (a same-site navigation, which carries the cookie). Checked in headless Chrome 154 both ways.
+- **Session secret outside the cookie (S10).** Browsers send the cookie to every port on 127.0.0.1, so another local listener could obtain it. The login page's refresh carries a second value in the URL fragment (`/settings/#s=<HMAC of the session id>`); the panel moves it into `sessionStorage` (isolated per origin, so per port), drops it from the URL and sends it as `X-Zerknij-Session` with every `/api/v1/settings/*` request; the guard checks it against the cookie's session id. A cookie alone opens only the static files.
+- **Module check keys:** `<id>.check_name` (several names: `<id>.check_name.<x>`), `<id>.check.<x>`, `<id>.hint.<x>` (S4–S6).
+- **Codex checks** were converted in S5 (the module landed after this plan was written).
+
 ## Target layout
 
 ```
