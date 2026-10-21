@@ -35,6 +35,8 @@ from zerknij.platform.linux.stats import (
 )
 from zerknij.platform.stats import CpuTimes, ProcSample, StatsError, StatsReading
 
+pytestmark = pytest.mark.linux_only
+
 PAGE = 4096
 
 

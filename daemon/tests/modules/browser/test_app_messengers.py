@@ -2,9 +2,13 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.test_app import NO_BUS, make_daemon, topic_order
 from zerknij.api.schema import TOPIC_MODELS
 from zerknij.modules.browser.messengers import MessengersData
+
+pytestmark = pytest.mark.linux_only
 
 
 def test_topic_before_health_and_action_registered(tmp_path: Path) -> None:

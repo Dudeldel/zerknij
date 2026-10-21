@@ -13,6 +13,8 @@ from zerknij.modules.system import MODULE
 from zerknij.modules.system.checks import check_system_stats
 from zerknij.platform.linux.stats import LinuxSystemStats, disk_usage
 
+pytestmark = pytest.mark.linux_only
+
 
 def tree_stats(tmp_path: Path, *, disk_path: Path | None = None) -> tuple[LinuxSystemStats, Path]:
     """`LinuxSystemStats` on a minimal tree: (stats, sysfs)."""

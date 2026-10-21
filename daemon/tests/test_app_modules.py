@@ -44,6 +44,8 @@ from zerknij.core.supervisor import PollingSource
 from zerknij.core.topics import TopicStatus
 from zerknij.platform import Capability
 
+pytestmark = pytest.mark.linux_only
+
 
 class SampleData(BaseModel):
     items: list[str]

@@ -24,6 +24,8 @@ from zerknij.platform.linux.media import (
 )
 from zerknij.platform.media import MediaControl, MediaError, Track
 
+pytestmark = pytest.mark.linux_only
+
 NONE_TRACK = Track(title=None, artist=None, album=None, art_url=None)
 
 

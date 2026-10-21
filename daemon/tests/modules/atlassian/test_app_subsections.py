@@ -16,6 +16,8 @@ from zerknij.app import Daemon
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.core.topics import TopicStatus
 
+pytestmark = pytest.mark.linux_only
+
 BRANCH_ACTIONS = {"branch.open_ticket", "branch.open_pr"}
 
 

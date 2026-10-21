@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.helpers.bitbucket_fixtures import bitbucket_config
 from tests.helpers.jira_fixtures import jira_config
 from tests.helpers.macros import macro_ids, start_macros
@@ -9,6 +11,8 @@ from tests.test_app import NO_BUS, RecordingFactory, make_daemon
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.core.topics import TopicStatus
 from zerknij.secrets import Secrets
+
+pytestmark = pytest.mark.linux_only
 
 SERVICE_REASON = "Wymaga UrlOpener z modułu browser, który jest wyłączony"
 

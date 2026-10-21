@@ -8,6 +8,8 @@ from zerknij.core.checks import Check
 from zerknij.platform.linux import serial
 from zerknij.platform.linux.serial import LinuxSerialPorts
 
+pytestmark = pytest.mark.linux_only
+
 RULE = (
     'ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", '
     'ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess"'

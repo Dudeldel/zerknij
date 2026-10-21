@@ -27,6 +27,8 @@ from zerknij.modules.media.source import MediaSource, unavailable_data
 from zerknij.platform.linux.dbus import DBUS_NAME, DBUS_PATH, call
 from zerknij.platform.linux.media import MPRIS_PATH, LinuxMediaControl
 
+pytestmark = pytest.mark.linux_only
+
 CONFIG = MediaConfig(player="testplayer")
 PLAYING = {
     "available": True,

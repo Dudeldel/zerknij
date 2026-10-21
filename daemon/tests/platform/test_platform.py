@@ -7,6 +7,8 @@ from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform import linux as linux_platform_module
 from zerknij.platform.linux import linux_platform
 
+pytestmark = pytest.mark.linux_only
+
 
 def test_available_lists_only_fields_that_are_set() -> None:
     platform = Platform(name="test", media=object(), stats=object())

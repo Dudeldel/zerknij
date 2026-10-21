@@ -2,10 +2,14 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.helpers.serial import FakeSysfs
 from zerknij.platform.linux import serial
 from zerknij.platform.linux.serial import LinuxSerialPorts
 from zerknij.platform.serial import PortCandidate
+
+pytestmark = pytest.mark.linux_only
 
 
 def find_candidates(sysfs_root: Path, dev_root: Path) -> list[PortCandidate]:

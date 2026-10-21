@@ -26,6 +26,8 @@ from zerknij.modules.macros.standup import (
     standup_text,
 )
 
+pytestmark = pytest.mark.linux_only
+
 SAMPLES = Path(__file__).resolve().parents[1] / "protocol" / "samples"
 FILES = sorted(SAMPLES.glob("*.json"))
 PREVIEW_CHARS = 140

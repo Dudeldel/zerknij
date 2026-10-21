@@ -2,9 +2,13 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.helpers.config import make_secrets
 from tests.helpers.jira_fixtures import CREDENTIALS, jira_config
 from tests.test_app import NO_BUS, make_daemon
+
+pytestmark = pytest.mark.linux_only
 
 JIRA_ACTIONS = ["branch.open_ticket", "jira.open", "jira.transition", "jira.transitions"]
 

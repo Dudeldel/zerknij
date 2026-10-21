@@ -12,6 +12,8 @@ from zerknij.core.topics import ErrorKind, TopicStatus
 from zerknij.modules.discord.config import DiscordConfig
 from zerknij.modules.discord.logic import DiscordData
 
+pytestmark = pytest.mark.linux_only
+
 
 def test_topic_after_system_before_macros_and_volatile(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db", discord=DiscordConfig())

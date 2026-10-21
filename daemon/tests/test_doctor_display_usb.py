@@ -18,6 +18,8 @@ from zerknij.doctor import check_display_usb, run_checks
 from zerknij.modules.claude import checks as claude_checks
 from zerknij.platform.linux.serial import LinuxSerialPorts
 
+pytestmark = pytest.mark.linux_only
+
 SINCE = "2026-10-02T10:15:00+00:00"  # in Europe/Warsaw (CEST): 12:15
 
 

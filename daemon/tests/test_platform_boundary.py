@@ -1,12 +1,15 @@
 """OS-specific code lives only in `zerknij.platform` (issue #19).
 
 Outside `src/zerknij/platform/` consumers get capabilities through `Platform`: from
-`zerknij.platform.linux` only `linux_platform` may be imported, and nothing from its submodules.
+`zerknij.platform.linux` only `linux_platform` may be imported, and nothing from its submodules;
+the same for `zerknij.platform.windows` and `windows_platform`. The modules that exist only on
+Windows (`WINDOWS_MODULES`) may be imported only under `src/zerknij/platform/windows/`, wherever
+else in the tree the import is.
 `ALLOWED` lists accepted offenders and stays empty; the test fails on a stale entry too.
 """
 
 import ast
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "zerknij"
 
@@ -17,8 +20,27 @@ FORBIDDEN_COMMANDS = frozenset(
     {"systemctl", "systemd-run", "pactl", "pgrep", "gnome-terminal", "journalctl"}
 )
 
+# Top-level modules that exist only on Windows, besides every `win32*` (win32api, win32con, ...).
+WINDOWS_MODULES = frozenset(
+    {
+        "pywintypes",
+        "pythoncom",
+        "winrt",
+        "comtypes",
+        "pycaw",
+        "psutil",
+        "serial",
+        "winreg",
+        "msvcrt",
+        "_winapi",
+    }
+)
+
 LINUX_PACKAGE = "zerknij.platform.linux"
 LINUX_PUBLIC = frozenset({"linux_platform"})
+WINDOWS_PACKAGE = "zerknij.platform.windows"
+WINDOWS_PUBLIC = frozenset({"windows_platform"})
+WINDOWS_DIR = PurePosixPath("platform/windows")
 
 # {path relative to src/zerknij: violations as reported by `find_violations`}
 ALLOWED: dict[str, set[str]] = {}
@@ -26,6 +48,39 @@ ALLOWED: dict[str, set[str]] = {}
 
 def _is_linux_module(module: str) -> bool:
     return module == LINUX_PACKAGE or module.startswith(f"{LINUX_PACKAGE}.")
+
+
+def _is_windows_package_module(module: str) -> bool:
+    return module == WINDOWS_PACKAGE or module.startswith(f"{WINDOWS_PACKAGE}.")
+
+
+def is_windows_module(top_level: str) -> bool:
+    """Whether a top-level module name exists only on Windows."""
+    return top_level.startswith("win32") or top_level in WINDOWS_MODULES
+
+
+def find_windows_imports(source: str, relative: str) -> set[str]:
+    """Windows-only imports in a module at `relative` (path in `src/zerknij`, POSIX form).
+
+    Allowed only under `platform/windows/`; the scan covers the whole tree, `platform/*.py` and
+    `platform/linux/` included.
+    """
+    if PurePosixPath(relative).is_relative_to(WINDOWS_DIR):
+        return set()
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module is not None and node.level == 0:
+            names = [node.module]
+        else:
+            continue
+        found.update(
+            f"import {top}"
+            for top in (name.split(".")[0] for name in names)
+            if is_windows_module(top)
+        )
+    return found
 
 
 def find_violations(source: str) -> set[str]:
@@ -37,7 +92,7 @@ def find_violations(source: str) -> set[str]:
                 top = alias.name.split(".")[0]
                 if top in FORBIDDEN_MODULES:
                     found.add(f"import {top}")
-                if _is_linux_module(alias.name):
+                if _is_linux_module(alias.name) or _is_windows_package_module(alias.name):
                     found.add(f"import {alias.name}")
         elif isinstance(node, ast.ImportFrom) and node.module is not None and node.level == 0:
             top = node.module.split(".")[0]
@@ -51,10 +106,22 @@ def find_violations(source: str) -> set[str]:
                 )
             elif _is_linux_module(node.module):
                 found.add(f"from {node.module} import")
+            elif node.module == WINDOWS_PACKAGE:
+                found.update(
+                    f"from {WINDOWS_PACKAGE} import {alias.name}"
+                    for alias in node.names
+                    if alias.name not in WINDOWS_PUBLIC
+                )
+            elif _is_windows_package_module(node.module):
+                found.add(f"from {node.module} import")
             elif node.module == "zerknij.platform" and any(
-                alias.name == "linux" for alias in node.names
+                alias.name in ("linux", "windows") for alias in node.names
             ):
-                found.add("from zerknij.platform import linux")
+                found.update(
+                    f"from zerknij.platform import {alias.name}"
+                    for alias in node.names
+                    if alias.name in ("linux", "windows")
+                )
             elif node.module == "os":
                 found.update(
                     f"os.{alias.name}" for alias in node.names if alias.name in FORBIDDEN_OS_ATTRS
@@ -77,9 +144,10 @@ def scan_sources() -> dict[str, set[str]]:
     violations: dict[str, set[str]] = {}
     for path in sorted(SRC.rglob("*.py")):
         relative = path.relative_to(SRC)
-        if relative.parts[0] == "platform":
-            continue
-        found = find_violations(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        found = find_windows_imports(text, relative.as_posix())
+        if relative.parts[0] != "platform":
+            found |= find_violations(text)
         if found:
             violations[relative.as_posix()] = found
     return violations
@@ -156,4 +224,59 @@ def test_checker_finds_linux_implementation_imports() -> None:
         "import zerknij.platform.linux.dbus",
         "import zerknij.platform.linux",
         "from zerknij.platform import linux",
+    }
+
+
+def test_checker_finds_windows_imports_outside_platform_windows() -> None:
+    source = (
+        "import win32api\n"
+        "import win32com.client\n"
+        "from winrt.windows.media import control\n"
+        "import psutil\n"
+        "import serial.tools.list_ports\n"
+        "from comtypes import CoInitialize\n"
+        "import msvcrt, winreg, pythoncom, pywintypes, pycaw, _winapi\n"
+        "import os, json\n"
+        "import zerknij.platform.windows_like\n"
+    )
+    expected = {
+        "import win32api",
+        "import win32com",
+        "import winrt",
+        "import psutil",
+        "import serial",
+        "import comtypes",
+        "import msvcrt",
+        "import winreg",
+        "import pythoncom",
+        "import pywintypes",
+        "import pycaw",
+        "import _winapi",
+    }
+    for relative in ("platform/stats.py", "platform/linux/stats.py", "modules/system/source.py"):
+        assert find_windows_imports(source, relative) == expected, relative
+    for relative in ("platform/windows/stats.py", "platform/windows/sub/__init__.py"):
+        assert find_windows_imports(source, relative) == set(), relative
+
+
+def test_checker_allows_only_windows_platform_from_the_windows_package() -> None:
+    allowed = (
+        "from zerknij.platform.windows import windows_platform\n"
+        "from zerknij.platform import Platform\n"
+        "from zerknij.platform.clock import boot_monotonic\n"
+    )
+    assert find_violations(allowed) == set()
+    source = (
+        "from zerknij.platform.windows import windows_platform, WindowsLauncher\n"
+        "from zerknij.platform.windows.media import WindowsMediaControl\n"
+        "import zerknij.platform.windows.stats\n"
+        "import zerknij.platform.windows\n"
+        "from zerknij.platform import Platform, windows\n"
+    )
+    assert find_violations(source) == {
+        "from zerknij.platform.windows import WindowsLauncher",
+        "from zerknij.platform.windows.media import",
+        "import zerknij.platform.windows.stats",
+        "import zerknij.platform.windows",
+        "from zerknij.platform import windows",
     }

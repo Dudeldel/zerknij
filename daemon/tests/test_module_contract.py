@@ -240,7 +240,7 @@ def chain_to_config(start: list[str], src_root: Path) -> list[str] | None:
         if (file := _source_file(name, src_root)) is None:
             continue
         file_package = name if file.name == "__init__.py" else name.rpartition(".")[0]
-        for imported in _imported_modules(file.read_text(), file_package):
+        for imported in _imported_modules(file.read_text(encoding="utf-8"), file_package):
             if imported not in parents:
                 parents[imported] = [*parents[name], imported]
                 queue.append(imported)
@@ -257,9 +257,11 @@ def config_chains(modules_dir: Path, src_root: Path) -> dict[str, list[str]]:
         if len(relative.parts) < 2:
             continue  # the registry itself (`modules/__init__.py`)
         package = ".".join(("zerknij", "modules", *relative.parts[:-1]))
-        chain = chain_to_config(_imported_modules(path.read_text(), package), src_root)
+        chain = chain_to_config(
+            _imported_modules(path.read_text(encoding="utf-8"), package), src_root
+        )
         if chain is not None:
-            chains[str(relative)] = chain
+            chains[relative.as_posix()] = chain
     return chains
 
 
@@ -284,9 +286,9 @@ def test_modules_import_only_core_contracts_platform_and_themselves() -> None:
         if len(relative.parts) < 2:
             continue  # the registry itself (`modules/__init__.py`)
         package = ".".join(("zerknij", "modules", *relative.parts[:-1]))
-        found = import_violations(path.read_text(), package)
+        found = import_violations(path.read_text(encoding="utf-8"), package)
         if found:
-            violations[str(relative)] = found
+            violations[relative.as_posix()] = found
     assert violations == {}
 
 
@@ -500,7 +502,7 @@ def test_builtin_modules_are_in_the_final_order() -> None:
 
 
 def test_every_schema_topic_is_declared_once_by_a_module_or_the_core() -> None:
-    schema = json.loads((SRC_ROOT.parent / "protocol" / "schema.json").read_text())
+    schema = json.loads((SRC_ROOT.parent / "protocol" / "schema.json").read_text(encoding="utf-8"))
     declared = [spec.name for spec in CORE_TOPICS] + [
         topic.name for module in BUILTIN_MODULES for topic in module.topics
     ]
@@ -548,7 +550,10 @@ def app_import_violations(source: str) -> set[str]:
 
 
 def test_app_imports_only_the_registry_core_api_and_platform() -> None:
-    assert app_import_violations((SRC_ROOT / "zerknij" / "app.py").read_text()) == set()
+    assert (
+        app_import_violations((SRC_ROOT / "zerknij" / "app.py").read_text(encoding="utf-8"))
+        == set()
+    )
 
 
 @pytest.mark.parametrize(
@@ -607,7 +612,7 @@ def _public_names(package: str, src_root: Path) -> frozenset[str]:
     file = _source_file(package, src_root)
     if file is None:
         return frozenset()
-    for node in ast.parse(file.read_text()).body:
+    for node in ast.parse(file.read_text(encoding="utf-8")).body:
         targets = node.targets if isinstance(node, ast.Assign) else []
         if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
             return frozenset(ast.literal_eval(node.value))
@@ -647,7 +652,7 @@ def test_code_outside_modules_imports_no_module_internals() -> None:
             continue
         parts = relative.with_suffix("").parts
         package = ".".join(("zerknij", *parts[:-1]))
-        found = module_internals(path.read_text(), package, SRC_ROOT)
+        found = module_internals(path.read_text(encoding="utf-8"), package, SRC_ROOT)
         if found:
             users[relative.as_posix()] = found
     assert users == KNOWN_INTERNAL_USERS

@@ -38,6 +38,8 @@ from zerknij.platform.linux.dbus import (
 from zerknij.platform.linux.session_lock import RESOLVE_RETRY_S, LinuxSessionLock
 from zerknij.sources.session import SessionSource
 
+pytestmark = pytest.mark.linux_only
+
 PROPERTIES = "org.freedesktop.DBus.Properties"
 SESSION_IFACE = "org.freedesktop.login1.Session"
 MANAGER_IFACE = "org.freedesktop.login1.Manager"

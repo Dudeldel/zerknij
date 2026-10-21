@@ -17,6 +17,8 @@ from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE, UiLaunchError, open_ui
 
+pytestmark = pytest.mark.linux_only
+
 TOKEN = "k" * 20 + "_-" + "Z" * 20
 
 

@@ -23,6 +23,8 @@ from zerknij.platform.linux.terminal import (
 )
 from zerknij.platform.terminal import TerminalTabSpec
 
+pytestmark = pytest.mark.linux_only
+
 REPO = Path("/home/user/work/app")
 SYSTEM_PYTHON = "/usr/bin/python3"
 

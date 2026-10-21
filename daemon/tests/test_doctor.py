@@ -36,6 +36,8 @@ from zerknij.modules.claude.usage import USAGE_URL
 from zerknij.platform.session_lock import SessionLockSink
 from zerknij.sources.session import OK, UNAVAILABLE
 
+pytestmark = pytest.mark.linux_only
+
 NO_SYSTEM_BUS = "unix:path=/nonexistent/zerknij-doctor-system-bus"
 NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-doctor-session-bus"
 

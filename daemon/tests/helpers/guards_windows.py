@@ -1,0 +1,128 @@
+"""Windows test guards: home, programs and COM ports (autouse).
+
+A pytest plugin (`tests/conftest.py` lists it in `pytest_plugins` on Windows only). The Linux
+counterpart is `tests/helpers/guards_linux.py`.
+
+Fake programs on `PATH` do not work for `.exe` programs (CreateProcess searches the system
+directories first), so `subprocess.Popen` itself is wrapped. asyncio's Windows subprocesses
+subclass `Popen` and call `super().__init__`, so the wrapper sits on `Popen.__init__`.
+"""
+
+import ntpath
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import serial
+
+GUARD_PROGRAM = Path(__file__).with_name("guard_program.py")
+
+# Programs a test must not really run: a guard stands in for them (exit code 97).
+GUARDED_WINDOWS_PROGRAMS = ("wt", "schtasks", "powershell", "pwsh", "git", "codex")
+_EXECUTABLE_SUFFIXES = (".exe", ".cmd", ".bat", ".ps1")
+
+# Variables that point the daemon's paths somewhere other than under the home directory.
+_PATH_OVERRIDES = (
+    "XDG_CONFIG_HOME",
+    "XDG_STATE_HOME",
+    "ZERKNIJ_CONFIG_DIR",
+    "ZERKNIJ_STATE_DIR",
+)
+
+_COM_PORT = re.compile(r"(\\\\\.\\)?COM\d+", re.IGNORECASE)
+
+
+def program_name(program: object) -> str:
+    """Basename of a program in lower case, without `.exe`, `.cmd`, `.bat` or `.ps1`."""
+    name = ntpath.basename(os.fsdecode(program)).lower()
+    for suffix in _EXECUTABLE_SUFFIXES:
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+def _program_of(args: object, executable: object, shell: bool) -> str | None:
+    if executable is not None:
+        return program_name(executable)
+    if isinstance(args, (str, bytes, os.PathLike)):
+        text = os.fsdecode(args)
+        if shell:
+            tokens = text.split()
+            return program_name(tokens[0].strip("\"'")) if tokens else None
+        return program_name(text)
+    items = list(args)
+    return program_name(items[0]) if items else None
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """No test touches the real home directory or the real `%APPDATA%`.
+
+    `Path.home()` on Windows reads `USERPROFILE` (not `HOME`), so both are set. A test that sets
+    them itself (`monkeypatch.setenv`) runs after this fixture and can still do so.
+    """
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "AppData" / "Local"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    for name in _PATH_OVERRIDES:
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def program_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test runs a guarded program (`GUARDED_WINDOWS_PROGRAMS`) for real.
+
+    The wrapper starts `python guard_program.py <name>` instead: `zerknij-test-guard: <name>` on
+    stderr and exit code 97, the contract of the Linux guard. A test that needs such a program
+    supplies its own fake through a constant or a parameter, never the real program.
+    """
+    original_init = subprocess.Popen.__init__
+
+    def guarded_init(self: subprocess.Popen[Any], args: Any, *rest: Any, **kwargs: Any) -> None:
+        executable = kwargs.get("executable")
+        if executable is None and len(rest) > 1:
+            executable = rest[1]
+        name = _program_of(args, executable, bool(kwargs.get("shell")))
+        if name in GUARDED_WINDOWS_PROGRAMS:
+            args = [sys.executable, str(GUARD_PROGRAM), name]
+            if len(rest) > 1:  # (bufsize, executable, ...): drop `executable`, keep the rest
+                rest = (rest[0], None, *rest[2:])
+            kwargs = {k: v for k, v in kwargs.items() if k not in ("executable", "shell")}
+        original_init(self, args, *rest, **kwargs)
+
+    monkeypatch.setattr(subprocess.Popen, "__init__", guarded_init)
+
+
+@pytest.fixture(autouse=True)
+def com_port_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """No test opens a real COM port.
+
+    `serial.Serial.open` on `COM<n>` or the device form `\\\\.\\COM<n>` fails the test: right away through
+    `pytest.fail` (which `except Exception` does not catch), or, if the open happened in a
+    thread or a background task, at the end of the test. The fixture's value is the list of
+    blocked ports; the guard test clears it.
+    """
+    violations: list[str] = []
+    original_open = serial.Serial.open
+
+    def guarded_open(self: serial.Serial) -> None:
+        port = self.port
+        if isinstance(port, str) and _COM_PORT.fullmatch(port):
+            violations.append(port)
+            pytest.fail(f"zerknij-test-guard: test opens a real port {port}")
+        original_open(self)
+
+    monkeypatch.setattr(serial.Serial, "open", guarded_open)
+    yield violations
+    if violations:
+        pytest.fail(f"zerknij-test-guard: test opened real ports: {violations}")

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import aiohttp
+import pytest
 
 from tests.helpers.fake_codex import MARKER, fake_codex_command
 from tests.helpers.fake_codex_daemon import FakeCodexDaemon, short_codex_home
@@ -22,6 +23,8 @@ from tests.test_app import (
 from zerknij.app import Daemon
 from zerknij.core.topics import TopicStatus
 from zerknij.modules.codex.config import CodexConfig
+
+pytestmark = pytest.mark.linux_only
 
 SWITCHED_OFF_REASON = "Wyłączony w config.yaml (enabled: false)"
 

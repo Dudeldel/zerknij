@@ -33,6 +33,8 @@ from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE
 
+pytestmark = pytest.mark.linux_only
+
 
 def test_parser_knows_all_commands() -> None:
     parser = build_parser()

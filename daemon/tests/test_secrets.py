@@ -13,7 +13,6 @@ import structlog
 from pydantic import SecretStr
 
 from tests.helpers.config import make_config, make_secrets
-from tests.test_app import TOKEN
 from zerknij.app import Daemon
 from zerknij.config import ApiConfig, Config
 from zerknij.logging_setup import MASK, configure_logging, masker
@@ -22,6 +21,7 @@ from zerknij.modules.atlassian.config import BitbucketConfig, JiraConfig
 from zerknij.modules.atlassian.secrets import AtlassianCredentials, AtlassianSecrets
 from zerknij.secrets import Secrets, SecretsError, load_secrets
 
+TOKEN = "d" * 40
 EMAIL = "ktos@example.invalid"
 JIRA_TOKEN = "test-token-abcdef123"
 BB_TOKEN = "test-token-bitbucket456"

@@ -15,6 +15,8 @@ from zerknij.platform.launcher import ProcessCheckError
 from zerknij.platform.linux import launcher
 from zerknij.platform.linux.launcher import LinuxLauncher, process_names
 
+pytestmark = pytest.mark.linux_only
+
 FAKE_PGREP = """#!/bin/sh
 printf '%s\\n' "$$" > {pid}
 for arg in "$@"; do printf '%s\\n' "$arg"; done > {record}

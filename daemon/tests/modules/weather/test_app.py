@@ -5,6 +5,7 @@ from pathlib import Path
 
 import aiohttp
 import httpx
+import pytest
 import respx
 
 from tests.helpers.fake_dbus import export_desktop
@@ -16,6 +17,8 @@ from zerknij.app import Daemon
 from zerknij.core.store import RESTORED
 from zerknij.core.topics import TopicStatus
 from zerknij.modules.weather.client import FORECAST_URL
+
+pytestmark = pytest.mark.linux_only
 
 
 async def test_first_client_gets_restored_weather(

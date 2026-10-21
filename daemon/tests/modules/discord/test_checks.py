@@ -7,6 +7,8 @@ from zerknij.core.checks import Check
 from zerknij.modules.discord.checks import check_discord
 from zerknij.platform.linux.notifications import LinuxNotificationMonitor
 
+pytestmark = pytest.mark.linux_only
+
 NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
 
 

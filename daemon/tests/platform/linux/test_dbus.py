@@ -20,6 +20,8 @@ from zerknij.platform.linux.dbus import (
     list_names,
 )
 
+pytestmark = pytest.mark.linux_only
+
 
 def test_monitoring_interface_name() -> None:
     assert MONITORING_IFACE == "org.freedesktop.DBus.Monitoring"

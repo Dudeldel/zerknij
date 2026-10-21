@@ -12,6 +12,8 @@ from zerknij.platform.linux.session_lock import LinuxSessionLock
 from zerknij.platform.session_lock import SessionLockError
 from zerknij.sources.session import SessionSource
 
+pytestmark = pytest.mark.linux_only
+
 NO_LOGIND = "Blokada ekranu: logind (org.freedesktop.DBus.Error.ServiceUnknown)"
 NO_SESSION = "Blokada ekranu: brak sesji graficznej"
 

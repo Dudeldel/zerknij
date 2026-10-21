@@ -38,6 +38,8 @@ from zerknij.modules.google.config import (
 )
 from zerknij.modules.google.tasks import API as TASKS_API
 
+pytestmark = pytest.mark.linux_only
+
 GOOGLE_EMAIL = "a@example.com"  # address from the synthetic token (`tests.helpers.google`)
 PRIVATE_EMAIL = "b@example.com"
 GOOGLE_TOPICS = ("calendar", "chat", "tasks")

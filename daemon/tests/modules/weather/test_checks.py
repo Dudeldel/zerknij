@@ -10,13 +10,14 @@ import respx
 from tests.helpers.config import make_config
 from tests.helpers.platform import fake_platform
 from tests.modules.weather.test_source import forecast
-from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
 from zerknij import __version__
 from zerknij.core.checks import Check
 from zerknij.doctor import module_checks, run_checks
 from zerknij.modules.weather import MODULE
 from zerknij.modules.weather.client import FORECAST_URL
 
+NO_SYSTEM_BUS = "unix:path=/nonexistent/zerknij-doctor-system-bus"
+NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-doctor-session-bus"
 CONFIG = make_config(weather={"latitude": 52.23, "longitude": 21.01})
 
 

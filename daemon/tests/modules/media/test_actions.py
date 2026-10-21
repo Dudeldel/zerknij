@@ -17,6 +17,8 @@ from zerknij.modules.media.config import MediaConfig
 from zerknij.modules.media.source import MediaSource
 from zerknij.platform.linux.media import LinuxMediaControl
 
+pytestmark = pytest.mark.linux_only
+
 
 def available(store: StateStore) -> bool:
     state = store.get("media")

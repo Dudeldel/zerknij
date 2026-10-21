@@ -3,12 +3,15 @@
 from pathlib import Path
 
 import aiohttp
+import pytest
 
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, NO_BUS, make_daemon, private_bus_platform
 from zerknij.app import Daemon
 from zerknij.core.topics import TopicStatus
+
+pytestmark = pytest.mark.linux_only
 
 ACTIONS = {"media.play_pause", "media.next", "media.previous"}
 

@@ -25,6 +25,8 @@ from zerknij.platform.launcher import AppLauncher, LaunchError
 from zerknij.platform.linux import launcher, linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
 
+pytestmark = pytest.mark.linux_only
+
 # Error-detection window in tests that wait for the fake to finish: the result then does not
 # depend on whether the fake (interpreter startup) finishes within the default 0.5 s.
 LONG_WINDOW_S = 5.0

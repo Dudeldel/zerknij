@@ -37,6 +37,8 @@ from zerknij import app
 from zerknij.core.topics import TopicStatus
 from zerknij.modules import browser as browser_module
 
+pytestmark = pytest.mark.linux_only
+
 BITBUCKET_API = "https://api.bitbucket.org/2.0"
 LEAK_MARKER = "SEKRET"
 JIRA_KEYS = ["DEMO-101", "DEMO-102", "DEMO-103"]

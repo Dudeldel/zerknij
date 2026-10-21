@@ -12,6 +12,8 @@ from zerknij.platform.launcher import LaunchError, ProcessCheckError
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.microphone import MicrophoneError
 
+pytestmark = pytest.mark.linux_only
+
 GUARDED = ("systemd-run", "systemctl", "gnome-terminal", "pactl", "pgrep", "codex")
 
 

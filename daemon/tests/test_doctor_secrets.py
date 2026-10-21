@@ -6,13 +6,14 @@ from pathlib import Path
 import pytest
 
 from tests.helpers.config import make_config
-from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
 from zerknij.config import Config
 from zerknij.doctor import check_secrets, run_checks
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.config import JiraConfig
 from zerknij.secrets import Secrets
 
+NO_SYSTEM_BUS = "unix:path=/nonexistent/zerknij-doctor-system-bus"
+NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-doctor-session-bus"
 EMAIL = "ktos@example.invalid"
 SECRET = "test-token-SEKRET"
 JIRA = make_config(jira=JiraConfig(site="https://demo.atlassian.net", statuses=["Draft"]))

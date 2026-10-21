@@ -17,6 +17,7 @@ def test_ui_defaults_to_no_dir() -> None:
 
 def test_dir_is_expanded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # `~` on Windows
     assert UiConfig(dir=Path("~/display/build-web")).dir == tmp_path / "display" / "build-web"
 
 

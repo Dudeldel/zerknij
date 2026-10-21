@@ -15,6 +15,8 @@ from tests.test_app import AUTH, TOKEN, make_daemon, receive_until, snapshot_wit
 from zerknij.app import SHUTDOWN_TIMEOUT_S, Daemon
 from zerknij.core.clock import SystemClock
 
+pytestmark = pytest.mark.linux_only
+
 
 def hub() -> RecordingHub:
     return RecordingHub(SystemClock())

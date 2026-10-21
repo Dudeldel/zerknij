@@ -47,6 +47,8 @@ from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.session_lock import LinuxSessionLock
 from zerknij.secrets import Secrets
 
+pytestmark = pytest.mark.linux_only
+
 TOKEN = "d" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WEATHER = WeatherConfig(latitude=52.23, longitude=21.01)

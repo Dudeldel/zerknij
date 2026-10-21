@@ -1,6 +1,13 @@
-"""USB link rig: client hub, cover-art HTTP stand-in, sysfs stand-in and pseudo-terminals."""
+"""USB link rig: client hub, cover-art HTTP stand-in, sysfs stand-in and pseudo-terminals.
+
+The Linux-only helpers (pseudo-terminals, `LinuxSerialPorts`) are imported only on Linux, so that
+`test_frames.py` also runs on Windows; the other files in this directory are `linux_only`.
+"""
+
+from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,7 +17,6 @@ import pytest
 from pydantic import BaseModel
 
 from tests.helpers.clock import FakeClock
-from tests.helpers.serial import FakeSysfs, PtyPair, make_pty_pair
 from zerknij.api.clients import ClientHub
 from zerknij.api.media_art import MediaArt
 from zerknij.catalog import full_catalog
@@ -19,9 +25,12 @@ from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.store import StateStore
-from zerknij.platform.linux.serial import LinuxSerialPorts
 from zerknij.sources.session_logic import SessionData, SessionStateName
 from zerknij.usblink.link import UsbDisplayLink, UsbTiming
+
+if sys.platform == "linux":
+    from tests.helpers.serial import FakeSysfs, PtyPair, make_pty_pair
+    from zerknij.platform.linux.serial import LinuxSerialPorts
 
 FAST = UsbTiming(
     scan_interval_s=0.02,

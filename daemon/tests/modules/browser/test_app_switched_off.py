@@ -22,6 +22,8 @@ from zerknij.core.topics import TopicStatus
 from zerknij.modules import mail, weather
 from zerknij.modules.macros.config import MacroConfig
 
+pytestmark = pytest.mark.linux_only
+
 OFF = {"enabled": False}
 TABS_MACRO = MacroConfig.model_validate(
     {

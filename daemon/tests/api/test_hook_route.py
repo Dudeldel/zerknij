@@ -156,7 +156,12 @@ def test_constant_rejections() -> None:
 
 @pytest.mark.parametrize(
     ("body", "expected"),
-    [(b"", BAD_JSON), (b"\xff", BAD_JSON), (b"[" * 100_000, BAD_JSON), (b"[1]", NOT_OBJECT)],
+    [
+        (b"", BAD_JSON),
+        (b"\xff", BAD_JSON),
+        pytest.param(b"[" * 100_000, BAD_JSON, id="deeply-nested"),
+        (b"[1]", NOT_OBJECT),
+    ],
 )
 def test_decode_object_rejections_carry_no_parser_context(
     body: bytes, expected: tuple[int, str, str]

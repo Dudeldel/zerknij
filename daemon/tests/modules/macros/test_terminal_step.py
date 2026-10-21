@@ -30,6 +30,8 @@ from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import LinuxTerminal, terminal_argv
 from zerknij.platform.terminal import TerminalTabSpec
 
+pytestmark = pytest.mark.linux_only
+
 
 class RecordingLauncher(LinuxLauncher):
     """Records `launch` calls; `on_launch` simulates tabs that appear."""

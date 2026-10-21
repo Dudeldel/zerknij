@@ -14,6 +14,8 @@ from zerknij.platform.linux import microphone as linux_microphone
 from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.platform.microphone import Microphone, MicrophoneError
 
+pytestmark = pytest.mark.linux_only
+
 
 @pytest.fixture
 def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakePactl:

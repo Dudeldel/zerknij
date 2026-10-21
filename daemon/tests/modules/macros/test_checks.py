@@ -48,6 +48,8 @@ from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import LinuxTerminal
 
+pytestmark = pytest.mark.linux_only
+
 NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
 # Fake `pgrep`: exit code from the `code` file next to the script (default 1).
 PGREP_SCRIPT = '#!/bin/sh\nexit "$(cat {code})"\n'

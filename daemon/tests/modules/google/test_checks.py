@@ -43,6 +43,8 @@ from zerknij.modules.google.config import (
 )
 from zerknij.modules.google.tasks import API as TASKS_API
 
+pytestmark = pytest.mark.linux_only
+
 PRIVATE_EMAIL = "b@example.com"
 ALL_SCOPES = sorted({*SCOPES_IDENTITY, SCOPE_CALENDAR, *SCOPES_CHAT, SCOPE_TASKS})
 LISTS_URL = f"{TASKS_API}/users/@me/lists"

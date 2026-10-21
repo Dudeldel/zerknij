@@ -11,6 +11,8 @@ from tests.helpers.wait import wait_until
 from tests.test_app import AUTH, NO_BUS, make_daemon, receive_until, snapshot_with_session, status
 from zerknij.core.topics import TopicStatus
 
+pytestmark = pytest.mark.linux_only
+
 
 async def test_daemon_publishes_mic_and_runs_actions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

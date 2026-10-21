@@ -33,6 +33,8 @@ from zerknij.modules.macros.steps import (
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import LinuxTerminal
 
+pytestmark = pytest.mark.linux_only
+
 
 def ok_step(index: int, *, skipped: bool = False) -> dict[str, Any]:
     return {"index": index, "ok": True, "skipped": skipped, "error": None}

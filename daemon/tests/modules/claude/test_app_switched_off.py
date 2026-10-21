@@ -7,6 +7,8 @@ import pytest
 from tests.test_app import NO_BUS, RecordingFactory, make_daemon
 from zerknij.core.topics import TopicStatus
 
+pytestmark = pytest.mark.linux_only
+
 SWITCHED_OFF_REASON = "Wyłączony w config.yaml (enabled: false)"
 
 

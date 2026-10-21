@@ -13,6 +13,8 @@ from zerknij.core.clock import SystemClock
 from zerknij.core.db import Database
 from zerknij.modules.claude.store import ClaudeSessionRow, ClaudeSessionStore
 
+pytestmark = pytest.mark.linux_only
+
 # The table exactly as the core schema created it before the module owned it.
 PRE_MIGRATION_TABLE = """
 CREATE TABLE IF NOT EXISTS claude_sessions (

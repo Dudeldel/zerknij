@@ -30,6 +30,8 @@ from zerknij.modules import browser as browser_module
 from zerknij.modules.mail.hub import MailHub
 from zerknij.modules.mail.source import gmail_message_url
 
+pytestmark = pytest.mark.linux_only
+
 SECRET = "SEKRET"
 
 

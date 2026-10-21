@@ -27,6 +27,8 @@ from zerknij.modules.macros.steps import (
 from zerknij.platform.launcher import LaunchError, ProcessCheckError
 from zerknij.platform.linux.launcher import LinuxLauncher
 
+pytestmark = pytest.mark.linux_only
+
 CTX = StepContext(macro_id="startup", index=0, active=lambda: True)
 
 
