@@ -15,6 +15,7 @@ from zerknij.core import hook_files
 from zerknij.core.checks import Check
 from zerknij.core.clock import WEEKDAYS_SHORT_PL
 from zerknij.core.errors import SourceFailure
+from zerknij.core.i18n import Message, Param
 from zerknij.core.modules import DoctorCheck
 from zerknij.modules.codex import hooks
 from zerknij.modules.codex.appserver import (
@@ -28,8 +29,6 @@ from zerknij.modules.codex.usage import UsageWindow, parse_rate_limits
 from zerknij.modules.codex.watcher import daemon_socket, probe_daemon
 
 MISSING = "—"
-HOOKS_HINT = "(zerknij codex-hooks install)"
-TRUST_HINT = "uruchom codex, wpisz /hooks i zaakceptuj"
 # `managed` counts as trusted: managed hooks come from an administrator's policy, the user cannot
 # change their trust in `/hooks`, and the entries `codex-hooks` writes are never managed.
 TRUSTED = frozenset({"trusted", "managed"})
@@ -53,39 +52,43 @@ def _reset(window: UsageWindow | None, *, with_weekday: bool) -> str:
 
 
 async def check_codex_program(config: CodexConfig) -> Check:
-    name = "codex: program"
     try:
         version = await codex_version(config.codex_command)
     except SourceFailure as exc:
-        return Check.plain(name, False, exc.message)
-    return Check.plain(name, True, version)
+        return Check("codex.check_name.program", False, "check.message", {"message": exc.message})
+    return Check("codex.check_name.program", True, "codex.check.version", {"version": version})
 
 
 async def check_codex_usage(config: CodexConfig) -> Check:
     """One limits read; the detail consists of numbers and times, as `claude: limity`."""
-    name = "codex: limity"
     client = AppServerClient(config.codex_command, codex_home=config.codex_home)
     try:
         data = parse_rate_limits(await client.rate_limits())
     except SourceFailure as exc:
-        return Check.plain(name, False, exc.message)
+        return Check("codex.check_name.usage", False, "check.message", {"message": exc.message})
     five_hour, weekly = data.five_hour, data.weekly
-    detail = (
-        f"5h: {_percent(five_hour)} (reset {_reset(five_hour, with_weekday=False)}), "
-        f"tydzień: {_percent(weekly)} (reset {_reset(weekly, with_weekday=True)})"
-    )
-    return Check.plain(name, True, detail)
+    params = {
+        "five_hour": _percent(five_hour),
+        "five_hour_reset": _reset(five_hour, with_weekday=False),
+        "weekly": _percent(weekly),
+        "weekly_reset": _reset(weekly, with_weekday=True),
+    }
+    return Check("codex.check_name.usage", True, "codex.check.usage", params)
 
 
 async def check_codex_daemon(config: CodexConfig) -> Check:
     """The Codex daemon's socket; a missing one only means Codex does not run in the background."""
-    name = "codex: demon"
     probe = await probe_daemon(daemon_socket(config.home()), client_version=client_version())
     if probe.outcome == "connected":
-        return Check.plain(name, True, "połączono")
+        return Check("codex.check_name.daemon", True, "codex.check.daemon_connected")
     if probe.outcome == "missing":
-        return Check.plain(name, True, "brak gniazda (Codex w tle nie działa)")
-    return Check.plain(name, False, f"gniazdo nie odpowiada ({probe.error})")
+        return Check("codex.check_name.daemon", True, "codex.check.daemon_no_socket")
+    return Check(
+        "codex.check_name.daemon",
+        False,
+        "codex.check.daemon_unresponsive",
+        {"error": str(probe.error)},
+    )
 
 
 def _script() -> Path:
@@ -95,22 +98,34 @@ def _script() -> Path:
 
 def check_codex_hooks(config: CodexConfig, client_url: str) -> Check:
     """Entries in `hooks.json` and the script as `codex-hooks install` would leave them now."""
-    name = "codex: hooki"
     script = _script()
     try:
         document = hooks.load_hooks(hooks.hooks_file(config.home()))
     except hooks.HooksError as exc:
-        return Check.plain(name, False, str(exc))
+        return Check("codex.check_name.hooks", False, "check.message", {"message": str(exc)})
     present = hooks.installed_events(document, script)
     missing = [event for event in hooks.HOOK_EVENTS if event not in present]
     if missing:
-        return Check.plain(name, False, f"brak hooków: {', '.join(missing)} {HOOKS_HINT}")
+        return Check(
+            "codex.check_name.hooks",
+            False,
+            "codex.check.hooks_missing",
+            {"events": missing},
+            hint_code="codex.hint.hooks_install",
+        )
     expected = hooks.hook_script(paths.api_token_file().absolute(), hooks.hook_url(client_url))
     if not hook_files.script_is_current(script, expected):
-        return Check.plain(name, False, f"skrypt {script} nieaktualny {HOOKS_HINT}")
+        return Check(
+            "codex.check_name.hooks",
+            False,
+            "codex.check.script_outdated",
+            {"script": str(script)},
+            hint_code="codex.hint.hooks_install",
+        )
     if shutil.which("curl") is None:
-        return Check.plain(name, False, "brak curl w PATH")
-    return Check.plain(name, True, f"{len(hooks.HOOK_EVENTS)} hooków, skrypt {script}")
+        return Check("codex.check_name.hooks", False, "codex.check.curl_missing")
+    params: dict[str, Param] = {"count": len(hooks.HOOK_EVENTS), "script": str(script)}
+    return Check("codex.check_name.hooks", True, "codex.check.hooks_ok", params)
 
 
 def _event_names() -> dict[str, str]:
@@ -148,24 +163,31 @@ def _our_statuses(result: dict[str, Any], script: Path) -> dict[str, set[str]] |
 
 def trust_check(result: dict[str, Any], script: Path) -> Check:
     """The `codex: zaufanie hooków` line from the `result` of `hooks/list`."""
-    name = "codex: zaufanie hooków"
     statuses = _our_statuses(result, script)
     if statuses is None:
-        return Check.plain(name, False, BAD_RESPONSE)
+        return Check("codex.check_name.trust", False, "check.message", {"message": BAD_RESPONSE})
     seen = [event for event in hooks.HOOK_EVENTS if event in statuses]
     # Any other status (untrusted, or one Codex adds later) is untrusted.
     untrusted = [event for event in seen if statuses[event] - TRUSTED - {MODIFIED}]
     modified = [event for event in seen if event not in untrusted and MODIFIED in statuses[event]]
-    problems = []
+    problems: list[Message] = []
     if untrusted:
-        problems.append(f"niezaufane: {', '.join(untrusted)}")
+        problems.append(Message("codex.check.trust_untrusted", {"events": untrusted}))
     if modified:
-        problems.append(f"zmienione od zaufania: {', '.join(modified)}")
+        problems.append(Message("codex.check.trust_modified", {"events": modified}))
     if problems:
-        return Check.plain(name, False, f"{'; '.join(problems)}; {TRUST_HINT}")
+        # The fix text follows the problems after `; `, not one space, so it stays in the text.
+        return Check(
+            "codex.check_name.trust", False, "codex.check.trust_problems", {"problems": problems}
+        )
     if len(seen) < len(hooks.HOOK_EVENTS):
-        return Check.plain(name, False, f"Codex nie widzi hooków Zerknij {HOOKS_HINT}")
-    return Check.plain(name, True, f"zaufane ({len(seen)})")
+        return Check(
+            "codex.check_name.trust",
+            False,
+            "codex.check.hooks_not_visible",
+            hint_code="codex.hint.hooks_install",
+        )
+    return Check("codex.check_name.trust", True, "codex.check.trust_ok", {"count": len(seen)})
 
 
 async def check_codex_hook_trust(config: CodexConfig) -> Check:
@@ -174,7 +196,7 @@ async def check_codex_hook_trust(config: CodexConfig) -> Check:
     try:
         result = await client.hooks_list(TRUST_CWD)
     except SourceFailure as exc:
-        return Check.plain("codex: zaufanie hooków", False, exc.message)
+        return Check("codex.check_name.trust", False, "check.message", {"message": exc.message})
     return trust_check(result, _script())
 
 

@@ -22,8 +22,6 @@ from zerknij.modules.codex.appserver import (
     app_server_error,
 )
 from zerknij.modules.codex.checks import (
-    HOOKS_HINT,
-    TRUST_HINT,
     check_codex_hook_trust,
     check_codex_hooks,
     codex_checks,
@@ -32,6 +30,8 @@ from zerknij.modules.codex.checks import (
 from zerknij.modules.codex.config import CodexConfig
 
 CLIENT_URL = "http://127.0.0.1:8765"
+HOOKS_HINT = "(zerknij codex-hooks install)"
+TRUST_HINT = "uruchom codex, wpisz /hooks i zaakceptuj"
 NO_DAEMON = "✔ codex: demon: brak gniazda (Codex w tle nie działa)"
 
 

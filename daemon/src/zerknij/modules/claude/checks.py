@@ -14,6 +14,7 @@ from zerknij.core import hook_files
 from zerknij.core.checks import Check
 from zerknij.core.clock import TZ, WEEKDAYS_SHORT_PL, Clock
 from zerknij.core.errors import SourceFailure
+from zerknij.core.i18n import Param
 from zerknij.core.modules import DoctorCheck
 from zerknij.modules.claude import hooks
 from zerknij.modules.claude.ccusage import CcusageClient
@@ -27,7 +28,6 @@ from zerknij.modules.claude.usage import (
 )
 
 MISSING = "—"
-HOOKS_HINT = "(zerknij claude-hooks install)"
 
 
 def _percent(window: UsageWindow | None) -> str:
@@ -58,57 +58,69 @@ async def check_claude_usage(
     mask: Callable[[str], None],
 ) -> Check:
     """One limits query; the detail consists of numbers and times, never of the token."""
-    name = "claude: limity"
     try:
         credentials = read_credentials(config.credentials_file, mask=mask)
         ensure_not_expired(credentials, clock.now())
         raw = await AnthropicUsageClient(http_factory()).fetch(credentials.access_token)
         data = parse_usage(raw)
     except SourceFailure as exc:
-        return Check.plain(name, False, exc.message)
+        return Check("claude.check_name.usage", False, "check.message", {"message": exc.message})
     session, weekly = data.session_5h, data.weekly
-    detail = (
-        f"5h: {_percent(session)} (reset {_reset(session, with_weekday=False)}), "
-        f"tydzień: {_percent(weekly)} (reset {_reset(weekly, with_weekday=True)}), "
-        f"token ważny do {_valid_until(credentials.expires_at)}"
-    )
-    return Check.plain(name, True, detail)
+    params = {
+        "session": _percent(session),
+        "session_reset": _reset(session, with_weekday=False),
+        "weekly": _percent(weekly),
+        "weekly_reset": _reset(weekly, with_weekday=True),
+        "valid_until": _valid_until(credentials.expires_at),
+    }
+    return Check("claude.check_name.usage", True, "claude.check.usage", params)
 
 
 async def check_ccusage(config: ClaudeConfig, *, clock: Clock) -> Check:
-    name = "claude: ccusage"
     try:
         stats = await CcusageClient(config.ccusage_command).stats(clock.now().date())
     except SourceFailure as exc:
-        return Check.plain(name, False, exc.message)
-    tokens = f"{stats.today.tokens:,}".replace(",", " ")
-    detail = (
-        f"dziś: {tokens} tokenów, ${stats.today.cost_usd:.2f}; "
-        f"miesiąc: ${stats.month.cost_usd:.2f} (szacunek po cenach API)"
-    )
-    return Check.plain(name, True, detail)
+        return Check("claude.check_name.ccusage", False, "check.message", {"message": exc.message})
+    params = {
+        "tokens": f"{stats.today.tokens:,}".replace(",", " "),
+        "today_cost": f"{stats.today.cost_usd:.2f}",
+        "month_cost": f"{stats.month.cost_usd:.2f}",
+    }
+    return Check("claude.check_name.ccusage", True, "claude.check.ccusage", params)
 
 
 def check_claude_hooks(client_url: str) -> Check:
     """Entries in `settings.json` and the script as `claude-hooks install` would leave them now."""
-    name = "claude: hooki"
     # Absolute paths as in `claude-hooks install` (Claude Code runs the hook in the session
     # directory).
     script = paths.claude_hook_script().absolute()
     try:
         document = hooks.load_settings(paths.claude_settings_file())
     except hooks.HooksError as exc:
-        return Check.plain(name, False, str(exc))
+        return Check("claude.check_name.hooks", False, "check.message", {"message": str(exc)})
     present = hooks.installed_events(document, hooks.hook_command(script))
     missing = [event for event in hooks.HOOK_EVENTS if event not in present]
     if missing:
-        return Check.plain(name, False, f"brak hooków: {', '.join(missing)} {HOOKS_HINT}")
+        return Check(
+            "claude.check_name.hooks",
+            False,
+            "claude.check.hooks_missing",
+            {"events": missing},
+            hint_code="claude.hint.hooks_install",
+        )
     expected = hooks.hook_script(paths.api_token_file().absolute(), hooks.hook_url(client_url))
     if not hook_files.script_is_current(script, expected):
-        return Check.plain(name, False, f"skrypt {script} nieaktualny {HOOKS_HINT}")
+        return Check(
+            "claude.check_name.hooks",
+            False,
+            "claude.check.script_outdated",
+            {"script": str(script)},
+            hint_code="claude.hint.hooks_install",
+        )
     if shutil.which("curl") is None:
-        return Check.plain(name, False, "brak curl w PATH")
-    return Check.plain(name, True, f"{len(hooks.HOOK_EVENTS)} hooków, skrypt {script}")
+        return Check("claude.check_name.hooks", False, "claude.check.curl_missing")
+    params: dict[str, Param] = {"count": len(hooks.HOOK_EVENTS), "script": str(script)}
+    return Check("claude.check_name.hooks", True, "claude.check.hooks_ok", params)
 
 
 def claude_checks(

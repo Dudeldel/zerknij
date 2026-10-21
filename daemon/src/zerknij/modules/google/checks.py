@@ -15,6 +15,7 @@ from zerknij.core.checks import Check
 from zerknij.core.clock import SystemClock
 from zerknij.core.errors import SourceFailure
 from zerknij.core.http import make_http_client
+from zerknij.core.i18n import Message
 from zerknij.modules.google.account import GoogleAccount
 from zerknij.modules.google.auth import required_scopes, topics_using
 from zerknij.modules.google.calendar import LOOKAHEAD, LOOKBACK, CalendarClient, parse_events
@@ -25,8 +26,18 @@ from zerknij.modules.google.tasks import TasksClient
 AccountFactory = Callable[[GoogleAccountName], GoogleAccount]
 TopicCheck = Callable[[GoogleSection, httpx.AsyncClient, GoogleAccount], Awaitable[Check]]
 
-# Topic -> entry name in `doctor`.
-CHECK_NAMES = {"calendar": "kalendarz", "chat": "chat", "tasks": "tasks"}
+# Topics in the order of their entries in `doctor`.
+TOPICS = ("calendar", "chat", "tasks")
+# The entry of a topic without a section: the name is a literal here, as a check code must be.
+DISABLED_TOPICS = {
+    "calendar": Check(
+        "google.check_name.calendar", True, "google.check.topic_disabled", {"topic": "calendar"}
+    ),
+    "chat": Check("google.check_name.chat", True, "google.check.topic_disabled", {"topic": "chat"}),
+    "tasks": Check(
+        "google.check_name.tasks", True, "google.check.topic_disabled", {"topic": "tasks"}
+    ),
+}
 
 
 def _used_accounts(google: GoogleSection) -> list[GoogleAccountName]:
@@ -38,41 +49,57 @@ def _used_accounts(google: GoogleSection) -> list[GoogleAccountName]:
     return used
 
 
-def _client_file_problem(name: GoogleAccountName) -> str | None:
+def _client_file_problem(name: GoogleAccountName) -> Message | None:
     path = paths.google_client_file(name)
     try:
         mode = stat.S_IMODE(os.stat(path).st_mode)
     except FileNotFoundError:
-        return f"brak pliku klienta OAuth {path} (zob. docs/setup.md)"
+        return Message("google.check.client_missing", {"path": str(path)})
     except OSError as exc:
-        return f"nieczytelny plik klienta OAuth {path}: {exc.strerror or type(exc).__name__}"
+        reason = exc.strerror or type(exc).__name__
+        return Message("google.check.client_unreadable", {"path": str(path), "reason": reason})
     if mode != 0o600:
-        return f"plik klienta {path} ma uprawnienia {mode:o}: chmod 600 {path}"
+        return Message("google.check.client_mode", {"path": str(path), "mode": f"{mode:o}"})
     return None
 
 
 async def _check_account(
     google: GoogleSection, name: GoogleAccountName, account: GoogleAccount
 ) -> Check:
-    check_name = f"google ({name})"
+    name_params = {"account": name}
     problem = _client_file_problem(name)
     if problem is not None:
-        return Check.plain(check_name, False, problem)
+        return Check.from_message("google.check_name.account", False, problem, name_params)
     try:
         await account.access_token(required_scopes(google, name))
     except SourceFailure as exc:
-        return Check.plain(check_name, False, exc.message)
-    return Check.plain(check_name, True, f"{google.accounts[name].email}, uprawnienia: OK")
+        return Check(
+            "google.check_name.account",
+            False,
+            "check.message",
+            {"message": exc.message},
+            name_params=name_params,
+        )
+    return Check(
+        "google.check_name.account",
+        True,
+        "google.check.account_ok",
+        {"email": google.accounts[name].email},
+        name_params=name_params,
+    )
 
 
 async def _check_calendar(
     google: GoogleSection, http: httpx.AsyncClient, account: GoogleAccount
 ) -> Check:
     now = SystemClock().now()
-    raw = await CalendarClient(http, account).events(now - LOOKBACK, now + LOOKAHEAD)
-    meetings = parse_events(raw, now)
-    return Check.plain(
-        CHECK_NAMES["calendar"], True, f"{len(meetings)} spotkań z Meet w ciągu 24 h"
+    try:
+        raw = await CalendarClient(http, account).events(now - LOOKBACK, now + LOOKAHEAD)
+        meetings = parse_events(raw, now)
+    except SourceFailure as exc:
+        return Check("google.check_name.calendar", False, "check.message", {"message": exc.message})
+    return Check(
+        "google.check_name.calendar", True, "google.check.calendar_ok", {"count": len(meetings)}
     )
 
 
@@ -80,8 +107,11 @@ async def _check_chat(
     google: GoogleSection, http: httpx.AsyncClient, account: GoogleAccount
 ) -> Check:
     # 404 (no Chat App) is a SourceFailure with a hint from the client.
-    spaces = await ChatClient(http, account).list_spaces()
-    return Check.plain(CHECK_NAMES["chat"], True, f"{len(spaces)} przestrzeni")
+    try:
+        spaces = await ChatClient(http, account).list_spaces()
+    except SourceFailure as exc:
+        return Check("google.check_name.chat", False, "check.message", {"message": exc.message})
+    return Check("google.check_name.chat", True, "google.check.chat_ok", {"count": len(spaces)})
 
 
 async def _check_tasks(
@@ -89,16 +119,19 @@ async def _check_tasks(
 ) -> Check:
     tasks = google.tasks
     assert tasks is not None
-    lists = await TasksClient(http, account).task_lists()
+    try:
+        lists = await TasksClient(http, account).task_lists()
+    except SourceFailure as exc:
+        return Check("google.check_name.tasks", False, "check.message", {"message": exc.message})
     titles = [
         raw["title"] for raw in lists if isinstance(raw, dict) and isinstance(raw.get("title"), str)
     ]
     if tasks.lists != "all":
         unknown = [title for title in tasks.lists if title not in titles]
         if unknown:
-            detail = f"nieznane listy: {', '.join(unknown)}; dostępne: {', '.join(titles)}"
-            return Check.plain(CHECK_NAMES["tasks"], False, detail)
-    return Check.plain(CHECK_NAMES["tasks"], True, f"{len(lists)} list")
+            params = {"unknown": unknown, "available": titles}
+            return Check("google.check_name.tasks", False, "google.check.unknown_lists", params)
+    return Check("google.check_name.tasks", True, "google.check.tasks_ok", {"count": len(lists)})
 
 
 TOPIC_CHECKS: dict[str, TopicCheck] = {
@@ -115,10 +148,7 @@ async def _check_topic(
     http_factory: Callable[[], httpx.AsyncClient],
 ) -> Check:
     async with http_factory() as http:
-        try:
-            return await TOPIC_CHECKS[topic](google, http, account)
-        except SourceFailure as exc:
-            return Check.plain(CHECK_NAMES[topic], False, exc.message)
+        return await TOPIC_CHECKS[topic](google, http, account)
 
 
 async def google_checks(
@@ -134,8 +164,7 @@ async def google_checks(
     """
     names = _used_accounts(google)
     if not names:
-        detail = "wyłączone (brak sekcji google.calendar, google.chat i google.tasks)"
-        return [Check.plain("google", True, detail)]
+        return [Check("google.check_name.google", True, "google.check.disabled")]
     checks: list[Check] = []
     working: dict[str, GoogleAccount] = {}
     for name in names:
@@ -145,9 +174,9 @@ async def google_checks(
         if check.ok:
             for topic in topics_using(google, name):
                 working[topic] = account
-    for topic, check_name in CHECK_NAMES.items():
+    for topic in TOPICS:
         if getattr(google, topic) is None:
-            checks.append(Check.plain(check_name, True, f"wyłączony (brak sekcji google.{topic})"))
+            checks.append(DISABLED_TOPICS[topic])
         elif topic in working:
             checks.append(await _check_topic(google, topic, working[topic], http_factory))
     return checks

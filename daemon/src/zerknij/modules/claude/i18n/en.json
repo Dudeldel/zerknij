@@ -1,4 +1,14 @@
 {
+  "claude.check.ccusage": "today: {tokens} tokens, ${today_cost}; month: ${month_cost} (estimate at API prices)",
+  "claude.check.curl_missing": "curl not found in PATH",
+  "claude.check.hooks_missing": "missing hooks: {events}",
+  "claude.check.hooks_ok": "{count} hooks, script {script}",
+  "claude.check.script_outdated": "script {script} is out of date",
+  "claude.check.usage": "5h: {session} (reset {session_reset}), week: {weekly} (reset {weekly_reset}), token valid until {valid_until}",
+  "claude.check_name.ccusage": "claude: ccusage",
+  "claude.check_name.hooks": "claude: hooks",
+  "claude.check_name.usage": "claude: limits",
   "claude.error.ccusage_command": "ccusage_command must be a non-empty list of non-empty strings",
+  "claude.hint.hooks_install": "(zerknij claude-hooks install)",
   "claude.name": "Claude"
 }
