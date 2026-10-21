@@ -49,7 +49,8 @@ class ServiceInstaller(Protocol):
     def restart(self) -> RestartBy:
         """Asks the service manager to restart the daemon, without waiting for it.
 
-        The calling process may be stopped before this returns. Raises ServiceError.
+        The calling process may be stopped before this returns, so code after
+        the call may never run: send any HTTP response first. Raises ServiceError.
         """
         ...
 
