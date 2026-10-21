@@ -255,6 +255,10 @@ class LinuxLauncher:
         """Names of the daemon user's processes from `proc` (for `doctor`)."""
         return process_names(self._proc, uid=os.getuid())
 
+    def browser_command(self) -> list[str] | None:
+        """Chrome by its name; `PATH` is resolved when it starts."""
+        return ["google-chrome"]
+
     async def service_path(self) -> str | None:
         """Service `PATH` from `systemctl --user show-environment`; `None` when it cannot be read.
 

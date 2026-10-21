@@ -32,12 +32,12 @@ from zerknij.platform.stats import (
     StatsError,
     StatsReading,
     percent_half_up,
+    safe_process_name,
 )
 
 CPU_UNREADABLE = "Brak odczytu /proc/stat"
 MEMORY_UNREADABLE = "Brak odczytu /proc/meminfo"
 
-PROCESS_NAME_CHARS = 32
 TEMP_MIN_C = -50
 TEMP_MAX_C = 150
 
@@ -246,9 +246,7 @@ def disk_usage(path: Path) -> DiskUsage | None:
 
 
 def _safe_name(raw: bytes) -> str:
-    text = raw.decode("utf-8", errors="replace")
-    text = "".join(char if char.isprintable() else " " for char in text)
-    return text[:PROCESS_NAME_CHARS].strip() or "?"
+    return safe_process_name(raw.decode("utf-8", errors="replace"))
 
 
 def _read_process(directory: Path, page_size: int) -> tuple[ProcKey, ProcSample] | None:

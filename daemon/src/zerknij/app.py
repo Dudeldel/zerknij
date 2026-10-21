@@ -140,7 +140,12 @@ class Daemon:
         self.hub = ClientHub(self.store, self.events, self.gate, self.registry, version=__version__)
         # Cover art: one `MediaArt` for the HTTP route and the USB link (shared memory of the last
         # cover).
-        self.media_art = MediaArt(self.new_http_client(), self._media_art_url)
+        media = self.platform.media
+        self.media_art = MediaArt(
+            self.new_http_client(),
+            self._media_art_url,
+            local_art=None if media is None else media.art,
+        )
         # USB display (ESP display plan, D4): a daemon task alongside the server, not a source.
         self.usb_link: UsbDisplayLink | None = None
         if config.display_usb.enabled:

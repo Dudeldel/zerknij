@@ -32,7 +32,7 @@ def test_empty_file_gives_defaults(tmp_path: Path) -> None:
     assert config.privacy.show_counts is True
     assert config.logging.level == "INFO"
     assert weather is None
-    assert browser.chrome_command == ["google-chrome"]
+    assert browser.chrome_command is None
 
 
 def test_weather_section(tmp_path: Path) -> None:
@@ -181,7 +181,7 @@ def test_example_config_is_valid() -> None:
     weather = config.section(WEATHER_SECTION)
     browser = config.section(BROWSER_SECTION)
     assert weather is not None
-    assert browser.chrome_command == ["google-chrome"]
+    assert browser.chrome_command is None
 
 
 @pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16

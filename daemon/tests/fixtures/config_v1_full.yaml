@@ -18,7 +18,7 @@ weather:
   interval_s: 900
 
 browser:
-  chrome_command: [google-chrome]   # polecenie otwierające adres w Chrome
+  # chrome_command: [google-chrome]   # polecenie otwierające adres; domyślnie Chrome, na Windows Chrome albo Edge
   # Rozszerzenie Chrome (M4) raportuje tylko karty pasujące do tych wzorców.
   watch:
     messenger: ["https://www.facebook.com/messages/*"]

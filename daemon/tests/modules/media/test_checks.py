@@ -38,7 +38,7 @@ async def test_media_without_player(private_bus: str, monkeypatch: pytest.Monkey
 async def test_media_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     assert await check_media(MediaConfig(), LinuxMediaControl()) == Check(
-        "media (spotify)", False, "brak szyny sesji DBus"
+        "media (spotify)", False, "DBus: brak szyny sesji"
     )
 
 

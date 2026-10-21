@@ -1,0 +1,103 @@
+"""Windows statistics from psutil-shaped values: pure conversions, tested on every system.
+
+The adapter (`stats.py`) reads psutil and passes plain values or mappings here, so nothing in this
+module imports psutil. Results use the neutral types of `zerknij.platform.stats`, with the same
+units as the Linux implementation (CPU and process time in hundredths of a second, memory and
+network in bytes).
+"""
+
+from collections.abc import Mapping, Sequence
+
+from zerknij.platform.stats import (
+    CpuTimes,
+    DiskUsage,
+    MemoryInfo,
+    ProcKey,
+    ProcSample,
+    StatsError,
+    percent_half_up,
+    safe_process_name,
+)
+
+# psutil reports CPU and process times in seconds; the source works in hundredths of a second.
+TICKS_PER_SECOND = 100
+# Interfaces that are not a physical link; W9's live check may extend it.
+IGNORED_INTERFACE_PREFIXES: tuple[str, ...] = ("Loopback",)
+
+MEMORY_UNREADABLE = "Brak odczytu pamięci"
+_EXE = ".exe"
+
+
+def _ticks(seconds: float) -> int:
+    return max(0, round(seconds * TICKS_PER_SECOND))
+
+
+def cpu_times(fields: Mapping[str, float]) -> CpuTimes:
+    """`psutil.cpu_times()` fields (seconds, summed over all CPUs): total is every field, busy is
+    the total without `idle`."""
+    total = sum(_ticks(value) for value in fields.values())
+    idle = _ticks(fields.get("idle", 0.0))
+    return CpuTimes(busy=total - idle, total=total)
+
+
+def memory(total: int, used: int, swap_total: int, swap_used: int) -> MemoryInfo:
+    """RAM and swap in bytes; raises StatsError without a total."""
+    if total <= 0:
+        raise StatsError(MEMORY_UNREADABLE)
+    used = max(0, used)
+    return MemoryInfo(
+        total_bytes=total,
+        used_bytes=used,
+        pct=min(100, percent_half_up(used, total)),
+        swap_total_bytes=max(0, swap_total),
+        swap_used_bytes=max(0, swap_used),
+    )
+
+
+def disk(path: str, used: int, total: int) -> DiskUsage:
+    pct = 0 if total <= 0 else min(100, percent_half_up(max(0, used), total))
+    return DiskUsage(path=path, used_bytes=used, total_bytes=total, pct=pct)
+
+
+def network(
+    counters: Mapping[str, tuple[int, int]], ignored_prefixes: Sequence[str]
+) -> dict[str, tuple[int, int]]:
+    """`(rx, tx)` per interface, without the ones whose name starts with an ignored prefix
+    (case-insensitive)."""
+    prefixes = tuple(prefix.casefold() for prefix in ignored_prefixes)
+    return {
+        name: pair
+        for name, pair in counters.items()
+        if not (prefixes and name.casefold().startswith(prefixes))
+    }
+
+
+def proc_key(pid: int, create_time: float) -> ProcKey:
+    """A reused pid has another creation time, so it is another key."""
+    return (pid, int(create_time * 1000))
+
+
+def proc_sample(name: str, user_s: float, system_s: float, rss: int) -> ProcSample:
+    """A process: name without `.exe`, CPU ticks (user plus system) and resident memory."""
+    if name.lower().endswith(_EXE):
+        name = name[: -len(_EXE)]
+    return ProcSample(
+        name=safe_process_name(name),
+        ticks=_ticks(user_s + system_s),
+        memory_bytes=max(0, rss),
+    )
+
+
+def describe(
+    interfaces: Sequence[str], disk: DiskUsage | None, *, disk_path: str | None = None
+) -> str:
+    """The `doctor` detail in the Linux format; Windows has no CPU temperature sensor.
+
+    `disk_path` names the disk when `disk` is `None`.
+    """
+    path = disk.path if disk is not None else disk_path
+    return (
+        "temperatura CPU: brak czujnika; "
+        f"sieć: {', '.join(interfaces) or 'brak interfejsów fizycznych'}; "
+        f"dysk {path}: {f'{disk.pct}%' if disk else 'brak danych'}"
+    )

@@ -15,7 +15,7 @@ from urllib.parse import quote
 from zerknij import paths
 from zerknij.api.ui import MISSING_UI_MESSAGE
 from zerknij.config import Config
-from zerknij.modules.browser import BROWSER_SECTION
+from zerknij.modules.browser import BROWSER_SECTION, NO_BROWSER_MESSAGE
 from zerknij.platform import private_files
 from zerknij.platform.launcher import AppLauncher
 
@@ -57,15 +57,17 @@ async def open_ui(config: Config, token: str, *, launcher: AppLauncher) -> Path:
     ui_dir = config.ui.dir
     if ui_dir is None or not (ui_dir / "index.html").is_file():
         raise UiLaunchError(MISSING_UI_MESSAGE)
+    # The browser comes first: without one there is no point in writing the token to a file.
+    # The browser module switched off (`enabled: false`) still leaves the default command.
+    browser = config.section(BROWSER_SECTION) or BROWSER_SECTION.model()
+    command = browser.chrome_command or launcher.browser_command()
+    if command is None:
+        raise UiLaunchError(NO_BROWSER_MESSAGE)
     start = paths.state_dir() / UI_START_FILE
     url = f"{config.api.client_url}/ui/?token={quote(token, safe='')}"
     try:
         _write_private_atomic(start, _start_page(url))
     except OSError as exc:
         raise UiLaunchError(f"Nie można zapisać {start}: {exc.strerror}") from exc
-    # The browser module switched off (`enabled: false`) still leaves the default Chrome command.
-    browser = config.section(BROWSER_SECTION) or BROWSER_SECTION.model()
-    await launcher.launch(
-        [*browser.chrome_command, f"--app={start.as_uri()}", f"--window-size={WINDOW_SIZE}"]
-    )
+    await launcher.launch([*command, f"--app={start.as_uri()}", f"--window-size={WINDOW_SIZE}"])
     return start

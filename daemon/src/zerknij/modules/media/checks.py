@@ -6,8 +6,6 @@ from zerknij.modules.media.config import MediaConfig
 from zerknij.platform.base import Capability
 from zerknij.platform.media import MediaControl, MediaError
 
-NO_SESSION_BUS = "brak szyny sesji DBus"
-
 
 async def check_media(config: MediaConfig, media: MediaControl | None) -> Check:
     """Whether the player from `media.player` is running (2 s limit)."""
@@ -17,8 +15,9 @@ async def check_media(config: MediaConfig, media: MediaControl | None) -> Check:
         return Check(name, False, f"Brak {Capability.MediaControl} na tej platformie")
     try:
         running = await media.player_running(config.player)
-    except MediaError:
-        return Check(name, False, NO_SESSION_BUS)
+    except MediaError as exc:
+        # Built from constants by the platform (spec: Windows plan, notes item 19).
+        return Check(name, False, exc.message)
     if not running:
         return Check(name, True, "odtwarzacz nie działa (temat media: available false)")
     return Check(name, True, "odtwarzacz działa")

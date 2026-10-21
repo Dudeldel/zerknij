@@ -50,6 +50,7 @@ ART_URL_MAX = 2048
 SERVICE_UNKNOWN = "org.freedesktop.DBus.Error.ServiceUnknown"
 NO_BUS = "DBus: brak szyny sesji"
 DISCONNECTED = "DBus: rozłączono szynę sesji"
+NO_ART = "Okładka: brak"
 
 _STATUSES: dict[str, MediaStatus] = {"Playing": "playing", "Paused": "paused"}
 
@@ -241,6 +242,10 @@ class LinuxMediaControl:
         finally:
             bus.disconnect()
         return owner is not None
+
+    async def art(self, art_url: str) -> tuple[bytes, str]:
+        """MPRIS art is an http(s) address, so the platform holds none."""
+        raise MediaError(NO_ART)
 
     async def _connect_once(self) -> MessageBus:
         try:

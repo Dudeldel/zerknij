@@ -13,10 +13,10 @@ from zerknij.modules.browser.messengers import (
     _messengers_count,
     register_messengers_actions,
 )
-from zerknij.modules.browser.opener import ChromeOpener
+from zerknij.modules.browser.opener import NO_BROWSER_MESSAGE, ChromeOpener
 from zerknij.platform.base import Capability
 
-__all__ = ["BROWSER_SECTION", "MODULE"]
+__all__ = ["BROWSER_SECTION", "MODULE", "NO_BROWSER_MESSAGE"]
 
 
 def _build(ctx: ModuleContext[BrowserConfig, SecretsModel]) -> ModuleParts:

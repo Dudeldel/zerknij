@@ -161,6 +161,10 @@ def test_linux_platform_has_a_linux_launcher() -> None:
     assert isinstance(app_launcher, LinuxLauncher)
 
 
+def test_browser_command_is_google_chrome() -> None:
+    assert LinuxLauncher().browser_command() == ["google-chrome"]
+
+
 async def test_systemd_run_argv_is_exact(dry: FakeSystemdRun) -> None:
     argv = ["/usr/bin/google-chrome", "--incognito", "https://example.com/"]
     await LinuxLauncher(systemd_run=str(dry.path)).launch(argv)

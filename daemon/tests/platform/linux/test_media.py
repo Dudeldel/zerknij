@@ -225,6 +225,12 @@ async def test_player_running_without_bus_is_media_error() -> None:
     assert info.value.message == "DBus: brak szyny sesji"
 
 
+async def test_art_is_not_held_by_the_platform() -> None:
+    with pytest.raises(MediaError) as info:
+        await LinuxMediaControl().art("zerknij-art:0123456789abcdef")
+    assert info.value.message == "Okładka: brak"
+
+
 async def test_command_without_watch_uses_its_own_connection(
     private_bus: str, players: ExportPlayer
 ) -> None:

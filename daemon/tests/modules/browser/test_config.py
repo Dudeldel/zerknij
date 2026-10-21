@@ -66,3 +66,16 @@ def test_example_config_still_loads() -> None:
     assert browser.watch.messenger == ["https://www.facebook.com/messages/*"]
     assert browser.watch.whatsapp == ["https://web.whatsapp.com/*"]
     assert browser.meet == MeetConfig(microphone=False, camera=False)
+
+
+def test_missing_command_uses_platform_browser(tmp_path: Path) -> None:
+    # The section leaves the command to the platform launcher (`AppLauncher.browser_command`).
+    browser = load_config(write(tmp_path, "")).section(BROWSER_SECTION)
+    assert browser.chrome_command is None
+    assert BROWSER_SECTION.model().chrome_command is None
+
+
+def test_explicit_command_wins(tmp_path: Path) -> None:
+    text = "browser:\n  chrome_command: [/opt/chrome/chrome, --profile-directory=Work]\n"
+    browser = load_config(write(tmp_path, text)).section(BROWSER_SECTION)
+    assert browser.chrome_command == ["/opt/chrome/chrome", "--profile-directory=Work"]
