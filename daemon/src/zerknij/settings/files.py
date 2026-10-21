@@ -21,6 +21,8 @@ __all__ = [
     "SECRETS_UNREADABLE",
     "RawFiles",
     "SettingsFileError",
+    "parse_file",
+    "read_file",
     "read_raw_files",
     "read_raw_secrets",
     "revision",
@@ -60,7 +62,8 @@ def revision(config_bytes: bytes | None, secrets_bytes: bytes | None) -> str:
     return hashlib.sha256(_part(config_bytes) + _part(secrets_bytes)).hexdigest()
 
 
-def _read(path: Path, code: str) -> bytes | None:
+def read_file(path: Path, code: str) -> bytes | None:
+    """The file's bytes (`None` when it does not exist); `SettingsFileError` with `code`."""
     try:
         return path.read_bytes()
     except FileNotFoundError:
@@ -69,7 +72,8 @@ def _read(path: Path, code: str) -> bytes | None:
         raise SettingsFileError(code, {"path": str(path)}) from None
 
 
-def _parse(data: bytes | None, path: Path, code: str) -> dict[str, Any]:
+def parse_file(data: bytes | None, path: Path, code: str) -> dict[str, Any]:
+    """The top-level mapping of a file's bytes (`{}` for none); `SettingsFileError` with `code`."""
     if data is None:
         return {}
     try:
@@ -86,15 +90,15 @@ def _parse(data: bytes | None, path: Path, code: str) -> dict[str, Any]:
 
 def read_raw_files(config_path: Path, secrets_path: Path) -> RawFiles:
     """Both files' top-level mappings as parsed and their revision; `SettingsFileError`."""
-    config_bytes = _read(config_path, CONFIG_UNREADABLE)
-    secrets_bytes = _read(secrets_path, SECRETS_UNREADABLE)
+    config_bytes = read_file(config_path, CONFIG_UNREADABLE)
+    secrets_bytes = read_file(secrets_path, SECRETS_UNREADABLE)
     return RawFiles(
-        config=_parse(config_bytes, config_path, CONFIG_UNREADABLE),
-        secrets=_parse(secrets_bytes, secrets_path, SECRETS_UNREADABLE),
+        config=parse_file(config_bytes, config_path, CONFIG_UNREADABLE),
+        secrets=parse_file(secrets_bytes, secrets_path, SECRETS_UNREADABLE),
         revision=revision(config_bytes, secrets_bytes),
     )
 
 
 def read_raw_secrets(secrets_path: Path) -> dict[str, Any]:
     """The secrets file's top-level mapping alone (no revision); `SettingsFileError`."""
-    return _parse(_read(secrets_path, SECRETS_UNREADABLE), secrets_path, SECRETS_UNREADABLE)
+    return parse_file(read_file(secrets_path, SECRETS_UNREADABLE), secrets_path, SECRETS_UNREADABLE)

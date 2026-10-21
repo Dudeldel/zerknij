@@ -6,6 +6,10 @@
   as `set` or `unset`, and of the secrets files' other keys only the fields the models know.
 - `POST /api/v1/settings/validate`: the posted config and the secrets file with the posted changes
   applied in memory, checked as the daemon checks them at start (only `secrets.yaml` is read).
+- `PUT /api/v1/settings/config` (S11): the same check, then both files written (`save.py`) and
+  `{ok: true, restart: "restarting" | "manual" | "none"}`; the restart (`restart.py`) is scheduled
+  only after the response is written. A stale revision is 409 `config_changed`, validation errors
+  400 `{ok: false, errors}`, a failed write 500 `write_failed` (constant texts).
 
 The schema's `state`, `runs` and `reason` describe the running process (the config it started
 with and what the loader made of it), while `/config` describes the files now: the panel takes a
@@ -13,9 +17,10 @@ section's on/off state for editing from `/config` (S12, S13), and the schema's f
 
 Error bodies come in two shapes:
 
-- a file that cannot be read or parsed: 409 `{error: {code, params}}` (catalog code and params);
-- a malformed request (400) and the guard's rejections (401, 403):
-  `{ok: false, error: {code, message}}`, as the rest of the API.
+- a file that cannot be read or parsed, or (on a save) is a symlink: 409 `{error: {code, params}}`
+  (catalog code and params);
+- a malformed request (400), `config_changed` (409), `write_failed` (500) and the guard's
+  rejections (401, 403): `{ok: false, error: {code, message}}`, as the rest of the API.
 
 No response holds a secret value: secret fields are never read into a response, and the values
 of posted secret changes are never echoed (error parameters that would quote one are masked) or
@@ -23,20 +28,22 @@ logged.
 """
 
 import asyncio
-import copy
 import datetime
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+import structlog
 from aiohttp import web
+from aiohttp.abc import AbstractStreamWriter
 from aiohttp.typedefs import Handler
+from aiohttp.web_request import BaseRequest
 from pydantic import BaseModel, ValidationError, create_model
 
 from zerknij.api.server import error_response
-from zerknij.config import Config, validate_config_raw
-from zerknij.config_migration import migrate_secrets_1_to_2
+from zerknij.config import Config
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.i18n import LANGUAGES, Texts
 from zerknij.core.loader import Resolution
@@ -46,12 +53,24 @@ from zerknij.core.sections import SectionSpec
 from zerknij.i18n import load_texts
 from zerknij.modules.macros import MACRO_LOOK
 from zerknij.platform.service import ServiceInstaller
-from zerknij.secrets import missing_secrets, validate_secrets_raw
 from zerknij.settings.files import (
     RawFiles,
     SettingsFileError,
     read_raw_files,
     read_raw_secrets,
+)
+from zerknij.settings.restart import Restarter
+from zerknij.settings.save import (
+    CONFIG_CHANGED_MESSAGE,
+    WRITE_FAILED_MESSAGE,
+    Conflict,
+    Rejected,
+    SaveFailed,
+    SecretChange,
+    SettingsWriter,
+    apply_secret_changes,
+    v2_secrets,
+    validate_files,
 )
 from zerknij.settings.schema_export import is_secret, object_schema, secret_paths, section_schema
 
@@ -62,11 +81,11 @@ __all__ = [
     "READONLY_KEYS",
     "SCHEMA_PATH",
     "VALIDATE_PATH",
-    "SecretChange",
     "SettingsApi",
-    "apply_secret_changes",
     "core_model",
 ]
+
+log = structlog.get_logger()
 
 SCHEMA_PATH = "/api/v1/settings/schema"
 CONFIG_PATH = "/api/v1/settings/config"
@@ -91,61 +110,6 @@ def core_model() -> type[BaseModel]:
         if name in CORE_KEYS
     }
     return create_model("CoreConfig", __base__=Strict, **fields)
-
-
-@dataclass(frozen=True)
-class SecretChange:
-    """One change of a `secrets.yaml` field: `set` it to `value`, or `remove` it."""
-
-    section: str
-    path: tuple[str, ...]
-    op: Literal["set", "remove"]
-    value: str | None = None
-
-    def __repr__(self) -> str:  # the value stays out of any log or traceback
-        return f"SecretChange({self.section!r}, {self.path!r}, {self.op!r})"
-
-
-def apply_secret_changes(
-    raw_secrets: Mapping[str, Any], changes: Sequence[SecretChange]
-) -> dict[str, Any]:
-    """A copy of the raw (v2) secrets with `changes` applied in order.
-
-    `set` creates the mappings on the way (replacing anything else there); `remove` deletes the
-    field and the mappings it leaves empty, the section included.
-    """
-    result = copy.deepcopy(dict(raw_secrets))
-    for change in changes:
-        keys = (change.section, *change.path)
-        if change.op == "set":
-            node: dict[str, Any] = result
-            for key in keys[:-1]:
-                child = node.get(key)
-                if not isinstance(child, dict):
-                    child = node[key] = {}
-                node = child
-            node[keys[-1]] = change.value
-            continue
-        chain: list[dict[str, Any]] = [result]
-        for key in keys[:-1]:
-            child = chain[-1].get(key)
-            if not isinstance(child, dict):
-                break
-            chain.append(child)
-        else:
-            chain[-1].pop(keys[-1], None)
-            for depth in range(len(chain) - 1, 0, -1):
-                if chain[depth]:
-                    break
-                del chain[depth - 1][keys[depth - 1]]
-    return result
-
-
-def _v2_secrets(raw: Mapping[str, Any]) -> dict[str, Any]:
-    """The raw secrets in the v2 layout (a v1 file migrated in memory, as validation does)."""
-    if raw.get("version", 1) == 1:
-        return migrate_secrets_1_to_2(raw)
-    return dict(raw)
 
 
 def _jsonable(value: Any) -> Any:
@@ -229,6 +193,7 @@ class SettingsApi:
         config_path: Path,
         secrets_path: Path,
         instance: str,
+        request_stop: Callable[[], None],
     ) -> None:
         self._modules = tuple(modules)
         self._config = config
@@ -239,8 +204,12 @@ class SettingsApi:
         self._config_path = config_path
         self._secrets_path = secrets_path
         self.instance = instance
+        self._request_stop = request_stop
+        self._writer = SettingsWriter(
+            config_path, secrets_path, sections=[module.section for module in self._modules]
+        )
         self._schema: dict[str, Any] | None = None
-        self._restart: Literal["service", "manual"] | None = None
+        self._restarter: Restarter | None = None
         self._secrets_sections: tuple[_SecretsSection, ...] | None = None
         self._lock = asyncio.Lock()
 
@@ -250,23 +219,35 @@ class SettingsApi:
             web.get(SCHEMA_PATH, protect(self.schema)),
             web.get(CONFIG_PATH, protect(self.config)),
             web.post(VALIDATE_PATH, protect(self.validate)),
+            web.put(CONFIG_PATH, protect(self.save)),
         ]
+
+    async def close(self) -> None:
+        """Cancel a pending restart (the daemon is stopping)."""
+        if self._restarter is not None:
+            await self._restarter.close()
 
     # --- schema ---------------------------------------------------------------------------------
 
     async def schema(self, _request: web.Request) -> web.StreamResponse:
+        restarter = await self._get_restarter()
         async with self._lock:
-            if self._restart is None:
-                self._restart = await self._restart_mode()
             if self._schema is None:
                 self._schema = self._build_schema()
-        return web.json_response({**self._schema, "restart": self._restart})
+        return web.json_response({**self._schema, "restart": restarter.mode()})
 
-    async def _restart_mode(self) -> Literal["service", "manual"]:
-        if self._service is None:
-            return "manual"
-        runs = await asyncio.to_thread(self._service.runs_this_process)
-        return "service" if runs else "manual"
+    async def _get_restarter(self) -> Restarter:
+        """The restarter, with `runs_this_process()` asked once (it may run a command)."""
+        async with self._lock:
+            if self._restarter is None:
+                service = self._service
+                runs = (
+                    False if service is None else await asyncio.to_thread(service.runs_this_process)
+                )
+                self._restarter = Restarter(
+                    service, runs_as_service=runs, request_stop=self._request_stop
+                )
+            return self._restarter
 
     def _build_schema(self) -> dict[str, Any]:
         language = self._config.ui.language
@@ -357,7 +338,7 @@ class SettingsApi:
             files = await asyncio.to_thread(self._read)
         except SettingsFileError as exc:
             return web.json_response({"error": exc.to_json()}, status=409)
-        raw_secrets = _v2_secrets(files.secrets)
+        raw_secrets = v2_secrets(files.secrets)
         secrets: dict[str, Any] = {}
         for section in self._secrets_specs():
             raw = raw_secrets.get(section.spec.id)
@@ -397,7 +378,8 @@ class SettingsApi:
                 raise _BadRequest
             op, value = item.get("op"), item.get("value")
             if op == "set" and isinstance(value, str):
-                changes.append(SecretChange(section.spec.id, tuple(path), "set", value))
+                if value:  # an empty value means "unchanged"
+                    changes.append(SecretChange(section.spec.id, tuple(path), "set", value))
             elif op == "remove" and value is None:
                 changes.append(SecretChange(section.spec.id, tuple(path), "remove"))
             else:
@@ -405,15 +387,9 @@ class SettingsApi:
         return body["config"], changes
 
     def _errors(self, raw_config: dict[str, Any], raw_secrets: dict[str, Any]) -> list[FieldError]:
-        specs = [module.section for module in self._modules]
-        config, errors = validate_config_raw(raw_config, sections=specs)
-        secrets_specs = [section.spec for section in self._secrets_specs()]
-        secrets, secrets_errors = validate_secrets_raw(raw_secrets, specs=secrets_specs)
-        errors += [_prefixed(error) for error in secrets_errors]
-        if config is not None and secrets is not None:
-            missing = missing_secrets(config, secrets, specs=secrets_specs)
-            errors += [_prefixed(error) for error in missing]
-        return errors
+        return validate_files(
+            raw_config, raw_secrets, sections=[module.section for module in self._modules]
+        )
 
     async def validate(self, request: web.Request) -> web.StreamResponse:
         try:
@@ -425,7 +401,7 @@ class SettingsApi:
             file_secrets = await asyncio.to_thread(read_raw_secrets, self._secrets_path)
         except SettingsFileError as exc:
             return web.json_response({"error": exc.to_json()}, status=409)
-        raw_secrets = apply_secret_changes(_v2_secrets(file_secrets), changes)
+        raw_secrets = apply_secret_changes(v2_secrets(file_secrets), changes)
         try:
             errors = self._errors(raw_config, raw_secrets)
         except RecursionError:
@@ -434,6 +410,45 @@ class SettingsApi:
         hidden = [change.value for change in changes if change.value]
         payload = [_masked(error, hidden).to_json() for error in errors]
         return web.json_response({"ok": not payload, "errors": payload})
+
+    # --- save -----------------------------------------------------------------------------------
+
+    async def save(self, request: web.Request) -> web.StreamResponse:
+        try:
+            body = await request.json(loads=_strict_loads)
+            raw_config, changes = self._changes(body)
+            expected = body.get("revision")
+            if not isinstance(expected, str):
+                raise _BadRequest
+        except (ValueError, RecursionError, _BadRequest):
+            return error_response("bad_request", BAD_REQUEST_MESSAGE, status=400)
+        try:
+            # The writer's lock is held in its thread, so a cancelled request cannot let the next
+            # save in before this one is done.
+            result = await asyncio.to_thread(self._writer.save, raw_config, changes, expected)
+        except SettingsFileError as exc:
+            return web.json_response({"error": exc.to_json()}, status=409)
+        except SaveFailed as exc:
+            log.error("settings_save_failed", step=exc.step, path=str(exc.path), reason=exc.reason)
+            return error_response("write_failed", WRITE_FAILED_MESSAGE, status=500)
+        except RecursionError:
+            return error_response("bad_request", BAD_REQUEST_MESSAGE, status=400)
+        if isinstance(result, Conflict):
+            return error_response("config_changed", CONFIG_CHANGED_MESSAGE, status=409)
+        if isinstance(result, Rejected):
+            hidden = [change.value for change in changes if change.value]
+            payload = [_masked(error, hidden).to_json() for error in result.errors]
+            return web.json_response({"ok": False, "errors": payload}, status=400)
+        if not result.changed:
+            return web.json_response({"ok": True, "restart": "none"})
+        restarter = await self._get_restarter()
+        if restarter.mode() != "service":
+            return web.json_response({"ok": True, "restart": "manual"})
+        return _ThenResponse(
+            text=json.dumps({"ok": True, "restart": "restarting"}),
+            content_type="application/json",
+            then=restarter.schedule,
+        )
 
 
 def _name(texts: Texts, module: Module[Any, Any]) -> str:
@@ -449,10 +464,6 @@ def _has_required_fields(model: type[BaseModel]) -> bool:
     except ValidationError:
         return True
     return False
-
-
-def _prefixed(error: FieldError) -> FieldError:
-    return FieldError(("secrets", *error.path), error.code, error.params, error.message)
 
 
 def _mask_text(text: str, hidden: Sequence[str]) -> str:
@@ -473,3 +484,43 @@ def _masked(error: FieldError, hidden: Sequence[str]) -> FieldError:
         for name, value in error.params.items()
     }
     return FieldError(path, error.code, params, _mask_text(error.message, hidden))
+
+
+def _strict_loads(text: str) -> Any:
+    """JSON without `NaN` and `Infinity` (YAML writes them, but they do not read back equal)."""
+    return json.loads(text, parse_constant=_no_constant)
+
+
+def _no_constant(name: str) -> Any:
+    raise ValueError(name)
+
+
+class _ThenResponse(web.Response):
+    """A response that calls `then` once it is written to the client (or failed to be).
+
+    aiohttp writes the returned response after the handler (and the guard, which adds headers)
+    returns; `write_eof` is the last step, so `then` runs only after the whole body was handed to
+    the transport. A client that is gone by then still gets `then`: the files are saved already.
+    """
+
+    def __init__(self, *, then: Callable[[], None], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._then: Callable[[], None] | None = then
+
+    async def prepare(self, request: BaseRequest) -> AbstractStreamWriter | None:
+        try:
+            return await super().prepare(request)
+        except BaseException:
+            self._fire()
+            raise
+
+    async def write_eof(self, data: bytes = b"") -> None:
+        try:
+            await super().write_eof(data)
+        finally:
+            self._fire()
+
+    def _fire(self) -> None:
+        then, self._then = self._then, None
+        if then is not None:
+            then()

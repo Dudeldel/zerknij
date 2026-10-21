@@ -65,6 +65,7 @@
   "core.error.secret_required": "missing section {section}.{field} (required by config.yaml)",
   "core.error.secrets_unreadable": "{path}: the secrets file cannot be read or is not valid YAML with a mapping at the top level",
   "core.error.secrets_version": "unsupported secrets file version (supported: 1, 2)",
+  "core.error.symlink": "{path} is a symbolic link, so the panel does not write it; replace it with a regular file",
   "core.error.ui_dir_absolute": "ui.dir must be an absolute path (or start with ~)",
   "core.error.unknown_key": "unknown key",
   "core.weekday_short.0": "Mon",

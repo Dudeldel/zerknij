@@ -3,7 +3,6 @@
 import copy
 import os
 import stat
-import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from itertools import count
@@ -13,6 +12,7 @@ from typing import Any
 import yaml
 
 from zerknij.config import ConfigError, config_from_raw, parse_config_text
+from zerknij.config_files import dump_yaml, sync_dir, write_temp
 from zerknij.secrets import (
     SecretsError,
     parse_secrets_text,
@@ -221,27 +221,9 @@ def _load_raw(
         return None
 
 
-class _Dumper(yaml.SafeDumper):
-    """Safe YAML with readable Unicode, except for the line breaks that do not survive in plain
-    or single-quoted scalars (NEL, LS, PS) and BOM: strings with them are double-quoted, escaped.
-    """
-
-
-_ESCAPED = frozenset("\x85\u2028\u2029\ufeff")
-
-
-def _represent_str(dumper: yaml.SafeDumper, value: str) -> yaml.ScalarNode:
-    style = '"' if _ESCAPED.intersection(value) else None
-    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
-
-
-_Dumper.add_representer(str, _represent_str)
-
-
 def _dump(path: Path, data: dict[str, Any], error: type[ConfigError] | type[SecretsError]) -> bytes:
     try:
-        text = yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True)
-        return text.encode("utf-8")
+        return dump_yaml(data)
     except (yaml.YAMLError, UnicodeEncodeError):
         # Without the exception text: it may quote secrets.
         raise error(_dump_failed(path)) from None
@@ -279,7 +261,7 @@ def _apply(rewrite: _Rewrite) -> str:
     path = rewrite.path
     backup = _write_backup(rewrite)
     try:
-        temp = _write_new(path.parent, path.name, rewrite.data, rewrite.mode)
+        temp = write_temp(path.parent, path.name, rewrite.data, rewrite.mode)
         try:
             os.replace(temp, path)
         except BaseException:
@@ -291,7 +273,7 @@ def _apply(rewrite: _Rewrite) -> str:
             f"{path}: nie można zapisać pliku w wersji 2 ({_reason(exc)}); "
             "plik nie został zmieniony"
         ) from None
-    _sync_dir(path.parent)
+    sync_dir(path.parent)
     return rewrite.report(backup)
 
 
@@ -317,42 +299,13 @@ def _write_backup(rewrite: _Rewrite) -> Path:
         except OSError as exc:
             _remove_quietly(backup)
             raise rewrite.error(_backup_failed(path, backup, exc)) from None
-        _sync_dir(path.parent)
+        sync_dir(path.parent)
         return backup
     raise AssertionError("unreachable")
 
 
 def _backup_failed(path: Path, backup: Path, exc: OSError) -> str:
     return f"{path}: nie można zapisać kopii {backup} ({_reason(exc)}); plik nie został zmieniony"
-
-
-def _write_new(directory: Path, name: str, data: bytes, mode: int) -> Path:
-    """Temporary file next to the target (same filesystem for `os.replace`), synced to disk."""
-    fd, temp = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".tmp")  # mode 0600
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            os.fchmod(handle.fileno(), mode)
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
-    return Path(temp)
-
-
-def _sync_dir(directory: Path) -> None:
-    """Make a new or renamed entry durable; best effort, the file operation itself succeeded."""
-    try:
-        fd = os.open(directory, os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(fd)
-    except OSError:
-        pass
-    finally:
-        os.close(fd)
 
 
 def _remove_quietly(path: Path) -> None:

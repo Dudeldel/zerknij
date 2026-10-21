@@ -65,6 +65,7 @@
   "core.error.secret_required": "brak sekcji {section}.{field} (wymaga jej config.yaml)",
   "core.error.secrets_unreadable": "{path}: nie można odczytać pliku sekretów albo nie jest poprawnym YAML-em z mapą na najwyższym poziomie",
   "core.error.secrets_version": "nieobsługiwana wersja pliku sekretów (obsługiwane: 1, 2)",
+  "core.error.symlink": "{path} jest dowiązaniem symbolicznym, więc panel go nie zapisze; zastąp go zwykłym plikiem",
   "core.error.ui_dir_absolute": "ui.dir musi być ścieżką bezwzględną (albo zaczynać się od ~)",
   "core.error.unknown_key": "nieznany klucz",
   "core.weekday_short.0": "pn",

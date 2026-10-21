@@ -85,7 +85,10 @@ class Daemon:
         state_dir: Path | None = None,
         config_path: Path | None = None,
         secrets_path: Path | None = None,
+        request_stop: Callable[[], None] | None = None,
     ) -> None:
+        """`request_stop` ends the daemon's run (`run_daemon` passes its stop event's `set`); a
+        restart where the daemon must exit by itself calls it."""
         self.config = config
         # Random per daemon process: the panel tells a restarted daemon by it.
         self.instance = uuid.uuid4().hex
@@ -165,6 +168,18 @@ class Daemon:
             self.usb_link = UsbDisplayLink(
                 self.hub, self.media_art, serial=self.platform.serial, clock=self.clock
             )
+        self.settings_api = SettingsApi(
+            modules=modules,
+            config=config,
+            resolution=self.resolution,
+            built=[built.module.id for built in self.built],
+            registry=self.registry,
+            service=self.platform.service,
+            config_path=config_path or paths.config_file(),
+            secrets_path=secrets_path or paths.secrets_file(),
+            instance=self.instance,
+            request_stop=request_stop or _no_stop,
+        )
         self.server = ApiServer(
             self.hub,
             host=config.api.host,
@@ -180,17 +195,7 @@ class Daemon:
                     clock=self.clock,
                     texts=Texts(config.ui.language, core_catalog(config.ui.language)),
                     listen_host=config.api.host,
-                    api=SettingsApi(
-                        modules=modules,
-                        config=config,
-                        resolution=self.resolution,
-                        built=[built.module.id for built in self.built],
-                        registry=self.registry,
-                        service=self.platform.service,
-                        config_path=config_path or paths.config_file(),
-                        secrets_path=secrets_path or paths.secrets_file(),
-                        instance=self.instance,
-                    ),
+                    api=self.settings_api,
                 ),
             ],
         )
@@ -335,6 +340,8 @@ class Daemon:
         )
 
     async def stop(self) -> None:
+        # A restart still waiting after a panel save is not needed: the daemon is stopping.
+        await self.settings_api.close()
         self.session.mark_logging_out()
         # Hubs close in parallel with the server (extensions get 1001): the §11 budget is unchanged.
         # `eager_start`: the server's `close_all` starts synchronously as before (clients get the
@@ -451,12 +458,23 @@ async def _close_http_clients(clients: Sequence[httpx.AsyncClient]) -> None:
             log.warning("http_client_close_failed", exc_info=True)
 
 
+def _no_stop() -> None:
+    log.warning("stop_request_ignored")  # a `Daemon` without `request_stop` (tests, tools)
+
+
 async def run_daemon(
     config: Config, *, token: str, secrets: Secrets, db_path: Path, state_dir: Path
 ) -> None:
     """Runs until SIGTERM or SIGINT. When it cannot start, it raises StartupError."""
-    daemon = Daemon(config, token=token, db_path=db_path, secrets=secrets, state_dir=state_dir)
     stop = asyncio.Event()
+    daemon = Daemon(
+        config,
+        token=token,
+        db_path=db_path,
+        secrets=secrets,
+        state_dir=state_dir,
+        request_stop=stop.set,
+    )
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)

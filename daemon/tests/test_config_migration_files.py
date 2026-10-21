@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from zerknij import config_migration
+from zerknij import config_files, config_migration
 from zerknij.config import ConfigError, config_from_raw, load_config
 from zerknij.config_migration import migrate_files
 from zerknij.secrets import SecretsError, load_secrets, secrets_from_raw
@@ -189,7 +189,7 @@ def test_plain_safe_dump_would_change_the_text(files: tuple[Path, Path]) -> None
 def test_text_that_does_not_round_trip_is_not_written(
     files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, name: str, text: str
 ) -> None:
-    monkeypatch.setattr(config_migration, "_Dumper", yaml.SafeDumper)
+    monkeypatch.setattr(config_files, "YamlDumper", yaml.SafeDumper)
     if name == "secrets.yaml":
         # A dump that loses a key (still valid YAML and a valid v2 file).
         monkeypatch.setattr(config_migration.yaml, "dump", lambda *a, **k: "version: 2\n")

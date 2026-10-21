@@ -454,6 +454,8 @@ The panel answers only at `127.0.0.1:<port>`: a request with another `Host` (`lo
 
 Browsers do not isolate cookies by port, so the session cookie also reaches other programs listening on 127.0.0.1. The cookie alone opens only the panel's static files: API calls also need the per-tab session value (`X-Zerknij-Session`), which the login hands to the panel in the URL fragment and which never leaves the panel's origin (it lives in the tab's `sessionStorage`). A new tab therefore needs `zerknij settings` again.
 
+A save in the panel checks both files as the daemon does at start and writes them only when their content changes. Before writing, it copies each file it replaces to `config.yaml.bak-panel` or `secrets.yaml.bak-panel` (mode 0600, overwritten by every save). `config.yaml` keeps its mode and `secrets.yaml` is written 0600. The panel writes plain YAML, so **a save drops the comments and the formatting** of a file it rewrites; restore them from the backup if needed. A save is refused when the files changed since the panel loaded them (a hand edit; the panel reloads), and a `config.yaml` or `secrets.yaml` that is a symbolic link is not written. When the daemon runs as the service, a save restarts it; otherwise the panel says "Zapisano. Uruchom daemona ponownie" (saved, restart the daemon).
+
 ### Troubleshooting (settings panel)
 
 - **"Sesja panelu wygasła albo nie istnieje"** (the session expired or does not exist): the session is older than 12 h, the key file was deleted, or the page was opened by hand or in a new tab (the session value lives in one tab). Run `uv run zerknij settings` again.
@@ -496,6 +498,7 @@ Browsers do not isolate cookies by port, so the session cookie also reaches othe
 | `~/.config/zerknij/api_token` | API token, generated on first start | 0600 |
 | `~/.config/zerknij/secrets.yaml` | Atlassian tokens (Jira, Bitbucket), created by hand | 0600 |
 | `~/.config/zerknij/{config,secrets}.yaml.bak-v1[.N]` | version 1 originals, written by the rewrite to version 2 ("Config version 2") | mode of the original, secrets 0600 |
+| `~/.config/zerknij/{config,secrets}.yaml.bak-panel` | the files before the last settings panel save that changed them, overwritten by every save ("Settings panel") | 0600 |
 | `~/.config/zerknij/google/client-{work,private}.json` | OAuth client file (Desktop app) from the Google Cloud console, created by hand | 0600 |
 | `~/.config/zerknij/google/token-{work,private}.json` | Google account token (with refresh token), written by `zerknij auth google` | 0600 |
 | `~/.local/state/zerknij/state.db` | SQLite: last good state of topics, sets of seen IDs | 0600 |

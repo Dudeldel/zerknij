@@ -6,7 +6,8 @@ from typing import Any
 import pytest
 
 from tests.settings.conftest import OpenApi
-from zerknij.settings.api import MASK, VALIDATE_PATH, SecretChange, apply_secret_changes
+from zerknij.settings.api import MASK, VALIDATE_PATH
+from zerknij.settings.save import SecretChange, apply_secret_changes
 
 JIRA = {"site": "https://example.atlassian.net", "statuses": ["In Dev"]}
 

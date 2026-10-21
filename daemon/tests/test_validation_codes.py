@@ -34,6 +34,7 @@ from zerknij.secrets import (
     validate_secrets_raw,
 )
 from zerknij.settings.files import CONFIG_UNREADABLE, SECRETS_UNREADABLE
+from zerknij.settings.save import SYMLINK
 
 SRC = Path(zerknij.__file__).resolve().parent
 EXAMPLE_SECTION = TEMPLATE_MODULE.section
@@ -166,8 +167,9 @@ SECRETS_CASES: dict[str, dict[str, Any]] = {
 }
 # Not a validator's: the config needs a secret the file lacks.
 OTHER_CODES = {"core.error.secret_required"}
-# Not a validator's either: the settings panel cannot read a file (`zerknij.settings.files`).
-FILE_CODES = {CONFIG_UNREADABLE, SECRETS_UNREADABLE}
+# Not a validator's either: the settings panel cannot read a file (`zerknij.settings.files`) or
+# will not write a symlinked one (`zerknij.settings.save`).
+FILE_CODES = {CONFIG_UNREADABLE, SECRETS_UNREADABLE, SYMLINK}
 
 
 def _consts(tree: ast.Module) -> dict[str, str]:

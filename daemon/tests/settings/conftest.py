@@ -34,10 +34,16 @@ class Api:
         return await self.panel.request("GET", path, cookie=self.cookie, headers=self.session)
 
     async def post(self, path: str, body: Any) -> Reply:
+        return await self.send("POST", path, body)
+
+    async def put(self, path: str, body: Any) -> Reply:
+        return await self.send("PUT", path, body)
+
+    async def send(self, method: str, path: str, body: Any) -> Reply:
         headers = {"Origin": self.panel.origin, "Content-Type": "application/json", **self.session}
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         return await self.panel.request(
-            "POST", path, cookie=self.cookie, headers=headers, body=data
+            method, path, cookie=self.cookie, headers=headers, body=data
         )
 
     async def json(self, path: str) -> Any:
