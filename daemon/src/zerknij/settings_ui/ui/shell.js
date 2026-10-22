@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { getAt, setAt, setSecretChange, toggleModule } from "../lib/draft.js";
 import { errorText, joinPath } from "../lib/errors.js";
-import { parseRoute, routeHash } from "../lib/routes.js";
+import { errorRoute, parseRoute, routeHash, routePath } from "../lib/routes.js";
 import { createSettingsApi, outcome, saveBody, secretChangeList } from "./api.js";
 import { CorePage } from "./core_page.js";
 import { html, translator } from "./html.js";
@@ -21,18 +21,7 @@ const POLL_TIMEOUT_MS = 5000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// The page an error belongs to: a section's (`["secrets", <id>, ...]` too) or the core's.
-function errorPage(error, coreKeys) {
-  const [first, second] = error.path;
-  if (first === "secrets") return { page: "module", id: second };
-  if (first === undefined || coreKeys.has(first)) return { page: "core" };
-  return { page: "module", id: first };
-}
-
 const samePage = (a, b) => a.page === b.page && a.id === b.id;
-// An error's path below its page's root (a section's id and `secrets` dropped).
-const pagePath = (error, route) =>
-  route.page === "core" ? error.path : error.path.slice(error.path[0] === "secrets" ? 2 : 1);
 
 function Notice({ notice, schema, t }) {
   if (notice === null) return null;
@@ -46,7 +35,7 @@ function Notice({ notice, schema, t }) {
               route.page === "core"
                 ? t("panel.core")
                 : (schema.sections.find((s) => s.id === route.id)?.name ?? route.id);
-            const where = joinPath(pagePath(error, route));
+            const where = joinPath(routePath(error, route));
             return html`<li>
               <a href=${routeHash(route)}>${name}</a>: ${where ? `${where}: ` : ""}${errorText(
                 t.texts,
@@ -59,7 +48,7 @@ function Notice({ notice, schema, t }) {
   </div>`;
 }
 
-function Header({ schema, route, draft, saving, t, onSave, onLanguage }) {
+function Header({ schema, route, draft, saving, t, onSave, onLanguage, inert }) {
   const hasMacros = schema.sections.some((section) => section.id === "macros");
   const links = [
     [{ page: "modules" }, "panel.modules"],
@@ -70,7 +59,7 @@ function Header({ schema, route, draft, saving, t, onSave, onLanguage }) {
   const inModules = route.page === "module" && route.id !== "macros";
   const current = (target) => samePage(target, route) || (target.page === "modules" && inModules);
   const language = getAt(draft, ["ui", "language"]) ?? schema.language;
-  return html`<header class="top">
+  return html`<header class="top" inert=${inert}>
     <h1>${t("panel.title")}</h1>
     <nav>
       ${links.map(
@@ -115,10 +104,14 @@ export function App({ api, location }) {
   const validation = useRef(0);
 
   const t = useMemo(() => translator(schema?.texts ?? {}), [schema]);
-  const coreKeys = useMemo(
-    () => new Set(Object.keys(schema?.core.schema.properties ?? {})),
+  const pages = useMemo(
+    () => ({
+      core: new Set(Object.keys(schema?.core.schema.properties ?? {})),
+      sections: new Set((schema?.sections ?? []).map((section) => section.id)),
+    }),
     [schema],
   );
+  const overlay = useRef(null);
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute(location.hash));
@@ -166,10 +159,17 @@ export function App({ api, location }) {
     const timer = setTimeout(async () => {
       const answer = outcome(await settings.validate(draft, secretChangeList(secretChanges)));
       if (ticket !== validation.current) return;
-      if (answer.kind === "ok" && Array.isArray(answer.body.errors)) setErrors(answer.body.errors);
+      // A failed check says nothing about the draft: no errors rather than stale ones.
+      const ok = answer.kind === "ok" && Array.isArray(answer.body.errors);
+      setErrors(ok ? answer.body.errors : []);
     }, VALIDATE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [draft, secretChanges]);
+
+  // The restart overlay takes the focus (the page behind it is inert).
+  useEffect(() => {
+    if (restarting) overlay.current?.focus();
+  }, [restarting]);
 
   function edit(change) {
     edited.current = true;
@@ -206,10 +206,11 @@ export function App({ api, location }) {
     }
   }
 
-  async function restart() {
+  // Waits for a daemon other than `instance`, the one that answered the save.
+  async function restart(instance) {
     setRestarting(true);
     const result = await waitForRestart({
-      instance: schema.instance,
+      instance,
       fetchInstance: async () => {
         const signal = AbortSignal.timeout(POLL_TIMEOUT_MS);
         const answer = outcome(await settings.schema({ signal }));
@@ -233,7 +234,7 @@ export function App({ api, location }) {
     setSaving(false);
     switch (answer.kind) {
       case "restarting":
-        await restart();
+        await restart(answer.instance ?? schema.instance);
         break;
       case "manual":
       case "none":
@@ -250,7 +251,7 @@ export function App({ api, location }) {
         validation.current += 1;
         setErrors(answer.errors);
         const elsewhere = answer.errors
-          .map((error) => ({ route: errorPage(error, coreKeys), error }))
+          .map((error) => ({ route: errorRoute(error, pages), error }))
           .filter((item) => !samePage(item.route, route));
         setNotice({ text: t("panel.save_invalid"), error: true, elsewhere });
         break;
@@ -283,23 +284,34 @@ export function App({ api, location }) {
   else if (section) body = html`<${ModulePage} ...${page} section=${section} />`;
   else body = html`<${ModulesPage} ...${page} />`;
 
+  // While a save is in flight (and the daemon restarts) nothing can be edited, so no edit is
+  // lost to the reload that follows.
+  const busy = saving || restarting;
   return html`
     <${Header}
       schema=${schema}
       route=${route}
       draft=${draft}
-      saving=${saving || restarting}
+      saving=${busy}
       t=${t}
       onSave=${() => save()}
       onLanguage=${onLanguage}
+      inert=${restarting}
     />
-    <main>
+    <main inert=${restarting}>
       <${Notice} notice=${notice} schema=${schema} t=${t} />
-      ${body}
+      <fieldset class="page" disabled=${busy} aria-busy=${busy ? "true" : null}>${body}</fieldset>
     </main>
     ${restarting
-      ? html`<div class="overlay" role="alertdialog" aria-modal="true" aria-live="assertive">
-          <p>${t("panel.restarting")}</p>
+      ? html`<div
+          class="overlay"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="overlay-text"
+          tabindex="-1"
+          ref=${overlay}
+        >
+          <p id="overlay-text" aria-live="assertive">${t("panel.restarting")}</p>
         </div>`
       : null}
   `;

@@ -8,8 +8,10 @@
   applied in memory, checked as the daemon checks them at start (only `secrets.yaml` is read).
 - `PUT /api/v1/settings/config` (S11): the same check, then both files written (`save.py`) and
   `{ok: true, restart: "restarting" | "manual" | "none"}`; the restart (`restart.py`) is scheduled
-  only after the response is written. A stale revision is 409 `config_changed`, validation errors
-  400 `{ok: false, errors}`, a failed write 500 `write_failed` (constant texts).
+  only after the response is written. `restarting` also carries the answering daemon's `instance`,
+  so the panel waits for another one (not for one that differs from what it read at load). A
+  stale revision is 409 `config_changed`, validation errors 400 `{ok: false, errors}`, a failed
+  write 500 `write_failed` (constant texts).
 
 The schema's `state`, `runs` and `reason` describe the running process (the config it started
 with and what the loader made of it), while `/config` describes the files now: the panel takes a
@@ -432,7 +434,7 @@ class SettingsApi:
         if restarter.mode() != "service":
             return web.json_response({"ok": True, "restart": "manual"})
         return _ThenResponse(
-            text=json.dumps({"ok": True, "restart": "restarting"}),
+            text=json.dumps({"ok": True, "restart": "restarting", "instance": self.instance}),
             content_type="application/json",
             then=restarter.schedule,
         )

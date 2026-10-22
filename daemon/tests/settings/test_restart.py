@@ -13,7 +13,7 @@ from tests.settings.conftest import Api, OpenApi
 from tests.test_app import NO_BUS, private_bus_platform
 from zerknij.platform.service import ServiceError
 from zerknij.settings import restart as restart_module
-from zerknij.settings.api import CONFIG_PATH
+from zerknij.settings.api import CONFIG_PATH, SCHEMA_PATH
 from zerknij.settings.restart import RESTART_DELAY_S, Restarter
 
 CONFIG = "version: 2\nweather:\n  latitude: 52.2\n  longitude: 21.0\n"
@@ -64,14 +64,19 @@ async def test_restart_scheduled_after_the_response(
         events.append("schedule")
         real_schedule(self)
 
-    await api.json(CONFIG_PATH)
+    # The answering daemon's instance: the panel waits for a different one.
+    instance = (await api.json(SCHEMA_PATH))["instance"]
+    assert isinstance(instance, str) and instance
     monkeypatch.setattr(web.Response, "write_eof", eof)
     monkeypatch.setattr(Restarter, "schedule", schedule)
     current = await api.json(CONFIG_PATH)
     events.clear()
     body = {"revision": current["revision"], "config": changed(), "secret_changes": []}
     reply = await api.put(CONFIG_PATH, body)
-    assert (reply.status, reply.json()) == (200, {"ok": True, "restart": "restarting"})
+    assert (reply.status, reply.json()) == (
+        200,
+        {"ok": True, "restart": "restarting", "instance": instance},
+    )
     # The whole response is written before the restart is scheduled.
     assert events == ["eof", "schedule"]
     await wait_until(lambda: service.restarts == 1)

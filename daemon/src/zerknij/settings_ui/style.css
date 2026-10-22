@@ -121,6 +121,15 @@ button.primary {
   color: var(--accent-fg);
 }
 
+/* The page's controls, disabled together while a save is in flight. */
+
+fieldset.page {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* Notices. */
 
 .notice {
@@ -218,7 +227,8 @@ button.primary {
   color: var(--fg);
 }
 
-.field input:disabled {
+.field input:disabled,
+.field input:read-only:not([type="checkbox"]) {
   color: var(--muted);
   background: var(--panel);
 }
@@ -313,6 +323,10 @@ button.primary {
 
 .secret-state.set {
   color: var(--ok);
+}
+
+.secret-state.pending {
+  font-style: italic;
 }
 
 .secret-input {

@@ -13,8 +13,9 @@
 // An emptied input drops the key, so the model's default applies again; defaults show as
 // placeholders. Lists of scalars are text areas with one item per line.
 import { useEffect, useState } from "preact/hooks";
-import { errorText, joinPath } from "../lib/errors.js";
 import { getAt, listInsert, listMove, listRemove } from "../lib/draft.js";
+import { errorText, joinPath } from "../lib/errors.js";
+import { linesToList, withoutKey } from "../lib/field_values.js";
 import { html } from "./html.js";
 
 const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -31,26 +32,35 @@ const fieldKey = (node) => node.labelKey.slice(0, -".label".length);
 const valueLabel = (ctx, node, value) =>
   ctx.t.or(`${fieldKey(node)}.value.${value}`, String(value));
 
-function Errors({ ctx, at, id }) {
-  const errors = ctx.errors[joinPath(at)] ?? [];
+// A field's errors: the form's, then `local` ones (`{code, params}`, found in the browser).
+function Errors({ ctx, at, id, local = [] }) {
+  const errors = [...(ctx.errors[joinPath(at)] ?? []), ...local];
   if (errors.length === 0) return null;
   return html`<ul class="errors" id=${id}>
     ${errors.map((error) => html`<li>${errorText(ctx.t.texts, error)}</li>`)}
   </ul>`;
 }
 
-function invalid(ctx, at) {
-  return (ctx.errors[joinPath(at)] ?? []).length > 0;
+function invalid(ctx, at, local = []) {
+  return local.length > 0 || (ctx.errors[joinPath(at)] ?? []).length > 0;
 }
+
+const isReadonly = (ctx, node) => ctx.readonly.has(node.path);
 
 // The classes of a fieldset: `group`, the extra ones, `invalid` when it has errors.
 function groupClass(ctx, at, ...extra) {
   return ["group", ...extra, invalid(ctx, at) ? "invalid" : null].filter(Boolean).join(" ");
 }
 
-// Ids of the help and error elements a control points to.
-function described(ctx, at, id) {
-  return [`${id}-help`, invalid(ctx, at) ? `${id}-errors` : null].filter(Boolean).join(" ");
+// Ids of the help, read-only note and error elements a control points to.
+function described(ctx, at, id, node = null, local = []) {
+  return [
+    `${id}-help`,
+    node !== null && isReadonly(ctx, node) ? `${id}-note` : null,
+    invalid(ctx, at, local) ? `${id}-errors` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function Help({ ctx, node, id, extra }) {
@@ -59,22 +69,34 @@ function Help({ ctx, node, id, extra }) {
   </p>`;
 }
 
-function Readonly({ ctx, node }) {
-  return ctx.readonly.has(node.path)
-    ? html`<p class="note">${ctx.t("panel.readonly_listen")}</p>`
+function Readonly({ ctx, node, id }) {
+  return isReadonly(ctx, node)
+    ? html`<p class="note" id=${`${id}-note`}>${ctx.t("panel.readonly_listen")}</p>`
     : null;
 }
 
-// A labelled control: `control(id, describedBy)` renders the input itself.
-function Row({ node, at, ctx, control, hint, bare = false }) {
+// A labelled control: `control(id, describedBy)` renders the input itself. `bare`: the other
+// shape of a constant-or field, under its choice: its own id and a hidden label naming the field
+// and "other value", only the `hint` as help; the field's errors are shown by the choice.
+function Row({ node, at, ctx, control, hint, bare = false, local = [] }) {
+  if (bare) {
+    const id = `${fieldId(ctx, at)}-other`;
+    return html`<div class="field">
+      <label for=${id} class="visually-hidden">
+        ${ctx.t(node.labelKey)}: ${ctx.t("panel.value_other")}
+      </label>
+      ${control(id, hint ? `${id}-help` : null)}
+      ${hint ? html`<p class="help" id=${`${id}-help`}>${hint}</p>` : null}
+    </div>`;
+  }
   const id = fieldId(ctx, at);
-  const by = described(ctx, at, id);
-  return html`<div class=${invalid(ctx, at) ? "field invalid" : "field"}>
-    <label for=${id} class=${bare ? "visually-hidden" : null}>${ctx.t(node.labelKey)}</label>
+  const by = described(ctx, at, id, node, local);
+  return html`<div class=${invalid(ctx, at, local) ? "field invalid" : "field"}>
+    <label for=${id}>${ctx.t(node.labelKey)}</label>
     ${control(id, by)}
-    ${bare ? null : html`<${Help} ctx=${ctx} node=${node} id=${id} extra=${hint} />`}
-    <${Readonly} ctx=${ctx} node=${node} />
-    <${Errors} ctx=${ctx} at=${at} id=${`${id}-errors`} />
+    <${Help} ctx=${ctx} node=${node} id=${id} extra=${hint} />
+    <${Readonly} ctx=${ctx} node=${node} id=${id} />
+    <${Errors} ctx=${ctx} at=${at} id=${`${id}-errors`} local=${local} />
   </div>`;
 }
 
@@ -94,7 +116,7 @@ function TextField({ node, value, at, ctx, bare }) {
       id=${id}
       value=${display(value)}
       placeholder=${placeholder(node)}
-      disabled=${ctx.readonly.has(node.path)}
+      readonly=${isReadonly(ctx, node)}
       aria-describedby=${by}
       aria-invalid=${invalid(ctx, at) ? "true" : null}
       spellcheck="false"
@@ -103,9 +125,22 @@ function TextField({ node, value, at, ctx, bare }) {
   />`;
 }
 
+// A number input. Text the browser cannot read as a number (`validity.badInput`, where `value` is
+// "") leaves the draft as it is and shows a parse error here, instead of dropping the key.
 function NumberField({ node, value, at, ctx, bare }) {
+  const [bad, setBad] = useState(false);
+  useEffect(() => setBad(false), [value]);
+  const local = bad
+    ? [{ code: node.kind === "integer" ? "int_parsing" : "float_parsing", params: {} }]
+    : [];
   const onInput = (event) => {
-    const text = event.currentTarget.value;
+    const input = event.currentTarget;
+    if (input.validity?.badInput) {
+      setBad(true);
+      return;
+    }
+    setBad(false);
+    const text = input.value;
     if (text === "") {
       ctx.unset(at);
       return;
@@ -118,6 +153,7 @@ function NumberField({ node, value, at, ctx, bare }) {
     at=${at}
     ctx=${ctx}
     bare=${bare}
+    local=${local}
     control=${(id, by) => html`<input
       type="number"
       id=${id}
@@ -126,29 +162,33 @@ function NumberField({ node, value, at, ctx, bare }) {
       max=${node.maximum}
       value=${typeof value === "number" ? String(value) : display(value)}
       placeholder=${placeholder(node)}
-      disabled=${ctx.readonly.has(node.path)}
+      readonly=${isReadonly(ctx, node)}
       aria-describedby=${by}
-      aria-invalid=${invalid(ctx, at) ? "true" : null}
+      aria-invalid=${invalid(ctx, at, local) ? "true" : null}
       onInput=${onInput}
     />`}
   />`;
 }
 
+// A checkbox. A read-only one (`api.allow_lan`; a checkbox has no `readonly`) stays focusable and
+// says `aria-readonly`, and a click does not change it.
 function BooleanField({ node, value, at, ctx }) {
   const id = fieldId(ctx, at);
   const checked = value === undefined ? node.default === true : value === true;
+  const readonly = isReadonly(ctx, node);
   return html`<div class=${invalid(ctx, at) ? "field check invalid" : "field check"}>
     <input
       type="checkbox"
       id=${id}
       checked=${checked}
-      disabled=${ctx.readonly.has(node.path)}
-      aria-describedby=${described(ctx, at, id)}
-      onChange=${(event) => ctx.set(at, event.currentTarget.checked)}
+      aria-readonly=${readonly ? "true" : null}
+      aria-describedby=${described(ctx, at, id, node)}
+      onClick=${readonly ? (event) => event.preventDefault() : null}
+      onChange=${readonly ? null : (event) => ctx.set(at, event.currentTarget.checked)}
     />
     <label for=${id}>${ctx.t(node.labelKey)}</label>
     <${Help} ctx=${ctx} node=${node} id=${id} />
-    <${Readonly} ctx=${ctx} node=${node} />
+    <${Readonly} ctx=${ctx} node=${node} id=${id} />
     <${Errors} ctx=${ctx} at=${at} id=${`${id}-errors`} />
   </div>`;
 }
@@ -169,7 +209,6 @@ function EnumField({ node, value, at, ctx, bare }) {
     bare=${bare}
     control=${(id, by) => html`<select
       id=${id}
-      disabled=${ctx.readonly.has(node.path)}
       aria-describedby=${by}
       aria-invalid=${invalid(ctx, at) ? "true" : null}
       onChange=${onChange}
@@ -186,7 +225,7 @@ function EnumField({ node, value, at, ctx, bare }) {
 }
 
 // A list of strings or numbers as a text area, one item per line; the text is kept as typed
-// (empty lines too) and the draft gets the non-empty lines.
+// (empty lines too) and the draft gets the trimmed, non-blank lines.
 function ListText({ node, value, at, ctx, bare }) {
   const numbers = node.kind === "number_list";
   const items = Array.isArray(value) ? value : [];
@@ -194,25 +233,12 @@ function ListText({ node, value, at, ctx, bare }) {
   const [text, setText] = useState(joined);
   // A change from outside (a reload, another control) replaces the text.
   useEffect(() => {
-    if (parse(text) !== joined) setText(joined);
+    if (JSON.stringify(linesToList(text, { numbers })) !== JSON.stringify(items)) setText(joined);
   }, [joined]);
-  function lines(source) {
-    return source
-      .split("\n")
-      .map((line) => line.replace(/\r$/, ""))
-      .filter((line) => line.trim() !== "");
-  }
-  function parse(source) {
-    return lines(source).join("\n");
-  }
   const onInput = (event) => {
     const source = event.currentTarget.value;
     setText(source);
-    const list = lines(source).map((line) => {
-      if (!numbers) return line;
-      const number = Number(line);
-      return Number.isFinite(number) ? number : line;
-    });
+    const list = linesToList(source, { numbers });
     if (list.length === 0 && node.hasDefault) ctx.unset(at);
     else ctx.set(at, list);
   };
@@ -227,7 +253,6 @@ function ListText({ node, value, at, ctx, bare }) {
       id=${id}
       rows=${Math.max(3, Math.min(12, text.split("\n").length + 1))}
       placeholder=${fallback}
-      disabled=${ctx.readonly.has(node.path)}
       aria-describedby=${by}
       aria-invalid=${invalid(ctx, at) ? "true" : null}
       spellcheck="false"
@@ -335,8 +360,15 @@ function KeyMap({ node, value, at, ctx }) {
       const keyId = fieldId(ctx, keyAt);
       const present = isPlain(entries[key]);
       const onChange = (event) => {
-        if (event.currentTarget.checked) ctx.set(keyAt, {});
-        else ctx.unset(keyAt);
+        if (event.currentTarget.checked) {
+          ctx.set(keyAt, {});
+          return;
+        }
+        // The last key off empties the map: as with a list, the key then goes (default) or
+        // stays an empty map (no default, for validation to name).
+        const rest = withoutKey(entries, key);
+        if (rest === undefined && node.hasDefault) ctx.unset(at);
+        else ctx.set(at, rest ?? {});
       };
       return html`<fieldset key=${key} class=${groupClass(ctx, keyAt, present ? null : "absent")}>
         <legend>
@@ -356,20 +388,23 @@ function KeyMap({ node, value, at, ctx }) {
 
 const OTHER = "other";
 
-// `Literal[...] | X`: a choice of the constants or "other", which shows the other shape.
+// `Literal[...] | X`: a choice of the constants or "other", which shows the other shape. With no
+// value and no default (a new list row) nothing is chosen yet: an empty choice.
 function ConstantOr({ node, value, at, ctx }) {
   const current = value === undefined ? node.default : value;
   const constant = node.constants.indexOf(current);
+  const unset = current === undefined;
   const inner = node.inner;
   const onChange = (event) => {
     const chosen = event.currentTarget.value;
-    if (chosen !== OTHER) ctx.set(at, node.constants[Number(chosen)]);
+    if (chosen === "") ctx.unset(at);
+    else if (chosen !== OTHER) ctx.set(at, node.constants[Number(chosen)]);
     else if (inner.kind === "object") ctx.set(at, {});
     else if (inner.kind.endsWith("_list")) ctx.set(at, []);
     else ctx.unset(at);
   };
   let other = null;
-  if (constant < 0 && current !== undefined) {
+  if (constant < 0 && !unset) {
     other =
       inner.kind === "object"
         ? html`<${Children} node=${inner} value=${current} at=${at} ctx=${ctx} />`
@@ -385,13 +420,16 @@ function ConstantOr({ node, value, at, ctx }) {
         aria-invalid=${invalid(ctx, at) ? "true" : null}
         onChange=${onChange}
       >
+        ${unset ? html`<option value="" selected=${true}></option>` : null}
         ${node.constants.map(
           (option, i) =>
             html`<option value=${String(i)} selected=${i === constant}>
               ${valueLabel(ctx, node, option)}
             </option>`,
         )}
-        <option value=${OTHER} selected=${constant < 0}>${ctx.t("panel.value_other")}</option>
+        <option value=${OTHER} selected=${constant < 0 && !unset}>
+          ${ctx.t("panel.value_other")}
+        </option>
       </select>`}
     />
     ${other ? html`<div class="nested">${other}</div>` : null}`;
@@ -499,6 +537,8 @@ export function FormFields({ node, value, ctx }) {
 
 // --- secrets ---------------------------------------------------------------------------------
 
+const REMOVE = { op: "remove" };
+
 // The secrets form edits through pending changes (`{dotted path: {op, value}}`), never through
 // values: a secret is shown only as set or not set, an empty input leaves it unchanged and
 // "Usuń" removes it. The model's other fields (an account's e-mail) are ordinary inputs over the
@@ -526,20 +566,35 @@ export function SecretFields({ node, at = [], sctx }) {
   return null;
 }
 
+// A secret: set or not set, a new value typed over it, "Usuń" to remove it on the save. A pending
+// remove shows as "not set" with an undo; typing a value replaces the remove.
 function SecretField({ node, at, sctx }) {
   const path = joinPath(at);
   const change = sctx.changes[path];
-  const state =
-    change?.op === "remove" ? "unset" : change?.op === "set" ? "set" : node.secretState;
+  const removing = change?.op === "remove";
+  let state = node.secretState;
+  if (removing) state = "unset";
+  else if (change?.op === "set") state = "set";
   const onInput = (event) => {
     const text = event.currentTarget.value;
     sctx.change(path, text === "" ? null : { op: "set", value: text });
   };
   const id = fieldId(sctx, at);
+  const stateClass = ["secret-state", state === "set" ? "set" : null, removing ? "pending" : null];
+  let action = null;
+  if (removing) {
+    action = html`<button type="button" onClick=${() => sctx.change(path, null)}>
+      ${sctx.t("panel.secret_remove_undo")}
+    </button>`;
+  } else if (state === "set" && change?.op !== "set") {
+    action = html`<button type="button" onClick=${() => sctx.change(path, REMOVE)}>
+      ${sctx.t("panel.secret_remove")}
+    </button>`;
+  }
   return html`<div class=${invalid(sctx, at) ? "field invalid" : "field"}>
     <label for=${id}>
       ${sctx.t(node.labelKey)}
-      <span class=${state === "set" ? "secret-state set" : "secret-state"}>
+      <span class=${stateClass.filter(Boolean).join(" ")}>
         ${sctx.t(state === "set" ? "panel.secret_set" : "panel.secret_unset")}
       </span>
     </label>
@@ -549,23 +604,17 @@ function SecretField({ node, at, sctx }) {
         id=${id}
         autocomplete="new-password"
         value=${change?.op === "set" ? change.value : ""}
-        placeholder=${sctx.t("panel.secret_keep")}
+        placeholder=${removing ? undefined : sctx.t("panel.secret_keep")}
         aria-describedby=${described(sctx, at, id)}
         aria-invalid=${invalid(sctx, at) ? "true" : null}
         onInput=${onInput}
       />
-      ${state === "set" && change?.op !== "set"
-        ? html`<button type="button" onClick=${() => sctx.change(path, { op: "remove" })}>
-            ${sctx.t("panel.secret_remove")}
-          </button>`
-        : null}
+      ${action}
     </div>
     <${Help} ctx=${sctx} node=${node} id=${id} />
     <${Errors} ctx=${sctx} at=${at} id=${`${id}-errors`} />
   </div>`;
 }
-
-const REMOVE = { op: "remove" };
 
 function SecretValueField({ node, at, sctx }) {
   const path = joinPath(at);

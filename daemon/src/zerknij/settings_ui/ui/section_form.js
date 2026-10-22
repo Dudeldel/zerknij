@@ -50,6 +50,7 @@ export function SectionForm({ section, files, draft, secretChanges, errors, t, e
   const sctx = {
     ...ctx,
     idPrefix: `${id}-secrets`,
+    errors: mapped.bySecretField,
     values: secrets?.values ?? {},
     changes: secretChanges[id] ?? {},
     change: (path, change) => setSecret(id, path, change),

@@ -87,16 +87,17 @@ test("a union's inner error: the constant_or node takes what its inner node does
 test("a secrets path maps to the secret field of that module", () => {
   const token = error(["secrets", "atlassian", "jira", "api_token"], "missing");
   const email = error(["secrets", "atlassian", "jira", "email"], "string_type");
-  const { byField, section } = mapErrors([token, email], nodes("atlassian"));
-  assert.deepEqual(byField, { "jira.api_token": [token], "jira.email": [email] });
+  const { byField, bySecretField, section } = mapErrors([token, email], nodes("atlassian"));
+  assert.deepEqual(bySecretField, { "jira.api_token": [token], "jira.email": [email] });
+  assert.deepEqual(byField, {});
   assert.deepEqual(section, []);
 });
 
 test("an unknown secrets path goes to the nearest secrets ancestor or the section; no secrets model, the section", () => {
   const extra = error(["secrets", "atlassian", "jira", "extra"], "extra_forbidden");
   const top = error(["secrets", "atlassian"], "model_type");
-  const { byField, section } = mapErrors([extra, top], nodes("atlassian"));
-  assert.deepEqual(byField, { jira: [extra] });
+  const { bySecretField, section } = mapErrors([extra, top], nodes("atlassian"));
+  assert.deepEqual(bySecretField, { jira: [extra] });
   assert.deepEqual(section, [top]);
   const stray = error(["secrets", "weather", "x"]);
   assert.deepEqual(mapErrors([stray], nodes("weather")).section, [stray]);
@@ -135,7 +136,12 @@ test("core keys: an error of another section is returned apart, not put on the c
 });
 
 test("no errors, no entries", () => {
-  assert.deepEqual(mapErrors([], nodes("weather")), { byField: {}, section: [], other: [] });
+  assert.deepEqual(mapErrors([], nodes("weather")), {
+    byField: {},
+    bySecretField: {},
+    section: [],
+    other: [],
+  });
 });
 
 test("joinPath makes the key a renderer looks its field up with", () => {
@@ -152,4 +158,18 @@ test("errorText renders a pydantic type through error.<type> and a custom code a
   assert.equal(errorText(texts, error([], "weather.error.x", { what: "it" })), "bad it");
   assert.equal(errorText(texts, error([], "no_text")), "error.no_text");
   assert.equal(errorText(texts, error([], "weather.error.x")), "weather.error.x");
+});
+
+test("config and secrets fields with the same path stay apart", () => {
+  const config = error(["atlassian", "jira"], "model_type");
+  const secrets = error(["secrets", "atlassian", "jira"], "model_type");
+  const { byField, bySecretField } = mapErrors([config, secrets], nodes("atlassian"));
+  assert.deepEqual(byField, { jira: [config] });
+  assert.deepEqual(bySecretField, { jira: [secrets] });
+});
+
+test("core keys: the loader's unknown top-level key (a typo of a section) is the page's own", () => {
+  const core = { id: null, config: describeSection(fixture.core.schema, { keyPrefix: "core" }), secrets: null };
+  const typo = error(["wether"], "core.error.unknown_key");
+  assert.deepEqual(mapErrors([typo], core).section, [typo]);
 });

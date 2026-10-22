@@ -88,9 +88,17 @@ test("a failed request or a body that is not JSON does not throw", async () => {
 });
 
 test("save outcomes", () => {
-  for (const restart of ["restarting", "manual", "none"]) {
+  for (const restart of ["manual", "none"]) {
     assert.deepEqual(outcome({ status: 200, body: { ok: true, restart } }), { kind: restart });
   }
+  // A restart names the daemon that answered: the panel waits for another one.
+  const restarting = { ok: true, restart: "restarting", instance: "i-1" };
+  assert.deepEqual(outcome({ status: 200, body: restarting }), {
+    kind: "restarting",
+    instance: "i-1",
+  });
+  const unnamed = { ok: true, restart: "restarting" };
+  assert.deepEqual(outcome({ status: 200, body: unnamed }), { kind: "restarting", instance: null });
   const errors = [{ path: ["weather", "latitude"], code: "missing", params: {} }];
   assert.deepEqual(outcome({ status: 400, body: { ok: false, errors } }), {
     kind: "invalid",
