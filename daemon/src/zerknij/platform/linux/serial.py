@@ -552,7 +552,9 @@ class LinuxSerialPorts:
         return _PORT_PATH.fullmatch(path) is not None
 
     async def diagnose(self) -> list[Check]:
-        return [self._check_modemmanager()]
+        # In a thread: `systemctl` and the rule files block, and the daemon's loop runs this too
+        # (the settings panel's status).
+        return [await asyncio.to_thread(self._check_modemmanager)]
 
     def _check_modemmanager(self) -> Check:
         """ModemManager must not probe the board (303a): inactive or a udev rule skips it."""

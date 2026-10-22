@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from tests.helpers.doctor_lines import lines
+from tests.helpers.loop_gap import run_with_loop_gap
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux import service as linux_service
 from zerknij.platform.linux.service import UNIT_NAME, LinuxServiceInstaller, render_unit
@@ -312,3 +313,10 @@ def test_restart_failure_is_service_error(tmp_path: Path) -> None:
     with pytest.raises(ServiceError) as excinfo:
         missing.restart()
     assert excinfo.value.message.startswith("Nie można uruchomić `")
+
+
+async def test_diagnose_does_not_block_the_loop(tmp_path: Path) -> None:
+    slow = write_systemctl(tmp_path, "sleep 0.6; echo active")
+    checks, gap = await run_with_loop_gap(LinuxServiceInstaller(systemctl=str(slow)).diagnose())
+    assert [check.params.get("state") for check in checks] == ["active"]
+    assert gap < 0.3

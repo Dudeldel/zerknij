@@ -7,6 +7,7 @@ import {
   coreCard,
   localTime,
   moduleCard,
+  moduleState,
   parseReport,
 } from "../../src/zerknij/settings_ui/lib/status.js";
 
@@ -81,4 +82,17 @@ test("the check time in local time", () => {
   const local = new Date(2026, 9, 22, 9, 5, 7);
   assert.equal(localTime(local.toISOString()), "2026-10-22 09:05:07");
   assert.equal(localTime("not a time"), "not a time");
+});
+
+test("a module's state: from the report, or from the schema before the first check", () => {
+  const off = { id: "discord", runs: false, reason: { code: "disabled.no_section", params: {} } };
+  assert.deepEqual(moduleState(null, off), { enabled: false, reason: off.reason });
+  assert.deepEqual(moduleState(REPORT, off), {
+    enabled: false,
+    reason: { code: "disabled.switched_off", params: {} },
+  });
+  assert.deepEqual(moduleState(null, { id: "weather", runs: true, reason: null }), {
+    enabled: true,
+    reason: null,
+  });
 });

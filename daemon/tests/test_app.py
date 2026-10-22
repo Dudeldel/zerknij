@@ -536,6 +536,20 @@ async def test_new_http_client_gives_separate_clients_closed_by_stop(
     assert first.is_closed and second.is_closed
 
 
+async def test_new_http_client_forgets_closed_clients(private_bus: str, tmp_path: Path) -> None:
+    # A client made for one check and closed by it is not kept until the daemon stops.
+    daemon = make_daemon(private_bus, tmp_path / "state.db", http_factory=RecordingFactory())
+    try:
+        once = daemon.new_http_client()
+        await once.aclose()
+        kept = daemon.new_http_client()
+        assert once not in daemon._http_clients
+        assert kept in daemon._http_clients
+    finally:
+        await daemon.stop()
+    assert kept.is_closed
+
+
 async def test_weather_gets_its_own_client_closed_by_stop(
     private_bus: str, tmp_path: Path, respx_mock: respx.MockRouter
 ) -> None:

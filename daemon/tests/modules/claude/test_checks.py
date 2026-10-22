@@ -94,6 +94,26 @@ async def test_check_claude_usage_reports_limits_without_token(
 
 
 @pytest.mark.usefixtures("clean_masker")
+async def test_check_claude_usage_closes_its_client(
+    tmp_path: Path, respx_mock: respx.MockRouter, fixed_clock: FakeClock
+) -> None:
+    # The daemon runs this check on every "Sprawdź teraz": a client left open would pile up.
+    credentials = tmp_path / ".credentials.json"
+    write_credentials(credentials)
+    respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage_fixture()))
+    clients: list[httpx.AsyncClient] = []
+
+    def http() -> httpx.AsyncClient:
+        clients.append(make_http_client())
+        return clients[-1]
+
+    config = claude_config(credentials)
+    await check_claude_usage(config, clock=fixed_clock, http_factory=http, mask=masker.add)
+    assert len(clients) == 1
+    assert clients[0].is_closed
+
+
+@pytest.mark.usefixtures("clean_masker")
 async def test_check_claude_usage_shows_dash_for_missing_values(
     tmp_path: Path, respx_mock: respx.MockRouter, fixed_clock: FakeClock
 ) -> None:

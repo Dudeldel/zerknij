@@ -39,6 +39,14 @@ export function moduleCard(report, id) {
   };
 }
 
+// Whether a module runs, and the loader's reason when it does not: from the report when it has
+// the module, else from the schema (the same running daemon, known before the first check).
+export function moduleState(report, section) {
+  const card = moduleCard(report, section.id);
+  if (card !== null) return { enabled: card.enabled, reason: card.reason };
+  return { enabled: section.runs === true, reason: isPlain(section.reason) ? section.reason : null };
+}
+
 export function coreCard(report) {
   return report === null ? null : { rows: report.core.map(checkRow) };
 }

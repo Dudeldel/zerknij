@@ -6,6 +6,7 @@ The result goes only to the user's terminal. `doctor` runs nothing apart from re
 rev-parse` and `for-each-ref`) and does no `git fetch`.
 """
 
+import asyncio
 import os
 import re
 from collections.abc import Collection, Sequence
@@ -110,11 +111,12 @@ class _Report:
         if problem is not None:
             self.problem(_runtime(problem))
 
-    def process_names(self) -> set[str]:
+    async def process_names(self) -> set[str]:
         if self._names is None:
             assert self._launcher is not None  # checked by the caller
             try:
-                self._names = self._launcher.process_names()
+                # A /proc scan: in a thread, as the daemon's loop runs these checks too.
+                self._names = await asyncio.to_thread(self._launcher.process_names)
             except OSError:
                 self._names = set()
         return self._names
@@ -133,7 +135,7 @@ class _Report:
         if running:
             self.notes.append(Message("macros.check.running", {"name": name}))
             return
-        candidates = _candidates(name, step.argv[0], self.process_names())
+        candidates = _candidates(name, step.argv[0], await self.process_names())
         if candidates:
             self.problem(
                 Message(

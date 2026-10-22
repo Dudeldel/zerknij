@@ -1,5 +1,6 @@
 """The daemon's `systemd --user` unit (spec §4.5) and the unit from before the rename (issue #3)."""
 
+import asyncio
 import os
 import shutil
 import subprocess
@@ -106,7 +107,9 @@ class LinuxServiceInstaller:
         return "manager"
 
     async def diagnose(self) -> list[Check]:
-        return [self._check_service()]
+        # In a thread: `systemctl` may take up to its timeout, and the daemon's loop runs this too
+        # (the settings panel's status).
+        return [await asyncio.to_thread(self._check_service)]
 
     def _systemctl_user(self, *args: str) -> None:
         command = [self._systemctl, "--user", *args]

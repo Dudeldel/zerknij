@@ -309,8 +309,13 @@ class Daemon:
         return value if isinstance(value, str) else None
 
     def new_http_client(self) -> httpx.AsyncClient:
-        """Own HTTP client for one integration (spec §11); `_release` closes all of them."""
+        """Own HTTP client for one integration (spec §11); `_release` closes all of them.
+
+        Clients already closed by their user (e.g. one per check run) are forgotten here, so the
+        list does not grow with every run.
+        """
         client = self._http_factory()
+        self._http_clients = [kept for kept in self._http_clients if not kept.is_closed]
         self._http_clients.append(client)
         return client
 

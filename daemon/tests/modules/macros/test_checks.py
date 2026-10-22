@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -663,6 +664,25 @@ async def test_generic_launcher_in_argv_does_not_give_candidates(
     step = {"launch": {"argv": ["bash", "-c", "true"], "skip_if_running": "Aplikacja"}}
     check = await check_macro(macro(step), launcher=launcher, terminal=None)
     assert line(check) == "✔ makro startup: Aplikacja: aplikacja nie działa, nazwy nie sprawdzono"
+
+
+async def test_process_names_are_read_off_the_loop(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, launcher: LinuxLauncher
+) -> None:
+    # A /proc scan blocks; the daemon's loop runs these checks too (the settings panel's status).
+    install_pgrep(tmp_path, 1)
+    add_process(proc, 4243, comm="spotify")
+    threads: list[threading.Thread] = []
+    read = launcher.process_names
+
+    def recorded() -> set[str]:
+        threads.append(threading.current_thread())
+        return read()
+
+    monkeypatch.setattr(launcher, "process_names", recorded)
+    step = {"launch": {"argv": ["spotify"], "skip_if_running": "Spotify"}}
+    await check_macro(macro(step), launcher=launcher, terminal=None)
+    assert threads and threading.main_thread() not in threads
 
 
 # --- step kinds without an executor ---

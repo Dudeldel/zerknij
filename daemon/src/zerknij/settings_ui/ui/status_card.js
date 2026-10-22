@@ -1,10 +1,11 @@
-// Status cards: a module's (whether it runs, or why not, and its checks) and the core's (the
-// core lines). Each shows the time of the last check, "Sprawdź teraz" and, for an owner with a
-// wizard, its button (active from the wizard engine on).
+// Status cards: a module's (whether it runs, or why not, and its checks; on the module page the
+// reason is shown only here) and the core's (the core lines). Each shows the time of the last
+// check, "Sprawdź teraz" and, for an owner with a wizard, its button (active from the wizard
+// engine on).
 //
 // `status` is the panel's `{report, checking, problem}`: the last report (null before the first
 // run), whether a check is running, and a text when the last request failed.
-import { coreCard, localTime, moduleCard } from "../lib/status.js";
+import { coreCard, localTime, moduleCard, moduleState } from "../lib/status.js";
 import { html } from "./html.js";
 
 function CheckRows({ rows, t }) {
@@ -44,14 +45,9 @@ function Card({ status, state, rows, setup, t, onCheck }) {
 
 export function ModuleStatusCard({ section, status, t, onCheck }) {
   const card = moduleCard(status.report, section.id);
-  let state = null;
-  if (card !== null) {
-    state = card.enabled
-      ? t("panel.enabled")
-      : card.reason
-        ? t(card.reason.code, card.reason.params)
-        : t("panel.disabled");
-  }
+  const { enabled, reason } = moduleState(status.report, section);
+  let state = t("panel.enabled");
+  if (!enabled) state = reason ? t(reason.code, reason.params) : t("panel.disabled");
   return html`<${Card}
     status=${status}
     state=${state}

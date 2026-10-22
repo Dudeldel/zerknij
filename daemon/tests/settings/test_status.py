@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import aiohttp
 import pytest
 
 from tests.helpers.checks import stub_check
@@ -252,11 +253,30 @@ async def test_no_request_to_the_own_api(
     for name in ("check_daemon", "check_extensions", "check_display_usb", "_fetch_state"):
         monkeypatch.setattr(doctor, name, forbidden(name))
     api = await open_api(platform=private_bus_platform(NO_BUS, service=FixedService()))
+    # Any HTTP client session made, and any request sent, while the checks run.
+    sessions: list[aiohttp.ClientSession] = []
+    requests: list[tuple[str, str]] = []
+    original_init = aiohttp.ClientSession.__init__
+    original_request = aiohttp.ClientSession._request
+
+    def init(self: aiohttp.ClientSession, *args: Any, **kwargs: Any) -> None:
+        sessions.append(self)
+        original_init(self, *args, **kwargs)
+
+    async def request(self: aiohttp.ClientSession, method: str, url: Any, **kwargs: Any) -> Any:
+        requests.append((method, str(url)))
+        return await original_request(self, method, url, **kwargs)
+
+    monkeypatch.setattr(aiohttp.ClientSession, "__init__", init)
+    monkeypatch.setattr(aiohttp.ClientSession, "_request", request)
     body = (await api.post(STATUS_PATH, None)).json()
     assert asked == []
+    assert sessions == []
+    assert requests == [("POST", f"{api.panel.origin}{STATUS_PATH}")]  # the test's own
     names = {check["name"] for check in body["core"]}
     assert {"check_name.config", "check_name.api_token"} <= names
-    assert not names & {"check_name.daemon_api", "check_name.extension"}
+    # The USB line from `health` would be `check_name.display_usb` (the serial ports' line is not).
+    assert not names & {"check_name.daemon_api", "check_name.extension", "check_name.display_usb"}
     assert next(c for c in body["core"] if c["name"] == "check_name.api_token")["ok"] is True
 
 
@@ -313,3 +333,86 @@ async def test_a_raising_core_check_gives_its_error_line(open_api: OpenApi) -> N
         "hint_code": None,
         "hint_params": {},
     }
+
+
+async def test_a_failing_file_check_gives_its_error_line(
+    open_api: OpenApi, config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_config(config_dir)
+
+    def broken(_path: Path) -> Any:
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(status, "check_token", broken)
+    api = await open_api(modules=[], platform=private_bus_platform(NO_BUS, service=FixedService()))
+    reply = await api.post(STATUS_PATH, None)
+    assert reply.status == 200
+    core = reply.json()["core"]
+    assert [check["name"] for check in core[:3]] == [
+        "check_name.config",
+        "check_name.api_token",
+        "check_name.secrets",
+    ]
+    assert (core[0]["ok"], core[2]["ok"]) == (True, True)
+    assert core[1] == {
+        "name": "check_name.api_token",
+        "name_params": {},
+        "ok": False,
+        "code": "check.check_failed",
+        "params": {"error": "RuntimeError"},
+        "hint_code": None,
+        "hint_params": {},
+    }
+
+
+async def test_a_timeout_error_inside_a_check_is_not_the_status_timeout(
+    open_api: OpenApi,
+) -> None:
+    class TimingOutService(FixedService):
+        async def diagnose(self) -> list[Check]:
+            raise TimeoutError
+
+    async def timing_out() -> list[Check]:
+        raise TimeoutError
+
+    api = await open_api(
+        modules=[module_with("one", timing_out)],
+        one={},
+        platform=private_bus_platform(NO_BUS, service=TimingOutService()),
+    )
+    body = (await api.post(STATUS_PATH, None)).json()
+    for check in (body["core"][-1], body["modules"]["one"]["checks"][0]):
+        assert (check["code"], check["params"]) == ("check.check_failed", {"error": "TimeoutError"})
+
+
+async def test_a_cancelled_run_does_not_clear_the_next_one(open_api: OpenApi) -> None:
+    started, release = asyncio.Event(), asyncio.Event()
+    calls = 0
+
+    async def slow_to_cancel() -> list[Check]:
+        nonlocal calls
+        calls += 1
+        started.set()
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            await asyncio.sleep(0.1)  # still ending when the next run starts
+            raise
+        return [stub_check("one: a", True, "a")]
+
+    api = await open_api(modules=[module_with("one", slow_to_cancel)], one={})
+    board = api.daemon.settings_api.status
+    cancelled = asyncio.create_task(board.refresh())
+    await started.wait()
+    closing = asyncio.create_task(board.close())
+    await asyncio.sleep(0)  # the first run is cancelled, its checks still ending
+    started.clear()
+    second = asyncio.create_task(board.refresh())
+    await started.wait()
+    await closing
+    assert cancelled.cancelled()
+    joined = asyncio.create_task(board.refresh())  # joins the second run, does not start a third
+    await asyncio.sleep(0.05)
+    assert calls == 2
+    release.set()
+    assert await second is await joined

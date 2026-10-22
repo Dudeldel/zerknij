@@ -72,18 +72,36 @@ def report_to_json(report: StatusReport) -> dict[str, Any]:
     }
 
 
+def _error(exc: Exception) -> Message:
+    return Message("check.check_failed", {"error": type(exc).__name__})
+
+
 async def _limited(
     lines: Awaitable[list[Check]], failed: Callable[[Message], Check]
 ) -> list[Check]:
     """`lines` within `STATUS_TIMEOUT_S`; otherwise (or on an exception) the one ✘ line `failed`
     makes of what happened."""
     timeout = STATUS_TIMEOUT_S
+    scope = asyncio.timeout(timeout)
     try:
-        return await asyncio.wait_for(lines, timeout)
-    except TimeoutError:
-        return [failed(Message("check.timeout", {"seconds": f"{timeout:g}"}))]
+        async with scope:
+            return await lines
+    except TimeoutError as exc:
+        if scope.expired():
+            return [failed(Message("check.timeout", {"seconds": f"{timeout:g}"}))]
+        return [failed(_error(exc))]  # a check's own timeout, not this limit
     except Exception as exc:
-        return [failed(Message("check.check_failed", {"error": type(exc).__name__}))]
+        return [failed(_error(exc))]
+
+
+def _or_failed[T](
+    check: Callable[[], tuple[Check, T]], failed: Callable[[Message], Check]
+) -> tuple[Check, T | None]:
+    """A file check's line and value; on an exception the ✘ line `failed` makes, and no value."""
+    try:
+        return check()
+    except Exception as exc:
+        return failed(_error(exc)), None
 
 
 class StatusBoard:
@@ -141,13 +159,24 @@ class StatusBoard:
             self.last = report
             return report
         finally:
-            self._running = None
+            # A cancelled run may end after `close()` and a newer run started: keep that one.
+            if self._running is asyncio.current_task():
+                self._running = None
 
     async def _core(self) -> list[Check]:
         def files() -> tuple[list[Check], bool]:
-            config_check, config = check_config(self._config_path)
-            token_check, _token = check_token(self._token_path)
-            secrets_check, _secrets = check_secrets(config, self._secrets_path)
+            config_check, config = _or_failed(
+                lambda: check_config(self._config_path),
+                lambda message: Check.from_message("check_name.config", False, message),
+            )
+            token_check, _token = _or_failed(
+                lambda: check_token(self._token_path),
+                lambda message: Check.from_message("check_name.api_token", False, message),
+            )
+            secrets_check, _secrets = _or_failed(
+                lambda: check_secrets(config, self._secrets_path),
+                lambda message: Check.from_message("check_name.secrets", False, message),
+            )
             usb = config is not None and config.display_usb.enabled
             return [config_check, token_check, secrets_check], usb
 

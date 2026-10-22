@@ -56,7 +56,6 @@ export function ModulePage(props) {
     <h2 id=${`name-${section.id}`}>${section.name}</h2>
     <div class="module-head">
       <${ModuleSwitch} section=${section} draft=${draft} t=${t} onToggle=${onToggle} />
-      <${ModuleState} section=${section} t=${t} />
     </div>
     <${ModuleStatusCard} section=${section} status=${status} t=${t} onCheck=${onCheck} />
     ${section.editor === "form" ? html`<${SectionForm} ...${props} />` : null}

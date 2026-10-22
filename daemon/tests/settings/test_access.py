@@ -363,11 +363,10 @@ async def test_cookie_of_another_port_rejected(tmp_path: Path, http: aiohttp.Cli
 # --- API, Origin and Host -----------------------------------------------------------------------
 
 
-async def test_api_requires_cookie(panel: Panel) -> None:
+@pytest.mark.parametrize("path", ["/api/v1/settings/config", "/api/v1/settings/status"])
+async def test_api_requires_cookie(panel: Panel, path: str) -> None:
     for method in ("GET", "POST", "PUT"):
-        reply = await panel.request(
-            method, "/api/v1/settings/config", headers={"Origin": panel.origin}
-        )
+        reply = await panel.request(method, path, headers={"Origin": panel.origin})
         assert reply.status == 401, method
         body = reply.json()
         assert body["ok"] is False
@@ -396,21 +395,20 @@ async def test_cookie_does_not_open_the_token_api(panel: Panel) -> None:
         assert reply.text == "Brak lub niepoprawny token"
 
 
-async def test_post_without_origin_rejected(panel: Panel) -> None:
+@pytest.mark.parametrize(
+    ("path", "past_the_guard"),
+    [("/api/v1/settings/config", 404), ("/api/v1/settings/status", 200)],
+)
+async def test_post_without_origin_rejected(panel: Panel, path: str, past_the_guard: int) -> None:
     cookie, session = await panel.session()
     for method in ("POST", "PUT", "DELETE", "PATCH"):
-        reply = await panel.request(
-            method, "/api/v1/settings/config", cookie=cookie, headers=session
-        )
+        reply = await panel.request(method, path, cookie=cookie, headers=session)
         assert reply.status == 403, method
         assert reply.json()["error"]["code"] == "bad_origin"
     reply = await panel.request(
-        "POST",
-        "/api/v1/settings/config",
-        cookie=cookie,
-        headers={"Origin": panel.origin, **session},
+        "POST", path, cookie=cookie, headers={"Origin": panel.origin, **session}
     )
-    assert reply.status == 404  # past the guard
+    assert reply.status == past_the_guard
 
 
 async def test_wrong_origin_rejected(panel: Panel) -> None:

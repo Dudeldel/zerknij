@@ -74,7 +74,8 @@ async def check_claude_usage(
     try:
         credentials = read_credentials(config.credentials_file, mask=mask)
         ensure_not_expired(credentials, clock.now())
-        raw = await AnthropicUsageClient(http_factory()).fetch(credentials.access_token)
+        async with http_factory() as http:  # one client per check run, closed after it
+            raw = await AnthropicUsageClient(http).fetch(credentials.access_token)
         data = parse_usage(raw)
     except SourceFailure as exc:
         return Check("claude.check_name.usage", False, "check.message", {"message": exc.message})
