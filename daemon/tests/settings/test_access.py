@@ -689,7 +689,8 @@ def test_session_header_value_is_an_hmac_of_the_session_id() -> None:
     assert cookies.verify_header(session_id, value)
     assert not cookies.verify_header(session_id, value[:-1])
     assert not cookies.verify_header(session_id, "\udc80" + value[1:])
-    assert not cookies.verify_header("x" + session_id[1:], value)
+    other = ("y" if session_id[0] == "x" else "x") + session_id[1:]
+    assert not cookies.verify_header(other, value)
     assert SessionCookies(b"j" * 32, FakeClock()).header_value(session_id) != value
 
 
