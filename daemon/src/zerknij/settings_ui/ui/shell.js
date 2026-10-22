@@ -13,7 +13,14 @@
 // module switch that needs it; it saves through its own `save` step, then the panel restarts or
 // reloads as after its own save.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { dirtyOutside, getAt, setAt, setSecretChange, toggleModule } from "../lib/draft.js";
+import {
+  dirtyOutside,
+  getAt,
+  rebaseOwner,
+  setAt,
+  setSecretChange,
+  toggleModule,
+} from "../lib/draft.js";
 import { errorText, joinPath } from "../lib/errors.js";
 import { describeSection } from "../lib/form_model.js";
 import { errorRoute, parseRoute, routeHash, routePath } from "../lib/routes.js";
@@ -341,10 +348,23 @@ export function App({ api, location, storage = null }) {
     });
   }
 
-  // A wizard's save found its section changed in the files: read them again, say so, and start
-  // the wizard afresh from them (its stored state dropped).
+  // A wizard's save found its section changed in the files: read them again and start the wizard
+  // afresh from them (its stored state dropped). Nothing was saved, so the draft's edits of other
+  // sections and their pending secret changes stay; only the owner's section is taken from the
+  // files. When another key changed in the files too, everything is read again (as after the main
+  // save's conflict), so no later save writes over that edit.
   async function wizardConflict(owner) {
-    await reloadFiles();
+    const read = outcome(await settings.config());
+    if (read.kind === "ok" && !dirtyOutside(read.body.config, files.config, {}, owner)) {
+      const rebased = rebaseOwner(draft, secretChanges, read.body.config, owner);
+      validation.current += 1;
+      setErrors([]);
+      setFiles(read.body);
+      setDraft(rebased.config);
+      setSecretChanges(rebased.secretChanges);
+    } else {
+      await reloadFiles();
+    }
     forgetWizard(storage, owner);
     setNotice({ text: t("panel.config_changed"), error: true });
     setWizardRun((run) => run + 1);

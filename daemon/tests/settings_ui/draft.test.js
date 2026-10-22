@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   dirtyOutside,
+  rebaseOwner,
   getAt,
   listInsert,
   listMove,
@@ -218,4 +219,23 @@ test("dirtyOutside: unsaved edits of other sections, not of the owner's", () => 
   const { weather, ...without } = saved;
   assert.equal(dirtyOutside(without, saved, {}, "sample"), true);
   assert.equal(dirtyOutside(saved, saved, { weather: { key: { op: "remove" } } }, "sample"), true);
+});
+
+test("rebaseOwner: the owner's section from the files, the rest of the draft kept", () => {
+  const draft = freeze({ weather: { latitude: 2 }, sample: { level: 9 }, ui: {} });
+  const changes = freeze({
+    weather: { key: { op: "set", value: "w" } },
+    sample: { token: { op: "set", value: "s" } },
+  });
+  const fresh = freeze({ weather: { latitude: 1 }, sample: { level: 1, signed_in: true } });
+  const result = rebaseOwner(draft, changes, fresh, "sample");
+  assert.deepEqual(result.config, {
+    weather: { latitude: 2 },
+    sample: { level: 1, signed_in: true },
+    ui: {},
+  });
+  assert.deepEqual(result.secretChanges, { weather: { key: { op: "set", value: "w" } } });
+  // A section the files no longer hold leaves the draft too.
+  const gone = rebaseOwner(draft, {}, { weather: {} }, "sample");
+  assert.deepEqual(gone.config, { weather: { latitude: 2 }, ui: {} });
 });
