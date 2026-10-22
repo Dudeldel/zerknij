@@ -18,6 +18,7 @@ from zerknij.core.i18n import Message, Param
 from zerknij.core.modules import DoctorCheck
 from zerknij.modules.codex import hooks
 from zerknij.modules.codex.appserver import (
+    APP_SERVER_TIMEOUT_S,
     BAD_RESPONSE,
     AppServerClient,
     client_version,
@@ -202,9 +203,14 @@ def trust_check(result: dict[str, Any], script: Path) -> Check:
     return Check("codex.check_name.trust", True, "codex.check.trust_ok", {"count": len(seen)})
 
 
-async def check_codex_hook_trust(config: CodexConfig) -> Check:
-    """Trust as Codex reports it in `hooks/list`; zerknij never reads or writes it itself."""
-    client = AppServerClient(config.codex_command, codex_home=config.codex_home)
+async def check_codex_hook_trust(
+    config: CodexConfig, *, timeout_s: float = APP_SERVER_TIMEOUT_S
+) -> Check:
+    """Trust as Codex reports it in `hooks/list`; zerknij never reads or writes it itself.
+    `timeout_s`: the app-server's limit (shorter in the wizard's polls)."""
+    client = AppServerClient(
+        config.codex_command, codex_home=config.codex_home, timeout_s=timeout_s
+    )
     try:
         result = await client.hooks_list(TRUST_CWD)
     except SourceFailure as exc:

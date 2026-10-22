@@ -643,6 +643,21 @@ Check: in a Claude Code session `/hooks` shows the new entries, and `uv run zerk
 
 The `codex` module shows the Codex plan limits (`codex_usage`, from a short-lived `codex app-server`; the login stays in Codex) and Codex CLI sessions (`codex_sessions`, from hooks). It works only with a `codex` section in `~/.config/zerknij/config.yaml`.
 
+### Wizard in the settings panel
+
+The first way to set Codex up: `uv run zerknij settings`, the Codex card, its wizard button. The module is off by default; the wizard works from its draft while the module does not run, and its last step saves the section, which turns the module on.
+
+1. **Polecenie Codex** (Codex command): `codex_command`, as in "Config" below; for the npm `codex` the absolute paths of `node` and `codex`, because the service does not see nvm's `PATH`.
+2. **Program i limity** (program and limits), "Sprawdź": the `doctor` lines `codex: program` and `codex: limity` for the drafted section. The step passes when the program runs; a failed program line points back at the first step, and a failed limits line (e.g. `Codex: brak logowania`, not logged in) does not stop the wizard, because the sessions work without the limits.
+3. **Hooki Codex** (Codex hooks), "Zainstaluj hooki": the same as `uv run zerknij codex-hooks install` (below), into `hooks.json` of the drafted `codex_home`: the added events or "już zainstalowane" (already installed), the copy of the previous `hooks.json`, the hook script's path and the two lines about trust.
+4. **Zaufanie w Codexie** (trust in Codex): type `/hooks` in Codex and accept the Zerknij hooks.
+5. **Hooki zaufane** (hooks trusted): the wizard asks Codex every 3 s and ends the wait when the `codex: zaufanie hooków` line is ✔; until then it shows that line (what is not trusted, or that Codex does not see the hooks).
+6. **Zapis** (save): writes the `codex` section; then restart the daemon (`systemctl --user restart zerknij`) when the panel does not do it.
+
+The wizard writes the hook entries into `hooks.json` of `CODEX_HOME` (default `~/.codex`, or the drafted `codex_home`), so an experimental instance (with `ZERKNIJ_CONFIG_DIR` set) adds its own entries there, next to the service's, unless `CODEX_HOME` points elsewhere; they run the instance's own `codex-hook.sh`, and Codex asks to trust them separately. Remove them with `uv run zerknij codex-hooks uninstall` in the instance's environment.
+
+The manual way below stays.
+
 ### Config
 
 ```yaml

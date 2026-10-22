@@ -1,11 +1,13 @@
 """Manifest of the Codex module, asserted field by field."""
 
 from zerknij.core.modules import EventSpec, TopicSpec
+from zerknij.core.setup import ActionStep, CheckStep, FormStep, InfoStep, SaveStep, WaitStep
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.codex import CODEX_SECTION, MODULE, _sessions_count
 from zerknij.modules.codex.config import CodexConfig
 from zerknij.modules.codex.hooks import CODEX_HOOKS_COMMAND
 from zerknij.modules.codex.sessions_logic import CodexSessionsData
+from zerknij.modules.codex.setup import check, install_hooks, trusted
 from zerknij.modules.codex.usage import CodexUsageData
 
 
@@ -32,7 +34,17 @@ def test_manifest() -> None:
     assert MODULE.requires == ()
     assert MODULE.optional_requires == ()
     assert MODULE.commands == (CODEX_HOOKS_COMMAND,)
-    assert MODULE.setup is None
+    assert MODULE.setup is not None
+    # Off by default, so the wizard ends with a save; it starts with the command, which the check
+    # runs (the service's PATH may lack nvm's node).
+    assert MODULE.setup.steps == (
+        FormStep("command", fields=("codex_command",)),
+        CheckStep("check", check),
+        ActionStep("hooks", install_hooks),
+        InfoStep("trust"),
+        WaitStep("trusted", trusted, interval_s=3.0),
+        SaveStep("save"),
+    )
 
 
 def test_registered_right_after_claude() -> None:
