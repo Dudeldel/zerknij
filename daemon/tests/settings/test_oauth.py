@@ -204,6 +204,17 @@ async def test_callback_page_has_no_script_and_refreshes(api: Api) -> None:
     assert "Set-Cookie" not in reply.headers
 
 
+async def test_head_does_not_use_up_the_state(api: Api, wizard: SampleWizard) -> None:
+    state = await start(api)
+    reply = await api.panel.request(
+        "HEAD", f"{CALLBACK}?state={state}&code=abc", headers=REDIRECTED
+    )
+    # Not the callback (another route refuses it): `finish` does not run.
+    assert reply.status >= 400
+    assert wizard.finished == []
+    assert (await callback(api, f"state={state}&code=abc")).status == 200
+
+
 async def test_callback_still_checks_host(api: Api) -> None:
     state = await start(api)
     url = f"http://{api.panel.own}{CALLBACK}?state={state}&code=abc"

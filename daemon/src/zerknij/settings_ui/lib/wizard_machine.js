@@ -2,8 +2,10 @@
 // returns a new state and leaves its input as it is.
 //
 // `wizard` is a wizard's JSON from the schema (`{steps: [{kind, key, ...}]}`), a state is
-// `{steps, index, draft, draftSecrets, inputs, chosen, outcome, awaiting, done}`:
+// `{steps, index, base, draft, draftSecrets, inputs, chosen, outcome, awaiting, done}`:
 //
+// - `base`: the owner's section as last read from (or saved to) the files, null when absent; a save
+//   sends it, and the daemon refuses the save when the file holds something else (a hand edit);
 // - `draft`: the owner's config section as drafted; `draftSecrets`: the secrets typed in this run,
 //   nested as in `secrets.yaml` (page memory only, plan note 27);
 // - `inputs`, `chosen`: the current step's form inputs and choice (page memory only: an input may
@@ -12,7 +14,7 @@
 // - `awaiting`: `"save"` while a save is on its way, `"oauth"` while the browser is away at the
 //   provider; `done`: past the last step.
 //
-// `persist` keeps only the step, the draft and `awaiting`, for `sessionStorage`; `restore` resumes
+// `persist` keeps only the step, the base, the draft and `awaiting`, for `sessionStorage`; `restore` resumes
 // from it: after a save at the following step, after an OAuth callback at the OAuth step.
 import { getAt, setAt, unsetAt } from "./draft.js";
 
@@ -25,10 +27,11 @@ const isPlain = (value) => typeof value === "object" && value !== null && !Array
 // The `sessionStorage` key of an owner's wizard.
 export const storageKey = (owner) => `${STORAGE_PREFIX}${owner}`;
 
-function at(steps, index, draft) {
+function at(steps, index, draft, base) {
   return {
     steps,
     index: Math.min(index, steps.length),
+    base,
     draft,
     draftSecrets: {},
     inputs: {},
@@ -39,8 +42,9 @@ function at(steps, index, draft) {
   };
 }
 
-export function start(wizard, draft) {
-  return at(wizard.steps, 0, isPlain(draft) ? draft : {});
+// `base`: the owner's section as the files hold it (null without one).
+export function start(wizard, draft, base = null) {
+  return at(wizard.steps, 0, isPlain(draft) ? draft : {}, base ?? null);
 }
 
 // The current step, or null once the wizard is done.
@@ -50,7 +54,7 @@ export function current(state) {
 
 // Moves to step `index`: the step's own memory (inputs, choice, outcome) starts empty.
 export function goTo(state, index) {
-  const moved = at(state.steps, Math.max(0, index), state.draft);
+  const moved = at(state.steps, Math.max(0, index), state.draft, state.base);
   return { ...moved, draftSecrets: state.draftSecrets };
 }
 
@@ -75,6 +79,11 @@ export function record(state, outcome) {
 export function next(state, outcome) {
   const recorded = record(state, outcome);
   return outcome.ok ? goTo(recorded, state.index + 1) : recorded;
+}
+
+// A save went through: on to the next step, with the saved draft as the base of the next save.
+export function afterSave(state) {
+  return { ...goTo(state, state.index + 1), base: state.draft, awaiting: null };
 }
 
 export function back(state) {
@@ -142,13 +151,26 @@ export function waitOutcome({ done, line }) {
 }
 
 // The body of a step request: the draft, the typed secrets and the step's inputs with `extra`.
+// A save also carries the base.
 export function requestBody(state, op, extra = {}) {
-  return {
+  const body = {
     op,
     draft: state.draft,
     draft_secrets: state.draftSecrets,
     inputs: { ...state.inputs, ...extra },
   };
+  return op === "save" ? { ...body, base: state.base } : body;
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// The choice after options arrive: one choice is the option they mark selected; several keep what
+// was chosen before (another search) and add what they mark selected.
+export function mergeChosen(step, chosen, options) {
+  const selected = options.filter((option) => option.selected).map((option) => option.value);
+  if (!step.multiple) return selected[0];
+  const kept = Array.isArray(chosen) ? chosen : [];
+  return [...kept, ...selected.filter((value) => !kept.some((item) => same(item, value)))];
 }
 
 // What survives a reload: no typed secret, no input, no outcome.
@@ -158,6 +180,7 @@ export function persist(state) {
     version: VERSION,
     step: step === null ? null : step.key,
     done: state.done,
+    base: state.base,
     draft: state.draft,
     awaiting: state.awaiting,
   });
@@ -173,14 +196,15 @@ export function restore(text, wizard) {
     return null;
   }
   if (!isPlain(saved) || saved.version !== VERSION || !isPlain(saved.draft)) return null;
+  if (!Object.hasOwn(saved, "base")) return null;
   const awaiting = saved.awaiting ?? null;
   if (awaiting !== null && !AWAITING.has(awaiting)) return null;
   const { steps } = wizard;
-  if (saved.done === true) return at(steps, steps.length, saved.draft);
+  if (saved.done === true) return at(steps, steps.length, saved.draft, saved.base);
   const index = steps.findIndex((step) => step.key === saved.step);
   if (index < 0) return null;
-  const state = at(steps, index, saved.draft);
-  if (awaiting === "save" && steps[index].kind === "save") return goTo(state, index + 1);
+  const state = at(steps, index, saved.draft, saved.base);
+  if (awaiting === "save" && steps[index].kind === "save") return afterSave(state);
   if (awaiting === "oauth" && steps[index].kind === "oauth") return markPending(state, "oauth");
   return state;
 }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  afterSave,
   back,
   canAdvance,
   current,
@@ -10,6 +11,7 @@ import {
   editSecret,
   fieldNode,
   markPending,
+  mergeChosen,
   next,
   persist,
   record,
@@ -235,4 +237,45 @@ test("fieldNode finds a described field by its dotted path", () => {
   assert.equal(fieldNode(root, "level").kind, "integer");
   assert.equal(fieldNode(root, "nope"), null);
   assert.equal(storageKey("sample"), "zerknij.wizard.sample");
+});
+
+test("the base: kept, sent with a save, persisted, and moved on by a save", () => {
+  const base = { level: 1, enabled: false };
+  let state = start(WIZARD, { level: 1 }, base);
+  assert.equal(state.base, base);
+  assert.equal(start(WIZARD, {}).base, null); // no section in the files
+  assert.deepEqual(requestBody(state, "run"), {
+    op: "run",
+    draft: { level: 1 },
+    draft_secrets: {},
+    inputs: {},
+  });
+  while (current(state).key !== "save") state = next(state, OK);
+  state = editDraft(state, ["level"], 5);
+  assert.deepEqual(requestBody(state, "save").base, base);
+  assert.deepEqual(restore(persist(state), WIZARD).base, base);
+  // A save that went through: the saved section is the next save's base.
+  const saved = afterSave(state);
+  assert.equal(current(saved).key, "ready");
+  assert.deepEqual(saved.base, { level: 5 });
+  assert.deepEqual(restore(persist(saved), WIZARD).base, { level: 5 });
+  // A save under way resumes past it with the draft as its base.
+  const resumed = restore(persist(markPending(state, "save")), WIZARD);
+  assert.deepEqual(resumed.base, { level: 5 });
+  // A persisted state without a base cannot be resumed safely.
+  const { base: dropped, ...rest } = JSON.parse(persist(state));
+  assert.equal(restore(JSON.stringify(rest), WIZARD), null);
+});
+
+test("several choices survive a new search; one choice is the options' own", () => {
+  const tags = WIZARD.steps[index("tags")];
+  const pick = WIZARD.steps[index("pick")];
+  const found = [
+    { label: "alpha", value: "alpha", selected: false },
+    { label: "beta", value: { id: 2 }, selected: true },
+  ];
+  assert.deepEqual(mergeChosen(tags, undefined, found), [{ id: 2 }]);
+  assert.deepEqual(mergeChosen(tags, ["gamma", { id: 2 }], found), ["gamma", { id: 2 }]);
+  assert.deepEqual(mergeChosen(pick, 7, found), { id: 2 });
+  assert.equal(mergeChosen(pick, 7, [found[0]]), undefined);
 });

@@ -177,5 +177,6 @@
   "wizard.oauth_expired": "The sign-in has expired; go back to the panel and try again.",
   "wizard.run": "Check",
   "wizard.search": "Search",
+  "wizard.unsaved_elsewhere": "Unsaved changes in other sections will be lost when the wizard saves.",
   "wizard.waiting": "Waiting…"
 }

@@ -68,6 +68,7 @@ from zerknij.settings.files import (
     read_raw_files,
     read_raw_secrets,
 )
+from zerknij.settings.payload import MASK, mask_text, strict_loads
 from zerknij.settings.restart import Restarter
 from zerknij.settings.save import (
     CONFIG_CHANGED_MESSAGE,
@@ -78,6 +79,7 @@ from zerknij.settings.save import (
     SecretChange,
     SettingsWriter,
     apply_secret_changes,
+    same_data,
     v2_secrets,
     validate_files,
 )
@@ -110,8 +112,6 @@ CORE_KEYS: tuple[str, ...] = ("api", "privacy", "logging", "ui", "display_usb")
 READONLY_KEYS: tuple[str, ...] = ("api.listen", "api.allow_lan")
 # Sections with their own editor instead of the generic form (spec: the contract's exception).
 EDITORS: Mapping[str, Literal["form", "macros"]] = {"macros": "macros"}
-# What an error parameter becomes when it would quote a posted secret change.
-MASK = "***"
 BAD_REQUEST_MESSAGE = "Niepoprawne żądanie API ustawień"
 
 
@@ -423,7 +423,7 @@ class SettingsApi:
 
     async def validate(self, request: web.Request) -> web.StreamResponse:
         try:
-            raw_config, changes = self._changes(await request.json(loads=_strict_loads))
+            raw_config, changes = self._changes(await request.json(loads=strict_loads))
         except (ValueError, RecursionError, _BadRequest):
             # `RecursionError`: JSON nested deeper than the parser's recursion limit.
             return error_response("bad_request", BAD_REQUEST_MESSAGE, status=400)
@@ -454,7 +454,7 @@ class SettingsApi:
 
     async def save(self, request: web.Request) -> web.StreamResponse:
         try:
-            body = await request.json(loads=_strict_loads)
+            body = await request.json(loads=strict_loads)
             raw_config, changes = self._changes(body)
             expected = body.get("revision")
             if not isinstance(expected, str):
@@ -464,14 +464,18 @@ class SettingsApi:
         return await self._write(raw_config, changes, expected)
 
     async def save_section(
-        self, owner: str, draft: dict[str, Any], changes: list[SecretChange]
+        self, owner: str, draft: dict[str, Any], changes: list[SecretChange], base: Any
     ) -> web.StreamResponse:
         """A wizard's save: `draft` at the key `owner` of the config as it is now, `changes` to
-        the secrets, then as `PUT /config` (only that key changes, so the current revision)."""
+        the secrets, then as `PUT /config`. `base` is that key as the panel read it: when the
+        file holds something else now (a hand edit, plan note 19), nothing is written and the
+        answer is 409 `config_changed`; a change of another key is no conflict."""
         try:
             files = await asyncio.to_thread(self._read)
         except SettingsFileError as exc:
             return web.json_response({"error": exc.to_json()}, status=409)
+        if not same_data(jsonable(files.config.get(owner)), base):
+            return error_response("config_changed", CONFIG_CHANGED_MESSAGE, status=409)
         return await self._write({**files.config, owner: draft}, changes, files.revision)
 
     async def _write(
@@ -521,33 +525,20 @@ def _has_required_fields(model: type[BaseModel]) -> bool:
     return False
 
 
-def _mask_text(text: str, hidden: Sequence[str]) -> str:
-    return MASK if any(value in text for value in hidden) else text
-
-
 def _masked(error: FieldError, hidden: Sequence[str]) -> FieldError:
     """`error` with every path part and parameter that quotes a hidden value masked."""
     if not hidden:
         return error
-    path = tuple(_mask_text(part, hidden) if isinstance(part, str) else part for part in error.path)
+    path = tuple(mask_text(part, hidden) if isinstance(part, str) else part for part in error.path)
     params = {
-        name: [_mask_text(item, hidden) for item in value]
+        name: [mask_text(item, hidden) for item in value]
         if isinstance(value, list)
-        else _mask_text(value, hidden)
+        else mask_text(value, hidden)
         if isinstance(value, str)
         else value
         for name, value in error.params.items()
     }
-    return FieldError(path, error.code, params, _mask_text(error.message, hidden))
-
-
-def _strict_loads(text: str) -> Any:
-    """JSON without `NaN` and `Infinity` (YAML writes them, but they do not read back equal)."""
-    return json.loads(text, parse_constant=_no_constant)
-
-
-def _no_constant(name: str) -> Any:
-    raise ValueError(name)
+    return FieldError(path, error.code, params, mask_text(error.message, hidden))
 
 
 class _ThenResponse(web.Response):

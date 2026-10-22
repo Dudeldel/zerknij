@@ -7,14 +7,18 @@
 // starts it afresh (`forgetWizard`); a reload of the route resumes it.
 //
 // Props: `owner`, `wizard`, `name` (shown as the heading), `draft` (the owner's section from the
-// files, to start from), `fields` and `secrets` (`describeSection` roots of the section and of its
-// secrets model, null without one), `secretValues` (the secrets file's non-secret values),
-// `settings` (`createSettingsApi`), `storage`, `t`, `onSaved(answer)` (the panel's restart or
-// reload after a save that went through) and `onClose()`.
+// files without `enabled`, to start from), `base` (the section as the files hold it, null without
+// one), `fields` and `secrets` (`describeSection` roots of the section and of its secrets model,
+// null without one), `secretValues` (the secrets file's non-secret values), `settings`
+// (`createSettingsApi`), `storage`, `t`, `unsavedElsewhere` (the panel's draft has unsaved edits
+// of other sections, which a save's reload drops), `onSaved(answer)` (the panel's restart or
+// reload after a save that went through), `onConflict()` (the section changed in the files since
+// it was read: the panel reads them again and starts the wizard afresh) and `onClose()`.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { getAt, unsetAt } from "../lib/draft.js";
 import { checkRow } from "../lib/status.js";
 import {
+  afterSave,
   back,
   canAdvance,
   current,
@@ -23,6 +27,7 @@ import {
   fieldNode,
   goTo,
   markPending,
+  mergeChosen,
   next,
   persist,
   record,
@@ -252,10 +257,11 @@ function Options({ step, state, options, update, t }) {
 }
 
 export function WizardPage(props) {
-  const { owner, wizard, name, draft, settings, storage, t, onSaved, onClose } = props;
+  const { owner, wizard, name, draft, base, settings, storage, t } = props;
+  const { unsavedElsewhere, onSaved, onConflict, onClose } = props;
   const key = storageKey(owner);
   const [state, setState] = useState(
-    () => restore(readStored(storage, key), wizard) ?? start(wizard, draft),
+    () => restore(readStored(storage, key), wizard) ?? start(wizard, draft, base),
   );
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
@@ -326,10 +332,9 @@ export function WizardPage(props) {
     if (body === null) return;
     const found = Array.isArray(body.options) ? body.options : [];
     setOptions(found);
-    const selected = found.filter((option) => option.selected).map((option) => option.value);
     update((s) => {
       const recorded = body.ok ? s : record(s, { ...OK, ok: false, lines: body.lines });
-      return setChosen(recorded, step.multiple ? selected : selected[0]);
+      return setChosen(recorded, mergeChosen(step, s.chosen, found));
     });
   }
 
@@ -375,10 +380,16 @@ export function WizardPage(props) {
     setBusy(false);
     const answer = answerOf(reply);
     if (SAVED.has(answer.kind)) {
-      const moved = next(state, OK);
+      const moved = afterSave(state);
       writeStored(storage, key, moved.done ? null : persist(moved));
       setState(moved);
       await onSaved(answer);
+      return;
+    }
+    if (answer.kind === "config_changed") {
+      // The section changed in the files since the wizard read it: saving the draft over it would
+      // lose that edit, so the panel reads the files again and starts the wizard afresh.
+      await onConflict();
       return;
     }
     update((s) => ({ ...s, awaiting: null }));
@@ -391,8 +402,7 @@ export function WizardPage(props) {
       else setProblem(t("panel.save_invalid"));
       return;
     }
-    if (answer.kind === "config_changed") setProblem(t("panel.config_changed"));
-    else if (answer.kind === "file_error") {
+    if (answer.kind === "file_error") {
       setProblem(t(answer.message.code, answer.message.params));
     }
     else if (answer.kind === "session") setProblem(t("panel.session_missing"));
@@ -511,6 +521,9 @@ export function WizardPage(props) {
   return html`<section class="wizard" aria-busy=${busy ? "true" : null}>
     <h2>${name}</h2>
     <p class="wizard-progress">${state.index + 1} / ${state.steps.length}</p>
+    ${unsavedElsewhere
+      ? html`<p class="notice" role="status">${t("wizard.unsaved_elsewhere")}</p>`
+      : null}
     <h3>${t(`${prefix}.title`)}</h3>
     ${body ? html`<p class="wizard-body">${body}</p>` : null}
     ${content}

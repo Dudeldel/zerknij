@@ -67,6 +67,7 @@ __all__ = [
     "SecretChange",
     "SettingsWriter",
     "apply_secret_changes",
+    "same_data",
     "v2_secrets",
     "validate_files",
 ]
@@ -330,6 +331,12 @@ def _same(left: Any, right: Any, *, numbers: bool = False) -> bool:
             _same(a, b, numbers=numbers) for a, b in zip(left, right, strict=True)
         )
     return bool(left == right)
+
+
+def same_data(left: Any, right: Any) -> bool:
+    """Whether two JSON values are the same data, a whole float equal to the same int (the
+    browser's JSON writes `21.0` as `21`); `true` is not `1`."""
+    return _same(left, right, numbers=True)
 
 
 def _number(value: Any) -> bool:

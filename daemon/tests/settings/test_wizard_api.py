@@ -16,16 +16,28 @@ from tests.settings.conftest import Api, OpenApi
 from tests.settings.test_access import Reply
 from tests.test_app import NO_BUS, private_bus_platform
 from zerknij.core.checks import Check, check_to_json
-from zerknij.core.setup import CheckStep, SaveStep, SetupContext, SetupSpec, StepOutcome
+from zerknij.core.setup import (
+    CheckStep,
+    ChooseStep,
+    Option,
+    SaveStep,
+    SetupContext,
+    SetupSpec,
+    StepOutcome,
+)
 from zerknij.platform.base import Capability
 from zerknij.secrets import Secrets
 from zerknij.settings import core_setup
 from zerknij.settings import restart as restart_module
 from zerknij.settings import wizard as wizard_module_
 from zerknij.settings.api import SCHEMA_PATH
+from zerknij.settings.save import CONFIG_CHANGED_MESSAGE
 
 SETUP = "/api/v1/settings/setup"
 MARKER = "zz-wizard-secret-5c1e"
+NO_BASE = object()
+# The `sample` section of `CONFIG` as the panel read it: the base of a save.
+BASE = {"level": 1}
 CONFIG = "version: 2\nprivacy:\n  show_counts: false\nsample:\n  level: 1\n"
 
 
@@ -38,6 +50,7 @@ async def call(
     draft: dict[str, Any] | None = None,
     draft_secrets: dict[str, Any] | None = None,
     inputs: dict[str, Any] | None = None,
+    base: Any = NO_BASE,
 ) -> Reply:
     body = {
         "op": op,
@@ -45,6 +58,8 @@ async def call(
         "draft_secrets": {} if draft_secrets is None else draft_secrets,
         "inputs": {} if inputs is None else inputs,
     }
+    if base is not NO_BASE:
+        body["base"] = base
     return await api.post(f"{SETUP}/{owner}/{step}", body)
 
 
@@ -262,6 +277,7 @@ async def test_save_merges_draft_and_restarts(
         api,
         "save",
         "save",
+        base=BASE,
         draft={"level": 5, "signed_in": True},
         draft_secrets={"token": "fresh-token", "user": "", "nested": {}},
     )
@@ -279,16 +295,55 @@ async def test_save_merges_draft_and_restarts(
     assert wizard.calls == []  # a save calls no handler
 
 
+async def test_save_refuses_a_hand_edit_of_its_section(api: Api, config_dir: Path) -> None:
+    """The panel's base is the section as it read it: a hand edit since then is a conflict
+    (plan note 19), an edit of another key is not, and an int read back as a float is no edit."""
+    path = config_dir / "config.yaml"
+    path.write_text(CONFIG + "  signed_in: true\n", encoding="utf-8")
+    before = path.read_bytes()
+    reply = await call(api, "save", "save", base=BASE, draft={"level": 2})
+    assert reply.status == 409
+    assert reply.json() == {
+        "ok": False,
+        "error": {"code": "config_changed", "message": CONFIG_CHANGED_MESSAGE},
+    }
+    assert path.read_bytes() == before
+    # A removed section is an edit too, and a base of none for a section that is there.
+    path.write_text("version: 2\n", encoding="utf-8")
+    assert (await call(api, "save", "save", base=BASE, draft={"level": 2})).status == 409
+    path.write_text(CONFIG, encoding="utf-8")
+    assert (await call(api, "save", "save", base=None, draft={"level": 2})).status == 409
+    # Another key edited by hand: saved, and kept.
+    path.write_text(CONFIG.replace("show_counts: false", "show_counts: true"), encoding="utf-8")
+    reply = await call(api, "save", "save", base={"level": 1.0}, draft={"level": 2})
+    assert await ok_json(reply) == {"ok": True, "restart": "manual"}
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert config["privacy"] == {"show_counts": True}
+    assert config["sample"] == {"level": 2}
+
+
+async def test_a_section_the_files_lack_has_a_base_of_none(api: Api, config_dir: Path) -> None:
+    (config_dir / "config.yaml").write_text("version: 2\n", encoding="utf-8")
+    reply = await call(api, "save", "save", base=None, draft={"level": 2})
+    assert await ok_json(reply) == {"ok": True, "restart": "manual"}
+
+
+async def test_save_needs_a_base(api: Api) -> None:
+    reply = await call(api, "save", "save", draft={"level": 2})
+    assert reply.status == 400
+    assert reply.json()["error"]["code"] == "bad_request"
+
+
 async def test_save_without_a_change_and_by_hand(api: Api, config_dir: Path) -> None:
-    reply = await call(api, "save", "save", draft={"level": 1})
+    reply = await call(api, "save", "save", base=BASE, draft={"level": 1})
     assert await ok_json(reply) == {"ok": True, "restart": "none"}
-    reply = await call(api, "save", "save", draft={"level": 4})
+    reply = await call(api, "save", "save", base=BASE, draft={"level": 4})
     assert await ok_json(reply) == {"ok": True, "restart": "manual"}
 
 
 async def test_save_validation_errors_carry_paths(api: Api, config_dir: Path) -> None:
     before = (config_dir / "config.yaml").read_bytes()
-    reply = await call(api, "save", "save", draft={"level": "many", "colour": "red"})
+    reply = await call(api, "save", "save", base=BASE, draft={"level": "many", "colour": "red"})
     assert reply.status == 400
     body = reply.json()
     assert body["ok"] is False
@@ -299,7 +354,7 @@ async def test_save_validation_errors_carry_paths(api: Api, config_dir: Path) ->
 
 async def test_save_of_an_unreadable_file(api: Api, config_dir: Path) -> None:
     (config_dir / "config.yaml").write_text("sample: [\n", encoding="utf-8")
-    reply = await call(api, "save", "save", draft={"level": 2})
+    reply = await call(api, "save", "save", base=BASE, draft={"level": 2})
     assert reply.status == 409
     assert reply.json()["error"]["code"] == "core.error.config_unreadable"
 
@@ -321,15 +376,56 @@ async def test_draft_secrets_never_echoed(
     assert wrong.json()["lines"][0]["params"] == {"token": "***"}
     # A save refused by validation, then one that goes through.
     texts.append(
-        (await call(api, "save", "save", draft={"level": "x"}, draft_secrets=secrets)).text
+        (
+            await call(api, "save", "save", base=BASE, draft={"level": "x"}, draft_secrets=secrets)
+        ).text
     )
-    texts.append((await call(api, "save", "save", draft={"level": 2}, draft_secrets=secrets)).text)
+    texts.append(
+        (await call(api, "save", "save", base=BASE, draft={"level": 2}, draft_secrets=secrets)).text
+    )
     wizard.errors["probe"] = ValueError(MARKER)
     texts.append((await call(api, "probe", "run", draft_secrets=secrets)).text)
     for text in texts:
         assert MARKER not in text
     assert MARKER not in repr(api.logs)
     assert MARKER not in caplog.text
+
+
+async def test_a_draft_or_option_value_quoting_a_typed_secret_fails(open_api: OpenApi) -> None:
+    """Masking would write `***` into the config: the step fails instead; shown text is masked."""
+
+    async def leak(ctx: SetupContext) -> StepOutcome:
+        token = ctx.draft_secrets["token"]
+        line = Check("sample.setup.leak.title", True, "sample.setup.probe.ok", {"t": token})
+        return StepOutcome(ok=True, lines=(line,), draft={"user": f"x{token}"})
+
+    async def shown(ctx: SetupContext) -> StepOutcome:
+        token = ctx.draft_secrets["token"]
+        line = Check("sample.setup.shown.title", True, "sample.setup.probe.ok", {"t": token})
+        return StepOutcome(ok=True, lines=(line,), draft={"level": 2})
+
+    async def options(ctx: SetupContext) -> tuple[Option, ...]:
+        return (Option("fine", 1), Option("leaky", [ctx.draft_secrets["token"]]))
+
+    spec = SetupSpec(
+        steps=(
+            CheckStep("leak", leak),
+            CheckStep("shown", shown),
+            ChooseStep("pick", options, field="level"),
+        )
+    )
+    api = await open_api(modules=[_with_setup(wizard_module(), spec)])
+    secrets = {"token": MARKER}
+    body = await ok_json(await call(api, "leak", "run", draft_secrets=secrets))
+    assert body["ok"] is False and body["draft"] == {}
+    assert body["lines"][0]["params"] == {"error": "ValueError"}
+    body = await ok_json(await call(api, "shown", "run", draft_secrets=secrets))
+    assert body["ok"] is True and body["draft"] == {"level": 2}
+    assert body["lines"][0]["params"] == {"t": "***"}
+    body = await ok_json(await call(api, "pick", "options", draft_secrets=secrets))
+    assert body["ok"] is False and body["options"] == []
+    assert body["lines"][0]["params"] == {"error": "ValueError"}
+    assert MARKER not in repr(api.logs)
 
 
 async def test_handler_exception_gives_a_constant_line(
@@ -470,7 +566,7 @@ async def test_a_core_owner_saves_its_top_level_key(
     monkeypatch.setitem(core_setup.CORE_SETUPS, "display_usb", SetupSpec(steps=(SaveStep("save"),)))
     (config_dir / "config.yaml").write_text(CONFIG, encoding="utf-8")
     api = await open_api(modules=[wizard_module()])
-    reply = await call(api, "save", "save", owner="display_usb", draft={"enabled": True})
+    reply = await call(api, "save", "save", owner="display_usb", base=None, draft={"enabled": True})
     assert (await ok_json(reply))["ok"] is True
     config = yaml.safe_load((config_dir / "config.yaml").read_text(encoding="utf-8"))
     assert config["display_usb"] == {"enabled": True}

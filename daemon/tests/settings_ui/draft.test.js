@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  dirtyOutside,
   getAt,
   listInsert,
   listMove,
@@ -200,4 +201,21 @@ test("setSecretChange adds, replaces and drops one pending change without mutati
   const dropped = setSecretChange(two, "atlassian", "jira.api_token", null);
   assert.deepEqual(dropped, { atlassian: { "jira.email": { op: "remove" } } });
   assert.deepEqual(setSecretChange(dropped, "atlassian", "jira.email", null), {});
+});
+
+test("dirtyOutside: unsaved edits of other sections, not of the owner's", () => {
+  const saved = freeze({ version: 2, weather: { latitude: 1 }, sample: { level: 1 }, ui: {} });
+  assert.equal(dirtyOutside(saved, saved, {}, "sample"), false);
+  // The owner's own edits (its switch included) do not count.
+  const owner = { ...saved, sample: { level: 2, enabled: false } };
+  assert.equal(dirtyOutside(owner, saved, {}, "sample"), false);
+  assert.equal(dirtyOutside(saved, saved, { sample: { token: { op: "set", value: "x" } } }, "sample"), false);
+  // Key order is no edit.
+  const reordered = { ui: {}, sample: { level: 1 }, weather: { latitude: 1 }, version: 2 };
+  assert.equal(dirtyOutside(reordered, saved, {}, "sample"), false);
+  assert.equal(dirtyOutside({ ...saved, weather: { latitude: 2 } }, saved, {}, "sample"), true);
+  assert.equal(dirtyOutside({ ...saved, mail: {} }, saved, {}, "sample"), true);
+  const { weather, ...without } = saved;
+  assert.equal(dirtyOutside(without, saved, {}, "sample"), true);
+  assert.equal(dirtyOutside(saved, saved, { weather: { key: { op: "remove" } } }, "sample"), true);
 });

@@ -24,7 +24,10 @@ from zerknij.core.setup import (
     WaitStep,
     required_text_keys,
 )
-from zerknij.modules import BUILTIN_MODULES
+from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
+from zerknij.settings.api import core_model
+from zerknij.settings.core_setup import CORE_SETUPS
+from zerknij.settings.schema_export import object_schema, resolve_ref, section_schema
 
 
 async def ok(_ctx: SetupContext) -> StepOutcome:
@@ -161,3 +164,60 @@ def test_form_only_modules_have_no_wizard() -> None:
     by_id = {module.id: module for module in BUILTIN_MODULES}
     for module_id in ("system", "mic", "media", "macros"):
         assert by_id[module_id].setup is None, module_id
+
+
+def _resolves(schema: dict[str, Any] | None, path: str) -> bool:
+    """Whether a dotted field path names a field of a section schema (through nested and optional
+    objects)."""
+    node = schema
+    for name in path.split("."):
+        found = None if node is None else object_schema(node, schema or {})
+        if found is None or name not in found["properties"]:
+            return False
+        node = found["properties"][name]
+    return True
+
+
+def _owners() -> list[tuple[str, SetupSpec, dict[str, Any] | None, dict[str, Any] | None]]:
+    """Every wizard with its section schema and secrets schema (None without one): the modules',
+    the core keys' and the sample's (so the check is never vacuous)."""
+    found = []
+    for module in (*BUILTIN_MODULES, TEMPLATE_MODULE, wizard_module()):
+        if module.setup is not None:
+            secrets = module.section.secrets_model
+            found.append(
+                (
+                    module.id,
+                    module.setup,
+                    section_schema(module.section.model),
+                    None if secrets is None else section_schema(secrets),
+                )
+            )
+    core = section_schema(core_model())
+    for key, spec in CORE_SETUPS.items():
+        found.append((key, spec, {**core, **resolve_ref(core["properties"][key], core)}, None))
+    return found
+
+
+def test_every_wizard_field_exists() -> None:
+    owners = _owners()
+    assert "sample" in [owner for owner, *_ in owners]
+    missing = []
+    for owner, spec, schema, secrets in owners:
+        for step in spec.steps:
+            paths: list[tuple[str, dict[str, Any] | None]] = []
+            if isinstance(step, FormStep):
+                paths += [(path, schema) for path in step.fields]
+                paths += [(path, secrets) for path in step.secret_fields]
+            if isinstance(step, ChooseStep) and step.field is not None:
+                paths.append((step.field, schema))
+            missing += [f"{owner}.{step.key}: {p}" for p, root in paths if not _resolves(root, p)]
+    assert missing == []
+
+
+def test_field_check_reports_what_does_not_exist() -> None:
+    schema = section_schema(wizard_module().section.model)
+    assert _resolves(schema, "level")
+    assert not _resolves(schema, "nope")
+    assert not _resolves(schema, "level.inner")
+    assert not _resolves(None, "level")

@@ -13,7 +13,7 @@
 // module switch that needs it; it saves through its own `save` step, then the panel restarts or
 // reloads as after its own save.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { getAt, setAt, setSecretChange, toggleModule } from "../lib/draft.js";
+import { dirtyOutside, getAt, setAt, setSecretChange, toggleModule } from "../lib/draft.js";
 import { errorText, joinPath } from "../lib/errors.js";
 import { describeSection } from "../lib/form_model.js";
 import { errorRoute, parseRoute, routeHash, routePath } from "../lib/routes.js";
@@ -47,6 +47,7 @@ function wizardTarget(schema, files, owner) {
       wizard: section.setup,
       name: section.name,
       draft: rest,
+      base: raw ?? null,
       fields: describeSection(section.schema, { keyPrefix: owner }),
       secrets: section.secrets_schema
         ? describeSection(section.secrets_schema, {
@@ -65,6 +66,7 @@ function wizardTarget(schema, files, owner) {
     wizard: schema.core.setup[owner],
     name: schema.texts[`core.field.${owner}.label`] ?? owner,
     draft: isPlain(raw) ? raw : {},
+    base: raw ?? null,
     fields: core.children.find((child) => child.name === owner) ?? null,
     secrets: null,
     secretValues: {},
@@ -152,6 +154,8 @@ export function App({ api, location, storage = null }) {
   const [restarting, setRestarting] = useState(false);
   const [route, setRoute] = useState(() => parseRoute(location.hash));
   const [status, setStatus] = useState({ report: null, checking: false, problem: null });
+  // Bumped to start a wizard afresh (a new key remounts it).
+  const [wizardRun, setWizardRun] = useState(0);
   const statusRead = useRef(false);
   const edited = useRef(false);
   const validation = useRef(0);
@@ -337,6 +341,15 @@ export function App({ api, location, storage = null }) {
     });
   }
 
+  // A wizard's save found its section changed in the files: read them again, say so, and start
+  // the wizard afresh from them (its stored state dropped).
+  async function wizardConflict(owner) {
+    await reloadFiles();
+    forgetWizard(storage, owner);
+    setNotice({ text: t("panel.config_changed"), error: true });
+    setWizardRun((run) => run + 1);
+  }
+
   async function save(config = draft) {
     const focused = document.activeElement;
     setSaving(true);
@@ -406,13 +419,15 @@ export function App({ api, location, storage = null }) {
   let body;
   if (target !== null) {
     body = html`<${WizardPage}
-      key=${route.id}
+      key=${`${route.id}:${wizardRun}`}
       owner=${route.id}
       ...${target}
       settings=${settings}
       storage=${storage}
       t=${t}
+      unsavedElsewhere=${dirtyOutside(draft, files.config, secretChanges, route.id)}
       onSaved=${saved}
+      onConflict=${() => wizardConflict(route.id)}
       onClose=${() => {
         location.hash = routeHash(target.back);
       }}

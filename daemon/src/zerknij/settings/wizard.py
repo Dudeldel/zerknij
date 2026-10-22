@@ -17,12 +17,16 @@ each request: `{op, draft, draft_secrets, inputs}`. The op must fit the step's k
 An outcome is `{ok, lines, draft, values}` (`StepOutcome`). A handler that raises or runs out of
 time (`SETUP_HANDLER_TIMEOUT_S`, a poll `WAIT_POLL_TIMEOUT_S`) gives one line `check.setup_failed`
 with the exception's class name, which is all that is logged. Typed secret values are masked
-(`MASK`) wherever a handler's answer would quote one, except in a value the handler marks secret
-(a deliberate "Pokaż token", plan note 9).
+(`MASK`) wherever a handler's answer would quote one in text shown to the user, except in a value
+the handler marks secret (a deliberate "Pokaż token", plan note 9). A draft change or an option
+value that quotes one fails the step instead (`ValueError`): masked, it would be written to the
+config.
 
-`save` puts the draft at the owner's key of `config.yaml` as it is now (only that key changes;
-the revision is the files' current one, so a hand edit of another key is kept) and the typed
-secrets into secret changes, then saves as the PUT does.
+`save` also carries `base`: the owner's key as the panel read it from `config.yaml` (null when
+absent). When the file holds something else at that key now (a hand edit, plan note 19), nothing is
+written and the answer is 409 `config_changed`; otherwise the draft goes to that key of the config
+as it is now (a hand edit of another key is kept) and the typed secrets become secret changes, then
+the save runs as the PUT does.
 
 OAuth (plan note 8): `start` makes a `state` (32 random bytes) and the redirect URI
 `http://127.0.0.1:<port>/settings/oauth/callback`, calls the step's `start` and keeps a
@@ -36,7 +40,6 @@ authorization code), nor what `finish` got is logged.
 
 import asyncio
 import hashlib
-import json
 import math
 import secrets
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -75,10 +78,10 @@ from zerknij.core.setup import (
 from zerknij.core.store import StateStore
 from zerknij.platform.base import Platform
 from zerknij.settings.access import OAUTH_CALLBACK_PATH, PANEL_HOST, SESSION_KEY, local_port
+from zerknij.settings.payload import contains_hidden, mask_json, strict_loads
 from zerknij.settings.save import SecretChange
 
 __all__ = [
-    "MASK",
     "MAX_PENDING_OAUTH",
     "OAUTH_TTL_S",
     "SETUP_HANDLER_TIMEOUT_S",
@@ -97,17 +100,19 @@ SETUP_HANDLER_TIMEOUT_S = 30
 WAIT_POLL_TIMEOUT_S = 10
 OAUTH_TTL_S = 600
 MAX_PENDING_OAUTH = 4  # per panel session
-MASK = "***"
 
 NOT_FOUND_MESSAGE = "Nie ma takiego kreatora ani kroku"
 BAD_REQUEST_MESSAGE = "Niepoprawne żądanie kreatora"
 BAD_OP_MESSAGE = "Ta operacja nie pasuje do kroku kreatora"
-BODY_KEYS = frozenset({"op", "draft", "draft_secrets", "inputs"})
+BODY_KEYS = frozenset({"op", "draft", "draft_secrets", "inputs", "base"})
 _STATE_MAX_LENGTH = 128
 _JSON_MAX_DEPTH = 64
 
-# Handed to the panel's save path: (owner, draft section, secret changes) -> the PUT's answer.
-SaveSection = Callable[[str, dict[str, Any], list[SecretChange]], Awaitable[web.StreamResponse]]
+# Handed to the panel's save path: (owner, draft section, secret changes, base) -> the PUT's
+# answer (`SettingsApi.save_section`).
+SaveSection = Callable[
+    [str, dict[str, Any], list[SecretChange], Any], Awaitable[web.StreamResponse]
+]
 
 
 @dataclass(frozen=True)
@@ -219,6 +224,7 @@ class _Call:
     inputs: dict[str, Any] = field(repr=False)
     changes: tuple[SecretChange, ...]
     hidden: tuple[str, ...] = field(repr=False)
+    base: Any = None
 
 
 @dataclass(frozen=True)
@@ -262,13 +268,13 @@ class WizardEngine:
         if owner is None or step is None:
             return error_response("not_found", NOT_FOUND_MESSAGE, status=404)
         try:
-            call = self._parse(owner, await request.json(loads=_strict_loads))
+            call = self._parse(owner, await request.json(loads=strict_loads))
         except (ValueError, RecursionError, _BadRequest):
             return error_response("bad_request", BAD_REQUEST_MESSAGE, status=400)
         if call.op not in _ops(step):
             return error_response("bad_op", BAD_OP_MESSAGE, status=400)
         if call.op == "save":
-            return await self._save(owner.id, call.draft, list(call.changes))
+            return await self._save(owner.id, call.draft, list(call.changes), call.base)
         session = request[SESSION_KEY]
         if call.op == "result":
             outcome = self._oauth.result(session, owner.id, step.key)
@@ -291,6 +297,8 @@ class WizardEngine:
             isinstance(part, dict) for part in (draft, raw_secrets, inputs)
         ):
             raise _BadRequest
+        if op == "save" and "base" not in body:
+            raise _BadRequest  # without it a hand edit of the section would be overwritten
         typed: dict[tuple[str, ...], str] = {}
         _leaves(raw_secrets, (), typed)
         if any(path not in owner.secret_paths for path in typed):
@@ -306,7 +314,7 @@ class WizardEngine:
         hidden = tuple(
             value for path, value in typed.items() if ".".join(path) in owner.secret_fields
         )
-        return _Call(op, draft, nested, inputs, changes, hidden)
+        return _Call(op, draft, nested, inputs, changes, hidden, body.get("base"))
 
     def _context(self, owner: WizardOwner, call: _Call) -> SetupContext:
         env = self._env
@@ -425,7 +433,7 @@ class WizardEngine:
         states = query.getall("state", [])
         entry = self._oauth.take(states[0]) if len(states) == 1 else None
         if entry is None:
-            log.info("setup_oauth_unknown_state")
+            log.debug("setup_oauth_unknown_state")
             return None
         owner = self._owners[entry.owner]
         step = owner.spec.step(entry.step)
@@ -481,19 +489,6 @@ def _leaves(node: Any, path: tuple[str, ...], into: dict[tuple[str, ...], str]) 
             raise _BadRequest
 
 
-def _mask(value: Any, hidden: Sequence[str]) -> Any:
-    """`value` with every text that quotes a hidden value replaced by `MASK`."""
-    if not hidden:
-        return value
-    if isinstance(value, str):
-        return MASK if any(secret in value for secret in hidden) else value
-    if isinstance(value, list):
-        return [_mask(item, hidden) for item in value]
-    if isinstance(value, dict):
-        return {key: _mask(item, hidden) for key, item in value.items()}
-    return value
-
-
 def _json(value: Any, depth: int = 0) -> JSON:
     """`value` as plain JSON (tuples as lists); `TypeError` for anything JSON cannot hold."""
     if depth > _JSON_MAX_DEPTH:
@@ -513,10 +508,18 @@ def _json(value: Any, depth: int = 0) -> JSON:
     raise TypeError(type(value).__name__)
 
 
+def _unquoted(value: JSON, hidden: Sequence[str]) -> JSON:
+    """A value that goes into the draft as it is: one that quotes a typed secret fails the step
+    (masked, it would be saved; as it is, it would be echoed)."""
+    if contains_hidden(value, hidden):
+        raise ValueError("a draft value quotes a typed secret")
+    return value
+
+
 def _check_json(check: Any, hidden: Sequence[str]) -> dict[str, Any]:
     if not isinstance(check, Check):
         raise TypeError(type(check).__name__)
-    masked: dict[str, Any] = _mask(check_to_json(check), hidden)
+    masked: dict[str, Any] = mask_json(check_to_json(check), hidden)
     return masked
 
 
@@ -535,9 +538,9 @@ def _values_json(values: Any, hidden: Sequence[str]) -> list[dict[str, Any]]:
             raise TypeError(type(value).__name__)
         result.append(
             {
-                "label": _mask(_message_json(value.label), hidden),
+                "label": mask_json(_message_json(value.label), hidden),
                 # A secret value is shown on purpose (plan note 9); anything else is masked.
-                "value": value.value if value.secret else _mask(value.value, hidden),
+                "value": value.value if value.secret else mask_json(value.value, hidden),
                 "secret": bool(value.secret),
             }
         )
@@ -553,7 +556,7 @@ def _outcome_json(outcome: Any, hidden: Sequence[str]) -> dict[str, Any]:
     for path, value in outcome.draft.items():
         if not isinstance(path, str) or not all(path.split(".")):
             raise TypeError("a draft path")
-        draft[path] = _mask(_json(value), hidden)
+        draft[path] = _unquoted(_json(value), hidden)
     return {
         "ok": outcome.ok,
         "lines": [_check_json(line, hidden) for line in outcome.lines],
@@ -574,8 +577,8 @@ def _options_json(options: Any, hidden: Sequence[str]) -> list[dict[str, Any]]:
             label = _message_json(label)  # type: ignore[assignment]
         result.append(
             {
-                "label": _mask(label, hidden),
-                "value": _mask(_json(option.value), hidden),
+                "label": mask_json(label, hidden),
+                "value": _unquoted(_json(option.value), hidden),
                 "selected": bool(option.selected),
             }
         )
@@ -596,12 +599,3 @@ def _begin(begun: Any, _hidden: Sequence[str]) -> OAuthBegin:
     if parts.scheme not in ("http", "https") or not parts.netloc:
         raise ValueError("authorization url")
     return begun
-
-
-def _strict_loads(text: str) -> Any:
-    """JSON without `NaN` and `Infinity`, as the rest of the settings API reads it."""
-    return json.loads(text, parse_constant=_no_constant)
-
-
-def _no_constant(name: str) -> Any:
-    raise ValueError(name)

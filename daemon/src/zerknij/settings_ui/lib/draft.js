@@ -151,3 +151,35 @@ export function setSecretChange(changes, section, path, change) {
   }
   return setAt(changes, [section, path], change);
 }
+
+// Deep equality of JSON values, key order aside.
+function sameJson(a, b) {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameJson(item, b[index]))
+    );
+  }
+  if (isContainer(a) && isContainer(b)) {
+    const keys = Object.keys(a);
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every((key) => own(b, key) && sameJson(a[key], b[key]))
+    );
+  }
+  return a === b;
+}
+
+// Whether the draft (`config`, against the files' `saved` config) or the pending secret changes
+// hold an unsaved edit outside the section `owner` (a wizard's save reloads the panel and drops
+// them; the owner's own edits, its switch included, do not count).
+export function dirtyOutside(config, saved, secretChanges, owner) {
+  const keys = new Set([...Object.keys(config), ...Object.keys(saved)]);
+  for (const key of keys) {
+    if (key === owner) continue;
+    if (own(config, key) !== own(saved, key) || !sameJson(config[key], saved[key])) return true;
+  }
+  return Object.keys(secretChanges).some((section) => section !== owner);
+}

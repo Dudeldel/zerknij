@@ -177,5 +177,6 @@
   "wizard.oauth_expired": "Logowanie wygasło; wróć do panelu i spróbuj ponownie.",
   "wizard.run": "Sprawdź",
   "wizard.search": "Szukaj",
+  "wizard.unsaved_elsewhere": "Niezapisane zmiany w innych sekcjach przepadną przy zapisie kreatora.",
   "wizard.waiting": "Czekam…"
 }

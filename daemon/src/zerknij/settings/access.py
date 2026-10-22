@@ -410,4 +410,9 @@ def oauth_callback_route(
         text = render_page(guard.texts, None, refresh_to=target, link=(target, back))
         return web.Response(text=text, content_type="text/html", charset="utf-8")
 
-    return web.get(OAUTH_CALLBACK_PATH, guard.protect(callback, session=False, cross_site=True))
+    # No HEAD: it would run `finish` and use the state up without a page to show.
+    return web.get(
+        OAUTH_CALLBACK_PATH,
+        guard.protect(callback, session=False, cross_site=True),
+        allow_head=False,
+    )
