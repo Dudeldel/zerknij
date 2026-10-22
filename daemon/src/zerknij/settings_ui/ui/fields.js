@@ -126,7 +126,9 @@ function TextField({ node, value, at, ctx, bare }) {
 }
 
 // A number input. Text the browser cannot read as a number (`validity.badInput`, where `value` is
-// "") leaves the draft as it is and shows a parse error here, instead of dropping the key.
+// "") leaves the draft as it is and shows a parse error here, instead of dropping the key; while it
+// does, the input is not controlled, so the typed text stays. The next readable input (or a value
+// changed from outside) clears the error.
 function NumberField({ node, value, at, ctx, bare }) {
   const [bad, setBad] = useState(false);
   useEffect(() => setBad(false), [value]);
@@ -160,7 +162,7 @@ function NumberField({ node, value, at, ctx, bare }) {
       step=${node.kind === "integer" ? "1" : "any"}
       min=${node.minimum}
       max=${node.maximum}
-      value=${typeof value === "number" ? String(value) : display(value)}
+      value=${bad ? undefined : typeof value === "number" ? String(value) : display(value)}
       placeholder=${placeholder(node)}
       readonly=${isReadonly(ctx, node)}
       aria-describedby=${by}

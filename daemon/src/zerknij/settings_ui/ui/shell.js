@@ -112,6 +112,8 @@ export function App({ api, location }) {
     [schema],
   );
   const overlay = useRef(null);
+  // Where the focus was when a save started: the disabled page drops it to the body.
+  const [focusBack, setFocusBack] = useState(null);
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute(location.hash));
@@ -171,6 +173,10 @@ export function App({ api, location }) {
     if (restarting) overlay.current?.focus();
   }, [restarting]);
 
+  useEffect(() => {
+    if (focusBack !== null && focusBack.element.isConnected) focusBack.element.focus();
+  }, [focusBack]);
+
   function edit(change) {
     edited.current = true;
     setNotice(null);
@@ -228,6 +234,7 @@ export function App({ api, location }) {
   }
 
   async function save(config = draft) {
+    const focused = document.activeElement;
     setSaving(true);
     setNotice(null);
     const answer = outcome(await settings.save(saveBody(files.revision, config, secretChanges)));
@@ -258,6 +265,10 @@ export function App({ api, location }) {
       }
       default:
         setNotice({ text: problem(answer), error: true });
+    }
+    // Back where it was, once the page is enabled again (a new object, so the effect runs).
+    if (focused instanceof HTMLElement && focused !== document.body) {
+      setFocusBack({ element: focused });
     }
   }
 
