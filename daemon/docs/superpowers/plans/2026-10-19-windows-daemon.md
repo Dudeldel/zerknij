@@ -1101,7 +1101,22 @@ The plan's Latitude is not available. The Windows tasks run on a desktop PC (`DE
 
 - Windows 11 Home 25H2, build 26200.9711 (the registry's `ProductName` still says "Windows 10 Home"); Microsoft account.
 - `powercfg /a`: Standby (S3), Hibernate, Hybrid Sleep, Fast Startup; no Modern Standby (S0 Low Power Idle).
-- Sign-in after sleep ("If you've been away…"): not recorded yet.
+- Sign-in after sleep ("If you've been away…"): required; Windows locks the session before sleep (W6, LW2).
 - Git for Windows 2.44.0, uv 0.13.4, Python 3.12.15 (uv-managed); checkout at `C:\Users\HARDPC\Desktop\zerknij`, not OneDrive-synced.
 - Chrome and Thunderbird installed (App Paths), Edge preinstalled; Spotify is the Microsoft Store version (`SpotifyAB.SpotifyMusic_zpdnekdrzrea0`); Windows Terminal 1.24.12741.0.
 - Missing: Node.js and ccusage (needed by W14), Codex CLI (W15), the board on USB (W8 and #36 on the board).
+
+### W6: session lock detection
+
+Probe: a hidden top-level window (`WS_OVERLAPPED`, pywin32) registered with `WTSRegisterSessionNotification(NOTIFY_FOR_THIS_SESSION)`, run with the worktree venv's `pythonw.exe`, plus a poller of `WTSSessionInfoEx` every 5 s. Logs held only codes and timestamps.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LW1 | Win+L: `WTS_SESSION_LOCK` 0x7 at the lock, `WTS_SESSION_UNLOCK` 0x8 at the unlock, `lParam` = session id. | none |
+| LW2 | S3 sleep: `WTS_SESSION_LOCK`, then `PBT_APMSUSPEND` 86 ms later; on wake `PBT_APMRESUMESUSPEND` and `PBT_APMRESUMEAUTOMATIC` within 30 ms, `WTS_SESSION_UNLOCK` after sign-in. | none |
+| LW3 | Not run before implementation (signing out ends the agent's session); checked by checklist item 3. | Both mappings are implemented: `WTS_SESSION_LOGOFF` and `WM_ENDSESSION` (TRUE, `ENDSESSION_LOGOFF` → `logged_out`, otherwise `shutting_down`). |
+| LW4 | Not run: no second account on this machine. | `WTS_CONSOLE_DISCONNECT` → `session_locked=True` (fail-closed; only `UNLOCK` clears it). |
+| LW5 | `SessionFlags` = 1 (`WTS_SESSIONSTATE_UNLOCK`) while unlocked, 0 (`WTS_SESSIONSTATE_LOCK`) while locked, including a query started 25 s after the lock and a listener started while already locked; the poller switched within one 5 s sample of each event. | none |
+| LW6 | `LockWorkStation()` from `pythonw.exe` returned 1 and `WTS_SESSION_LOCK` followed 37 ms later. | none |
+| LW7 | `time.get_clock_info("monotonic").implementation` is `GetTickCount64()`; across a 16 s S3 sleep `time.monotonic()` advanced 16.15 s against 16.06 s of wall time (the user stopped before a 60 s sleep). | none; `time.monotonic()` stays |
+| LW8 | The probe window kept receiving events after resume; the 1 h idle reading is taken from the same listener at the checklist. | pending |
