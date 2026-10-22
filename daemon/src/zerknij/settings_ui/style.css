@@ -187,6 +187,64 @@ fieldset.page {
   color: var(--muted);
 }
 
+/* Status cards. */
+
+.status-card {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+
+.status-card p {
+  margin: 0;
+}
+
+.status-state {
+  font-weight: 600;
+}
+
+.checks {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-row {
+  display: grid;
+  grid-template-columns: 1.2rem 1fr;
+}
+
+.check-row.ok .mark {
+  color: var(--ok);
+}
+
+.check-row.failed .mark {
+  color: var(--error);
+}
+
+.check-row .hint {
+  margin-left: 0.3rem;
+  color: var(--muted);
+}
+
+.status-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.status-time {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 /* Forms. */
 
 .section-form {

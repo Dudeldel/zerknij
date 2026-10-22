@@ -12,6 +12,9 @@
   so the panel waits for another one (not for one that differs from what it read at load). A
   stale revision is 409 `config_changed`, validation errors 400 `{ok: false, errors}`, a failed
   write 500 `write_failed` (constant texts).
+- `GET /api/v1/settings/status` (S14): the last status report (`status.py`), or
+  `{checked_at: null}` before the first run; `POST` runs the checks (or joins the run in progress)
+  and returns the new report.
 
 The schema's `state`, `runs` and `reason` describe the running process (the config it started
 with and what the loader made of it), while `/config` describes the files now: the panel takes a
@@ -75,6 +78,7 @@ from zerknij.settings.save import (
     validate_files,
 )
 from zerknij.settings.schema_export import is_secret, object_schema, secret_paths, section_schema
+from zerknij.settings.status import StatusBoard, report_to_json
 
 __all__ = [
     "CONFIG_PATH",
@@ -82,6 +86,7 @@ __all__ = [
     "MASK",
     "READONLY_KEYS",
     "SCHEMA_PATH",
+    "STATUS_PATH",
     "VALIDATE_PATH",
     "SettingsApi",
     "core_model",
@@ -92,6 +97,7 @@ log = structlog.get_logger()
 SCHEMA_PATH = "/api/v1/settings/schema"
 CONFIG_PATH = "/api/v1/settings/config"
 VALIDATE_PATH = "/api/v1/settings/validate"
+STATUS_PATH = "/api/v1/settings/status"
 
 # The core keys of `config.yaml` the panel's "Rdzeń" card edits (plan, note 18).
 CORE_KEYS: tuple[str, ...] = ("api", "privacy", "logging", "ui", "display_usb")
@@ -168,7 +174,7 @@ class _SecretsSection:
 
 
 class SettingsApi:
-    """The handlers of the read API, over the running daemon's modules, config and actions."""
+    """The settings API's handlers, over the running daemon's modules, config and actions."""
 
     def __init__(
         self,
@@ -183,6 +189,7 @@ class SettingsApi:
         secrets_path: Path,
         instance: str,
         request_stop: Callable[[], None],
+        status: StatusBoard,
     ) -> None:
         self._modules = tuple(modules)
         self._config = config
@@ -194,6 +201,7 @@ class SettingsApi:
         self._secrets_path = secrets_path
         self.instance = instance
         self._request_stop = request_stop
+        self.status = status
         self._writer = SettingsWriter(
             config_path, secrets_path, sections=[module.section for module in self._modules]
         )
@@ -209,10 +217,13 @@ class SettingsApi:
             web.get(CONFIG_PATH, protect(self.config)),
             web.post(VALIDATE_PATH, protect(self.validate)),
             web.put(CONFIG_PATH, protect(self.save)),
+            web.get(STATUS_PATH, protect(self.status_report)),
+            web.post(STATUS_PATH, protect(self.check_status)),
         ]
 
     async def close(self) -> None:
-        """Cancel a pending restart (the daemon is stopping)."""
+        """Cancel a pending restart and a status run (the daemon is stopping)."""
+        await self.status.close()
         if self._restarter is not None:
             await self._restarter.close()
 
@@ -399,6 +410,15 @@ class SettingsApi:
         hidden = [change.value for change in changes if change.value]
         payload = [_masked(error, hidden).to_json() for error in errors]
         return web.json_response({"ok": not payload, "errors": payload})
+
+    # --- status ---------------------------------------------------------------------------------
+
+    async def status_report(self, _request: web.Request) -> web.StreamResponse:
+        last = self.status.last
+        return web.json_response({"checked_at": None} if last is None else report_to_json(last))
+
+    async def check_status(self, _request: web.Request) -> web.StreamResponse:
+        return web.json_response(report_to_json(await self.status.refresh()))
 
     # --- save -----------------------------------------------------------------------------------
 

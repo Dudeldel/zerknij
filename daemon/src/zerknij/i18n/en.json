@@ -35,6 +35,7 @@
   "check.system_bus_timeout": "the system bus does not answer within {seconds} s",
   "check.systemctl_missing": "systemctl is missing",
   "check.systemctl_timeout": "systemctl does not answer within {seconds} s",
+  "check.timeout": "no result within {seconds} s",
   "check.token_missing": "{path} is missing; it will be created on the first `run`",
   "check.udev_rule_present": "udev rule present",
   "check.url_message": "{url}: {message}",
@@ -128,6 +129,8 @@
   "error.string_type": "Expected text",
   "error.too_long": "Too many items: at most {max_length}, got {actual_length}",
   "error.too_short": "Too few items: at least {min_length}, got {actual_length}",
+  "panel.check_now": "Check now",
+  "panel.checked_at": "Checked at {time}",
   "panel.code_invalid": "The login code is invalid or already used. Run “zerknij settings” again.",
   "panel.config_changed": "The config files changed outside the panel; they have been reloaded.",
   "panel.core": "Core",
@@ -141,6 +144,7 @@
   "panel.list_up": "Move up",
   "panel.macros": "Macros",
   "panel.modules": "Modules",
+  "panel.never_checked": "Not checked yet",
   "panel.readonly_listen": "Change the address in config.yaml; changing it here would cut the panel off.",
   "panel.restart_timeout": "The daemon did not answer within 60 s. Check “zerknij doctor”.",
   "panel.restarting": "Restarting…",
@@ -159,5 +163,6 @@
   "panel.session_missing": "The panel session has expired or does not exist. Run “zerknij settings”.",
   "panel.title": "Zerknij: settings",
   "panel.unreachable": "The daemon does not answer.",
-  "panel.value_other": "Other value"
+  "panel.value_other": "Other value",
+  "panel.wizard": "Setup"
 }

@@ -84,10 +84,12 @@ class Message:
         object.__setattr__(self, "params", copied)
 
     def to_json(self) -> dict[str, Any]:
-        return {
-            "code": self.code,
-            "params": {name: _param_json(value) for name, value in self.params.items()},
-        }
+        return {"code": self.code, "params": params_to_json(self.params)}
+
+
+def params_to_json(params: Mapping[str, Param]) -> dict[str, Any]:
+    """Parameters as JSON: nested messages as `{code, params}`, lists as lists."""
+    return {name: _param_json(value) for name, value in params.items()}
 
 
 def _param_json(value: Param) -> Any:

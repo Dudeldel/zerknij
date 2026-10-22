@@ -4,6 +4,7 @@
 export const SCHEMA_PATH = "/api/v1/settings/schema";
 export const CONFIG_PATH = "/api/v1/settings/config";
 export const VALIDATE_PATH = "/api/v1/settings/validate";
+export const STATUS_PATH = "/api/v1/settings/status";
 
 const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -37,6 +38,9 @@ export function createSettingsApi(api) {
     validate: (config, secretChanges) =>
       call(api, VALIDATE_PATH, send("POST", { config, secret_changes: secretChanges })),
     save: (body) => call(api, CONFIG_PATH, send("PUT", body)),
+    // The last status report; `checkStatus` runs the checks for a new one.
+    status: () => call(api, STATUS_PATH),
+    checkStatus: () => call(api, STATUS_PATH, { method: "POST" }),
   };
 }
 

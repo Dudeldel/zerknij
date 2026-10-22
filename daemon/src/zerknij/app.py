@@ -44,6 +44,7 @@ from zerknij.secrets import Secrets
 from zerknij.settings import settings_routes
 from zerknij.settings.access import load_cookie_key
 from zerknij.settings.api import SettingsApi
+from zerknij.settings.status import StatusBoard
 from zerknij.sources.clock import ClockSource
 from zerknij.sources.health import (
     DaemonHealth,
@@ -179,6 +180,16 @@ class Daemon:
             secrets_path=secrets_path or paths.secrets_file(),
             instance=self.instance,
             request_stop=request_stop or _no_stop,
+            status=StatusBoard(
+                modules=modules,
+                resolution=self.resolution,
+                built=self.built,
+                platform=self.platform,
+                clock=self.clock,
+                config_path=config_path or paths.config_file(),
+                secrets_path=secrets_path or paths.secrets_file(),
+                token_path=paths.api_token_file(),
+            ),
         )
         self.server = ApiServer(
             self.hub,

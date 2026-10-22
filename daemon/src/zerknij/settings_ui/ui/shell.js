@@ -5,10 +5,14 @@
 // another instance, then a reload), `manual` and `none` (a note, the files read again), a
 // conflict (the files read again, the draft dropped) or errors (next to their fields, and a list
 // of those on other pages).
+//
+// The status report (the status cards on a module's page and the core page) is read once a page
+// with a card opens, and checked again on "Sprawdź teraz".
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { getAt, setAt, setSecretChange, toggleModule } from "../lib/draft.js";
 import { errorText, joinPath } from "../lib/errors.js";
 import { errorRoute, parseRoute, routeHash, routePath } from "../lib/routes.js";
+import { parseReport } from "../lib/status.js";
 import { createSettingsApi, outcome, saveBody, secretChangeList } from "./api.js";
 import { CorePage } from "./core_page.js";
 import { html, translator } from "./html.js";
@@ -100,6 +104,8 @@ export function App({ api, location }) {
   const [saving, setSaving] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [route, setRoute] = useState(() => parseRoute(location.hash));
+  const [status, setStatus] = useState({ report: null, checking: false, problem: null });
+  const statusRead = useRef(false);
   const edited = useRef(false);
   const validation = useRef(0);
 
@@ -167,6 +173,37 @@ export function App({ api, location }) {
     }, VALIDATE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [draft, secretChanges]);
+
+  // The status report, read the first time a page with a status card opens.
+  const hasCard = route.page === "core" || route.page === "module";
+  useEffect(() => {
+    if (!hasCard || schema === null || statusRead.current) return;
+    statusRead.current = true;
+    (async () => {
+      const answer = outcome(await settings.status());
+      setStatus((current) => {
+        // A check that finished first has the newer report.
+        if (current.report !== null) return current;
+        if (answer.kind !== "ok") return { ...current, problem: statusProblem(answer) };
+        return { ...current, report: parseReport(answer.body), problem: null };
+      });
+    })();
+  }, [hasCard, schema]);
+
+  // A failed status request: the session is gone, or the daemon gave no usable answer.
+  const statusProblem = (answer) =>
+    t(answer.kind === "session" ? "panel.session_missing" : "panel.unreachable");
+
+  async function checkStatus() {
+    setStatus((current) => ({ ...current, checking: true, problem: null }));
+    const answer = outcome(await settings.checkStatus());
+    const report = answer.kind === "ok" ? parseReport(answer.body) : null;
+    setStatus((current) =>
+      report !== null
+        ? { report, checking: false, problem: null }
+        : { ...current, checking: false, problem: statusProblem(answer) },
+    );
+  }
 
   // The restart overlay takes the focus (the page behind it is inert).
   useEffect(() => {
@@ -287,7 +324,19 @@ export function App({ api, location }) {
   }
   if (files === null) return html`<main aria-busy="true"></main>`;
 
-  const page = { schema, files, draft, secretChanges, errors, t, edit, setSecret, onToggle };
+  const page = {
+    schema,
+    files,
+    draft,
+    secretChanges,
+    errors,
+    t,
+    edit,
+    setSecret,
+    onToggle,
+    status,
+    onCheck: checkStatus,
+  };
   const section =
     route.page === "module" ? schema.sections.find((s) => s.id === route.id) : undefined;
   let body;

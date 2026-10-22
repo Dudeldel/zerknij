@@ -1,5 +1,5 @@
 // The core keys (`api`, `privacy`, `logging`, `ui`, `display_usb`) in the generic form;
-// `api.listen` and `api.allow_lan` are shown read-only.
+// `api.listen` and `api.allow_lan` are shown read-only. Above the form, the core lines' status.
 import { useMemo } from "preact/hooks";
 import { setAt, unsetAt } from "../lib/draft.js";
 import { mapErrors } from "../lib/errors.js";
@@ -7,8 +7,9 @@ import { describeSection } from "../lib/form_model.js";
 import { FormFields } from "./fields.js";
 import { html } from "./html.js";
 import { SectionErrors } from "./section_form.js";
+import { CoreStatusCard } from "./status_card.js";
 
-export function CorePage({ schema, draft, errors, t, edit }) {
+export function CorePage({ schema, draft, errors, t, edit, status, onCheck }) {
   const node = useMemo(() => describeSection(schema.core.schema, { keyPrefix: "core" }), [schema]);
   const readonly = useMemo(() => new Set(schema.core.readonly), [schema]);
   const mapped = mapErrors(errors, { id: null, config: node, secrets: null });
@@ -22,6 +23,7 @@ export function CorePage({ schema, draft, errors, t, edit }) {
   };
   return html`<section>
     <h2>${t("panel.core")}</h2>
+    <${CoreStatusCard} schema=${schema} status=${status} t=${t} onCheck=${onCheck} />
     <form class="section-form" novalidate onSubmit=${(event) => event.preventDefault()}>
       <${SectionErrors} errors=${mapped.section} t=${t} />
       <${FormFields} node=${node} value=${draft} ctx=${ctx} />

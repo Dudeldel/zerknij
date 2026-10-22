@@ -8,6 +8,7 @@ import inspect
 import stat
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import aiohttp
@@ -51,8 +52,8 @@ DISCOVER_REPOS_OPTION = "discover-repos"
 MISSING = "—"
 
 
-def check_config() -> tuple[Check, Config | None]:
-    path = paths.config_file()
+def check_config(path: Path | None = None) -> tuple[Check, Config | None]:
+    path = path if path is not None else paths.config_file()
     try:
         config = load_config(path)
     except ConfigError as exc:
@@ -60,8 +61,8 @@ def check_config() -> tuple[Check, Config | None]:
     return Check("check_name.config", True, "check.path", {"path": str(path)}), config
 
 
-def check_token() -> tuple[Check, str | None]:
-    path = paths.api_token_file()
+def check_token(path: Path | None = None) -> tuple[Check, str | None]:
+    path = path if path is not None else paths.api_token_file()
     try:
         token = read_api_token(path)
     except FileNotFoundError:
@@ -73,11 +74,11 @@ def check_token() -> tuple[Check, str | None]:
     return Check("check_name.api_token", True, "check.path", {"path": str(path)}), token
 
 
-def check_secrets(config: Config | None) -> tuple[Check, Secrets | None]:
+def check_secrets(config: Config | None, path: Path | None = None) -> tuple[Check, Secrets | None]:
     """`secrets.yaml` (spec §4.3): mode 0600 and the sections required by the config."""
     if config is None:
         return Check("check_name.secrets", False, "check.skipped_config"), None
-    path = paths.secrets_file()
+    path = path if path is not None else paths.secrets_file()
     try:
         secrets = load_secrets(path, config)
         mode = stat.S_IMODE(path.stat().st_mode)
@@ -270,9 +271,8 @@ def _session_and_detection(body: Any) -> tuple[str, dict[str, str]]:
     return str(session.get("state", "?")), {str(k): str(v) for k, v in detection.items()}
 
 
-async def _run_module_checks(
-    module: Module[Any, Any], checks: Iterable[DoctorCheck]
-) -> list[Check]:
+async def run_module_checks(module: Module[Any, Any], checks: Iterable[DoctorCheck]) -> list[Check]:
+    """A module's checks in order; a check that raises gives one `check.check_failed` line."""
     results: list[Check] = []
     for check in checks:
         try:
@@ -432,14 +432,14 @@ async def module_checks(
                         )
                     ]
         for item in built:
-            lines[item.module.id] = await _run_module_checks(item.module, item.parts.checks)
+            lines[item.module.id] = await run_module_checks(item.module, item.parts.checks)
         for item in built:
             wanted = [
                 item.parts.optional_checks[option]
                 for option in options
                 if option in item.parts.optional_checks
             ]
-            optional[item.module.id] = await _run_module_checks(item.module, wanted)
+            optional[item.module.id] = await run_module_checks(item.module, wanted)
     finally:
         for item in reversed(built):
             for closer in reversed(item.parts.closers):
@@ -461,6 +461,29 @@ async def module_checks(
     )
 
 
+async def lock_checks(platform: Platform) -> list[Check]:
+    """Lock detection's lines (one ✘ without the capability)."""
+    if platform.session_lock is None:
+        return [Check("check_name.lock", False, "check.no_lock_detection")]
+    return list(await platform.session_lock.diagnose())
+
+
+async def serial_checks(platform: Platform) -> list[Check]:
+    """The serial ports' lines for the USB display (one ✘ without the capability)."""
+    if platform.serial is None:
+        params: dict[str, Param] = {"capability": str(Capability.SerialPorts)}
+        return [Check("check_name.display_usb", False, "check.no_capability", params)]
+    return list(await platform.serial.diagnose())
+
+
+async def service_checks(platform: Platform) -> list[Check]:
+    """The service's lines (one ✘ without the capability)."""
+    if platform.service is None:
+        params: dict[str, Param] = {"capability": str(Capability.ServiceInstaller)}
+        return [Check("check_name.service", False, "check.no_capability", params)]
+    return list(await platform.service.diagnose())
+
+
 async def run_checks(
     *,
     discover_repos: bool = False,
@@ -473,10 +496,7 @@ async def run_checks(
     secrets_check, secrets = check_secrets(config)
     checks = [config_check, token_check, secrets_check]
     optional: list[Check] = []
-    if platform.session_lock is not None:
-        checks.extend(await platform.session_lock.diagnose())
-    else:
-        checks.append(Check("check_name.lock", False, "check.no_lock_detection"))
+    checks.extend(await lock_checks(platform))
     if config is not None:
         # Module checks (registry order, `weather` first, `macros` last) right after lock
         # detection, then the USB display.
@@ -484,28 +504,8 @@ async def run_checks(
         regular, optional = await module_checks(config, secrets, platform, modules, options=options)
         checks.extend(regular)
         if config.display_usb.enabled:
-            if platform.serial is not None:
-                checks.extend(await platform.serial.diagnose())
-            else:
-                checks.append(
-                    Check(
-                        "check_name.display_usb",
-                        False,
-                        "check.no_capability",
-                        {"capability": str(Capability.SerialPorts)},
-                    )
-                )
-    if platform.service is not None:
-        checks.extend(await platform.service.diagnose())
-    else:
-        checks.append(
-            Check(
-                "check_name.service",
-                False,
-                "check.no_capability",
-                {"capability": str(Capability.ServiceInstaller)},
-            )
-        )
+            checks.extend(await serial_checks(platform))
+    checks.extend(await service_checks(platform))
     if token is not None:
         api = config.api if config else ApiConfig()
         checks.append(await check_daemon(api, token))

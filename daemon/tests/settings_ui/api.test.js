@@ -61,12 +61,16 @@ test("requests go to the settings API with JSON bodies", async () => {
     response(200, { revision: "r" }),
     response(200, { ok: true, errors: [] }),
     response(200, { ok: true, restart: "none" }),
+    response(200, { checked_at: null }),
+    response(200, { checked_at: "t", core: [], modules: {} }),
   );
   const settings = createSettingsApi(api);
   assert.deepEqual(await settings.schema(), { status: 200, body: { instance: "a" } });
   assert.deepEqual(await settings.config(), { status: 200, body: { revision: "r" } });
   await settings.validate({ a: 1 }, []);
   await settings.save({ revision: "r", config: {}, secret_changes: [] });
+  assert.deepEqual(await settings.status(), { status: 200, body: { checked_at: null } });
+  await settings.checkStatus();
   assert.deepEqual(
     calls.map((c) => [c.path, c.init.method ?? "GET"]),
     [
@@ -74,6 +78,8 @@ test("requests go to the settings API with JSON bodies", async () => {
       ["/api/v1/settings/config", "GET"],
       ["/api/v1/settings/validate", "POST"],
       ["/api/v1/settings/config", "PUT"],
+      ["/api/v1/settings/status", "GET"],
+      ["/api/v1/settings/status", "POST"],
     ],
   );
   assert.deepEqual(JSON.parse(calls[2].init.body), { config: { a: 1 }, secret_changes: [] });

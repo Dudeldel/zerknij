@@ -35,6 +35,7 @@
   "check.system_bus_timeout": "szyna systemowa nie odpowiada w {seconds} s",
   "check.systemctl_missing": "brak systemctl",
   "check.systemctl_timeout": "systemctl nie odpowiada w {seconds} s",
+  "check.timeout": "brak wyniku w {seconds} s",
   "check.token_missing": "brak {path}; powstanie przy pierwszym `run`",
   "check.udev_rule_present": "reguła udev obecna",
   "check.url_message": "{url}: {message}",
@@ -128,6 +129,8 @@
   "error.string_type": "Oczekiwano tekstu",
   "error.too_long": "Za dużo elementów: najwyżej {max_length}, jest {actual_length}",
   "error.too_short": "Za mało elementów: co najmniej {min_length}, jest {actual_length}",
+  "panel.check_now": "Sprawdź teraz",
+  "panel.checked_at": "Sprawdzono {time}",
   "panel.code_invalid": "Kod logowania jest nieważny albo został już użyty. Uruchom „zerknij settings” ponownie.",
   "panel.config_changed": "Pliki konfiguracji zmieniły się poza panelem; wczytano je ponownie.",
   "panel.core": "Rdzeń",
@@ -141,6 +144,7 @@
   "panel.list_up": "W górę",
   "panel.macros": "Makra",
   "panel.modules": "Moduły",
+  "panel.never_checked": "Jeszcze nie sprawdzono",
   "panel.readonly_listen": "Adres zmienisz w config.yaml; zmiana tutaj odcięłaby panel.",
   "panel.restart_timeout": "Daemon nie odpowiedział w ciągu 60 s. Sprawdź „zerknij doctor”.",
   "panel.restarting": "Uruchamianie ponowne…",
@@ -159,5 +163,6 @@
   "panel.session_missing": "Sesja panelu wygasła albo nie istnieje. Uruchom „zerknij settings”.",
   "panel.title": "Zerknij: ustawienia",
   "panel.unreachable": "Daemon nie odpowiada.",
-  "panel.value_other": "Inna wartość"
+  "panel.value_other": "Inna wartość",
+  "panel.wizard": "Kreator"
 }

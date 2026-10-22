@@ -7,9 +7,9 @@ runtime failure (a `SourceFailure`, a platform error) is passed through `check.m
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Any, ClassVar
 
-from zerknij.core.i18n import Message, Param, Texts
+from zerknij.core.i18n import Message, Param, Texts, params_to_json
 
 
 def _copy_params(params: Mapping[str, Param]) -> dict[str, Param]:
@@ -68,3 +68,16 @@ def render_check(check: Check, texts: Texts) -> CheckLine:
         detail=texts.render(Message(check.code, check.params)),
         hint=hint,
     )
+
+
+def check_to_json(check: Check) -> dict[str, Any]:
+    """A check as the settings panel renders it (nested messages as `{code, params}`)."""
+    return {
+        "name": check.name,
+        "name_params": params_to_json(check.name_params),
+        "ok": check.ok,
+        "code": check.code,
+        "params": params_to_json(check.params),
+        "hint_code": check.hint_code,
+        "hint_params": params_to_json(check.hint_params),
+    }

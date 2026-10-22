@@ -1,9 +1,10 @@
-// The module list (registry order: name, switch, state) and a module's page (its switch and
-// form). The switch edits the draft by `toggleModule`'s rules; the normal save applies it.
+// The module list (registry order: name, switch, state) and a module's page (its switch, status
+// card and form). The switch edits the draft by `toggleModule`'s rules; the normal save applies it.
 import { moduleIsOn } from "../lib/draft.js";
 import { routeHash } from "../lib/routes.js";
 import { html } from "./html.js";
 import { SectionForm } from "./section_form.js";
+import { ModuleStatusCard } from "./status_card.js";
 
 // Why a module does not run now (the loader's reason in the running daemon), or nothing.
 function ModuleState({ section, t }) {
@@ -50,13 +51,14 @@ export function ModulesPage({ schema, draft, t, onToggle }) {
 }
 
 export function ModulePage(props) {
-  const { section, draft, t, onToggle } = props;
+  const { section, draft, t, onToggle, status, onCheck } = props;
   return html`<section>
     <h2 id=${`name-${section.id}`}>${section.name}</h2>
     <div class="module-head">
       <${ModuleSwitch} section=${section} draft=${draft} t=${t} onToggle=${onToggle} />
       <${ModuleState} section=${section} t=${t} />
     </div>
+    <${ModuleStatusCard} section=${section} status=${status} t=${t} onCheck=${onCheck} />
     ${section.editor === "form" ? html`<${SectionForm} ...${props} />` : null}
   </section>`;
 }
