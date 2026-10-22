@@ -10,13 +10,17 @@ One save, under one lock (concurrent saves run one after another):
    validate the config and the secrets as the daemon does at start (`missing_secrets` too), and
    dump both, checking that the dump reads back as the same data.
 4. A file whose content would not change (the same bytes, or the same data in other bytes, e.g.
-   with comments) is left alone; with neither changed nothing is written (`Saved(False)`).
-5. Each file to replace is first copied to `<name>.bak-panel` (its current bytes, 0600, through a
-   temporary file and `os.replace`, so an existing backup is overwritten and a link at that name is
-   replaced, never followed). Then both temporary files are written (`config.yaml` with its current
-   mode, `secrets.yaml` 0600; created 0600 and given the mode before any byte) and renamed over the
-   files, config first. When the secrets rename fails, the config is put back. A secrets file is
-   created only when it gets content.
+   with comments) is left alone; with neither changed nothing is written (`Saved(False)`). The
+   config is compared in the JSON form `GET /config` gave the panel (dates and keys as text), and
+   a whole float equals the same int (the browser's JSON writes `21.0` as `21`); `true` is not `1`.
+5. First the temporary files are written (`config.yaml` with its current mode, `secrets.yaml`
+   0600; created 0600 and given the mode before any byte), with one more holding the current
+   config when both files are replaced. Then each file to replace is copied to `<name>.bak-panel`
+   (its current bytes, 0600, through a temporary file and `os.replace`, so an existing backup is
+   overwritten and a link at that name is replaced, never followed): a failure before this step
+   leaves the previous backups. Then the temporary files are renamed over the files, config first.
+   When the secrets rename fails, the staged config is renamed back (no new write right after a
+   failed one). A secrets file is created only when it gets content.
 
 The panel's save drops comments (YAML stays the source of truth, spec decision 4). No error,
 log line or exception text holds a file's content or a secret value.
@@ -34,7 +38,7 @@ from typing import Any, Literal
 import structlog
 import yaml
 
-from zerknij.config import known_sections, validate_config_raw
+from zerknij.config import config_version_error, known_sections, validate_config_raw
 from zerknij.config_files import dump_yaml, sync_dir, write_temp
 from zerknij.config_migration import CONFIG_VERSION, migrate_secrets_1_to_2
 from zerknij.core.model import FieldError
@@ -44,6 +48,7 @@ from zerknij.settings.files import (
     CONFIG_UNREADABLE,
     SECRETS_UNREADABLE,
     SettingsFileError,
+    jsonable,
     parse_file,
     read_file,
     revision,
@@ -248,13 +253,7 @@ class SettingsWriter:
         version = raw_config.get("version", CONFIG_VERSION)
         if type(version) is int and version == 1:
             # Valid in memory (v1 is migrated) but never written: the panel writes version 2.
-            error = FieldError(
-                ("version",),
-                "core.error.config_version",
-                {"version": str(version), "supported": CONFIG_VERSION},
-                f"nieobsługiwana wersja konfiguracji {version} (obsługiwana: {CONFIG_VERSION})",
-            )
-            return Rejected([error])
+            return Rejected([config_version_error(version)])
         config_out = _version_first(raw_config, version)
         changes = [c for c in secret_changes if c.op == "remove" or c.value]
         secrets_v2 = apply_secret_changes(v2_secrets(current_secrets), changes)
@@ -269,7 +268,9 @@ class SettingsWriter:
             _dump(secrets_path, secrets_out) if secrets_bytes is not None or has_secrets else None
         )
         replaces: list[_Replace] = []
-        if not _unchanged(config_bytes, current_config, config_data, config_out):
+        # Compared as the panel got it from `GET /config` (`jsonable`): a date or a non-text
+        # key there that comes back as text is no change.
+        if not _unchanged(config_bytes, jsonable(current_config), config_data, config_out):
             mode = _mode(config_path) if config_bytes is not None else NEW_CONFIG_MODE
             replaces.append(_Replace(config_path, config_data, mode, config_bytes, mode))
         if secrets_data is not None and not _unchanged(
@@ -313,47 +314,66 @@ def _dump(path: Path, data: dict[str, Any]) -> bytes:
     return dumped
 
 
-def _same(left: Any, right: Any) -> bool:
-    """Deep equality that also compares types (`1 == True == 1.0` in Python, not in a file)."""
+def _same(left: Any, right: Any, *, numbers: bool = False) -> bool:
+    """Deep equality that also compares types (`1 == True == 1.0` in Python, not in a file).
+
+    With `numbers`, an int and a float (never a bool) are equal when their values are.
+    """
     if type(left) is not type(right):
-        return False
+        return numbers and _number(left) and _number(right) and bool(left == right)
     if isinstance(left, dict):
-        return left.keys() == right.keys() and all(_same(left[k], right[k]) for k in left)
+        return left.keys() == right.keys() and all(
+            _same(left[k], right[k], numbers=numbers) for k in left
+        )
     if isinstance(left, list):
-        return len(left) == len(right) and all(map(_same, left, right))
+        return len(left) == len(right) and all(
+            _same(a, b, numbers=numbers) for a, b in zip(left, right, strict=True)
+        )
     return bool(left == right)
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def _unchanged(
     current_bytes: bytes | None, current: dict[str, Any], data: bytes, new: dict[str, Any]
 ) -> bool:
+    """Whether writing `new` would change nothing: the same bytes, or the same data with an int
+    for a whole float (the browser's JSON round trip turns `21.0` into `21`)."""
     if current_bytes is None:
         return False
-    return current_bytes == data or _same(current, new)
+    return current_bytes == data or _same(current, new, numbers=True)
 
 
 def _write(replaces: Sequence[_Replace]) -> None:
     directories = {replace.path.parent for replace in replaces}
-    for replace in replaces:
-        if replace.original is not None:
-            _write_file(replace.backup, replace.original, SECRETS_MODE, step="backup")
-    for directory in directories:
-        sync_dir(directory)
     temps: list[Path] = []
     try:
         for replace in replaces:
-            try:
-                temps.append(
-                    write_temp(replace.path.parent, replace.path.name, replace.data, replace.mode)
-                )
-            except OSError as exc:
-                raise SaveFailed("temp", replace.path, _reason(exc)) from None
+            temps.append(_temp(replace.path, replace.data, replace.mode, step="temp"))
+        targets = list(temps)
+        # What a failed later rename puts back, staged now: the rollback is then a rename only.
+        restores: dict[Path, Path] = {}
+        for replace in replaces[:-1]:
+            if replace.original is not None:
+                restore = _temp(replace.path, replace.original, replace.original_mode, step="temp")
+                temps.append(restore)
+                restores[replace.path] = restore
+        # The backups only now: a failure before this point leaves the previous ones.
+        for replace in replaces:
+            if replace.original is not None:
+                _write_file(replace.backup, replace.original, SECRETS_MODE, step="backup")
+        for directory in directories:
+            sync_dir(directory)
         done: list[_Replace] = []
-        for replace, temp in zip(replaces, temps, strict=True):
+        for replace, temp in zip(replaces, targets, strict=True):
             try:
                 os.replace(temp, replace.path)
             except OSError as exc:
-                _restore(done)
+                _restore(done, restores)
+                for directory in directories:
+                    sync_dir(directory)
                 raise SaveFailed("replace", replace.path, _reason(exc)) from None
             done.append(replace)
     finally:
@@ -363,12 +383,16 @@ def _write(replaces: Sequence[_Replace]) -> None:
         sync_dir(directory)
 
 
-def _write_file(path: Path, data: bytes, mode: int, *, step: str) -> None:
-    """`data` at `path` through a temporary file and a rename (an entry there is replaced)."""
+def _temp(path: Path, data: bytes, mode: int, *, step: str) -> Path:
     try:
-        temp = write_temp(path.parent, path.name, data, mode)
+        return write_temp(path.parent, path.name, data, mode)
     except OSError as exc:
         raise SaveFailed(step, path, _reason(exc)) from None
+
+
+def _write_file(path: Path, data: bytes, mode: int, *, step: str) -> None:
+    """`data` at `path` through a temporary file and a rename (an entry there is replaced)."""
+    temp = _temp(path, data, mode, step=step)
     try:
         os.replace(temp, path)
     except OSError as exc:
@@ -376,21 +400,21 @@ def _write_file(path: Path, data: bytes, mode: int, *, step: str) -> None:
         raise SaveFailed(step, path, _reason(exc)) from None
 
 
-def _restore(done: Sequence[_Replace]) -> None:
-    """Put back the files already replaced (their backups hold the same bytes)."""
+def _restore(done: Sequence[_Replace], restores: Mapping[Path, Path]) -> None:
+    """Put back the files already replaced, from their staged copies (`restores`; the backups
+    hold the same bytes)."""
     for replace in reversed(done):
         try:
             if replace.original is None:
                 replace.path.unlink(missing_ok=True)
             else:
-                _write_file(replace.path, replace.original, replace.original_mode, step="restore")
-        except (OSError, SaveFailed) as exc:
-            reason = exc.reason if isinstance(exc, SaveFailed) else _reason(exc)
+                os.replace(restores[replace.path], replace.path)
+        except OSError as exc:
             log.error(
                 "settings_restore_failed",
                 path=str(replace.path),
                 backup=str(replace.backup),
-                reason=reason,
+                reason=_reason(exc),
             )
 
 

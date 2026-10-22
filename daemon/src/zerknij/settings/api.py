@@ -28,7 +28,6 @@ logged.
 """
 
 import asyncio
-import datetime
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -56,6 +55,7 @@ from zerknij.platform.service import ServiceInstaller
 from zerknij.settings.files import (
     RawFiles,
     SettingsFileError,
+    jsonable,
     read_raw_files,
     read_raw_secrets,
 )
@@ -112,19 +112,6 @@ def core_model() -> type[BaseModel]:
     return create_model("CoreConfig", __base__=Strict, **fields)
 
 
-def _jsonable(value: Any) -> Any:
-    """A YAML value as JSON: dates as ISO text, other non-JSON values as their `str`."""
-    if value is None or isinstance(value, bool | int | float | str):
-        return value
-    if isinstance(value, list | tuple):
-        return [_jsonable(item) for item in value]
-    if isinstance(value, dict):
-        return {str(key): _jsonable(item) for key, item in value.items()}
-    if isinstance(value, datetime.date):
-        return value.isoformat()
-    return str(value)
-
-
 def _field_paths(
     node: dict[str, Any], root: dict[str, Any], prefix: tuple[str, ...] = ()
 ) -> set[tuple[str, ...]]:
@@ -150,7 +137,7 @@ def _known_values(
         value = raw[name]
         nested = object_schema(field, root)
         if nested is None:
-            values[name] = _jsonable(value)
+            values[name] = jsonable(value)
         elif isinstance(value, Mapping):
             values[name] = _known_values(nested, root, value)
         elif value is None:
@@ -351,7 +338,7 @@ class SettingsApi:
                 },
             }
         return web.json_response(
-            {"revision": files.revision, "config": _jsonable(files.config), "secrets": secrets}
+            {"revision": files.revision, "config": jsonable(files.config), "secrets": secrets}
         )
 
     # --- validate -------------------------------------------------------------------------------
@@ -393,7 +380,7 @@ class SettingsApi:
 
     async def validate(self, request: web.Request) -> web.StreamResponse:
         try:
-            raw_config, changes = self._changes(await request.json())
+            raw_config, changes = self._changes(await request.json(loads=_strict_loads))
         except (ValueError, RecursionError, _BadRequest):
             # `RecursionError`: JSON nested deeper than the parser's recursion limit.
             return error_response("bad_request", BAD_REQUEST_MESSAGE, status=400)

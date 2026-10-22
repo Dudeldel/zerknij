@@ -8,6 +8,7 @@ Errors never carry file content: a YAML error's text quotes the line (in `secret
 a token), so a `SettingsFileError` names only the file.
 """
 
+import datetime
 import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ __all__ = [
     "SECRETS_UNREADABLE",
     "RawFiles",
     "SettingsFileError",
+    "jsonable",
     "parse_file",
     "read_file",
     "read_raw_files",
@@ -86,6 +88,20 @@ def parse_file(data: bytes | None, path: Path, code: str) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise SettingsFileError(code, {"path": str(path)})
     return raw
+
+
+def jsonable(value: Any) -> Any:
+    """A YAML value as JSON (as `GET /config` gives it): dates as ISO text, keys and other
+    non-JSON values as their `str`."""
+    if value is None or isinstance(value, bool | int | float | str):
+        return value
+    if isinstance(value, list | tuple):
+        return [jsonable(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): jsonable(item) for key, item in value.items()}
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    return str(value)
 
 
 def read_raw_files(config_path: Path, secrets_path: Path) -> RawFiles:

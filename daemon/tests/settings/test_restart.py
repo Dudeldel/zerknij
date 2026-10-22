@@ -167,3 +167,35 @@ async def test_pending_restart_cancelled_on_close(open_api: OpenApi) -> None:
     await api.daemon.settings_api.close()
     await asyncio.sleep(RESTART_DELAY_S + 0.1)
     assert service.restarts == 0
+
+
+async def test_close_passes_on_its_own_cancellation(monkeypatch: pytest.MonkeyPatch) -> None:
+    release = asyncio.Event()
+    started = asyncio.Event()
+
+    async def stubborn(self: Restarter) -> None:
+        started.set()
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            await release.wait()  # a restart that takes a while to end
+            raise
+
+    monkeypatch.setattr(Restarter, "_restart", stubborn)
+    restarter = Restarter(
+        FakeServiceInstaller(runs=True), runs_as_service=True, request_stop=lambda: None
+    )
+    restarter.schedule()
+    await started.wait()
+    closing = asyncio.create_task(restarter.close())
+    await asyncio.sleep(0.01)
+    closing.cancel()  # the caller of `close` is cancelled while it waits
+    await asyncio.sleep(0.01)
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await closing
+    # Its own cancellation of the restart task is not passed on.
+    restarter.schedule()
+    await started.wait()
+    release.set()
+    await restarter.close()

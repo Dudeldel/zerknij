@@ -54,7 +54,10 @@ class Restarter:
             try:
                 await task
             except asyncio.CancelledError:
-                pass
+                # Only the restart's own cancellation ends here; the caller's is passed on.
+                current = asyncio.current_task()
+                if current is not None and current.cancelling():
+                    raise
 
     async def _restart(self) -> None:
         await asyncio.sleep(RESTART_DELAY_S)

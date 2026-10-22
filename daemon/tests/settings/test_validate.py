@@ -183,3 +183,14 @@ async def test_deeply_nested_json_is_a_bad_request(open_api: OpenApi) -> None:
     reply = await api.post(VALIDATE_PATH, {"config": {"version": 2, "weather": nested}})
     assert reply.status in (200, 400)
     assert (await api.post(VALIDATE_PATH, {"config": {"version": 2}})).json()["ok"] is True
+
+
+async def test_nan_and_infinity_are_a_bad_request(open_api: OpenApi) -> None:
+    # As for the save: YAML would write them, but they do not read back equal.
+    api = await open_api()
+    for constant in (b"NaN", b"Infinity", b"-Infinity"):
+        body = b'{"config": {"version": 2, "weather": {"latitude": ' + constant + b"}}}"
+        reply = await api.post(VALIDATE_PATH, body)
+        assert reply.status == 400, constant
+        assert reply.json()["ok"] is False
+        assert reply.json()["error"]["code"] == "bad_request"

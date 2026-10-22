@@ -1,6 +1,7 @@
 """Saving the config and secrets: `SettingsWriter` and `PUT /api/v1/settings/config` (plan S11)."""
 
 import errno
+import json
 import logging
 import os
 import stat
@@ -269,12 +270,58 @@ def test_only_the_changed_file_is_replaced(files: Files) -> None:
     assert files.backup(files.config).read_text(encoding="utf-8") == CONFIG_TEXT
 
 
-def test_type_change_is_a_change(files: Files) -> None:
+def test_whole_float_as_int_is_not_a_change(files: Files) -> None:
     files.write(config="version: 2\nweather:\n  latitude: 52.0\n  longitude: 21.0\n")
-    # `52 == 52.0` in Python; the file still has to change.
+    before = files.snapshot()
+    # The browser's JSON turns `52.0` into `52`: the same value, nothing to write.
     config = {"version": 2, "weather": {"latitude": 52, "longitude": 21.0}}
-    assert files.save(config) == Saved(changed=True)
-    assert "latitude: 52\n" in files.config.read_text(encoding="utf-8")
+    assert files.save(config) == Saved(changed=False)
+    assert files.snapshot() == before
+
+
+def test_bool_for_int_is_a_change(files: Files) -> None:
+    text = "version: 2\nweather:\n  enabled: false\n  latitude: 1\n"
+    files.write(config=text)
+    # `True == 1` in Python; in the file it is another value.
+    assert files.save({"version": 2, "weather": {"enabled": False, "latitude": True}}) == Saved(
+        changed=True
+    )
+    assert "latitude: true\n" in files.config.read_text(encoding="utf-8")
+
+
+async def test_untouched_config_from_the_browser_is_not_saved(
+    open_api: OpenApi, config_dir: Path
+) -> None:
+    api = await open_api()
+    local = Files(config_dir)
+    local.write(config="version: 2\n# my note\nweather:\n  latitude: 52.2\n  longitude: 21.0\n")
+    before = local.config.read_bytes()
+    current = await api.json(CONFIG_PATH)
+    assert current["config"]["weather"]["longitude"] == 21.0
+    # What the panel sends back after `JSON.parse` and `JSON.stringify`: `21.0` became `21`.
+    body = {
+        "revision": current["revision"],
+        "config": {"version": 2, "weather": {"latitude": 52.2, "longitude": 21}},
+        "secret_changes": [],
+    }
+    reply = await api.send("PUT", CONFIG_PATH, json.dumps(body).encode())
+    assert (reply.status, reply.json()) == (200, {"ok": True, "restart": "none"})
+    assert local.config.read_bytes() == before
+    assert local.writer.save(body["config"], [], local.revision()) == Saved(changed=False)
+
+
+def test_switched_off_section_compared_in_its_json_form(files: Files) -> None:
+    text = "version: 2\nweather:\n  enabled: false\n  since: 2026-01-01\n  1: x\n"
+    files.write(config=text)
+    before = files.snapshot()
+    # As GET `/config` gives it: the date as text, the key as text.
+    json_form = {"enabled": False, "since": "2026-01-01", "1": "x"}
+    assert files.save({"version": 2, "weather": json_form}) == Saved(changed=False)
+    assert files.snapshot() == before
+    # With another change, the section is written in that form.
+    changed = {"version": 2, "privacy": {"show_counts": True}, "weather": json_form}
+    assert files.save(changed) == Saved(changed=True)
+    assert files.loaded(files.config) == changed
 
 
 def test_invalid_config_writes_nothing(files: Files) -> None:
@@ -335,31 +382,42 @@ def test_symlinked_file_refused(files: Files, tmp_path: Path, name: str) -> None
 
 
 STEPS = [
-    ("temp", "config.yaml.bak-panel"),
-    ("replace", "config.yaml.bak-panel"),
-    ("temp", "secrets.yaml.bak-panel"),
-    ("replace", "secrets.yaml.bak-panel"),
-    ("temp", "config.yaml"),
-    ("temp", "secrets.yaml"),
-    ("replace", "config.yaml"),
-    ("replace", "secrets.yaml"),
+    ("temp", "config.yaml", 1),
+    ("temp", "secrets.yaml", 1),
+    ("temp", "config.yaml", 2),  # the config to put back after a failed secrets rename
+    ("temp", "config.yaml.bak-panel", 1),
+    ("replace", "config.yaml.bak-panel", 1),
+    ("temp", "secrets.yaml.bak-panel", 1),
+    ("replace", "secrets.yaml.bak-panel", 1),
+    ("replace", "config.yaml", 1),
+    ("replace", "secrets.yaml", 1),
 ]
+# Steps before any backup is written: the previous backups stay as they were.
+BEFORE_BACKUPS = 3
+OLD_BACKUPS = {"config.yaml": "older config\n", "secrets.yaml": "older secrets\n"}
 
 
-def inject(monkeypatch: pytest.MonkeyPatch, kind: str, name: str) -> list[str]:
-    """Make the first `write_temp` or `os.replace` aimed at `name` fail; returns the hits."""
+def inject(monkeypatch: pytest.MonkeyPatch, kind: str, name: str, nth: int = 1) -> list[str]:
+    """Make the `nth` `write_temp` or `os.replace` aimed at `name` fail; returns the failures."""
     hits: list[str] = []
+    seen = [0]
     real_temp = save_module.write_temp
     real_replace = os.replace
 
+    def aimed(target: str) -> bool:
+        if target != name:
+            return False
+        seen[0] += 1
+        return seen[0] == nth
+
     def temp(directory: Path, target: str, data: bytes, mode: int) -> Path:
-        if kind == "temp" and target == name and not hits:
+        if kind == "temp" and aimed(target):
             hits.append(target)
             raise OSError(errno.ENOSPC, "No space left on device")
         return real_temp(directory, target, data, mode)
 
     def replace(src: Any, dst: Any) -> None:
-        if kind == "replace" and Path(dst).name == name and not hits:
+        if kind == "replace" and aimed(Path(dst).name):
             hits.append(name)
             raise OSError(errno.EIO, "Input/output error")
         real_replace(src, dst)
@@ -369,12 +427,16 @@ def inject(monkeypatch: pytest.MonkeyPatch, kind: str, name: str) -> list[str]:
     return hits
 
 
-@pytest.mark.parametrize(("kind", "name"), STEPS, ids=[f"{k}-{n}" for k, n in STEPS])
+@pytest.mark.parametrize(("kind", "name", "nth"), STEPS, ids=[f"{k}-{n}-{i}" for k, n, i in STEPS])
 def test_failure_at_each_write_step_leaves_files_consistent(
-    files: Files, monkeypatch: pytest.MonkeyPatch, kind: str, name: str
+    files: Files, monkeypatch: pytest.MonkeyPatch, kind: str, name: str, nth: int
 ) -> None:
     files.write()
-    hits = inject(monkeypatch, kind, name)
+    for target, text in OLD_BACKUPS.items():
+        backup = files.backup(files.dir / target)
+        backup.write_text(text, encoding="utf-8")
+        backup.chmod(0o600)
+    hits = inject(monkeypatch, kind, name, nth)
     with pytest.raises(SaveFailed) as caught:
         files.save(with_jira(10.0), [token(MARKER)])
     assert hits == [name]
@@ -385,15 +447,58 @@ def test_failure_at_each_write_step_leaves_files_consistent(
     assert (_mode(files.config), _mode(files.secrets)) == (0o644, 0o600)
     names = {entry.name for entry in files.dir.iterdir()}
     assert not [n for n in names if n.endswith(".tmp")]
-    # A backup that exists holds the current bytes, 0600.
+    # A backup holds the previous backup, or the current bytes once its step was reached; before
+    # the backups, both are the previous ones.
     for path in (files.config, files.secrets):
         backup = files.backup(path)
-        if backup.exists():
-            assert backup.read_bytes() == path.read_bytes()
-            assert _mode(backup) == 0o600
+        old = OLD_BACKUPS[path.name].encode()
+        if STEPS.index((kind, name, nth)) < BEFORE_BACKUPS:
+            assert backup.read_bytes() == old
+        else:
+            assert backup.read_bytes() in (old, path.read_bytes())
+        assert _mode(backup) == 0o600
     monkeypatch.undo()
     # The writer is usable again: the next save goes through.
     assert files.save(with_jira(10.0), [token("t")]) == Saved(changed=True)
+
+
+def test_rollback_needs_no_new_write(files: Files, monkeypatch: pytest.MonkeyPatch) -> None:
+    files.write()
+    hits = inject(monkeypatch, "replace", "secrets.yaml")
+    real_temp = save_module.write_temp
+    late: list[str] = []
+
+    def temp(directory: Path, target: str, data: bytes, mode: int) -> Path:
+        if hits:  # after the failed rename, the disk takes no new file
+            late.append(target)
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_temp(directory, target, data, mode)
+
+    monkeypatch.setattr(save_module, "write_temp", temp)
+    with pytest.raises(SaveFailed):
+        files.save(with_jira(10.0), [token("t")])
+    assert (hits, late) == (["secrets.yaml"], [])
+    assert files.config.read_text(encoding="utf-8") == CONFIG_TEXT
+    assert _mode(files.config) == 0o644
+    assert not [e.name for e in files.dir.iterdir() if e.name.endswith(".tmp")]
+
+
+def test_rollback_syncs_the_directory(files: Files, monkeypatch: pytest.MonkeyPatch) -> None:
+    files.write()
+    synced: list[Path] = []
+    real_sync = save_module.sync_dir
+    hits = inject(monkeypatch, "replace", "secrets.yaml")
+
+    def sync(directory: Path) -> None:
+        synced.append(directory)
+        real_sync(directory)
+
+    monkeypatch.setattr(save_module, "sync_dir", sync)
+    with pytest.raises(SaveFailed):
+        files.save(with_jira(10.0), [token("t")])
+    assert hits == ["secrets.yaml"]
+    # Once after the backups, once after putting the config back.
+    assert synced == [files.dir, files.dir]
 
 
 def test_concurrent_saves_are_serialized(files: Files, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -448,6 +553,33 @@ async def test_put_saves_and_answers(open_api: OpenApi, config_dir: Path) -> Non
     assert (reply.status, reply.json()) == (200, {"ok": True, "restart": "manual"})
     assert local.loaded(local.config) == with_jira(4.0)
     assert local.loaded(local.secrets)["atlassian"]["jira"]["api_token"] == "fresh"
+
+
+async def test_put_goes_through_the_guard(open_api: OpenApi, config_dir: Path) -> None:
+    api = await open_api()
+    local = Files(config_dir)
+    local.write()
+    before = local.snapshot()
+    current = await api.json(CONFIG_PATH)
+    body = {"revision": current["revision"], "config": weather(7.0), "secret_changes": []}
+    data = json.dumps(body).encode()
+    panel, origin = api.panel, {"Origin": api.panel.origin}
+    json_type = {"Content-Type": "application/json"}
+    for headers, status in (
+        ({**json_type, **api.session}, 403),  # no Origin
+        ({**json_type, "Origin": "http://evil.example", **api.session}, 403),
+        ({**json_type, **origin}, 401),  # no `X-Zerknij-Session`
+        ({**json_type, **origin, "Sec-Fetch-Site": "cross-site", **api.session}, 403),
+    ):
+        reply = await panel.request(
+            "PUT", CONFIG_PATH, cookie=api.cookie, headers=headers, body=data
+        )
+        assert reply.status == status, headers
+        assert local.snapshot() == before
+    # The same body with everything the guard asks for is saved.
+    reply = await api.put(CONFIG_PATH, body)
+    assert reply.status == 200
+    assert local.loaded(local.config) == weather(7.0)
 
 
 async def test_put_error_shapes(open_api: OpenApi, config_dir: Path) -> None:

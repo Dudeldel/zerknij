@@ -170,6 +170,20 @@ def _key(key: object) -> str | int:
     return key if isinstance(key, str | int) and not isinstance(key, bool) else str(key)
 
 
+def config_version_error(version: int) -> FieldError:
+    """`core.error.config_version`: a config version that is not the supported one (also the
+    settings panel's refusal to write version 1)."""
+    # Imported here: config_migration imports ConfigError from this module.
+    from zerknij.config_migration import CONFIG_VERSION
+
+    return FieldError(
+        ("version",),
+        "core.error.config_version",
+        {"version": str(version), "supported": CONFIG_VERSION},
+        f"nieobsługiwana wersja konfiguracji {version} (obsługiwana: {CONFIG_VERSION})",
+    )
+
+
 def validate_config_raw(
     raw: Mapping[str, Any],
     *,
@@ -197,13 +211,7 @@ def validate_config_raw(
     if version == 1:
         raw = migrate_config_1_to_2(raw)
     elif version != CONFIG_VERSION:
-        error = FieldError(
-            ("version",),
-            "core.error.config_version",
-            {"version": str(version), "supported": CONFIG_VERSION},
-            f"nieobsługiwana wersja konfiguracji {version} (obsługiwana: {CONFIG_VERSION})",
-        )
-        return None, [error]
+        return None, [config_version_error(version)]
     specs = {spec.id: spec for spec in (known_sections() if sections is None else sections)}
     errors: list[FieldError] = []
     config: Config | None = None
