@@ -23,6 +23,7 @@ from tests.settings.conftest import Api, OpenApi
 from tests.settings.test_access import Reply
 from tests.test_app import TOKEN, make_daemon
 from zerknij.core.checks import Check, check_to_json
+from zerknij.core.clock import TZ
 from zerknij.core.i18n import Message
 from zerknij.core.setup import (
     ChooseStep,
@@ -122,21 +123,46 @@ def test_wizard_steps() -> None:
 # --- connected -----------------------------------------------------------------------------------
 
 
+def disconnected(hub: MailHub) -> Check:
+    """`doctor`'s line for a disconnected extension (`doctor._extension_checks`)."""
+    since = hub.health().since
+    assert since is not None
+    return Check(
+        "check_name.extension",
+        False,
+        "check.extension_disconnected",
+        {"since": since.astimezone(TZ).strftime("%Y-%m-%d %H:%M")},
+        name_params={"name": "thunderbird"},
+    )
+
+
 async def test_wait_until_the_add_on_reports_its_accounts() -> None:
     hub = FakeHub(connected=False)
-    assert await wait_connected(context(state=hub)) == WaitOutcome(done=False)
+    assert await wait_connected(context(state=hub)) == WaitOutcome(
+        done=False, line=disconnected(hub)
+    )
     hub.is_connected = True
     # Connected, but no `mail_state` yet: the accounts are what the next step needs.
-    assert await wait_connected(context(state=hub)) == WaitOutcome(done=False)
+    assert await wait_connected(context(state=hub)) == WaitOutcome(
+        done=False,
+        line=Check(
+            "check_name.extension",
+            True,
+            "mail.setup.connected.no_accounts_yet",
+            {"version": "0.1.0"},
+            name_params={"name": "thunderbird"},
+        ),
+    )
     hub.report(WORK_EMAIL)
     outcome = await wait_connected(context(state=hub))
     assert outcome.done is True
+    # Named as in `doctor` (the hub's key), so both read the same.
     assert outcome.line == Check(
         "check_name.extension",
         True,
         "check.extension_connected",
         {"version": "0.1.0"},
-        name_params={"name": "Thunderbird"},
+        name_params={"name": "thunderbird"},
     )
 
 
@@ -153,18 +179,23 @@ async def test_a_disabled_module_gives_its_reason() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "reason",
-    [Message("disabled.no_section", {"section": "mail"}), Message("disabled.switched_off")],
-)
-async def test_a_section_the_daemon_has_not_read_yet_needs_a_restart(reason: Message) -> None:
-    """After the `enable` save on a daemon that is no service ("restart by hand")."""
-    outcome = await wait_connected(context(disabled=reason))
+async def test_a_switched_off_section_needs_a_restart() -> None:
+    """After the `enable` save (which dropped `enabled: false`) on a daemon that is no service:
+    the file holds a section to read."""
+    outcome = await wait_connected(context(disabled=Message("disabled.switched_off")))
     assert outcome.line is not None
     assert (outcome.line.code, outcome.line.hint_code) == (
-        reason.code,
+        "disabled.switched_off",
         "mail.setup.connected.restart",
     )
+
+
+async def test_no_restart_hint_without_a_section() -> None:
+    """The wizard cannot tell whether the file has the section by now: no hint."""
+    reason = Message("disabled.no_section", {"section": "mail"})
+    outcome = await wait_connected(context(disabled=reason))
+    assert outcome.line == Check.from_message("check_name.module", False, reason, {"id": "mail"})
+    assert outcome.line.hint_code is None
 
 
 async def test_no_hub_and_no_reason_keeps_waiting() -> None:
@@ -264,7 +295,6 @@ async def test_the_wizard_without_a_section(open_api: OpenApi, config_dir: Path)
             False,
             "disabled.no_section",
             {"section": "mail"},
-            hint_code="mail.setup.connected.restart",
             name_params={"id": "mail"},
         )
     )
@@ -285,8 +315,9 @@ async def test_the_running_module_waits_for_the_add_on(open_api: OpenApi) -> Non
     hub = api.daemon.extensions["thunderbird"]
     assert api.daemon.module("mail").setup_state is hub
 
+    assert isinstance(hub, MailHub)
     reply = await post(api, "connected", {"op": "poll"})
-    assert reply.json() == {"done": False, "line": None}
+    assert reply.json() == {"done": False, "line": check_to_json(disconnected(hub))}
 
     base = f"http://127.0.0.1:{api.daemon.server.bound_port}"
     async with aiohttp.ClientSession() as http:
@@ -303,7 +334,7 @@ async def test_the_running_module_waits_for_the_add_on(open_api: OpenApi) -> Non
                 True,
                 "check.extension_connected",
                 {"version": "0.1.0"},
-                name_params={"name": "Thunderbird"},
+                name_params={"name": "thunderbird"},
             )
         )
         assert reply.json() == {"done": True, "line": connected}
@@ -327,19 +358,6 @@ async def test_the_running_module_waits_for_the_add_on(open_api: OpenApi) -> Non
         await ws.close()
 
 
-def step_for_field(spec: SetupSpec, path: list[Any]) -> str | None:
-    """The form step a save error's path (`[<owner>, ...]`) points at, as the panel finds it
-    (`stepForField` in `settings_ui/lib/wizard_machine.js`)."""
-    below = [str(part) for part in path[1:]]
-    for step in spec.steps:
-        if isinstance(step, FormStep):
-            for field in step.fields:
-                keys = field.split(".")
-                if all(i >= len(below) or below[i] == key for i, key in enumerate(keys)):
-                    return step.key
-    return None
-
-
 async def test_an_empty_webmail_url_fails_the_save_at_details(
     open_api: OpenApi, config_dir: Path
 ) -> None:
@@ -349,11 +367,12 @@ async def test_an_empty_webmail_url_fails_the_save_at_details(
     draft = {"accounts": [account(WORK_EMAIL, WORK_EMAIL, {"url": ""})]}
     reply = await post(api, "save", {"op": "save", "base": {}, "draft": draft})
     assert reply.status == 400, reply.text
-    errors = reply.json()["errors"]
-    # The union of `webmail` reports both of its arms; each points at the account's field.
-    url_error = next(error for error in errors if error["code"] == "mail.error.webmail_url")
-    assert url_error["path"] == ["mail", "accounts", 0, "webmail", "WebmailUrlConfig", "url"]
-    assert {step_for_field(MAIL_SETUP, error["path"]) for error in errors} == {"details"}
+    # The union of `webmail` reports both of its arms. `tests/settings_ui/wizard_machine.test.js`
+    # ("mail save errors point at details") feeds these paths to the panel's `stepForField`.
+    assert [(error["path"], error["code"]) for error in reply.json()["errors"]] == [
+        (["mail", "accounts", 0, "webmail", "literal['gmail']"], "literal_error"),
+        (["mail", "accounts", 0, "webmail", "WebmailUrlConfig", "url"], "mail.error.webmail_url"),
+    ]
     assert (config_dir / "config.yaml").read_bytes() == before
 
 

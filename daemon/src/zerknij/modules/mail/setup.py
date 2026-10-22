@@ -13,6 +13,7 @@ from dataclasses import replace
 from typing import Any
 
 from zerknij.core.checks import Check
+from zerknij.core.clock import TZ
 from zerknij.core.setup import (
     JSON,
     ChooseStep,
@@ -32,9 +33,13 @@ __all__ = ["MAIL_SETUP", "account_options", "apply_accounts", "wait_connected"]
 
 # Domains whose accounts open in Gmail (a link to the message); others get a URL to fill in.
 GMAIL_DOMAINS = frozenset({"gmail.com", "googlemail.com"})
-# Reasons that mean the daemon has not read the saved section yet (a restart by hand).
-RESTART_REASONS = frozenset({"disabled.no_section", "disabled.switched_off"})
+# The one reason a restart by hand may cure at the wait: the `enable` save dropped
+# `enabled: false` from a section the file holds, and the daemon has not read it yet. No hint for
+# `disabled.no_section`: the wizard cannot tell whether the file has the section by now.
+RESTART_REASON = "disabled.switched_off"
 RESTART_HINT = "mail.setup.connected.restart"
+# As `doctor` prints since when an extension is disconnected.
+SINCE = "%Y-%m-%d %H:%M"
 
 
 def _hub(ctx: SetupContext) -> MailHub | None:
@@ -42,7 +47,8 @@ def _hub(ctx: SetupContext) -> MailHub | None:
 
 
 async def wait_connected(ctx: SetupContext) -> WaitOutcome:
-    """Done once the add-on is connected and has sent its accounts; while the module does not
+    """Done once the add-on is connected and has sent its accounts. The lines read as `doctor`'s
+    for the extension (its name as the hub's key, the time as there); while the module does not
     run, the line says why (the loader's reason)."""
     hub = _hub(ctx)
     if hub is None:
@@ -50,17 +56,38 @@ async def wait_connected(ctx: SetupContext) -> WaitOutcome:
         if reason is None:
             return WaitOutcome(done=False)
         line = Check.from_message("check_name.module", False, reason, {"id": ctx.owner})
-        if reason.code in RESTART_REASONS:
+        if reason.code == RESTART_REASON:
             line = replace(line, hint_code=RESTART_HINT)
         return WaitOutcome(done=False, line=line)
-    if not hub.connected or hub.mail_state is None:
-        return WaitOutcome(done=False)
+    health = hub.health()
+    name = {"name": hub.name}
+    if not health.connected:
+        # The hub always knows since when (from its start, or its last disconnect).
+        since = "?" if health.since is None else health.since.astimezone(TZ).strftime(SINCE)
+        line = Check(
+            "check_name.extension",
+            False,
+            "check.extension_disconnected",
+            {"since": since},
+            name_params=name,
+        )
+        return WaitOutcome(done=False, line=line)
+    if hub.mail_state is None:
+        # Connected; the add-on sends its accounts right after the handshake.
+        line = Check(
+            "check_name.extension",
+            True,
+            "mail.setup.connected.no_accounts_yet",
+            {"version": str(health.version)},
+            name_params=name,
+        )
+        return WaitOutcome(done=False, line=line)
     line = Check(
         "check_name.extension",
         True,
         "check.extension_connected",
-        {"version": str(hub.health().version)},
-        name_params={"name": hub.label},
+        {"version": str(health.version)},
+        name_params=name,
     )
     return WaitOutcome(done=True, line=line)
 
@@ -104,12 +131,14 @@ async def apply_accounts(ctx: SetupContext) -> StepOutcome:
     """The chosen addresses as `accounts`: configured entries kept as they are (in config order),
     new ones after them in the order chosen, with the address as the label."""
     chosen = ctx.inputs.get("chosen")
-    if not isinstance(chosen, list) or not all(isinstance(email, str) for email in chosen):
+    addresses = (
+        [item for item in chosen if isinstance(item, str)] if isinstance(chosen, list) else []
+    )
+    if not isinstance(chosen, list) or len(addresses) != len(chosen):
         raise ValueError("chosen must be a list of addresses")
     wanted: dict[str, str] = {}
-    for email in chosen:
-        assert isinstance(email, str)
-        wanted.setdefault(email.casefold(), email)
+    for address in addresses:
+        wanted.setdefault(address.casefold(), address)
     accounts: list[JSON] = []
     for entry in _entries(ctx.draft):
         email = _email(entry)

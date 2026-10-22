@@ -17,6 +17,7 @@
   "mail.setup.accounts.body": "Zaznacz konta do pokazania na ekranie. Lista to adresy kont, które zgłasza dodatek, oraz konta już skonfigurowane. Pusta lista: Thunderbird nie ma kont pocztowych albo dodatek jeszcze ich nie przesłał; dodaj konto w Thunderbirdzie, wróć i wejdź tu ponownie.",
   "mail.setup.accounts.title": "Konta",
   "mail.setup.connected.body": "Uruchom Thunderbird z dodatkiem Zerknij. W opcjach dodatku ustaw adres daemona i token API, a potem „Zapisz” (docs/setup.md, Thunderbird). Krok kończy się, gdy dodatek połączy się i prześle swoje konta.",
+  "mail.setup.connected.no_accounts_yet": "połączone, wersja {version}; czekam na konta z dodatku",
   "mail.setup.connected.restart": "Uruchom daemona ponownie, żeby wczytał zapisaną sekcję mail.",
   "mail.setup.connected.title": "Dodatek w Thunderbirdzie",
   "mail.setup.details.body": "Nadaj kontom krótkie nazwy na ekran. Konta Gmail otwierają wiadomość w Gmailu; dla innych podaj adres https:// skrzynki w webmailu.",

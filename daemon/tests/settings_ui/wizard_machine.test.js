@@ -209,6 +209,28 @@ test("error path to its form step", () => {
   assert.equal(stepForField(WIZARD, ["sample"]), null);
 });
 
+// As `GET /api/v1/settings/schema` lists the mail wizard (`MAIL_SETUP.to_json()`).
+const MAIL_WIZARD = Object.freeze({
+  steps: [
+    { kind: "save", key: "enable" },
+    { kind: "wait", key: "connected", interval_s: 2.0 },
+    { kind: "choose", key: "accounts", field: null, multiple: true, search: false, apply: true },
+    { kind: "form", key: "details", fields: ["accounts"], secret_fields: [], inputs: [], submit: false },
+    { kind: "save", key: "save" },
+  ],
+});
+
+test("mail save errors point at details", () => {
+  // The paths of an empty webmail URL as the daemon answers the save (both arms of the union;
+  // `tests/modules/mail/test_setup.py::test_an_empty_webmail_url_fails_the_save_at_details`).
+  const details = MAIL_WIZARD.steps.findIndex((step) => step.key === "details");
+  assert.equal(stepForField(MAIL_WIZARD, ["mail", "accounts", 0, "webmail", "literal['gmail']"]), details);
+  assert.equal(
+    stepForField(MAIL_WIZARD, ["mail", "accounts", 0, "webmail", "WebmailUrlConfig", "url"]),
+    details,
+  );
+});
+
 test("request bodies carry the draft, the typed secrets and the step's inputs", () => {
   let state = editSecret(at("details"), "jira.api_token", "t");
   state = setInput(state, "note", "hi");

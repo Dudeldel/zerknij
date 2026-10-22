@@ -17,6 +17,7 @@
   "mail.setup.accounts.body": "Tick the accounts to show on the display. The list holds the addresses the add-on reports and the accounts already configured. An empty list: Thunderbird has no mail accounts, or the add-on has not sent them yet; add an account in Thunderbird, go back and come here again.",
   "mail.setup.accounts.title": "Accounts",
   "mail.setup.connected.body": "Start Thunderbird with the Zerknij add-on. In the add-on's options set the daemon address and the API token, then \"Zapisz\" (docs/setup.md, Thunderbird). The step ends when the add-on connects and sends its accounts.",
+  "mail.setup.connected.no_accounts_yet": "connected, version {version}; waiting for the add-on's accounts",
   "mail.setup.connected.restart": "Restart the daemon so it reads the saved mail section.",
   "mail.setup.connected.title": "The Thunderbird add-on",
   "mail.setup.details.body": "Give the accounts short labels for the display. Gmail accounts open the message in Gmail; for others give the https:// address of the webmail inbox.",
