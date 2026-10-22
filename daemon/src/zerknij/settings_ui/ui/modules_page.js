@@ -1,8 +1,10 @@
 // The module list (registry order: name, switch, state) and a module's page (its switch, status
-// card and form). The switch edits the draft by `toggleModule`'s rules; the normal save applies it.
+// card and form, or the macros module's own editor). The switch edits the draft by
+// `toggleModule`'s rules; the normal save applies it.
 import { moduleIsOn } from "../lib/draft.js";
 import { routeHash } from "../lib/routes.js";
 import { html } from "./html.js";
+import { MacrosPage } from "./macros_page.js";
 import { SectionForm } from "./section_form.js";
 import { ModuleStatusCard } from "./status_card.js";
 
@@ -69,5 +71,6 @@ export function ModulePage(props) {
       onWizard=${onWizard}
     />
     ${section.editor === "form" ? html`<${SectionForm} ...${props} />` : null}
+    ${section.editor === "macros" ? html`<${MacrosPage} ...${props} />` : null}
   </section>`;
 }

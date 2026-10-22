@@ -631,6 +631,149 @@ main.with-bar {
   white-space: nowrap;
 }
 
+/* Macros page. */
+
+.macros-page {
+  display: grid;
+  gap: 1rem;
+}
+
+.macros {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.macro-row {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.macro-row.invalid {
+  padding-left: 0.6rem;
+  border-left: 4px solid var(--error);
+}
+
+.macro-head {
+  display: grid;
+  grid-template-columns: auto minmax(6rem, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.macro-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.macro-label {
+  font-weight: 600;
+}
+
+.macro-id {
+  color: var(--muted);
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--error);
+  background: var(--error-bg);
+}
+
+.confirm p {
+  margin: 0;
+}
+
+button.danger {
+  background: var(--error);
+  border-color: var(--error);
+  color: var(--bg);
+}
+
+.macro-form {
+  display: grid;
+  gap: 0.9rem;
+  padding-left: 2.25rem;
+}
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.6rem, 1fr));
+  gap: 0.35rem;
+}
+
+.icon-choice,
+.swatch {
+  display: grid;
+  place-items: center;
+  padding: 0.3rem;
+  border: 2px solid transparent;
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.icon-choice:hover,
+.swatch:hover {
+  background: var(--panel);
+}
+
+.icon-choice:has(input:checked),
+.swatch:has(input:checked) {
+  border-color: var(--fg);
+}
+
+.icon-choice:has(input:focus-visible),
+.swatch:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.swatch svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.env-row,
+.add-step,
+.favorites li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.env-row input {
+  flex: 1 1 10rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.favorites {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding-left: 1.4rem;
+}
+
+.add-macro {
+  justify-self: start;
+}
+
 /* Restart overlay. */
 
 .overlay {
@@ -651,6 +794,18 @@ main.with-bar {
 
   .module-row .state {
     grid-column: 1 / -1;
+  }
+
+  .macro-head {
+    grid-template-columns: auto 1fr;
+  }
+
+  .macro-head .row-actions {
+    grid-column: 1 / -1;
+  }
+
+  .macro-form {
+    padding-left: 0;
   }
 
   .top .actions {
