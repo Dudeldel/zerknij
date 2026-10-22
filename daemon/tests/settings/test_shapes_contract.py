@@ -130,6 +130,20 @@ class _Shapes(BaseModel):
     lists: Literal["all"] | list[str] = "all"
 
 
+class _OptionalLiteral(BaseModel):
+    a: Literal["x", "y"] | None = None
+    b: Literal["x"] | None = None
+
+
+def test_optional_literal_fields_render() -> None:
+    schema = section_schema(_OptionalLiteral)
+    assert {name: shape_of(f, schema) for name, f in schema["properties"].items()} == {
+        "a": Shape.OPTIONAL,
+        "b": Shape.OPTIONAL,
+    }
+    assert unsupported_paths(schema) == []
+
+
 def test_shapes_of_sample_fields() -> None:
     schema = section_schema(_Shapes)
     shapes = {name: shape_of(field, schema) for name, field in schema["properties"].items()}

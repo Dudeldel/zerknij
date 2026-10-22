@@ -155,10 +155,13 @@ def _children(
     if shape is Shape.FIXED_KEY_MAP:
         return _children(node["additionalProperties"], root, Shape.OBJECT, path)
     if shape in (Shape.OPTIONAL, Shape.CONSTANT_OR):
+        # An optional keeps its one non-null option (even a constant); a constant-or drops the
+        # constant and keeps the other.
         rest = [
             option
             for option in node["anyOf"]
-            if option != _NULL and not _is_constant(resolve_ref(option, root))
+            if option != _NULL
+            and (shape is Shape.OPTIONAL or not _is_constant(resolve_ref(option, root)))
         ]
         inner = shape_of(rest[0], root)
         assert inner is not None
