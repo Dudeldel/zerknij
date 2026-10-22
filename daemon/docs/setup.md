@@ -594,6 +594,8 @@ The first way to set Claude up: `uv run zerknij settings`, the Claude card, its 
 2. **Hooki Claude Code** (Claude Code hooks), "Zainstaluj hooki": the same as `uv run zerknij claude-hooks install` (below): the added events or "już zainstalowane" (already installed), the copy of the previous `settings.json` and the hook script's path.
 3. **Pierwsze zdarzenie** (first event): send any prompt in Claude Code; the wizard ends when the daemon receives a hook after the step began. A section switched off with `enabled: false` makes this step say "nie działa" (not running): turn the module on, save and restart the daemon.
 
+The wizard writes the hook entries into the Claude Code settings of `CLAUDE_CONFIG_DIR` (default `~/.claude`), so an experimental instance (with `ZERKNIJ_CONFIG_DIR` set) adds its own entries there, next to the service's, unless `CLAUDE_CONFIG_DIR` points elsewhere; remove them with `uv run zerknij claude-hooks uninstall` in the instance's environment.
+
 The manual way below stays.
 
 ### ccusage and config

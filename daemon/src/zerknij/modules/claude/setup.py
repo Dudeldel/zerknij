@@ -56,8 +56,12 @@ async def check(ctx: SetupContext) -> StepOutcome:
     """
     config = ClaudeConfig.model_validate(dict(ctx.draft))
     mask = ctx.state.mask if isinstance(ctx.state, ClaudeSetupState) else _no_mask
-    usage = await check_claude_usage(config, clock=ctx.clock, http_factory=ctx.http, mask=mask)
-    ccusage = await check_ccusage(config, clock=ctx.clock)
+    # At once: up to ~10 s for the limits and ~22 s for ccusage would overrun the engine's 30 s
+    # one after the other. Each turns its expected failures into a line.
+    usage, ccusage = await asyncio.gather(
+        check_claude_usage(config, clock=ctx.clock, http_factory=ctx.http, mask=mask),
+        check_ccusage(config, clock=ctx.clock),
+    )
     lines = tuple(
         line if line.ok else dataclasses.replace(line, hint_code="claude.hint.form")
         for line in (usage, ccusage)

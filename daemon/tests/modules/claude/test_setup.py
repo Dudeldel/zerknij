@@ -1,6 +1,7 @@
 """The Claude wizard (plan S18): the check of limits and ccusage, the hooks action and the wait for
 the first hook event."""
 
+import asyncio
 import json
 import threading
 from collections.abc import Callable, Iterator, Mapping
@@ -22,6 +23,7 @@ from tests.modules.claude.test_usage import fixture as usage_fixture
 from tests.modules.claude.test_usage import write_credentials
 from tests.test_app import AUTH, make_daemon, post_hook
 from zerknij import paths
+from zerknij.core.checks import Check
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
@@ -176,6 +178,33 @@ async def test_check_without_a_running_module_still_runs(
     draft = {"credentials_file": str(credentials), "ccusage_command": command}
     outcome = await run_check(context(clock, draft=draft, state=None))
     assert outcome.ok is True
+
+
+async def test_check_runs_both_checks_at_once(
+    clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Up to ~10 s for the limits and ~22 s for ccusage: one after the other they would overrun
+    # the engine's 30 s and lose both lines. Each fake waits for the other to have started.
+    usage_started, ccusage_started = asyncio.Event(), asyncio.Event()
+
+    async def usage(*_args: Any, **_kwargs: Any) -> Check:
+        usage_started.set()
+        await ccusage_started.wait()
+        return Check("claude.check_name.usage", True, "check.message", {"message": "limity"})
+
+    async def ccusage(*_args: Any, **_kwargs: Any) -> Check:
+        ccusage_started.set()
+        await usage_started.wait()
+        return Check("claude.check_name.ccusage", False, "check.message", {"message": "stat"})
+
+    monkeypatch.setattr(claude_setup, "check_claude_usage", usage)
+    monkeypatch.setattr(claude_setup, "check_ccusage", ccusage)
+    outcome = await asyncio.wait_for(run_check(context(clock)), timeout=2)
+    assert outcome.ok is True
+    assert lines(outcome.lines) == [
+        "✔ claude: limity: limity",
+        f"✘ claude: ccusage: stat {FORM_HINT}",
+    ]
 
 
 async def test_check_closes_its_client(
