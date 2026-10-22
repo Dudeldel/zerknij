@@ -129,3 +129,25 @@ export function toggleModule(config, id, on, { defaultEnabled, hasWizard, requir
   if (unconfigured && required) return { config, open: "form" };
   return { config: setAt(config, [id], rest), open: "none" };
 }
+
+// Whether module `id` is on in the draft, as the config loader reads the file: a section is on
+// unless it says `enabled: false`; no section (or an empty `id:`) is on only by default.
+export function moduleIsOn(config, id, defaultEnabled) {
+  const value = own(config, id) ? config[id] : undefined;
+  if (value === undefined || value === null) return defaultEnabled;
+  return isSection(value) ? value.enabled !== false : true;
+}
+
+// The pending secrets changes (`{section: {dotted path: change}}`) with one field's change set,
+// or dropped when `change` is null; an emptied section goes too.
+export function setSecretChange(changes, section, path, change) {
+  const fields = own(changes, section) ? changes[section] : {};
+  if (change === null) {
+    if (!own(fields, path)) return changes;
+    const { [path]: dropped, ...rest } = fields;
+    if (Object.keys(rest).length > 0) return setAt(changes, [section], rest);
+    const { [section]: emptied, ...others } = changes;
+    return others;
+  }
+  return setAt(changes, [section, path], change);
+}

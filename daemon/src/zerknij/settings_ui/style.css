@@ -1,14 +1,362 @@
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
+  line-height: 1.4;
+  --bg: #ffffff;
+  --fg: #1d1d1f;
+  --muted: #5f6368;
+  --line: #d0d4d9;
+  --panel: #f4f6f8;
+  --accent: #1a66d2;
+  --accent-fg: #ffffff;
+  --error: #b3261e;
+  --error-bg: #fdecea;
+  --ok: #1e7b34;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181a;
+    --fg: #e8eaed;
+    --muted: #9aa0a6;
+    --line: #3c4043;
+    --panel: #202124;
+    --accent: #8ab4f8;
+    --accent-fg: #17181a;
+    --error: #f28b82;
+    --error-bg: #3b2321;
+    --ok: #81c995;
+  }
 }
 
 body {
   margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+a {
+  color: var(--accent);
 }
 
 main {
   max-width: 60rem;
   margin: 0 auto;
   padding: 1rem;
+}
+
+/* Header: title, pages, language and save. */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.top h1 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.top nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.top nav a {
+  text-decoration: none;
+  padding: 0.25rem 0;
+  border-bottom: 2px solid transparent;
+}
+
+.top nav a[aria-current="page"] {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
+
+.top .actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-left: auto;
+}
+
+.language {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+/* Notices. */
+
+.notice {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid var(--ok);
+  background: var(--panel);
+}
+
+.notice.error {
+  border-left-color: var(--error);
+  background: var(--error-bg);
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice ul {
+  margin: 0.4rem 0 0;
+}
+
+/* Module list. */
+
+.modules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.module-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(8rem, 10rem) 1fr;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.module-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.state {
+  color: var(--muted);
+}
+
+/* Forms. */
+
+.section-form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field.check {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
+.field.check > :not(input, label) {
+  grid-column: 1 / -1;
+}
+
+.field label,
+.field .label {
+  font-weight: 600;
+}
+
+.field input[type="text"],
+.field input[type="number"],
+.field input[type="password"],
+.field select,
+.field textarea {
+  max-width: 36rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.field input:disabled {
+  color: var(--muted);
+  background: var(--panel);
+}
+
+.field.invalid > input,
+.field.invalid > select,
+.field.invalid > textarea,
+.field.invalid .secret-input input {
+  border-color: var(--error);
+}
+
+.help,
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.note {
+  font-style: italic;
+}
+
+.errors {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--error);
+  font-size: 0.9rem;
+}
+
+.group {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.group.invalid {
+  border-color: var(--error);
+}
+
+.group > legend {
+  padding: 0 0.3rem;
+  font-weight: 600;
+}
+
+.group.absent {
+  padding-bottom: 0;
+}
+
+.group.row {
+  background: var(--panel);
+}
+
+.group > button {
+  justify-self: start;
+}
+
+.row-actions,
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.nested {
+  margin-left: 1rem;
+}
+
+.raw {
+  margin: 0;
+  padding: 0.5rem;
+  max-height: 16rem;
+  overflow: auto;
+  background: var(--panel);
+  border-radius: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.secret-state {
+  margin-left: 0.4rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.secret-state.set {
+  color: var(--ok);
+}
+
+.secret-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.secret-input input {
+  flex: 1 1 16rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Restart overlay. */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.55);
+  color: #ffffff;
+  font-size: 1.3rem;
+}
+
+@media (max-width: 40rem) {
+  .module-row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .module-row .state {
+    grid-column: 1 / -1;
+  }
+
+  .top .actions {
+    margin-left: 0;
+  }
 }

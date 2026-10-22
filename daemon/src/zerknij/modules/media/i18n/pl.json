@@ -3,5 +3,7 @@
   "media.check.running": "odtwarzacz działa",
   "media.check_name": "media ({player})",
   "media.error.player_name": "niepoprawna nazwa odtwarzacza MPRIS",
+  "media.field.player.help": "Nazwa odtwarzacza MPRIS bez przedrostka org.mpris.MediaPlayer2., np. spotify.",
+  "media.field.player.label": "Odtwarzacz",
   "media.name": "Muzyka"
 }

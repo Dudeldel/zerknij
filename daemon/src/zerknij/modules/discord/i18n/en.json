@@ -4,5 +4,7 @@
   "discord.check.running": "Discord is running",
   "discord.check_name": "Discord",
   "discord.error.command": "discord.command must be a non-empty list of non-empty strings without a NUL character",
+  "discord.field.command.help": "The program and arguments of the discord.open action, run through bash -lc.",
+  "discord.field.command.label": "Discord command",
   "discord.name": "Discord"
 }

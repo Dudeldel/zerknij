@@ -7,7 +7,9 @@ import {
   listInsert,
   listMove,
   listRemove,
+  moduleIsOn,
   setAt,
+  setSecretChange,
   toggleModule,
   unsetAt,
 } from "../../src/zerknij/settings_ui/lib/draft.js";
@@ -170,4 +172,32 @@ test("switch on a section that holds nothing but enabled: false, with required f
 
 test("switch on a non-object section value is treated as no section", () => {
   assert.deepEqual(toggleModule(freeze({ media: null }), "media", true, plain).config, { media: {} });
+});
+
+test("moduleIsOn reads the draft as the loader does", () => {
+  assert.equal(moduleIsOn({ weather: { latitude: 1 } }, "weather", false), true);
+  assert.equal(moduleIsOn({ weather: { enabled: false, latitude: 1 } }, "weather", false), false);
+  assert.equal(moduleIsOn({ weather: { enabled: true } }, "weather", false), true);
+  assert.equal(moduleIsOn({}, "weather", false), false);
+  assert.equal(moduleIsOn({}, "claude", true), true);
+  assert.equal(moduleIsOn({ mic: null }, "mic", false), false);
+  assert.equal(moduleIsOn({ mic: null }, "mic", true), true);
+  assert.equal(moduleIsOn({ claude: { enabled: false } }, "claude", true), false);
+  assert.equal(moduleIsOn(Object.create({ weather: {} }), "weather", false), false);
+});
+
+test("setSecretChange adds, replaces and drops one pending change without mutating", () => {
+  const empty = freeze({});
+  const one = setSecretChange(empty, "atlassian", "jira.api_token", { op: "set", value: "x" });
+  assert.deepEqual(one, { atlassian: { "jira.api_token": { op: "set", value: "x" } } });
+  assert.deepEqual(empty, {});
+  freeze(one);
+  const two = setSecretChange(one, "atlassian", "jira.email", { op: "remove" });
+  assert.deepEqual(two.atlassian, {
+    "jira.api_token": { op: "set", value: "x" },
+    "jira.email": { op: "remove" },
+  });
+  const dropped = setSecretChange(two, "atlassian", "jira.api_token", null);
+  assert.deepEqual(dropped, { atlassian: { "jira.email": { op: "remove" } } });
+  assert.deepEqual(setSecretChange(dropped, "atlassian", "jira.email", null), {});
 });

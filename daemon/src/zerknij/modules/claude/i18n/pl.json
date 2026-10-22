@@ -9,6 +9,14 @@
   "claude.check_name.hooks": "claude: hooki",
   "claude.check_name.usage": "claude: limity",
   "claude.error.ccusage_command": "ccusage_command musi być niepustą listą niepustych napisów",
+  "claude.field.ccusage_command.help": "Program i argumenty uruchamiające ccusage, np. ścieżki node i ccusage z nvm.",
+  "claude.field.ccusage_command.label": "Polecenie ccusage",
+  "claude.field.credentials_file.help": "Plik poświadczeń Claude Code, z którego daemon tylko czyta, by pobrać limity planu.",
+  "claude.field.credentials_file.label": "Plik poświadczeń",
+  "claude.field.stats_interval_s.help": "Co ile sekund liczyć statystyki z ccusage (koszt to szacunek po cenach API); najmniej 60.",
+  "claude.field.stats_interval_s.label": "Odświeżanie statystyk (s)",
+  "claude.field.usage_interval_s.help": "Co ile sekund odczytywać limity planu; najmniej 60.",
+  "claude.field.usage_interval_s.label": "Odświeżanie limitów (s)",
   "claude.hint.hooks_install": "(zerknij claude-hooks install)",
   "claude.name": "Claude"
 }

@@ -19,6 +19,12 @@
   "codex.check_name.trust": "codex: zaufanie hooków",
   "codex.check_name.usage": "codex: limity",
   "codex.error.codex_command": "codex_command musi być niepustym napisem albo listą niepustych napisów",
+  "codex.field.codex_command.help": "Program i argumenty uruchamiające codex; gdy usługa nie znajduje właściwego node, podaj ścieżki node i codex.",
+  "codex.field.codex_command.label": "Polecenie Codex",
+  "codex.field.codex_home.help": "Puste: $CODEX_HOME, a bez niego ~/.codex.",
+  "codex.field.codex_home.label": "Katalog danych Codex",
+  "codex.field.usage_interval_s.help": "Co ile sekund odczytywać limity planu; najmniej 60.",
+  "codex.field.usage_interval_s.label": "Odświeżanie limitów (s)",
   "codex.hint.hooks_install": "(zerknij codex-hooks install)",
   "codex.name": "Codex"
 }

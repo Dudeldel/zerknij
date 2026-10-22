@@ -1,5 +1,11 @@
 {
   "weather.check.forecast": "{temp} °C, {description}",
   "weather.check_name": "weather",
+  "weather.field.interval_s.help": "How often to fetch the forecast, in seconds; at least 60.",
+  "weather.field.interval_s.label": "Refresh interval (s)",
+  "weather.field.latitude.help": "Where the forecast is for, in degrees from -90 to 90 (e.g. 52.2297 for Warsaw).",
+  "weather.field.latitude.label": "Latitude",
+  "weather.field.longitude.help": "In degrees from -180 to 180 (e.g. 21.0122 for Warsaw).",
+  "weather.field.longitude.label": "Longitude",
   "weather.name": "Weather"
 }

@@ -1,5 +1,11 @@
 {
   "weather.check.forecast": "{temp} °C, {description}",
   "weather.check_name": "pogoda",
+  "weather.field.interval_s.help": "Co ile sekund pobierać prognozę; najmniej 60.",
+  "weather.field.interval_s.label": "Odświeżanie (s)",
+  "weather.field.latitude.help": "Miejsce prognozy, w stopniach od -90 do 90 (np. 52.2297 dla Warszawy).",
+  "weather.field.latitude.label": "Szerokość geograficzna",
+  "weather.field.longitude.help": "W stopniach od -180 do 180 (np. 21.0122 dla Warszawy).",
+  "weather.field.longitude.label": "Długość geograficzna",
   "weather.name": "Pogoda"
 }

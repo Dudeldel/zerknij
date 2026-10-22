@@ -9,6 +9,14 @@
   "claude.check_name.hooks": "claude: hooks",
   "claude.check_name.usage": "claude: limits",
   "claude.error.ccusage_command": "ccusage_command must be a non-empty list of non-empty strings",
+  "claude.field.ccusage_command.help": "The program and arguments that run ccusage, e.g. the paths of node and ccusage from nvm.",
+  "claude.field.ccusage_command.label": "ccusage command",
+  "claude.field.credentials_file.help": "Claude Code's credentials file, which the daemon only reads to get the plan limits.",
+  "claude.field.credentials_file.label": "Credentials file",
+  "claude.field.stats_interval_s.help": "How often to compute the ccusage statistics (the cost is an estimate at API prices), in seconds; at least 60.",
+  "claude.field.stats_interval_s.label": "Statistics refresh (s)",
+  "claude.field.usage_interval_s.help": "How often to read the plan limits, in seconds; at least 60.",
+  "claude.field.usage_interval_s.label": "Limits refresh (s)",
   "claude.hint.hooks_install": "(zerknij claude-hooks install)",
   "claude.name": "Claude"
 }

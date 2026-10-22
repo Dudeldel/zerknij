@@ -4,5 +4,7 @@
   "discord.check.running": "Discord uruchomiony",
   "discord.check_name": "Discord",
   "discord.error.command": "discord.command musi być niepustą listą niepustych napisów bez znaku NUL",
+  "discord.field.command.help": "Program i argumenty akcji discord.open, uruchamiane przez bash -lc.",
+  "discord.field.command.label": "Polecenie Discord",
   "discord.name": "Discord"
 }

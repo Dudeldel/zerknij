@@ -1,11 +1,9 @@
-// The settings panel shell: Preact and htm from `vendor/`, resolved through the import map in
-// index.html. The pages and forms come later; the title is the one the daemon put in index.html.
-import { h, render } from "preact";
-import { useEffect } from "preact/hooks";
+// The settings panel: Preact and htm from `vendor/`, resolved through the import map in
+// index.html; the pages are in `ui/` (the shell is `ui/shell.js`).
+import { render } from "preact";
 import { startSession, windowStorage } from "./lib/session.js";
-import htm from "./vendor/htm.module.js";
-
-const html = htm.bind(h);
+import { html } from "./ui/html.js";
+import { App } from "./ui/shell.js";
 
 // Every settings API request goes through `api` (it adds the session header).
 const api = startSession({
@@ -15,11 +13,4 @@ const api = startSession({
   fetch: window.fetch.bind(window),
 });
 
-function App({ title }) {
-  useEffect(() => {
-    document.documentElement.dataset.ready = "true";
-  }, []);
-  return html`<main><h1>${title}</h1></main>`;
-}
-
-render(html`<${App} title=${document.title} api=${api} />`, document.getElementById("app"));
+render(html`<${App} api=${api} location=${window.location} />`, document.getElementById("app"));

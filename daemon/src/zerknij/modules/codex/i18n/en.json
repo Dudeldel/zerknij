@@ -19,6 +19,12 @@
   "codex.check_name.trust": "codex: hook trust",
   "codex.check_name.usage": "codex: limits",
   "codex.error.codex_command": "codex_command must be a non-empty string or a list of non-empty strings",
+  "codex.field.codex_command.help": "The program and arguments that run codex; when the service cannot find the right node, give the paths of node and codex.",
+  "codex.field.codex_command.label": "Codex command",
+  "codex.field.codex_home.help": "Empty: $CODEX_HOME, or ~/.codex without it.",
+  "codex.field.codex_home.label": "Codex data directory",
+  "codex.field.usage_interval_s.help": "How often to read the plan limits, in seconds; at least 60.",
+  "codex.field.usage_interval_s.label": "Limits refresh (s)",
   "codex.hint.hooks_install": "(zerknij codex-hooks install)",
   "codex.name": "Codex"
 }

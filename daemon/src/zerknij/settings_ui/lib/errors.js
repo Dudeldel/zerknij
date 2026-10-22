@@ -6,6 +6,8 @@
 // `accounts.0.email`, `items.2.steps.1.launch.argv`. The panel looks a field's errors up under
 // the same key.
 
+import { render, TextsError } from "./i18n.js";
+
 export function joinPath(segments) {
   return segments.map(String).join(".");
 }
@@ -108,4 +110,16 @@ export function mapErrors(errors, nodes) {
     }
   }
   return result;
+}
+
+// The text of one error: a pydantic type through `error.<type>`, a custom code (it has a dot,
+// `weather.error.x`) as it is. A text that cannot be rendered shows its code.
+export function errorText(texts, error) {
+  const code = error.code.includes(".") ? error.code : `error.${error.code}`;
+  try {
+    return render(texts, code, error.params ?? {});
+  } catch (exc) {
+    if (exc instanceof TextsError) return code;
+    throw exc;
+  }
 }

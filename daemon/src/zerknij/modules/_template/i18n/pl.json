@@ -2,5 +2,11 @@
   "example.check.items": "elementów: {count}",
   "example.check_name": "example",
   "example.error.web_url": "musi być adresem http lub https z nazwą hosta",
+  "example.field.api_token.help": "Token usługi, wysyłany w nagłówku Authorization.",
+  "example.field.api_token.label": "Token API",
+  "example.field.interval_s.help": "Co ile sekund odpytywać usługę; najmniej 30.",
+  "example.field.interval_s.label": "Odświeżanie (s)",
+  "example.field.url.help": "Adres https:// usługi, z której moduł czyta stan.",
+  "example.field.url.label": "Adres",
   "example.name": "Przykład"
 }

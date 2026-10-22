@@ -2,5 +2,11 @@
   "example.check.items": "items: {count}",
   "example.check_name": "example",
   "example.error.web_url": "must be an http or https address with a host name",
+  "example.field.api_token.help": "The service's token, sent in the Authorization header.",
+  "example.field.api_token.label": "API token",
+  "example.field.interval_s.help": "How often to query the service, in seconds; at least 30.",
+  "example.field.interval_s.label": "Refresh interval (s)",
+  "example.field.url.help": "The https:// address of the service the module reads its status from.",
+  "example.field.url.label": "URL",
   "example.name": "Example"
 }

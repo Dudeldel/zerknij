@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { joinPath, mapErrors } from "../../src/zerknij/settings_ui/lib/errors.js";
+import { errorText, joinPath, mapErrors } from "../../src/zerknij/settings_ui/lib/errors.js";
 import { describeSection } from "../../src/zerknij/settings_ui/lib/form_model.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/schema.json", import.meta.url), "utf8"));
@@ -141,4 +141,15 @@ test("no errors, no entries", () => {
 test("joinPath makes the key a renderer looks its field up with", () => {
   assert.equal(joinPath(["accounts", 0, "email"]), "accounts.0.email");
   assert.equal(joinPath([]), "");
+});
+
+test("errorText renders a pydantic type through error.<type> and a custom code as it is", () => {
+  const texts = {
+    "error.less_than_equal": "at most {le}",
+    "weather.error.x": "bad {what}",
+  };
+  assert.equal(errorText(texts, error(["weather", "latitude"], "less_than_equal", { le: 90 })), "at most 90");
+  assert.equal(errorText(texts, error([], "weather.error.x", { what: "it" })), "bad it");
+  assert.equal(errorText(texts, error([], "no_text")), "error.no_text");
+  assert.equal(errorText(texts, error([], "weather.error.x")), "weather.error.x");
 });

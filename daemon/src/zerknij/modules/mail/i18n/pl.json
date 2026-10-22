@@ -3,5 +3,15 @@
   "mail.error.invalid_email": "niepoprawny adres e-mail: {value}",
   "mail.error.label_blank": "label nie może być pusty",
   "mail.error.webmail_url": "adres webmaila musi zaczynać się od https:// i mieć nazwę hosta: {value}",
+  "mail.field.accounts.email.help": "Adres konta jak w Thunderbirdzie (wielkość liter bez znaczenia).",
+  "mail.field.accounts.email.label": "E-mail",
+  "mail.field.accounts.help": "Konta pocztowe z Thunderbirda (z dodatkiem Zerknij) pokazywane na ekranie.",
+  "mail.field.accounts.label": "Konta",
+  "mail.field.accounts.label.help": "Krótka nazwa konta na ekranie, np. Firma.",
+  "mail.field.accounts.label.label": "Nazwa",
+  "mail.field.accounts.webmail.help": "Gdzie otworzyć pocztę: Gmail (z linkiem do wiadomości) albo stały adres skrzynki.",
+  "mail.field.accounts.webmail.label": "Webmail",
+  "mail.field.accounts.webmail.url.help": "Adres https:// skrzynki w webmailu (np. Outlook); bez linku do wiadomości.",
+  "mail.field.accounts.webmail.url.label": "Adres skrzynki",
   "mail.name": "Poczta"
 }

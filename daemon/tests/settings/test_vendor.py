@@ -68,5 +68,6 @@ def test_vendored_imports_resolve_through_the_import_map() -> None:
                 assert resolved in files, (name, specifier)
             else:
                 assert specifier in imports, (name, specifier)
-    # The shell loads all three libraries; hooks import `preact` through the same map entry.
-    assert {"preact", "preact/hooks", "./vendor/htm.module.js"} <= seen
+    # The panel loads all three libraries (htm from `ui/`); hooks import `preact` through the same
+    # map entry.
+    assert {"preact", "preact/hooks", "../vendor/htm.module.js"} <= seen
