@@ -1114,9 +1114,9 @@ Probe: a hidden top-level window (`WS_OVERLAPPED`, pywin32) registered with `WTS
 |---|---|---|
 | LW1 | Win+L: `WTS_SESSION_LOCK` 0x7 at the lock, `WTS_SESSION_UNLOCK` 0x8 at the unlock, `lParam` = session id. | none |
 | LW2 | S3 sleep: `WTS_SESSION_LOCK`, then `PBT_APMSUSPEND` 86 ms later; on wake `PBT_APMRESUMESUSPEND` and `PBT_APMRESUMEAUTOMATIC` within 30 ms, `WTS_SESSION_UNLOCK` after sign-in. | none |
-| LW3 | Not run before implementation (signing out ends the agent's session); checked by checklist item 3. | Both mappings are implemented: `WTS_SESSION_LOGOFF` and `WM_ENDSESSION` (TRUE, `ENDSESSION_LOGOFF` → `logged_out`, otherwise `shutting_down`). |
+| LW3 | Run at checklist item 3. The `pythonw.exe` probe window got `WM_QUERYENDSESSION` (wParam 0, `lParam` `ENDSESSION_LOGOFF`) 6 s before Winlogon logged the logoff; neither `WM_ENDSESSION` nor `WTS_SESSION_LOGOFF` was logged before the process ended. The daemon run from a terminal ended without publishing `logging_out` (the terminal closes first). | `WM_QUERYENDSESSION` → `shutting_down=True` (reversible: `WM_ENDSESSION` FALSE clears it); `WM_ENDSESSION` TRUE → `logged_out` with `ENDSESSION_LOGOFF`, otherwise `shutting_down`; `WTS_SESSION_LOGOFF` → `logged_out`. The window procedure waits (bounded) until the loop has applied these changes before it returns. |
 | LW4 | Not run: no second account on this machine. | `WTS_CONSOLE_DISCONNECT` → `session_locked=True` (fail-closed; only `UNLOCK` clears it). |
 | LW5 | `SessionFlags` = 1 (`WTS_SESSIONSTATE_UNLOCK`) while unlocked, 0 (`WTS_SESSIONSTATE_LOCK`) while locked, including a query started 25 s after the lock and a listener started while already locked; the poller switched within one 5 s sample of each event. | none |
 | LW6 | `LockWorkStation()` from `pythonw.exe` returned 1 and `WTS_SESSION_LOCK` followed 37 ms later. | none |
-| LW7 | `time.get_clock_info("monotonic").implementation` is `GetTickCount64()`; across a 16 s S3 sleep `time.monotonic()` advanced 16.15 s against 16.06 s of wall time (the user stopped before a 60 s sleep). | none; `time.monotonic()` stays |
-| LW8 | The probe window kept receiving events after resume; the 1 h idle reading is taken from the same listener at the checklist. | pending |
+| LW7 | `time.get_clock_info("monotonic").implementation` is `GetTickCount64()`; across a 73.748 s S3 sleep (checklist item 2) `time.monotonic()` advanced 73.750 s. | none; `time.monotonic()` stays |
+| LW8 | The probe window, started at 16:36, still received every event at 19:17–19:34, after two sleeps. | none |
