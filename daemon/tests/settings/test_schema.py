@@ -46,8 +46,21 @@ async def test_sections_in_registry_order_with_state(open_api: OpenApi) -> None:
     assert (macros["editor"], weather["editor"]) == ("macros", "form")
     assert weather["name"] == load_texts("pl").text("weather.name")
     wizards = {s["id"] for s in body["sections"] if s["setup"] is not None}
-    assert wizards == {"browser", "discord", "mail"}
+    assert wizards == {"browser", "discord", "mail", "weather"}
     assert body["core"]["setup"] == {"display_usb": BOARD_SETUP.to_json()}
+    assert weather["setup"] == {
+        "steps": [
+            {
+                "kind": "choose",
+                "key": "place",
+                "field": None,
+                "multiple": False,
+                "search": True,
+                "apply": True,
+            },
+            {"kind": "save", "key": "save"},
+        ]
+    }
     assert weather["schema"]["required"] == ["latitude", "longitude"]
 
 

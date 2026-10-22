@@ -6,7 +6,9 @@ import logging
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
+import respx
 import yaml
 
 from tests.helpers.sample_modules import SampleSecrets, SampleWizard, wizard_module
@@ -14,8 +16,9 @@ from tests.helpers.service import FakeServiceInstaller
 from tests.helpers.wait import wait_until
 from tests.settings.conftest import Api, OpenApi
 from tests.settings.test_access import Reply
-from tests.test_app import NO_BUS, private_bus_platform
+from tests.test_app import NO_BUS, WEATHER, private_bus_platform
 from zerknij.core.checks import Check, check_to_json
+from zerknij.core.errors import SourceFailure
 from zerknij.core.i18n import Message
 from zerknij.core.setup import (
     CheckStep,
@@ -26,6 +29,10 @@ from zerknij.core.setup import (
     SetupSpec,
     StepOutcome,
 )
+from zerknij.core.topics import ErrorKind
+from zerknij.modules.weather import MODULE as WEATHER_MODULE
+from zerknij.modules.weather.client import FORECAST_URL
+from zerknij.modules.weather.geocoding import GEOCODING_URL
 from zerknij.platform.base import Capability
 from zerknij.secrets import Secrets
 from zerknij.settings import core_setup
@@ -464,6 +471,28 @@ async def test_handler_exception_gives_a_constant_line(
     assert MARKER not in caplog.text
 
 
+async def test_a_source_failure_gives_its_constant_message(api: Api, wizard: SampleWizard) -> None:
+    # A client's `SourceFailure` carries a constant-only message (what `health` shows while
+    # locked), so the step shows it instead of the class name; a typed secret in it is masked.
+    wizard.errors["pick"] = SourceFailure(ErrorKind.NETWORK, "Usługa: HTTP 503")
+    body = await ok_json(await call(api, "pick", "options"))
+    assert body == {
+        "ok": False,
+        "options": [],
+        "lines": [
+            line("sample.setup.pick.title", False, "check.message", message="Usługa: HTTP 503")
+        ],
+    }
+    wizard.errors["probe"] = SourceFailure(ErrorKind.AUTH, f"Usługa: zły token {MARKER}")
+    body = await ok_json(await call(api, "probe", "run", draft_secrets={"token": MARKER}))
+    assert body["ok"] is False
+    assert body["lines"][0]["code"] == "check.message"
+    assert MARKER not in repr(body)
+    logged = [entry for entry in api.logs if entry["event"] == "setup_step_failed"]
+    assert [entry["error"] for entry in logged] == ["SourceFailure", "SourceFailure"]
+    assert MARKER not in repr(api.logs)
+
+
 async def test_a_handler_returning_the_wrong_type_fails(open_api: OpenApi) -> None:
     async def wrong(_ctx: SetupContext) -> StepOutcome:
         return {"ok": True}  # type: ignore[return-value]
@@ -593,3 +622,75 @@ async def test_wizard_of_a_module_without_its_capability_is_listed(open_api: Ope
 
 def _with_setup(module: Any, spec: SetupSpec) -> Any:
     return dataclasses.replace(module, setup=spec)
+
+
+# --- a module's wizard over the API ---------------------------------------------------------------
+
+
+async def test_weather_search_over_the_api(open_api: OpenApi, respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(503))
+    geocoding = respx_mock.get(GEOCODING_URL)
+    api = await open_api(modules=[WEATHER_MODULE], weather=WEATHER)
+    geocoding.mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "name": "Warszawa",
+                        "admin1": "Mazowieckie",
+                        "country": "Polska",
+                        "latitude": 52.22977,
+                        "longitude": 21.01178,
+                    }
+                ]
+            },
+        )
+    )
+    draft = {"latitude": 52.2297, "longitude": 21.0122, "interval_s": 900}
+    body = await ok_json(
+        await call(api, "place", "options", owner="weather", draft=draft, inputs={"query": "Wa"})
+    )
+    assert body == {
+        "ok": True,
+        "options": [
+            {
+                "label": "Warszawa, Mazowieckie, Polska (52.23, 21.01)",
+                "value": {"latitude": 52.22977, "longitude": 21.01178},
+                "selected": True,
+            }
+        ],
+        "lines": [],
+    }
+    assert geocoding.calls.last.request.url.params["language"] == "pl"
+    chosen = body["options"][0]["value"]
+    body = await ok_json(
+        await call(api, "place", "apply", owner="weather", draft=draft, inputs={"chosen": chosen})
+    )
+    assert body == {"ok": True, "lines": [], "draft": chosen, "values": []}
+
+
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        (httpx.Response(500, text="SEKRET"), "Open-Meteo: HTTP 500"),
+        (httpx.Response(200, text="<p>SEKRET</p>"), "Open-Meteo: odpowiedź nie jest JSON-em"),
+        (
+            httpx.Response(200, json={"results": "SEKRET"}),
+            "Open-Meteo: nieoczekiwany kształt odpowiedzi",
+        ),
+    ],
+)
+async def test_weather_search_errors_over_the_api(
+    open_api: OpenApi, respx_mock: respx.MockRouter, response: httpx.Response, message: str
+) -> None:
+    respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(503))
+    respx_mock.get(GEOCODING_URL).mock(return_value=response)
+    api = await open_api(modules=[WEATHER_MODULE], weather=WEATHER)
+    reply = await call(api, "place", "options", owner="weather", inputs={"query": "Warszawa"})
+    assert "SEKRET" not in reply.text
+    assert reply.json() == {
+        "ok": False,
+        "options": [],
+        "lines": [line("weather.setup.place.title", False, "check.message", message=message)],
+    }

@@ -23,7 +23,7 @@ The examples assume the repo is cloned to `~/zerknij`; adjust the paths to your 
    cp -n config.example.yaml ~/.config/zerknij/config.yaml
    ```
    `cp -n` does not overwrite an existing file. If `~/.config/zerknij/` already holds files of another version (e.g. v1), move them elsewhere first.
-   In `config.yaml` set `weather.latitude` and `weather.longitude` to your location.
+   The example config has the weather for Warsaw; set your location after the installation with the weather wizard of the settings panel, or by hand (see [Weather](#weather)).
    The example config has `atlassian.jira` and `atlassian.bitbucket` enabled, so without `~/.config/zerknij/secrets.yaml` step 3 fails with "Brak pliku … secrets.yaml" (file missing). Before step 3 create `secrets.yaml` and fill it in following steps 1–3 of [Atlassian (M2)](#atlassian-m2) or, to start without Jira and Bitbucket, remove the `atlassian` section from `config.yaml`.
 3. Trial run in the foreground (Ctrl+C stops it):
    ```bash
@@ -72,6 +72,21 @@ The project used to be called `deskstation` (package, command, service, director
 6. Thunderbird: remove the old "Deskstation" extension, install `extensions/thunderbird` again (new ID, section "Thunderbird (M5)") and enter the token in its options.
 7. `gnome-terminal` tabs opened before the migration carry the old marker (`DESKSTATION_TAB`) and macros do not recognise them until they are opened again.
 8. Web display: if `ui.dir` points at `build-web`, build it again. The firmware does not need flashing because of the rename.
+
+## Weather
+
+The `weather` section needs the forecast location in degrees: `latitude` (-90 to 90) and `longitude` (-180 to 180); `interval_s` (default 900, at least 60) sets how often the forecast is fetched. Open-Meteo needs no API key.
+
+The easiest way is the settings panel's wizard (`uv run zerknij settings`, the weather section, "Kreator"): type a place name (at least 2 characters), pick it from the Open-Meteo search results ("Warszawa, Województwo mazowieckie, Polska (52.23, 21.01)"), and save. The search runs in the panel's language (`ui.language`): a name is matched against place names in that language, so with `en` search for "Warsaw", not "Warszawa". When the saved coordinates match a result to about 500 m, that result is already chosen.
+
+By hand, in `config.yaml`:
+
+```yaml
+weather:
+  latitude: 52.2297
+  longitude: 21.0122
+  interval_s: 900
+```
 
 ## Atlassian (M2)
 

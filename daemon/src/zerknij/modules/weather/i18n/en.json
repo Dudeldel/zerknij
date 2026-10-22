@@ -7,5 +7,10 @@
   "weather.field.latitude.label": "Latitude",
   "weather.field.longitude.help": "In degrees from -180 to 180 (e.g. 21.0122 for Warsaw).",
   "weather.field.longitude.label": "Longitude",
-  "weather.name": "Weather"
+  "weather.name": "Weather",
+  "weather.setup.place.body": "Type a place name (at least 2 characters) and choose it from the list; its coordinates are filled in for you. The Open-Meteo search needs no key.",
+  "weather.setup.place.not_chosen": "choose a place from the search results",
+  "weather.setup.place.title": "Forecast location",
+  "weather.setup.save.body": "Saves the coordinates to config.yaml; after the daemon restarts, the weather tile shows the forecast for this place.",
+  "weather.setup.save.title": "Save"
 }

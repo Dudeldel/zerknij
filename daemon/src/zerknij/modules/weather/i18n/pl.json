@@ -7,5 +7,10 @@
   "weather.field.latitude.label": "Szerokość geograficzna",
   "weather.field.longitude.help": "W stopniach od -180 do 180 (np. 21.0122 dla Warszawy).",
   "weather.field.longitude.label": "Długość geograficzna",
-  "weather.name": "Pogoda"
+  "weather.name": "Pogoda",
+  "weather.setup.place.body": "Wpisz nazwę miejscowości (co najmniej 2 znaki) i wybierz ją z listy; współrzędne wpiszą się same. Wyszukiwarka Open-Meteo działa bez klucza.",
+  "weather.setup.place.not_chosen": "wybierz miejsce z listy wyników",
+  "weather.setup.place.title": "Miejsce prognozy",
+  "weather.setup.save.body": "Zapisuje współrzędne w config.yaml; po ponownym uruchomieniu daemona kafelek pogody pokaże prognozę dla tego miejsca.",
+  "weather.setup.save.title": "Zapis"
 }

@@ -7,6 +7,7 @@ from zerknij.core.sections import SecretsModel
 from zerknij.modules.weather.checks import check_weather
 from zerknij.modules.weather.client import OpenMeteoClient
 from zerknij.modules.weather.config import WEATHER_SECTION, WeatherConfig
+from zerknij.modules.weather.setup import SETUP
 from zerknij.modules.weather.source import WeatherData, WeatherSource
 
 __all__ = ["MODULE", "WEATHER_SECTION"]
@@ -27,4 +28,5 @@ MODULE: Module[WeatherConfig, SecretsModel] = Module(
     section=WEATHER_SECTION,
     build=_build,
     topics=(TopicSpec("weather", WeatherData, lock="visible"),),
+    setup=SETUP,
 )

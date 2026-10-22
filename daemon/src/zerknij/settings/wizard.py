@@ -16,7 +16,8 @@ each request: `{op, draft, draft_secrets, inputs}`. The op must fit the step's k
 
 An outcome is `{ok, lines, draft, values}` (`StepOutcome`). A handler that raises or runs out of
 time (`SETUP_HANDLER_TIMEOUT_S`, a poll `WAIT_POLL_TIMEOUT_S`) gives one line `check.setup_failed`
-with the exception's class name, which is all that is logged. Typed secret values are masked
+with the exception's class name, which is all that is logged; a `SourceFailure` gives its
+constant-only message through `check.message` instead. Typed secret values are masked
 (`MASK`) wherever a handler's answer would quote one in text shown to the user, except in a value
 the handler marks secret (a deliberate "Pokaż token", plan note 9). A draft change or an option
 value that quotes one fails the step instead (`ValueError`): masked, it would be written to the
@@ -56,6 +57,7 @@ from multidict import MultiMapping
 from zerknij.api.server import error_response
 from zerknij.core.checks import Check, check_to_json
 from zerknij.core.clock import Clock
+from zerknij.core.errors import SourceFailure
 from zerknij.core.i18n import Language, Message
 from zerknij.core.modules import ServiceKey
 from zerknij.core.sections import SectionSpec
@@ -385,7 +387,12 @@ class WizardEngine:
         poll: bool = False,
     ) -> T | _Failed:
         """Calls a handler within its time and converts its answer; any exception (a timeout, a
-        wrong answer) becomes the step's `check.setup_failed` line, logged by its class only."""
+        wrong answer) becomes the step's `check.setup_failed` line, logged by its class only.
+
+        A `SourceFailure` (a client's error, e.g. from an options handler, which has no lines of
+        its own) shows its message through `check.message`: integrations build it from constants
+        only, as it is what `health` shows while locked; a typed secret in it is masked anyway.
+        """
         limit = WAIT_POLL_TIMEOUT_S if poll else SETUP_HANDLER_TIMEOUT_S
         try:
             async with asyncio.timeout(limit):
@@ -394,6 +401,9 @@ class WizardEngine:
         except Exception as exc:
             error = type(exc).__name__
             log.warning("setup_step_failed", owner=owner.id, step=step.key, error=error)
+            if isinstance(exc, SourceFailure):
+                failed = Message("check.message", {"message": exc.message})
+                return _Failed(mask_json(_step_line(owner.id, step.key, failed), hidden))
             failed = Message("check.setup_failed", {"error": error})
             return _Failed(_step_line(owner.id, step.key, failed))
 

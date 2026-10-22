@@ -4,6 +4,7 @@ from zerknij.core.modules import TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.weather import MODULE
 from zerknij.modules.weather.config import WEATHER_SECTION, WeatherConfig
+from zerknij.modules.weather.setup import SETUP
 from zerknij.modules.weather.source import WeatherData
 
 
@@ -23,6 +24,7 @@ def test_manifest() -> None:
     assert MODULE.requires == ()
     assert MODULE.optional_requires == ()
     assert MODULE.commands == ()
+    assert MODULE.setup is SETUP
 
 
 def test_registered() -> None:
