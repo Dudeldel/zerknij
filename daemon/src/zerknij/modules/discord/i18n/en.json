@@ -6,5 +6,9 @@
   "discord.error.command": "discord.command must be a non-empty list of non-empty strings without a NUL character",
   "discord.field.command.help": "The program and arguments of the discord.open action, run through bash -lc.",
   "discord.field.command.label": "Discord command",
-  "discord.name": "Discord"
+  "discord.name": "Discord",
+  "discord.setup.running.body": "The module reads the Discord app's notifications from the session bus. Start Discord and press \"Check\". When Discord is not running, the module still turns on and shows conversations once it starts. Notifications must be on in Discord's settings (Notifications → desktop notifications).",
+  "discord.setup.running.title": "Discord",
+  "discord.setup.save.body": "The save adds the discord section to config.yaml and restarts the daemon.",
+  "discord.setup.save.title": "Save and turn on"
 }

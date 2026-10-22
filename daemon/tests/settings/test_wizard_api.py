@@ -16,6 +16,7 @@ from tests.settings.conftest import Api, OpenApi
 from tests.settings.test_access import Reply
 from tests.test_app import NO_BUS, private_bus_platform
 from zerknij.core.checks import Check, check_to_json
+from zerknij.core.i18n import Message
 from zerknij.core.setup import (
     CheckStep,
     ChooseStep,
@@ -145,6 +146,7 @@ async def test_submit_op_gets_the_whole_context(api: Api, wizard: SampleWizard) 
     assert ctx.secrets.token is not None
     assert ctx.secrets.token.get_secret_value() == "saved-token"
     assert ctx.state is wizard.state
+    assert ctx.disabled is None
     assert (ctx.store, ctx.clock, ctx.platform) == (daemon.store, daemon.clock, daemon.platform)
     assert ctx.services == daemon.services
     assert ctx.client_url == daemon.config.api.client_url
@@ -251,6 +253,8 @@ async def test_state_is_none_while_the_module_does_not_run(
     await ok_json(await call(api, "probe", "run"))
     (ctx,) = wizard.contexts("probe")
     assert (ctx.state, ctx.secrets) == (None, None)
+    # The loader's reason, for a wait that shows why the module does not run.
+    assert ctx.disabled == Message("disabled.no_section", {"section": "sample"})
 
 
 # --- save ----------------------------------------------------------------------------------------
@@ -556,6 +560,7 @@ async def test_core_setup_owner(
         None,
         None,
     )
+    assert ctx.disabled is None  # a core key is no module
     reply = await call(api, "udev", "run", owner="display_usb", draft_secrets={"x": "y"})
     assert reply.status == 400
 

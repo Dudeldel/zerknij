@@ -6,6 +6,7 @@ from zerknij.core.sections import SecretsModel
 from zerknij.modules.mail.actions import register_mail_actions
 from zerknij.modules.mail.config import MAIL_SECTION, MailConfig
 from zerknij.modules.mail.hub import MailHub
+from zerknij.modules.mail.setup import MAIL_SETUP
 from zerknij.modules.mail.source import MailData, MailSource, _mail_count
 
 __all__ = ["MAIL_SECTION", "MODULE"]
@@ -17,7 +18,7 @@ def _build(ctx: ModuleContext[MailConfig, SecretsModel]) -> ModuleParts:
     register_mail_actions(
         ctx.registry, store=ctx.store, opener=ctx.service(URL_OPENER), config=ctx.config
     )
-    return ModuleParts(sources=[source], hubs=[hub])
+    return ModuleParts(sources=[source], hubs=[hub], setup_state=hub)
 
 
 MODULE: Module[MailConfig, SecretsModel] = Module(
@@ -30,4 +31,6 @@ MODULE: Module[MailConfig, SecretsModel] = Module(
     # config.
     topics=(TopicSpec("mail", MailData, lock="counter", count=_mail_count),),
     requires=(URL_OPENER,),
+    # Enables the module, waits for the add-on, then chooses the accounts it reports.
+    setup=MAIL_SETUP,
 )

@@ -145,6 +145,8 @@ class WizardEnv:
     secrets: Callable[[SectionSpec[Any, Any]], object | None]
     # The `ModuleParts.setup_state` of a running module, or None.
     state: Callable[[str], object | None]
+    # Why a module does not run (the loader's reason), or None while it runs.
+    disabled: Callable[[str], Message | None] = lambda _owner: None
 
 
 @dataclass(frozen=True)
@@ -332,6 +334,7 @@ class WizardEngine:
             clock=env.clock,
             client_url=env.client_url,
             language=env.language,
+            disabled=env.disabled(owner.id) if owner.section is not None else None,
         )
 
     async def _answer(

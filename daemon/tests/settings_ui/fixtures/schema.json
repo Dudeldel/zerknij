@@ -880,17 +880,14 @@
         "additionalProperties": false,
         "properties": {
           "accounts": {
+            "default": [],
             "items": {
               "$ref": "#/$defs/MailAccountConfig"
             },
-            "minItems": 1,
             "title": "Accounts",
             "type": "array"
           }
         },
-        "required": [
-          "accounts"
-        ],
         "title": "MailConfig",
         "type": "object"
       },

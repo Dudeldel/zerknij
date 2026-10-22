@@ -157,6 +157,8 @@ After a `git pull` with changes in `extensions/chrome`: the reload icon next to 
 
 Topic `mail` (unread from the Inbox of each configured account in Thunderbird, `new_item` events) and the `mail.open` action. The Thunderbird extension collects the data and sends it to the daemon, so Thunderbird must be running: without it `mail` is `stale`. Each machine has its own Thunderbird accounts, its own extension installation (with that machine's token) and its own `mail` section in the config. Menu names below are from Thunderbird's English UI.
 
+**First way: the settings panel's wizard.** Do steps 1–4 and 6 below, then open the panel (`uv run zerknij settings`, section "Settings panel"), "Moduły" → turn "Poczta" on (or its "Kreator" button). The wizard: "Zapisz" turns the module on with no accounts yet (`mail: {}`) and restarts the daemon; it waits until the add-on connects and sends its accounts (while the module does not run, the line says why); you tick the accounts to show (addresses the add-on reports, configured ones ticked); you give each a label and its webmail (Gmail for `gmail.com` and `googlemail.com` addresses, otherwise the `https://` address of the inbox); "Zapisz" writes them and restarts the daemon. An empty list of accounts means Thunderbird has none or the add-on has not sent them yet. Step 5 is the manual way.
+
 1. **Accounts in Thunderbird** (each machine separately), for example:
    - Gmail (work and private): via OAuth2 (Google login window). When the Workspace administrator disabled IMAP or blocks the app (e.g. `Error 400: access_not_configured`), the work account needs the administrator;
    - o2: first at https://poczta.o2.pl "Opcje" → "IMAP/POP" → "Włącz IMAP" (with two-step login create a "hasło do programu pocztowego", i.e. a mail client password), then in Thunderbird IMAP `poczta.o2.pl`, 993, SSL/TLS, SMTP `poczta.o2.pl`, 465, SSL/TLS;
@@ -174,7 +176,7 @@ Topic `mail` (unread from the Inbox of each configured account in Thunderbird, `
    ```
    In Thunderbird "Add-ons and Themes" → gear → "Install Add-on From File…" → `zerknij-thunderbird.xpi` from the downloads directory → "Add". The extension survives a Thunderbird restart. Update: pack and install the same way, without uninstalling (uninstalling erases the token from the options).
 4. **Token in the extension options:** "Add-ons and Themes" → Zerknij → options: "Adres daemona" `ws://127.0.0.1:8765` (change only with a different `api.listen`) and "Token API", i.e. the content of `~/.config/zerknij/api_token` (`cat ~/.config/zerknij/api_token`), then "Zapisz".
-5. **`config.yaml`:** add the `mail` section from `config.example.yaml` with the addresses and labels of your accounts (address as in Thunderbird, case-insensitive), then `systemctl --user restart zerknij`.
+5. **`config.yaml`** (the manual way): add the `mail` section from `config.example.yaml` with the addresses and labels of your accounts (address as in Thunderbird, case-insensitive), then `systemctl --user restart zerknij`. `accounts` may be empty (or left out): the module then runs and `mail` has no accounts and a count of 0.
 6. **Thunderbird autostart in the background** (the command does not overwrite an existing file). `--headless` starts Thunderbird without a window: accounts synchronise and the extension connects to the daemon. `Exec=thunderbird --headless` works for the deb package and for the snap (`/snap/bin` is on the session `PATH`). Existing file without `--headless`: `sed -i 's/^Exec=thunderbird$/Exec=thunderbird --headless/' ~/.config/autostart/thunderbird.desktop`.
    ```bash
    mkdir -p ~/.config/autostart
@@ -327,7 +329,7 @@ Units on the display are powers of 1024 (`kB`, `MB`, `GB`, `TB`), as in `df -h` 
 
 ## Discord
 
-Topic `discord` (the "Czaty" tile on the Communication screen, together with Google Chat): conversations of the Discord app (snap) with the sender, the text of the last message and the unread count, plus the `discord.open` action (tapping a row raises the Discord window). The daemon listens on the session bus in monitor mode (Discord's notifications, their dismissal after reading and the counter from the app icon), without a token and without the Discord API. Section in `config.yaml` (without it the topic is `disabled`, and the action ends with `unavailable`):
+Topic `discord` (the "Czaty" tile on the Communication screen, together with Google Chat): conversations of the Discord app (snap) with the sender, the text of the last message and the unread count, plus the `discord.open` action (tapping a row raises the Discord window). The daemon listens on the session bus in monitor mode (Discord's notifications, their dismissal after reading and the counter from the app icon), without a token and without the Discord API. **First way: the settings panel's wizard** (`uv run zerknij settings`, "Moduły" → turn "Discord" on, or its "Kreator" button): "Sprawdź" shows the `doctor` line below (✔ whether or not Discord is running), "Zapisz" adds the section and restarts the daemon. The manual way is the section in `config.yaml` (without it the topic is `disabled`, and the action ends with `unavailable`):
 
 ```yaml
 discord:

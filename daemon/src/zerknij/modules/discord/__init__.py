@@ -6,6 +6,7 @@ from zerknij.modules.discord.actions import register_discord_actions
 from zerknij.modules.discord.checks import discord_checks
 from zerknij.modules.discord.config import DISCORD_SECTION, DiscordConfig
 from zerknij.modules.discord.logic import DiscordData
+from zerknij.modules.discord.setup import DISCORD_SETUP
 from zerknij.modules.discord.source import DiscordSource
 from zerknij.platform.base import Capability
 
@@ -41,4 +42,5 @@ MODULE: Module[DiscordConfig, SecretsModel] = Module(
         ),
     ),
     requires_platform=frozenset({Capability.NotificationMonitor, Capability.AppLauncher}),
+    setup=DISCORD_SETUP,
 )

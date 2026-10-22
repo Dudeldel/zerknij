@@ -5,6 +5,7 @@ from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.discord import MODULE
 from zerknij.modules.discord.config import DISCORD_SECTION, DiscordConfig
 from zerknij.modules.discord.logic import DiscordData
+from zerknij.modules.discord.setup import DISCORD_SETUP
 from zerknij.platform.base import Capability
 
 
@@ -32,6 +33,7 @@ def test_manifest() -> None:
     assert MODULE.requires == ()
     assert MODULE.optional_requires == ()
     assert MODULE.commands == ()
+    assert MODULE.setup is DISCORD_SETUP
 
 
 def test_registered() -> None:

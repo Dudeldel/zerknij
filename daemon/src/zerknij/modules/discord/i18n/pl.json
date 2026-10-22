@@ -6,5 +6,9 @@
   "discord.error.command": "discord.command musi być niepustą listą niepustych napisów bez znaku NUL",
   "discord.field.command.help": "Program i argumenty akcji discord.open, uruchamiane przez bash -lc.",
   "discord.field.command.label": "Polecenie Discord",
-  "discord.name": "Discord"
+  "discord.name": "Discord",
+  "discord.setup.running.body": "Moduł czyta powiadomienia aplikacji Discord z szyny sesji. Uruchom Discord i naciśnij „Sprawdź”. Gdy Discord nie działa, moduł i tak się włączy i pokaże rozmowy po jego starcie. Powiadomienia muszą być włączone w ustawieniach Discorda (Powiadomienia → powiadomienia na pulpicie).",
+  "discord.setup.running.title": "Discord",
+  "discord.setup.save.body": "Zapis dodaje sekcję discord do config.yaml i uruchamia daemona ponownie.",
+  "discord.setup.save.title": "Zapisz i włącz"
 }

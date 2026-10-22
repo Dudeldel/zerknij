@@ -145,6 +145,8 @@ class SetupContext:
       `started_at` (when the panel entered a wait step, ISO 8601 text);
     - `secrets`: the saved secrets model of the section as the daemon loaded it, or None;
     - `state`: the running module's `ModuleParts.setup_state`, or None when it does not run;
+    - `disabled`: why the module does not run (the loader's reason, e.g. no section, as at the
+      start of the daemon), or None while it runs (and for a core key);
     - `http`: a factory of HTTP clients (close each one, e.g. `async with ctx.http() as c`);
     - `client_url`: the daemon's address for local clients; `language`: the panel's language.
     """
@@ -162,6 +164,7 @@ class SetupContext:
     clock: Clock = field(repr=False)
     client_url: str
     language: Language
+    disabled: Message | None = None
 
 
 StepHandler = Callable[[SetupContext], Awaitable[StepOutcome]]

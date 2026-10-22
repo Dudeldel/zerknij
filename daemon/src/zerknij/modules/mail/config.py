@@ -9,7 +9,7 @@ from pydantic import Field, field_validator, model_validator
 from zerknij.core.model import Strict, custom_error
 from zerknij.core.sections import SecretsModel, SectionSpec
 
-_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 
 
 class WebmailUrlConfig(Strict):
@@ -43,7 +43,7 @@ class MailAccountConfig(Strict):
     @field_validator("email")
     @classmethod
     def _check_email(cls, value: str) -> str:
-        if _EMAIL_RE.fullmatch(value) is None:
+        if EMAIL_RE.fullmatch(value) is None:
             raise custom_error(
                 "mail.error.invalid_email",
                 "niepoprawny adres e-mail: {value}",
@@ -60,7 +60,9 @@ class MailAccountConfig(Strict):
 
 
 class MailConfig(Strict):
-    accounts: list[MailAccountConfig] = Field(min_length=1)
+    # Empty while the mail wizard waits for the add-on (plan note 10): the module runs, the
+    # topic has no accounts.
+    accounts: list[MailAccountConfig] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_unique_emails(self) -> "MailConfig":

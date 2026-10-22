@@ -46,8 +46,13 @@ def test_no_mail_section(tmp_path: Path) -> None:
     assert load_config(write(tmp_path, "")).section(MAIL_SECTION) is None
 
 
-def test_empty_accounts(tmp_path: Path) -> None:
-    assert "mail.accounts" in config_error(tmp_path, "mail:\n  accounts: []\n")
+@pytest.mark.parametrize("text", ["mail:\n  accounts: []\n", "mail: {}\n"])
+def test_no_accounts(tmp_path: Path, text: str) -> None:
+    """The module may run before its accounts are chosen (plan note 10, Q1): the mail wizard
+    saves the section to start it, then waits for the add-on."""
+    mail = load_config(write(tmp_path, text)).section(MAIL_SECTION)
+    assert mail is not None
+    assert mail.accounts == []
 
 
 def test_bad_email(tmp_path: Path) -> None:

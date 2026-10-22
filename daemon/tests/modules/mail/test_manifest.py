@@ -5,6 +5,7 @@ from zerknij.core.modules import TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.mail import MODULE
 from zerknij.modules.mail.config import MAIL_SECTION, MailConfig
+from zerknij.modules.mail.setup import MAIL_SETUP
 from zerknij.modules.mail.source import MailData, _mail_count
 
 
@@ -24,6 +25,7 @@ def test_manifest() -> None:
     assert MODULE.requires == (URL_OPENER,)
     assert MODULE.optional_requires == ()
     assert MODULE.commands == ()
+    assert MODULE.setup is MAIL_SETUP
 
 
 def test_counter() -> None:

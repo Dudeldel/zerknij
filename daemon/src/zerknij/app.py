@@ -29,7 +29,7 @@ from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.http import make_http_client
-from zerknij.core.i18n import Texts
+from zerknij.core.i18n import Message, Texts
 from zerknij.core.loader import BuiltModule, Resolution, build_modules, resolve
 from zerknij.core.modules import Module, ModuleConfigError, ModuleContext, ModuleParts, ServiceKey
 from zerknij.core.privacy import PrivacyGate
@@ -201,6 +201,7 @@ class Daemon:
                 language=config.ui.language,
                 secrets=self.secrets.section,
                 state=self._setup_state,
+                disabled=self._disabled_reason,
             ),
         )
         self.server = ApiServer(
@@ -306,6 +307,13 @@ class Daemon:
             return self.module(module_id).setup_state
         except KeyError:
             return None
+
+    def _disabled_reason(self, module_id: str) -> Message | None:
+        """Why a module does not run (the loader's reason), or None when it is built."""
+        for disabled in self.resolution.disabled:
+            if disabled.module.id == module_id:
+                return disabled.reason
+        return None
 
     def _extensions_health(self) -> dict[str, ExtensionHealth]:
         """State of the hubs at the time the `health` topic is built (the order in which hubs

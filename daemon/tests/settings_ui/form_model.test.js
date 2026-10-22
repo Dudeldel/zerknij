@@ -155,9 +155,12 @@ test("number_list carries the item bounds", () => {
 });
 
 test("object_list has an object item and bounds", () => {
+  // `mail.accounts` may be empty (the mail wizard starts the module before choosing them).
   const node = describe("mail").children[0];
-  assert.deepEqual([node.name, node.kind, node.item.kind, node.minItems, node.required], ["accounts", "object_list", "object", 1, true]);
+  assert.deepEqual([node.name, node.kind, node.item.kind, node.minItems, node.required], ["accounts", "object_list", "object", undefined, false]);
   assert.deepEqual(node.item.children.map((c) => c.name), ["email", "label", "webmail"]);
+  const bounded = field("x", { type: "array", items: { type: "object", properties: { a: { type: "string" } } }, minItems: 1 });
+  assert.deepEqual([bounded.kind, bounded.minItems], ["object_list", 1]);
 });
 
 test("object has children in the schema's order with their required flags", () => {
@@ -290,7 +293,7 @@ test("defaults: schema defaults, factory defaults as exported, none as undefined
 
 test("required fields of the fixture's sections", () => {
   const required = (id) => describe(id).children.filter((c) => c.required).map((c) => c.name);
-  assert.deepEqual(required("mail"), ["accounts"]);
+  assert.deepEqual(required("mail"), []);
   assert.deepEqual(required("weather"), ["latitude", "longitude"]);
   assert.deepEqual(required("system"), []);
 });
