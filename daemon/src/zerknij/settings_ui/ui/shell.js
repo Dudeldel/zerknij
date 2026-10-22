@@ -458,6 +458,8 @@ export function App({ api, location, storage = null }) {
     status,
     onCheck: checkStatus,
     onWizard: openWizard,
+    // Errors found before rows moved or went sit on the wrong rows until the next check.
+    clearErrors: () => setErrors([]),
   };
   const section =
     route.page === "module" ? schema.sections.find((s) => s.id === route.id) : undefined;

@@ -56,7 +56,9 @@ export function addMacro(section, { id, label }, look) {
     throw new MacroError("macros.error.macro_duplicate", { macro_id: id });
   }
   const trimmed = typeof label === "string" ? label.trim() : "";
-  if (trimmed.length < 1 || trimmed.length > LABEL_MAX) {
+  // In code points, as the daemon counts.
+  const length = [...trimmed].length;
+  if (length < 1 || length > LABEL_MAX) {
     throw new MacroError("macros.error.macro_label");
   }
   return { ...base, items: [...itemsOf(base), { id, label: trimmed, steps: [] }] };
@@ -73,28 +75,46 @@ function withFavorites(section, favorites) {
 const favoritesOf = (section) =>
   isPlain(section.board) && Array.isArray(section.board.favorites) ? section.board.favorites : [];
 
-// Removes the macro and its place among the favourites (a favourite of no macro fails the save).
-export function deleteMacro(section, id) {
+// Removes the macro at `index` and, unless another macro has its id (a file may repeat one),
+// its place among the favourites (a favourite of no macro fails the save).
+export function deleteMacroAt(section, index) {
   const base = asSection(section);
-  const index = indexOf(base, id);
-  if (index < 0) return section;
-  const next = { ...base, items: itemsOf(base).filter((_, at) => at !== index) };
+  const items = itemsOf(base);
+  if (!Number.isInteger(index) || index < 0 || index >= items.length) return section;
+  const id = isPlain(items[index]) ? items[index].id : undefined;
+  const next = { ...base, items: items.filter((_, at) => at !== index) };
   const favorites = favoritesOf(base);
-  return favorites.includes(id) ? withFavorites(next, favorites.filter((f) => f !== id)) : next;
+  if (!favorites.includes(id) || indexOf(next, id) >= 0) return next;
+  return withFavorites(next, favorites.filter((f) => f !== id));
 }
 
-// Sets the macro's fields from `changes` (an undefined value drops the field). The id is fixed:
-// a different one throws.
-export function updateMacro(section, id, changes) {
+export function deleteMacro(section, id) {
+  const index = indexOf(asSection(section), id);
+  return index < 0 ? section : deleteMacroAt(section, index);
+}
+
+// Sets the fields of the macro at `index` from `changes` (an undefined value drops the field).
+// The id is fixed: a different one throws.
+export function updateMacroAt(section, index, changes) {
   const base = asSection(section);
-  const index = indexOf(base, id);
-  if (index < 0) throw new RangeError(`no macro ${JSON.stringify(id)}`);
-  if (own(changes, "id") && changes.id !== id) throw new TypeError("a macro's id cannot change");
-  let macro = { ...base.items[index] };
+  const items = itemsOf(base);
+  if (!Number.isInteger(index) || index < 0 || index >= items.length || !isPlain(items[index])) {
+    throw new RangeError(`no macro at ${index}`);
+  }
+  if (own(changes, "id") && changes.id !== items[index].id) {
+    throw new TypeError("a macro's id cannot change");
+  }
+  let macro = { ...items[index] };
   for (const [key, value] of Object.entries(changes)) {
     macro = value === undefined ? without(macro, key) : { ...macro, [key]: value };
   }
-  return { ...base, items: base.items.map((m, at) => (at === index ? macro : m)) };
+  return { ...base, items: items.map((m, at) => (at === index ? macro : m)) };
+}
+
+export function updateMacro(section, id, changes) {
+  const index = indexOf(asSection(section), id);
+  if (index < 0) throw new RangeError(`no macro ${JSON.stringify(id)}`);
+  return updateMacroAt(section, index, changes);
 }
 
 // The kind of a step `{<kind>: fields}`, or null for anything else.
@@ -132,6 +152,44 @@ export function setFavorites(section, ids, look) {
     if (known.has(id) && !chosen.includes(id)) chosen.push(id);
   }
   return withFavorites(base, chosen.slice(0, look.favorites_max));
+}
+
+// --- launch.env ---------------------------------------------------------------------------------
+
+// The editor's rows of `launch.env`: `{name, text}` from the map, or from the `[name, text]` pairs
+// the draft keeps while the rows are invalid.
+export function envRows(value) {
+  if (isPlain(value)) return Object.entries(value).map(([name, text]) => ({ name, text }));
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((pair) => Array.isArray(pair) && pair.length === 2)
+    .map(([name, text]) => ({ name: String(name), text: String(text) }));
+}
+
+const blankRow = (row) => row.name === "" && row.text === "";
+
+// Per row: null, "empty" (a value without a name) or "duplicate" (a name an earlier row has).
+// A row with neither name nor value is a new row, not a problem.
+export function envProblems(rows) {
+  const seen = new Set();
+  return rows.map((row) => {
+    if (blankRow(row)) return null;
+    if (row.name === "") return "empty";
+    if (seen.has(row.name)) return "duplicate";
+    seen.add(row.name);
+    return null;
+  });
+}
+
+// What the draft gets: nothing for no rows, the map for valid rows; otherwise every row as a
+// `[name, text]` pair, which the daemon refuses as a map, so a save cannot drop a row silently.
+export function envValue(rows) {
+  const filled = rows.filter((row) => !blankRow(row));
+  if (filled.length === 0) return undefined;
+  if (envProblems(filled).some((problem) => problem !== null)) {
+    return filled.map((row) => [row.name, row.text]);
+  }
+  return Object.fromEntries(filled.map((row) => [row.name, row.text]));
 }
 
 // --- the saved shape ---------------------------------------------------------------------------

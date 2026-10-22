@@ -169,6 +169,8 @@
   "panel.macros.delete_confirm": "Usunąć makro {label}?",
   "panel.macros.down": "W dół",
   "panel.macros.edit": "Edytuj",
+  "panel.macros.env_duplicate": "Ta nazwa jest już wyżej; nazwy nie mogą się powtarzać.",
+  "panel.macros.env_empty": "Podaj nazwę zmiennej.",
   "panel.macros.env_name": "Nazwa zmiennej",
   "panel.macros.env_value": "Wartość",
   "panel.macros.favorites": "Ulubione na ekranie (najwyżej {max})",

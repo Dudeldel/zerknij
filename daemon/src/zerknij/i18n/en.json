@@ -169,6 +169,8 @@
   "panel.macros.delete_confirm": "Delete the macro {label}?",
   "panel.macros.down": "Down",
   "panel.macros.edit": "Edit",
+  "panel.macros.env_duplicate": "This name is already used above; names must not repeat.",
+  "panel.macros.env_empty": "Enter the variable's name.",
   "panel.macros.env_name": "Variable name",
   "panel.macros.env_value": "Value",
   "panel.macros.favorites": "Favourites on the display (at most {max})",

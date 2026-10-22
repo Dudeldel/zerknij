@@ -6,7 +6,11 @@ import {
   addMacro,
   addStep,
   deleteMacro,
+  deleteMacroAt,
   deleteStep,
+  envProblems,
+  envRows,
+  envValue,
   MacroError,
   moveMacro,
   moveStep,
@@ -14,6 +18,7 @@ import {
   setFavorites,
   stepKind,
   updateMacro,
+  updateMacroAt,
 } from "../../src/zerknij/settings_ui/lib/macro_ops.js";
 
 const freeze = (value) => {
@@ -239,4 +244,99 @@ test("serializeSection keeps what it does not know as it is", () => {
   const section = freeze({ items: [{ id: "u", label: "U", steps: ["odd", { a: 1, b: 2 }] }] });
   assert.deepEqual(serializeSection(section), section);
   assert.deepEqual(serializeSection(undefined), {});
+});
+
+// A file may hold two macros with one id (the save then names `macro_duplicate`) or one without
+// an id: the rows work by index.
+const twins = () =>
+  freeze({
+    items: [macro("a"), { ...macro("a"), label: "Second" }, { label: "No id", steps: [] }],
+    board: { favorites: ["a", "standup"] },
+  });
+
+test("deleteMacroAt removes that row; the favourite goes with the last macro of its id", () => {
+  const section = twins();
+  const once = deleteMacroAt(section, 1);
+  assert.deepEqual(once.items.map((m) => m.label), ["A", "No id"]);
+  assert.deepEqual(once.board.favorites, ["a", "standup"]);
+  const twice = deleteMacroAt(once, 0);
+  assert.deepEqual(twice.items.map((m) => m.label), ["No id"]);
+  assert.deepEqual(twice.board.favorites, ["standup"]);
+  assert.deepEqual(deleteMacroAt(section, 2).items.map((m) => m.label), ["A", "Second"]);
+  assert.equal(deleteMacroAt(section, 3), section);
+});
+
+test("updateMacroAt changes that row only and still refuses an id change", () => {
+  const section = twins();
+  const updated = updateMacroAt(section, 1, { color: "red" });
+  assert.equal(updated.items[1].color, "red");
+  assert.equal(updated.items[0], section.items[0]);
+  assert.deepEqual(updateMacroAt(section, 2, { label: "Named" }).items[2].label, "Named");
+  assert.throws(() => updateMacroAt(section, 1, { id: "b" }), TypeError);
+  assert.throws(() => updateMacroAt(section, 2, { id: "b" }), TypeError);
+  assert.throws(() => updateMacroAt(section, 3, { label: "x" }), RangeError);
+});
+
+test("a label's length counts code points, as the daemon does", () => {
+  const emoji = "\u{1F680}";
+  assert.equal(addMacro({}, { id: "x", label: emoji.repeat(64) }, LOOK).items[0].label.length, 128);
+  assert.throws(() => addMacro({}, { id: "x", label: emoji.repeat(65) }, LOOK), MacroError);
+});
+
+test("env rows come from a map or from the pairs kept while they are invalid", () => {
+  assert.deepEqual(envRows({ A: "1", B: "2" }), [
+    { name: "A", text: "1" },
+    { name: "B", text: "2" },
+  ]);
+  assert.deepEqual(envRows([["A", "1"], ["A", "2"]]), [
+    { name: "A", text: "1" },
+    { name: "A", text: "2" },
+  ]);
+  assert.deepEqual(envRows(undefined), []);
+});
+
+test("envProblems names an empty name and a repeated one; blank rows are fine", () => {
+  const rows = [
+    { name: "A", text: "1" },
+    { name: "", text: "2" },
+    { name: "A", text: "3" },
+    { name: "", text: "" },
+  ];
+  assert.deepEqual(envProblems(rows), [null, "empty", "duplicate", null]);
+});
+
+test("envValue is a map when the rows are valid, else every row as a pair (nothing lost)", () => {
+  assert.equal(envValue([]), undefined);
+  assert.equal(envValue([{ name: "", text: "" }]), undefined);
+  assert.deepEqual(envValue([{ name: "A", text: "1" }, { name: "", text: "" }]), { A: "1" });
+  assert.deepEqual(
+    envValue([
+      { name: "A", text: "1" },
+      { name: "A", text: "2" },
+      { name: "", text: "" },
+    ]),
+    [
+      ["A", "1"],
+      ["A", "2"],
+    ],
+  );
+  assert.deepEqual(envValue([{ name: "", text: "x" }]), [["", "x"]]);
+  const pairs = envValue([{ name: "A", text: "1" }, { name: "A", text: "2" }]);
+  assert.deepEqual(envRows(pairs), [
+    { name: "A", text: "1" },
+    { name: "A", text: "2" },
+  ]);
+});
+
+test("serializeSection keeps env pairs as they are", () => {
+  const section = freeze({
+    items: [
+      {
+        id: "e",
+        label: "E",
+        steps: [{ launch: { argv: ["x"], env: [["A", "1"], ["A", "2"]] } }],
+      },
+    ],
+  });
+  assert.deepEqual(serializeSection(section), section);
 });

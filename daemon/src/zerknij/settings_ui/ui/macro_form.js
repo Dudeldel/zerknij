@@ -11,7 +11,16 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { errorText, joinPath } from "../lib/errors.js";
 import { describeSection } from "../lib/form_model.js";
-import { addStep, deleteStep, moveStep, stepKind, updateMacro } from "../lib/macro_ops.js";
+import {
+  addStep,
+  deleteStep,
+  envProblems,
+  envRows,
+  envValue,
+  moveStep,
+  stepKind,
+  updateMacroAt,
+} from "../lib/macro_ops.js";
 import { DEFAULT_ICON, macroHex, parseIconSvg } from "../lib/macro_look.js";
 import { Field, fieldId } from "./fields.js";
 import { html } from "./html.js";
@@ -100,41 +109,47 @@ function Group({ legend, help, errors, t, id, className = "group", children }) {
 
 // --- launch.env ----------------------------------------------------------------------------------
 
-const envRows = (value) =>
-  isPlain(value) ? Object.entries(value).map(([name, text]) => ({ name, text })) : [];
-// Rows without a name stay on the page until they get one.
-const envMap = (rows) =>
-  Object.fromEntries(rows.filter((row) => row.name !== "").map((row) => [row.name, row.text]));
-
+// Rows with a repeated name or a value without a name are marked here, and the draft keeps every
+// row (`envValue`: as pairs, which the daemon refuses), so no row is lost on a save.
 function EnvEditor({ node, value, at, ctx }) {
   const { t } = ctx;
   const id = fieldId(ctx, at);
   const [rows, setRows] = useState(() => envRows(value));
-  const outside = JSON.stringify(isPlain(value) ? value : {});
+  const outside = JSON.stringify(value ?? null);
   // A change from outside (a reload, a step moved) replaces the rows.
   useEffect(() => {
-    if (JSON.stringify(envMap(rows)) !== outside) setRows(envRows(value));
+    if (JSON.stringify(envValue(rows) ?? null) !== outside) setRows(envRows(value));
   }, [outside]);
   const update = (next) => {
     setRows(next);
-    const map = envMap(next);
-    if (Object.keys(map).length > 0) ctx.set(at, map);
-    else ctx.unset(at);
+    const kept = envValue(next);
+    if (kept === undefined) ctx.unset(at);
+    else ctx.set(at, kept);
   };
   const change = (index, key, text) =>
     update(rows.map((row, at2) => (at2 === index ? { ...row, [key]: text } : row)));
+  const problems = envProblems(rows);
+  // The daemon's "expected a map" says nothing more than the rows' own marks.
+  const errors = errorsAt(ctx, at).filter(
+    (error) => !(error.code === "dict_type" && problems.some(Boolean)),
+  );
   return html`<${Group}
     legend=${t(node.labelKey)}
     help=${t(node.helpKey)}
-    errors=${errorsAt(ctx, at)}
+    errors=${errors}
     t=${t}
     id=${id}
   >
     ${rows.map(
-      (row, index) => html`<div class="env-row" key=${index}>
+      (row, index) => html`<div
+        class=${problems[index] ? "env-row invalid" : "env-row"}
+        key=${index}
+      >
         <input
           type="text"
           aria-label=${t("panel.macros.env_name")}
+          aria-invalid=${problems[index] ? "true" : null}
+          aria-describedby=${problems[index] ? `${id}-${index}-problem` : null}
           value=${row.name}
           spellcheck="false"
           onInput=${(event) => change(index, "name", event.currentTarget.value)}
@@ -149,6 +164,11 @@ function EnvEditor({ node, value, at, ctx }) {
         <button type="button" onClick=${() => update(rows.filter((_, i) => i !== index))}>
           ${t("panel.list_remove")}
         </button>
+        ${problems[index]
+          ? html`<p class="errors" id=${`${id}-${index}-problem`}>
+              ${t(`panel.macros.env_${problems[index]}`)}
+            </p>`
+          : null}
       </div>`,
     )}
     <button type="button" onClick=${() => setRows([...rows, { name: "", text: "" }])}>
@@ -297,14 +317,26 @@ function Step({ step, index, count, at, variants, ctx, actions, onMove, onDelete
           actions=${actions}
         />`
       : html`<pre class="raw">${JSON.stringify(step ?? null, null, 2)}</pre>`}
-    <div class="row-actions">
-      <button type="button" disabled=${index === 0} onClick=${() => onMove(index, -1)}>
+    <div class="row-actions" id=${`${id}-actions`}>
+      <button
+        type="button"
+        data-action="up"
+        disabled=${index === 0}
+        onClick=${() => onMove(index, -1)}
+      >
         ${t("panel.macros.up")}
       </button>
-      <button type="button" disabled=${index === count - 1} onClick=${() => onMove(index, 1)}>
+      <button
+        type="button"
+        data-action="down"
+        disabled=${index === count - 1}
+        onClick=${() => onMove(index, 1)}
+      >
         ${t("panel.macros.down")}
       </button>
-      <button type="button" onClick=${() => onDelete(index)}>${t("panel.list_remove")}</button>
+      <button type="button" data-action="delete" onClick=${() => onDelete(index)}>
+        ${t("panel.list_remove")}
+      </button>
     </div>
   <//>`;
 }
@@ -397,25 +429,45 @@ export function MacroForm({ macro, index, item, look, actions, ctx, edit }) {
   const idAt = [...at, "id"];
   const idField = fieldId(ctx, idAt);
   const idErrors = errorsAt(ctx, idAt);
+  // Edits of the macro at `index` (rows work by index: a file may repeat an id or leave it out).
+  const atIndex = (section) => (Array.isArray(section.items) ? section.items[index] : undefined);
   const changeMacro = (change) =>
     edit((section) => {
-      const current = Array.isArray(section.items) ? section.items[index] : undefined;
-      if (!isPlain(current) || current.id !== macro.id) return section;
-      return updateMacro(section, macro.id, { steps: change(current).steps });
+      const current = atIndex(section);
+      if (!isPlain(current)) return section;
+      return updateMacroAt(section, index, { steps: change(current).steps });
     });
   const setLook = (changes) =>
     edit((section) =>
-      Array.isArray(section.items) && section.items.some((m) => m?.id === macro.id)
-        ? updateMacro(section, macro.id, changes)
-        : section,
+      isPlain(atIndex(section)) ? updateMacroAt(section, index, changes) : section,
     );
+  // The buttons of the step at `stepIndex`, once the page shows the new order.
+  const stepButton = (stepIndex, actions) => {
+    const row = document.getElementById(`${fieldId(ctx, [...at, "steps", stepIndex])}-actions`);
+    const buttons = actions.map((action) => row?.querySelector(`[data-action="${action}"]`));
+    return buttons.find((button) => button && !button.disabled) ?? null;
+  };
+  const addStepId = `${fieldId(ctx, at)}-add-step`;
+  const onMoveStep = (from, delta) => {
+    changeMacro((m) => moveStep(m, from, delta));
+    ctx.clearErrors();
+    ctx.focusAfter(() => stepButton(from + delta, delta < 0 ? ["up", "down"] : ["down", "up"]));
+  };
+  const onDeleteStep = (from) => {
+    changeMacro((m) => deleteStep(m, from));
+    ctx.clearErrors();
+    const neighbour = Math.min(from, steps.length - 2);
+    ctx.focusAfter(() =>
+      neighbour >= 0 ? stepButton(neighbour, ["delete"]) : document.getElementById(addStepId),
+    );
+  };
   return html`<div class="macro-form">
     <div class=${idErrors.length > 0 ? "field invalid" : "field"}>
       <label for=${idField}>${t("macros.field.items.id.label")}</label>
       <input
         type="text"
         id=${idField}
-        value=${macro.id}
+        value=${macro.id ?? ""}
         readonly=${true}
         aria-describedby=${`${idField}-help`}
       />
@@ -456,14 +508,14 @@ export function MacroForm({ macro, index, item, look, actions, ctx, edit }) {
           variants=${stepsNode.variants}
           ctx=${ctx}
           actions=${actions}
-          onMove=${(from, delta) => changeMacro((m) => moveStep(m, from, delta))}
-          onDelete=${(from) => changeMacro((m) => deleteStep(m, from))}
+          onMove=${onMoveStep}
+          onDelete=${onDeleteStep}
         />`,
       )}
       <${AddStep}
         kinds=${look.step_kinds}
         t=${t}
-        id=${`${fieldId(ctx, at)}-add-step`}
+        id=${addStepId}
         onAdd=${(kind) => changeMacro((m) => addStep(m, kind))}
       />
     <//>

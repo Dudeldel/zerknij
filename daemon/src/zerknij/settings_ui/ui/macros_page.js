@@ -12,7 +12,7 @@ import { errorText, joinPath, mapErrors } from "../lib/errors.js";
 import { describeSection } from "../lib/form_model.js";
 import {
   addMacro,
-  deleteMacro,
+  deleteMacroAt,
   MacroError,
   moveMacro,
   serializeSection,
@@ -65,21 +65,37 @@ function MacroRow(props) {
   const errors = errorsUnder(ctx.errors, joinPath(["items", index]));
   const plain = isPlain(macro);
   return html`<li class=${errors.length > 0 ? "macro-row invalid" : "macro-row"}>
-    <div class="macro-head">
+    <div class="macro-head" data-row=${index}>
       <${MacroIcon} icon=${macro?.icon} color=${macro?.color} icons=${look.icons} />
       <span class="macro-label">${labelOf(macro)}</span>
       <code class="macro-id">${plain ? String(macro.id ?? "") : ""}</code>
       <div class="row-actions">
-        <button type="button" disabled=${index === 0} onClick=${() => onMove(index, -1)}>
+        <button
+          type="button"
+          data-action="up"
+          disabled=${index === 0}
+          onClick=${() => onMove(index, -1)}
+        >
           ${t("panel.macros.up")}
         </button>
-        <button type="button" disabled=${index === count - 1} onClick=${() => onMove(index, 1)}>
+        <button
+          type="button"
+          data-action="down"
+          disabled=${index === count - 1}
+          onClick=${() => onMove(index, 1)}
+        >
           ${t("panel.macros.down")}
         </button>
-        <button type="button" disabled=${!plain} aria-expanded=${open} onClick=${onToggle}>
+        <button
+          type="button"
+          data-action="edit"
+          disabled=${!plain}
+          aria-expanded=${open}
+          onClick=${onToggle}
+        >
           ${t("panel.macros.edit")}
         </button>
-        <button type="button" disabled=${confirming} onClick=${onAskDelete}>
+        <button type="button" data-action="delete" disabled=${confirming} onClick=${onAskDelete}>
           ${t("panel.macros.delete")}
         </button>
       </div>
@@ -150,7 +166,8 @@ function Favorites({ section, look, ctx, edit }) {
   const board = asSection(section.board);
   const favorites = Array.isArray(board.favorites) ? board.favorites : [];
   const items = (Array.isArray(section.items) ? section.items : []).filter(isPlain);
-  const names = new Map(items.map((macro) => [macro.id, labelOf(macro)]));
+  // A repeated id is named by its first macro.
+  const names = new Map(items.map((macro) => [macro.id, labelOf(macro)]).reverse());
   const nameOf = (id) => (names.has(id) && names.get(id) !== id ? `${names.get(id)} (${id})` : id);
   const candidates = [...items.map((macro) => macro.id), ...look.builtin_ids].filter(
     (id, at, all) => typeof id === "string" && !favorites.includes(id) && all.indexOf(id) === at,
@@ -217,7 +234,14 @@ function Favorites({ section, look, ctx, edit }) {
   </fieldset>`;
 }
 
-export function MacrosPage({ schema, section, draft, errors, t, edit }) {
+// The first enabled button of `actions` (`data-action`) in the row head at `index`.
+function rowButton(list, index, actions) {
+  const head = list?.querySelector(`.macro-head[data-row="${index}"]`);
+  const buttons = actions.map((action) => head?.querySelector(`[data-action="${action}"]`));
+  return buttons.find((button) => button && !button.disabled) ?? null;
+}
+
+export function MacrosPage({ schema, section, draft, errors, t, edit, clearErrors }) {
   const look = schema.macro_look;
   const actions = schema.actions ?? [];
   const node = useMemo(() => describeSection(section.schema, { keyPrefix: "macros" }), [section]);
@@ -228,6 +252,19 @@ export function MacrosPage({ schema, section, draft, errors, t, edit }) {
   const [open, setOpen] = useState(null);
   const [confirming, setConfirming] = useState(null);
   const [adding, setAdding] = useState(false);
+  // Rows are keyed by index (a file may repeat an id or leave one out), so after a move or a
+  // delete the focus is put back by hand, once the page shows the new order.
+  const list = useRef(null);
+  const addButton = useRef(null);
+  const pendingFocus = useRef(null);
+  useEffect(() => {
+    const find = pendingFocus.current;
+    pendingFocus.current = null;
+    find?.()?.focus();
+  });
+  const focusAfter = (find) => {
+    pendingFocus.current = find;
+  };
 
   // An edit of the section, from and to its saved shape.
   const editSection = (change) =>
@@ -242,6 +279,32 @@ export function MacrosPage({ schema, section, draft, errors, t, edit }) {
     readonly: NO_PATHS,
     set: (at, next) => editSection((current) => setAt(current, at, next)),
     unset: (at) => editSection((current) => unsetAt(current, at)),
+    clearErrors,
+    focusAfter,
+  };
+
+  // A moved row keeps its open form and the focus on the button that moved it.
+  const move = (from, delta) => {
+    const to = from + delta;
+    editSection((current) => moveMacro(current, from, delta));
+    clearErrors();
+    const follow = (at) => (at === from ? to : at === to ? from : at);
+    setOpen(follow);
+    setConfirming(follow);
+    const order = delta < 0 ? ["up", "down"] : ["down", "up"];
+    focusAfter(() => rowButton(list.current, to, order));
+  };
+  // After a delete the focus goes to the row now in its place (or the one before), else to
+  // "Dodaj makro".
+  const remove = (index) => {
+    editSection((current) => deleteMacroAt(current, index));
+    clearErrors();
+    setConfirming(null);
+    setOpen((at) => (at === index ? null : at !== null && at > index ? at - 1 : at));
+    const neighbour = Math.min(index, items.length - 2);
+    focusAfter(() =>
+      neighbour >= 0 ? rowButton(list.current, neighbour, ["edit", "delete"]) : addButton.current,
+    );
   };
 
   return html`<div class="macros-page">
@@ -250,28 +313,26 @@ export function MacrosPage({ schema, section, draft, errors, t, edit }) {
       t=${t}
       relative=${(path) => path.slice(1)}
     />
-    <ul class="macros">
+    <ul class="macros" ref=${list}>
       ${items.map((macro, index) => {
-        const id = isPlain(macro) ? macro.id : undefined;
-        const isOpen = id !== undefined && open === id;
+        const isOpen = open === index;
         return html`<${MacroRow}
-          key=${`${index}:${id}`}
+          key=${index}
           macro=${macro}
           index=${index}
           count=${items.length}
           look=${look}
           ctx=${ctx}
           open=${isOpen}
-          confirming=${id !== undefined && confirming === id}
-          onMove=${(from, delta) => editSection((current) => moveMacro(current, from, delta))}
-          onToggle=${() => setOpen(isOpen ? null : id)}
-          onAskDelete=${() => setConfirming(id)}
-          onCancel=${() => setConfirming(null)}
-          onDelete=${() => {
-            editSection((current) => deleteMacro(current, id));
+          confirming=${confirming === index}
+          onMove=${move}
+          onToggle=${() => setOpen(isOpen ? null : index)}
+          onAskDelete=${() => setConfirming(index)}
+          onCancel=${() => {
             setConfirming(null);
-            if (isOpen) setOpen(null);
+            focusAfter(() => rowButton(list.current, index, ["delete"]));
           }}
+          onDelete=${() => remove(index)}
         >
           <${MacroForm}
             macro=${macro}
@@ -301,10 +362,15 @@ export function MacrosPage({ schema, section, draft, errors, t, edit }) {
               }
             });
             setAdding(false);
-            setOpen(added.id);
+            setOpen(items.length);
           }}
         />`
-      : html`<button type="button" class="add-macro" onClick=${() => setAdding(true)}>
+      : html`<button
+          type="button"
+          class="add-macro"
+          ref=${addButton}
+          onClick=${() => setAdding(true)}
+        >
           ${t("panel.macros.add")}
         </button>`}
     <${Favorites} section=${value} look=${look} ctx=${ctx} edit=${editSection} />

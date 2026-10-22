@@ -763,6 +763,14 @@ button.danger {
   color: var(--fg);
 }
 
+.env-row.invalid input:first-child {
+  border-color: var(--error);
+}
+
+.env-row .errors {
+  flex-basis: 100%;
+}
+
 .favorites {
   display: grid;
   gap: 0.4rem;
