@@ -1,8 +1,14 @@
 {
   "claude.check.ccusage": "today: {tokens} tokens, ${today_cost}; month: ${month_cost} (estimate at API prices)",
   "claude.check.curl_missing": "curl not found in PATH",
+  "claude.check.first_event": "first event at {time}",
+  "claude.check.hook_script": "hook script: {script}",
+  "claude.check.hooks_added": "added the Zerknij hooks in {settings}: {events}",
+  "claude.check.hooks_backup": "copy of the previous version: {path}",
   "claude.check.hooks_missing": "missing hooks: {events}",
   "claude.check.hooks_ok": "{count} hooks, script {script}",
+  "claude.check.hooks_present": "the Zerknij hooks are already installed in {settings}",
+  "claude.check.not_running": "not running: turn the module on in the settings, save and restart the daemon",
   "claude.check.script_outdated": "script {script} is out of date",
   "claude.check.usage": "5h: {session} (reset {session_reset}), week: {weekly} (reset {weekly_reset}), token valid until {valid_until}",
   "claude.check_name.ccusage": "claude: ccusage",
@@ -17,6 +23,14 @@
   "claude.field.stats_interval_s.label": "Statistics refresh (s)",
   "claude.field.usage_interval_s.help": "How often to read the plan limits, in seconds; at least 60.",
   "claude.field.usage_interval_s.label": "Limits refresh (s)",
+  "claude.hint.form": "(fix it in the Claude module's form)",
   "claude.hint.hooks_install": "(zerknij claude-hooks install)",
-  "claude.name": "Claude"
+  "claude.name": "Claude",
+  "claude.setup.check.body": "The daemon reads the plan limits from Claude Code's credentials file and runs ccusage. Without ccusage the limits still work; only the cost statistics are missing.",
+  "claude.setup.check.title": "Plan limits and ccusage",
+  "claude.setup.first_event.body": "Send any prompt in Claude Code. Running sessions pick up the hooks by themselves; the wizard ends when the daemon gets the first event.",
+  "claude.setup.first_event.title": "First event",
+  "claude.setup.hooks.body": "The hooks add entries to Claude Code's settings.json that report the session state to the daemon. A copy of the file is made before every change; other entries stay.",
+  "claude.setup.hooks.button": "Install the hooks",
+  "claude.setup.hooks.title": "Claude Code hooks"
 }

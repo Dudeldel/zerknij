@@ -7,6 +7,7 @@ loads the saved sessions and cleans up expired ones. State is also kept in SQLit
 
 import sqlite3
 from collections.abc import Callable
+from datetime import datetime
 from functools import partial
 
 import structlog
@@ -52,7 +53,14 @@ class ClaudeSessionsSource(EventSource):
         self._max_items = max_items
         self._prune_period_s = prune_period_s
         self._sessions: dict[str, ClaudeSession] = {}
+        self._last_hook_at: datetime | None = None
         self._load()
+
+    @property
+    def last_hook_at(self) -> datetime | None:
+        """When the last hook arrived (any hook, in this process), or None before the first; the
+        Claude wizard waits for it."""
+        return self._last_hook_at
 
     def _load(self) -> None:
         try:
@@ -72,8 +80,10 @@ class ClaudeSessionsSource(EventSource):
 
     def handle_hook(self, hook: ClaudeHook) -> None:
         """Applies a hook: in-memory state, SQLite, topic and event, before returning."""
+        now = self._clock.now()
+        self._last_hook_at = now
         current = self._sessions.get(hook.session_id)
-        outcome = apply_hook(current, hook, now=self._clock.now(), project_of=project_name)
+        outcome = apply_hook(current, hook, now=now, project_of=project_name)
         changed = False
         if outcome.session is None:
             if current is not None:

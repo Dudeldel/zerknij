@@ -116,6 +116,18 @@ async def test_hook_publishes_the_topic_at_once() -> None:
     ]
 
 
+async def test_last_hook_at_is_the_time_of_the_last_hook() -> None:
+    # Any hook counts (also one that changes nothing): the Claude wizard waits for the first one.
+    rig = build()
+    assert rig.source.last_hook_at is None
+    rig.source.handle_hook(hook("SessionStart"))
+    first = rig.clock.now()
+    assert rig.source.last_hook_at == first
+    rig.clock.advance(5)
+    rig.source.handle_hook(hook("SessionEnd", "unknown"))
+    assert rig.source.last_hook_at == first + timedelta(seconds=5)
+
+
 async def test_stop_emits_finished_before_handle_hook_returns() -> None:
     rig = build()
     subscription = rig.events.subscribe()

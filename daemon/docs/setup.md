@@ -586,6 +586,16 @@ A save in the panel checks both files as the daemon does at start and writes the
 
 Topics `claude_usage` (plan limits and statistics from `ccusage`) and `claude_sessions` (Claude Code session state from hooks).
 
+### Wizard in the settings panel
+
+The first way to set Claude up: `uv run zerknij settings`, the Claude card, its wizard button. The module is on by default, so the wizard has no save step; fix a path in the module's form (and save it there) when a check line says so.
+
+1. **Limity planu i ccusage** (plan limits and ccusage), "Sprawdź": the `doctor` lines `claude: limity` and `claude: ccusage` for the section as drafted. The step passes when the limits are read; a failed `ccusage` line only points at the form (`ccusage_command`), because the limits work without it (see "ccusage and config").
+2. **Hooki Claude Code** (Claude Code hooks), "Zainstaluj hooki": the same as `uv run zerknij claude-hooks install` (below): the added events or "już zainstalowane" (already installed), the copy of the previous `settings.json` and the hook script's path.
+3. **Pierwsze zdarzenie** (first event): send any prompt in Claude Code; the wizard ends when the daemon receives a hook after the step began. A section switched off with `enabled: false` makes this step say "nie działa" (not running): turn the module on, save and restart the daemon.
+
+The manual way below stays.
+
 ### ccusage and config
 
 1. `ccusage` on each machine separately. The default `claude.ccusage_command` is node and ccusage from nvm in the home directory (`~/.nvm/versions/node/v20.20.2/bin/node` and `~/.nvm/versions/node/v20.20.2/bin/ccusage`). When ccusage is missing, in a terminal with nvm loaded:

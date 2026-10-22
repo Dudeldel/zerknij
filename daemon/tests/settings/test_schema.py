@@ -45,8 +45,10 @@ async def test_sections_in_registry_order_with_state(open_api: OpenApi) -> None:
     assert [s["editor"] for s in body["sections"]].count("macros") == 1
     assert (macros["editor"], weather["editor"]) == ("macros", "form")
     assert weather["name"] == load_texts("pl").text("weather.name")
-    wizards = {s["id"] for s in body["sections"] if s["setup"] is not None}
-    assert wizards == {"browser", "discord", "mail", "weather"}
+    # A module's wizard as its manifest declares it; null without one.
+    wizards = {m.id: m.setup.to_json() if m.setup else None for m in BUILTIN_MODULES}
+    assert {s["id"]: s["setup"] for s in body["sections"]} == wizards
+    assert section(body, "claude")["setup"] is not None
     assert body["core"]["setup"] == {"display_usb": BOARD_SETUP.to_json()}
     assert weather["setup"] == {
         "steps": [

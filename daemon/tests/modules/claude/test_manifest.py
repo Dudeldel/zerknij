@@ -3,11 +3,13 @@
 import argparse
 
 from zerknij.core.modules import EventSpec, TopicSpec
+from zerknij.core.setup import ActionStep, CheckStep, WaitStep
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.claude import CLAUDE_SECTION, MODULE, _sessions_count
 from zerknij.modules.claude.config import ClaudeConfig
 from zerknij.modules.claude.hooks import run_claude_hooks
 from zerknij.modules.claude.sessions_logic import ClaudeSessionsData
+from zerknij.modules.claude.setup import check, first_event, install_hooks
 from zerknij.modules.claude.usage import ClaudeUsageData
 
 
@@ -35,6 +37,14 @@ def test_manifest() -> None:
     assert (command.name, command.parent) == ("claude-hooks", None)
     assert command.help == "dodaj lub usuń hooki Claude Code (§7.12)"
     assert command.run is run_claude_hooks
+    assert MODULE.setup is not None
+    # No `save` step: the module is on by default, so the wait finds it running (a section
+    # switched off says so in the wait's line).
+    assert MODULE.setup.steps == (
+        CheckStep("check", check),
+        ActionStep("hooks", install_hooks),
+        WaitStep("first_event", first_event),
+    )
 
 
 def test_command_takes_install_or_uninstall() -> None:

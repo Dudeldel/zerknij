@@ -1,5 +1,5 @@
 """Claude: plan limits and ccusage statistics, Claude Code sessions from hooks, `POST
-/hooks/claude` and `zerknij claude-hooks`.
+/hooks/claude`, `zerknij claude-hooks` and the settings panel's wizard (`setup.py`).
 
 The sessions live in the module's own `claude_sessions` table of the state database, created at
 build time (`CREATE TABLE IF NOT EXISTS`, so an existing database keeps its rows).
@@ -19,6 +19,7 @@ from zerknij.modules.claude.hooks import CLAUDE_HOOKS_COMMAND
 from zerknij.modules.claude.routes import claude_hook_routes
 from zerknij.modules.claude.sessions import ClaudeSessionsSource
 from zerknij.modules.claude.sessions_logic import FINISHED, NEEDS_INPUT, ClaudeSessionsData
+from zerknij.modules.claude.setup import CLAUDE_SETUP, ClaudeSetupState
 from zerknij.modules.claude.store import ClaudeSessionStore
 from zerknij.modules.claude.usage import AnthropicUsageClient, ClaudeUsageData, ClaudeUsageSource
 
@@ -60,6 +61,7 @@ def _build(ctx: ModuleContext[ClaudeConfig, SecretsModel]) -> ModuleParts:
             mask=ctx.mask,
             client_url=ctx.client_url,
         ),
+        setup_state=ClaudeSetupState(sessions, ctx.mask),
     )
 
 
@@ -76,4 +78,5 @@ MODULE: Module[ClaudeConfig, SecretsModel] = Module(
     # No fields while locked: the project name is content.
     events=(EventSpec(FINISHED), EventSpec(NEEDS_INPUT)),
     commands=(CLAUDE_HOOKS_COMMAND,),
+    setup=CLAUDE_SETUP,
 )
