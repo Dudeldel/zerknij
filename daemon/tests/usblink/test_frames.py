@@ -7,6 +7,7 @@ in `frames.py`.
 """
 
 import json
+import os
 import random
 import struct
 import time
@@ -415,6 +416,8 @@ def test_two_megabyte_frame_is_fast(kind: str, limit_s: float) -> None:
         out = FrameDecoder(DEVICE_MAX_PAYLOAD).feed(frame)
         best = min(best, time.perf_counter() - start)
         assert out == [Frame(FrameType.ART_REPLY, payload)]
+    # GitHub's shared runners are slower than the development machines.
+    limit_s *= 2 if os.environ.get("GITHUB_ACTIONS") == "true" else 1
     assert best < limit_s, best
 
 
