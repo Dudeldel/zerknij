@@ -21,6 +21,7 @@ from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
 from zerknij.platform.session_lock import SessionLock, SessionLockError
+from zerknij.platform.windows import session_lock as session_lock_module
 from zerknij.platform.windows.session_lock import THREAD_NAME, WindowsSessionLock
 
 pytestmark = pytest.mark.windows_only
@@ -32,6 +33,8 @@ WM_POWERBROADCAST = 0x0218
 PBT_APMSUSPEND = 0x4
 PBT_APMRESUMEAUTOMATIC = 0x12
 WM_QUERYENDSESSION = 0x0011
+WM_ENDSESSION = 0x0016
+ENDSESSION_LOGOFF = 0x80000000
 LOCKED = 0
 UNLOCKED = 1
 SESSION_ID = int(win32ts.ProcessIdToSessionId(win32api.GetCurrentProcessId()))
@@ -58,6 +61,15 @@ class RecordingSink:
         self.threads.add(threading.get_ident())
         self.events.append(("detection", (backend, ok)))
         self.detection[backend] = ok
+
+
+class SlowSink(RecordingSink):
+    """Takes a while to apply the end of the session, as a busy event loop would."""
+
+    def set_inputs(self, **changes: bool | None) -> None:
+        if "shutting_down" in changes:
+            time.sleep(0.2)
+        super().set_inputs(**changes)
 
 
 def flags(value: int | None) -> Callable[[], int | None]:
@@ -164,6 +176,55 @@ async def test_power_broadcast_and_query_end_session_return_true() -> None:
             )
         )
         assert answers == (1, 1)
+
+
+@pytest.mark.parametrize(
+    ("message", "wparam", "lparam", "expected"),
+    [
+        (WM_QUERYENDSESSION, 0, ENDSESSION_LOGOFF, True),
+        (WM_ENDSESSION, 0, ENDSESSION_LOGOFF, False),  # the end of the session was cancelled
+    ],
+)
+async def test_end_session_reply_waits_until_the_sink_has_it(
+    message: int, wparam: int, lparam: int, expected: bool
+) -> None:
+    """Windows may end the process right after the reply (LW3), so the window replies only once
+    the loop has passed the change to the sink.
+    """
+    sink = SlowSink()
+    lock = make_lock()
+    async with running(lock, sink):
+        hwnd = lock.hwnd
+        assert hwnd is not None
+
+        def send() -> tuple[int, bool | None]:
+            answer = win32gui.SendMessage(hwnd, message, wparam, lparam)
+            return answer, sink.inputs.get("shutting_down")
+
+        answer, seen_at_reply = await asyncio.to_thread(send)
+        assert seen_at_reply is expected
+        if message == WM_QUERYENDSESSION:
+            assert answer == 1
+    assert sink.threads == {threading.get_ident()}
+
+
+async def test_end_session_reply_wait_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A loop that does not run (here blocked in SendMessage itself) delays the reply only by
+    the bounded wait; the change still arrives once the loop runs.
+    """
+    monkeypatch.setattr(session_lock_module, "END_SESSION_REPLY_WAIT_S", 0.2)
+    sink = RecordingSink()
+    lock = make_lock()
+    async with running(lock, sink):
+        assert lock.hwnd is not None
+        start = time.monotonic()
+        answer = win32gui.SendMessage(lock.hwnd, WM_QUERYENDSESSION, 0, ENDSESSION_LOGOFF)
+        elapsed = time.monotonic() - start
+        assert answer == 1
+        assert 0.15 < elapsed < 1.0
+        assert "shutting_down" not in sink.inputs
+        await wait_until(lambda: sink.inputs.get("shutting_down") is True)
+    assert sink.threads == {threading.get_ident()}
 
 
 async def test_message_during_query_wins() -> None:

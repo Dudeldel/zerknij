@@ -4,7 +4,9 @@ A message thread owns a hidden top-level window (a message-only window gets no b
 `WM_POWERBROADCAST`) registered with `WTSRegisterSessionNotification`. Lock, unlock, sign-out,
 console disconnect, sleep and the end of the session reach the window as messages, which
 `session_logic` maps to `SessionInputs` changes; the thread hands them to the event loop, and only
-the loop thread calls the sink.
+the loop thread calls the sink. For the end of the session (`WM_QUERYENDSESSION`, `WM_ENDSESSION`)
+the window replies only after the loop has applied the change, at most
+`END_SESSION_REPLY_WAIT_S` later: on a sign-out Windows may end the process right after the reply.
 
 Fail-closed (spec §6), as on Linux:
 - every (re)start is a loss: detection unavailable, a reported lock stays, the rest is unknown;
@@ -56,6 +58,10 @@ ENDED = "Obserwacja sesji zakończyła się"
 CHECK_NAME = "blokada: WTS"
 THREAD_NAME = "zerknij-session-lock"
 STOP_TIMEOUT_S = 1.0
+# The end of the session: the window procedure replies only after the loop has applied the change
+# (or after this long), because Windows may end the process right after the reply (LW3).
+END_SESSION_REPLY_WAIT_S = 1.0
+_END_SESSION = frozenset({WM_QUERYENDSESSION, WM_ENDSESSION})
 _CLASS_PREFIX = "ZerknijSessionLock"
 # Every window gets its own class, so a thread that did not stop in time does not block a restart.
 _class_ids = itertools.count()
@@ -236,7 +242,12 @@ class _MessageThread:
             return 0
         changes = inputs_for_message(msg, wparam, lparam)
         if changes is not None:
-            self._post(self._on_changes, changes)
+            if msg in _END_SESSION:
+                applied = threading.Event()
+                if self._post(self._on_changes, changes, applied=applied):
+                    applied.wait(END_SESSION_REPLY_WAIT_S)  # on timeout the reply goes anyway
+            else:
+                self._post(self._on_changes, changes)
         if msg in (WM_POWERBROADCAST, WM_QUERYENDSESSION):
             return 1  # TRUE: sleep and the end of the session may go on
         if msg in (WM_WTSSESSION_CHANGE, WM_ENDSESSION):
@@ -252,15 +263,34 @@ class _MessageThread:
         except pywintypes.error as exc:
             log.warning("session_unregister_failed", winerror=exc.winerror)
 
-    def _post(self, callback: Callable[..., None], *args: Any) -> None:
-        try:
-            self._loop.call_soon_threadsafe(self._deliver, callback, args)
-        except RuntimeError:
-            pass  # the event loop is closed: the daemon is stopping
+    def _post(
+        self,
+        callback: Callable[..., None],
+        *args: Any,
+        applied: threading.Event | None = None,
+    ) -> bool:
+        """Hands `callback(*args)` to the event loop; whether it was handed over.
 
-    def _deliver(self, callback: Callable[..., None], args: tuple[Any, ...]) -> None:
-        if self._active:
-            callback(*args)
+        `applied` is set on the loop thread once the callback has run (or was dropped).
+        """
+        try:
+            self._loop.call_soon_threadsafe(self._deliver, callback, args, applied)
+        except RuntimeError:
+            return False  # the event loop is closed: the daemon is stopping
+        return True
+
+    def _deliver(
+        self,
+        callback: Callable[..., None],
+        args: tuple[Any, ...],
+        applied: threading.Event | None,
+    ) -> None:
+        try:
+            if self._active:
+                callback(*args)
+        finally:
+            if applied is not None:
+                applied.set()
 
     def _finish(self, error: BaseException | None) -> None:
         if not self.done.done():

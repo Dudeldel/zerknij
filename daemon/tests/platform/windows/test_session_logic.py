@@ -38,8 +38,6 @@ def test_unrelated_messages_ignored() -> None:
     # Power status and power setting changes.
     assert inputs_for_message(WM_POWERBROADCAST, 0xA, 0) is None
     assert inputs_for_message(WM_POWERBROADCAST, 0x8013, 0) is None
-    # The question before the end of the session changes nothing; only its outcome does.
-    assert inputs_for_message(WM_QUERYENDSESSION, 0, ENDSESSION_LOGOFF) is None
     # WM_CLOSE, WM_DESTROY, WM_TIMER.
     for msg in (0x0010, 0x0002, 0x0113):
         assert inputs_for_message(msg, 0x7, 0) is None
@@ -66,10 +64,18 @@ def test_end_session_without_logoff_is_shutting_down() -> None:
     assert inputs_for_message(WM_ENDSESSION, 1, 0x1) == {"shutting_down": True}  # CLOSEAPP
 
 
-def test_cancelled_end_session_ignored() -> None:
-    """LW3 fallback: WM_ENDSESSION with wParam FALSE, the end of the session was cancelled."""
-    assert inputs_for_message(WM_ENDSESSION, 0, ENDSESSION_LOGOFF) is None
-    assert inputs_for_message(WM_ENDSESSION, 0, 0) is None
+def test_query_end_session_is_shutting_down() -> None:
+    """LW3: on a real sign-out only WM_QUERYENDSESSION arrives before the process ends. It can
+    still be cancelled, so it is the reversible `shutting_down`, whatever the lParam.
+    """
+    for lparam in (ENDSESSION_LOGOFF, -0x80000000, 0, 0x1):
+        assert inputs_for_message(WM_QUERYENDSESSION, 0, lparam) == {"shutting_down": True}
+
+
+def test_cancelled_end_session_clears_shutting_down() -> None:
+    """LW3: WM_ENDSESSION with wParam FALSE, the end of the session was cancelled."""
+    assert inputs_for_message(WM_ENDSESSION, 0, ENDSESSION_LOGOFF) == {"shutting_down": False}
+    assert inputs_for_message(WM_ENDSESSION, 0, 0) == {"shutting_down": False}
 
 
 def test_console_disconnect_is_locked() -> None:

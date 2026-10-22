@@ -48,10 +48,13 @@ def inputs_for_message(msg: int, wparam: int, lparam: int) -> dict[str, bool] | 
         changes = _SESSION_CHANGES.get(wparam)
     elif msg == WM_POWERBROADCAST:
         changes = _POWER_CHANGES.get(wparam)
+    elif msg == WM_QUERYENDSESSION:
+        # On a real sign-out only this message arrives before the process ends (LW3). The end can
+        # still be cancelled, so it is the reversible `shutting_down`, not `logged_out`.
+        changes = {"shutting_down": True}
     elif msg == WM_ENDSESSION:
         if not wparam:
-            return None  # the end of the session was cancelled
-        # LW3 fallback, in case WTS_SESSION_LOGOFF does not arrive before the process ends.
+            return {"shutting_down": False}  # the end of the session was cancelled
         changes = {"logged_out": True} if lparam & ENDSESSION_LOGOFF else {"shutting_down": True}
     else:
         return None
