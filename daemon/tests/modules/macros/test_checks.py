@@ -402,7 +402,7 @@ async def test_standup_unknown_statuses_from_jira(
     tmp_path: Path, respx_mock: respx.MockRouter
 ) -> None:
     repo = make_repo(tmp_path, [*REFS, "origin/HEAD", "origin/main", "origin/release-1"])
-    without_to_test = [name for name in ALL_STATUSES if name != "To Test"]
+    without_to_test = [status for status in ALL_STATUSES if status != "To Test"]
     respx_mock.get(f"{SITE}/rest/api/3/status").mock(
         return_value=httpx.Response(200, json=status_list(without_to_test))
     )
@@ -757,7 +757,7 @@ async def test_module_lines_with_atlassian_services(
     """
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     install_fake_pactl(tmp_path, monkeypatch)
-    without_to_test = [name for name in ALL_STATUSES if name != "To Test"]
+    without_to_test = [status for status in ALL_STATUSES if status != "To Test"]
     respx_mock.get(f"{SITE}/rest/api/3/status").mock(
         return_value=httpx.Response(200, json=status_list(without_to_test))
     )
