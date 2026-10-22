@@ -38,7 +38,7 @@ __all__ = ["CODEX_SETUP", "TRUST_TIMEOUT_S", "check", "install_hooks", "trusted"
 HOOKS_NAME = "codex.check_name.hooks"
 # The app-server's limit in a trust poll: with its cleanup (up to 2 s) it stays under the engine's
 # 10 s per poll, so a hanging Codex gives its own line rather than the engine's timeout.
-TRUST_TIMEOUT_S = 6.0
+TRUST_TIMEOUT_S = 7.0
 # Each poll starts a short-lived app-server.
 TRUST_POLL_S = 3.0
 

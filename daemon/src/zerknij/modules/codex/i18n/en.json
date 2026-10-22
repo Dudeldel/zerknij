@@ -14,7 +14,7 @@
   "codex.check.script_outdated": "script {script} is out of date",
   "codex.check.trust_modified": "changed since trusted: {events}",
   "codex.check.trust_note": "trust the hooks in Codex: run codex, type /hooks and accept the Zerknij hooks",
-  "codex.check.trust_note_until": "until then Codex skips them, and zerknij doctor shows ✘ at “codex: zaufanie hooków”",
+  "codex.check.trust_note_until": "until then Codex skips them, and zerknij doctor shows ✘ at “codex: hook trust”",
   "codex.check.trust_ok": "trusted ({count})",
   "codex.check.trust_problems": "{problems|; }; run codex, type /hooks and accept them",
   "codex.check.trust_untrusted": "untrusted: {events}",
