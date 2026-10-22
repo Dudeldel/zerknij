@@ -71,6 +71,7 @@ async def test_index_served_with_csp_and_headers(panel: Panel) -> None:
         ("/settings/lib/i18n.js", "text/javascript"),
         ("/settings/vendor/preact.module.js", "text/javascript"),
         ("/settings/style.css", "text/css"),
+        ("/settings/favicon.svg", "image/svg+xml"),
     ):
         reply = await panel.request("GET", path, cookie=cookie)
         assert reply.status == 200, path
@@ -178,3 +179,10 @@ async def test_static_requires_cookie(panel: Panel) -> None:
         assert reply.headers["Content-Type"] == "text/html; charset=utf-8"
         assert PL["panel.session_missing"] in reply.text
         assert "<script" not in reply.text
+
+
+def test_favicon_is_the_settings_icon_with_a_fixed_colour() -> None:
+    favicon = (UI_DIR / "favicon.svg").read_text(encoding="utf-8")
+    icon = (UI_DIR / "icons" / "settings.svg").read_text(encoding="utf-8")
+    assert favicon == icon.replace('fill="currentColor"', 'fill="#1a66d2"')
+    assert "currentColor" not in favicon

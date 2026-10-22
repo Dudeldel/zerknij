@@ -27,3 +27,7 @@ font is converted from (`display/tools/gen-fonts.sh`). The licence text is a ver
 in `vendor/LICENSE-material-symbols.txt`
 (SHA-256 `58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd`, pinned by
 `tests/settings/test_vendor.py`); like the other licence texts it is not served.
+
+`favicon.svg` is `icons/settings.svg` (the `settings` icon, same origin and licence as above) with
+`fill="currentColor"` replaced by the fixed accent colour `#1a66d2` (a favicon has no CSS
+context). It is the one file here that `tests/settings/test_static.py` pins against that icon.

@@ -71,6 +71,13 @@ def test_every_panel_import_is_served(panel: PanelFiles) -> None:
     assert checked > 10
 
 
+def test_index_declares_its_own_icon(panel: PanelFiles) -> None:
+    # Without it the browser asks the daemon for `/favicon.ico`, which the API guard answers 401.
+    html = panel.files[INDEX].body.decode("utf-8")
+    assert '<link rel="icon" href="./favicon.svg" type="image/svg+xml">' in html
+    assert panel.files["favicon.svg"].content_type == "image/svg+xml"
+
+
 def test_no_inline_script_or_style(panel: PanelFiles) -> None:
     html = panel.files[INDEX].body.decode("utf-8")
     import_map_of(html)  # the import map is the only inline script
