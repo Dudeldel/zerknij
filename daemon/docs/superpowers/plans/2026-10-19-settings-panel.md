@@ -885,7 +885,7 @@ Filled by S8, S16, S17 and S24 (date, machine, result, fallback chosen).
 | # | Task | Result | Fallback used |
 |---|---|---|---|
 | L1a–L1c | S8 | 2026-10-21, pc30 (Ubuntu 22.04, systemd 249), transient unit `zerknij-restart-probe` running `python3 -I`. L1a: `systemctl --user --no-block restart` from inside the unit restarts it (new `MainPID` about 15 ms later); the old process is stopped within milliseconds of the call, so anything after it may never run. L1b: `MainPID` read inside the unit equals the process's own PID on every run (`INVOCATION_ID` also matches). L1c: the sixth start within 10 s fails with `start-limit-hit` (default burst 5 per 10 s), the unit stays `failed`. | L1a, L1b: none. L1c: asked; the user chose `StartLimitIntervalSec=0` in `[Unit]` of the unit template (crash restarts are already spaced by `RestartSec=3`). |
-| LW1 | S16 | | |
+| LW1 | S16 | 2026-10-22, pc30. Both requests 200 without an API key; top-level keys `generationtime_ms`, `results`. `language=pl`: 3 results (Warszawa in Poland, Ukraine, Ohio); `language=en`: 1 result (the Ohio one: the name is matched against the names in the requested language, so the search language must follow the panel's language). `results[0]` keys: `name`, `latitude`, `longitude`, `country`, `admin1` (plus `id`, `elevation`, `feature_code`, `country_code`, `country_id`, `admin1_id`, `admin2`, `admin2_id`, `timezone`, and in some results `admin3`, `admin3_id`, `population`). `admin1` and `country` were present in all 4 results, but key sets differ between results, so the wizard treats `admin1`/`country` as optional. | none |
 | LA1, LA2 | S16 | | |
 | LG1–LG3 | S17 | | |
 | LR1–LR4 | S24 | | |
