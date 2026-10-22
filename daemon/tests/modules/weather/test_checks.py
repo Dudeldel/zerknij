@@ -8,7 +8,7 @@ import pytest
 import respx
 
 from tests.helpers.config import make_config
-from tests.helpers.platform import fake_platform
+from tests.helpers.platform import fake_platform, windows_session_unreadable
 from tests.modules.weather.test_source import forecast
 from zerknij import __version__
 from zerknij.core.checks import Check
@@ -58,12 +58,13 @@ async def test_weather_line_follows_lock_detection(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", NO_SYSTEM_BUS)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
+    windows_session_unreadable(monkeypatch)
     monkeypatch.setattr(shutil, "which", lambda name: None)
     respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
     names = [check.name for check in await run_checks()]
     assert names[:3] == ["config", "token API", "sekrety"]
     lock_lines = [name for name in names if name.startswith("blokada")]
-    assert lock_lines  # the platform's own lines (logind and GNOME on Linux)
+    assert lock_lines  # the platform's own lines (logind and GNOME on Linux, WTS on Windows)
     assert names[3 : 3 + len(lock_lines)] == lock_lines
     assert names.index("pogoda") > 2 + len(lock_lines)
     assert "moduł weather" not in names

@@ -4,6 +4,7 @@ import pytest
 
 from zerknij.platform import Capability
 from zerknij.platform.windows import windows_platform
+from zerknij.platform.windows.session_lock import WindowsSessionLock
 
 pytestmark = pytest.mark.windows_only
 
@@ -11,6 +12,12 @@ pytestmark = pytest.mark.windows_only
 def test_windows_platform_name() -> None:
     platform = windows_platform()
     assert platform.name == "windows"
+
+
+def test_session_lock_defaults_to_wts() -> None:
+    platform = windows_platform()
+    assert isinstance(platform.session_lock, WindowsSessionLock)
+    assert Capability.SessionLock in platform.available()
 
 
 def test_override_replaces_capability() -> None:

@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from zerknij.platform.base import Platform
+from zerknij.platform.windows.session_lock import WindowsSessionLock
 
 
 def build(**overrides: Any) -> Platform:
@@ -16,7 +17,7 @@ def build(**overrides: Any) -> Platform:
     Defaults are built only when not overridden. Capabilities are filled in by their tasks;
     until then each defaults to `None`, which disables the modules that require it.
     """
-    session_lock = _pick(overrides, "session_lock", lambda: None)
+    session_lock = _pick(overrides, "session_lock", WindowsSessionLock)
     media = _pick(overrides, "media", lambda: None)
     microphone = _pick(overrides, "microphone", lambda: None)
     launcher = _pick(overrides, "launcher", lambda: None)

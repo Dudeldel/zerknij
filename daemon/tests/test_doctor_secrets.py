@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from tests.helpers.config import make_config
+from tests.helpers.platform import windows_session_unreadable
 from zerknij.config import Config
 from zerknij.doctor import check_secrets, run_checks
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
@@ -102,6 +103,7 @@ async def test_run_checks_lists_secrets_after_token(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", NO_SYSTEM_BUS)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
+    windows_session_unreadable(monkeypatch)
     monkeypatch.setattr(shutil, "which", lambda name: None)
     checks = await run_checks()
     names = [check.name for check in checks]

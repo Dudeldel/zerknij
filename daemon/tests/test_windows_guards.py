@@ -1,5 +1,5 @@
-"""Guards from `tests/helpers/guards_windows.py`: tests touch neither real programs, ports nor the
-real home directory."""
+"""Guards from `tests/helpers/guards_windows.py`: tests touch neither real programs, ports, the
+real session nor the real home directory."""
 
 import asyncio
 import os
@@ -11,6 +11,8 @@ import pytest
 import serial
 
 from tests.helpers.guards_windows import GUARDED_WINDOWS_PROGRAMS, program_name
+from zerknij.platform.windows import windows_platform
+from zerknij.platform.windows.session_lock import WindowsSessionLock
 
 pytestmark = pytest.mark.windows_only
 
@@ -130,3 +132,19 @@ def test_home_and_appdata_are_in_tmp_path(tmp_path: Path) -> None:
     assert os.environ["CODEX_HOME"] == str(tmp_path / "codex")
     for name in ("ZERKNIJ_CONFIG_DIR", "ZERKNIJ_STATE_DIR", "XDG_CONFIG_HOME", "XDG_STATE_HOME"):
         assert name not in os.environ
+
+
+async def test_default_lock_workstation_fails_the_test(session_lock_guard: list[str]) -> None:
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        await WindowsSessionLock().lock()
+    assert session_lock_guard == ["LockWorkStation"]
+    session_lock_guard.clear()  # the guard error is expected here
+
+
+async def test_default_session_query_fails_the_test(session_lock_guard: list[str]) -> None:
+    lock = windows_platform().session_lock
+    assert isinstance(lock, WindowsSessionLock)
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        await lock.diagnose()
+    assert session_lock_guard == ["WTSQuerySessionInformation"]
+    session_lock_guard.clear()  # the guard error is expected here

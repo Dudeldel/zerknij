@@ -14,7 +14,7 @@ from pydantic import SecretStr
 
 from tests.helpers.config import make_config, make_secrets
 from zerknij.app import Daemon
-from zerknij.config import ApiConfig, Config
+from zerknij.config import ApiConfig, Config, DisplayUsbConfig
 from zerknij.logging_setup import MASK, configure_logging, masker
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.config import BitbucketConfig, JiraConfig
@@ -389,9 +389,12 @@ def test_logs_mask_tokens_url_encoded_and_basic_header(capsys: pytest.CaptureFix
     assert basic not in out
 
 
-@pytest.mark.linux_only  # a Daemon needs lock detection, which Windows gets in W6
+# The USB link is not under test here (and Windows gets `SerialPorts` only in W8).
+NO_USB = DisplayUsbConfig(enabled=False)
+
+
 def test_daemon_keeps_secrets(tmp_path: Path) -> None:
-    config = Config(api=ApiConfig(listen="127.0.0.1:0"))
+    config = Config(api=ApiConfig(listen="127.0.0.1:0"), display_usb=NO_USB)
     secrets = make_secrets(jira=credentials())
     daemon = Daemon(config, token=TOKEN, db_path=tmp_path / "state.db", secrets=secrets)
     try:
@@ -402,9 +405,9 @@ def test_daemon_keeps_secrets(tmp_path: Path) -> None:
         daemon.db.close()
 
 
-@pytest.mark.linux_only  # a Daemon needs lock detection, which Windows gets in W6
 def test_daemon_defaults_to_empty_secrets(tmp_path: Path) -> None:
-    daemon = Daemon(Config(api=ApiConfig(listen="127.0.0.1:0")), token=TOKEN, db_path=None)
+    config = Config(api=ApiConfig(listen="127.0.0.1:0"), display_usb=NO_USB)
+    daemon = Daemon(config, token=TOKEN, db_path=None)
     try:
         assert daemon.secrets == Secrets()
     finally:

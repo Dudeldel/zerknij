@@ -1,4 +1,4 @@
-"""Windows test guards: home, programs and COM ports (autouse).
+"""Windows test guards: home, programs, COM ports and the session lock (autouse).
 
 A pytest plugin (`tests/conftest.py` lists it in `pytest_plugins` on Windows only). The Linux
 counterpart is `tests/helpers/guards_linux.py`.
@@ -15,10 +15,12 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import pytest
 import serial
+
+from zerknij.platform.windows.session_lock import WindowsSessionLock
 
 GUARD_PROGRAM = Path(__file__).with_name("guard_program.py")
 
@@ -126,3 +128,36 @@ def com_port_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     yield violations
     if violations:
         pytest.fail(f"zerknij-test-guard: test opened real ports: {violations}")
+
+
+@pytest.fixture(autouse=True)
+def session_lock_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """No test reads the real session state or locks the real screen.
+
+    The keyword defaults `query_flags` and `lock_workstation` of `WindowsSessionLock` (also the one
+    `windows_platform()` builds) fail the test: right away through `pytest.fail` (which
+    `except Exception` does not catch), or, if the call happened in a thread, at the end of the
+    test. A test passes its own fakes. The fixture's value is the list of blocked calls; the guard
+    test clears it.
+    """
+    violations: list[str] = []
+
+    def refuse(name: str) -> NoReturn:
+        violations.append(name)
+        pytest.fail(f"zerknij-test-guard: test calls the real {name}")
+
+    def query_flags() -> int | None:
+        refuse("WTSQuerySessionInformation")
+
+    def lock_workstation() -> None:
+        refuse("LockWorkStation")
+
+    init = WindowsSessionLock.__init__
+    defaults = {"query_flags": query_flags, "lock_workstation": lock_workstation}
+    kwdefaults = init.__kwdefaults__ or {}
+    # A renamed parameter must fail here, not leave the real default in place.
+    assert defaults.keys() <= kwdefaults.keys(), defaults.keys() - kwdefaults.keys()
+    monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, **defaults})
+    yield violations
+    if violations:
+        pytest.fail(f"zerknij-test-guard: test called the real session API: {violations}")

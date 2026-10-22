@@ -17,7 +17,7 @@ from tests.helpers.bitbucket_fixtures import (
     repo_page,
     user_body,
 )
-from tests.helpers.platform import fake_platform
+from tests.helpers.platform import fake_platform, windows_session_unreadable
 from zerknij import cli, doctor
 from zerknij.cli import build_parser, main
 from zerknij.core.checks import Check
@@ -354,5 +354,6 @@ async def test_run_checks_with_flag_and_broken_config_skips_discovery(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
+    windows_session_unreadable(monkeypatch)
     checks = await run_checks(discover_repos=True)
     assert checks[-1] == Check(NAME, False, "pominięto: błąd config.yaml")
