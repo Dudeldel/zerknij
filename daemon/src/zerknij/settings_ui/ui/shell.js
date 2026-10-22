@@ -8,9 +8,14 @@
 //
 // The status report (the status cards on a module's page and the core page) is read once a page
 // with a card opens, and checked again on "Sprawdź teraz".
+//
+// A wizard (`#/setup/<owner>`, `ui/wizard.js`) opens from its status card button and from a
+// module switch that needs it; it saves through its own `save` step, then the panel restarts or
+// reloads as after its own save.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { getAt, setAt, setSecretChange, toggleModule } from "../lib/draft.js";
 import { errorText, joinPath } from "../lib/errors.js";
+import { describeSection } from "../lib/form_model.js";
 import { errorRoute, parseRoute, routeHash, routePath } from "../lib/routes.js";
 import { parseReport } from "../lib/status.js";
 import { createSettingsApi, outcome, saveBody, secretChangeList } from "./api.js";
@@ -18,6 +23,7 @@ import { CorePage } from "./core_page.js";
 import { html, translator } from "./html.js";
 import { ModulePage, ModulesPage } from "./modules_page.js";
 import { waitForRestart } from "./restart.js";
+import { forgetWizard, WizardPage } from "./wizard.js";
 
 export const VALIDATE_DELAY_MS = 400;
 // One poll of the restarting daemon may not hang the loop.
@@ -26,6 +32,45 @@ const POLL_TIMEOUT_MS = 5000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const samePage = (a, b) => a.page === b.page && a.id === b.id;
+const own = (object, key) => Object.prototype.hasOwnProperty.call(object ?? {}, key);
+const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+// What the wizard of `owner` edits: a module's section or a core key, or null for no wizard.
+function wizardTarget(schema, files, owner) {
+  const section = schema.sections.find((s) => s.id === owner && s.setup !== null);
+  if (section) {
+    const secrets = files.secrets[owner] ?? null;
+    const raw = files.config[owner];
+    // The wizard turns the module on: its draft has no `enabled`.
+    const { enabled, ...rest } = isPlain(raw) ? raw : {};
+    return {
+      wizard: section.setup,
+      name: section.name,
+      draft: rest,
+      fields: describeSection(section.schema, { keyPrefix: owner }),
+      secrets: section.secrets_schema
+        ? describeSection(section.secrets_schema, {
+            secretFields: secrets?.secret_fields ?? section.secret_fields,
+            keyPrefix: owner,
+          })
+        : null,
+      secretValues: secrets?.values ?? {},
+      back: { page: "module", id: owner },
+    };
+  }
+  if (!own(schema.core.setup, owner)) return null;
+  const core = describeSection(schema.core.schema, { keyPrefix: "core" });
+  const raw = files.config[owner];
+  return {
+    wizard: schema.core.setup[owner],
+    name: schema.texts[`core.field.${owner}.label`] ?? owner,
+    draft: isPlain(raw) ? raw : {},
+    fields: core.children.find((child) => child.name === owner) ?? null,
+    secrets: null,
+    secretValues: {},
+    back: { page: "core" },
+  };
+}
 
 function Notice({ notice, schema, t }) {
   if (notice === null) return null;
@@ -59,8 +104,10 @@ function Header({ schema, route, draft, saving, t, onSave, onLanguage, inert }) 
     ...(hasMacros ? [[{ page: "module", id: "macros" }, "panel.macros"]] : []),
     [{ page: "core" }, "panel.core"],
   ];
-  // A module's page belongs to "Moduły", except the macros' own page.
-  const inModules = route.page === "module" && route.id !== "macros";
+  // A module's page (and its wizard) belongs to "Moduły", except the macros' own page.
+  const inModules =
+    (route.page === "module" || (route.page === "setup" && !own(schema.core.setup, route.id))) &&
+    route.id !== "macros";
   const current = (target) => samePage(target, route) || (target.page === "modules" && inModules);
   const language = getAt(draft, ["ui", "language"]) ?? schema.language;
   return html`<header class="top" inert=${inert}>
@@ -92,7 +139,7 @@ function Header({ schema, route, draft, saving, t, onSave, onLanguage, inert }) 
   </header>`;
 }
 
-export function App({ api, location }) {
+export function App({ api, location, storage = null }) {
   const settings = useMemo(() => createSettingsApi(api), [api]);
   const [schema, setSchema] = useState(null);
   const [files, setFiles] = useState(null);
@@ -226,6 +273,12 @@ export function App({ api, location }) {
     setSecretChanges((current) => setSecretChange(current, section, path, change));
   }
 
+  // A wizard opened by hand starts afresh; a reload of its route resumes it.
+  function openWizard(owner) {
+    forgetWizard(storage, owner);
+    location.hash = routeHash({ page: "setup", id: owner });
+  }
+
   function onToggle(section, on) {
     const result = toggleModule(draft, section.id, on, {
       defaultEnabled: section.default_enabled,
@@ -233,7 +286,8 @@ export function App({ api, location }) {
       required: section.required,
     });
     if (result.config !== draft) edit(() => result.config);
-    if (result.open !== "none") location.hash = routeHash({ page: "module", id: section.id });
+    if (result.open === "wizard") openWizard(section.id);
+    else if (result.open !== "none") location.hash = routeHash({ page: "module", id: section.id });
   }
 
   function problem(answer) {
@@ -270,6 +324,19 @@ export function App({ api, location }) {
     setNotice({ text: t("panel.restart_timeout"), error: true });
   }
 
+  // After a save that went through (the panel's or a wizard's): wait for the restart, or read the
+  // files again with a note.
+  async function saved(answer) {
+    if (answer.kind === "restarting") {
+      await restart(answer.instance ?? schema.instance);
+      return;
+    }
+    await reloadFiles();
+    setNotice({
+      text: t(answer.kind === "manual" ? "panel.saved_manual" : "panel.saved_unchanged"),
+    });
+  }
+
   async function save(config = draft) {
     const focused = document.activeElement;
     setSaving(true);
@@ -278,14 +345,9 @@ export function App({ api, location }) {
     setSaving(false);
     switch (answer.kind) {
       case "restarting":
-        await restart(answer.instance ?? schema.instance);
-        break;
       case "manual":
       case "none":
-        await reloadFiles();
-        setNotice({
-          text: t(answer.kind === "manual" ? "panel.saved_manual" : "panel.saved_unchanged"),
-        });
+        await saved(answer);
         break;
       case "config_changed":
         await reloadFiles();
@@ -336,11 +398,26 @@ export function App({ api, location }) {
     onToggle,
     status,
     onCheck: checkStatus,
+    onWizard: openWizard,
   };
   const section =
     route.page === "module" ? schema.sections.find((s) => s.id === route.id) : undefined;
+  const target = route.page === "setup" ? wizardTarget(schema, files, route.id) : null;
   let body;
-  if (route.page === "core") body = html`<${CorePage} ...${page} />`;
+  if (target !== null) {
+    body = html`<${WizardPage}
+      key=${route.id}
+      owner=${route.id}
+      ...${target}
+      settings=${settings}
+      storage=${storage}
+      t=${t}
+      onSaved=${saved}
+      onClose=${() => {
+        location.hash = routeHash(target.back);
+      }}
+    />`;
+  } else if (route.page === "core") body = html`<${CorePage} ...${page} />`;
   else if (section) body = html`<${ModulePage} ...${page} section=${section} />`;
   else body = html`<${ModulesPage} ...${page} />`;
 

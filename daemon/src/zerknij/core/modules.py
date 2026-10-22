@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from zerknij.core.db import Database
     from zerknij.core.events import EventBus
     from zerknij.core.seen import SeenStore
+    from zerknij.core.setup import SetupSpec
     from zerknij.core.store import StateStore
     from zerknij.core.supervisor import EventSource, PollingSource, Supervisor
     from zerknij.hubs.base import ExtensionHub
@@ -109,6 +110,9 @@ class ModuleParts:
     on_stop: Sequence[Callable[[], Awaitable[None]]] = ()
     # Run in reverse order on stop.
     closers: Sequence[Callable[[], Awaitable[None] | None]] = ()
+    # What the module's wizard handlers get as `SetupContext.state` while the module runs (e.g.
+    # its hub or source); None without a wizard that needs it.
+    setup_state: object | None = None
 
 
 @dataclass(frozen=True)
@@ -162,7 +166,8 @@ class Module(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shared with
     requires: tuple[ServiceKey[Any], ...] = ()
     optional_requires: tuple[ServiceKey[Any], ...] = ()
     commands: tuple[CommandSpec, ...] = ()
-    setup: None = None  # reserved for the settings panel (M2, #49)
+    # The settings panel's setup wizard (`zerknij.core.setup`); None: the form only.
+    setup: SetupSpec | None = None
 
     def __post_init__(self) -> None:
         def fail(problem: str) -> None:

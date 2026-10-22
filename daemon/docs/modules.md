@@ -233,7 +233,34 @@ Examples: `AUTH_GOOGLE_COMMAND` in `src/zerknij/modules/google/login.py` (`zerkn
 
 ## 10. Setup wizard
 
-`Module.setup` is reserved for setup wizard steps and must stay `None`. Its format will be defined by the settings panel spec (#49, M2); until then, setup instructions go into `docs/setup.md`.
+A module whose setup needs more than its form (a token to obtain, a connection to test, a list to choose from, a sign-in) declares a wizard in `Module.setup`: a `SetupSpec` from `src/zerknij/core/setup.py`. The settings panel walks the user through its steps and renders each one itself; the module writes no JS, only async handlers, by convention in `modules/<id>/setup.py`. Without a wizard, leave `setup` as `None`: the panel shows the form only (`system`, `mic`, `media`; `macros` has its own editor).
+
+```python
+from zerknij.core.setup import CheckStep, ChooseStep, FormStep, SaveStep, SetupSpec
+
+setup=SetupSpec(
+    steps=(
+        FormStep("account", fields=("site",), secret_fields=("api_token",)),
+        CheckStep("connection", check_connection),
+        ChooseStep("projects", project_options, multiple=True, field="projects"),
+        SaveStep("save"),
+    )
+)
+```
+
+Steps (each `key` matches `[a-z][a-z0-9_]*` and is unique in the wizard):
+
+- `InfoStep(key, links=(Link(label_key, url),), values=handler)`: text and links; `values` returns `CopyValue`s shown with a "Kopiuj" button (a path, a command).
+- `FormStep(key, fields=…, secret_fields=…, inputs=(Input(key, kind),), submit=handler)`: fields of the section and of its secrets model as dotted paths, rendered as in the module's form; `Input` is a value that is not config (`text`, `textarea` with `upload=True` for a file, `select` with `options`); `submit` checks them when the user moves on.
+- `CheckStep(key, handler)` and `ActionStep(key, handler)`: a button that tests something or does something; the step passes when the outcome is ok.
+- `ChooseStep(key, options, field=…, multiple=…, search=…, apply=…)`: `options` returns `Option(label, value, selected)` (with `search`, for `ctx.inputs["query"]`); the choice goes into `field`, or to `apply` (`ctx.inputs["chosen"]`), never both.
+- `OAuthStep(key, start, finish)`: `start(ctx, redirect_uri, state)` returns an `OAuthBegin(url, pending)` with the provider's authorization URL (carrying `state` and `redirect_uri`); the daemon receives the redirect at `/settings/oauth/callback` and calls `finish(ctx, pending, query)` with the redirect's query. The daemon checks `state` and binds the result to the panel session that started it.
+- `SaveStep(key)`: saves the draft and restarts the daemon; the wizard resumes at the next step. Put one at the end, and one in the middle when later steps need the module running (a hub to connect to, `ModuleParts.setup_state`). Secrets typed in the wizard live only in the page: a reload, a restart or the trip to an OAuth provider drops them, so save them before such a step when later steps need them; what is drafted after the last `save` is dropped when the wizard ends.
+- `WaitStep(key, handler, interval_s=2.0)`: the panel polls `handler` until its `WaitOutcome` is done (an extension connected, a first hook event after `ctx.inputs["started_at"]`).
+
+A handler gets a `SetupContext` (`ctx`): `SetupContext.draft` (the section as drafted), `SetupContext.draft_secrets` (secrets typed in this run, raw), `SetupContext.inputs`, `SetupContext.secrets` (the saved secrets model or `None`), `SetupContext.state` (the running module's `ModuleParts.setup_state`, or `None`), `SetupContext.http` (a factory of HTTP clients: close each one), `SetupContext.platform`, `SetupContext.services` (every running module's services), `SetupContext.store`, `SetupContext.clock`, `SetupContext.client_url` and `SetupContext.language`. It returns a `StepOutcome(ok, lines, draft, values)`: `lines` are `Check`s (section 9), `draft` maps dotted paths to new values (`None` deletes). Handlers follow the rules of the module's client code: error texts from constants, never a response body or a secret in a line, a log or an exception. The engine adds its own guard: a handler that raises or runs longer than 30 s (a poll 10 s) gives one line `check.setup_failed` with the exception's class name, and a typed secret quoted in an answer is masked. A secret the user asks to see (a token to paste elsewhere) is a `CopyValue(…, secret=True)` returned from an action.
+
+Texts go into the module's catalogs (section 13): `<id>.setup.<step>.title` for every step and optionally `.body`; an input's label `<id>.setup.<step>.<input>` and a select option's `<id>.setup.<step>.<input>.<option>`; a link's `label_key`; an action's button `<id>.setup.<step>.button` (default "Sprawdź"). `tests/test_i18n_catalogs.py::test_every_wizard_step_has_texts` checks the required ones. Test the handlers with `respx` and fakes, building a `SetupContext` by hand, and assert the manifest's `setup` in `test_manifest.py`; the engine itself is tested over a sample wizard (`tests/helpers/sample_modules.py`, `tests/settings/test_wizard_api.py`). A wizard does not replace `docs/setup.md`: keep the manual way described there.
 
 ## 11. Protocol and display
 
@@ -335,7 +362,7 @@ The settings panel shows texts in Polish and English (`ui.language`, default `pl
 [ ] 7. Services in contracts/ only when a second module needs them; provides/requires/optional_requires
 [ ] 8. requires_platform or optional_platform; no zerknij.platform.linux import
 [ ] 9. Doctor checks without side effects in build; CommandSpec (parent="auth" or none)
-[ ] 10. setup left as None
+[ ] 10. setup: a SetupSpec with handlers in setup.py and texts for every step, or None (form only)
 [ ] 11. protocol/schema.json regenerated; samples added (health sources too); sample and topic counts updated
 [ ] 11. Display side, if shown: topic id, data struct, parser, C tests, screen or tile, snapshots
 [ ] 12. Module tests adapted; full check green (pytest, mypy, ruff check, ruff format --check)

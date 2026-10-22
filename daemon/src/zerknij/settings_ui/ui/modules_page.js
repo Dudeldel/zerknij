@@ -51,13 +51,19 @@ export function ModulesPage({ schema, draft, t, onToggle }) {
 }
 
 export function ModulePage(props) {
-  const { section, draft, t, onToggle, status, onCheck } = props;
+  const { section, draft, t, onToggle, status, onCheck, onWizard } = props;
   return html`<section>
     <h2 id=${`name-${section.id}`}>${section.name}</h2>
     <div class="module-head">
       <${ModuleSwitch} section=${section} draft=${draft} t=${t} onToggle=${onToggle} />
     </div>
-    <${ModuleStatusCard} section=${section} status=${status} t=${t} onCheck=${onCheck} />
+    <${ModuleStatusCard}
+      section=${section}
+      status=${status}
+      t=${t}
+      onCheck=${onCheck}
+      onWizard=${onWizard}
+    />
     ${section.editor === "form" ? html`<${SectionForm} ...${props} />` : null}
   </section>`;
 }

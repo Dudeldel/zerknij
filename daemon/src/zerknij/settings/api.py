@@ -15,6 +15,9 @@
 - `GET /api/v1/settings/status` (S14): the last status report (`status.py`), or
   `{checked_at: null}` before the first run; `POST` runs the checks (or joins the run in progress)
   and returns the new report.
+- `POST /api/v1/settings/setup/<owner>/<step>` (S15): the wizards (`wizard.py`); a section's
+  `setup` in the schema is its wizard's JSON (null without one), `core.setup` maps each core key
+  with a wizard (`core_setup.py`) to its JSON.
 
 The schema's `state`, `runs` and `reason` describe the running process (the config it started
 with and what the loader made of it), while `/config` describes the files now: the panel takes a
@@ -57,6 +60,7 @@ from zerknij.core.sections import SectionSpec
 from zerknij.i18n import load_texts
 from zerknij.modules.macros import MACRO_LOOK
 from zerknij.platform.service import ServiceInstaller
+from zerknij.settings.core_setup import CORE_SETUPS
 from zerknij.settings.files import (
     RawFiles,
     SettingsFileError,
@@ -79,6 +83,7 @@ from zerknij.settings.save import (
 )
 from zerknij.settings.schema_export import is_secret, object_schema, secret_paths, section_schema
 from zerknij.settings.status import StatusBoard, report_to_json
+from zerknij.settings.wizard import WizardEngine, WizardEnv, WizardOwner
 
 __all__ = [
     "CONFIG_PATH",
@@ -190,6 +195,7 @@ class SettingsApi:
         instance: str,
         request_stop: Callable[[], None],
         status: StatusBoard,
+        wizard_env: WizardEnv,
     ) -> None:
         self._modules = tuple(modules)
         self._config = config
@@ -209,6 +215,9 @@ class SettingsApi:
         self._restarter: Restarter | None = None
         self._secrets_sections: tuple[_SecretsSection, ...] | None = None
         self._lock = asyncio.Lock()
+        # The core wizards as registered when the daemon starts.
+        self._core_setups = dict(CORE_SETUPS)
+        self.wizard = WizardEngine(self._wizard_owners(), wizard_env, self.save_section)
 
     def routes(self, protect: Callable[[Handler], Handler]) -> list[web.RouteDef]:
         """The API's routes, each wrapped by `protect` (the guard's, for JSON)."""
@@ -219,7 +228,28 @@ class SettingsApi:
             web.put(CONFIG_PATH, protect(self.save)),
             web.get(STATUS_PATH, protect(self.status_report)),
             web.post(STATUS_PATH, protect(self.check_status)),
+            *self.wizard.routes(protect),
         ]
+
+    def _wizard_owners(self) -> list[WizardOwner]:
+        owners = []
+        for module in self._modules:
+            if module.setup is None:
+                continue
+            secrets = {s.spec.id: s for s in self._secrets_specs()}.get(module.id)
+            owners.append(
+                WizardOwner(
+                    module.id,
+                    module.setup,
+                    module.section,
+                    secret_paths=frozenset() if secrets is None else secrets.paths,
+                    secret_fields=frozenset()
+                    if secrets is None
+                    else frozenset(secrets.secret_fields),
+                )
+            )
+        owners += [WizardOwner(key, spec, None) for key, spec in self._core_setups.items()]
+        return owners
 
     async def close(self) -> None:
         """Cancel a pending restart and a status run (the daemon is stopping)."""
@@ -279,7 +309,7 @@ class SettingsApi:
                     else section_schema(secrets_model),
                     "secret_fields": [] if secrets_model is None else secret_paths(secrets_model),
                     "editor": EDITORS.get(module.id, "form"),
-                    "setup": None,
+                    "setup": None if module.setup is None else module.setup.to_json(),
                 }
             )
         actions = [
@@ -295,7 +325,7 @@ class SettingsApi:
             "core": {
                 "schema": section_schema(core_model()),
                 "readonly": list(READONLY_KEYS),
-                "setup": None,
+                "setup": {key: spec.to_json() for key, spec in self._core_setups.items()},
             },
             "sections": sections,
             "actions": actions,
@@ -431,6 +461,22 @@ class SettingsApi:
                 raise _BadRequest
         except (ValueError, RecursionError, _BadRequest):
             return error_response("bad_request", BAD_REQUEST_MESSAGE, status=400)
+        return await self._write(raw_config, changes, expected)
+
+    async def save_section(
+        self, owner: str, draft: dict[str, Any], changes: list[SecretChange]
+    ) -> web.StreamResponse:
+        """A wizard's save: `draft` at the key `owner` of the config as it is now, `changes` to
+        the secrets, then as `PUT /config` (only that key changes, so the current revision)."""
+        try:
+            files = await asyncio.to_thread(self._read)
+        except SettingsFileError as exc:
+            return web.json_response({"error": exc.to_json()}, status=409)
+        return await self._write({**files.config, owner: draft}, changes, files.revision)
+
+    async def _write(
+        self, raw_config: dict[str, Any], changes: list[SecretChange], expected: str
+    ) -> web.StreamResponse:
         try:
             # The writer's lock is held in its thread, so a cancelled request cannot let the next
             # save in before this one is done.

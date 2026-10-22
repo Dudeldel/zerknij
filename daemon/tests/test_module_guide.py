@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from zerknij.cli import build_parser
+from zerknij.core import setup as setup_format
 from zerknij.core.modules import (
     CommandSpec,
     EventSpec,
@@ -31,6 +32,7 @@ from zerknij.core.modules import (
     TopicSpec,
 )
 from zerknij.core.sections import SectionSpec
+from zerknij.core.setup import SetupContext, SetupSpec, StepOutcome, WaitStep
 from zerknij.core.supervisor import SourceContext
 from zerknij.i18n import core_catalog
 from zerknij.settings.shapes import Shape
@@ -55,6 +57,9 @@ CLASSES: dict[str, type] = {
         CommandSpec,
         SectionSpec,
         SourceContext,
+        SetupContext,
+        SetupSpec,
+        StepOutcome,
     )
 }
 # Programs the guide's shell blocks may run, by working directory.
@@ -333,6 +338,20 @@ def test_config_section_and_template_list_the_settings_shapes(guide: str) -> Non
 
 
 # --- the checker itself ---
+
+
+def test_setup_section_names_every_step_kind(guide: str) -> None:
+    section = guide.split("## 10. ", 1)[1].split("\n## 11. ", 1)[0]
+    assert "must stay `None`" not in section
+    kinds = {
+        cls.__name__
+        for cls in vars(setup_format).values()
+        if isinstance(cls, type) and cls.__name__.endswith("Step") and hasattr(cls, "kind")
+    }
+    assert WaitStep.__name__ in kinds and len(kinds) == 8
+    assert [name for name in sorted(kinds) if f"`{name}(" not in section] == []
+    for field in dataclasses.fields(SetupContext):
+        assert f"`SetupContext.{field.name}`" in section or field.name == "owner", field.name
 
 
 def test_doctor_section_shows_the_coded_form_with_existing_keys(guide: str) -> None:

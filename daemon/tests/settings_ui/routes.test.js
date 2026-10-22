@@ -52,3 +52,10 @@ test("an error's path below its page", () => {
   assert.deepEqual(routePath(err(["ui", "language"]), { page: "core" }), ["ui", "language"]);
   assert.deepEqual(routePath(err(["wether"]), { page: "core" }), ["wether"]);
 });
+
+test("a wizard's route", () => {
+  assert.deepEqual(parseRoute("#/setup/weather"), { page: "setup", id: "weather" });
+  assert.deepEqual(parseRoute("#/setup/display_usb"), { page: "setup", id: "display_usb" });
+  assert.deepEqual(parseRoute("#/setup/Bad"), { page: "modules" });
+  assert.equal(routeHash({ page: "setup", id: "weather" }), "#/setup/weather");
+});

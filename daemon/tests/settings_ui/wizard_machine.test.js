@@ -1,0 +1,238 @@
+// The wizard state machine: transitions per step kind, persisting and resuming, error paths.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  back,
+  canAdvance,
+  current,
+  editDraft,
+  editSecret,
+  fieldNode,
+  markPending,
+  next,
+  persist,
+  record,
+  requestBody,
+  restore,
+  setChosen,
+  setInput,
+  start,
+  stepForField,
+  storageKey,
+  waitOutcome,
+} from "../../src/zerknij/settings_ui/lib/wizard_machine.js";
+
+// As `GET /api/v1/settings/schema` lists the sample wizard (`tests/helpers/sample_modules.py`).
+const WIZARD = Object.freeze({
+  steps: [
+    { kind: "info", key: "intro", links: [], values: true },
+    {
+      kind: "form",
+      key: "details",
+      fields: ["level", "nested.inner"],
+      secret_fields: ["token"],
+      inputs: [{ key: "note", kind: "text", options: [], upload: false }],
+      submit: true,
+    },
+    { kind: "check", key: "probe" },
+    { kind: "action", key: "act" },
+    { kind: "choose", key: "pick", field: "level", multiple: false, search: false, apply: false },
+    { kind: "choose", key: "tags", field: null, multiple: true, search: true, apply: true },
+    { kind: "oauth", key: "consent" },
+    { kind: "save", key: "save" },
+    { kind: "wait", key: "ready", interval_s: 2 },
+  ],
+});
+const OK = { ok: true, lines: [], draft: {}, values: [] };
+const FAILED = { ok: false, lines: [{ code: "x" }], draft: { level: 9 }, values: [] };
+const index = (key) => WIZARD.steps.findIndex((step) => step.key === key);
+const at = (key, draft = { level: 1 }) => {
+  let state = start(WIZARD, draft);
+  while (current(state).key !== key) state = next(state, OK);
+  return state;
+};
+
+test("start begins at the first step with the draft and nothing typed", () => {
+  const state = start(WIZARD, { level: 1 });
+  assert.equal(current(state).key, "intro");
+  assert.deepEqual(state.draft, { level: 1 });
+  assert.deepEqual(state.draftSecrets, {});
+  assert.equal(state.done, false);
+  assert.equal(canAdvance(state), true);
+});
+
+test("info and form advance on an ok outcome; a failed one stays and keeps the draft", () => {
+  let state = next(start(WIZARD, { level: 1 }), OK);
+  assert.equal(current(state).key, "details");
+  assert.equal(canAdvance(state), true);
+  state = editDraft(state, ["level"], 2);
+  const failed = next(state, FAILED);
+  assert.equal(current(failed).key, "details");
+  assert.equal(failed.outcome, FAILED);
+  assert.deepEqual(failed.draft, { level: 2 }); // a failed outcome's draft is not applied
+  const passed = next(state, { ...OK, draft: { level: 3, "nested.inner": "x", old: null } });
+  assert.equal(current(passed).key, "probe");
+  assert.deepEqual(passed.draft, { level: 3, nested: { inner: "x" } });
+  assert.equal(passed.outcome, null);
+});
+
+test("check and action advance only after an ok run", () => {
+  for (const key of ["probe", "act"]) {
+    let state = at(key);
+    assert.equal(canAdvance(state), false);
+    state = record(state, FAILED);
+    assert.equal(canAdvance(state), false);
+    assert.equal(current(state).key, key);
+    state = record(state, { ...OK, draft: { api_base: "https://x" } });
+    assert.equal(canAdvance(state), true);
+    assert.equal(state.draft.api_base, "https://x");
+    const moved = next(state, state.outcome);
+    assert.equal(moved.index, index(key) + 1);
+  }
+});
+
+test("choose: one value needs a choice, several do not", () => {
+  let state = at("pick");
+  assert.equal(canAdvance(state), false);
+  state = setChosen(state, 2);
+  assert.equal(canAdvance(state), true);
+  state = next(state, { ...OK, draft: { level: state.chosen } });
+  assert.equal(current(state).key, "tags");
+  assert.equal(state.draft.level, 2);
+  assert.equal(state.chosen, undefined);
+  assert.equal(canAdvance(state), true);
+});
+
+test("oauth: pending while authorizing, ok after the result", () => {
+  let state = at("consent");
+  assert.equal(canAdvance(state), false);
+  state = markPending(state, "oauth");
+  assert.equal(state.awaiting, "oauth");
+  state = record(state, OK);
+  assert.equal(state.awaiting, null);
+  assert.equal(canAdvance(state), true);
+});
+
+test("save has its own button; wait advances once done; the last step finishes", () => {
+  let state = at("save");
+  assert.equal(canAdvance(state), false);
+  state = next(state, OK);
+  assert.equal(current(state).key, "ready");
+  state = record(state, waitOutcome({ done: false, line: null }));
+  assert.equal(canAdvance(state), false);
+  const line = { name: "n", ok: true, code: "c" };
+  state = record(state, waitOutcome({ done: true, line }));
+  assert.deepEqual(state.outcome.lines, [line]);
+  assert.equal(canAdvance(state), true);
+  state = next(state, state.outcome);
+  assert.equal(state.done, true);
+  assert.equal(current(state), null);
+  assert.equal(canAdvance(state), false);
+});
+
+test("back goes one step back and forgets the step's outcome and inputs", () => {
+  let state = record(setInput(at("probe"), "note", "x"), OK);
+  state = back(state);
+  assert.equal(current(state).key, "details");
+  assert.equal(state.outcome, null);
+  assert.deepEqual(state.inputs, {});
+  assert.equal(back(start(WIZARD, {})).index, 0);
+});
+
+test("resume after a save at the following step", () => {
+  const saving = markPending(editDraft(at("save"), ["level"], 4), "save");
+  const resumed = restore(persist(saving), WIZARD);
+  assert.equal(current(resumed).key, "ready");
+  assert.equal(resumed.awaiting, null);
+  assert.deepEqual(resumed.draft, { level: 4 });
+  // The panel also persists the advanced state once the save answers.
+  const advanced = restore(persist(next(at("save"), OK)), WIZARD);
+  assert.equal(current(advanced).key, "ready");
+  // A wizard saved at its last step resumes finished.
+  const short = { steps: [WIZARD.steps[0], WIZARD.steps[7]] };
+  let last = next(start(short, {}), OK);
+  last = restore(persist(markPending(last, "save")), short);
+  assert.equal(last.done, true);
+});
+
+test("resume at the OAuth step after the callback", () => {
+  const authorizing = markPending(at("consent"), "oauth");
+  const resumed = restore(persist(authorizing), WIZARD);
+  assert.equal(current(resumed).key, "consent");
+  assert.equal(resumed.awaiting, "oauth");
+  // Without a pending authorization it resumes at the step, not authorizing.
+  assert.equal(restore(persist(at("consent")), WIZARD).awaiting, null);
+});
+
+test("no secrets or inputs in the persisted state", () => {
+  let state = editSecret(at("details"), "token", "zz-typed-secret");
+  state = setInput(state, "note", "zz-client-json");
+  assert.deepEqual(state.draftSecrets, { token: "zz-typed-secret" });
+  const text = persist(state);
+  assert.ok(!text.includes("zz-typed-secret"));
+  assert.ok(!text.includes("zz-client-json"));
+  const resumed = restore(text, WIZARD);
+  assert.deepEqual(resumed.draftSecrets, {});
+  assert.deepEqual(resumed.inputs, {});
+  // An emptied secret input is no typed secret.
+  assert.deepEqual(editSecret(state, "token", null).draftSecrets, {});
+});
+
+test("restore refuses what it cannot resume", () => {
+  const good = JSON.parse(persist(at("probe")));
+  for (const text of [
+    null,
+    "",
+    "{",
+    "[]",
+    JSON.stringify({ ...good, version: 99 }),
+    JSON.stringify({ ...good, step: "nope" }),
+    JSON.stringify({ ...good, draft: [] }),
+    JSON.stringify({ ...good, awaiting: "elsewhere" }),
+  ]) {
+    assert.equal(restore(text, WIZARD), null, text);
+  }
+  assert.equal(current(restore(JSON.stringify(good), WIZARD)).key, "probe");
+});
+
+test("error path to its form step", () => {
+  const details = index("details");
+  assert.equal(stepForField(WIZARD, ["sample", "level"]), details);
+  assert.equal(stepForField(WIZARD, ["sample", "nested", "inner", 0]), details);
+  assert.equal(stepForField(WIZARD, ["sample", "nested"]), details); // its parent is missing
+  assert.equal(stepForField(WIZARD, ["secrets", "sample", "token"]), details);
+  assert.equal(stepForField(WIZARD, ["secrets", "sample", "level"]), null);
+  assert.equal(stepForField(WIZARD, ["sample", "other"]), null);
+  assert.equal(stepForField(WIZARD, ["sample"]), null);
+});
+
+test("request bodies carry the draft, the typed secrets and the step's inputs", () => {
+  let state = editSecret(at("details"), "jira.api_token", "t");
+  state = setInput(state, "note", "hi");
+  assert.deepEqual(requestBody(state, "submit"), {
+    op: "submit",
+    draft: { level: 1 },
+    draft_secrets: { jira: { api_token: "t" } },
+    inputs: { note: "hi" },
+  });
+  assert.deepEqual(requestBody(state, "options", { query: "al" }).inputs, {
+    note: "hi",
+    query: "al",
+  });
+});
+
+test("fieldNode finds a described field by its dotted path", () => {
+  const leaf = { kind: "string", name: "inner" };
+  const root = {
+    kind: "object",
+    children: [
+      { kind: "integer", name: "level" },
+      { kind: "optional", name: "nested", inner: { kind: "object", children: [leaf] } },
+    ],
+  };
+  assert.equal(fieldNode(root, "nested.inner"), leaf);
+  assert.equal(fieldNode(root, "level").kind, "integer");
+  assert.equal(fieldNode(root, "nope"), null);
+  assert.equal(storageKey("sample"), "zerknij.wizard.sample");
+});

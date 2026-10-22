@@ -1,0 +1,494 @@
+"""`POST /api/v1/settings/setup/<owner>/<step>`: the wizard engine over the sample wizard (S15)."""
+
+import asyncio
+import dataclasses
+import logging
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from tests.helpers.sample_modules import SampleSecrets, SampleWizard, wizard_module
+from tests.helpers.service import FakeServiceInstaller
+from tests.helpers.wait import wait_until
+from tests.settings.conftest import Api, OpenApi
+from tests.settings.test_access import Reply
+from tests.test_app import NO_BUS, private_bus_platform
+from zerknij.core.checks import Check, check_to_json
+from zerknij.core.setup import CheckStep, SaveStep, SetupContext, SetupSpec, StepOutcome
+from zerknij.platform.base import Capability
+from zerknij.secrets import Secrets
+from zerknij.settings import core_setup
+from zerknij.settings import restart as restart_module
+from zerknij.settings import wizard as wizard_module_
+from zerknij.settings.api import SCHEMA_PATH
+
+SETUP = "/api/v1/settings/setup"
+MARKER = "zz-wizard-secret-5c1e"
+CONFIG = "version: 2\nprivacy:\n  show_counts: false\nsample:\n  level: 1\n"
+
+
+async def call(
+    api: Api,
+    step: str,
+    op: str,
+    *,
+    owner: str = "sample",
+    draft: dict[str, Any] | None = None,
+    draft_secrets: dict[str, Any] | None = None,
+    inputs: dict[str, Any] | None = None,
+) -> Reply:
+    body = {
+        "op": op,
+        "draft": {} if draft is None else draft,
+        "draft_secrets": {} if draft_secrets is None else draft_secrets,
+        "inputs": {} if inputs is None else inputs,
+    }
+    return await api.post(f"{SETUP}/{owner}/{step}", body)
+
+
+async def ok_json(reply: Reply) -> Any:
+    assert reply.status == 200, reply.text
+    return reply.json()
+
+
+def secrets_with(token: str) -> Secrets:
+    return Secrets(sections={"sample": SampleSecrets(token=token, user="me")})  # type: ignore[arg-type]
+
+
+@pytest.fixture
+def wizard() -> SampleWizard:
+    return SampleWizard()
+
+
+@pytest.fixture
+async def api(open_api: OpenApi, wizard: SampleWizard, config_dir: Path) -> Api:
+    (config_dir / "config.yaml").write_text(CONFIG, encoding="utf-8")
+    return await open_api(
+        modules=[wizard_module(wizard)], sample={}, secrets=secrets_with("saved-token")
+    )
+
+
+def line(name: str, ok: bool, code: str, **params: Any) -> dict[str, Any]:
+    return check_to_json(Check(name, ok, code, params))
+
+
+# --- the ops -------------------------------------------------------------------------------------
+
+
+async def test_schema_lists_the_wizard(api: Api) -> None:
+    body = await api.json(SCHEMA_PATH)
+    (sample,) = body["sections"]
+    assert sample["setup"] == wizard_module().setup.to_json()  # type: ignore[union-attr]
+    assert body["core"]["setup"] == {}
+
+
+async def test_values_op(api: Api, wizard: SampleWizard) -> None:
+    body = await ok_json(await call(api, "intro", "values"))
+    assert body == {
+        "ok": True,
+        "lines": [],
+        "values": [
+            {
+                "label": {"code": "sample.setup.intro.path", "params": {}},
+                "value": "/opt/sample",
+                "secret": False,
+            },
+            {
+                "label": {"code": "sample.setup.intro.token", "params": {}},
+                "value": "shown-once-token",
+                "secret": True,
+            },
+        ],
+    }
+    assert len(wizard.contexts("intro")) == 1
+
+
+async def test_submit_op_gets_the_whole_context(api: Api, wizard: SampleWizard) -> None:
+    reply = await call(
+        api,
+        "details",
+        "submit",
+        draft={"level": 2},
+        draft_secrets={"token": "typed-token"},
+        inputs={"note": "hello", "flavour": "sour"},
+    )
+    assert await ok_json(reply) == {
+        "ok": True,
+        "lines": [line("sample.setup.details.title", True, "sample.setup.details.ok")],
+        "draft": {"level": 3},
+        "values": [],
+    }
+    (ctx,) = wizard.contexts("details")
+    daemon = api.daemon
+    assert ctx.owner == "sample"
+    assert ctx.draft == {"level": 2}
+    assert ctx.draft_secrets == {"token": "typed-token"}
+    assert ctx.inputs == {"note": "hello", "flavour": "sour"}
+    assert isinstance(ctx.secrets, SampleSecrets)
+    assert ctx.secrets.token is not None
+    assert ctx.secrets.token.get_secret_value() == "saved-token"
+    assert ctx.state is wizard.state
+    assert (ctx.store, ctx.clock, ctx.platform) == (daemon.store, daemon.clock, daemon.platform)
+    assert ctx.services == daemon.services
+    assert ctx.client_url == daemon.config.api.client_url
+    assert ctx.language == "pl"
+    assert ctx.http == daemon.new_http_client
+    assert "typed-token" not in repr(ctx)
+
+
+async def test_run_op_for_check_and_action(api: Api) -> None:
+    body = await ok_json(await call(api, "probe", "run"))
+    assert body["ok"] is True
+    assert body["lines"] == [line("sample.setup.probe.title", True, "sample.setup.probe.ok")]
+    body = await ok_json(await call(api, "probe", "run", draft_secrets={"token": "wrong"}))
+    assert body["ok"] is False
+    assert body["lines"] == [line("sample.setup.probe.title", False, "sample.setup.probe.bad")]
+    body = await ok_json(await call(api, "act", "run"))
+    assert body["values"] == [
+        {
+            "label": {"code": "sample.setup.act.done", "params": {}},
+            "value": "sample --done",
+            "secret": False,
+        }
+    ]
+
+
+async def test_options_and_apply_ops(api: Api, wizard: SampleWizard) -> None:
+    body = await ok_json(await call(api, "pick", "options"))
+    assert body == {
+        "ok": True,
+        "lines": [],
+        "options": [
+            {"label": "One", "value": 1, "selected": False},
+            {
+                "label": {"code": "sample.setup.pick.two", "params": {}},
+                "value": 2,
+                "selected": True,
+            },
+        ],
+    }
+    body = await ok_json(await call(api, "tags", "options", inputs={"query": "al"}))
+    assert [option["value"] for option in body["options"]] == ["alpha"]
+    body = await ok_json(await call(api, "tags", "apply", inputs={"chosen": ["alpha", "beta"]}))
+    assert body["draft"] == {"level": 2, "old": None}
+    assert wizard.contexts("tags")[-1].inputs == {"chosen": ["alpha", "beta"]}
+
+
+async def test_poll_op(api: Api, wizard: SampleWizard) -> None:
+    started = "2026-10-22T10:00:00+02:00"
+    body = await ok_json(await call(api, "ready", "poll", inputs={"started_at": started}))
+    assert body == {"done": False, "line": None}
+    wizard.ready = True
+    body = await ok_json(await call(api, "ready", "poll"))
+    assert body == {
+        "done": True,
+        "line": line("sample.setup.ready.title", True, "sample.setup.ready.ok"),
+    }
+    assert wizard.contexts("ready")[0].inputs == {"started_at": started}
+
+
+async def test_wrong_op_is_400(api: Api) -> None:
+    for step, op in (
+        ("intro", "run"),
+        ("details", "values"),
+        ("probe", "submit"),
+        ("pick", "apply"),  # a choose step by field has no apply handler
+        ("consent", "run"),
+        ("save", "run"),
+        ("ready", "run"),
+        ("probe", "nope"),
+    ):
+        reply = await call(api, step, op)
+        assert reply.status == 400, (step, op)
+        assert reply.json()["error"]["code"] == "bad_op"
+
+
+async def test_malformed_bodies_are_400(api: Api, wizard: SampleWizard) -> None:
+    path = f"{SETUP}/sample/probe"
+    good = {"op": "run", "draft": {}, "draft_secrets": {}, "inputs": {}}
+    for body in (
+        [],
+        {**good, "op": 1},
+        {key: value for key, value in good.items() if key != "op"},
+        {**good, "draft": []},
+        {**good, "inputs": "x"},
+        {**good, "draft_secrets": []},
+        {**good, "draft_secrets": {"token": 5}},
+        {**good, "draft_secrets": {"nope": "x"}},  # not a field of the secrets model
+        {**good, "draft_secrets": {"token": {"inner": "x"}}},
+        {**good, "extra": 1},
+        b'{"op": "run", "draft": {"level": NaN}}',
+    ):
+        reply = await api.post(path, body)
+        assert reply.status == 400, body
+        assert reply.json()["error"]["code"] == "bad_request"
+    assert wizard.calls == []
+    # The three mappings may be left out (empty).
+    assert (await api.post(path, {"op": "run"})).status == 200
+
+
+async def test_state_is_none_while_the_module_does_not_run(
+    open_api: OpenApi, wizard: SampleWizard
+) -> None:
+    api = await open_api(modules=[wizard_module(wizard)])  # no section: not built
+    await ok_json(await call(api, "probe", "run"))
+    (ctx,) = wizard.contexts("probe")
+    assert (ctx.state, ctx.secrets) == (None, None)
+
+
+# --- save ----------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def quick(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(restart_module, "RESTART_DELAY_S", 0.0)
+
+
+@pytest.mark.usefixtures("quick")
+async def test_save_merges_draft_and_restarts(
+    open_api: OpenApi, wizard: SampleWizard, config_dir: Path
+) -> None:
+    (config_dir / "config.yaml").write_text(CONFIG, encoding="utf-8")
+    service = FakeServiceInstaller(runs=True)
+    api = await open_api(
+        modules=[wizard_module(wizard)],
+        sample={},
+        platform=private_bus_platform(NO_BUS, service=service),
+    )
+    instance = (await api.json(SCHEMA_PATH))["instance"]
+    reply = await call(
+        api,
+        "save",
+        "save",
+        draft={"level": 5, "signed_in": True},
+        draft_secrets={"token": "fresh-token", "user": "", "nested": {}},
+    )
+    assert await ok_json(reply) == {"ok": True, "restart": "restarting", "instance": instance}
+    config = yaml.safe_load((config_dir / "config.yaml").read_text(encoding="utf-8"))
+    assert config == {
+        "version": 2,
+        "privacy": {"show_counts": False},
+        "sample": {"level": 5, "signed_in": True},
+    }
+    secrets = yaml.safe_load((config_dir / "secrets.yaml").read_text(encoding="utf-8"))
+    # An empty value means "not typed": nothing is set for it.
+    assert secrets == {"version": 2, "sample": {"token": "fresh-token"}}
+    await wait_until(lambda: service.restarts == 1)
+    assert wizard.calls == []  # a save calls no handler
+
+
+async def test_save_without_a_change_and_by_hand(api: Api, config_dir: Path) -> None:
+    reply = await call(api, "save", "save", draft={"level": 1})
+    assert await ok_json(reply) == {"ok": True, "restart": "none"}
+    reply = await call(api, "save", "save", draft={"level": 4})
+    assert await ok_json(reply) == {"ok": True, "restart": "manual"}
+
+
+async def test_save_validation_errors_carry_paths(api: Api, config_dir: Path) -> None:
+    before = (config_dir / "config.yaml").read_bytes()
+    reply = await call(api, "save", "save", draft={"level": "many", "colour": "red"})
+    assert reply.status == 400
+    body = reply.json()
+    assert body["ok"] is False
+    paths = sorted(error["path"] for error in body["errors"])
+    assert paths == [["sample", "colour"], ["sample", "level"]]
+    assert (config_dir / "config.yaml").read_bytes() == before
+
+
+async def test_save_of_an_unreadable_file(api: Api, config_dir: Path) -> None:
+    (config_dir / "config.yaml").write_text("sample: [\n", encoding="utf-8")
+    reply = await call(api, "save", "save", draft={"level": 2})
+    assert reply.status == 409
+    assert reply.json()["error"]["code"] == "core.error.config_unreadable"
+
+
+# --- secrets, failures and timeouts --------------------------------------------------------------
+
+
+async def test_draft_secrets_never_echoed(
+    api: Api, wizard: SampleWizard, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    wizard.echo = True
+    secrets = {"token": MARKER}
+    texts: list[str] = []
+    for step, op in (("probe", "run"), ("details", "submit"), ("pick", "options")):
+        texts.append((await call(api, step, op, draft_secrets=secrets)).text)
+    # The careless check quoted the typed token: masked.
+    wrong = await call(api, "probe", "run", draft_secrets={"token": "wrong"})
+    assert wrong.json()["lines"][0]["params"] == {"token": "***"}
+    # A save refused by validation, then one that goes through.
+    texts.append(
+        (await call(api, "save", "save", draft={"level": "x"}, draft_secrets=secrets)).text
+    )
+    texts.append((await call(api, "save", "save", draft={"level": 2}, draft_secrets=secrets)).text)
+    wizard.errors["probe"] = ValueError(MARKER)
+    texts.append((await call(api, "probe", "run", draft_secrets=secrets)).text)
+    for text in texts:
+        assert MARKER not in text
+    assert MARKER not in repr(api.logs)
+    assert MARKER not in caplog.text
+
+
+async def test_handler_exception_gives_a_constant_line(
+    api: Api, wizard: SampleWizard, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    failed = line("sample.setup.probe.title", False, "check.setup_failed", error="RuntimeError")
+    wizard.errors["probe"] = RuntimeError(f"detail {MARKER}")
+    body = await ok_json(await call(api, "probe", "run"))
+    assert body == {"ok": False, "lines": [failed], "draft": {}, "values": []}
+    for step, op, key in (
+        ("intro", "values", "values"),
+        ("pick", "options", "options"),
+    ):
+        wizard.errors[step] = KeyError(MARKER)
+        body = await ok_json(await call(api, step, op))
+        assert body["ok"] is False and body[key] == []
+        assert [entry["params"] for entry in body["lines"]] == [{"error": "KeyError"}]
+    wizard.errors["ready"] = OSError(MARKER)
+    body = await ok_json(await call(api, "ready", "poll"))
+    assert body["done"] is False
+    assert body["line"]["code"] == "check.setup_failed"
+    assert body["line"]["params"] == {"error": "OSError"}
+    logged = [entry for entry in api.logs if entry["event"] == "setup_step_failed"]
+    assert {(entry["step"], entry["error"]) for entry in logged} == {
+        ("probe", "RuntimeError"),
+        ("intro", "KeyError"),
+        ("pick", "KeyError"),
+        ("ready", "OSError"),
+    }
+    assert MARKER not in repr(api.logs)
+    assert MARKER not in caplog.text
+
+
+async def test_a_handler_returning_the_wrong_type_fails(open_api: OpenApi) -> None:
+    async def wrong(_ctx: SetupContext) -> StepOutcome:
+        return {"ok": True}  # type: ignore[return-value]
+
+    async def bad_draft(_ctx: SetupContext) -> StepOutcome:
+        return StepOutcome(ok=True, draft={"level": object()})  # type: ignore[dict-item]
+
+    module = wizard_module()
+    spec = SetupSpec(steps=(CheckStep("wrong", wrong), CheckStep("bad_draft", bad_draft)))
+    api = await open_api(modules=[_with_setup(module, spec)])
+    for step, error in (("wrong", "TypeError"), ("bad_draft", "TypeError")):
+        body = await ok_json(await call(api, step, "run"))
+        assert body["ok"] is False
+        assert body["lines"][0]["params"] == {"error": error}
+
+
+async def test_handler_timeout(
+    api: Api, wizard: SampleWizard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert (wizard_module_.SETUP_HANDLER_TIMEOUT_S, wizard_module_.WAIT_POLL_TIMEOUT_S) == (30, 10)
+    monkeypatch.setattr(wizard_module_, "SETUP_HANDLER_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(wizard_module_, "WAIT_POLL_TIMEOUT_S", 0.05)
+    wizard.delays["probe"] = 5.0
+    wizard.delays["ready"] = 5.0
+    started = asyncio.get_running_loop().time()
+    body = await ok_json(await call(api, "probe", "run"))
+    assert body["lines"] == [
+        line("sample.setup.probe.title", False, "check.setup_failed", error="TimeoutError")
+    ]
+    body = await ok_json(await call(api, "ready", "poll"))
+    assert body["line"]["params"] == {"error": "TimeoutError"}
+    assert asyncio.get_running_loop().time() - started < 2.0
+
+
+async def test_unknown_owner_or_step_404(api: Api, open_api: OpenApi) -> None:
+    for path in (
+        f"{SETUP}/nope/intro",
+        f"{SETUP}/sample/nope",
+        f"{SETUP}/weather/intro",  # a module without a wizard
+        f"{SETUP}/display_usb/intro",  # no core wizard yet
+        f"{SETUP}/Sample/intro",
+        f"{SETUP}/sample/intro/more",
+        f"{SETUP}/sample",
+    ):
+        reply = await api.post(path, {"op": "values"})
+        assert reply.status == 404, path
+        assert reply.json()["error"]["code"] == "not_found"
+
+
+async def test_requires_cookie_and_origin(api: Api, wizard: SampleWizard) -> None:
+    panel = api.panel
+    data = b'{"op": "run"}'
+    path = f"{SETUP}/sample/probe"
+    json_type = {"Content-Type": "application/json"}
+    origin = {"Origin": panel.origin}
+    for cookie, headers, status in (
+        (None, {**json_type, **origin, **api.session}, 401),
+        (api.cookie, {**json_type, **api.session}, 403),  # no Origin
+        (api.cookie, {**json_type, "Origin": "http://evil.example", **api.session}, 403),
+        (api.cookie, {**json_type, **origin}, 401),  # no session header
+        (api.cookie, {**json_type, **origin, "Sec-Fetch-Site": "cross-site", **api.session}, 403),
+    ):
+        reply = await panel.request("POST", path, cookie=cookie, headers=headers, body=data)
+        assert reply.status == status, headers
+    assert wizard.calls == []
+    # Only POST: anything else falls to the API's catch-all.
+    reply = await panel.request("GET", path, cookie=api.cookie, headers=api.session)
+    assert reply.status == 404
+
+
+# --- core owners and capabilities ----------------------------------------------------------------
+
+
+async def test_core_setup_owner(
+    open_api: OpenApi, monkeypatch: pytest.MonkeyPatch, config_dir: Path
+) -> None:
+    seen: list[SetupContext] = []
+
+    async def probe(ctx: SetupContext) -> StepOutcome:
+        seen.append(ctx)
+        return StepOutcome(ok=True)
+
+    spec = SetupSpec(steps=(CheckStep("udev", probe),))
+    monkeypatch.setitem(core_setup.CORE_SETUPS, "display_usb", spec)
+    (config_dir / "config.yaml").write_text(CONFIG, encoding="utf-8")
+    api = await open_api(modules=[])
+    body = await api.json(SCHEMA_PATH)
+    assert body["core"]["setup"] == {"display_usb": spec.to_json()}
+    await ok_json(await call(api, "udev", "run", owner="display_usb", draft={"enabled": True}))
+    (ctx,) = seen
+    assert (ctx.owner, ctx.draft, ctx.secrets, ctx.state) == (
+        "display_usb",
+        {"enabled": True},
+        None,
+        None,
+    )
+    reply = await call(api, "udev", "run", owner="display_usb", draft_secrets={"x": "y"})
+    assert reply.status == 400
+
+
+async def test_a_core_owner_saves_its_top_level_key(
+    open_api: OpenApi, monkeypatch: pytest.MonkeyPatch, config_dir: Path
+) -> None:
+    monkeypatch.setitem(core_setup.CORE_SETUPS, "display_usb", SetupSpec(steps=(SaveStep("save"),)))
+    (config_dir / "config.yaml").write_text(CONFIG, encoding="utf-8")
+    api = await open_api(modules=[wizard_module()])
+    reply = await call(api, "save", "save", owner="display_usb", draft={"enabled": True})
+    assert (await ok_json(reply))["ok"] is True
+    config = yaml.safe_load((config_dir / "config.yaml").read_text(encoding="utf-8"))
+    assert config["display_usb"] == {"enabled": True}
+    assert config["sample"] == {"level": 1}
+
+
+async def test_core_setups_start_empty() -> None:
+    assert core_setup.CORE_SETUPS == {}
+
+
+async def test_wizard_of_a_module_without_its_capability_is_listed(open_api: OpenApi) -> None:
+    module = wizard_module(requires_platform=[Capability.Microphone])
+    platform = private_bus_platform(NO_BUS, microphone=None)
+    api = await open_api(modules=[module], sample={}, platform=platform)
+    (section,) = (await api.json(SCHEMA_PATH))["sections"]
+    assert section["reason"]["code"] == "disabled.no_capability"
+    assert section["setup"] is not None  # the panel hides its button
+
+
+def _with_setup(module: Any, spec: SetupSpec) -> Any:
+    return dataclasses.replace(module, setup=spec)

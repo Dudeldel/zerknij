@@ -245,6 +245,63 @@ fieldset.page {
   font-size: 0.9rem;
 }
 
+/* Wizards. */
+
+.wizard {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 48rem;
+}
+
+.wizard h2,
+.wizard h3,
+.wizard p {
+  margin: 0;
+}
+
+.wizard-progress,
+.waiting {
+  color: var(--muted);
+}
+
+.links {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.copy-values {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.copy-value dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.2rem 0 0;
+}
+
+.copy-value code {
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.search {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.wizard-nav {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+
 /* Forms. */
 
 .section-form {

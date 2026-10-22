@@ -7,11 +7,14 @@ from typing import Any
 
 import pytest
 
+from tests.helpers.sample_modules import wizard_module
 from zerknij.core.i18n import CORE_KEY_PREFIXES, LANGUAGES, Language, TextsError
 from zerknij.core.modules import Module
+from zerknij.core.setup import SetupSpec, required_text_keys
 from zerknij.i18n import _read, core_catalog, load_texts, module_catalog
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 from zerknij.settings.api import core_model
+from zerknij.settings.core_setup import CORE_SETUPS
 from zerknij.settings.schema_export import TAG_KEY, resolve_ref, section_schema
 from zerknij.settings.shapes import Shape, shape_of
 
@@ -188,3 +191,29 @@ def test_field_texts_name_known_fields(language: Language) -> None:
                 field, value_mark, _ = key.rpartition(".value.")
                 base = field if value_mark else key.rsplit(".", 1)[0]
                 assert base in known, key
+
+
+def _wizards() -> list[tuple[str, SetupSpec, dict[Language, dict[str, str]]]]:
+    """Every wizard with the catalogs its texts are in: the modules', the core's and the sample's
+    (so the check runs on a wizard of every step kind)."""
+    found: list[tuple[str, SetupSpec, dict[Language, dict[str, str]]]] = []
+    for module in (*MODULES, wizard_module()):
+        if module.setup is not None:
+            catalogs = {language: module_catalog(module, language) for language in LANGUAGES}
+            found.append((module.id, module.setup, catalogs))
+    for key, spec in CORE_SETUPS.items():
+        found.append((key, spec, {language: core_catalog(language) for language in LANGUAGES}))
+    return found
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_wizard_step_has_texts(language: Language) -> None:
+    wizards = _wizards()
+    assert "sample" in [owner for owner, _, _ in wizards]
+    missing = [
+        key
+        for owner, spec, catalogs in wizards
+        for key in required_text_keys(owner, spec)
+        if not catalogs[language].get(key, "").strip()
+    ]
+    assert missing == []

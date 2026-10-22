@@ -44,8 +44,8 @@ async def test_sections_in_registry_order_with_state(open_api: OpenApi) -> None:
     assert [s["editor"] for s in body["sections"]].count("macros") == 1
     assert (macros["editor"], weather["editor"]) == ("macros", "form")
     assert weather["name"] == load_texts("pl").text("weather.name")
-    assert all(s["setup"] is None for s in body["sections"])
-    assert body["core"]["setup"] is None
+    assert all(s["setup"] is None for s in body["sections"])  # no module wizard yet (S16+)
+    assert body["core"]["setup"] == {}  # no core wizard yet (S21)
     assert weather["schema"]["required"] == ["latitude", "longitude"]
 
 

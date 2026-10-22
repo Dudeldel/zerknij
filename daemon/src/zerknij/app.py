@@ -45,6 +45,7 @@ from zerknij.settings import settings_routes
 from zerknij.settings.access import load_cookie_key
 from zerknij.settings.api import SettingsApi
 from zerknij.settings.status import StatusBoard
+from zerknij.settings.wizard import WizardEnv
 from zerknij.sources.clock import ClockSource
 from zerknij.sources.health import (
     DaemonHealth,
@@ -190,6 +191,17 @@ class Daemon:
                 secrets_path=secrets_path or paths.secrets_file(),
                 token_path=paths.api_token_file(),
             ),
+            wizard_env=WizardEnv(
+                http=self.new_http_client,
+                platform=self.platform,
+                services=self.services,
+                store=self.store,
+                clock=self.clock,
+                client_url=config.api.client_url,
+                language=config.ui.language,
+                secrets=self.secrets.section,
+                state=self._setup_state,
+            ),
         )
         self.server = ApiServer(
             self.hub,
@@ -287,6 +299,13 @@ class Daemon:
             if built.module.id == module_id:
                 return built.parts
         raise KeyError(module_id)
+
+    def _setup_state(self, module_id: str) -> object | None:
+        """The `setup_state` of a built module for its wizard, or None when it does not run."""
+        try:
+            return self.module(module_id).setup_state
+        except KeyError:
+            return None
 
     def _extensions_health(self) -> dict[str, ExtensionHealth]:
         """State of the hubs at the time the `health` topic is built (the order in which hubs

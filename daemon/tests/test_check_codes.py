@@ -6,6 +6,8 @@ catalogs of the file's own module (files under `modules/<package>/`) or of the c
 (`core/checks.py`, `core/i18n.py`) build codes from variables by design. A bare name is allowed when
 it is a module-level constant holding a string literal, defined in the file or imported from
 zerknij (`DISCOVERY_NAME`); its key is looked up in the catalogs of the module that defines it.
+The wizard engine names a step's line by the step's title key, from the wizard's data
+(`DATA_NAMES`; `tests/test_i18n_catalogs.py::test_every_wizard_step_has_texts` checks those keys).
 """
 
 import ast
@@ -26,6 +28,8 @@ from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 SRC = Path(zerknij.__file__).parent
 # The renderers read codes from data.
 EXEMPT = {SRC / "core" / "checks.py", SRC / "core" / "i18n.py"}
+# Files whose check names (only those) come from data.
+DATA_NAMES = {SRC / "settings" / "wizard.py"}
 MODULES = (*BUILTIN_MODULES, TEMPLATE_MODULE)
 
 Site = tuple[Path, int, str, ast.expr]
@@ -153,6 +157,8 @@ def _scan(path: Path, source: str) -> Iterator[Site]:
         elif callee == "Message":
             wanted = [("code", 0, "code")]
         for what, position, keyword in wanted:
+            if what == "name" and path in DATA_NAMES:
+                continue
             expr = _argument(node, position, keyword)
             if expr is not None and not (
                 what == "hint_code" and isinstance(expr, ast.Constant) and expr.value is None

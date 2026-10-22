@@ -544,8 +544,8 @@ const REMOVE = { op: "remove" };
 // The secrets form edits through pending changes (`{dotted path: {op, value}}`), never through
 // values: a secret is shown only as set or not set, an empty input leaves it unchanged and
 // "Usuń" removes it. The model's other fields (an account's e-mail) are ordinary inputs over the
-// file's values. `sctx` is `ctx` plus `values` (the section's non-secret values), `changes` and
-// `change(path, change | null)`.
+// file's values. `sctx` is `ctx` plus `values` (the section's non-secret values), `changes`,
+// `change(path, change | null)` and optionally `removable`.
 export function SecretFields({ node, at = [], sctx }) {
   if (node.kind === "object") {
     return node.children.map((child) => {
@@ -568,6 +568,14 @@ export function SecretFields({ node, at = [], sctx }) {
   return null;
 }
 
+// One field of a secrets form on its own (a wizard's form step): a secret, or another field of the
+// secrets model. `sctx.removable: false` leaves out "Usuń".
+export function SecretFieldAt({ node, at, sctx }) {
+  return node.secret
+    ? html`<${SecretField} node=${node} at=${at} sctx=${sctx} />`
+    : html`<${SecretValueField} node=${node} at=${at} sctx=${sctx} />`;
+}
+
 // A secret: set or not set, a new value typed over it, "Usuń" to remove it on the save. A pending
 // remove shows as "not set" with an undo; typing a value replaces the remove.
 function SecretField({ node, at, sctx }) {
@@ -588,7 +596,7 @@ function SecretField({ node, at, sctx }) {
     action = html`<button type="button" onClick=${() => sctx.change(path, null)}>
       ${sctx.t("panel.secret_remove_undo")}
     </button>`;
-  } else if (state === "set" && change?.op !== "set") {
+  } else if (state === "set" && change?.op !== "set" && sctx.removable !== false) {
     action = html`<button type="button" onClick=${() => sctx.change(path, REMOVE)}>
       ${sctx.t("panel.secret_remove")}
     </button>`;

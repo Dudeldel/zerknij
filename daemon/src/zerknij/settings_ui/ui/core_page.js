@@ -9,7 +9,7 @@ import { html } from "./html.js";
 import { SectionErrors } from "./section_form.js";
 import { CoreStatusCard } from "./status_card.js";
 
-export function CorePage({ schema, draft, errors, t, edit, status, onCheck }) {
+export function CorePage({ schema, draft, errors, t, edit, status, onCheck, onWizard }) {
   const node = useMemo(() => describeSection(schema.core.schema, { keyPrefix: "core" }), [schema]);
   const readonly = useMemo(() => new Set(schema.core.readonly), [schema]);
   const mapped = mapErrors(errors, { id: null, config: node, secrets: null });
@@ -23,7 +23,13 @@ export function CorePage({ schema, draft, errors, t, edit, status, onCheck }) {
   };
   return html`<section>
     <h2>${t("panel.core")}</h2>
-    <${CoreStatusCard} schema=${schema} status=${status} t=${t} onCheck=${onCheck} />
+    <${CoreStatusCard}
+      schema=${schema}
+      status=${status}
+      t=${t}
+      onCheck=${onCheck}
+      onWizard=${onWizard}
+    />
     <form class="section-form" novalidate onSubmit=${(event) => event.preventDefault()}>
       <${SectionErrors} errors=${mapped.section} t=${t} />
       <${FormFields} node=${node} value=${draft} ctx=${ctx} />

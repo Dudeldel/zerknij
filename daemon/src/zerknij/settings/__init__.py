@@ -6,7 +6,12 @@ from aiohttp.typedefs import Handler
 from zerknij.api.server import error_response
 from zerknij.core.clock import Clock
 from zerknij.core.i18n import Texts
-from zerknij.settings.access import LoginCodes, SettingsGuard, access_routes
+from zerknij.settings.access import (
+    LoginCodes,
+    SettingsGuard,
+    access_routes,
+    oauth_callback_route,
+)
 from zerknij.settings.api import SettingsApi
 from zerknij.settings.static import PanelFiles, load_panel_files
 
@@ -44,6 +49,7 @@ def settings_routes(
     return [
         *access_routes(guard, LoginCodes(clock), listen_host=listen_host),
         *(api.routes(protect_api) if api is not None else []),
+        *([oauth_callback_route(guard, api.wizard.complete)] if api is not None else []),
         web.get("/settings/", guard.protect(panel.index)),
         web.get("/settings/{path:.+}", guard.protect(panel.serve)),
         web.route("*", API_PREFIX + "{tail:.*}", guard.protect(api_not_found, api=True)),

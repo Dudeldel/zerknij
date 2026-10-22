@@ -16,6 +16,10 @@ the panel in the URL fragment of its refresh (`/settings/#s=<value>`); the panel
 `<port>` is the request's local port, so the rule holds with `api.listen` on `127.0.0.1:<port>`
 and on `0.0.0.0:<port>`.
 
+Two guarded routes take no cookie: the login (it sets one) and the OAuth callback of a wizard
+(`oauth_callback_route`), which a provider reaches by a cross-site redirect that carries no
+`SameSite=Strict` cookie; the wizard engine authorizes it by its single-use OAuth `state`.
+
 Codes expire by `clock.monotonic()`. A cookie carries its expiry as Unix seconds from
 `clock.now()`, so it stays valid across daemon restarts (the key is in the state directory).
 """
@@ -25,12 +29,13 @@ import hashlib
 import hmac
 import re
 import secrets
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from html import escape
 from pathlib import Path
 
 from aiohttp import web
 from aiohttp.typedefs import Handler
+from multidict import MultiMapping
 
 from zerknij.api.auth import SecretLabel, ensure_secret_file, token_exempt
 from zerknij.api.server import error_response
@@ -43,6 +48,7 @@ __all__ = [
     "KEY_FILE_NAME",
     "LOGIN_PATH",
     "MAX_CODES",
+    "OAUTH_CALLBACK_PATH",
     "PANEL_HOST",
     "PANEL_UNAVAILABLE_MESSAGE",
     "SESSION_HEADER",
@@ -54,6 +60,8 @@ __all__ = [
     "access_routes",
     "cookie_name",
     "load_cookie_key",
+    "local_port",
+    "oauth_callback_route",
     "panel_available",
     "render_page",
 ]
@@ -73,6 +81,8 @@ PANEL_UNAVAILABLE_MESSAGE = "Panel ustawień wymaga api.listen na 127.0.0.1 albo
 CODE_PATH = "/api/v1/settings/code"
 LOGIN_PATH = "/settings/login"
 PANEL_PATH = "/settings/"
+# Where an OAuth provider sends the browser back to (a wizard's `oauth` step, `settings/wizard.py`).
+OAUTH_CALLBACK_PATH = "/settings/oauth/callback"
 # The panel's URL fragment parameter and request header with the session value (`header_value`).
 SESSION_FRAGMENT = "s"
 SESSION_HEADER = "X-Zerknij-Session"
@@ -187,7 +197,7 @@ class SessionCookies:
         return hmac.new(self._key, message, hashlib.sha256).hexdigest()
 
 
-def _local_port(request: web.Request) -> int | None:
+def local_port(request: web.Request) -> int | None:
     """The port of a connection that arrived on 127.0.0.1, else None."""
     transport = request.transport
     sockname = transport.get_extra_info("sockname") if transport is not None else None
@@ -256,7 +266,7 @@ class SettingsGuard:
     def _reject(
         self, request: web.Request, *, api: bool, session: bool, cross_site: bool
     ) -> web.Response | None:
-        port = _local_port(request)
+        port = local_port(request)
         own = f"{PANEL_HOST}:{port}"
         if (
             port is None
@@ -291,20 +301,31 @@ class SettingsGuard:
         return None
 
 
-def render_page(texts: Texts, message: Message | None, *, refresh_to: str | None = None) -> str:
+def render_page(
+    texts: Texts,
+    message: Message | None,
+    *,
+    refresh_to: str | None = None,
+    link: tuple[str, Message] | None = None,
+) -> str:
     """A minimal page (no scripts, no styles) with the panel title and the text of `message`.
 
     With `refresh_to`, the page navigates there at once (`<meta http-equiv="refresh">`) and links
-    to it instead of a text.
+    to it (with the title as its text). `link` (a path and its text) is a link after the text,
+    in place of the one to `refresh_to`.
     """
     title = escape(texts.render(Message("panel.title")))
     refresh = ""
+    parts = [escape(texts.render(message))] if message is not None else []
     if refresh_to is not None:
         target = escape(refresh_to)
         refresh = f'<meta http-equiv="refresh" content="0; url={target}">'
-        body = f'<a href="{target}">{title}</a>'
-    else:
-        body = escape(texts.render(message)) if message is not None else ""
+        if link is None:
+            parts.append(f'<a href="{target}">{title}</a>')
+    if link is not None:
+        href, text = link
+        parts.append(f'<a href="{escape(href)}">{escape(texts.render(text))}</a>')
+    body = " ".join(parts)
     return (
         "<!doctype html>\n"
         f'<html lang="{escape(texts.language)}">\n'
@@ -330,7 +351,7 @@ def access_routes(
         )
 
     async def login(request: web.Request) -> web.StreamResponse:
-        port = _local_port(request)
+        port = local_port(request)
         assert port is not None  # the guard checked it
         if not codes.redeem(request.query.get("code", "")):
             return guard.page(Message("panel.code_invalid"), status=403)
@@ -363,3 +384,30 @@ def access_routes(
         web.post(CODE_PATH, issue_code),
         web.get(LOGIN_PATH, guard.protect(login, session=False, cross_site=True)),
     ]
+
+
+def oauth_callback_route(
+    guard: SettingsGuard, complete: Callable[[MultiMapping[str]], Awaitable[str | None]]
+) -> web.RouteDef:
+    """`GET /settings/oauth/callback`: guarded without a cookie (plan, note 8).
+
+    The provider redirects the browser here from its own site, so the `SameSite=Strict` cookie is
+    not sent; `complete` (the wizard engine's) authorizes the request by its OAuth `state` and
+    returns the owner of the finished step, or None. The answer is a page without scripts that
+    navigates back to the owner's wizard (a same-site navigation, which carries the cookie), or a
+    400 page saying the sign-in has expired.
+    """
+
+    async def callback(request: web.Request) -> web.StreamResponse:
+        owner = await complete(request.query)
+        back = Message("wizard.back_to_panel")
+        if owner is None:
+            text = render_page(
+                guard.texts, Message("wizard.oauth_expired"), link=(PANEL_PATH, back)
+            )
+            return web.Response(text=text, status=400, content_type="text/html", charset="utf-8")
+        target = f"{PANEL_PATH}#/setup/{owner}"
+        text = render_page(guard.texts, None, refresh_to=target, link=(target, back))
+        return web.Response(text=text, content_type="text/html", charset="utf-8")
+
+    return web.get(OAUTH_CALLBACK_PATH, guard.protect(callback, session=False, cross_site=True))
