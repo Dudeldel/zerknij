@@ -121,6 +121,19 @@ test("core keys have no section prefix", () => {
   assert.deepEqual(section, [unknown]);
 });
 
+test("core keys: an error of another section is returned apart, not put on the core page", () => {
+  const core = { id: null, config: describeSection(fixture.core.schema, { keyPrefix: "core" }), secrets: null };
+  const theirs = error(["weather", "latitude"]);
+  const theirsDeep = error(["mail", "accounts", 0, "email"]);
+  const secret = error(["secrets", "weather", "api_key"]);
+  const language = error(["ui", "language"], "literal_error");
+  const unknown = error(["telemetry"], "extra_forbidden");
+  const result = mapErrors([theirs, language, theirsDeep, secret, unknown], core);
+  assert.deepEqual(result.byField, { "ui.language": [language] });
+  assert.deepEqual(result.section, [unknown]);
+  assert.deepEqual(result.other, [theirs, theirsDeep, secret]);
+});
+
 test("no errors, no entries", () => {
   assert.deepEqual(mapErrors([], nodes("weather")), { byField: {}, section: [], other: [] });
 });

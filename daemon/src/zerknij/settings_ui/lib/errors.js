@@ -70,6 +70,17 @@ function place(result, root, segments, error) {
   else (result.byField[key] ??= []).push(error);
 }
 
+// An error of the core keys page (no section prefix): the path's first segment must be a core key.
+// A path with none (the whole config) or a single unknown key (`extra_forbidden`, a typo in the
+// file) belongs to the page itself; anything else is another section's.
+function placeCore(result, root, error) {
+  const { path } = error;
+  if (path.length === 0) result.section.push(error);
+  else if (step(root, path[0]) !== null) place(result, root, path, error);
+  else if (path.length === 1 && error.code === "extra_forbidden") result.section.push(error);
+  else result.other.push(error);
+}
+
 // `nodes`: `{id, config, secrets}`: the section's id (null for the core keys, whose paths have no
 // section prefix), the root nodes of its config form and of its secrets form (null without one;
 // `describeSection` of each). `errors` are the `{path, code, params}` of the whole config.
@@ -89,7 +100,7 @@ export function mapErrors(errors, nodes) {
       else if (secrets === null) result.section.push(error);
       else place(result, secrets, below, error);
     } else if (id === null) {
-      place(result, config, error.path, error);
+      placeCore(result, config, error);
     } else if (first === id) {
       place(result, config, error.path.slice(1), error);
     } else {

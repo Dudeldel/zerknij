@@ -42,11 +42,26 @@ test("setAt returns a new object, shares what it does not change, and leaves the
 });
 
 test("setAt creates the missing containers: a list before an index, an object before a name", () => {
-  const next = setAt({}, ["a", "b", 1, "c"], 7);
+  const next = setAt({}, ["a", "b", 0, "c"], 7);
   assert.ok(Array.isArray(next.a.b));
-  assert.equal(next.a.b.length, 2);
-  assert.deepEqual(next.a.b[1], { c: 7 });
+  assert.equal(next.a.b.length, 1);
+  assert.deepEqual(next.a.b[0], { c: 7 });
   assert.deepEqual(setAt(sample(), [], 5), 5);
+});
+
+test("setAt treats an integer-like string as the index of a list, as getAt does", () => {
+  const next = setAt({ l: [1, 2] }, ["l", "0"], 9);
+  assert.deepEqual(next, { l: [9, 2] });
+  assert.ok(Array.isArray(next.l));
+  assert.deepEqual(setAt({ l: [{ a: 1 }] }, ["l", "0", "a"], 2), { l: [{ a: 2 }] });
+});
+
+test("setAt with an index past the end of a list leaves the input alone; the end appends", () => {
+  const config = freeze({ l: [1, 2] });
+  assert.equal(setAt(config, ["l", 5], 9), config);
+  assert.equal(setAt(config, ["l", "5"], 9), config);
+  assert.equal(setAt(config, ["l", 3, "a"], 9), config);
+  assert.deepEqual(setAt(config, ["l", 2], 9), { l: [1, 2, 9] });
 });
 
 test("setAt keeps a key named like a prototype property as plain data", () => {

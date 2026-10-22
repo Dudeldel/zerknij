@@ -20,12 +20,22 @@ export function getAt(value, path) {
   return current;
 }
 
+// The index a key stands for in a list: a number, or an integer-like string (as `getAt` accepts),
+// else null.
+function listIndex(key) {
+  if (isIndex(key)) return key;
+  return typeof key === "string" && /^\d+$/.test(key) ? Number(key) : null;
+}
+
 // A copy of `container` with `key` set; an array stays an array, anything else becomes an object.
-// (`Object.defineProperty` keeps a key named `__proto__` plain data.)
+// An index past the end of a list (more than its length) leaves `container` itself, so no holes;
+// the end appends. (`Object.defineProperty` keeps a key named `__proto__` plain data.)
 function withKey(container, key, value) {
-  if (Array.isArray(container) && isIndex(key)) {
+  const index = Array.isArray(container) ? listIndex(key) : null;
+  if (index !== null) {
+    if (index > container.length) return container;
     const copy = [...container];
-    copy[key] = value;
+    copy[index] = value;
     return copy;
   }
   const copy = { ...(isContainer(container) && !Array.isArray(container) ? container : {}) };
@@ -42,7 +52,9 @@ export function setAt(value, path, next) {
   if (path.length === 0) return next;
   const [key, ...rest] = path;
   if (rest.length === 0) return withKey(value, key, next);
-  return withKey(value, key, setAt(present(child(value, key), rest[0]), rest, next));
+  const existing = child(value, key);
+  const inner = setAt(present(existing, rest[0]), rest, next);
+  return inner === existing ? value : withKey(value, key, inner);
 }
 
 // Removes a field or a list element; a missing path leaves `value` itself. Emptied parents stay
