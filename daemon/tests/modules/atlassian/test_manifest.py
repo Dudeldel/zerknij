@@ -9,6 +9,7 @@ from zerknij.modules.atlassian.bitbucket import BitbucketData
 from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.jira import JiraData
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
+from zerknij.modules.atlassian.setup import SETUP
 
 
 def test_manifest() -> None:
@@ -30,6 +31,7 @@ def test_manifest() -> None:
     assert MODULE.requires == (URL_OPENER,)
     assert MODULE.optional_requires == ()
     assert MODULE.commands == ()
+    assert MODULE.setup is SETUP
 
 
 def test_counters() -> None:

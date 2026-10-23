@@ -41,6 +41,7 @@ from zerknij.modules.atlassian.jira import (
     register_jira_actions,
 )
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
+from zerknij.modules.atlassian.setup import SETUP
 
 __all__ = ["ATLASSIAN_SECTION", "DISCOVERY_NAME", "MODULE"]
 
@@ -151,4 +152,5 @@ MODULE: Module[AtlassianSection, AtlassianSecrets] = Module(
     ),
     requires=(URL_OPENER,),
     provides=(JIRA_SEARCH, BRANCH_INFO),
+    setup=SETUP,
 )

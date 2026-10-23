@@ -1,6 +1,7 @@
 """`POST /api/v1/settings/setup/<owner>/<step>`: the wizard engine over the sample wizard (S15)."""
 
 import asyncio
+import base64
 import dataclasses
 import logging
 from pathlib import Path
@@ -30,6 +31,7 @@ from zerknij.core.setup import (
     StepOutcome,
 )
 from zerknij.core.topics import ErrorKind
+from zerknij.modules.atlassian import MODULE as ATLASSIAN_MODULE
 from zerknij.modules.weather import MODULE as WEATHER_MODULE
 from zerknij.modules.weather.client import FORECAST_URL
 from zerknij.modules.weather.geocoding import GEOCODING_URL
@@ -740,3 +742,62 @@ async def test_weather_search_without_results_says_nothing_found(
         "options": [],
         "lines": [line("weather.setup.place.title", False, "check.nothing_found")],
     }
+
+
+# --- the Atlassian wizard over the API ------------------------------------------------------------
+
+ATLASSIAN_SITE = "https://demo.atlassian.net"
+CLOUD_ID = "0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b"
+ATLASSIAN_GATEWAY = f"https://api.atlassian.com/ex/jira/{CLOUD_ID}"
+
+
+async def test_atlassian_check_uses_typed_secrets_and_never_returns_them(
+    open_api: OpenApi, respx_mock: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    token = "SEKRET-atlassian-token-77"
+    respx_mock.get(f"{ATLASSIAN_SITE}/_edge/tenant_info").mock(
+        return_value=httpx.Response(200, json={"cloudId": CLOUD_ID})
+    )
+    gateway = respx_mock.get(f"{ATLASSIAN_GATEWAY}/rest/api/3/status").mock(
+        return_value=httpx.Response(200, json=[{"name": "To Do"}, {"name": "In Dev"}])
+    )
+    api = await open_api(modules=[ATLASSIAN_MODULE])
+    draft = {"jira": {"site": ATLASSIAN_SITE, "statuses": ["In Dev"]}}
+    typed = {"jira": {"email": "me@example.com", "api_token": token}}
+    body = await ok_json(
+        await call(api, "jira_check", "run", owner="atlassian", draft=draft, draft_secrets=typed)
+    )
+    assert body["ok"] is True
+    assert body["draft"] == {"jira.api_base": ATLASSIAN_GATEWAY}
+    sent = gateway.calls.last.request.headers["Authorization"]
+    assert sent == "Basic " + base64.b64encode(f"me@example.com:{token}".encode()).decode()
+    draft["jira"]["api_base"] = ATLASSIAN_GATEWAY
+    reply = await call(
+        api, "statuses", "options", owner="atlassian", draft=draft, draft_secrets=typed
+    )
+    assert reply.json()["options"] == [
+        {"label": "To Do", "value": "To Do", "selected": False},
+        {"label": "In Dev", "value": "In Dev", "selected": True},
+    ]
+    gateway.mock(return_value=httpx.Response(401, text="bad SEKRET"))
+    respx_mock.get(f"{ATLASSIAN_SITE}/rest/api/3/status").mock(
+        return_value=httpx.Response(403, text="bad SEKRET")
+    )
+    texts = [
+        reply.text,
+        (
+            await call(
+                api, "jira_check", "run", owner="atlassian", draft=draft, draft_secrets=typed
+            )
+        ).text,
+        (
+            await call(
+                api, "statuses", "options", owner="atlassian", draft=draft, draft_secrets=typed
+            )
+        ).text,
+    ]
+    assert all("SEKRET" not in text for text in texts)
+    assert "atlassian.setup.jira_check.refused" in texts[1]
+    assert token not in caplog.text
+    assert token not in repr(api.logs)
