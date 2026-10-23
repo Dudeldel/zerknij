@@ -77,7 +77,7 @@ The project used to be called `deskstation` (package, command, service, director
 
 The `weather` section needs the forecast location in degrees: `latitude` (-90 to 90) and `longitude` (-180 to 180); `interval_s` (default 900, at least 60) sets how often the forecast is fetched. Open-Meteo needs no API key.
 
-The easiest way is the settings panel's wizard (`uv run zerknij settings`, the weather section, "Kreator"): type a place name (at least 2 characters), pick it from the Open-Meteo search results ("Warszawa, Województwo mazowieckie, Polska (52.23, 21.01)"), and save. The search runs in the panel's language (`ui.language`): a name is matched against place names in that language, so with `en` search for "Warsaw", not "Warszawa". When the saved coordinates match a result to about 500 m, that result is already chosen.
+The easiest way is the settings panel's wizard (`uv run zerknij settings`, the weather section, "Kreator"): type a place name (at least 2 characters), pick it from the Open-Meteo search results ("Warszawa, Mazowieckie, Polska (52.23, 21.01)"), and save. The search runs in the panel's language (`ui.language`): a name is matched against place names in that language, so with `en` search for "Warsaw", not "Warszawa". When the saved coordinates match a result to about 500 m, that result is already chosen.
 
 By hand, in `config.yaml`:
 

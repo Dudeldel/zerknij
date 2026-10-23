@@ -332,8 +332,10 @@ export function WizardPage(props) {
     if (body === null) return;
     const found = Array.isArray(body.options) ? body.options : [];
     setOptions(found);
+    // Every answer replaces the lines of the one before (an error, "nothing found").
+    const lines = Array.isArray(body.lines) ? body.lines : [];
     update((s) => {
-      const recorded = body.ok ? s : record(s, { ...OK, ok: false, lines: body.lines });
+      const recorded = record(s, { ...OK, ok: body.ok === true, lines });
       return setChosen(recorded, mergeChosen(step, s.chosen, found));
     });
   }

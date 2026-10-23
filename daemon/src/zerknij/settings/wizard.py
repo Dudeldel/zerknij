@@ -14,14 +14,15 @@ each request: `{op, draft, draft_secrets, inputs}`. The op must fit the step's k
 | wait | `poll` | `{done, line}` |
 | save | `save` | the answer of `PUT /api/v1/settings/config` |
 
-An outcome is `{ok, lines, draft, values}` (`StepOutcome`). A handler that raises or runs out of
-time (`SETUP_HANDLER_TIMEOUT_S`, a poll `WAIT_POLL_TIMEOUT_S`) gives one line `check.setup_failed`
-with the exception's class name, which is all that is logged; a `SourceFailure` gives its
-constant-only message through `check.message` instead. Typed secret values are masked
-(`MASK`) wherever a handler's answer would quote one in text shown to the user, except in a value
-the handler marks secret (a deliberate "Pokaż token", plan note 9). A draft change or an option
-value that quotes one fails the step instead (`ValueError`): masked, it would be written to the
-config.
+An outcome is `{ok, lines, draft, values}` (`StepOutcome`). An empty option list comes with one
+line `check.nothing_found` (for a search step only after a typed query). A handler that raises or
+runs out of time (`SETUP_HANDLER_TIMEOUT_S`, a poll `WAIT_POLL_TIMEOUT_S`) gives one line
+`check.setup_failed` with the exception's class name, which is all that is logged; a
+`SourceFailure` gives its constant-only message through `check.message` instead. Typed secret
+values are masked (`MASK`) wherever a handler's answer would quote one in text shown to the user,
+except in a value the handler marks secret (a deliberate "Pokaż token", plan note 9). A draft
+change or an option value that quotes one fails the step instead (`ValueError`): masked, it would
+be written to the config.
 
 `save` also carries `base`: the owner's key as the panel read it from `config.yaml` (null when
 absent). When the file holds something else at that key now (a hand edit, plan note 19), nothing is
@@ -353,7 +354,10 @@ class WizardEngine:
                 found = await self._run(owner, step, lambda: options(ctx), _options_json, hidden)
                 if isinstance(found, _Failed):
                     return {"ok": False, "options": [], "lines": [found.line]}
-                return {"ok": True, "options": found, "lines": []}
+                lines = []
+                if not found and _searched(step, call.inputs):
+                    lines.append(_step_line(owner.id, step.key, Message("check.nothing_found")))
+                return {"ok": True, "options": found, "lines": lines}
             case WaitStep(handler=wait), "poll":
                 polled = await self._run(
                     owner, step, lambda: wait(ctx), _wait_json, hidden, poll=True
@@ -481,6 +485,15 @@ def _outcome_handler(step: Step, op: str) -> Callable[[SetupContext], Awaitable[
             handler = getattr(step, "handler", None)
             assert handler is not None and op == "run"
             return handler  # type: ignore[no-any-return]
+
+
+def _searched(step: ChooseStep, inputs: Mapping[str, Any]) -> bool:
+    """Whether an options request looked for something: always without a search box, with one
+    only for a typed query (before it the list is empty with nothing to say)."""
+    if not step.search:
+        return True
+    query = inputs.get("query")
+    return isinstance(query, str) and bool(query.strip())
 
 
 def _step_line(owner: str, step: str, message: Message) -> dict[str, Any]:

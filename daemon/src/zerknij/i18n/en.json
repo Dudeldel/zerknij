@@ -20,6 +20,7 @@
   "check.no_lock_detection": "no lock detection on this platform",
   "check.no_session_bus": "no DBus session bus",
   "check.none": "none",
+  "check.nothing_found": "nothing found",
   "check.oauth_denied": "consent was denied",
   "check.path": "{path}",
   "check.secrets_absent": "{path} is missing (not needed: no config.yaml section requires it)",

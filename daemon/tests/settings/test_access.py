@@ -696,7 +696,9 @@ def test_session_header_value_is_an_hmac_of_the_session_id() -> None:
 
 async def test_api_requires_session_header(panel: Panel) -> None:
     cookie, session = await panel.session()
-    wrong = ({}, {SESSION_HEADER: ""}, {SESSION_HEADER: session[SESSION_HEADER][:-1] + "A"})
+    value = session[SESSION_HEADER]
+    other = value[:-1] + ("B" if value.endswith("A") else "A")  # one character off, never equal
+    wrong = ({}, {SESSION_HEADER: ""}, {SESSION_HEADER: other})
     for headers in wrong:
         for method in ("GET", "POST", "PUT"):
             reply = await panel.request(

@@ -20,6 +20,7 @@
   "check.no_lock_detection": "Brak wykrywania blokady na tej platformie",
   "check.no_session_bus": "brak szyny sesji DBus",
   "check.none": "brak",
+  "check.nothing_found": "nic nie znaleziono",
   "check.oauth_denied": "odmówiono zgody",
   "check.path": "{path}",
   "check.secrets_absent": "brak {path} (niepotrzebny: żadna sekcja config.yaml go nie wymaga)",

@@ -200,6 +200,36 @@ async def test_options_and_apply_ops(api: Api, wizard: SampleWizard) -> None:
     assert wizard.contexts("tags")[-1].inputs == {"chosen": ["alpha", "beta"]}
 
 
+async def test_an_empty_option_list_says_nothing_found(open_api: OpenApi) -> None:
+    async def none(ctx: SetupContext) -> tuple[Option, ...]:
+        return ()
+
+    w = SampleWizard()
+    spec = SetupSpec(
+        steps=(
+            ChooseStep("pick", none, field="level"),
+            ChooseStep("tags", w.tag_options, multiple=True, search=True, apply=w.apply_tags),
+        )
+    )
+    api = await open_api(modules=[_with_setup(wizard_module(), spec)])
+    body = await ok_json(await call(api, "pick", "options"))
+    assert body == {
+        "ok": True,
+        "options": [],
+        "lines": [line("sample.setup.pick.title", False, "check.nothing_found")],
+    }
+    body = await ok_json(await call(api, "tags", "options", inputs={"query": "zzz"}))
+    assert body == {
+        "ok": True,
+        "options": [],
+        "lines": [line("sample.setup.tags.title", False, "check.nothing_found")],
+    }
+    # A search box before any query: nothing searched, nothing to say.
+    for inputs in ({}, {"query": "  "}, {"query": 7}):
+        body = await ok_json(await call(api, "tags", "options", inputs=inputs))
+        assert body == {"ok": True, "options": [], "lines": []}
+
+
 async def test_poll_op(api: Api, wizard: SampleWizard) -> None:
     started = "2026-10-22T10:00:00+02:00"
     body = await ok_json(await call(api, "ready", "poll", inputs={"started_at": started}))
@@ -693,4 +723,20 @@ async def test_weather_search_errors_over_the_api(
         "ok": False,
         "options": [],
         "lines": [line("weather.setup.place.title", False, "check.message", message=message)],
+    }
+
+
+async def test_weather_search_without_results_says_nothing_found(
+    open_api: OpenApi, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(503))
+    respx_mock.get(GEOCODING_URL).mock(
+        return_value=httpx.Response(200, json={"generationtime_ms": 0.3})
+    )
+    api = await open_api(modules=[WEATHER_MODULE], weather=WEATHER)
+    reply = await call(api, "place", "options", owner="weather", inputs={"query": "Xyzzy"})
+    assert reply.json() == {
+        "ok": True,
+        "options": [],
+        "lines": [line("weather.setup.place.title", False, "check.nothing_found")],
     }
