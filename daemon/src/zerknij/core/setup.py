@@ -21,7 +21,8 @@ Step kinds:
 Texts (the module's catalog, or the core's for a core wizard): `<owner>.setup.<step>.title`
 (required) and `.body` (optional); an input's label `<owner>.setup.<step>.<input>` and a select
 option's `<owner>.setup.<step>.<input>.<option>`; a link's `label_key` is any catalog key; an
-action's button `<owner>.setup.<step>.button` (optional, default "Sprawdź").
+action's button `<owner>.setup.<step>.button` (optional, default "Sprawdź"), or a shared text
+named by `ActionStep.button`.
 
 Handlers never get or return secret values in logs: a `CopyValue(secret=True)` and an
 `OAuthBegin.pending` are left out of their reprs, as are the typed secrets of a context.
@@ -81,6 +82,8 @@ type JSON = bool | int | float | str | list[JSON] | dict[str, JSON] | None
 KEY = re.compile(r"[a-z][a-z0-9_]*", re.ASCII)
 # A dotted field path of a section (`jira.site`).
 FIELD_PATH = re.compile(r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*", re.ASCII)
+# A catalog key (`wizard.show_token`, `mail.setup.token.button`).
+TEXT_KEY = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+", re.ASCII)
 # Text suffixes of a step's own keys, so no input may take them.
 STEP_TEXTS = frozenset({"title", "body", "button"})
 
@@ -314,9 +317,24 @@ class CheckStep(_Step):
 
 @dataclass(frozen=True)
 class ActionStep(_Step):
+    """`button`: a catalog key for the button shared between wizards (e.g. the core's
+    `wizard.show_token`); without it the button reads `<owner>.setup.<step>.button`, or
+    "Sprawdź"."""
+
     handler: StepHandler
+    button: str | None = None
 
     kind: ClassVar[str] = "action"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.button is not None and (
+            not isinstance(self.button, str) or TEXT_KEY.fullmatch(self.button) is None
+        ):
+            raise ValueError(f"action step {self.key!r}: button {self.button!r} is no catalog key")
+
+    def _fields(self) -> dict[str, Any]:
+        return {"button": self.button}
 
 
 @dataclass(frozen=True)

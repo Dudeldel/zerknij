@@ -201,7 +201,11 @@ def _display_usb_check(body: Any, serial: SerialPorts | None) -> Check:
     health = body["topics"]["health"]
     if health["status"] != "ok":
         raise ValueError("health nieaktualny")
-    entry = DisplayUsbHealth.model_validate(health["data"]["display_usb"])
+    return display_usb_line(DisplayUsbHealth.model_validate(health["data"]["display_usb"]), serial)
+
+
+def display_usb_line(entry: DisplayUsbHealth, serial: SerialPorts | None) -> Check:
+    """The "ekran USB" line of `health.display_usb` (also the board wizard's, plan S21)."""
     # `port` and `firmware` come from the daemon's response and reach the terminal: only a known
     # shape (without serial ports on the platform, none).
     port = MISSING

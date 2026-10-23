@@ -75,3 +75,9 @@ def codex_home() -> Path:
 
 def codex_hook_script() -> Path:
     return config_dir() / "codex-hook.sh"
+
+
+def extensions_dir() -> Path:
+    """`daemon/extensions` of the checkout the package runs from (an editable install, as the
+    service runs it): the Chrome extension to load and the Thunderbird add-on to pack."""
+    return Path(__file__).resolve().parents[2] / "extensions"

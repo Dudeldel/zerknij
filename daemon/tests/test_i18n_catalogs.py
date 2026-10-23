@@ -10,7 +10,7 @@ import pytest
 from tests.helpers.sample_modules import wizard_module
 from zerknij.core.i18n import CORE_KEY_PREFIXES, LANGUAGES, Language, TextsError
 from zerknij.core.modules import Module
-from zerknij.core.setup import SetupSpec, required_text_keys
+from zerknij.core.setup import ActionStep, SetupSpec, required_text_keys
 from zerknij.i18n import _read, core_catalog, load_texts, module_catalog
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 from zerknij.settings.api import core_model
@@ -215,5 +215,19 @@ def test_every_wizard_step_has_texts(language: Language) -> None:
         for owner, spec, catalogs in wizards
         for key in required_text_keys(owner, spec)
         if not catalogs[language].get(key, "").strip()
+    ]
+    assert missing == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_action_button_has_its_text(language: Language) -> None:
+    """A shared button text (`ActionStep.button`) may be the core's or the owner's."""
+    core = core_catalog(language)
+    missing = [
+        f"{owner}.{step.key}: {step.button}"
+        for owner, spec, catalogs in _wizards()
+        for step in spec.steps
+        if isinstance(step, ActionStep) and step.button is not None
+        if not {**core, **catalogs[language]}.get(step.button, "").strip()
     ]
     assert missing == []

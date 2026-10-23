@@ -14,6 +14,7 @@ from zerknij.modules.browser.messengers import (
     register_messengers_actions,
 )
 from zerknij.modules.browser.opener import ChromeOpener
+from zerknij.modules.browser.setup import BROWSER_SETUP
 from zerknij.platform.base import Capability
 
 __all__ = ["BROWSER_SECTION", "MODULE"]
@@ -39,6 +40,7 @@ def _build(ctx: ModuleContext[BrowserConfig, SecretsModel]) -> ModuleParts:
         sources=[MessengersSource(hub, ctx.config, initial=last_data)],
         services={URL_OPENER: opener, BROWSER_TABS: hub, MEET_JOIN: hub},
         hubs=[hub],
+        setup_state=hub,
     )
 
 
@@ -54,4 +56,6 @@ MODULE: Module[BrowserConfig, SecretsModel] = Module(
     events=(EventSpec("meet.autojoin_failed"),),
     requires_platform=frozenset({Capability.AppLauncher}),
     provides=(URL_OPENER, BROWSER_TABS, MEET_JOIN),
+    # Loads the extension, shows the token for its options, waits until it connects.
+    setup=BROWSER_SETUP,
 )

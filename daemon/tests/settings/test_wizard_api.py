@@ -97,7 +97,7 @@ async def test_schema_lists_the_wizard(api: Api) -> None:
     body = await api.json(SCHEMA_PATH)
     (sample,) = body["sections"]
     assert sample["setup"] == wizard_module().setup.to_json()  # type: ignore[union-attr]
-    assert body["core"]["setup"] == {}
+    assert body["core"]["setup"] == {"display_usb": core_setup.BOARD_SETUP.to_json()}
 
 
 async def test_values_op(api: Api, wizard: SampleWizard) -> None:
@@ -578,8 +578,8 @@ async def test_a_core_owner_saves_its_top_level_key(
     assert config["sample"] == {"level": 1}
 
 
-async def test_core_setups_start_empty() -> None:
-    assert core_setup.CORE_SETUPS == {}
+async def test_core_setups_are_the_board_wizard() -> None:
+    assert core_setup.CORE_SETUPS == {"display_usb": core_setup.BOARD_SETUP}
 
 
 async def test_wizard_of_a_module_without_its_capability_is_listed(open_api: OpenApi) -> None:

@@ -212,6 +212,8 @@ test("error path to its form step", () => {
 // As `GET /api/v1/settings/schema` lists the mail wizard (`MAIL_SETUP.to_json()`).
 const MAIL_WIZARD = Object.freeze({
   steps: [
+    { kind: "info", key: "install", links: [], values: true },
+    { kind: "action", key: "token", button: "wizard.show_token" },
     { kind: "save", key: "enable" },
     { kind: "wait", key: "connected", interval_s: 2.0 },
     { kind: "choose", key: "accounts", field: null, multiple: true, search: false, apply: true },

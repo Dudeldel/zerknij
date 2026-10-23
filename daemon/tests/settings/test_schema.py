@@ -14,6 +14,7 @@ from zerknij.modules.claude.config import ClaudeConfig
 from zerknij.modules.macros.config import BUILTIN_MACRO_IDS, MACRO_ID_PATTERN, STEP_KINDS
 from zerknij.modules.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 from zerknij.settings.api import SCHEMA_PATH
+from zerknij.settings.core_setup import BOARD_SETUP
 from zerknij.settings.schema_export import resolve_ref
 
 
@@ -45,8 +46,8 @@ async def test_sections_in_registry_order_with_state(open_api: OpenApi) -> None:
     assert (macros["editor"], weather["editor"]) == ("macros", "form")
     assert weather["name"] == load_texts("pl").text("weather.name")
     wizards = {s["id"] for s in body["sections"] if s["setup"] is not None}
-    assert wizards == {"discord", "mail"}
-    assert body["core"]["setup"] == {}  # no core wizard yet (S21)
+    assert wizards == {"browser", "discord", "mail"}
+    assert body["core"]["setup"] == {"display_usb": BOARD_SETUP.to_json()}
     assert weather["schema"]["required"] == ["latitude", "longitude"]
 
 

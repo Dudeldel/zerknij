@@ -111,3 +111,11 @@ def test_codex_hook_script_lives_in_the_config_dir(
     assert paths.codex_hook_script() == tmp_path / "home" / ".config" / "zerknij" / "codex-hook.sh"
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "cfg"))
     assert paths.codex_hook_script() == tmp_path / "cfg" / "codex-hook.sh"
+
+
+def test_extensions_dir_is_the_checkouts() -> None:
+    """`daemon/extensions` of the checkout the package runs from (an editable install)."""
+    daemon = Path(__file__).resolve().parents[1]
+    assert paths.extensions_dir() == daemon / "extensions"
+    assert (paths.extensions_dir() / "chrome" / "manifest.json").is_file()
+    assert (paths.extensions_dir() / "thunderbird" / "manifest.json").is_file()

@@ -1,5 +1,6 @@
-"""The mail wizard (plan S20): enable, wait for the add-on, choose accounts, details, save."""
+"""The mail wizard (plans S20, S21): install, token, enable, wait for the add-on, accounts, save."""
 
+import zipfile
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,12 +23,17 @@ from tests.settings import conftest as settings_fixtures
 from tests.settings.conftest import Api, OpenApi
 from tests.settings.test_access import Reply
 from tests.test_app import TOKEN, make_daemon
+from zerknij import paths
+from zerknij.api.setup_steps import TOKEN_BUTTON, show_api_token
 from zerknij.core.checks import Check, check_to_json
 from zerknij.core.clock import TZ
 from zerknij.core.i18n import Message
 from zerknij.core.setup import (
+    ActionStep,
     ChooseStep,
+    CopyValue,
     FormStep,
+    InfoStep,
     Option,
     SaveStep,
     SetupContext,
@@ -43,8 +49,10 @@ from zerknij.modules.mail.setup import (
     MAIL_SETUP,
     account_options,
     apply_accounts,
+    install_values,
     wait_connected,
 )
+from zerknij.modules.mail.xpi import XPI_NAME
 from zerknij.settings.api import SCHEMA_PATH
 
 SETUP = "/api/v1/settings/setup/mail"
@@ -112,12 +120,34 @@ def test_wizard_steps() -> None:
     assert MODULE.setup is MAIL_SETUP
     assert isinstance(MAIL_SETUP, SetupSpec)
     assert MAIL_SETUP.steps == (
+        # The add-on first (plan S21): installed from the packed file, its options given the token.
+        InfoStep("install", values=install_values),
+        ActionStep("token", show_api_token, button=TOKEN_BUTTON),
         SaveStep("enable"),
         WaitStep("connected", wait_connected),
         ChooseStep("accounts", account_options, multiple=True, apply=apply_accounts),
         FormStep("details", fields=("accounts",)),
         SaveStep("save"),
     )
+
+
+# --- install -------------------------------------------------------------------------------------
+
+
+async def test_install_packs_the_add_on_into_the_state_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    target = paths.state_dir() / XPI_NAME
+    assert await install_values(context()) == (
+        CopyValue(Message("mail.setup.install.path"), str(target)),
+    )
+    with zipfile.ZipFile(target) as xpi:
+        assert "manifest.json" in xpi.namelist()
+    # Again (an update of the add-on): packed afresh over the old file.
+    target.write_bytes(b"old")
+    await install_values(context())
+    assert zipfile.is_zipfile(target)
 
 
 # --- connected -----------------------------------------------------------------------------------

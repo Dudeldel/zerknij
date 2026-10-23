@@ -1,5 +1,9 @@
-"""The mail wizard (plan S20, note 10): turn the module on, wait for the Thunderbird add-on, choose
-the accounts it reports, fill in their labels and webmail, save.
+"""The mail wizard (plans S20 and S21, note 10): install the Thunderbird add-on and give it the API
+token, turn the module on, wait for the add-on, choose the accounts it reports, fill in their labels
+and webmail, save.
+
+`install` packs the add-on of this checkout (`xpi.py`) into the state directory and shows the
+package's path; `token` shows the API token for the add-on's options (`api/setup_steps.py`).
 
 The module is off by default and its hub exists only while it runs, so the wizard saves first
 (`enable`: the section as drafted, `mail: {}` when there was none, i.e. no accounts yet) and the
@@ -8,16 +12,26 @@ choice read. Addresses come from the add-on's `mail_state`; nothing from it but 
 used, and no handler logs any.
 """
 
+import asyncio
 from collections.abc import Mapping
-from dataclasses import replace
 from typing import Any
 
+from zerknij import paths
+from zerknij.api.setup_steps import (
+    TOKEN_BUTTON,
+    extension_line,
+    not_running_line,
+    show_api_token,
+)
 from zerknij.core.checks import Check
-from zerknij.core.clock import TZ
+from zerknij.core.i18n import Message
 from zerknij.core.setup import (
     JSON,
+    ActionStep,
     ChooseStep,
+    CopyValue,
     FormStep,
+    InfoStep,
     Option,
     SaveStep,
     SetupContext,
@@ -28,68 +42,49 @@ from zerknij.core.setup import (
 )
 from zerknij.modules.mail.config import EMAIL_RE
 from zerknij.modules.mail.hub import MailHub
+from zerknij.modules.mail.xpi import build_xpi, xpi_target
 
-__all__ = ["MAIL_SETUP", "account_options", "apply_accounts", "wait_connected"]
+__all__ = ["MAIL_SETUP", "account_options", "apply_accounts", "install_values", "wait_connected"]
 
 # Domains whose accounts open in Gmail (a link to the message); others get a URL to fill in.
 GMAIL_DOMAINS = frozenset({"gmail.com", "googlemail.com"})
-# The one reason a restart by hand may cure at the wait: the `enable` save dropped
-# `enabled: false` from a section the file holds, and the daemon has not read it yet. No hint for
-# `disabled.no_section`: the wizard cannot tell whether the file has the section by now.
-RESTART_REASON = "disabled.switched_off"
+# The hint for the one reason a restart by hand may cure at the wait (`RESTART_REASON`): the
+# `enable` save dropped `enabled: false` from a section the file holds, and the daemon has not read
+# it yet. No hint for `disabled.no_section`: the wizard cannot tell whether the file has the
+# section by now.
 RESTART_HINT = "mail.setup.connected.restart"
-# As `doctor` prints since when an extension is disconnected.
-SINCE = "%Y-%m-%d %H:%M"
 
 
 def _hub(ctx: SetupContext) -> MailHub | None:
     return ctx.state if isinstance(ctx.state, MailHub) else None
 
 
+async def install_values(ctx: SetupContext) -> tuple[CopyValue, ...]:
+    """Packs the add-on of this checkout (afresh, so an update installs the same way) and gives
+    the package's path to copy into Thunderbird's file dialog."""
+    target = xpi_target()
+    await asyncio.to_thread(build_xpi, paths.extensions_dir() / "thunderbird", target)
+    return (CopyValue(Message("mail.setup.install.path"), str(target)),)
+
+
 async def wait_connected(ctx: SetupContext) -> WaitOutcome:
     """Done once the add-on is connected and has sent its accounts. The lines read as `doctor`'s
-    for the extension (its name as the hub's key, the time as there); while the module does not
-    run, the line says why (the loader's reason)."""
+    for the extension; while the module does not run, the line says why (the loader's reason)."""
     hub = _hub(ctx)
     if hub is None:
-        reason = ctx.disabled
-        if reason is None:
-            return WaitOutcome(done=False)
-        line = Check.from_message("check_name.module", False, reason, {"id": ctx.owner})
-        if reason.code == RESTART_REASON:
-            line = replace(line, hint_code=RESTART_HINT)
-        return WaitOutcome(done=False, line=line)
+        return WaitOutcome(done=False, line=not_running_line(ctx, restart_hint=RESTART_HINT))
     health = hub.health()
-    name = {"name": hub.name}
-    if not health.connected:
-        # The hub always knows since when (from its start, or its last disconnect).
-        since = "?" if health.since is None else health.since.astimezone(TZ).strftime(SINCE)
-        line = Check(
-            "check_name.extension",
-            False,
-            "check.extension_disconnected",
-            {"since": since},
-            name_params=name,
-        )
-        return WaitOutcome(done=False, line=line)
-    if hub.mail_state is None:
+    if health.connected and hub.mail_state is None:
         # Connected; the add-on sends its accounts right after the handshake.
         line = Check(
             "check_name.extension",
             True,
             "mail.setup.connected.no_accounts_yet",
             {"version": str(health.version)},
-            name_params=name,
+            name_params={"name": hub.name},
         )
         return WaitOutcome(done=False, line=line)
-    line = Check(
-        "check_name.extension",
-        True,
-        "check.extension_connected",
-        {"version": str(health.version)},
-        name_params=name,
-    )
-    return WaitOutcome(done=True, line=line)
+    return WaitOutcome(done=health.connected, line=extension_line(hub))
 
 
 def _entries(draft: Mapping[str, Any]) -> list[Any]:
@@ -151,6 +146,8 @@ async def apply_accounts(ctx: SetupContext) -> StepOutcome:
 
 MAIL_SETUP = SetupSpec(
     steps=(
+        InfoStep("install", values=install_values),
+        ActionStep("token", show_api_token, button=TOKEN_BUTTON),
         SaveStep("enable"),
         WaitStep("connected", wait_connected),
         ChooseStep("accounts", account_options, multiple=True, apply=apply_accounts),

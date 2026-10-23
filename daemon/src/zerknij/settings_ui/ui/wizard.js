@@ -468,13 +468,17 @@ export function WizardPage(props) {
       />`;
       break;
     case "check":
-    case "action":
+    case "action": {
+      // An action's own button text, or a shared one it names (e.g. `wizard.show_token`).
+      let label = t("wizard.run");
+      if (step.kind === "action") {
+        label = step.button ? t(step.button) : t.or(`${prefix}.button`, label);
+      }
       content = html`<p>
-        <button type="button" disabled=${busy} onClick=${run}>
-          ${step.kind === "action" ? t.or(`${prefix}.button`, t("wizard.run")) : t("wizard.run")}
-        </button>
+        <button type="button" disabled=${busy} onClick=${run}>${label}</button>
       </p>`;
       break;
+    }
     case "choose":
       content = html`${step.search
           ? html`<form

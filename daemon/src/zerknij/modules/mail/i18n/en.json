@@ -16,7 +16,7 @@
   "mail.name": "Mail",
   "mail.setup.accounts.body": "Tick the accounts to show on the display. The list holds the addresses the add-on reports and the accounts already configured. An empty list: Thunderbird has no mail accounts, or the add-on has not sent them yet; add an account in Thunderbird, go back and come here again.",
   "mail.setup.accounts.title": "Accounts",
-  "mail.setup.connected.body": "Start Thunderbird with the Zerknij add-on. In the add-on's options set the daemon address and the API token, then \"Zapisz\" (docs/setup.md, Thunderbird). The step ends when the add-on connects and sends its accounts.",
+  "mail.setup.connected.body": "Start Thunderbird with the Zerknij add-on (the options from the previous step). The step ends when the add-on connects and sends its accounts.",
   "mail.setup.connected.no_accounts_yet": "connected, version {version}; waiting for the add-on's accounts",
   "mail.setup.connected.restart": "Restart the daemon so it reads the saved mail section.",
   "mail.setup.connected.title": "The Thunderbird add-on",
@@ -24,6 +24,11 @@
   "mail.setup.details.title": "Labels and webmail",
   "mail.setup.enable.body": "The module gets its accounts from the Zerknij add-on in Thunderbird, so it has to run first. The save adds the mail section (with no accounts yet) to config.yaml and restarts the daemon.",
   "mail.setup.enable.title": "Turn the module on",
+  "mail.setup.install.body": "The daemon has packed the Zerknij add-on of this checkout. In Thunderbird: \"Add-ons and Themes\" → gear → \"Install Add-on From File…\" → the file below (Ctrl+L and paste the path) → \"Add\". To update: the same, without uninstalling (uninstalling erases the token from the options).",
+  "mail.setup.install.path": "Add-on file",
+  "mail.setup.install.title": "Install the add-on",
   "mail.setup.save.body": "The save writes the accounts to config.yaml and restarts the daemon.",
-  "mail.setup.save.title": "Save"
+  "mail.setup.save.title": "Save",
+  "mail.setup.token.body": "In \"Add-ons and Themes\" → Zerknij → options: paste the token into \"Token API\", \"Adres daemona\" ws://127.0.0.1:8765 (different only with a different api.listen), then \"Zapisz\". The token is shown here only and stored nowhere.",
+  "mail.setup.token.title": "API token"
 }

@@ -8,6 +8,7 @@ import pytest
 from tests.helpers.sample_modules import sample_setup, wizard_module
 from zerknij.core.i18n import Message
 from zerknij.core.setup import (
+    ActionStep,
     CheckStep,
     ChooseStep,
     CopyValue,
@@ -135,6 +136,17 @@ def test_wizard_json_has_no_handlers() -> None:
     }
     assert tags["apply"] is True and tags["search"] is True and tags["multiple"] is True
     assert wait == {"kind": "wait", "key": "ready", "interval_s": 2.0}
+
+
+def test_action_button_is_a_catalog_key() -> None:
+    """An action's button: its own `<owner>.setup.<step>.button` text by default, or a shared one
+    named by `button` (e.g. the core's "Pokaż token")."""
+    assert ActionStep("act", ok).to_json() == {"kind": "action", "key": "act", "button": None}
+    shared = ActionStep("token", ok, button="wizard.show_token")
+    assert shared.to_json() == {"kind": "action", "key": "token", "button": "wizard.show_token"}
+    for bad in ("", "wizard", "Wizard.Show", "wizard..x", "wizard.show token"):
+        with pytest.raises(ValueError, match="button"):
+            ActionStep("act", ok, button=bad)
 
 
 def test_required_text_keys() -> None:

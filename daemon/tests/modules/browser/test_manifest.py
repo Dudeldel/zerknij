@@ -6,6 +6,7 @@ from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.browser import MODULE
 from zerknij.modules.browser.config import BROWSER_SECTION, BrowserConfig
 from zerknij.modules.browser.messengers import MessengersData, _messengers_count
+from zerknij.modules.browser.setup import BROWSER_SETUP
 from zerknij.platform import Capability
 
 
@@ -27,6 +28,7 @@ def test_manifest() -> None:
     assert MODULE.requires == ()
     assert MODULE.optional_requires == ()
     assert MODULE.commands == ()
+    assert MODULE.setup is BROWSER_SETUP
 
 
 def test_registered() -> None:

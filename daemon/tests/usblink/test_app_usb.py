@@ -14,7 +14,7 @@ from zerknij.app import SHUTDOWN_TIMEOUT_S
 from zerknij.config import DisplayUsbConfig
 from zerknij.core.checks import Check
 from zerknij.platform.linux.serial import LinuxSerialPorts
-from zerknij.platform.serial import PortCandidate, SerialPortHandle
+from zerknij.platform.serial import AccessRule, PortCandidate, SerialPortHandle
 from zerknij.usblink.frames import FrameType
 
 
@@ -110,6 +110,10 @@ class RecordingSerial:
     async def diagnose(self) -> list[Check]:
         self.calls.append("diagnose")
         return []
+
+    def access_rule(self) -> AccessRule | None:
+        self.calls.append("access_rule")
+        return None
 
 
 async def test_disabled_link_never_touches_sysfs(private_bus: str, tmp_path: Path) -> None:

@@ -19,6 +19,7 @@ from zerknij.core.checks import Check
 from zerknij.doctor import check_display_usb, run_checks
 from zerknij.modules.claude import checks as claude_checks
 from zerknij.platform.linux.serial import LinuxSerialPorts
+from zerknij.platform.serial import AccessRule
 
 SINCE = "2026-10-02T10:15:00+00:00"  # in Europe/Warsaw (CEST): 12:15
 
@@ -333,6 +334,9 @@ class FixedSerial:
 
     async def diagnose(self) -> list[Check]:
         return self.diagnosis
+
+    def access_rule(self) -> AccessRule | None:
+        return None
 
 
 async def test_run_checks_lists_the_platform_serial_diagnosis(

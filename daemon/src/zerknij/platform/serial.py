@@ -34,6 +34,15 @@ class PortError(Exception):
         super().__init__(kind if detail is None else f"{kind} ({detail})")
 
 
+@dataclass(frozen=True)
+class AccessRule:
+    """The system rule that lets the user's daemon reach the board's port (on Linux a udev rule):
+    whether it is in place, and the command that puts it there (run by the user, with `sudo`)."""
+
+    present: bool
+    command: str
+
+
 class SerialPortHandle(Protocol):
     """Open serial port. Errors are `PortError`; after `aclose`/`close` it is unusable."""
 
@@ -99,4 +108,9 @@ class SerialPorts(Protocol):
 
     async def diagnose(self) -> list[Check]:
         """`doctor` lines about what may disturb the board's port (ModemManager, udev rules)."""
+        ...
+
+    def access_rule(self) -> AccessRule | None:
+        """The rule for the board's port (blocking: reads files), or None when this platform needs
+        none."""
         ...

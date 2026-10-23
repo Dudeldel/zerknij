@@ -27,6 +27,7 @@ import errno
 import fcntl
 import os
 import re
+import shlex
 import struct
 import subprocess
 import termios
@@ -37,7 +38,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from zerknij.core.checks import Check
-from zerknij.platform.serial import PortCandidate, PortError, PortErrorKind
+from zerknij.platform.serial import AccessRule, PortCandidate, PortError, PortErrorKind
 
 USB_VID = "303a"
 USB_PID = "1001"
@@ -49,6 +50,16 @@ UDEV_RULE_DIRS = (
     Path("/usr/lib/udev/rules.d"),
     Path("/lib/udev/rules.d"),
 )
+# The board's rule (docs/setup.md, "udev rule"): ModemManager ignores the board, and `uaccess`
+# gives the logged-in user its port.
+UDEV_RULE = (
+    'ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", '
+    'ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess"'
+)
+UDEV_RULE_FILE = Path("/etc/udev/rules.d/70-zerknij-esp.rules")
+# What a rule line must hold to count, for `doctor` (ModemManager) and for access.
+_IGNORE_TOKENS = (USB_VID, "ID_MM_DEVICE_IGNORE")
+_ACCESS_TOKENS = (*_IGNORE_TOKENS, "uaccess")
 # A hung systemctl must not stop `doctor` from producing a result.
 SYSTEMCTL_TIMEOUT_S = 5.0
 
@@ -508,7 +519,8 @@ def modemmanager_active(command: Sequence[str]) -> bool:
     return result.stdout.strip() == "active"
 
 
-def _has_ignore_rule(rule_dirs: Iterable[Path]) -> bool:
+def _has_rule(rule_dirs: Iterable[Path], tokens: Sequence[str]) -> bool:
+    """Whether a `*.rules` file in `rule_dirs` has a line (not a comment) with every token."""
     for directory in rule_dirs:
         try:
             files = sorted(directory.glob("*.rules"))
@@ -521,9 +533,17 @@ def _has_ignore_rule(rule_dirs: Iterable[Path]) -> bool:
                 continue
             for line in lines:
                 text = line.strip()
-                if not text.startswith("#") and "303a" in text and "ID_MM_DEVICE_IGNORE" in text:
+                if not text.startswith("#") and all(token in text for token in tokens):
                     return True
     return False
+
+
+def access_rule_command() -> str:
+    """Writes `UDEV_RULE` to `UDEV_RULE_FILE` and applies it to a board already plugged in."""
+    return (
+        f"echo {shlex.quote(UDEV_RULE)} | sudo tee {shlex.quote(str(UDEV_RULE_FILE))} > /dev/null"
+        " && sudo udevadm control --reload-rules && sudo udevadm trigger"
+    )
 
 
 class LinuxSerialPorts:
@@ -556,10 +576,16 @@ class LinuxSerialPorts:
         # (the settings panel's status).
         return [await asyncio.to_thread(self._check_modemmanager)]
 
+    def access_rule(self) -> AccessRule:
+        """The udev rule with `ID_MM_DEVICE_IGNORE` and `uaccess` for the board (a rule from before
+        the rename counts too: the content matters, not the file name)."""
+        present = _has_rule(self.rule_dirs, _ACCESS_TOKENS)
+        return AccessRule(present=present, command=access_rule_command())
+
     def _check_modemmanager(self) -> Check:
         """ModemManager must not probe the board (303a): inactive or a udev rule skips it."""
         if not modemmanager_active(self.modemmanager_command):
             return Check("check_name.usb_modemmanager", True, "check.modemmanager_inactive")
-        if _has_ignore_rule(self.rule_dirs):
+        if _has_rule(self.rule_dirs, _IGNORE_TOKENS):
             return Check("check_name.usb_modemmanager", True, "check.udev_rule_present")
         return Check("check_name.usb_modemmanager", False, "check.modemmanager_no_rule")
