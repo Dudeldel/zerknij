@@ -1120,3 +1120,17 @@ Probe: a hidden top-level window (`WS_OVERLAPPED`, pywin32) registered with `WTS
 | LW6 | `LockWorkStation()` from `pythonw.exe` returned 1 and `WTS_SESSION_LOCK` followed 37 ms later. | none |
 | LW7 | `time.get_clock_info("monotonic").implementation` is `GetTickCount64()`; across a 73.748 s S3 sleep (checklist item 2) `time.monotonic()` advanced 73.750 s. | none; `time.monotonic()` stays |
 | LW8 | The probe window, started at 16:36, still received every event at 19:17–19:34, after two sleeps. | none |
+
+### W9: system stats
+
+Probes (`.superpowers/sdd/2026-10-19-windows-daemon/w9-live/`, not committed) ran with the worktree venv (`uv run python -I`), psutil 7.2.2, on 2026-10-23. They logged only counts, interface names, sizes and timings; no process names.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LT1 | Non-elevated `Get-CimInstance -Namespace root/wmi MSAcpi_ThermalZoneTemperature`: `CimException: Not supported`. `psutil` has no `sensors_temperatures` here (`hasattr` is `False`). | temperature stays `null` (spec); `celsius=None`, `sensor=None` |
+| LT2 | `net_io_counters(pernic=True)` names: `Ethernet` (down), `Połączenie lokalne* 11` and `Połączenie lokalne* 12` (Wi-Fi Direct virtual adapters, named in the Windows language; both down, 0 bytes), `Wi-Fi 2` (the live link), `Loopback Pseudo-Interface 1`. No Bluetooth, vEthernet or WSL interface on this machine. | `IGNORED_INTERFACE_PREFIXES` is now `("Loopback", "Połączenie lokalne*", "Local Area Connection*")`; the last is the English name of the same adapters (not seen here). `vEthernet` and `Bluetooth` were not seen and are not added. |
+| LT3 | `SystemDrive` is `C:`; `psutil.disk_usage("C:\\")` gave total 1 023 130 099 712, used 985 951 322 112, percent 96.4 (psutil rounds to one decimal). | none; default `disk_path` is `<SystemDrive>\` |
+| LT4 | 60 `read()` calls, one every 2 s over 120 s, real processes included (259): 0.259 s each (max 0.287 s). The probe process used 15.2 s of CPU in 120 s, which is 12.6 % of one core and **1.05 % of the machine (12 logical CPUs, the Task Manager figure)**. | none: under 2 %. The cost is high for one core, though (see the W9 report). |
+| carried: `cpu_times()` | Fields on Windows: `user`, `system`, `idle`, `interrupt`, `dpc`. Over 20 s (12 CPUs, 240 s of CPU time): `user + system + idle` = 240.03 s, wall time times CPU count = 240.00 s, and `interrupt + dpc` added another 1.24 s. So `interrupt` and `dpc` are part of `system` (kernel time) already. W4's `stats_logic.cpu_times` summed all five, counting that time twice: busy 4.20 % instead of 3.71 % at that load. | **bug fixed**: `cpu_times` leaves `interrupt` and `dpc` out of the total (`test_cpu_total_is_user_system_idle`) |
+| carried: disk percent | The adapter computes `pct` half up from used over total: 985 951 322 112 / 1 023 130 099 712 = 96.37 % gives 96, as Explorer and `psutil` (96.4) show. Linux `df` uses a ceiling of used over used plus available, which would be 97 for the same disk; the two systems differ by at most 1 point where the fraction is not whole. | none; not a bug, the Linux code is unchanged |
+| extra: pid 0 | `System Idle Process` (pid 0) reports `system` = 822 055 s, about the machine's idle time, so as a process it would always top the CPU list. The adapter skips pid 0. | none |
