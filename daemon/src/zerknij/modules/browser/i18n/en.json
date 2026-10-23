@@ -26,6 +26,6 @@
   "browser.setup.load.body": "In Chrome open chrome://extensions (in Edge edge://extensions), turn on \"Developer mode\" and choose \"Load unpacked\". Point it at the directory below: in the file dialog press Ctrl+L and paste the path (the dialog hides directories starting with a dot, e.g. .worktrees).",
   "browser.setup.load.path": "Extension directory",
   "browser.setup.load.title": "Load the extension",
-  "browser.setup.token.body": "In the Zerknij extension's details open \"Extension options\", paste the token into \"Token daemona\", leave \"Adres daemona\" empty (unless api.listen differs) and \"Zapisz\". The token is shown here only and stored nowhere.",
+  "browser.setup.token.body": "In the Zerknij extension's details open \"Extension options\" and paste both values below: the token into \"Token daemona\" and the address into \"Adres daemona\", then \"Zapisz\". The token is shown here only and stored nowhere.",
   "browser.setup.token.title": "API token"
 }

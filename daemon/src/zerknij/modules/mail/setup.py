@@ -20,6 +20,7 @@ from zerknij import paths
 from zerknij.api.setup_steps import (
     TOKEN_BUTTON,
     extension_line,
+    missing_extension_dir,
     not_running_line,
     show_api_token,
 )
@@ -59,11 +60,15 @@ def _hub(ctx: SetupContext) -> MailHub | None:
     return ctx.state if isinstance(ctx.state, MailHub) else None
 
 
-async def install_values(ctx: SetupContext) -> tuple[CopyValue, ...]:
+async def install_values(ctx: SetupContext) -> tuple[CopyValue, ...] | StepOutcome:
     """Packs the add-on of this checkout (afresh, so an update installs the same way) and gives
-    the package's path to copy into Thunderbird's file dialog."""
+    the package's path to copy into Thunderbird's file dialog; a failed line naming the add-on's
+    directory when the daemon does not run from its checkout."""
+    source = paths.extensions_dir() / "thunderbird"
+    if not await asyncio.to_thread(source.is_dir):
+        return missing_extension_dir(source)
     target = xpi_target()
-    await asyncio.to_thread(build_xpi, paths.extensions_dir() / "thunderbird", target)
+    await asyncio.to_thread(build_xpi, source, target)
     return (CopyValue(Message("mail.setup.install.path"), str(target)),)
 
 

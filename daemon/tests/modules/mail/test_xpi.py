@@ -61,6 +61,16 @@ def test_hidden_files_and_links_stay_out(tmp_path: Path) -> None:
         assert xpi.namelist() == ["manifest.json"]
 
 
+@pytest.mark.parametrize(
+    "leftover",
+    ["lib/a.js~", "lib/a.js.orig", "lib/a.js.rej", "lib/a.js.swp", "lib/a.js.swo", "lib/#a.js#"],
+)
+def test_editor_and_patch_leftovers_stay_out(tmp_path: Path, leftover: str) -> None:
+    source = tree(tmp_path / "src", {"manifest.json": "{}", "lib/a.js": "a", leftover: "x"})
+    with zipfile.ZipFile(build_xpi(source, tmp_path / "a.xpi")) as xpi:
+        assert xpi.namelist() == ["lib/a.js", "manifest.json"]
+
+
 def test_an_existing_package_is_replaced(tmp_path: Path) -> None:
     source = tree(tmp_path / "src", {"manifest.json": "{}"})
     target = tmp_path / "a.xpi"

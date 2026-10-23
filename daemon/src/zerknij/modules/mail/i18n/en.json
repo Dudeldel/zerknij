@@ -29,6 +29,6 @@
   "mail.setup.install.title": "Install the add-on",
   "mail.setup.save.body": "The save writes the accounts to config.yaml and restarts the daemon.",
   "mail.setup.save.title": "Save",
-  "mail.setup.token.body": "In \"Add-ons and Themes\" → Zerknij → options: paste the token into \"Token API\", \"Adres daemona\" ws://127.0.0.1:8765 (different only with a different api.listen), then \"Zapisz\". The token is shown here only and stored nowhere.",
+  "mail.setup.token.body": "In \"Add-ons and Themes\" → Zerknij → options paste both values below: the address into \"Adres daemona\" and the token into \"Token API\", then \"Zapisz\". The token is shown here only and stored nowhere.",
   "mail.setup.token.title": "API token"
 }

@@ -23,9 +23,9 @@
   "browser.setup.connected.body": "Krok kończy się, gdy rozszerzenie połączy się z daemonem.",
   "browser.setup.connected.restart": "Włącz moduł przełącznikiem, zapisz ustawienia i wróć do kreatora.",
   "browser.setup.connected.title": "Połączenie",
-  "browser.setup.load.body": "W Chrome otwórz chrome://extensions (w Edge edge://extensions), włącz „Tryb dewelopera” i wybierz „Załaduj rozpakowane”. Wskaż katalog poniżej: w oknie wyboru Ctrl+L i wklej ścieżkę (okno ukrywa katalogi z kropką, np. .worktrees).",
+  "browser.setup.load.body": "W Chrome otwórz chrome://extensions (w Edge edge://extensions), włącz „Tryb dewelopera” i wybierz „Załaduj rozpakowane”. Wskaż katalog poniżej: w oknie wyboru naciśnij Ctrl+L i wklej ścieżkę (okno ukrywa katalogi zaczynające się od kropki, np. .worktrees).",
   "browser.setup.load.path": "Katalog rozszerzenia",
   "browser.setup.load.title": "Wczytaj rozszerzenie",
-  "browser.setup.token.body": "W szczegółach rozszerzenia Zerknij otwórz „Opcje rozszerzenia”, wklej token w „Token daemona”, „Adres daemona” zostaw pusty (chyba że api.listen jest inny) i „Zapisz”. Token pokazuje się tylko tutaj i nigdzie nie jest zapisywany.",
+  "browser.setup.token.body": "W szczegółach rozszerzenia Zerknij otwórz „Opcje rozszerzenia”, wklej oba poniższe pola: token w „Token daemona” i adres w „Adres daemona”, potem „Zapisz”. Token pokazuje się tylko tutaj i nigdzie nie jest zapisywany.",
   "browser.setup.token.title": "Token API"
 }

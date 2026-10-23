@@ -6,7 +6,7 @@ each request: `{op, draft, draft_secrets, inputs}`. The op must fit the step's k
 
 | kind | ops | answer |
 |---|---|---|
-| info | `values` (with a `values` handler) | `{ok, values, lines}` |
+| info | `values` (with a `values` handler) | `{ok, values, lines}` (also from an outcome) |
 | form | `submit` (with a `submit` handler) | an outcome |
 | check, action | `run` | an outcome |
 | choose | `options`; `apply` (with an `apply` handler) | `{ok, options, lines}`; an outcome |
@@ -343,10 +343,10 @@ class WizardEngine:
         hidden = call.hidden
         match step, call.op:
             case InfoStep(values=values), "values" if values is not None:
-                got = await self._run(owner, step, lambda: values(ctx), _values_json, hidden)
+                got = await self._run(owner, step, lambda: values(ctx), _info_json, hidden)
                 if isinstance(got, _Failed):
                     return {"ok": False, "values": [], "lines": [got.line]}
-                return {"ok": True, "values": got, "lines": []}
+                return got
             case ChooseStep(options=options), "options":
                 found = await self._run(owner, step, lambda: options(ctx), _options_json, hidden)
                 if isinstance(found, _Failed):
@@ -548,6 +548,16 @@ def _values_json(values: Any, hidden: Sequence[str]) -> list[dict[str, Any]]:
             }
         )
     return result
+
+
+def _info_json(answer: Any, hidden: Sequence[str]) -> dict[str, Any]:
+    """An info step's values, or the outcome it answered instead (no draft changes)."""
+    if isinstance(answer, StepOutcome):
+        outcome = _outcome_json(answer, hidden)
+        if outcome["draft"]:
+            raise TypeError("draft changes from an info step")
+        return {"ok": outcome["ok"], "values": outcome["values"], "lines": outcome["lines"]}
+    return {"ok": True, "values": _values_json(answer, hidden), "lines": []}
 
 
 def _outcome_json(outcome: Any, hidden: Sequence[str]) -> dict[str, Any]:

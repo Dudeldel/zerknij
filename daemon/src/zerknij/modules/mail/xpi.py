@@ -2,9 +2,10 @@
 
 `build_xpi` zips an add-on directory (`extensions/thunderbird` of the checkout) the same way every
 time: names sorted, a fixed timestamp, mode 0644, so a package depends only on the files. Hidden
-files at any depth (an editor's backup, `.git`) and symbolic links (files or directories) stay
-out. The package goes to the state directory (`xpi_target`), written to a
-temporary file first and then put in place, so a half-written package is never installed.
+files at any depth (`.git`, a swap file), editor and patch leftovers (`~`, `.orig`, `.rej`,
+`.swp`, `.swo`, `#…#`) and symbolic links (files or directories) stay out. The package goes to
+the state directory (`xpi_target`), written to a temporary file first and then put in place, so a
+half-written package is never installed.
 """
 
 import os
@@ -21,6 +22,14 @@ XPI_NAME = "zerknij-thunderbird.xpi"
 # The earliest time a zip entry can carry (1980-01-01 00:00:00).
 FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 FILE_MODE = 0o644
+# Editor and patch leftovers (backups, swap files, rejected hunks), never part of the add-on.
+LEFTOVER_SUFFIXES = ("~", ".orig", ".rej", ".swp", ".swo")
+
+
+def _left_out(name: str) -> bool:
+    """Hidden files, editor and patch leftovers, and Emacs autosaves (`#name#`)."""
+    autosave = len(name) > 1 and name.startswith("#") and name.endswith("#")
+    return name.startswith(".") or name.endswith(LEFTOVER_SUFFIXES) or autosave
 
 
 def xpi_target() -> Path:
@@ -35,7 +44,7 @@ def _files(source: Path) -> list[tuple[str, Path]]:
         subdirectories[:] = [name for name in subdirectories if not name.startswith(".")]
         for name in names:
             path = Path(directory) / name
-            if name.startswith(".") or path.is_symlink() or not path.is_file():
+            if _left_out(name) or path.is_symlink() or not path.is_file():
                 continue
             found.append((path.relative_to(source).as_posix(), path))
     return sorted(found)

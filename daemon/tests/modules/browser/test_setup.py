@@ -15,7 +15,13 @@ from tests.settings.conftest import Api, OpenApi
 from tests.settings.test_access import Reply
 from tests.test_app import TOKEN
 from zerknij import paths
-from zerknij.api.setup_steps import TOKEN_BUTTON, TOKEN_LABEL, show_api_token
+from zerknij.api.setup_steps import (
+    ADDRESS_LABEL,
+    TOKEN_BUTTON,
+    TOKEN_LABEL,
+    missing_extension_dir,
+    show_api_token,
+)
 from zerknij.core.checks import Check, check_to_json
 from zerknij.core.clock import TZ
 from zerknij.core.events import EventBus
@@ -60,6 +66,18 @@ async def test_load_gives_the_extensions_directory() -> None:
     assert await load_values(setup_context("browser")) == (
         CopyValue(Message("browser.setup.load.path"), str(paths.extensions_dir() / "chrome")),
     )
+
+
+@pytest.fixture
+def no_extensions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A daemon installed without its checkout (not editable): no `extensions` next to it."""
+    missing = tmp_path / "site-packages" / "extensions"
+    monkeypatch.setattr(paths, "extensions_dir", lambda: missing)
+    return missing / "chrome"
+
+
+async def test_load_without_the_directory_names_it(no_extensions: Path) -> None:
+    assert await load_values(setup_context("browser")) == missing_extension_dir(no_extensions)
 
 
 # --- connected -----------------------------------------------------------------------------------
@@ -133,12 +151,15 @@ async def test_the_token_reaches_only_the_panel_session(open_api: OpenApi) -> No
 
     reply = await post(api, "token", {"op": "run"})
     assert reply.status == 200, reply.text
-    label = Message(TOKEN_LABEL).to_json()
+    address = api.daemon.config.api.client_url.replace("http://", "ws://", 1)
     assert reply.json() == {
         "ok": True,
         "lines": [],
         "draft": {},
-        "values": [{"label": label, "value": TOKEN, "secret": True}],
+        "values": [
+            {"label": Message(ADDRESS_LABEL).to_json(), "value": address, "secret": False},
+            {"label": Message(TOKEN_LABEL).to_json(), "value": TOKEN, "secret": True},
+        ],
     }
     # Never logged, by the engine or anything else on the way.
     assert TOKEN not in repr(api.logs)
@@ -165,6 +186,16 @@ async def test_the_token_reaches_only_the_panel_session(open_api: OpenApi) -> No
     )
     assert reply.status == 401
     assert reply.text.count(TOKEN) == 0
+
+
+async def test_the_engine_answers_a_missing_directory_as_a_line(
+    open_api: OpenApi, no_extensions: Path
+) -> None:
+    api = await open_api()
+    reply = await post(api, "load", {"op": "values"})
+    assert reply.status == 200, reply.text
+    (line,) = missing_extension_dir(no_extensions).lines
+    assert reply.json() == {"ok": False, "values": [], "lines": [check_to_json(line)]}
 
 
 async def test_the_running_module_waits_for_the_extension(open_api: OpenApi) -> None:

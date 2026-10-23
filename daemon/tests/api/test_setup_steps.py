@@ -10,9 +10,12 @@ from tests.helpers.setup_context import setup_context
 from tests.test_app import TOKEN
 from zerknij import paths
 from zerknij.api.setup_steps import (
+    ADDRESS_LABEL,
     TOKEN_BUTTON,
     TOKEN_LABEL,
+    daemon_ws_url,
     extension_line,
+    missing_extension_dir,
     not_running_line,
     show_api_token,
 )
@@ -33,10 +36,14 @@ def token_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return path
 
 
-async def test_show_api_token_gives_one_secret_value(token_file: Path) -> None:
-    outcome = await show_api_token(setup_context("browser"))
+async def test_show_api_token_gives_the_address_and_the_secret_token(token_file: Path) -> None:
+    outcome = await show_api_token(setup_context("browser", client_url="http://127.0.0.1:18765"))
     assert outcome == StepOutcome(
-        ok=True, values=(CopyValue(Message(TOKEN_LABEL), TOKEN, secret=True),)
+        ok=True,
+        values=(
+            CopyValue(Message(ADDRESS_LABEL), "ws://127.0.0.1:18765"),
+            CopyValue(Message(TOKEN_LABEL), TOKEN, secret=True),
+        ),
     )
     # Never in a repr (what a log or a traceback would print).
     assert TOKEN not in repr(outcome)
@@ -70,11 +77,25 @@ async def test_an_open_token_file_is_refused_without_its_content() -> None:
     assert TOKEN not in repr(outcome)
 
 
+@pytest.mark.parametrize(
+    ("client_url", "address"),
+    [
+        ("http://127.0.0.1:8765", "ws://127.0.0.1:8765"),
+        ("http://[::1]:9000", "ws://[::1]:9000"),
+        ("https://desk.example:443", "wss://desk.example:443"),
+    ],
+)
+def test_the_daemon_address_as_the_extensions_take_it(client_url: str, address: str) -> None:
+    """The options pages accept ws:// and wss:// addresses (`options_logic.js`)."""
+    assert daemon_ws_url(client_url) == address
+
+
 def test_texts_are_in_the_core_catalogs() -> None:
     for language in ("pl", "en"):
         catalog = core_catalog(language)
         assert catalog[TOKEN_BUTTON]
         assert catalog[TOKEN_LABEL]
+        assert catalog[ADDRESS_LABEL]
     assert core_catalog("pl")[TOKEN_BUTTON] == "Pokaż token"
     assert core_catalog("en")[TOKEN_BUTTON] == "Show token"
 
@@ -113,3 +134,18 @@ def test_a_switched_off_module_gets_the_hint() -> None:
 
 def test_no_line_while_the_module_runs_or_without_a_reason() -> None:
     assert not_running_line(setup_context("browser"), restart_hint="x.hint") is None
+
+
+def test_a_missing_extensions_directory_is_a_failed_line(tmp_path: Path) -> None:
+    missing = tmp_path / "extensions" / "chrome"
+    assert missing_extension_dir(missing) == StepOutcome(
+        ok=False,
+        lines=(
+            Check(
+                "check_name.extensions_dir",
+                False,
+                "check.extensions_dir_missing",
+                {"path": str(missing)},
+            ),
+        ),
+    )

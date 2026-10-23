@@ -24,7 +24,7 @@ from tests.settings.conftest import Api, OpenApi
 from tests.settings.test_access import Reply
 from tests.test_app import TOKEN, make_daemon
 from zerknij import paths
-from zerknij.api.setup_steps import TOKEN_BUTTON, show_api_token
+from zerknij.api.setup_steps import TOKEN_BUTTON, missing_extension_dir, show_api_token
 from zerknij.core.checks import Check, check_to_json
 from zerknij.core.clock import TZ
 from zerknij.core.i18n import Message
@@ -148,6 +148,17 @@ async def test_install_packs_the_add_on_into_the_state_directory(
     target.write_bytes(b"old")
     await install_values(context())
     assert zipfile.is_zipfile(target)
+
+
+async def test_install_without_the_directory_names_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    missing = tmp_path / "site-packages" / "extensions"
+    monkeypatch.setattr(paths, "extensions_dir", lambda: missing)
+    outcome = await install_values(context())
+    assert outcome == missing_extension_dir(missing / "thunderbird")
+    assert not (paths.state_dir() / XPI_NAME).exists()
 
 
 # --- connected -----------------------------------------------------------------------------------

@@ -3,6 +3,7 @@
 The rule directories are fixture directories in `tmp_path` (never the real `/etc/udev/rules.d`).
 """
 
+import os
 import shlex
 from pathlib import Path
 
@@ -74,3 +75,60 @@ def test_defaults_are_guarded(tmp_path: Path) -> None:
     """The conftest guard points the default rule directories into `tmp_path`."""
     found = LinuxSerialPorts().access_rule()
     assert found == AccessRule(present=False, command=COMMAND)
+
+
+@pytest.mark.parametrize(
+    ("name", "present"),
+    [
+        ("72-zerknij.rules", True),
+        # `uaccess` takes effect only in rules before systemd's 73-seat-late.rules.
+        ("73-seat-late.rules", False),
+        ("73-zz.rules", False),
+        ("99-zerknij.rules", False),
+    ],
+)
+def test_uaccess_counts_only_before_seat_late(tmp_path: Path, name: str, present: bool) -> None:
+    dirs = rule_dirs(tmp_path)
+    (dirs[0] / name).write_text(RULE + "\n", encoding="utf-8")
+    assert ports(dirs).access_rule() == AccessRule(present=present, command=COMMAND)
+
+
+def test_a_rule_masked_by_a_higher_directory_does_not_count(tmp_path: Path) -> None:
+    """A same-named file in a directory of higher precedence (e.g. `/etc` over `/usr/lib`)
+    replaces the rule: here a link to /dev/null, as `udev` masking is done."""
+    dirs = rule_dirs(tmp_path)
+    (dirs[1] / "70-zerknij-esp.rules").write_text(RULE + "\n", encoding="utf-8")
+    (dirs[0] / "70-zerknij-esp.rules").symlink_to(os.devnull)
+    assert ports(dirs).access_rule() == AccessRule(present=False, command=COMMAND)
+    # Another name in the lower directory is not masked.
+    (dirs[1] / "71-zerknij-esp.rules").write_text(RULE + "\n", encoding="utf-8")
+    assert ports(dirs).access_rule() == AccessRule(present=True, command=COMMAND)
+
+
+def test_a_higher_directory_wins_with_the_rule(tmp_path: Path) -> None:
+    dirs = rule_dirs(tmp_path)
+    (dirs[1] / "70-zerknij-esp.rules").write_text("# disabled\n", encoding="utf-8")
+    (dirs[0] / "70-zerknij-esp.rules").write_text(RULE + "\n", encoding="utf-8")
+    assert ports(dirs).access_rule() == AccessRule(present=True, command=COMMAND)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads files of mode 000")
+def test_an_unreadable_rules_file_is_skipped(tmp_path: Path) -> None:
+    dirs = rule_dirs(tmp_path)
+    locked = dirs[0] / "70-zerknij-esp.rules"
+    locked.write_text(RULE + "\n", encoding="utf-8")
+    locked.chmod(0o000)
+    try:
+        assert ports(dirs).access_rule() == AccessRule(present=False, command=COMMAND)
+    finally:
+        locked.chmod(0o644)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads directories of mode 000")
+def test_an_unreadable_rules_directory_is_skipped(tmp_path: Path) -> None:
+    dirs = rule_dirs(tmp_path, **{"70_zerknij_esp.rules": RULE + "\n"})
+    dirs[0].chmod(0o000)
+    try:
+        assert ports(dirs).access_rule() == AccessRule(present=False, command=COMMAND)
+    finally:
+        dirs[0].chmod(0o755)

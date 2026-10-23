@@ -7,7 +7,8 @@ itself from the wizard's JSON (`SetupSpec.to_json`), which holds no handler.
 
 Step kinds:
 
-- `info`: text, links and, with `values`, values to copy (paths, commands);
+- `info`: text, links and, with `values`, values to copy (paths, commands; or a `StepOutcome`
+  whose lines say why there are none);
 - `form`: fields of the section (`fields`) and of its secrets model (`secret_fields`), as dotted
   paths, and `inputs` that are not config (a file to paste or upload); with `submit`, a handler
   checks them when the user moves on;
@@ -171,7 +172,8 @@ class SetupContext:
 
 
 StepHandler = Callable[[SetupContext], Awaitable[StepOutcome]]
-InfoValues = Callable[[SetupContext], Awaitable[tuple[CopyValue, ...]]]
+# Values to copy, or an outcome (its values, or a failed line: e.g. a missing directory).
+InfoValues = Callable[[SetupContext], Awaitable[tuple[CopyValue, ...] | StepOutcome]]
 OptionsHandler = Callable[[SetupContext], Awaitable[tuple[Option, ...]]]
 WaitHandler = Callable[[SetupContext], Awaitable[WaitOutcome]]
 # (context, redirect_uri, state) -> the URL to send the browser to.

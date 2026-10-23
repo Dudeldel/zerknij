@@ -15,7 +15,14 @@ from tests.test_app import NO_BUS, private_bus_platform
 from zerknij.core.checks import Check, check_to_json
 from zerknij.core.clock import TZ
 from zerknij.core.i18n import Message
-from zerknij.core.setup import CheckStep, CopyValue, StepOutcome, WaitOutcome, WaitStep
+from zerknij.core.setup import (
+    CheckStep,
+    CopyValue,
+    SetupContext,
+    StepOutcome,
+    WaitOutcome,
+    WaitStep,
+)
 from zerknij.core.topics import TopicState, TopicStatus
 from zerknij.platform.base import Platform
 from zerknij.platform.linux.serial import LinuxSerialPorts
@@ -67,9 +74,30 @@ def test_the_core_wizards() -> None:
 # --- udev ----------------------------------------------------------------------------------------
 
 
+class FakeStore:
+    def __init__(self, state: TopicState | None) -> None:
+        self.state = state
+
+    def get(self, name: str) -> TopicState | None:
+        assert name == "health"
+        return self.state
+
+
+def health(display_usb: dict[str, Any], status: TopicStatus = TopicStatus.OK) -> TopicState:
+    data = {"display_usb": display_usb}  # the rest of `health` is not read
+    return TopicState(status=status, data=data)
+
+
+def udev_context(serial: Any, state: TopicState | None = None) -> SetupContext:
+    """A context of the board wizard: `serial` on the platform, `state` as the `health` topic."""
+    return setup_context(
+        "display_usb", platform=platform(serial), store=cast(Any, FakeStore(state))
+    )
+
+
 async def test_a_present_rule_passes() -> None:
     serial = FakeSerial(AccessRule(present=True, command=COMMAND))
-    outcome = await check_udev(setup_context("display_usb", platform=platform(serial)))
+    outcome = await check_udev(udev_context(serial))
     assert outcome == StepOutcome(
         ok=True, lines=(Check("check_name.usb_udev", True, "display_usb.check.rule_present"),)
     )
@@ -78,7 +106,7 @@ async def test_a_present_rule_passes() -> None:
 
 async def test_a_missing_rule_gives_the_command_to_copy() -> None:
     serial = FakeSerial(AccessRule(present=False, command=COMMAND))
-    outcome = await check_udev(setup_context("display_usb", platform=platform(serial)))
+    outcome = await check_udev(udev_context(serial))
     assert outcome == StepOutcome(
         ok=False,
         lines=(
@@ -93,15 +121,47 @@ async def test_a_missing_rule_gives_the_command_to_copy() -> None:
     )
 
 
+CONNECTED = {"state": "connected", "port": PORT, "firmware": "4d8c272"}
+
+
+async def test_a_working_board_passes_whatever_the_rule() -> None:
+    """A board already connected with nothing in the way needs no rule (e.g. the `dialout` group,
+    or a rule the check does not recognise)."""
+    serial = FakeSerial(AccessRule(present=False, command=COMMAND))
+    outcome = await check_udev(udev_context(serial, health(CONNECTED)))
+    assert outcome == StepOutcome(
+        ok=True, lines=(Check("check_name.usb_udev", True, "display_usb.check.board_connected"),)
+    )
+    assert serial.calls == 0
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"state": "searching"},
+        {"state": "connected", "port": PORT, "problem": "version"},
+        {"state": "searching", "port": PORT, "problem": "permission"},
+        {"state": "disabled"},
+    ],
+)
+async def test_a_missing_rule_fails_while_the_board_does_not_work(entry: dict[str, Any]) -> None:
+    serial = FakeSerial(AccessRule(present=False, command=COMMAND))
+    outcome = await check_udev(udev_context(serial, health(entry)))
+    assert outcome.ok is False
+    assert outcome.values == (CopyValue(Message("display_usb.setup.udev.command"), COMMAND),)
+    stale = await check_udev(udev_context(serial, health(CONNECTED, status=TopicStatus.STALE)))
+    assert stale.ok is False
+
+
 async def test_no_rule_needed_on_this_platform() -> None:
-    outcome = await check_udev(setup_context("display_usb", platform=platform(FakeSerial(None))))
+    outcome = await check_udev(udev_context(FakeSerial(None)))
     assert outcome == StepOutcome(
         ok=True, lines=(Check("check_name.usb_udev", True, "display_usb.check.no_rule_needed"),)
     )
 
 
 async def test_no_serial_ports_on_the_platform() -> None:
-    outcome = await check_udev(setup_context("display_usb", platform=platform(None)))
+    outcome = await check_udev(udev_context(None))
     assert outcome.ok is False
     assert outcome.lines == (
         Check("check_name.usb_udev", False, "check.no_capability", {"capability": "SerialPorts"}),
@@ -112,7 +172,7 @@ async def test_with_the_linux_rule_files(tmp_path: Path) -> None:
     """Fixture rule directories, never the real `/etc/udev/rules.d`."""
     dirs = rule_dirs(tmp_path)
     ports = LinuxSerialPorts(rule_dirs=tuple(dirs))
-    ctx = setup_context("display_usb", platform=platform(ports))
+    ctx = udev_context(ports)
     missing = await check_udev(ctx)
     assert missing.ok is False
     (value,) = missing.values
@@ -122,20 +182,6 @@ async def test_with_the_linux_rule_files(tmp_path: Path) -> None:
 
 
 # --- board ---------------------------------------------------------------------------------------
-
-
-class FakeStore:
-    def __init__(self, state: TopicState | None) -> None:
-        self.state = state
-
-    def get(self, name: str) -> TopicState | None:
-        assert name == "health"
-        return self.state
-
-
-def health(display_usb: dict[str, Any], status: TopicStatus = TopicStatus.OK) -> TopicState:
-    data = {"display_usb": display_usb}  # the rest of `health` is not read
-    return TopicState(status=status, data=data)
 
 
 async def poll(state: TopicState | None) -> WaitOutcome:
@@ -231,3 +277,12 @@ async def test_the_engine_serves_the_board_wizard(open_api: OpenApi) -> None:
     assert reply.status == 200, reply.text
     searching = Check("check_name.display_usb", True, "check.usb_searching")
     assert reply.json() == {"done": False, "line": check_to_json(searching)}
+
+
+def test_doctor_and_the_wizard_share_the_board_line() -> None:
+    from zerknij import doctor
+    from zerknij.settings import core_setup
+    from zerknij.usblink.status import display_usb_line
+
+    assert doctor.display_usb_line is display_usb_line
+    assert core_setup.display_usb_line is display_usb_line

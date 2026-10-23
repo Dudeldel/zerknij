@@ -5,10 +5,13 @@ The module runs by default, so the wizard saves nothing; `ModuleParts.setup_stat
 `BrowserHub`, which the wait reads. While the module does not run, the wait's line says why.
 """
 
+import asyncio
+
 from zerknij import paths
 from zerknij.api.setup_steps import (
     TOKEN_BUTTON,
     extension_line,
+    missing_extension_dir,
     not_running_line,
     show_api_token,
 )
@@ -19,6 +22,7 @@ from zerknij.core.setup import (
     InfoStep,
     SetupContext,
     SetupSpec,
+    StepOutcome,
     WaitOutcome,
     WaitStep,
 )
@@ -30,9 +34,13 @@ __all__ = ["BROWSER_SETUP", "load_values", "wait_connected"]
 RESTART_HINT = "browser.setup.connected.restart"
 
 
-async def load_values(ctx: SetupContext) -> tuple[CopyValue, ...]:
-    """The extension's directory, to paste into the "Load unpacked" file dialog."""
-    return (CopyValue(Message("browser.setup.load.path"), str(paths.extensions_dir() / "chrome")),)
+async def load_values(ctx: SetupContext) -> tuple[CopyValue, ...] | StepOutcome:
+    """The extension's directory, to paste into the "Load unpacked" file dialog; a failed line
+    naming it when the daemon does not run from its checkout."""
+    directory = paths.extensions_dir() / "chrome"
+    if not await asyncio.to_thread(directory.is_dir):
+        return missing_extension_dir(directory)
+    return (CopyValue(Message("browser.setup.load.path"), str(directory)),)
 
 
 async def wait_connected(ctx: SetupContext) -> WaitOutcome:

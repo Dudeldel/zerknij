@@ -60,6 +60,8 @@ UDEV_RULE_FILE = Path("/etc/udev/rules.d/70-zerknij-esp.rules")
 # What a rule line must hold to count, for `doctor` (ModemManager) and for access.
 _IGNORE_TOKENS = (USB_VID, "ID_MM_DEVICE_IGNORE")
 _ACCESS_TOKENS = (*_IGNORE_TOKENS, "uaccess")
+# systemd applies the `uaccess` tag in this file: a tag set by a later file has no effect.
+UACCESS_BEFORE = "73-seat-late.rules"
 # A hung systemctl must not stop `doctor` from producing a result.
 SYSTEMCTL_TIMEOUT_S = 5.0
 
@@ -519,23 +521,45 @@ def modemmanager_active(command: Sequence[str]) -> bool:
     return result.stdout.strip() == "active"
 
 
+def _rules_files(directory: Path) -> list[Path]:
+    """The `*.rules` files of one directory by name (an unreadable directory: none)."""
+    try:
+        return sorted(directory.glob("*.rules"))
+    except OSError:
+        return []
+
+
+def _file_has_rule(rules: Path, tokens: Sequence[str]) -> bool:
+    """Whether `rules` has a line (not a comment) with every token (an unreadable file: no)."""
+    try:
+        lines = rules.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    for line in lines:
+        text = line.strip()
+        if not text.startswith("#") and all(token in text for token in tokens):
+            return True
+    return False
+
+
 def _has_rule(rule_dirs: Iterable[Path], tokens: Sequence[str]) -> bool:
     """Whether a `*.rules` file in `rule_dirs` has a line (not a comment) with every token."""
+    return any(
+        _file_has_rule(rules, tokens)
+        for directory in rule_dirs
+        for rules in _rules_files(directory)
+    )
+
+
+def _effective_rules(rule_dirs: Iterable[Path]) -> list[Path]:
+    """The rule files udev reads, by name: a name in a directory of higher precedence (the earlier
+    one in `rule_dirs`: /etc, /run, /usr/lib, /lib) masks the same name further on (e.g. a link
+    to /dev/null in /etc)."""
+    chosen: dict[str, Path] = {}
     for directory in rule_dirs:
-        try:
-            files = sorted(directory.glob("*.rules"))
-        except OSError:
-            continue
-        for rules in files:
-            try:
-                lines = rules.read_text(encoding="utf-8", errors="replace").splitlines()
-            except OSError:
-                continue
-            for line in lines:
-                text = line.strip()
-                if not text.startswith("#") and all(token in text for token in tokens):
-                    return True
-    return False
+        for rules in _rules_files(directory):
+            chosen.setdefault(rules.name, rules)
+    return [chosen[name] for name in sorted(chosen)]
 
 
 def access_rule_command() -> str:
@@ -578,8 +602,13 @@ class LinuxSerialPorts:
 
     def access_rule(self) -> AccessRule:
         """The udev rule with `ID_MM_DEVICE_IGNORE` and `uaccess` for the board (a rule from before
-        the rename counts too: the content matters, not the file name)."""
-        present = _has_rule(self.rule_dirs, _ACCESS_TOKENS)
+        the rename counts too: the content matters, not the file name). Only files udev reads
+        count (`_effective_rules`), and only those before `UACCESS_BEFORE`: `uaccess` takes effect
+        in systemd's 73-seat-late.rules."""
+        present = any(
+            rules.name < UACCESS_BEFORE and _file_has_rule(rules, _ACCESS_TOKENS)
+            for rules in _effective_rules(self.rule_dirs)
+        )
         return AccessRule(present=present, command=access_rule_command())
 
     def _check_modemmanager(self) -> Check:

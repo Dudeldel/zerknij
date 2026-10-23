@@ -24,11 +24,11 @@
   "mail.setup.details.title": "Nazwy i webmail",
   "mail.setup.enable.body": "Moduł dostaje konta od dodatku Zerknij w Thunderbirdzie, więc najpierw musi działać. Zapis dodaje sekcję mail (jeszcze bez kont) do config.yaml i uruchamia daemona ponownie.",
   "mail.setup.enable.title": "Włącz moduł",
-  "mail.setup.install.body": "Daemon spakował dodatek Zerknij z tego katalogu. W Thunderbirdzie: „Dodatki i motywy” → koło zębate → „Zainstaluj dodatek z pliku…” → plik poniżej (Ctrl+L i wklej ścieżkę) → „Dodaj”. Aktualizacja: tak samo, bez odinstalowania (odinstalowanie usuwa token z opcji).",
+  "mail.setup.install.body": "Daemon spakował dodatek Zerknij z tej kopii repozytorium. W Thunderbirdzie: „Dodatki i motywy” → koło zębate → „Zainstaluj dodatek z pliku…” → plik poniżej (Ctrl+L i wklej ścieżkę) → „Dodaj”. Aktualizacja: tak samo, bez odinstalowania (odinstalowanie usuwa token z opcji).",
   "mail.setup.install.path": "Plik dodatku",
   "mail.setup.install.title": "Zainstaluj dodatek",
   "mail.setup.save.body": "Zapis wpisuje konta do config.yaml i uruchamia daemona ponownie.",
   "mail.setup.save.title": "Zapisz",
-  "mail.setup.token.body": "W „Dodatki i motywy” → Zerknij → opcje: wklej token w „Token API”, „Adres daemona” ws://127.0.0.1:8765 (inny tylko przy innym api.listen), potem „Zapisz”. Token pokazuje się tylko tutaj i nigdzie nie jest zapisywany.",
+  "mail.setup.token.body": "W menedżerze „Dodatki i motywy” → Zerknij → opcje wklej oba poniższe pola: adres w „Adres daemona” i token w „Token API”, potem „Zapisz”. Token pokazuje się tylko tutaj i nigdzie nie jest zapisywany.",
   "mail.setup.token.title": "Token API"
 }

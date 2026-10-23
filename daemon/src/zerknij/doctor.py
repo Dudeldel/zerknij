@@ -43,13 +43,12 @@ from zerknij.platform import Capability, Platform, current_platform
 from zerknij.platform.serial import SerialPorts
 from zerknij.secrets import Secrets, SecretsError, load_secrets
 from zerknij.sources.health import DisplayUsbHealth
-from zerknij.usblink.link import safe_firmware
+from zerknij.usblink.status import display_usb_line
 
 # A hung daemon must not stop `doctor` from producing a result.
 API_TIMEOUT_S = 5.0
 # The key of a module's `optional_checks` run by `--discover-repos`.
 DISCOVER_REPOS_OPTION = "discover-repos"
-MISSING = "—"
 
 
 def check_config(path: Path | None = None) -> tuple[Check, Config | None]:
@@ -202,31 +201,6 @@ def _display_usb_check(body: Any, serial: SerialPorts | None) -> Check:
     if health["status"] != "ok":
         raise ValueError("health nieaktualny")
     return display_usb_line(DisplayUsbHealth.model_validate(health["data"]["display_usb"]), serial)
-
-
-def display_usb_line(entry: DisplayUsbHealth, serial: SerialPorts | None) -> Check:
-    """The "ekran USB" line of `health.display_usb` (also the board wizard's, plan S21)."""
-    # `port` and `firmware` come from the daemon's response and reach the terminal: only a known
-    # shape (without serial ports on the platform, none).
-    port = MISSING
-    if entry.port and serial is not None and serial.looks_like_port(entry.port):
-        port = entry.port
-    if entry.problem == "permission":
-        # With `connected` the `port` field is the port of the connected board, not the one without
-        # access.
-        shown = port if entry.state != "connected" else MISSING
-        return Check("check_name.display_usb", False, "check.usb_permission", {"port": shown})
-    if entry.problem == "version":
-        return Check("check_name.display_usb", False, "check.usb_version")
-    if entry.state == "disabled":
-        return Check("check_name.display_usb", True, "check.usb_disabled")
-    if entry.state == "searching":
-        return Check("check_name.display_usb", True, "check.usb_searching")
-    params: dict[str, Param] = {"port": port, "firmware": safe_firmware(entry.firmware) or MISSING}
-    if entry.since is not None:
-        params["since"] = entry.since.astimezone(TZ).strftime("%H:%M")
-        return Check("check_name.display_usb", True, "check.usb_connected_since", params)
-    return Check("check_name.display_usb", True, "check.usb_connected", params)
 
 
 def _extension_checks(body: Any) -> list[Check]:

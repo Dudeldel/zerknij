@@ -10,6 +10,7 @@ storing it. Errors name the token file, never its content.
 
 import asyncio
 from dataclasses import replace
+from pathlib import Path
 
 from zerknij import paths
 from zerknij.api.auth import TokenFileError, read_api_token
@@ -20,17 +21,21 @@ from zerknij.core.setup import CopyValue, SetupContext, StepOutcome
 from zerknij.hubs.base import ExtensionHub
 
 __all__ = [
+    "ADDRESS_LABEL",
     "RESTART_REASON",
     "TOKEN_BUTTON",
     "TOKEN_LABEL",
+    "daemon_ws_url",
     "extension_line",
+    "missing_extension_dir",
     "not_running_line",
     "show_api_token",
 ]
 
-# Core texts: the button of a token step and the label of the value it shows.
+# Core texts: the button of a token step and the labels of the values it shows.
 TOKEN_BUTTON = "wizard.show_token"
 TOKEN_LABEL = "wizard.api_token"
+ADDRESS_LABEL = "wizard.daemon_address"
 # The one loader reason a step of the panel can cure (a section with `enabled: false`); the
 # wizard's hint says how.
 RESTART_REASON = "disabled.switched_off"
@@ -38,9 +43,25 @@ RESTART_REASON = "disabled.switched_off"
 SINCE = "%Y-%m-%d %H:%M"
 
 
+def daemon_ws_url(client_url: str) -> str:
+    """The daemon's address as the extensions' options take it (`ws://` or `wss://`)."""
+    scheme, separator, rest = client_url.partition("://")
+    ws = {"http": "ws", "https": "wss"}.get(scheme, scheme)
+    return f"{ws}{separator}{rest}".rstrip("/")
+
+
+def missing_extension_dir(path: Path) -> StepOutcome:
+    """A failed step for an extension directory that is not there (a daemon installed without its
+    checkout, e.g. not editable), naming the directory."""
+    line = Check(
+        "check_name.extensions_dir", False, "check.extensions_dir_missing", {"path": str(path)}
+    )
+    return StepOutcome(ok=False, lines=(line,))
+
+
 async def show_api_token(ctx: SetupContext) -> StepOutcome:
-    """The API token as one secret value to copy; a missing or open token file gives `doctor`'s
-    line instead."""
+    """The daemon's address and the API token (a secret value) to copy into an extension's
+    options; a missing or open token file gives `doctor`'s line instead."""
     path = paths.api_token_file()
     try:
         token = await asyncio.to_thread(read_api_token, path)
@@ -51,7 +72,9 @@ async def show_api_token(ctx: SetupContext) -> StepOutcome:
         # The message names the file and what is wrong with it, never the content.
         line = Check("check_name.api_token", False, "check.message", {"message": str(exc)})
         return StepOutcome(ok=False, lines=(line,))
-    return StepOutcome(ok=True, values=(CopyValue(Message(TOKEN_LABEL), token, secret=True),))
+    address = CopyValue(Message(ADDRESS_LABEL), daemon_ws_url(ctx.client_url))
+    secret = CopyValue(Message(TOKEN_LABEL), token, secret=True)
+    return StepOutcome(ok=True, values=(address, secret))
 
 
 def extension_line(hub: ExtensionHub) -> Check:
