@@ -1,4 +1,4 @@
-"""Windows test guards: home, programs, COM ports and the session lock (autouse).
+"""Windows test guards: home, programs, COM ports, the session lock and computer stats (autouse).
 
 A pytest plugin (`tests/conftest.py` lists it in `pytest_plugins` on Windows only). The Linux
 counterpart is `tests/helpers/guards_linux.py`.
@@ -20,7 +20,9 @@ from typing import Any, NoReturn
 import pytest
 import serial
 
+from tests.helpers.fake_psutil import FakePsutil
 from zerknij.platform.windows.session_lock import WindowsSessionLock
+from zerknij.platform.windows.stats import WindowsSystemStats
 
 GUARD_PROGRAM = Path(__file__).with_name("guard_program.py")
 
@@ -161,3 +163,18 @@ def session_lock_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     yield violations
     if violations:
         pytest.fail(f"zerknij-test-guard: test called the real session API: {violations}")
+
+
+@pytest.fixture(autouse=True)
+def sysstats_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reads the real machine's statistics (computer stats).
+
+    The keyword default `psutil_module` of `WindowsSystemStats` (also the one `windows_platform()`
+    builds) is a fake psutil with fixed values. A test that needs other values passes its own
+    `FakePsutil`.
+    """
+    init = WindowsSystemStats.__init__
+    kwdefaults = init.__kwdefaults__ or {}
+    # A renamed parameter must fail here, not leave the real default in place.
+    assert "psutil_module" in kwdefaults
+    monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, "psutil_module": FakePsutil()})

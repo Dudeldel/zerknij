@@ -9,6 +9,7 @@ from typing import Any
 
 from zerknij.platform.base import Platform
 from zerknij.platform.windows.session_lock import WindowsSessionLock
+from zerknij.platform.windows.stats import WindowsSystemStats
 
 
 def build(**overrides: Any) -> Platform:
@@ -23,7 +24,7 @@ def build(**overrides: Any) -> Platform:
     launcher = _pick(overrides, "launcher", lambda: None)
     terminal = _pick(overrides, "terminal", lambda: None)
     service = _pick(overrides, "service", lambda: None)
-    stats = _pick(overrides, "stats", lambda: None)
+    stats = _pick(overrides, "stats", WindowsSystemStats)
     serial = _pick(overrides, "serial", lambda: None)
     notifications = _pick(overrides, "notifications", lambda: None)
     if overrides:
