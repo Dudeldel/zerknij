@@ -94,7 +94,7 @@ async def apply_place(ctx: SetupContext) -> StepOutcome:
 
 SETUP = SetupSpec(
     steps=(
-        ChooseStep("place", place_options, search=True, apply=apply_place),
+        ChooseStep("place", place_options, search=True, apply=apply_place, min_query=MIN_QUERY),
         SaveStep("save"),
     )
 )

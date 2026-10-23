@@ -21,6 +21,7 @@ import {
   afterSave,
   back,
   canAdvance,
+  canSearch,
   current,
   editDraft,
   editSecret,
@@ -488,7 +489,7 @@ export function WizardPage(props) {
               role="search"
               onSubmit=${(event) => {
                 event.preventDefault();
-                loadOptions({ query });
+                if (canSearch(step, query)) loadOptions({ query });
               }}
             >
               <input
@@ -497,7 +498,9 @@ export function WizardPage(props) {
                 value=${query}
                 onInput=${(event) => setQuery(event.currentTarget.value)}
               />
-              <button type="submit" disabled=${busy}>${t("wizard.search")}</button>
+              <button type="submit" disabled=${busy || !canSearch(step, query)}>
+                ${t("wizard.search")}
+              </button>
             </form>`
           : null}
         <${Options} step=${step} state=${state} options=${options} update=${update} t=${t} />`;

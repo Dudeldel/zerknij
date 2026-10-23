@@ -97,7 +97,7 @@ The easiest way is the settings panel's wizard (`uv run zerknij settings`, the A
 - Jira: the Jira app, scopes `read:jira-work`, `read:jira-user`, `write:jira-work`;
 - Bitbucket: the Bitbucket app, scopes `read:user:bitbucket`, `read:repository:bitbucket`, `read:pullrequest:bitbucket`.
 
-The wizard asks for the Jira site, e-mail and token, and checks the token: through the `api.atlassian.com` gateway first (a token with scopes works only there; the cloud ID comes from `https://<site>/_edge/tenant_info`), then, when the gateway refuses it, through the site (a classic token without scopes), and sets `atlassian.jira.api_base` to match. Then you check the statuses to show, enter the Bitbucket workspace, e-mail and token, check the repositories, and save; the tokens go to `secrets.yaml`, the rest to `config.yaml`. Leaving the e-mail or token empty keeps the saved one. `dev_repo` and `branch` stay in the section's form.
+The wizard asks for the Jira site, e-mail and token, and checks the token: through the `api.atlassian.com` gateway first (a token with scopes works only there; the cloud ID comes from `https://<site>/_edge/tenant_info`), then, when the gateway refuses it, through the site (a classic token without scopes), and sets `atlassian.jira.api_base` to match. Then you check the statuses to show, enter the Bitbucket workspace, e-mail and token, check the repositories, and save; the tokens go to `secrets.yaml`, the rest to `config.yaml`. Leaving the e-mail or token empty keeps the saved one (for Jira only while the site address stays the saved one). Leaving the Jira site empty sets up Bitbucket only, and leaving the Bitbucket workspace empty sets up Jira only (one of them is needed). `dev_repo` and `branch` stay in the section's form.
 
 By hand:
 

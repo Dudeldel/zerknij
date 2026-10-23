@@ -23,6 +23,7 @@ from zerknij.core.errors import SourceFailure
 from zerknij.core.i18n import Message
 from zerknij.core.setup import (
     CheckStep,
+    Choices,
     ChooseStep,
     Option,
     SaveStep,
@@ -154,6 +155,8 @@ async def test_submit_op_gets_the_whole_context(api: Api, wizard: SampleWizard) 
     assert isinstance(ctx.secrets, SampleSecrets)
     assert ctx.secrets.token is not None
     assert ctx.secrets.token.get_secret_value() == "saved-token"
+    assert ctx.config is not None
+    assert ctx.config == daemon.config.section(wizard_module().section)  # type: ignore[arg-type]
     assert ctx.state is wizard.state
     assert ctx.disabled is None
     assert (ctx.store, ctx.clock, ctx.platform) == (daemon.store, daemon.clock, daemon.platform)
@@ -230,6 +233,35 @@ async def test_an_empty_option_list_says_nothing_found(open_api: OpenApi) -> Non
     for inputs in ({}, {"query": "  "}, {"query": 7}):
         body = await ok_json(await call(api, "tags", "options", inputs=inputs))
         assert body == {"ok": True, "options": [], "lines": []}
+
+
+async def test_min_query_and_lines_from_the_options_handler(open_api: OpenApi) -> None:
+    async def some(ctx: SetupContext) -> tuple[Option, ...]:
+        return ()
+
+    skipped = Check("sample.setup.pick.title", True, "sample.setup.probe.ok")
+
+    async def explained(ctx: SetupContext) -> Choices:
+        query = ctx.inputs.get("query")
+        return Choices((Option("One", 1),) if query == "one" else (), lines=(skipped,))
+
+    spec = SetupSpec(
+        steps=(
+            ChooseStep("tags", some, multiple=True, search=True, min_query=3, field="level"),
+            ChooseStep("pick", explained, field="level"),
+        )
+    )
+    api = await open_api(modules=[_with_setup(wizard_module(), spec)])
+    body = await ok_json(await call(api, "tags", "options", inputs={"query": " ab "}))
+    assert body == {"ok": True, "options": [], "lines": []}
+    body = await ok_json(await call(api, "tags", "options", inputs={"query": "abc"}))
+    assert body["lines"] == [line("sample.setup.tags.title", False, "check.nothing_found")]
+    # The handler's own lines replace "nothing found", and come with options too.
+    body = await ok_json(await call(api, "pick", "options"))
+    assert body == {"ok": True, "options": [], "lines": [check_to_json(skipped)]}
+    body = await ok_json(await call(api, "pick", "options", inputs={"query": "one"}))
+    assert body["options"] == [{"label": "One", "value": 1, "selected": False}]
+    assert body["lines"] == [check_to_json(skipped)]
 
 
 async def test_poll_op(api: Api, wizard: SampleWizard) -> None:
@@ -742,6 +774,9 @@ async def test_weather_search_without_results_says_nothing_found(
         "options": [],
         "lines": [line("weather.setup.place.title", False, "check.nothing_found")],
     }
+    # Below the step's `min_query` nothing is searched, so nothing is "not found" either.
+    reply = await call(api, "place", "options", owner="weather", inputs={"query": " W "})
+    assert reply.json() == {"ok": True, "options": [], "lines": []}
 
 
 # --- the Atlassian wizard over the API ------------------------------------------------------------

@@ -81,6 +81,14 @@ def test_choose_needs_field_or_apply() -> None:
         ChooseStep("pick", options, field="level", apply=ok)
 
 
+def test_choose_min_query_is_positive() -> None:
+    assert ChooseStep("pick", options, field="level").min_query == 1
+    assert ChooseStep("pick", options, field="level", search=True, min_query=3).min_query == 3
+    for wrong in (0, -1, True, 1.5):
+        with pytest.raises(ValueError, match="min_query"):
+            ChooseStep("pick", options, field="level", search=True, min_query=wrong)  # type: ignore[arg-type]
+
+
 def _values(node: Any) -> list[Any]:
     if isinstance(node, dict):
         return [v for value in node.values() for v in [value, *_values(value)]]
@@ -132,6 +140,7 @@ def test_wizard_json_has_no_handlers() -> None:
         "field": "level",
         "multiple": False,
         "search": False,
+        "min_query": 1,
         "apply": False,
     }
     assert tags["apply"] is True and tags["search"] is True and tags["multiple"] is True

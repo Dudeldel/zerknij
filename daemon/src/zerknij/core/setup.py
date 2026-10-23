@@ -13,8 +13,9 @@ Step kinds:
   paths, and `inputs` that are not config (a file to paste or upload); with `submit`, a handler
   checks them when the user moves on;
 - `check`, `action`: a button that runs `handler` (a test of a connection; a side effect);
-- `choose`: `options` lists what to choose from (with `search`, for a typed query), and the choice
-  goes into `field`, or to the `apply` handler, which returns the draft changes;
+- `choose`: `options` lists what to choose from (with `search`, for a typed query of at least
+  `min_query` characters), and the choice goes into `field`, or to the `apply` handler, which
+  returns the draft changes; `options` may return `Choices` to add lines (why the list is empty);
 - `oauth`: `start` returns the authorization URL, `finish` handles the redirect back;
 - `save`: saves the draft (and restarts the daemon); the wizard resumes at the next step;
 - `wait`: the panel polls `handler` every `interval_s` until it says done.
@@ -53,6 +54,7 @@ __all__ = [
     "JSON",
     "ActionStep",
     "CheckStep",
+    "Choices",
     "ChooseStep",
     "CopyValue",
     "FormStep",
@@ -131,6 +133,15 @@ class Option:
 
 
 @dataclass(frozen=True)
+class Choices:
+    """What an options handler may return instead of bare options: the options with lines to
+    show (e.g. a step that is skipped); with lines, an empty list is not "nothing found"."""
+
+    options: tuple[Option, ...]
+    lines: tuple[Check, ...] = ()
+
+
+@dataclass(frozen=True)
 class OAuthBegin:
     """`url`: where the panel sends the browser; `pending`: what `finish` gets back (e.g. the PKCE
     verifier), kept in the daemon's memory only."""
@@ -148,6 +159,7 @@ class SetupContext:
     - `inputs`: the step's form inputs, `query` (a choose search), `chosen` (a choose apply) and
       `started_at` (when the panel entered a wait step, ISO 8601 text);
     - `secrets`: the saved secrets model of the section as the daemon loaded it, or None;
+    - `config`: the saved section model as the daemon loaded it, or None (absent, switched off);
     - `state`: the running module's `ModuleParts.setup_state`, or None when it does not run;
     - `disabled`: why the module does not run (the loader's reason, e.g. no section, as at the
       start of the daemon), or None while it runs (and for a core key);
@@ -160,6 +172,7 @@ class SetupContext:
     draft_secrets: Mapping[str, Any] = field(repr=False)
     inputs: Mapping[str, JSON] = field(repr=False)
     secrets: object | None = field(repr=False)
+    config: object | None = field(repr=False)
     state: object | None
     http: Callable[[], httpx.AsyncClient] = field(repr=False)
     platform: Platform = field(repr=False)
@@ -174,7 +187,7 @@ class SetupContext:
 StepHandler = Callable[[SetupContext], Awaitable[StepOutcome]]
 # Values to copy, or an outcome (its values, or a failed line: e.g. a missing directory).
 InfoValues = Callable[[SetupContext], Awaitable[tuple[CopyValue, ...] | StepOutcome]]
-OptionsHandler = Callable[[SetupContext], Awaitable[tuple[Option, ...]]]
+OptionsHandler = Callable[[SetupContext], Awaitable[tuple[Option, ...] | Choices]]
 WaitHandler = Callable[[SetupContext], Awaitable[WaitOutcome]]
 # (context, redirect_uri, state) -> the URL to send the browser to.
 OAuthStart = Callable[[SetupContext, str, str], Awaitable[OAuthBegin]]
@@ -346,11 +359,17 @@ class ChooseStep(_Step):
     multiple: bool = False
     search: bool = False
     apply: StepHandler | None = None
+    # With `search`: the shortest query that is searched (shorter ones find nothing to report).
+    min_query: int = 1
 
     kind: ClassVar[str] = "choose"
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        if isinstance(self.min_query, bool) or not isinstance(self.min_query, int):
+            raise ValueError(f"choose step {self.key!r}: min_query must be an integer")
+        if self.min_query < 1:
+            raise ValueError(f"choose step {self.key!r}: min_query must be at least 1")
         if (self.field is None) == (self.apply is None):
             raise ValueError(f"choose step {self.key!r} needs exactly one of field or apply")
         if self.field is not None:
@@ -361,6 +380,7 @@ class ChooseStep(_Step):
             "field": self.field,
             "multiple": self.multiple,
             "search": self.search,
+            "min_query": self.min_query,
             "apply": self.apply is not None,
         }
 

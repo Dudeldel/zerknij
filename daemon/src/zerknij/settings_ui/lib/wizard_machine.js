@@ -132,6 +132,12 @@ function prune(value) {
   return Object.fromEntries(kept);
 }
 
+// Whether a search step's query is long enough to search (`min_query` characters, spaces aside).
+export function canSearch(step, query) {
+  const length = typeof query === "string" ? query.trim().length : 0;
+  return length >= Math.max(1, step.min_query ?? 1);
+}
+
 export function setInput(state, key, value) {
   return { ...state, inputs: { ...state.inputs, [key]: value } };
 }

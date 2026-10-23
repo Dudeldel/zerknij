@@ -6,6 +6,7 @@ import {
   afterSave,
   back,
   canAdvance,
+  canSearch,
   current,
   editDraft,
   editSecret,
@@ -39,8 +40,24 @@ const WIZARD = Object.freeze({
     },
     { kind: "check", key: "probe" },
     { kind: "action", key: "act" },
-    { kind: "choose", key: "pick", field: "level", multiple: false, search: false, apply: false },
-    { kind: "choose", key: "tags", field: null, multiple: true, search: true, apply: true },
+    {
+      kind: "choose",
+      key: "pick",
+      field: "level",
+      multiple: false,
+      search: false,
+      min_query: 1,
+      apply: false,
+    },
+    {
+      kind: "choose",
+      key: "tags",
+      field: null,
+      multiple: true,
+      search: true,
+      min_query: 1,
+      apply: true,
+    },
     { kind: "oauth", key: "consent" },
     { kind: "save", key: "save" },
     { kind: "wait", key: "ready", interval_s: 2 },
@@ -302,4 +319,13 @@ test("several choices survive a new search; one choice is the options' own", () 
   assert.deepEqual(mergeChosen(tags, ["gamma", { id: 2 }], found), ["gamma", { id: 2 }]);
   assert.deepEqual(mergeChosen(pick, 7, found), { id: 2 });
   assert.equal(mergeChosen(pick, 7, [found[0]]), undefined);
+});
+
+test("a search needs at least min_query characters, spaces aside", () => {
+  const step = { kind: "choose", key: "place", search: true, min_query: 2 };
+  assert.equal(canSearch(step, ""), false);
+  assert.equal(canSearch(step, " W  "), false);
+  assert.equal(canSearch(step, "Wa"), true);
+  assert.equal(canSearch({ ...step, min_query: undefined }, "W"), true);
+  assert.equal(canSearch({ ...step, min_query: undefined }, "   "), false);
 });

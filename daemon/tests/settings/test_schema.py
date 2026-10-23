@@ -56,6 +56,7 @@ async def test_sections_in_registry_order_with_state(open_api: OpenApi) -> None:
                 "field": None,
                 "multiple": False,
                 "search": True,
+                "min_query": 2,
                 "apply": True,
             },
             {"kind": "save", "key": "save"},

@@ -42,6 +42,7 @@ def context(
         draft_secrets={},
         inputs=inputs,
         secrets=None,
+        config=None,
         state=None,
         http=httpx.AsyncClient,
         platform=fake_platform(),
@@ -62,6 +63,7 @@ def test_manifest_has_the_wizard() -> None:
     place, save = SETUP.steps
     assert isinstance(place, ChooseStep)
     assert (place.key, place.field, place.multiple, place.search) == ("place", None, False, True)
+    assert place.min_query == 2  # the engine says "nothing found" only from 2 characters
     assert place.options is place_options
     assert place.apply is apply_place
     assert save == SaveStep("save")

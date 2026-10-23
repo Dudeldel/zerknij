@@ -14,18 +14,33 @@ from tests.helpers.platform import fake_platform
 from zerknij.core.checks import Check
 from zerknij.core.errors import SourceFailure
 from zerknij.core.i18n import Message
-from zerknij.core.setup import CheckStep, ChooseStep, FormStep, Option, SaveStep, SetupContext
+from zerknij.core.setup import (
+    CheckStep,
+    Choices,
+    ChooseStep,
+    FormStep,
+    Option,
+    SaveStep,
+    SetupContext,
+    StepOutcome,
+)
 from zerknij.core.store import StateStore
+from zerknij.core.topics import ErrorKind
 from zerknij.modules.atlassian import MODULE
 from zerknij.modules.atlassian.bitbucket import API
+from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
 from zerknij.modules.atlassian.setup import (
     GATEWAY,
     SETUP,
+    apply_repos,
+    apply_statuses,
     check_bitbucket,
     check_jira,
     repo_options,
     status_options,
+    submit_bitbucket,
+    submit_jira,
 )
 
 MARKER = "SEKRET"
@@ -54,18 +69,25 @@ def saved(**parts: tuple[str, str]) -> AtlassianSecrets:
     )
 
 
+def saved_config(site: str = SITE) -> AtlassianSection:
+    return AtlassianSection.model_validate({"jira": {"site": site, "statuses": ["Done"]}})
+
+
 def context(
     *,
     draft: Mapping[str, Any] | None = None,
     draft_secrets: Mapping[str, Any] | None = None,
     secrets: AtlassianSecrets | None = None,
+    config: AtlassianSection | None = None,
+    chosen: Any = None,
 ) -> SetupContext:
     return SetupContext(
         owner="atlassian",
         draft={} if draft is None else draft,
         draft_secrets={} if draft_secrets is None else draft_secrets,
-        inputs={},
+        inputs={} if chosen is None else {"chosen": chosen},
         secrets=secrets,
+        config=config,
         state=None,
         http=httpx.AsyncClient,
         platform=fake_platform(),
@@ -115,31 +137,21 @@ def test_manifest_has_the_wizard() -> None:
     assert GATEWAY == "https://api.atlassian.com/ex/jira/"
     jira, jira_check, statuses, bitbucket, bitbucket_check, repos, save = SETUP.steps
     assert jira == FormStep(
-        "jira", fields=("jira.site",), secret_fields=("jira.email", "jira.api_token")
+        "jira",
+        fields=("jira.site",),
+        secret_fields=("jira.email", "jira.api_token"),
+        submit=submit_jira,
     )
     assert jira_check == CheckStep("jira_check", check_jira)
-    assert isinstance(statuses, ChooseStep)
-    assert (statuses.key, statuses.field, statuses.multiple, statuses.search) == (
-        "statuses",
-        "jira.statuses",
-        True,
-        False,
-    )
-    assert statuses.options is status_options and statuses.apply is None
+    assert statuses == ChooseStep("statuses", status_options, multiple=True, apply=apply_statuses)
     assert bitbucket == FormStep(
         "bitbucket",
         fields=("bitbucket.workspace",),
         secret_fields=("bitbucket.email", "bitbucket.api_token"),
+        submit=submit_bitbucket,
     )
     assert bitbucket_check == CheckStep("bitbucket_check", check_bitbucket)
-    assert isinstance(repos, ChooseStep)
-    assert (repos.key, repos.field, repos.multiple, repos.search) == (
-        "repos",
-        "bitbucket.repos",
-        True,
-        False,
-    )
-    assert repos.options is repo_options and repos.apply is None
+    assert repos == ChooseStep("repos", repo_options, multiple=True, apply=apply_repos)
     assert save == SaveStep("save")
 
 
@@ -222,34 +234,56 @@ async def test_a_site_error_after_the_gateway_refusal(respx_mock: respx.MockRout
     )
 
 
-@pytest.mark.parametrize(
-    "response",
-    [
-        httpx.Response(404, text=MARKER),
-        httpx.Response(200, text=f"<html>{MARKER}</html>"),
-        httpx.Response(200, json={"cloud": MARKER}),
-        httpx.Response(200, json={"cloudId": f"../{MARKER}"}),
-        httpx.Response(200, json={"cloudId": ""}),
-        httpx.Response(200, json=[MARKER]),
-        httpx.Response(302, headers={"Location": f"https://evil.example/{MARKER}"}),
-    ],
-)
-async def test_no_cloud_id_stops_the_check(
+NO_CLOUD = [
+    httpx.Response(404, text=MARKER),
+    httpx.Response(200, text=f"<html>{MARKER}</html>"),
+    httpx.Response(200, json={"cloud": MARKER}),
+    httpx.Response(200, json={"cloudId": f"../{MARKER}"}),
+    httpx.Response(200, json={"cloudId": ""}),
+    httpx.Response(200, json=[MARKER]),
+    httpx.Response(302, headers={"Location": f"https://evil.example/{MARKER}"}),
+]
+
+
+@pytest.mark.parametrize("response", NO_CLOUD)
+async def test_without_a_cloud_id_a_classic_token_works_through_the_site(
     respx_mock: respx.MockRouter, response: httpx.Response
 ) -> None:
     respx_mock.get(TENANT).mock(return_value=response)
     gateway = respx_mock.route(host="api.atlassian.com").mock(return_value=found_statuses())
     site = statuses_at(respx_mock, SITE, found_statuses())
     outcome = await check_jira(context(draft=jira_draft(), draft_secrets=TYPED_JIRA))
-    assert outcome.ok is False
-    assert outcome.draft == {}
-    assert outcome.lines == (step_line("jira_check", False, "atlassian.setup.jira_check.no_cloud"),)
-    assert not gateway.called and not site.called
+    assert outcome.ok is True
+    assert dict(outcome.draft) == {"jira.api_base": None}
+    assert outcome.lines == (
+        step_line("jira_check", True, "atlassian.setup.jira_check.classic", count=3),
+    )
+    assert not gateway.called
+    assert site.calls.last.request.headers["Authorization"] == basic(EMAIL, TOKEN)
     assert MARKER not in repr(outcome)
 
 
-async def test_tenant_info_connection_error(respx_mock: respx.MockRouter) -> None:
+@pytest.mark.parametrize("site_response", [denied(401), httpx.Response(500, text=MARKER)])
+@pytest.mark.parametrize("response", NO_CLOUD[:2])
+async def test_without_a_cloud_id_and_a_failing_site(
+    respx_mock: respx.MockRouter, response: httpx.Response, site_response: httpx.Response
+) -> None:
+    respx_mock.get(TENANT).mock(return_value=response)
+    statuses_at(respx_mock, SITE, site_response)
+    outcome = await check_jira(context(draft=jira_draft(), draft_secrets=TYPED_JIRA))
+    assert outcome.ok is False
+    assert outcome.draft == {}
+    assert outcome.lines == (step_line("jira_check", False, "atlassian.setup.jira_check.no_cloud"),)
+    assert MARKER not in repr(outcome)
+
+
+async def test_tenant_info_connection_error_then_the_site(respx_mock: respx.MockRouter) -> None:
     respx_mock.get(TENANT).mock(side_effect=httpx.ConnectError(MARKER))
+    site = statuses_at(respx_mock, SITE, found_statuses())
+    outcome = await check_jira(context(draft=jira_draft(), draft_secrets=TYPED_JIRA))
+    assert outcome.ok is True
+    assert dict(outcome.draft) == {"jira.api_base": None}
+    site.mock(side_effect=httpx.ConnectError(MARKER))
     outcome = await check_jira(context(draft=jira_draft(), draft_secrets=TYPED_JIRA))
     assert outcome.ok is False
     assert outcome.lines == (
@@ -263,7 +297,7 @@ async def test_the_saved_credentials_when_none_were_typed(respx_mock: respx.Mock
     tenant(respx_mock)
     gateway = statuses_at(respx_mock, GATEWAY_BASE, found_statuses())
     secrets = saved(jira=("saved@example.com", "saved-token"))
-    outcome = await check_jira(context(draft=jira_draft(), secrets=secrets))
+    outcome = await check_jira(context(draft=jira_draft(), secrets=secrets, config=saved_config()))
     assert outcome.ok is True
     assert gateway.calls.last.request.headers["Authorization"] == basic(
         "saved@example.com", "saved-token"
@@ -275,7 +309,9 @@ async def test_a_typed_token_with_the_saved_email(respx_mock: respx.MockRouter) 
     gateway = statuses_at(respx_mock, GATEWAY_BASE, found_statuses())
     secrets = saved(jira=("saved@example.com", "saved-token"))
     typed = {"jira": {"api_token": TOKEN}}
-    await check_jira(context(draft=jira_draft(), draft_secrets=typed, secrets=secrets))
+    await check_jira(
+        context(draft=jira_draft(), draft_secrets=typed, secrets=secrets, config=saved_config())
+    )
     assert gateway.calls.last.request.headers["Authorization"] == basic("saved@example.com", TOKEN)
 
 
@@ -311,9 +347,8 @@ async def test_invalid_credentials_make_no_request(respx_mock: respx.MockRouter)
 @pytest.mark.parametrize(
     "draft",
     [
-        {},
-        {"jira": None},
         {"jira": {}},
+        {"jira": {"site": ""}},
         {"jira": {"site": "http://demo.atlassian.net"}},
         {"jira": {"site": "https://demo.atlassian.net/?x=1"}},
         {"jira": {"site": "https://user:pass@demo.atlassian.net"}},
@@ -360,7 +395,9 @@ async def test_statuses_through_the_site_without_an_api_base(
 ) -> None:
     site = statuses_at(respx_mock, SITE, found_statuses())
     secrets = saved(jira=("saved@example.com", "saved-token"))
-    options = await status_options(context(draft=jira_draft(), secrets=secrets))
+    options = await status_options(
+        context(draft=jira_draft(), secrets=secrets, config=saved_config())
+    )
     assert [option.value for option in options] == ["To Do", "In Dev", "Done"]
     assert not any(option.selected for option in options)
     assert site.calls.last.request.headers["Authorization"] == basic(
@@ -376,13 +413,85 @@ async def test_status_errors_carry_constant_messages(respx_mock: respx.MockRoute
     assert MARKER not in info.value.message
 
 
-async def test_statuses_without_credentials_or_site_list_nothing(
-    respx_mock: respx.MockRouter,
+@pytest.mark.parametrize(
+    ("draft", "typed"),
+    [(jira_draft(), {}), ({"jira": {"statuses": ["Done"]}}, TYPED_JIRA)],
+)
+async def test_statuses_without_credentials_or_site_fail_constantly(
+    respx_mock: respx.MockRouter, draft: dict[str, Any], typed: dict[str, Any]
+) -> None:
+    # E.g. after a reload, which drops the typed secrets: not "nothing found".
+    route = respx_mock.route().mock(return_value=found_statuses())
+    with pytest.raises(SourceFailure) as info:
+        await status_options(context(draft=draft, draft_secrets=typed))
+    assert info.value.kind == ErrorKind.CONFIG
+    assert info.value.message == (
+        "Jira: brak adresu witryny albo e-maila i tokenu; wróć do kroku Jira"
+    )
+    assert not route.called
+
+
+@pytest.mark.parametrize(
+    "api_base",
+    [
+        "https://evil.example/ex/jira/" + CLOUD_ID,
+        "https://api.atlassian.com/ex/jira/" + CLOUD_ID + "/x",
+        "https://api.atlassian.com/ex/jira/a..b/",
+        "https://api.atlassian.com.evil.example/ex/jira/" + CLOUD_ID,
+        7,
+    ],
+)
+async def test_a_forged_api_base_is_ignored(respx_mock: respx.MockRouter, api_base: Any) -> None:
+    site = statuses_at(respx_mock, SITE, found_statuses())
+    other = respx_mock.route().mock(return_value=found_statuses())
+    draft = jira_draft(api_base=api_base)
+    options = await status_options(context(draft=draft, draft_secrets=TYPED_JIRA))
+    assert len(options) == 3
+    assert site.called and not other.called
+
+
+@pytest.mark.parametrize("config", [None, saved_config("https://old.atlassian.net")])
+async def test_the_saved_token_is_never_sent_to_another_site(
+    respx_mock: respx.MockRouter, config: AtlassianSection | None
 ) -> None:
     route = respx_mock.route().mock(return_value=found_statuses())
-    assert await status_options(context(draft=jira_draft())) == ()
-    assert await status_options(context(draft={}, draft_secrets=TYPED_JIRA)) == ()
+    secrets = saved(jira=("saved@example.com", "saved-token"))
+    outcome = await check_jira(context(draft=jira_draft(), secrets=secrets, config=config))
+    assert outcome.lines == (step_line("jira_check", False, "atlassian.setup.no_credentials"),)
+    with pytest.raises(SourceFailure):
+        await status_options(context(draft=jira_draft(), secrets=secrets, config=config))
     assert not route.called
+    # Typed ones work for the new site (the catch-all route answers tenant_info with no id).
+    typed = {"jira": {"email": EMAIL, "api_token": TOKEN}}
+    outcome = await check_jira(
+        context(draft=jira_draft(), draft_secrets=typed, secrets=secrets, config=config)
+    )
+    assert outcome.ok is True
+    assert route.calls.last.request.headers["Authorization"] == basic(EMAIL, TOKEN)
+
+
+async def test_the_saved_site_matches_by_host(respx_mock: respx.MockRouter) -> None:
+    tenant(respx_mock)
+    gateway = statuses_at(respx_mock, GATEWAY_BASE, found_statuses())
+    secrets = saved(jira=("saved@example.com", "saved-token"))
+    draft = {"jira": {"site": "https://DEMO.atlassian.net/"}}
+    outcome = await check_jira(context(draft=draft, secrets=secrets, config=saved_config()))
+    assert outcome.ok is True
+    assert gateway.calls.last.request.headers["Authorization"] == basic(
+        "saved@example.com", "saved-token"
+    )
+
+
+async def test_apply_statuses() -> None:
+    outcome = await apply_statuses(context(draft=jira_draft(), chosen=["In Dev", "Done"]))
+    assert outcome.ok is True
+    assert dict(outcome.draft) == {"jira.statuses": ["In Dev", "Done"]}
+    for chosen in ([], None, "Done", [1]):
+        outcome = await apply_statuses(context(draft=jira_draft(), chosen=chosen))
+        assert outcome.ok is False and outcome.draft == {}
+        assert outcome.lines == (
+            step_line("statuses", False, "atlassian.setup.statuses.none_chosen"),
+        )
 
 
 # --- Bitbucket -----------------------------------------------------------------------------------
@@ -459,7 +568,7 @@ async def test_bitbucket_errors_are_constant(
 
 @pytest.mark.parametrize(
     "draft",
-    [{}, {"bitbucket": None}, {"bitbucket": {}}, {"bitbucket": {"workspace": "a/b"}}],
+    [{"bitbucket": {}}, {"bitbucket": {"workspace": "a/b"}}],
 )
 async def test_bitbucket_without_a_valid_workspace_makes_no_request(
     respx_mock: respx.MockRouter, draft: dict[str, Any]
@@ -502,10 +611,82 @@ async def test_repo_errors_carry_constant_messages(respx_mock: respx.MockRouter)
     assert MARKER not in info.value.message
 
 
-async def test_repos_without_credentials_or_workspace_list_nothing(
-    respx_mock: respx.MockRouter,
+@pytest.mark.parametrize(
+    ("draft", "typed"),
+    [(bitbucket_draft(), {}), ({"bitbucket": {"repos": ["alpha"]}}, TYPED_BITBUCKET)],
+)
+async def test_repos_without_credentials_or_workspace_fail_constantly(
+    respx_mock: respx.MockRouter, draft: dict[str, Any], typed: dict[str, Any]
 ) -> None:
     route = respx_mock.route().mock(return_value=repos_page("alpha"))
-    assert await repo_options(context(draft=bitbucket_draft())) == ()
-    assert await repo_options(context(draft={}, draft_secrets=TYPED_BITBUCKET)) == ()
+    with pytest.raises(SourceFailure) as info:
+        await repo_options(context(draft=draft, draft_secrets=typed))
+    assert info.value.kind == ErrorKind.CONFIG
+    assert info.value.message == (
+        "Bitbucket: brak workspace'u albo e-maila i tokenu; wróć do kroku Bitbucket"
+    )
     assert not route.called
+
+
+async def test_apply_repos() -> None:
+    outcome = await apply_repos(context(draft=bitbucket_draft(), chosen=["alpha"]))
+    assert outcome.ok is True
+    assert dict(outcome.draft) == {"bitbucket.repos": ["alpha"]}
+    outcome = await apply_repos(context(draft=bitbucket_draft(), chosen=[]))
+    assert outcome.ok is False and outcome.draft == {}
+    assert outcome.lines == (step_line("repos", False, "atlassian.setup.repos.none_chosen"),)
+
+
+# --- Jira only, Bitbucket only --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("draft", [{}, {"jira": None}, {"jira": {"site": ""}}, {"jira": {}}])
+async def test_an_empty_site_skips_jira(draft: dict[str, Any]) -> None:
+    full = {**draft, "bitbucket": {"workspace": WORKSPACE}}
+    outcome = await submit_jira(context(draft=full))
+    assert outcome.ok is True
+    assert dict(outcome.draft) == {"jira": None}
+    assert outcome.lines == ()
+
+
+async def test_a_site_keeps_jira() -> None:
+    outcome = await submit_jira(context(draft=jira_draft(statuses=["Done"])))
+    assert outcome == StepOutcome(ok=True)
+
+
+async def test_skipped_parts_pass_their_steps(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.route().mock(return_value=found_statuses())
+    ctx = context(draft={"bitbucket": {"workspace": WORKSPACE}}, draft_secrets=TYPED_JIRA)
+    skipped = step_line("jira_check", True, "atlassian.setup.skipped")
+    assert await check_jira(ctx) == StepOutcome(ok=True, lines=(skipped,))
+    listed = await status_options(ctx)
+    assert listed == Choices((), lines=(step_line("statuses", True, "atlassian.setup.skipped"),))
+    outcome = await apply_statuses(context(draft={}, chosen=[]))
+    assert outcome.ok is True and outcome.draft == {}
+    ctx = context(draft=jira_draft(), draft_secrets=TYPED_BITBUCKET)
+    outcome = await check_bitbucket(ctx)
+    assert outcome.ok is True
+    assert outcome.lines == (step_line("bitbucket_check", True, "atlassian.setup.skipped"),)
+    listed = await repo_options(ctx)
+    assert listed == Choices((), lines=(step_line("repos", True, "atlassian.setup.skipped"),))
+    outcome = await apply_repos(context(draft=jira_draft(), chosen=[]))
+    assert outcome.ok is True and outcome.draft == {}
+    assert not route.called
+
+
+@pytest.mark.parametrize("workspace", [None, ""])
+async def test_an_empty_workspace_skips_bitbucket(workspace: str | None) -> None:
+    part = {} if workspace is None else {"workspace": workspace}
+    outcome = await submit_bitbucket(context(draft={**jira_draft(), "bitbucket": part}))
+    assert outcome.ok is True
+    assert dict(outcome.draft) == {"bitbucket": None}
+    outcome = await submit_bitbucket(context(draft=bitbucket_draft()))
+    assert outcome.ok is True and outcome.draft == {}
+
+
+@pytest.mark.parametrize("draft", [{}, {"bitbucket": {"workspace": ""}}, {"jira": None}])
+async def test_skipping_both_is_refused(draft: dict[str, Any]) -> None:
+    outcome = await submit_bitbucket(context(draft=draft))
+    assert outcome.ok is False
+    assert outcome.draft == {}
+    assert outcome.lines == (step_line("bitbucket", False, "atlassian.setup.nothing_left"),)

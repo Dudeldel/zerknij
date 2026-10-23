@@ -15,7 +15,8 @@ each request: `{op, draft, draft_secrets, inputs}`. The op must fit the step's k
 | save | `save` | the answer of `PUT /api/v1/settings/config` |
 
 An outcome is `{ok, lines, draft, values}` (`StepOutcome`). An empty option list comes with one
-line `check.nothing_found` (for a search step only after a typed query). A handler that raises or
+line `check.nothing_found` (for a search step only after a query of `min_query` characters), unless
+the handler returned `Choices` with lines of its own. A handler that raises or
 runs out of time (`SETUP_HANDLER_TIMEOUT_S`, a poll `WAIT_POLL_TIMEOUT_S`) gives one line
 `check.setup_failed` with the exception's class name, which is all that is logged; a
 `SourceFailure` gives its constant-only message through `check.message` instead. Typed secret
@@ -64,6 +65,7 @@ from zerknij.core.modules import ServiceKey
 from zerknij.core.sections import SectionSpec
 from zerknij.core.setup import (
     JSON,
+    Choices,
     ChooseStep,
     CopyValue,
     FormStep,
@@ -146,6 +148,8 @@ class WizardEnv:
     language: Language
     # The saved secrets of a section (`Secrets.section`), or None.
     secrets: Callable[[SectionSpec[Any, Any]], object | None]
+    # The saved section model (`Config.section`), or None.
+    config: Callable[[SectionSpec[Any, Any]], object | None]
     # The `ModuleParts.setup_state` of a running module, or None.
     state: Callable[[str], object | None]
     # Why a module does not run (the loader's reason), or None while it runs.
@@ -329,6 +333,7 @@ class WizardEngine:
             draft_secrets=call.draft_secrets,
             inputs=call.inputs,
             secrets=env.secrets(owner.section) if owner.section is not None else None,
+            config=env.config(owner.section) if owner.section is not None else None,
             state=env.state(owner.id) if owner.section is not None else None,
             http=env.http,
             platform=env.platform,
@@ -351,13 +356,13 @@ class WizardEngine:
                     return {"ok": False, "values": [], "lines": [got.line]}
                 return got
             case ChooseStep(options=options), "options":
-                found = await self._run(owner, step, lambda: options(ctx), _options_json, hidden)
+                found = await self._run(owner, step, lambda: options(ctx), _choices_json, hidden)
                 if isinstance(found, _Failed):
                     return {"ok": False, "options": [], "lines": [found.line]}
-                lines = []
-                if not found and _searched(step, call.inputs):
-                    lines.append(_step_line(owner.id, step.key, Message("check.nothing_found")))
-                return {"ok": True, "options": found, "lines": lines}
+                listed, lines = found
+                if not listed and not lines and _searched(step, call.inputs):
+                    lines = [_step_line(owner.id, step.key, Message("check.nothing_found"))]
+                return {"ok": True, "options": listed, "lines": lines}
             case WaitStep(handler=wait), "poll":
                 polled = await self._run(
                     owner, step, lambda: wait(ctx), _wait_json, hidden, poll=True
@@ -489,11 +494,11 @@ def _outcome_handler(step: Step, op: str) -> Callable[[SetupContext], Awaitable[
 
 def _searched(step: ChooseStep, inputs: Mapping[str, Any]) -> bool:
     """Whether an options request looked for something: always without a search box, with one
-    only for a typed query (before it the list is empty with nothing to say)."""
+    only for a query of at least `min_query` characters (shorter, nothing was searched)."""
     if not step.search:
         return True
     query = inputs.get("query")
-    return isinstance(query, str) and bool(query.strip())
+    return isinstance(query, str) and len(query.strip()) >= step.min_query
 
 
 def _step_line(owner: str, step: str, message: Message) -> dict[str, Any]:
@@ -619,6 +624,16 @@ def _options_json(options: Any, hidden: Sequence[str]) -> list[dict[str, Any]]:
             }
         )
     return result
+
+
+def _choices_json(
+    answer: Any, hidden: Sequence[str]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """An options handler's answer (options, or `Choices`) as `(options, lines)`."""
+    if isinstance(answer, Choices):
+        lines = [_check_json(line, hidden) for line in answer.lines]
+        return _options_json(answer.options, hidden), lines
+    return _options_json(answer, hidden), []
 
 
 def _wait_json(outcome: Any, hidden: Sequence[str]) -> dict[str, Any]:

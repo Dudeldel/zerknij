@@ -200,6 +200,7 @@ class Daemon:
                 client_url=config.api.client_url,
                 language=config.ui.language,
                 secrets=self.secrets.section,
+                config=config.section,
                 state=self._setup_state,
                 disabled=self._disabled_reason,
             ),
