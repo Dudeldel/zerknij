@@ -21,8 +21,16 @@ from zerknij.platform.stats import (
 
 # psutil reports CPU and process times in seconds; the source works in hundredths of a second.
 TICKS_PER_SECOND = 100
-# Interfaces that are not a physical link; W9's live check may extend it.
-IGNORED_INTERFACE_PREFIXES: tuple[str, ...] = ("Loopback",)
+# Interfaces that are not a physical link: the loopback and the Wi-Fi Direct virtual adapters
+# (`Local Area Connection* N`, named in the system language; seen in W9's live check).
+IGNORED_INTERFACE_PREFIXES: tuple[str, ...] = (
+    "Loopback",
+    "Połączenie lokalne*",
+    "Local Area Connection*",
+)
+# `cpu_times()` fields that are part of `system` already (`GetSystemTimes` kernel time includes
+# interrupt and DPC time), so they are not added to the total a second time.
+_INCLUDED_IN_SYSTEM = frozenset({"interrupt", "dpc"})
 
 MEMORY_UNREADABLE = "Brak odczytu pamięci"
 _EXE = ".exe"
@@ -33,9 +41,9 @@ def _ticks(seconds: float) -> int:
 
 
 def cpu_times(fields: Mapping[str, float]) -> CpuTimes:
-    """`psutil.cpu_times()` fields (seconds, summed over all CPUs): total is every field, busy is
-    the total without `idle`."""
-    total = sum(_ticks(value) for value in fields.values())
+    """`psutil.cpu_times()` fields (seconds, summed over all CPUs): total is every field except
+    `interrupt` and `dpc` (included in `system`), busy is the total without `idle`."""
+    total = sum(_ticks(value) for name, value in fields.items() if name not in _INCLUDED_IN_SYSTEM)
     idle = _ticks(fields.get("idle", 0.0))
     return CpuTimes(busy=total - idle, total=total)
 

@@ -11,13 +11,15 @@ from zerknij.platform.windows import stats_logic
 FIELDS = {"user": 10.0, "system": 5.5, "idle": 80.25, "interrupt": 0.5, "dpc": 0.25}
 
 
-def test_cpu_ticks_sum_all_fields() -> None:
+def test_cpu_total_is_user_system_idle() -> None:
     assert stats_logic.TICKS_PER_SECOND == 100
-    assert stats_logic.cpu_times(FIELDS).total == 9650  # 96.5 s in hundredths
+    # `interrupt` and `dpc` are part of `system` (live check W9: user + system + idle is the wall
+    # time times the CPU count), so adding them would count that time twice.
+    assert stats_logic.cpu_times(FIELDS).total == 9575  # 95.75 s in hundredths
 
 
 def test_busy_excludes_idle() -> None:
-    assert stats_logic.cpu_times(FIELDS) == CpuTimes(busy=1625, total=9650)
+    assert stats_logic.cpu_times(FIELDS) == CpuTimes(busy=1550, total=9575)
     assert stats_logic.cpu_times({"user": 1.0, "idle": 3.0}) == CpuTimes(busy=100, total=400)
     # Without an `idle` field everything counts as busy.
     assert stats_logic.cpu_times({"user": 1.0}) == CpuTimes(busy=100, total=100)
@@ -51,16 +53,22 @@ def test_disk_usage() -> None:
     assert stats_logic.disk("C:\\", used=1, total=0).pct == 0
 
 
-def test_loopback_interfaces_ignored() -> None:
+def test_virtual_interfaces_ignored() -> None:
     counters = {
         "Loopback Pseudo-Interface 1": (5, 5),
         "loopback pseudo-interface 2": (6, 6),
+        "Połączenie lokalne* 11": (1, 1),  # Wi-Fi Direct, Polish Windows
+        "Local Area Connection* 12": (2, 2),  # the same adapter, English Windows
         "Ethernet": (1000, 200),
-        "Wi-Fi": (7, 8),
+        "Wi-Fi 2": (7, 8),
     }
     result = stats_logic.network(counters, stats_logic.IGNORED_INTERFACE_PREFIXES)
-    assert result == {"Ethernet": (1000, 200), "Wi-Fi": (7, 8)}
-    assert stats_logic.IGNORED_INTERFACE_PREFIXES == ("Loopback",)
+    assert result == {"Ethernet": (1000, 200), "Wi-Fi 2": (7, 8)}
+    assert stats_logic.IGNORED_INTERFACE_PREFIXES == (
+        "Loopback",
+        "Połączenie lokalne*",
+        "Local Area Connection*",
+    )
     assert stats_logic.network(counters, ()) == counters
 
 
