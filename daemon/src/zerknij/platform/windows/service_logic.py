@@ -8,8 +8,10 @@ instance": while one instance runs the repetition starts nothing, and once it is
 repetition starts it (without a limit, so a broken config is retried every minute).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 TASK_NAME = "Zerknij"
 
@@ -65,6 +67,27 @@ def task_spec(executable: Path, user: str) -> TaskSpec:
 def hresult_text(hresult: int) -> str:
     """`0x80070005` for a signed or unsigned COM result."""
     return f"0x{hresult & 0xFFFFFFFF:08x}"
+
+
+# A Task Scheduler method called through late-bound dispatch raises `com_error(DISP_E_EXCEPTION,
+# text, excepinfo, None)`; the server's own code (`GetTask` of a missing name: 0x80070002) is the
+# `scode` at this index of `excepinfo` (live check, W7 review). A failed `CoCreateInstance` gives
+# the plain code as the first argument.
+DISP_E_EXCEPTION = 0x80020009
+_EXCEPINFO_ARG = 2
+_EXCEPINFO_SCODE = 5
+
+
+def com_hresult(args: Sequence[Any]) -> int:
+    """The unsigned HRESULT of a `pywintypes.com_error` given its `args`."""
+    outer = int(args[0]) & 0xFFFFFFFF
+    if outer == DISP_E_EXCEPTION and len(args) > _EXCEPINFO_ARG:
+        info = args[_EXCEPINFO_ARG]
+        if isinstance(info, tuple) and len(info) > _EXCEPINFO_SCODE:
+            scode = info[_EXCEPINFO_SCODE]
+            if isinstance(scode, int) and scode & 0xFFFFFFFF:
+                return scode & 0xFFFFFFFF
+    return outer
 
 
 def check_detail(state: int | None, last_result: int) -> tuple[bool, str]:

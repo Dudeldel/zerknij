@@ -62,3 +62,25 @@ def test_check_detail_disabled_hint() -> None:
         "zadanie Zerknij: wyłączone, ostatni wynik 0x00000000"
         " (instalacja: zerknij install-service)",
     )
+
+
+def test_com_hresult_plain_shape() -> None:
+    # A failed `CoCreateInstance`: the code is the first argument.
+    args = (-2147221005, "Invalid class string", None, None)
+    assert service_logic.com_hresult(args) == 0x800401F3
+    assert service_logic.com_hresult((0x80070005,)) == 0x80070005
+
+
+def test_com_hresult_dispatch_exception_uses_the_servers_scode() -> None:
+    # A method raising through late-bound dispatch: DISP_E_EXCEPTION outside, the server's own code
+    # at index 5 of the exception info (live: `GetTask` of a missing name).
+    args = (-2147352567, "Exception occurred.", (0, None, None, None, 0, -2147024894), None)
+    assert service_logic.com_hresult(args) == 0x80070002
+    # Without a usable scode the outer code stays.
+    for info in (None, (0, None, None, None, 0, 0), (0,), "text"):
+        assert service_logic.com_hresult((-2147352567, "x", info, None)) == 0x80020009
+    assert service_logic.com_hresult((-2147352567,)) == 0x80020009
+    # Another outer code with exception info is not unwrapped.
+    assert service_logic.com_hresult((-2147024809, "x", (0, None, None, None, 0, -1), None)) == (
+        0x80070057
+    )

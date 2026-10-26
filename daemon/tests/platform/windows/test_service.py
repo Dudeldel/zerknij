@@ -9,6 +9,7 @@ from tests.helpers.fake_task_scheduler import (
     HRESULT_ACCESS_DENIED,
     FakeScheduleService,
     com_error,
+    dispatch_error,
 )
 from zerknij.core.checks import Check
 from zerknij.platform.service import ServiceError, ServiceInstaller
@@ -109,7 +110,7 @@ def test_missing_executable(tmp_path: Path) -> None:
 
 def test_com_error_is_service_error_with_hresult(executable: Path) -> None:
     service = FakeScheduleService()
-    service.register_error = com_error(HRESULT_ACCESS_DENIED)
+    service.register_error = dispatch_error(HRESULT_ACCESS_DENIED)
     with pytest.raises(ServiceError) as caught:
         make(service).install(executable)
     assert caught.value.message == "Harmonogram zadań: błąd 0x80070005"
@@ -168,7 +169,7 @@ def test_diagnose_scheduler_unavailable() -> None:
     ]
     # Any other failure of the task read is "unavailable" too, with its code.
     service = FakeScheduleService()
-    service.get_task_error = com_error(HRESULT_ACCESS_DENIED)
+    service.get_task_error = dispatch_error(HRESULT_ACCESS_DENIED)
     assert diagnose(service) == [
         Check(CHECK_NAME, False, "Harmonogram zadań niedostępny (0x80070005)")
     ]

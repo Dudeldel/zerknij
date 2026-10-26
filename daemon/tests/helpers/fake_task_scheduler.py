@@ -14,8 +14,22 @@ HRESULT_NOT_FOUND = -2147024894  # 0x80070002: the task does not exist
 HRESULT_ACCESS_DENIED = -2147024891  # 0x80070005
 
 
+DISP_E_EXCEPTION = -2147352567  # 0x80020009
+
+
 def com_error(hresult: int, message: str = "COM") -> pywintypes.com_error:
+    """The plain shape: what a failed `CoCreateInstance` (the connection) gives."""
     return pywintypes.com_error(hresult, message, None, None)
+
+
+def dispatch_error(hresult: int) -> pywintypes.com_error:
+    """The shape of an error a Task Scheduler method raises through late-bound dispatch (seen live
+    with `GetTask` of a missing name): the outer code is `DISP_E_EXCEPTION`, the server's own code
+    is the `scode` at index 5 of the exception info.
+    """
+    return pywintypes.com_error(
+        DISP_E_EXCEPTION, "Exception occurred.", (0, None, None, None, 0, hresult), None
+    )
 
 
 class _Collection:
@@ -80,7 +94,7 @@ class FakeFolder:
             raise self._service.get_task_error
         task = self._service.tasks.get(name.lstrip("\\"))
         if task is None:
-            raise com_error(HRESULT_NOT_FOUND)
+            raise dispatch_error(HRESULT_NOT_FOUND)
         return task
 
 

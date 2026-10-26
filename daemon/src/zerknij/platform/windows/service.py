@@ -40,7 +40,7 @@ def _current_user() -> str:
 
 
 def _hresult(exc: pywintypes.com_error) -> int:
-    return int(exc.args[0]) & 0xFFFFFFFF
+    return service_logic.com_hresult(exc.args)
 
 
 class WindowsServiceInstaller:
