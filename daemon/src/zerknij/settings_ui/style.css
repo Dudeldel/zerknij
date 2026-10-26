@@ -1,5 +1,6 @@
 :root {
-  /* Dark only (user decision 2026-10-26): the panel stays dark whatever the system theme. */
+  /* Dark only, green accent and square corners (user decisions 2026-10-26): the panel stays
+     dark whatever the system theme. */
   color-scheme: dark;
   font-family: system-ui, sans-serif;
   line-height: 1.4;
@@ -8,7 +9,7 @@
   --muted: #9aa0a6;
   --line: #3c4043;
   --panel: #202124;
-  --accent: #8ab4f8;
+  --accent: #5bb974;
   --accent-fg: #17181a;
   --error: #f28b82;
   --error-bg: #3b2321;
@@ -90,7 +91,6 @@ textarea {
 button {
   padding: 0.3rem 0.8rem;
   border: 1px solid var(--line);
-  border-radius: 0.35rem;
   background: var(--bg);
   color: var(--fg);
   cursor: pointer;
@@ -114,7 +114,6 @@ select {
   appearance: none;
   padding: 0.35rem 2rem 0.35rem 0.6rem;
   border: 1px solid var(--line);
-  border-radius: 0.35rem;
   background-color: var(--bg);
   background-image: url("./select-arrow.svg");
   background-position: right 0.65rem center;
@@ -133,7 +132,6 @@ input[type="password"],
 textarea {
   padding: 0.35rem 0.5rem;
   border: 1px solid var(--line);
-  border-radius: 0.35rem;
   background: var(--bg);
   color: var(--fg);
 }
@@ -159,7 +157,6 @@ input[type="checkbox"][role="switch"] {
   height: 1.35rem;
   margin: 0;
   border: 1px solid var(--line);
-  border-radius: 1rem;
   background: var(--line);
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
@@ -172,7 +169,6 @@ input[type="checkbox"][role="switch"]::before {
   left: 0.1rem;
   width: 1.05rem;
   height: 1.05rem;
-  border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   transition: transform 0.15s;
@@ -295,7 +291,6 @@ fieldset.page {
   margin-bottom: 1.25rem;
   padding: 0.75rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
   background: var(--panel);
 }
 
@@ -435,7 +430,6 @@ main.with-bar {
 .copy-value code {
   padding: 0.2rem 0.4rem;
   border: 1px solid var(--line);
-  border-radius: 0.3rem;
   background: var(--panel);
   overflow-wrap: anywhere;
 }
@@ -456,7 +450,6 @@ main.with-bar {
   align-items: center;
   padding: 0.3rem 0.8rem;
   border: 1px solid var(--line);
-  border-radius: 0.35rem;
   background: var(--bg);
   color: var(--accent);
   text-decoration: none;
@@ -556,7 +549,6 @@ main.with-bar {
   margin: 0;
   padding: 0.75rem 1rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
 }
 
 .group.invalid {
@@ -603,7 +595,6 @@ main.with-bar {
   max-height: 16rem;
   overflow: auto;
   background: var(--panel);
-  border-radius: 0.35rem;
   font-size: 0.85rem;
 }
 
