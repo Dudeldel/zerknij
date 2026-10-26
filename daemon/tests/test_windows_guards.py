@@ -13,6 +13,7 @@ import serial
 from tests.helpers.guards_windows import GUARDED_WINDOWS_PROGRAMS, program_name
 from zerknij.platform.windows import windows_platform
 from zerknij.platform.windows.media import WindowsMediaControl
+from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 
 pytestmark = pytest.mark.windows_only
@@ -158,3 +159,18 @@ async def test_default_media_manager_fails_the_test(media_guard: list[str]) -> N
         await media.player_running("Spotify")
     assert media_guard == ["GlobalSystemMediaTransportControlsSessionManager.request_async"]
     media_guard.clear()  # the guard error is expected here
+
+
+async def test_default_task_scheduler_connection_fails_the_test(
+    task_scheduler_guard: list[str], tmp_path: Path
+) -> None:
+    service = windows_platform().service
+    assert isinstance(service, WindowsServiceInstaller)
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        await service.diagnose()
+    executable = tmp_path / "pythonw.exe"
+    executable.write_bytes(b"")
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        service.install(executable)
+    assert task_scheduler_guard == ["Schedule.Service", "Schedule.Service"]
+    task_scheduler_guard.clear()  # the guard error is expected here

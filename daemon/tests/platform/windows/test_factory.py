@@ -5,6 +5,7 @@ import pytest
 from zerknij.platform import Capability
 from zerknij.platform.windows import windows_platform
 from zerknij.platform.windows.media import WindowsMediaControl
+from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
 
@@ -32,6 +33,12 @@ def test_media_defaults_to_smtc() -> None:
     platform = windows_platform()
     assert isinstance(platform.media, WindowsMediaControl)
     assert Capability.MediaControl in platform.available()
+
+
+def test_service_defaults_to_task_scheduler() -> None:
+    platform = windows_platform()
+    assert isinstance(platform.service, WindowsServiceInstaller)
+    assert Capability.ServiceInstaller in platform.available()
 
 
 def test_override_replaces_capability() -> None:

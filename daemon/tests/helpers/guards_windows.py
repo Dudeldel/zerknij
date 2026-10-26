@@ -1,5 +1,5 @@
-"""Windows test guards: home, programs, COM ports, the session lock, computer stats and media
-(autouse).
+"""Windows test guards: home, programs, COM ports, the session lock, computer stats, media and the
+Task Scheduler (autouse).
 
 A pytest plugin (`tests/conftest.py` lists it in `pytest_plugins` on Windows only). The Linux
 counterpart is `tests/helpers/guards_linux.py`.
@@ -23,6 +23,7 @@ import serial
 
 from tests.helpers.fake_psutil import FakePsutil
 from zerknij.platform.windows.media import WindowsMediaControl
+from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
 
@@ -207,3 +208,30 @@ def media_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     yield violations
     if violations:
         pytest.fail(f"zerknij-test-guard: test called the real media sessions: {violations}")
+
+
+@pytest.fixture(autouse=True)
+def task_scheduler_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """No test reaches the real Task Scheduler (it would register or start a real task).
+
+    The keyword default `connect` of `WindowsServiceInstaller` (also the one `windows_platform()`
+    builds) fails the test: right away through `pytest.fail` (which `except Exception` does not
+    catch), or, if the call happened elsewhere, at the end of the test. A test passes its own
+    fake `Schedule.Service`. The fixture's value is the list of blocked calls; the guard test
+    clears it.
+    """
+    violations: list[str] = []
+
+    def connect() -> NoReturn:
+        name = "Schedule.Service"
+        violations.append(name)
+        pytest.fail(f"zerknij-test-guard: test connects to the real {name}")
+
+    init = WindowsServiceInstaller.__init__
+    kwdefaults = init.__kwdefaults__ or {}
+    # A renamed parameter must fail here, not leave the real default in place.
+    assert "connect" in kwdefaults
+    monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, "connect": connect})
+    yield violations
+    if violations:
+        pytest.fail(f"zerknij-test-guard: test connected to the real Task Scheduler: {violations}")

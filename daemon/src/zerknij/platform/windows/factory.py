@@ -9,6 +9,7 @@ from typing import Any
 
 from zerknij.platform.base import Platform
 from zerknij.platform.windows.media import WindowsMediaControl
+from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
 
@@ -24,7 +25,7 @@ def build(**overrides: Any) -> Platform:
     microphone = _pick(overrides, "microphone", lambda: None)
     launcher = _pick(overrides, "launcher", lambda: None)
     terminal = _pick(overrides, "terminal", lambda: None)
-    service = _pick(overrides, "service", lambda: None)
+    service = _pick(overrides, "service", WindowsServiceInstaller)
     stats = _pick(overrides, "stats", WindowsSystemStats)
     serial = _pick(overrides, "serial", lambda: None)
     notifications = _pick(overrides, "notifications", lambda: None)
