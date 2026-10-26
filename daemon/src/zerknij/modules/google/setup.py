@@ -80,6 +80,8 @@ AUDIENCE_URL = "https://console.cloud.google.com/auth/audience"
 CLIENTS_URL = "https://console.cloud.google.com/auth/clients"
 
 ACCOUNTS: tuple[GoogleAccountName, ...] = get_args(GoogleAccountName)
+# The code exchange gives up before the engine's 30 s (its thread would otherwise hang on).
+TOKEN_TIMEOUT_S = 20
 FEATURES = ("calendar", "chat", "tasks")
 # A feature section without `account` uses its model's default.
 _DEFAULT_ACCOUNT: dict[str, GoogleAccountName] = {
@@ -270,7 +272,11 @@ async def start_consent(ctx: SetupContext, redirect_uri: str, state: str) -> OAu
     if not await asyncio.to_thread(client_file_ready, client_file):
         raise SourceFailure(ErrorKind.CONFIG, CLIENT_NEEDED_MESSAGE)
     email = google.accounts[account].email
+    # The token file is live before the save: it keeps the scopes the saved config needs too, so
+    # the running topics of this account do not lose theirs.
+    saved = ctx.config if isinstance(ctx.config, GoogleSection) else None
     scopes = required_scopes(google, account)
+    scopes += tuple(s for s in required_scopes(saved, account) if s not in scopes)
     flow = await asyncio.to_thread(_flow, client_file, scopes, redirect_uri)
     url, _ = flow.authorization_url(
         access_type="offline", prompt="consent", login_hint=email, state=state
@@ -337,7 +343,7 @@ async def finish_consent(
 def _fetch(flow: Any, code: str) -> Any:
     # Partial consent ends in `check_consent`, not in an oauthlib exception.
     with relaxed_token_scope():
-        flow.fetch_token(code=code)
+        flow.fetch_token(code=code, timeout=TOKEN_TIMEOUT_S)
     return flow.credentials
 
 

@@ -441,8 +441,10 @@ export function WizardPage(props) {
 
   async function forward() {
     if (step.kind === "form" && step.submit) {
+      // Kept inputs as sent, not as edited while the request was on its way.
+      const sent = state.inputs;
       const body = await call("submit");
-      if (body !== null) update((s) => next(s, body));
+      if (body !== null) update((s) => next(s, body, sent));
     } else if (step.kind === "choose") {
       const chosen = state.chosen ?? (step.multiple ? [] : undefined);
       if (step.apply) {

@@ -11,6 +11,7 @@ import json
 import os
 import stat
 import sys
+import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -44,20 +45,26 @@ def _fail(message: str, code: int = 1) -> int:
     return code
 
 
+# One relaxed exchange at a time: the wizard runs them in worker threads, and the variable is
+# process-wide.
+_RELAX_LOCK = threading.Lock()
+
+
 @contextmanager
 def relaxed_token_scope() -> Iterator[None]:
     """Partial consent does not end with an oauthlib exception; we check the granted scopes
     ourselves.
     """
-    previous = os.environ.get(RELAX_SCOPE_ENV)
-    os.environ[RELAX_SCOPE_ENV] = "1"
-    try:
-        yield
-    finally:
-        if previous is None:
-            os.environ.pop(RELAX_SCOPE_ENV, None)
-        else:
-            os.environ[RELAX_SCOPE_ENV] = previous
+    with _RELAX_LOCK:
+        previous = os.environ.get(RELAX_SCOPE_ENV)
+        os.environ[RELAX_SCOPE_ENV] = "1"
+        try:
+            yield
+        finally:
+            if previous is None:
+                os.environ.pop(RELAX_SCOPE_ENV, None)
+            else:
+                os.environ[RELAX_SCOPE_ENV] = previous
 
 
 def _id_token_claims(id_token: object) -> dict[str, Any] | None:

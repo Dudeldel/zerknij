@@ -35,10 +35,12 @@ from zerknij.core.setup import (
 )
 from zerknij.modules.google import MODULE
 from zerknij.modules.google.auth import (
+    SCOPE_TASKS,
     ClientJsonError,
     parse_client_json,
     read_token_file,
 )
+from zerknij.modules.google.config import GoogleSection
 from zerknij.modules.google.setup import (
     CLIENT_NEEDED_MESSAGE,
     DRAFT_INVALID_MESSAGE,
@@ -139,6 +141,8 @@ def test_a_desktop_client_is_accepted() -> None:
         (client_json(client_secret=None), "invalid"),
         (client_json(client_id=""), "invalid"),
         (client_json(token_uri=7), "invalid"),
+        (client_json(redirect_uris=["https://example.com/cb"]), "invalid"),
+        (client_json(redirect_uris=None), "invalid"),
     ],
 )
 def test_a_client_json_that_is_not_a_desktop_client(text: str, problem: str) -> None:
@@ -256,6 +260,20 @@ async def test_consent_url_asks_for_this_accounts_scopes() -> None:
     assert CLIENT_SECRET not in repr(begun)
 
 
+async def test_consent_keeps_the_scopes_the_saved_config_needs() -> None:
+    # The token is live before the save: tasks, saved on work, keep their scope even when the
+    # draft takes them off this account.
+    saved_client()
+    saved = GoogleSection.model_validate(
+        {"accounts": {"work": {"email": WORK_EMAIL}}, "tasks": {"account": "work"}}
+    )
+    context = ctx(draft=DRAFT, config=saved, inputs={"account": "work"})
+    begun = await start_consent(context, REDIRECT, STATE)
+    scope = parse_qs(urlsplit(begun.url).query)["scope"][0].split()
+    assert scope == [*WORK_SCOPES, SCOPE_TASKS]
+    assert begun.pending.scopes == (*WORK_SCOPES, SCOPE_TASKS)
+
+
 @pytest.mark.parametrize(
     ("draft", "inputs", "message"),
     [
@@ -291,7 +309,8 @@ class FakeFlow:
         self.result = result
         self.codes: list[str] = []
 
-    def fetch_token(self, *, code: str) -> None:
+    def fetch_token(self, *, code: str, timeout: float) -> None:
+        assert timeout <= 20  # gives up before the engine's 30 s
         self.codes.append(code)
         if isinstance(self.result, BaseException):
             raise self.result

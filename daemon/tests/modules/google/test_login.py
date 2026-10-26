@@ -5,6 +5,7 @@ import datetime
 import json
 import os
 import stat
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,7 @@ from zerknij.modules.google.auth import (
     read_token_file,
     write_token_file,
 )
-from zerknij.modules.google.login import auth_google
+from zerknij.modules.google.login import auth_google, relaxed_token_scope
 
 ACCESS_TOKEN = "ya29.SYNTETYCZNY-ACCESS-TOKEN"
 REFRESH_TOKEN = "1//SYNTETYCZNY-REFRESH-TOKEN"
@@ -359,3 +360,32 @@ def test_config_error(config_dir: Path, capsys: pytest.CaptureFixture[str]) -> N
     (config_dir / "config.yaml").write_text("chat: {}\n", encoding="utf-8")
     assert auth_google("work", command_context(), flow_factory=FakeFactory(credentials())) == 2
     assert "chat.account" in capsys.readouterr().err
+
+
+def test_relaxed_token_scope_lets_one_exchange_in_at_a_time() -> None:
+    # The wizard's exchanges run in worker threads; the variable is process-wide.
+    entered = threading.Event()
+    release = threading.Event()
+    seen: list[str | None] = []
+
+    def first() -> None:
+        with relaxed_token_scope():
+            entered.set()
+            release.wait(5)
+
+    def second() -> None:
+        with relaxed_token_scope():
+            seen.append(os.environ.get(RELAX))
+
+    one = threading.Thread(target=first)
+    one.start()
+    assert entered.wait(5)
+    two = threading.Thread(target=second)
+    two.start()
+    two.join(0.2)
+    assert two.is_alive()  # waits for the first
+    release.set()
+    one.join(5)
+    two.join(5)
+    assert seen == ["1"]
+    assert os.environ.get(RELAX) is None

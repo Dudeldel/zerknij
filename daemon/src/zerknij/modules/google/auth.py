@@ -155,10 +155,13 @@ class ClientInfo:
 _CLIENT_KEYS = ("client_id", "client_secret", "auth_uri", "token_uri")
 
 
+_LOOPBACK = ("http://localhost", "http://127.0.0.1")
+
+
 def parse_client_json(text: str) -> ClientInfo:
     """The client JSON downloaded from the Google Cloud console for a "Desktop app" client
-    (`{"installed": {...}}` with `client_id`, `client_secret`, `auth_uri`, `token_uri`).
-    ClientJsonError otherwise."""
+    (`{"installed": {...}}` with `client_id`, `client_secret`, `auth_uri`, `token_uri` and a
+    loopback address in `redirect_uris`). ClientJsonError otherwise."""
     try:
         data = json.loads(text)
     except ValueError:
@@ -169,6 +172,11 @@ def parse_client_json(text: str) -> ClientInfo:
     if not isinstance(installed, dict):
         raise ClientJsonError("web" if isinstance(data.get("web"), dict) else "invalid")
     if not all(isinstance(installed.get(key), str) and installed[key] for key in _CLIENT_KEYS):
+        raise ClientJsonError("invalid")
+    redirects = installed.get("redirect_uris")
+    if not isinstance(redirects, list) or not any(
+        isinstance(uri, str) and uri.startswith(_LOOPBACK) for uri in redirects
+    ):
         raise ClientJsonError("invalid")
     return ClientInfo(client_id=installed["client_id"])
 

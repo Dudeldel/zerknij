@@ -78,22 +78,23 @@ export function record(state, outcome) {
   return { ...state, draft, outcome, awaiting: null };
 }
 
-// The values of the current form step's inputs marked `keep`, added to `kept`.
-function keptAfter(state) {
+// The values of the current form step's inputs marked `keep` (from `inputs`), added to `kept`.
+function keptAfter(state, inputs) {
   const step = current(state);
   if (step?.kind !== "form") return state.kept;
   const kept = { ...state.kept };
   for (const input of step.inputs) {
-    if (input.keep && Object.hasOwn(state.inputs, input.key)) kept[input.key] = state.inputs[input.key];
+    if (input.keep && Object.hasOwn(inputs, input.key)) kept[input.key] = inputs[input.key];
   }
   return kept;
 }
 
 // The step's outcome arrives: recorded, and on to the next step when it is ok (with the step's
-// kept inputs).
-export function next(state, outcome) {
+// kept inputs; `sent`: the inputs the outcome answers, when they may have changed since).
+export function next(state, outcome, sent = state.inputs) {
   const recorded = record(state, outcome);
-  return outcome.ok ? goTo({ ...recorded, kept: keptAfter(state) }, state.index + 1) : recorded;
+  if (!outcome.ok) return recorded;
+  return goTo({ ...recorded, kept: keptAfter(state, sent) }, state.index + 1);
 }
 
 // A save went through: on to the next step, with the saved draft as the base of the next save.

@@ -289,6 +289,10 @@ test("kept inputs go to later steps' requests and survive a reload; others stay 
   assert.deepEqual(restore(JSON.stringify(forged), WIZARD).kept, { other: "y" });
   // A fresh start forgets them.
   assert.deepEqual(start(WIZARD, {}).kept, {});
+  // What was sent counts, not an edit made while the request was on its way.
+  const sent = { flavour: "sweet" };
+  const edited = setInput(setInput(at("details"), "flavour", "sweet"), "flavour", "sour");
+  assert.deepEqual(next(edited, OK, sent).kept, { flavour: "sweet" });
 });
 
 test("fieldNode finds a described field by its dotted path", () => {
