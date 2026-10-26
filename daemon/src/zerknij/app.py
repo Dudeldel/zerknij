@@ -16,6 +16,7 @@ from aiohttp import web
 from zerknij import __version__, logging_setup, paths
 from zerknij.actions.refresh import register_refresh
 from zerknij.actions.session import register_session_actions
+from zerknij.actions.settings import register_settings_actions
 from zerknij.api import server as api_server
 from zerknij.api.auth import TokenFileError
 from zerknij.api.clients import ClientHub
@@ -42,7 +43,7 @@ from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability, Platform, current_platform, processes
 from zerknij.secrets import Secrets
 from zerknij.settings import settings_routes
-from zerknij.settings.access import load_cookie_key
+from zerknij.settings.access import LoginCodes, load_cookie_key
 from zerknij.settings.api import SettingsApi
 from zerknij.settings.status import StatusBoard
 from zerknij.settings.wizard import WizardEnv
@@ -148,6 +149,12 @@ class Daemon:
             self._release_now()
             raise
         register_session_actions(self.registry, self.session)
+        # One-time panel login codes: from the API (`zerknij settings`) and the `settings.open`
+        # action alike.
+        self.login_codes = LoginCodes(self.clock)
+        register_settings_actions(
+            self.registry, config=config, codes=self.login_codes, launcher=self.platform.launcher
+        )
 
         daemon_info = DaemonHealth(version=__version__, started_at=self.clock.now())
         self.supervisor.add(
@@ -225,6 +232,7 @@ class Daemon:
                     texts=Texts(config.ui.language, core_catalog(config.ui.language)),
                     listen_host=config.api.host,
                     api=self.settings_api,
+                    codes=self.login_codes,
                 ),
             ],
         )

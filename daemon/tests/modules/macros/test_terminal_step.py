@@ -405,7 +405,7 @@ async def test_daemon_without_terminal_has_no_terminal_step(
             "ok": False,
             "steps": [{"index": 0, "ok": False, "skipped": False, "error": unavailable}],
         }
-        (entry,) = macros_info(daemon)
+        (entry, _settings) = macros_info(daemon)
         assert entry["last_run"]["error"] == unavailable
     finally:
         await daemon.stop()

@@ -222,7 +222,7 @@ Topic `mail` (unread from the Inbox of each configured account in Thunderbird, `
 
 ## Desktop (M7)
 
-Topics `media` (player) and `mic` (microphone), actions `media.*`, `mic.*`, `session.lock` (screen lock like Super+L) and `macro.run`, the `macros` topic with macros from the config and built-in ones (`standup` labelled "Podsumowanie wczoraj", `branch.open_ticket`; the `branch.open_pr` action has no macro) and the `macro.finished` event. Each machine has its own `macros` section (with `items`, `board` and `standup`) in `config.yaml`. Add them only once the service runs M7 code (`uv run zerknij install-service`): older code rejects unknown keys, and the service stays `failed`.
+Topics `media` (player) and `mic` (microphone), actions `media.*`, `mic.*`, `session.lock` (screen lock like Super+L) and `macro.run`, the `macros` topic with macros from the config and built-in ones (`standup` labelled "Podsumowanie wczoraj", `branch.open_ticket`, `settings.open` labelled "Ustawienia daemona", which opens the settings panel in the browser as `zerknij settings` does; the `branch.open_pr` action has no macro) and the `macro.finished` event. Each machine has its own `macros` section (with `items`, `board` and `standup`) in `config.yaml`. Add them only once the service runs M7 code (`uv run zerknij install-service`): older code rejects unknown keys, and the service stays `failed`.
 
 ### Media
 
@@ -283,8 +283,8 @@ The Macros screen shows three favourite macros as status rows and the "Wszystkie
 
 - **`icon`:** optional icon name of a macro from the config, one of the 53 names listed below (glyphs from https://fonts.google.com/icons). A name outside the list is a config error.
 - **`color`:** optional macro color, the same set as Chrome tab group colors: `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`.
-- **`macros.board.favorites`:** list of macro ids shown as favourites, at most 3, in the given order. An id is a macro id from `macros.items` or a built-in macro (`standup`, `branch.open_ticket`). A repeated or unknown id is a config error. A built-in macro without its section (`standup` without `macros.standup`, `branch.open_ticket` without `atlassian.jira`) is simply skipped, so one list works on several machines. Without `macros.board` the favourites are the first three macros (in order: macros from the config, `standup`, `branch.open_ticket`). An explicit empty list (`favorites: []`) leaves only the "Wszystkie" tile.
-- Built-in macros have a fixed look: `standup` (`record_voice_over`, `purple`) and `branch.open_ticket` (`confirmation_number`, `blue`).
+- **`macros.board.favorites`:** list of macro ids shown as favourites, at most 3, in the given order. An id is a macro id from `macros.items` or a built-in macro (`standup`, `branch.open_ticket`, `settings.open`). A repeated or unknown id is a config error. A built-in macro without its section (`standup` without `macros.standup`, `branch.open_ticket` without `atlassian.jira`) is simply skipped, so one list works on several machines. Without `macros.board` the favourites are the first three macros (in order: macros from the config, `standup`, `branch.open_ticket`). An explicit empty list (`favorites: []`) leaves only the "Wszystkie" tile.
+- Built-in macros have a fixed look: `standup` (`record_voice_over`, `purple`), `branch.open_ticket` (`confirmation_number`, `blue`) and `settings.open` (`settings`, `grey`). Without `macros.board`, the first three available macros are the favourites, so with fewer than three of your own "Ustawienia daemona" is among them.
 
 Icons (53): `mail`, `chat`, `forum`, `sms`, `event`, `schedule`, `videocam`, `music_note`, `mic`, `lock`, `task_alt`, `refresh`, `open_in_new`, `bolt`, `rocket_launch`, `record_voice_over`, `confirmation_number`, `merge`, `smart_toy`, `sync`, `history`, `apps`, `language`, `link`, `home`, `work`, `code`, `terminal`, `folder`, `description`, `bug_report`, `build`, `settings`, `search`, `cloud`, `database`, `dns`, `shopping_cart`, `payments`, `receipt_long`, `account_balance`, `school`, `star`, `favorite`, `bookmark`, `calendar_month`, `call`, `groups`, `person`, `photo_camera`, `monitoring`, `dashboard`, `map`.
 
@@ -505,6 +505,7 @@ Edits stay in the panel's tab, across its pages, until "Wgraj zmiany" in the bar
 | repos with reviews outside `atlassian.bitbucket.repos` | `uv run zerknij doctor --discover-repos` |
 | open a ticket in Chrome | `uv run zerknij action jira.open '{"key": "DEMO-101"}'` |
 | ticket from the current `atlassian.dev_repo` branch | `uv run zerknij action branch.open_ticket` |
+| settings panel in the browser (the "Ustawienia daemona" macro) | `uv run zerknij action settings.open` |
 | messenger counters | `uv run zerknij state messengers` |
 | Messenger or WhatsApp tab | `uv run zerknij action messengers.open '{"app": "messenger"}'` |
 | join a meeting | `uv run zerknij action meet.join '{"event_id": "<id from state calendar>"}'` |

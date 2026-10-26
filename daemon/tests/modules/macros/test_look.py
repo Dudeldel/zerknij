@@ -28,6 +28,7 @@ def test_builtin_looks_use_known_icons_and_colors() -> None:
     assert BUILTIN_LOOKS == {
         "standup": ("record_voice_over", "purple"),
         "branch.open_ticket": ("confirmation_number", "blue"),
+        "settings.open": ("settings", "grey"),
     }
     for icon, color in BUILTIN_LOOKS.values():
         assert icon in MACRO_ICONS

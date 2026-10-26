@@ -176,6 +176,26 @@ def branch_macros(
     ]
 
 
+SETTINGS_MACRO_ID = "settings.open"
+SETTINGS_MACRO_LABEL = "Ustawienia daemona"
+
+
+def settings_macro(
+    executors: Mapping[str, StepExecutor], *, active: Callable[[], bool]
+) -> StepsMacro:
+    """The settings panel in the browser: the core's `settings.open` action as the only step
+    (always registered; it answers `unavailable` where the panel cannot open)."""
+    return StepsMacro(
+        SETTINGS_MACRO_ID,
+        SETTINGS_MACRO_LABEL,
+        [ActionStep(name=SETTINGS_MACRO_ID)],
+        executors,
+        active=active,
+        icon=BUILTIN_LOOKS[SETTINGS_MACRO_ID][0],
+        color=BUILTIN_LOOKS[SETTINGS_MACRO_ID][1],
+    )
+
+
 def launch_executor(launcher: AppLauncher) -> StepExecutor:
     """`launch` step: a program through the `AppLauncher` (login shell, decision 3),
     `skip_if_running`.

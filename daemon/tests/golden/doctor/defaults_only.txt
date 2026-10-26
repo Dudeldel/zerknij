@@ -15,7 +15,7 @@
 ✔ mic: alsa_input.test, wyciszony: nie
 ✔ statystyki komputera: temperatura CPU: coretemp: Package id 0; sieć: enp0s31f6, wlp0s20f3; dysk <tmp>/stats/disk: <pct>%
 ✔ moduł discord: Brak sekcji discord w config.yaml
-✔ ulubione makra: brak (tylko „Wszystkie”)
+✔ ulubione makra: settings.open
 ✔ ekran USB: ModemManager: nieaktywny
 ✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
 ✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]

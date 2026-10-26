@@ -106,7 +106,9 @@ async def test_macro_run_over_http_ws_and_lock(private_bus: str, tmp_path: Path)
             assert event["data"] == {"id": "demo", "ok": True, "result": body["result"]}
 
             response = await http.get(f"{url}/api/v1/state")
-            (demo, lockable) = (await response.json())["topics"]["macros"]["data"]["macros"]
+            (demo, lockable, _settings) = (await response.json())["topics"]["macros"]["data"][
+                "macros"
+            ]
             assert (demo["id"], demo["label"], demo["running"]) == ("demo", "Demo", False)
             assert demo["last_run"]["ok"] is True
             assert demo["last_run"]["error"] is None
@@ -156,7 +158,7 @@ async def test_last_run_survives_restart(private_bus: str, tmp_path: Path) -> No
     again = make_daemon(NO_BUS, db_path, macros=[DEMO])
     await again.start()
     try:
-        (demo,) = macros_info(again)
+        (demo, _settings) = macros_info(again)
         assert demo["running"] is False
         assert demo["last_run"]["ok"] is True
     finally:
@@ -197,10 +199,11 @@ async def test_builtin_branch_macros_follow_config_macros(tmp_path: Path) -> Non
     )
     try:
         start_macros(daemon)
-        assert macro_ids(daemon) == ["demo", "branch.open_ticket"]
+        assert macro_ids(daemon) == ["demo", "branch.open_ticket", "settings.open"]
         assert [(item["id"], item["label"]) for item in macros_info(daemon)] == [
             ("demo", "Demo"),
             ("branch.open_ticket", "Ticket z gałęzi"),
+            ("settings.open", "Ustawienia daemona"),
         ]
     finally:
         await daemon.stop()
@@ -210,7 +213,7 @@ async def test_without_atlassian_no_branch_macros(tmp_path: Path) -> None:
     daemon = make_daemon(NO_BUS, tmp_path / "state.db")
     try:
         start_macros(daemon)
-        assert macro_ids(daemon) == []
+        assert macro_ids(daemon) == ["settings.open"]  # the only built-in that needs no module
         assert "macro.run" in daemon.registry.names()
     finally:
         await daemon.stop()

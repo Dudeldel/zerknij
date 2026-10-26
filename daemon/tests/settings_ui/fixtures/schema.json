@@ -147,7 +147,8 @@
   "macro_look": {
     "builtin_ids": [
       "standup",
-      "branch.open_ticket"
+      "branch.open_ticket",
+      "settings.open"
     ],
     "colors": [
       "grey",

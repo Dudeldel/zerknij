@@ -27,6 +27,7 @@ from zerknij.modules.macros.steps import (
     StepsMacro,
     action_executor,
     branch_macros,
+    settings_macro,
     step_executors,
     wait_executor,
 )
@@ -436,6 +437,16 @@ async def test_branch_open_ticket_macro_calls_its_action_as_only_step() -> None:
     (open_ticket,) = branch_macros(registry.names(), executors, active=lambda: True)
     outcome = await open_ticket.run()
     assert calls == ["branch.open_ticket"]
+    assert outcome.result == {"ok": True, "steps": [ok_step(0)]}
+
+
+async def test_settings_macro_calls_the_settings_action() -> None:
+    registry, calls = branch_registry("settings.open")
+    executors: dict[str, StepExecutor] = {"action": action_executor(registry)}
+    macro = settings_macro(executors, active=lambda: True)
+    assert (macro.id, macro.label) == ("settings.open", "Ustawienia daemona")
+    outcome = await macro.run()
+    assert calls == ["settings.open"]
     assert outcome.result == {"ok": True, "steps": [ok_step(0)]}
 
 

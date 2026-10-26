@@ -541,7 +541,11 @@ APP_RESTRICTED = {
         "zerknij.sources.session_logic",
         "zerknij.sources.health",
     ),
-    "zerknij.actions": ("zerknij.actions.session", "zerknij.actions.refresh"),
+    "zerknij.actions": (
+        "zerknij.actions.session",
+        "zerknij.actions.refresh",
+        "zerknij.actions.settings",
+    ),
     "zerknij.hubs": ("zerknij.hubs.base", "zerknij.hubs.protocol"),
 }
 

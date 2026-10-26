@@ -75,6 +75,7 @@ FAVORITES_MAX = 3
 BUILTIN_LOOKS: dict[str, tuple[str, str]] = {
     "standup": ("record_voice_over", "purple"),
     "branch.open_ticket": ("confirmation_number", "blue"),
+    "settings.open": ("settings", "grey"),
 }
 
 

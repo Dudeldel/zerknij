@@ -478,7 +478,7 @@ async def test_daemon_registers_standup_after_config_macros(tmp_path: Path) -> N
     daemon = standup_daemon(NO_BUS, tmp_path, [tmp_path / "brak"])
     try:
         start_macros(daemon)
-        assert macro_ids(daemon) == ["inne", "standup", "branch.open_ticket"]
+        assert macro_ids(daemon) == ["inne", "standup", "branch.open_ticket", "settings.open"]
     finally:
         await daemon.stop()
 

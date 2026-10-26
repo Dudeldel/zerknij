@@ -30,7 +30,7 @@ STEP_KINDS: tuple[str, ...] = (
     "wait",
 )
 # Built-in macros are created in the daemon; the config cannot take their ids.
-BUILTIN_MACRO_IDS: tuple[str, ...] = ("standup", "branch.open_ticket")
+BUILTIN_MACRO_IDS: tuple[str, ...] = ("standup", "branch.open_ticket", "settings.open")
 DEFAULT_EXCLUDE_BRANCHES: list[str] = [
     "origin/HEAD",
     "origin/master",

@@ -279,11 +279,13 @@ async def check_standup(
 def check_favorites(macros: MacrosSection, branch_actions: Collection[str]) -> Check:
     """Favorite macros the daemon will publish in the `macros` topic (no I/O)."""
     # Macros available as in the engine: from the config, then `standup`, then the `branch.*`
-    # macros of the actions `BranchInfo` registered (`branch.open_ticket` with `atlassian.jira`).
+    # macros of the actions `BranchInfo` registered (`branch.open_ticket` with `atlassian.jira`),
+    # then `settings.open` (always).
     available = [macro.id for macro in macros.items]
     missing_section = {
         "standup": "standup" if macros.standup is None else None,
         "branch.open_ticket": None if "branch.open_ticket" in branch_actions else "atlassian.jira",
+        "settings.open": None,
     }
     available += [macro_id for macro_id in BUILTIN_MACRO_IDS if missing_section[macro_id] is None]
     skipped: list[Message] = []

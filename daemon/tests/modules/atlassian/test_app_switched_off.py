@@ -38,6 +38,6 @@ def test_configured_parts_without_secrets_do_not_stop_the_start(tmp_path: Path) 
         names = daemon.registry.names()
         assert not {"jira.open", "bitbucket.open", "branch.open_ticket"} & set(names)
         start_macros(daemon)
-        assert macro_ids(daemon) == []  # no branch macros without `BranchInfo`
+        assert macro_ids(daemon) == ["settings.open"]  # no branch macros without `BranchInfo`
     finally:
         daemon.db.close()

@@ -528,7 +528,7 @@ def test_favorites_default_with_jira_only_ends_with_open_ticket() -> None:
     config = make_config(macros=wait_macros("a"), jira=jira_config())
     assert (
         line(check_favorites(section(config), branch_actions(config)))
-        == "✔ ulubione makra: a, branch.open_ticket"
+        == "✔ ulubione makra: a, branch.open_ticket, settings.open"
     )
 
 
@@ -582,10 +582,8 @@ def test_favorites_all_skipped_has_no_published_ids() -> None:
 
 
 def test_favorites_without_any_macros() -> None:
-    assert (
-        line(check_favorites(MacrosSection(), frozenset()))
-        == "✔ ulubione makra: brak (tylko „Wszystkie”)"
-    )
+    # Only the built-in that needs no module.
+    assert line(check_favorites(MacrosSection(), frozenset())) == "✔ ulubione makra: settings.open"
 
 
 # --- service PATH and the program check limit ---

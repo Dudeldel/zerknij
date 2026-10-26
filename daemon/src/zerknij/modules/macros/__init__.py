@@ -22,7 +22,12 @@ from zerknij.modules.macros.engine import TOPIC, MacroEngine
 from zerknij.modules.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS, MacroLook
 from zerknij.modules.macros.model import MacrosData
 from zerknij.modules.macros.standup import StandupMacro, ticket_pattern
-from zerknij.modules.macros.steps import StepsMacro, branch_macros, step_executors
+from zerknij.modules.macros.steps import (
+    StepsMacro,
+    branch_macros,
+    settings_macro,
+    step_executors,
+)
 from zerknij.platform.base import Capability
 
 __all__ = ["MACROS_SECTION", "MACRO_LOOK", "MODULE", "MacroLook"]
@@ -84,6 +89,7 @@ def _build(ctx: ModuleContext[MacrosSection, SecretsModel]) -> ModuleParts:
     branch_actions = branch.branch_actions() if branch is not None else frozenset()
     for builtin in branch_macros(branch_actions, executors, active=active):
         engine.add(builtin)
+    engine.add(settings_macro(executors, active=active))
     register_macro_actions(ctx.registry, engine)
     return ModuleParts(
         checks=macros_checks(

@@ -124,7 +124,7 @@ def test_constants() -> None:
         "action",
         "wait",
     )
-    assert BUILTIN_MACRO_IDS == ("standup", "branch.open_ticket")
+    assert BUILTIN_MACRO_IDS == ("standup", "branch.open_ticket", "settings.open")
     assert DEFAULT_STEP_TIMEOUT_S == 30.0
     assert WAIT_TIMEOUT_MARGIN_S == 5.0
     assert MAX_STEP_TIMEOUT_S == 600.0

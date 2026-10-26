@@ -218,7 +218,7 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
     daemon, fake, desktop_bus, tabs_dir = m7
     assert desktop_bus.session is not None
     url = f"http://127.0.0.1:{daemon.server.bound_port}"
-    assert macro_ids(daemon) == ["startup", "standup", "branch.open_ticket"]
+    assert macro_ids(daemon) == ["startup", "standup", "branch.open_ticket", "settings.open"]
     await wait_until(functools.partial(session_active, daemon), timeout=3)
     await wait_until(lambda: (topic_data(daemon, "media") or {}).get("available") is True)
     await wait_until(lambda: topic_data(daemon, "mic") is not None)
@@ -286,6 +286,7 @@ async def test_m7_assembly(m7: tuple[Daemon, Desktop, Any, Path]) -> None:
                     "startup",
                     "standup",
                     "branch.open_ticket",
+                    "settings.open",
                 ]
                 assert macros[0]["last_run"]["ok"] is True
 

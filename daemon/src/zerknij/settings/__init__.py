@@ -29,13 +29,15 @@ def settings_routes(
     listen_host: str,
     panel_files: PanelFiles | None = None,
     api: SettingsApi | None = None,
+    codes: LoginCodes | None = None,
 ) -> list[web.RouteDef]:
     """Every route under `/settings/` and `/api/v1/settings/`, in matching order.
 
     Only `POST /api/v1/settings/code` keeps the API token; every other route is behind the
     `SettingsGuard`. The catch-alls come last, so any path under the two prefixes gets the guard
     (401 without a cookie) before its 404. Later routes (the settings API, the OAuth callback,
-    which needs no cookie) go before the catch-alls. `api` is the settings API (`settings.api`).
+    which needs no cookie) go before the catch-alls. `api` is the settings API (`settings.api`);
+    `codes` the login codes, shared with the `settings.open` action.
     """
     panel = panel_files if panel_files is not None else load_panel_files(texts)
     guard = SettingsGuard(key, clock, texts=texts, headers=panel.headers)
@@ -47,7 +49,7 @@ def settings_routes(
         return guard.protect(handler, api=True)
 
     return [
-        *access_routes(guard, LoginCodes(clock), listen_host=listen_host),
+        *access_routes(guard, codes or LoginCodes(clock), listen_host=listen_host),
         *(api.routes(protect_api) if api is not None else []),
         *([oauth_callback_route(guard, api.wizard.complete)] if api is not None else []),
         web.get("/settings/", guard.protect(panel.index)),
