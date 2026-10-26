@@ -269,12 +269,15 @@ class InfoStep(_Step):
 @dataclass(frozen=True)
 class Input:
     """A form input that is not a config field: text, a text area (`upload`: or a file read into
-    it), or a select of fixed `options`."""
+    it), or a select of fixed `options`. `keep`: the panel sends its value with every later step's
+    request too (in `ctx.inputs`, e.g. which account the wizard sets up), and keeps it across a
+    restart and an OAuth trip; so only for text or a select, never for a secret."""
 
     key: str
     kind: Literal["text", "textarea", "select"]
     options: tuple[str, ...] = ()
     upload: bool = False
+    keep: bool = False
 
     def __post_init__(self) -> None:
         _check_key(self.key, "input")
@@ -290,6 +293,8 @@ class Input:
             raise ValueError(f"input {self.key!r}: duplicate options")
         if self.upload and self.kind != "textarea":
             raise ValueError(f"input {self.key!r}: upload needs a textarea")
+        if self.keep and self.kind == "textarea":
+            raise ValueError(f"input {self.key!r}: a textarea is not kept (it may hold a secret)")
 
 
 @dataclass(frozen=True)
@@ -328,6 +333,7 @@ class FormStep(_Step):
                     "kind": item.kind,
                     "options": list(item.options),
                     "upload": item.upload,
+                    "keep": item.keep,
                 }
                 for item in self.inputs
             ],

@@ -140,12 +140,15 @@ function Values({ values, t }) {
 function Inputs({ owner, step, state, update, t }) {
   return step.inputs.map((input) => {
     const id = `wizard-${owner}-${step.key}-${input.key}`;
-    const value = state.inputs[input.key] ?? "";
+    // A kept input shows its value from an earlier pass (it is sent with the request anyway).
+    const value = state.inputs[input.key] ?? (input.keep ? state.kept[input.key] : undefined) ?? "";
     const set = (text) => update((s) => setInput(s, input.key, text));
     const label = t(`${owner}.setup.${step.key}.${input.key}`);
     let control;
     if (input.kind === "select") {
+      // Nothing chosen yet: an empty first entry, so what is shown is what is sent.
       control = html`<select id=${id} onChange=${(event) => set(event.currentTarget.value)}>
+        ${value === "" ? html`<option value="" selected disabled>—</option>` : null}
         ${input.options.map(
           (option) => html`<option value=${option} selected=${option === value}>
             ${t(`${owner}.setup.${step.key}.${input.key}.${option}`)}

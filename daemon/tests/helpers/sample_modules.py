@@ -199,7 +199,7 @@ def sample_setup(wizard: SampleWizard | None = None) -> SetupSpec:
                 secret_fields=("token",),
                 inputs=(
                     Input("note", "text"),
-                    Input("flavour", "select", options=("sweet", "sour")),
+                    Input("flavour", "select", options=("sweet", "sour"), keep=True),
                     Input("blob", "textarea", upload=True),
                 ),
                 links=(Link("sample.setup.details.create", "https://example.com/tokens", "token"),),

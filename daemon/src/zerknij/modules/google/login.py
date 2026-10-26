@@ -13,8 +13,9 @@ import stat
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 from google_auth_oauthlib.flow import InstalledAppFlow, WSGITimeoutError
 from oauthlib.oauth2 import AccessDeniedError, OAuth2Error
@@ -44,7 +45,7 @@ def _fail(message: str, code: int = 1) -> int:
 
 
 @contextmanager
-def _relaxed_token_scope() -> Iterator[None]:
+def relaxed_token_scope() -> Iterator[None]:
     """Partial consent does not end with an oauthlib exception; we check the granted scopes
     ourselves.
     """
@@ -85,6 +86,47 @@ def _granted(credentials: Any) -> list[str]:
 
 def _non_empty_str(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
+
+
+ConsentProblem = Literal["no_refresh_token", "missing_scopes", "no_identity", "other_email"]
+
+
+@dataclass(frozen=True)
+class ConsentResult:
+    """What a finished consent gave: `problem` is None when the token can be saved (`info`).
+
+    `missing`: the requested scopes not granted (`missing_scopes`); `email`: the signed-in
+    address (also for `other_email`).
+    """
+
+    problem: ConsentProblem | None
+    missing: tuple[str, ...] = ()
+    email: str | None = None
+    info: dict[str, Any] | None = None
+
+
+def check_consent(credentials: Any, scopes: Sequence[str], expected_email: str) -> ConsentResult:
+    """The checks of a consent (`auth google` and the panel's wizard): a refresh token, every
+    requested scope granted, an ID token with the address and the account id, the address equal
+    to `expected_email`. With no problem, `info` is the token file's content."""
+    if not credentials.refresh_token:
+        return ConsentResult("no_refresh_token")
+    granted = _granted(credentials)
+    missing = tuple(scope for scope in scopes if scope not in granted)
+    if missing:
+        return ConsentResult("missing_scopes", missing=missing)
+    claims = _id_token_claims(credentials.id_token) or {}
+    email = _non_empty_str(claims.get("email"))
+    subject = _non_empty_str(claims.get("sub"))
+    if email is None or subject is None:
+        return ConsentResult("no_identity")
+    if email.casefold() != expected_email.casefold():
+        return ConsentResult("other_email", email=email)
+    info = json.loads(credentials.to_json())
+    info["scopes"] = sorted(set(granted))
+    info["email"] = email
+    info["sub"] = subject
+    return ConsentResult(None, email=email, info=info)
 
 
 def auth_google(
@@ -137,7 +179,7 @@ def auth_google(
         )
 
     try:
-        with _relaxed_token_scope():
+        with relaxed_token_scope():
             # Any: the `Credentials` methods (e.g. to_json) have no type annotations.
             credentials: Any = flow.run_local_server(
                 host="127.0.0.1",
@@ -163,34 +205,29 @@ def auth_google(
     except KeyboardInterrupt:
         return _fail("Przerwano; nic nie zapisano.")
 
-    if not credentials.refresh_token:
-        return _fail(
-            "Google nie zwrócił refresh tokenu. Usuń dostęp aplikacji Zerknij na "
-            f"{PERMISSIONS_URL} i powtórz logowanie. {retry}"
-        )
-    granted = _granted(credentials)
-    missing = [scope for scope in scopes if scope not in granted]
-    if missing:
-        lines = "\n".join(f"  - {scope}" for scope in missing)
-        return _fail(
-            f"Nie przyznano wszystkich uprawnień, nic nie zapisano. Brakuje:\n{lines}\n"
-            f"Na ekranie zgody zaznacz wszystkie uprawnienia. {retry}"
-        )
-    claims = _id_token_claims(credentials.id_token) or {}
-    email = _non_empty_str(claims.get("email"))
-    subject = _non_empty_str(claims.get("sub"))
-    if email is None or subject is None:
-        return _fail(f"Google nie zwrócił tokenu ID z adresem i identyfikatorem konta. {retry}")
-    if email.casefold() != expected_email.casefold():
-        return _fail(
-            f"Zalogowano jako {email}, a google.accounts.{account}.email to {expected_email}. "
-            f"Nic nie zapisano. Wybierz właściwe konto w przeglądarce albo popraw config. {retry}"
-        )
-
-    info = json.loads(credentials.to_json())
-    info["scopes"] = sorted(set(granted))
-    info["email"] = email
-    info["sub"] = subject
+    consent = check_consent(credentials, scopes, expected_email)
+    match consent.problem:
+        case "no_refresh_token":
+            return _fail(
+                "Google nie zwrócił refresh tokenu. Usuń dostęp aplikacji Zerknij na "
+                f"{PERMISSIONS_URL} i powtórz logowanie. {retry}"
+            )
+        case "missing_scopes":
+            lines = "\n".join(f"  - {scope}" for scope in consent.missing)
+            return _fail(
+                f"Nie przyznano wszystkich uprawnień, nic nie zapisano. Brakuje:\n{lines}\n"
+                f"Na ekranie zgody zaznacz wszystkie uprawnienia. {retry}"
+            )
+        case "no_identity":
+            return _fail(f"Google nie zwrócił tokenu ID z adresem i identyfikatorem konta. {retry}")
+        case "other_email":
+            return _fail(
+                f"Zalogowano jako {consent.email}, a google.accounts.{account}.email to "
+                f"{expected_email}. Nic nie zapisano. Wybierz właściwe konto w przeglądarce "
+                f"albo popraw config. {retry}"
+            )
+    info, email = consent.info, consent.email
+    assert info is not None and email is not None  # no problem: both set
     token_file = paths.google_token_file(account)
     try:
         write_token_file(token_file, info)

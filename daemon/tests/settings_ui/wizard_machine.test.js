@@ -35,7 +35,10 @@ const WIZARD = Object.freeze({
       key: "details",
       fields: ["level", "nested.inner"],
       secret_fields: ["token"],
-      inputs: [{ key: "note", kind: "text", options: [], upload: false }],
+      inputs: [
+        { key: "note", kind: "text", options: [], upload: false, keep: false },
+        { key: "flavour", kind: "select", options: ["sweet", "sour"], upload: false, keep: true },
+      ],
       submit: true,
     },
     { kind: "check", key: "probe" },
@@ -263,6 +266,29 @@ test("request bodies carry the draft, the typed secrets and the step's inputs", 
     note: "hi",
     query: "al",
   });
+});
+
+test("kept inputs go to later steps' requests and survive a reload; others stay behind", () => {
+  let state = setInput(at("details"), "flavour", "sour");
+  state = setInput(state, "note", "zz-not-kept");
+  // A failed outcome keeps nothing.
+  assert.deepEqual(next(state, FAILED).kept, {});
+  state = next(state, OK);
+  assert.equal(current(state).key, "probe");
+  assert.deepEqual(state.kept, { flavour: "sour" });
+  assert.deepEqual(requestBody(state, "run").inputs, { flavour: "sour" });
+  // On through the steps, and back to the form, where typing it again replaces it.
+  state = next(state, OK);
+  assert.deepEqual(state.kept, { flavour: "sour" });
+  const text = persist(state);
+  assert.ok(!text.includes("zz-not-kept"));
+  assert.deepEqual(restore(text, WIZARD).kept, { flavour: "sour" });
+  // Only text values come back from storage.
+  const forged = JSON.parse(text);
+  forged.kept = { flavour: { x: 1 }, other: "y" };
+  assert.deepEqual(restore(JSON.stringify(forged), WIZARD).kept, { other: "y" });
+  // A fresh start forgets them.
+  assert.deepEqual(start(WIZARD, {}).kept, {});
 });
 
 test("fieldNode finds a described field by its dotted path", () => {

@@ -64,6 +64,10 @@ def test_inputs_and_links_are_checked() -> None:
     with pytest.raises(ValueError, match="upload"):
         Input("note", "text", upload=True)
     Input("blob", "textarea", upload=True)
+    # A kept input travels to later steps and survives a reload: never a text area.
+    Input("account", "select", options=("a", "b"), keep=True)
+    with pytest.raises(ValueError, match="kept"):
+        Input("blob", "textarea", keep=True)
     with pytest.raises(ValueError, match="empty"):
         FormStep("form")
     with pytest.raises(ValueError, match="url"):
@@ -137,9 +141,15 @@ def test_wizard_json_has_no_handlers() -> None:
         "fields": ["level"],
         "secret_fields": ["token"],
         "inputs": [
-            {"key": "note", "kind": "text", "options": [], "upload": False},
-            {"key": "flavour", "kind": "select", "options": ["sweet", "sour"], "upload": False},
-            {"key": "blob", "kind": "textarea", "options": [], "upload": True},
+            {"key": "note", "kind": "text", "options": [], "upload": False, "keep": False},
+            {
+                "key": "flavour",
+                "kind": "select",
+                "options": ["sweet", "sour"],
+                "upload": False,
+                "keep": True,
+            },
+            {"key": "blob", "kind": "textarea", "options": [], "upload": True, "keep": False},
         ],
         "links": [
             {

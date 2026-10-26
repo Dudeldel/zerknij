@@ -1,5 +1,5 @@
-"""Google: accounts, Calendar with `meeting.soon` reminders, Chat, Tasks, `meet.join` and
-`zerknij auth google`.
+"""Google: accounts, Calendar with `meeting.soon` reminders, Chat, Tasks, `meet.join`,
+`zerknij auth google` and the settings panel's wizard (`setup.py`).
 
 An account is created once per name and shared by its topics, each topic with its own HTTP
 client. A missing token file does not stop startup: the account's topics get an `auth` error
@@ -22,6 +22,7 @@ from zerknij.modules.google.checks import google_checks
 from zerknij.modules.google.config import GOOGLE_SECTION, GoogleAccountName, GoogleSection
 from zerknij.modules.google.login import AUTH_GOOGLE_COMMAND
 from zerknij.modules.google.meet import register_meet_actions
+from zerknij.modules.google.setup import GOOGLE_SETUP
 from zerknij.modules.google.tasks import (
     TasksClient,
     TasksData,
@@ -146,4 +147,5 @@ MODULE: Module[GoogleSection, SecretsModel] = Module(
     requires=(URL_OPENER,),
     optional_requires=(MEET_JOIN,),
     commands=(AUTH_GOOGLE_COMMAND,),
+    setup=GOOGLE_SETUP,
 )

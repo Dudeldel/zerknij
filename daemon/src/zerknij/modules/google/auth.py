@@ -1,4 +1,4 @@
-"""Google OAuth scopes and the account token file (spec §4.3, §7.7-§7.9).
+"""Google OAuth scopes, the account token file and the OAuth client file (spec §4.3, §7.7-§7.9).
 
 The token file (`paths.google_token_file`) is a single JSON map: keys from
 `google.oauth2.credentials.Credentials.to_json()`, where `scopes` are the granted scopes,
@@ -11,6 +11,7 @@ import os
 import secrets
 import stat
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TypeGuard
 
@@ -123,8 +124,67 @@ def write_token_file(path: Path, info: Mapping[str, Any]) -> None:
 
     On error the previous file stays, and the temporary file is removed.
     """
+    _write_private(path, json.dumps(dict(info), indent=2, sort_keys=True).encode("utf-8"))
+
+
+def write_client_file(path: Path, data: bytes) -> None:
+    """The OAuth client file (it holds the client secret), written as the token file is: 0600,
+    atomically."""
+    _write_private(path, data)
+
+
+ClientProblem = Literal["invalid", "web"]
+
+
+class ClientJsonError(Exception):
+    """A client JSON the wizard cannot use: not JSON or incomplete (`invalid`), or a "Web
+    application" client (`web`). The message is constant, without the file content."""
+
+    def __init__(self, problem: ClientProblem) -> None:
+        super().__init__(f"client JSON: {problem}")
+        self.problem: ClientProblem = problem
+
+
+@dataclass(frozen=True)
+class ClientInfo:
+    """What a Desktop app client JSON names (its secret stays in the file)."""
+
+    client_id: str
+
+
+_CLIENT_KEYS = ("client_id", "client_secret", "auth_uri", "token_uri")
+
+
+def parse_client_json(text: str) -> ClientInfo:
+    """The client JSON downloaded from the Google Cloud console for a "Desktop app" client
+    (`{"installed": {...}}` with `client_id`, `client_secret`, `auth_uri`, `token_uri`).
+    ClientJsonError otherwise."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise ClientJsonError("invalid") from None
+    if not isinstance(data, dict):
+        raise ClientJsonError("invalid")
+    installed = data.get("installed")
+    if not isinstance(installed, dict):
+        raise ClientJsonError("web" if isinstance(data.get("web"), dict) else "invalid")
+    if not all(isinstance(installed.get(key), str) and installed[key] for key in _CLIENT_KEYS):
+        raise ClientJsonError("invalid")
+    return ClientInfo(client_id=installed["client_id"])
+
+
+def client_file_ready(path: Path) -> bool:
+    """Whether the account's client file is a regular file with mode 600 (as `auth google` and
+    the wizard's consent require)."""
+    try:
+        status = path.stat()
+    except OSError:
+        return False
+    return stat.S_ISREG(status.st_mode) and stat.S_IMODE(status.st_mode) == 0o600
+
+
+def _write_private(path: Path, data: bytes) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    data = json.dumps(dict(info), indent=2, sort_keys=True).encode("utf-8")
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600)
     try:
