@@ -308,7 +308,8 @@ def render_page(
     refresh_to: str | None = None,
     link: tuple[str, Message] | None = None,
 ) -> str:
-    """A minimal page (no scripts, no styles) with the panel title and the text of `message`.
+    """A minimal page (no scripts, no styles; dark through `color-scheme`) with the panel title and
+    the text of `message`.
 
     With `refresh_to`, the page navigates there at once (`<meta http-equiv="refresh">`) and links
     to it (with the title as its text). `link` (a path and its text) is a link after the text,
@@ -331,6 +332,8 @@ def render_page(
         f'<html lang="{escape(texts.language)}">\n'
         '<head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        # Dark as the panel, with no styles of its own.
+        '<meta name="color-scheme" content="dark">'
         f"{refresh}<title>{title}</title></head>\n"
         f"<body><main><h1>{title}</h1><p>{body}</p></main></body>\n"
         "</html>\n"

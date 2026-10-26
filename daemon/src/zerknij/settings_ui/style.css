@@ -1,32 +1,18 @@
 :root {
-  color-scheme: light dark;
+  /* Dark only (user decision 2026-10-26): the panel stays dark whatever the system theme. */
+  color-scheme: dark;
   font-family: system-ui, sans-serif;
   line-height: 1.4;
-  --bg: #ffffff;
-  --fg: #1d1d1f;
-  --muted: #5f6368;
-  --line: #d0d4d9;
-  --panel: #f4f6f8;
-  --accent: #1a66d2;
-  --accent-fg: #ffffff;
-  --error: #b3261e;
-  --error-bg: #fdecea;
-  --ok: #1e7b34;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #17181a;
-    --fg: #e8eaed;
-    --muted: #9aa0a6;
-    --line: #3c4043;
-    --panel: #202124;
-    --accent: #8ab4f8;
-    --accent-fg: #17181a;
-    --error: #f28b82;
-    --error-bg: #3b2321;
-    --ok: #81c995;
-  }
+  --bg: #17181a;
+  --fg: #e8eaed;
+  --muted: #9aa0a6;
+  --line: #3c4043;
+  --panel: #202124;
+  --accent: #8ab4f8;
+  --accent-fg: #17181a;
+  --error: #f28b82;
+  --error-bg: #3b2321;
+  --ok: #81c995;
 }
 
 body {
@@ -136,12 +122,6 @@ select {
   background-repeat: no-repeat;
   color: var(--fg);
   cursor: pointer;
-}
-
-@media (prefers-color-scheme: dark) {
-  select {
-    background-image: url("./select-arrow-dark.svg");
-  }
 }
 
 /* Text inputs, in forms and in wizards alike. */
