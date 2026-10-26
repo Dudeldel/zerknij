@@ -68,6 +68,15 @@ def test_inputs_and_links_are_checked() -> None:
         FormStep("form")
     with pytest.raises(ValueError, match="url"):
         Link("sample.setup.intro.link", "javascript:alert(1)")
+    # A link's field: a form step's own field or secret field, and never in an info step.
+    with pytest.raises(ValueError, match="link field"):
+        Link("sample.setup.form.create", "https://example.com", field="Not a path")
+    create = Link("sample.setup.form.create", "https://example.com", field="token")
+    FormStep("form", secret_fields=("token",), links=(create,))
+    with pytest.raises(ValueError, match="not in the form"):
+        FormStep("form", fields=("level",), links=(create,))
+    with pytest.raises(ValueError, match="form step"):
+        InfoStep("intro", links=(create,))
     with pytest.raises(ValueError, match="interval"):
         WaitStep("wait", lambda _ctx: None, interval_s=0)  # type: ignore[arg-type, return-value]
 
@@ -131,6 +140,13 @@ def test_wizard_json_has_no_handlers() -> None:
             {"key": "note", "kind": "text", "options": [], "upload": False},
             {"key": "flavour", "kind": "select", "options": ["sweet", "sour"], "upload": False},
             {"key": "blob", "kind": "textarea", "options": [], "upload": True},
+        ],
+        "links": [
+            {
+                "label_key": "sample.setup.details.create",
+                "url": "https://example.com/tokens",
+                "field": "token",
+            }
         ],
         "submit": True,
     }

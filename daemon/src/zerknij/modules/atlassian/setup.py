@@ -41,6 +41,7 @@ from zerknij.core.setup import (
     Choices,
     ChooseStep,
     FormStep,
+    Link,
     Option,
     SaveStep,
     SetupContext,
@@ -58,6 +59,9 @@ log = structlog.get_logger(__name__)
 
 GATEWAY = "https://api.atlassian.com/ex/jira/"
 TENANT_INFO_PATH = "/_edge/tenant_info"
+# Where both tokens are made ("Create API token with scopes"), linked next to each token field.
+TOKENS_URL = "https://id.atlassian.com/manage-profile/security/api-tokens"
+CREATE_TOKEN = "atlassian.setup.create_token"
 _CLOUD_ID = re.compile(r"[A-Za-z0-9-]{1,64}", re.ASCII)
 _SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*", re.ASCII)
 
@@ -336,6 +340,7 @@ SETUP = SetupSpec(
             "jira",
             fields=("jira.site",),
             secret_fields=("jira.email", "jira.api_token"),
+            links=(Link(CREATE_TOKEN, TOKENS_URL, field="jira.api_token"),),
             submit=submit_jira,
         ),
         CheckStep("jira_check", check_jira),
@@ -344,6 +349,7 @@ SETUP = SetupSpec(
             "bitbucket",
             fields=("bitbucket.workspace",),
             secret_fields=("bitbucket.email", "bitbucket.api_token"),
+            links=(Link(CREATE_TOKEN, TOKENS_URL, field="bitbucket.api_token"),),
             submit=submit_bitbucket,
         ),
         CheckStep("bitbucket_check", check_bitbucket),

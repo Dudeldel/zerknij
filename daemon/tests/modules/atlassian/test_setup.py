@@ -19,6 +19,7 @@ from zerknij.core.setup import (
     Choices,
     ChooseStep,
     FormStep,
+    Link,
     Option,
     SaveStep,
     SetupContext,
@@ -135,11 +136,14 @@ def denied(status: int = 401) -> httpx.Response:
 def test_manifest_has_the_wizard() -> None:
     assert MODULE.setup is SETUP
     assert GATEWAY == "https://api.atlassian.com/ex/jira/"
+    create = "atlassian.setup.create_token"
+    tokens = "https://id.atlassian.com/manage-profile/security/api-tokens"
     jira, jira_check, statuses, bitbucket, bitbucket_check, repos, save = SETUP.steps
     assert jira == FormStep(
         "jira",
         fields=("jira.site",),
         secret_fields=("jira.email", "jira.api_token"),
+        links=(Link(create, tokens, field="jira.api_token"),),
         submit=submit_jira,
     )
     assert jira_check == CheckStep("jira_check", check_jira)
@@ -148,6 +152,7 @@ def test_manifest_has_the_wizard() -> None:
         "bitbucket",
         fields=("bitbucket.workspace",),
         secret_fields=("bitbucket.email", "bitbucket.api_token"),
+        links=(Link(create, tokens, field="bitbucket.api_token"),),
         submit=submit_bitbucket,
     )
     assert bitbucket_check == CheckStep("bitbucket_check", check_bitbucket)

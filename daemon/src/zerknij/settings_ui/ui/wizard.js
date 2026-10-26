@@ -183,6 +183,13 @@ function Inputs({ owner, step, state, update, t }) {
   });
 }
 
+// A step's link: opened in a new tab, shown as a button.
+function LinkButton({ link, t }) {
+  return html`<a class="link-button" href=${link.url} target="_blank" rel="noopener noreferrer">
+    ${t(link.label_key)} ↗
+  </a>`;
+}
+
 function FormStepBody({ owner, step, state, update, props, errors }) {
   const { t, fields, secrets, secretValues } = props;
   const byField = errorsByField(errors);
@@ -205,24 +212,39 @@ function FormStepBody({ owner, step, state, update, props, errors }) {
       update((s) => editSecret(s, path, change?.op === "set" ? change.value : null)),
     removable: false,
   };
+  // Links by the field they stand next to (null: above the form).
+  const linksAt = (field) =>
+    step.links
+      .filter((link) => link.field === field)
+      .map((link) => html`<${LinkButton} key=${link.url} link=${link} t=${t} />`);
+  const above = linksAt(null);
   return html`<form class="section-form" novalidate onSubmit=${(e) => e.preventDefault()}>
+    ${above.length ? html`<p class="links-row">${above}</p>` : null}
     ${step.fields.map((path) => {
       const node = fields === null ? null : fieldNode(fields, path);
       const at = path.split(".");
+      const links = linksAt(path);
       return node
         ? html`<${Field}
-            key=${path}
-            node=${node}
-            value=${getAt(state.draft, at)}
-            at=${at}
-            ctx=${ctx}
-          />`
+              key=${path}
+              node=${node}
+              value=${getAt(state.draft, at)}
+              at=${at}
+              ctx=${ctx}
+            />${links.length ? html`<p class="links-row">${links}</p>` : null}`
         : null;
     })}
     ${step.secret_fields.map((path) => {
       const node = secrets === null ? null : fieldNode(secrets, path);
+      const links = linksAt(path);
       return node
-        ? html`<${SecretFieldAt} key=${path} node=${node} at=${path.split(".")} sctx=${sctx} />`
+        ? html`<${SecretFieldAt}
+            key=${path}
+            node=${node}
+            at=${path.split(".")}
+            sctx=${sctx}
+            extra=${links.length ? links : null}
+          />`
         : null;
     })}
     <${Inputs} owner=${owner} step=${step} state=${state} update=${update} t=${t} />

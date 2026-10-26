@@ -570,16 +570,17 @@ export function SecretFields({ node, at = [], sctx }) {
 }
 
 // One field of a secrets form on its own (a wizard's form step): a secret, or another field of the
-// secrets model. `sctx.removable: false` leaves out "Usuń".
-export function SecretFieldAt({ node, at, sctx }) {
+// secrets model. `sctx.removable: false` leaves out "Usuń"; `extra` goes next to a secret's input
+// (a wizard's link), or below another field.
+export function SecretFieldAt({ node, at, sctx, extra = null }) {
   return node.secret
-    ? html`<${SecretField} node=${node} at=${at} sctx=${sctx} />`
-    : html`<${SecretValueField} node=${node} at=${at} sctx=${sctx} />`;
+    ? html`<${SecretField} node=${node} at=${at} sctx=${sctx} extra=${extra} />`
+    : html`<${SecretValueField} node=${node} at=${at} sctx=${sctx} />${extra}`;
 }
 
 // A secret: set or not set, a new value typed over it, "Usuń" to remove it on the save. A pending
 // remove shows as "not set" with an undo; typing a value replaces the remove.
-function SecretField({ node, at, sctx }) {
+function SecretField({ node, at, sctx, extra = null }) {
   const path = joinPath(at);
   const change = sctx.changes[path];
   const removing = change?.op === "remove";
@@ -620,7 +621,7 @@ function SecretField({ node, at, sctx }) {
         aria-invalid=${invalid(sctx, at) ? "true" : null}
         onInput=${onInput}
       />
-      ${action}
+      ${action} ${extra}
     </div>
     <${Help} ctx=${sctx} node=${node} id=${id} />
     <${Errors} ctx=${sctx} at=${at} id=${`${id}-errors`} />

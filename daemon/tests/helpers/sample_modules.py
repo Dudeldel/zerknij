@@ -202,6 +202,7 @@ def sample_setup(wizard: SampleWizard | None = None) -> SetupSpec:
                     Input("flavour", "select", options=("sweet", "sour")),
                     Input("blob", "textarea", upload=True),
                 ),
+                links=(Link("sample.setup.details.create", "https://example.com/tokens", "token"),),
                 submit=w.details,
             ),
             CheckStep("probe", w.probe),

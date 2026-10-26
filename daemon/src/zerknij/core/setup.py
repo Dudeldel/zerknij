@@ -228,13 +228,20 @@ class _Step:
 
 @dataclass(frozen=True)
 class Link:
+    """A link opened in a new tab. In a form step, `field` (one of the step's fields or secret
+    fields) puts it next to that field (e.g. where to create a token); without one it stands above
+    the form."""
+
     label_key: str
     url: str
+    field: str | None = None
 
     def __post_init__(self) -> None:
         parts = urlsplit(self.url)
         if parts.scheme not in ("http", "https") or not parts.netloc:
             raise ValueError(f"link url {self.url!r} must be http(s) with a host")
+        if self.field is not None:
+            _check_paths((self.field,), "link field")
 
 
 @dataclass(frozen=True)
@@ -243,6 +250,11 @@ class InfoStep(_Step):
     values: InfoValues | None = None
 
     kind: ClassVar[str] = "info"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if any(link.field is not None for link in self.links):
+            raise ValueError(f"info step {self.key!r}: a link field belongs to a form step")
 
     def _fields(self) -> dict[str, Any]:
         return {
@@ -285,6 +297,7 @@ class FormStep(_Step):
     fields: tuple[str, ...] = ()
     secret_fields: tuple[str, ...] = ()
     inputs: tuple[Input, ...] = ()
+    links: tuple[Link, ...] = ()
     submit: StepHandler | None = None
 
     kind: ClassVar[str] = "form"
@@ -298,6 +311,12 @@ class FormStep(_Step):
         keys = [item.key for item in self.inputs]
         if len(set(keys)) != len(keys):
             raise ValueError(f"form step {self.key!r}: duplicate input keys")
+        paths = {*self.fields, *self.secret_fields}
+        for link in self.links:
+            if link.field is not None and link.field not in paths:
+                raise ValueError(
+                    f"form step {self.key!r}: link field {link.field!r} not in the form"
+                )
 
     def _fields(self) -> dict[str, Any]:
         return {
@@ -312,11 +331,15 @@ class FormStep(_Step):
                 }
                 for item in self.inputs
             ],
+            "links": [
+                {"label_key": link.label_key, "url": link.url, "field": link.field}
+                for link in self.links
+            ],
             "submit": self.submit is not None,
         }
 
     def text_keys(self, prefix: str) -> list[str]:
-        keys = super().text_keys(prefix)
+        keys = [*super().text_keys(prefix), *(link.label_key for link in self.links)]
         for item in self.inputs:
             keys.append(f"{prefix}.{item.key}")
             keys += [f"{prefix}.{item.key}.{option}" for option in item.options]
