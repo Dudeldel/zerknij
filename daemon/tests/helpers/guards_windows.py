@@ -1,5 +1,5 @@
-"""Windows test guards: home, programs, COM ports, the session lock, computer stats, media and the
-Task Scheduler (autouse).
+"""Windows test guards: home, programs, COM ports, the session lock, computer stats, media, the
+microphone and the Task Scheduler (autouse).
 
 A pytest plugin (`tests/conftest.py` lists it in `pytest_plugins` on Windows only). The Linux
 counterpart is `tests/helpers/guards_linux.py`.
@@ -23,6 +23,7 @@ import serial
 
 from tests.helpers.fake_psutil import FakePsutil
 from zerknij.platform.windows.media import WindowsMediaControl
+from zerknij.platform.windows.microphone import WindowsMicrophone
 from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
@@ -208,6 +209,34 @@ def media_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     yield violations
     if violations:
         pytest.fail(f"zerknij-test-guard: test called the real media sessions: {violations}")
+
+
+@pytest.fixture(autouse=True)
+def microphone_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """No test reaches the real microphone (Core Audio): no real mute, no real notifications.
+
+    The keyword default `endpoint_factory` of `WindowsMicrophone` (also the one
+    `windows_platform()` builds) fails the test: the failure reaches the awaiting call (it runs on
+    the microphone's COM thread), and the test fails at its end too. A test passes its own fake
+    endpoint factory. The fixture's value is the list of blocked calls; the guard test clears it.
+    """
+    violations: list[str] = []
+
+    def endpoint_factory() -> NoReturn:
+        name = "Core Audio default capture endpoint"
+        violations.append(name)
+        pytest.fail(f"zerknij-test-guard: test reaches the real {name}")
+
+    init = WindowsMicrophone.__init__
+    kwdefaults = init.__kwdefaults__ or {}
+    # A renamed parameter must fail here, not leave the real default in place.
+    assert "endpoint_factory" in kwdefaults
+    monkeypatch.setattr(
+        init, "__kwdefaults__", {**kwdefaults, "endpoint_factory": endpoint_factory}
+    )
+    yield violations
+    if violations:
+        pytest.fail(f"zerknij-test-guard: test reached the real microphone: {violations}")
 
 
 @pytest.fixture(autouse=True)

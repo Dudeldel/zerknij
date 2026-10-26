@@ -13,6 +13,7 @@ import serial
 from tests.helpers.guards_windows import GUARDED_WINDOWS_PROGRAMS, program_name
 from zerknij.platform.windows import windows_platform
 from zerknij.platform.windows.media import WindowsMediaControl
+from zerknij.platform.windows.microphone import WindowsMicrophone
 from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 
@@ -159,6 +160,18 @@ async def test_default_media_manager_fails_the_test(media_guard: list[str]) -> N
         await media.player_running("Spotify")
     assert media_guard == ["GlobalSystemMediaTransportControlsSessionManager.request_async"]
     media_guard.clear()  # the guard error is expected here
+
+
+async def test_default_microphone_endpoint_fails_the_test(microphone_guard: list[str]) -> None:
+    microphone = windows_platform().microphone
+    assert isinstance(microphone, WindowsMicrophone)
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        await microphone.set_muted(True)
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        async with microphone.changes():
+            pass
+    assert microphone_guard == ["Core Audio default capture endpoint"] * 2
+    microphone_guard.clear()  # the guard error is expected here
 
 
 async def test_default_task_scheduler_connection_fails_the_test(
