@@ -52,7 +52,11 @@ export function ModulesPage({ schema, draft, t, onToggle }) {
 
 export function ModulePage(props) {
   const { section, draft, t, onToggle, status, onCheck, onWizard } = props;
+  // The macros have their own link in the header; any other module's page leads back to the list.
   return html`<section>
+    ${section.id === "macros"
+      ? null
+      : html`<a class="back" href=${routeHash({ page: "modules" })}>← ${t("panel.modules")}</a>`}
     <h2 id=${`name-${section.id}`}>${section.name}</h2>
     <div class="module-head">
       <${ModuleSwitch} section=${section} draft=${draft} t=${t} onToggle=${onToggle} />

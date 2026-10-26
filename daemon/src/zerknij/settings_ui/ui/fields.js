@@ -172,7 +172,7 @@ function NumberField({ node, value, at, ctx, bare }) {
   />`;
 }
 
-// A checkbox. A read-only one (`api.allow_lan`; a checkbox has no `readonly`) stays focusable and
+// A checkbox shown as a switch. A read-only one (`api.allow_lan`; a checkbox has no `readonly`) stays focusable and
 // says `aria-readonly`, and a click does not change it.
 function BooleanField({ node, value, at, ctx }) {
   const id = fieldId(ctx, at);
@@ -181,6 +181,7 @@ function BooleanField({ node, value, at, ctx }) {
   return html`<div class=${invalid(ctx, at) ? "field check invalid" : "field check"}>
     <input
       type="checkbox"
+      role="switch"
       id=${id}
       checked=${checked}
       aria-readonly=${readonly ? "true" : null}

@@ -184,6 +184,11 @@ export function dirtyOutside(config, saved, secretChanges, owner) {
   return Object.keys(secretChanges).some((section) => section !== owner);
 }
 
+// Whether the draft or the pending secret changes hold any unsaved edit.
+export function dirty(config, saved, secretChanges) {
+  return dirtyOutside(config, saved, secretChanges, null);
+}
+
 // After a wizard's save found its section changed in the files: the draft with that section as
 // the files (`fresh`, their config) hold it now, or without it when they do not, and the pending
 // secret changes without the owner's; every other section's edits stay.

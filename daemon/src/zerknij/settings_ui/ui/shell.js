@@ -6,6 +6,9 @@
 // conflict (the files read again, the draft dropped) or errors (next to their fields, and a list
 // of those on other pages).
 //
+// The save bar at the bottom shows while the draft holds unsaved edits (not on a wizard's page,
+// which saves through its own step): "Odrzuć" reads the files again, "Wgraj zmiany" saves.
+//
 // The status report (the status cards on a module's page and the core page) is read once a page
 // with a card opens, and checked again on "Sprawdź teraz".
 //
@@ -14,6 +17,7 @@
 // reloads as after its own save.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
+  dirty,
   dirtyOutside,
   getAt,
   rebaseOwner,
@@ -35,6 +39,9 @@ import { forgetWizard, WizardPage } from "./wizard.js";
 export const VALIDATE_DELAY_MS = 400;
 // One poll of the restarting daemon may not hang the loop.
 const POLL_TIMEOUT_MS = 5000;
+
+// Each language under its own name.
+const LANGUAGE_NAMES = { pl: "Polski", en: "English" };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -106,7 +113,7 @@ function Notice({ notice, schema, t }) {
   </div>`;
 }
 
-function Header({ schema, route, draft, saving, t, onSave, onLanguage, inert }) {
+function Header({ schema, route, draft, saving, t, onLanguage, inert }) {
   const hasMacros = schema.sections.some((section) => section.id === "macros");
   const links = [
     [{ page: "modules" }, "panel.modules"],
@@ -137,15 +144,32 @@ function Header({ schema, route, draft, saving, t, onSave, onLanguage, inert }) 
           onChange=${(event) => onLanguage(event.currentTarget.value)}
         >
           ${schema.languages.map(
-            (code) => html`<option value=${code} selected=${code === language}>${code}</option>`,
+            (code) =>
+              html`<option value=${code} selected=${code === language}>
+                ${LANGUAGE_NAMES[code] ?? code}
+              </option>`,
           )}
         </select>
       </label>
+    </div>
+  </header>`;
+}
+
+function SaveBar({ saving, t, onSave, onDiscard, inert }) {
+  return html`<div class="save-bar" role="region" aria-label=${t("panel.unsaved")} inert=${inert}>
+    <p>
+      <strong>${t("panel.unsaved")}</strong>
+      <span class="save-note">${t("panel.unsaved_note")}</span>
+    </p>
+    <div class="save-actions">
+      <button type="button" disabled=${saving} onClick=${() => onDiscard()}>
+        ${t("panel.discard")}
+      </button>
       <button type="button" class="primary" disabled=${saving} onClick=${() => onSave()}>
         ${t(saving ? "panel.saving" : "panel.save")}
       </button>
     </div>
-  </header>`;
+  </div>`;
 }
 
 export function App({ api, location, storage = null }) {
@@ -393,10 +417,12 @@ export function App({ api, location, storage = null }) {
           .map((error) => ({ route: errorRoute(error, pages), error }))
           .filter((item) => !samePage(item.route, route));
         setNotice({ text: t("panel.save_invalid"), error: true, elsewhere });
+        window.scrollTo({ top: 0 });
         break;
       }
       default:
         setNotice({ text: problem(answer), error: true });
+        window.scrollTo({ top: 0 });
     }
     // Back where it was, once the page is enabled again (a new object, so the effect runs).
     if (focused instanceof HTMLElement && focused !== document.body) {
@@ -438,7 +464,9 @@ export function App({ api, location, storage = null }) {
   const target = route.page === "setup" ? wizardTarget(schema, files, route.id) : null;
   let body;
   if (target !== null) {
-    body = html`<${WizardPage}
+    const backName = target.back.page === "core" ? t("panel.core") : target.name;
+    body = html`<a class="back" href=${routeHash(target.back)}>← ${backName}</a>
+      <${WizardPage}
       key=${`${route.id}:${wizardRun}`}
       owner=${route.id}
       ...${target}
@@ -459,6 +487,7 @@ export function App({ api, location, storage = null }) {
   // While a save is in flight (and the daemon restarts) nothing can be edited, so no edit is
   // lost to the reload that follows.
   const busy = saving || restarting;
+  const unsaved = target === null && (busy || dirty(draft, files.config, secretChanges));
   return html`
     <${Header}
       schema=${schema}
@@ -466,14 +495,22 @@ export function App({ api, location, storage = null }) {
       draft=${draft}
       saving=${busy}
       t=${t}
-      onSave=${() => save()}
       onLanguage=${onLanguage}
       inert=${restarting}
     />
-    <main inert=${restarting}>
+    <main class=${unsaved ? "with-bar" : null} inert=${restarting}>
       <${Notice} notice=${notice} schema=${schema} t=${t} />
       <fieldset class="page" disabled=${busy} aria-busy=${busy ? "true" : null}>${body}</fieldset>
     </main>
+    ${unsaved
+      ? html`<${SaveBar}
+          saving=${busy}
+          t=${t}
+          onSave=${() => save()}
+          onDiscard=${() => reloadFiles().then(() => setNotice(null))}
+          inert=${restarting}
+        />`
+      : null}
     ${restarting
       ? html`<div
           class="overlay"

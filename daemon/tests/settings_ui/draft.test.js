@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  dirty,
   dirtyOutside,
   rebaseOwner,
   getAt,
@@ -219,6 +220,14 @@ test("dirtyOutside: unsaved edits of other sections, not of the owner's", () => 
   const { weather, ...without } = saved;
   assert.equal(dirtyOutside(without, saved, {}, "sample"), true);
   assert.equal(dirtyOutside(saved, saved, { weather: { key: { op: "remove" } } }, "sample"), true);
+});
+
+test("dirty: any unsaved edit of the config or the secrets", () => {
+  const saved = freeze({ version: 2, weather: { latitude: 1 }, ui: {} });
+  assert.equal(dirty(saved, saved, {}), false);
+  assert.equal(dirty({ ui: {}, weather: { latitude: 1 }, version: 2 }, saved, {}), false);
+  assert.equal(dirty({ ...saved, weather: { latitude: 2 } }, saved, {}), true);
+  assert.equal(dirty(saved, saved, { weather: { key: { op: "remove" } } }), true);
 });
 
 test("rebaseOwner: the owner's section from the files, the rest of the draft kept", () => {

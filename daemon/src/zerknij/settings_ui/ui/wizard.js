@@ -230,6 +230,8 @@ function FormStepBody({ owner, step, state, update, props, errors }) {
 }
 
 function Options({ step, state, options, update, t }) {
+  // No options yet (before a search) or none found (its line says so): no empty box.
+  if (options.length === 0) return null;
   const chosen = state.chosen;
   const isChosen = (value) =>
     step.multiple ? (chosen ?? []).some((item) => same(item, value)) : same(chosen, value);
