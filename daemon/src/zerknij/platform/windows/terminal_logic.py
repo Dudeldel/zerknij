@@ -49,7 +49,8 @@ def wt_argv(tabs: Sequence[tuple[TerminalTabSpec, str]]) -> list[str]:
     """New tabs in the most recently used Windows Terminal window (`-w 0`), in the given order.
 
     The title is the last component of the tab's `cwd` (the whole path for a drive root); tabs are
-    joined by `;` tokens.
+    joined by `;` tokens. `--title` and `-d` take the next token as their value even when it
+    starts with `-` or is an option's name (live check LWT4), so they stay separate tokens.
     """
     if not tabs:
         raise ValueError("wt_argv: brak kart")

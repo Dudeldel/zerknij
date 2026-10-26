@@ -186,6 +186,18 @@ def test_semicolons_and_polish_characters_survive() -> None:
     assert argv[7] == "C:\\Users\\user\\kat\\;ś b"
 
 
+def test_title_and_folder_starting_with_a_dash() -> None:
+    # wt reads the token after `--title` and `-d` as their value even when it starts with `-`,
+    # also when it is an option's name (live check LWT4: cwd `...\-foo` and `...\-d`).
+    for name in ("-foo", "-d"):
+        cwd = Path(rf"C:\Users\user\{name}")
+        argv = wt_argv([(TerminalTabSpec(cwd=cwd, command="git status"), "m/0/0")])
+        assert argv[3:8] == ["new-tab", "--title", name, "-d", str(cwd)]
+        assert simulate_wt(argv) == [
+            (name, str(cwd), tab_argv(TerminalTabSpec(cwd=cwd, command="git status"), "m/0/0"))
+        ]
+
+
 def test_markers_in_finds_prefix_only() -> None:
     shell = ["powershell", "-NoExit", "-Command"]
     assert markers_in([*shell, "$env:ZERKNIJ_TAB='m/2/0'; git status"], "m/2/") == "m/2/0"
