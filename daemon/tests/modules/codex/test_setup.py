@@ -54,6 +54,7 @@ def context(
         draft_secrets={},
         inputs=inputs or {},
         secrets=None,
+        config=None,
         state=None,
         http=make_http_client,
         platform=Platform(name="test"),

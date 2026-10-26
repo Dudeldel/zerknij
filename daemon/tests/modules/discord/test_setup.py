@@ -33,6 +33,7 @@ def context(platform: Platform) -> SetupContext:
         draft_secrets={},
         inputs={},
         secrets=None,
+        config=None,
         state=None,
         http=unused,
         platform=platform,

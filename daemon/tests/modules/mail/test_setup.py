@@ -97,6 +97,7 @@ def context(
         draft_secrets={},
         inputs={} if inputs is None else inputs,
         secrets=None,
+        config=None,
         state=state,
         http=unused,
         platform=unused,

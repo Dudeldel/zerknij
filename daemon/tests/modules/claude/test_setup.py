@@ -65,6 +65,7 @@ def context(
         draft_secrets={},
         inputs=inputs or {},
         secrets=None,
+        config=None,
         state=state,
         http=http,
         platform=Platform(name="test"),
