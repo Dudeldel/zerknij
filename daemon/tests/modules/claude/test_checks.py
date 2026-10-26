@@ -153,6 +153,24 @@ async def test_check_claude_usage_http_401(
 
 
 @pytest.mark.usefixtures("clean_masker")
+async def test_check_claude_usage_rate_limit_passes(
+    tmp_path: Path, respx_mock: respx.MockRouter, fixed_clock: FakeClock
+) -> None:
+    # The credentials are good; the endpoint only refuses another query for now.
+    credentials = tmp_path / ".credentials.json"
+    write_credentials(credentials)
+    respx_mock.get(USAGE_URL).mock(
+        return_value=httpx.Response(429, headers={"Retry-After": "120"}, text=CLAUDE_TOKEN)
+    )
+    check = await usage_check(claude_config(credentials), fixed_clock)
+    assert check.ok
+    assert line(check).startswith(
+        "✔ claude: limity: Anthropic chwilowo ogranicza zapytania o limity (HTTP 429)"
+    )
+    assert CLAUDE_TOKEN not in line(check)
+
+
+@pytest.mark.usefixtures("clean_masker")
 async def test_check_claude_usage_without_credentials_file(
     tmp_path: Path, respx_mock: respx.MockRouter, fixed_clock: FakeClock
 ) -> None:

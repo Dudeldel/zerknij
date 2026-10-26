@@ -11,6 +11,7 @@
   "claude.check.not_running": "nie działa: włącz moduł w ustawieniach, zapisz i uruchom daemona ponownie",
   "claude.check.script_outdated": "skrypt {script} nieaktualny",
   "claude.check.usage": "5h: {session} (reset {session_reset}), tydzień: {weekly} (reset {weekly_reset}), token ważny do {valid_until}",
+  "claude.check.usage_rate_limited": "Anthropic chwilowo ogranicza zapytania o limity (HTTP 429), daemon ponowi później; token ważny do {valid_until}",
   "claude.check_name.ccusage": "claude: ccusage",
   "claude.check_name.hooks": "claude: hooki",
   "claude.check_name.usage": "claude: limity",

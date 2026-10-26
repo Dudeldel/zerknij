@@ -16,6 +16,7 @@ from zerknij.core.clock import TZ, Clock
 from zerknij.core.errors import SourceFailure
 from zerknij.core.i18n import Message, Param
 from zerknij.core.modules import DoctorCheck
+from zerknij.core.topics import ErrorKind
 from zerknij.modules.claude import hooks
 from zerknij.modules.claude.ccusage import CcusageClient
 from zerknij.modules.claude.config import ClaudeConfig
@@ -70,7 +71,12 @@ async def check_claude_usage(
     http_factory: Callable[[], httpx.AsyncClient],
     mask: Callable[[str], None],
 ) -> Check:
-    """One limits query; the detail consists of numbers and times, never of the token."""
+    """One limits query; the detail consists of numbers and times, never of the token.
+
+    A rate limit (HTTP 429) passes: the credentials are good, the endpoint only refuses another
+    query for now (the running daemon's own queries count against it too), and the source keeps
+    its last limits and retries.
+    """
     try:
         credentials = read_credentials(config.credentials_file, mask=mask)
         ensure_not_expired(credentials, clock.now())
@@ -78,6 +84,10 @@ async def check_claude_usage(
             raw = await AnthropicUsageClient(http).fetch(credentials.access_token)
         data = parse_usage(raw)
     except SourceFailure as exc:
+        if exc.kind is ErrorKind.RATE_LIMIT:
+            # Only the query raises it: the credentials were read and are in time.
+            valid = {"valid_until": _valid_until(credentials.expires_at)}
+            return Check("claude.check_name.usage", True, "claude.check.usage_rate_limited", valid)
         return Check("claude.check_name.usage", False, "check.message", {"message": exc.message})
     session, weekly = data.session_5h, data.weekly
     params = {
