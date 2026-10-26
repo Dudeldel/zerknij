@@ -91,6 +91,7 @@ def make_daemon(
     modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
     state_dir: Path | None = None,
     request_stop: Callable[[], None] | None = None,
+    request_restart: Callable[[], None] | None = None,
     **sections: Any,
 ) -> Daemon:
     # `sections`: any other Config fields passed by name, e.g. browser=BrowserConfig(...); a
@@ -116,6 +117,7 @@ def make_daemon(
         platform=platform if platform is not None else private_bus_platform(private_bus),
         state_dir=state_dir,
         request_stop=request_stop,
+        request_restart=request_restart,
     )
 
 

@@ -4,6 +4,9 @@
 restart only after its response is written, and the restart waits `RESTART_DELAY_S` more for the
 response to leave the socket. `"manager"`: the service manager stops and starts the daemon;
 `"self"`: the daemon must exit by itself (`request_stop`), and the manager's helper starts it again.
+
+A daemon that is not the service (started by hand, `zerknij run`) restarts itself when it can
+(`request_restart`): it stops as on SIGTERM and executes its own command line again.
 """
 
 import asyncio
@@ -22,7 +25,8 @@ RESTART_DELAY_S = 0.5
 
 
 class Restarter:
-    """Restarts the daemon through its service, when it runs as one (`mode() == "service"`)."""
+    """Restarts the daemon through its service when it runs as one (`mode() == "service"`), else by
+    itself when it can (`"self"`)."""
 
     def __init__(
         self,
@@ -30,19 +34,24 @@ class Restarter:
         *,
         runs_as_service: bool,
         request_stop: Callable[[], None],
+        request_restart: Callable[[], None] | None = None,
     ) -> None:
         self._service = service
         self._runs_as_service = runs_as_service
         self._request_stop = request_stop
+        self._request_restart = request_restart
         self._task: asyncio.Task[None] | None = None
 
-    def mode(self) -> Literal["service", "manual"]:
-        """`service`: a save restarts the daemon; `manual`: the user restarts it."""
-        return "service" if self._service is not None and self._runs_as_service else "manual"
+    def mode(self) -> Literal["service", "self", "manual"]:
+        """`service`: the service manager restarts the daemon after a save; `self`: the daemon
+        restarts itself; `manual`: the user restarts it."""
+        if self._service is not None and self._runs_as_service:
+            return "service"
+        return "manual" if self._request_restart is None else "self"
 
     def schedule(self) -> None:
         """Restart after `RESTART_DELAY_S` (once for saves that come while one is pending)."""
-        if self.mode() != "service" or (self._task is not None and not self._task.done()):
+        if self.mode() == "manual" or (self._task is not None and not self._task.done()):
             return
         self._task = asyncio.get_running_loop().create_task(self._restart())
 
@@ -61,6 +70,10 @@ class Restarter:
 
     async def _restart(self) -> None:
         await asyncio.sleep(RESTART_DELAY_S)
+        if self._request_restart is not None and self.mode() == "self":
+            log.info("settings_restart", by="reexec")
+            self._request_restart()
+            return
         service = self._service
         assert service is not None  # mode() == "service"
         try:

@@ -109,6 +109,29 @@ async def test_manual_when_not_the_service(open_api: OpenApi) -> None:
 
 
 @pytest.mark.usefixtures("quick")
+async def test_restarts_itself_outside_the_service(open_api: OpenApi) -> None:
+    service = FakeServiceInstaller(runs=False)
+    restarted = asyncio.Event()
+    api = await open_api(platform=service_platform(service), request_restart=restarted.set)
+    assert (await api.json(SCHEMA_PATH))["restart"] == "self"
+    assert (await put(api, changed()))["restart"] == "restarting"
+    await asyncio.wait_for(restarted.wait(), timeout=3)
+    assert service.restarts == 0
+    # The service, when it runs this process, comes first.
+    restart = restarted.set
+    on_service = Restarter(
+        service, runs_as_service=True, request_stop=lambda: None, request_restart=restart
+    )
+    assert on_service.mode() == "service"
+    assert (
+        Restarter(
+            None, runs_as_service=False, request_stop=lambda: None, request_restart=restart
+        ).mode()
+        == "self"
+    )
+
+
+@pytest.mark.usefixtures("quick")
 async def test_manual_without_the_capability(open_api: OpenApi) -> None:
     api = await open_api(platform=service_platform(None))
     assert await put(api, changed()) == {"ok": True, "restart": "manual"}

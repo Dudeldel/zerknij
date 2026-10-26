@@ -39,7 +39,7 @@ from zerknij.core.supervisor import Supervisor
 from zerknij.hubs.base import ExtensionHub
 from zerknij.i18n import core_catalog, load_texts
 from zerknij.modules import BUILTIN_MODULES
-from zerknij.platform import Capability, Platform, current_platform
+from zerknij.platform import Capability, Platform, current_platform, processes
 from zerknij.secrets import Secrets
 from zerknij.settings import settings_routes
 from zerknij.settings.access import load_cookie_key
@@ -88,9 +88,12 @@ class Daemon:
         config_path: Path | None = None,
         secrets_path: Path | None = None,
         request_stop: Callable[[], None] | None = None,
+        request_restart: Callable[[], None] | None = None,
     ) -> None:
         """`request_stop` ends the daemon's run (`run_daemon` passes its stop event's `set`); a
-        restart where the daemon must exit by itself calls it."""
+        restart where the daemon must exit by itself calls it. `request_restart` ends the run and
+        has it start again (a daemon outside the service restarting itself after a panel save);
+        without it such a save asks the user to restart."""
         self.config = config
         # Random per daemon process: the panel tells a restarted daemon by it.
         self.instance = uuid.uuid4().hex
@@ -181,6 +184,7 @@ class Daemon:
             secrets_path=secrets_path or paths.secrets_file(),
             instance=self.instance,
             request_stop=request_stop or _no_stop,
+            request_restart=request_restart,
             status=StatusBoard(
                 modules=modules,
                 resolution=self.resolution,
@@ -508,9 +512,17 @@ def _no_stop() -> None:
 
 async def run_daemon(
     config: Config, *, token: str, secrets: Secrets, db_path: Path, state_dir: Path
-) -> None:
-    """Runs until SIGTERM or SIGINT. When it cannot start, it raises StartupError."""
+) -> bool:
+    """Runs until SIGTERM or SIGINT, or until a panel save restarts it (True: the caller starts
+    the daemon again, `processes.reexec()`). When it cannot start, it raises StartupError."""
     stop = asyncio.Event()
+    restart = False
+
+    def request_restart() -> None:
+        nonlocal restart
+        restart = True
+        stop.set()
+
     daemon = Daemon(
         config,
         token=token,
@@ -518,6 +530,7 @@ async def run_daemon(
         secrets=secrets,
         state_dir=state_dir,
         request_stop=stop.set,
+        request_restart=request_restart if processes.can_reexec() else None,
     )
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -528,3 +541,4 @@ async def run_daemon(
         await asyncio.wait_for(daemon.stop(), timeout=SHUTDOWN_TIMEOUT_S)
     except TimeoutError:
         log.error("shutdown_timeout", timeout_s=SHUTDOWN_TIMEOUT_S)
+    return restart

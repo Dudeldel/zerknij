@@ -134,7 +134,7 @@ def _run() -> int:
     configure_logging(config.logging.level)
     masker.add(token, *secrets.mask_values())
     try:
-        asyncio.run(
+        restart = asyncio.run(
             run_daemon(
                 config,
                 token=token,
@@ -149,6 +149,11 @@ def _run() -> int:
     except StartupError as exc:
         print(exc, file=sys.stderr)
         return 1
+    if restart:
+        # A panel save outside the service: the same command again, with the files as saved.
+        from zerknij.platform import processes
+
+        processes.reexec()
     return 0
 
 

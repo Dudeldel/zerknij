@@ -192,6 +192,35 @@ def test_run_reports_startup_error_and_exits_1(
     assert message in capsys.readouterr().err
 
 
+def test_run_executes_itself_again_after_a_panel_save(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    (config_dir / "config.yaml").write_text("api:\n  listen: 127.0.0.1:8765\n", encoding="utf-8")
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    runs: list[bool] = [True, False]
+
+    async def run_daemon(*args: object, **kwargs: object) -> bool:
+        return runs.pop(0)
+
+    class Reexec(Exception):
+        pass
+
+    def reexec() -> None:
+        raise Reexec
+
+    monkeypatch.setattr("zerknij.app.run_daemon", run_daemon)
+    monkeypatch.setattr("zerknij.platform.processes.reexec", reexec)
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.masker", SecretMasker())
+    # A run that a save restarted executes the command again; a run that just stops does not.
+    with pytest.raises(Reexec):
+        main(["run"])
+    assert main(["run"]) == 0
+
+
 def test_run_reports_module_config_error_and_exits_2(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

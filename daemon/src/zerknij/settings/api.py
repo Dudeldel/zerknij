@@ -195,6 +195,7 @@ class SettingsApi:
         instance: str,
         request_stop: Callable[[], None],
         status: StatusBoard,
+        request_restart: Callable[[], None] | None = None,
         wizard_env: WizardEnv,
     ) -> None:
         self._modules = tuple(modules)
@@ -207,6 +208,7 @@ class SettingsApi:
         self._secrets_path = secrets_path
         self.instance = instance
         self._request_stop = request_stop
+        self._request_restart = request_restart
         self.status = status
         self._writer = SettingsWriter(
             config_path, secrets_path, sections=[module.section for module in self._modules]
@@ -275,7 +277,10 @@ class SettingsApi:
                     False if service is None else await asyncio.to_thread(service.runs_this_process)
                 )
                 self._restarter = Restarter(
-                    service, runs_as_service=runs, request_stop=self._request_stop
+                    service,
+                    runs_as_service=runs,
+                    request_stop=self._request_stop,
+                    request_restart=self._request_restart,
                 )
             return self._restarter
 
@@ -501,7 +506,7 @@ class SettingsApi:
         if not result.changed:
             return web.json_response({"ok": True, "restart": "none"})
         restarter = await self._get_restarter()
-        if restarter.mode() != "service":
+        if restarter.mode() == "manual":
             return web.json_response({"ok": True, "restart": "manual"})
         return _ThenResponse(
             text=json.dumps({"ok": True, "restart": "restarting", "instance": self.instance}),
