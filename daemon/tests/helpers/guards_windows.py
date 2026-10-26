@@ -22,6 +22,7 @@ import pytest
 import serial
 
 from tests.helpers.fake_psutil import FakePsutil
+from zerknij.platform.windows.launcher import WindowsLauncher
 from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.microphone import WindowsMicrophone
 from zerknij.platform.windows.service import WindowsServiceInstaller
@@ -268,3 +269,38 @@ def task_scheduler_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]
     yield violations
     if violations:
         pytest.fail(f"zerknij-test-guard: test connected to the real Task Scheduler: {violations}")
+
+
+@pytest.fixture(autouse=True)
+def process_list_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """No test reads the real process list or the real registry through the launcher.
+
+    The keyword defaults `processes` and `read_registry` of `WindowsLauncher` (also the ones
+    `windows_platform()` builds) fail the test: right away through `pytest.fail` (which `except
+    Exception` does not catch; from a thread it reaches the awaiting call), and at the end of the
+    test too. A test passes its own fakes. The fixture's value is the list of blocked calls; the
+    guard test clears it. `popen` needs no guard here: the `Popen` guard covers it.
+    """
+    violations: list[str] = []
+
+    def refuse(name: str) -> NoReturn:
+        violations.append(name)
+        pytest.fail(f"zerknij-test-guard: test reaches the real {name}")
+
+    def processes(attrs: list[str]) -> NoReturn:
+        refuse("psutil.process_iter")
+
+    def read_registry(key: str, name: str) -> NoReturn:
+        refuse("registry")
+
+    init = WindowsLauncher.__init__
+    defaults = {"processes": processes, "read_registry": read_registry}
+    kwdefaults = init.__kwdefaults__ or {}
+    # A renamed parameter must fail here, not leave the real default in place.
+    assert defaults.keys() <= kwdefaults.keys(), defaults.keys() - kwdefaults.keys()
+    monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, **defaults})
+    yield violations
+    if violations:
+        pytest.fail(
+            f"zerknij-test-guard: test reached the real process list or registry: {violations}"
+        )

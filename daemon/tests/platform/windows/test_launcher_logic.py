@@ -59,3 +59,33 @@ def test_cmd_safe_accepts_plain_arguments() -> None:
         ["C:\\Program Files\\x.cmd", "--flag=1", "https://a.example/b?c=d"]
     )
     assert launcher_logic.cmd_safe([])
+
+
+def test_merge_env_replaces_names_without_case() -> None:
+    base = {"PATH": r"C:\a", "TEMP": r"C:\t"}
+    assert launcher_logic.merge_env(base, {"Path": r"C:\b", "NEW": "1"}) == {
+        "TEMP": r"C:\t",
+        "Path": r"C:\b",
+        "NEW": "1",
+    }
+    assert base == {"PATH": r"C:\a", "TEMP": r"C:\t"}
+
+
+def test_same_user_compares_the_name_without_domain_and_case() -> None:
+    assert launcher_logic.same_user(r"PC\Ala", "ala")
+    assert launcher_logic.same_user(r"AzureAD\ALA", "Ala")
+    assert launcher_logic.same_user("ala", "ala")
+    assert not launcher_logic.same_user(r"PC\ola", "ala")
+    assert not launcher_logic.same_user(r"NT AUTHORITY\SYSTEM", "ala")
+
+
+def test_same_user_refuses_an_unknown_user() -> None:
+    assert not launcher_logic.same_user(None, "ala")
+    assert not launcher_logic.same_user("", "")
+    assert not launcher_logic.same_user("PC\\", "")
+    assert not launcher_logic.same_user(r"PC\ala", "")
+
+
+def test_cmd_command_quotes_the_whole_line() -> None:
+    line = launcher_logic.cmd_command(r"C:\a b\x.cmd", ["one", "two words"])
+    assert line == r'cmd.exe /d /s /c ""C:\a b\x.cmd" one "two words""'

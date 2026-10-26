@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from zerknij.platform.base import Platform
+from zerknij.platform.windows.launcher import WindowsLauncher
 from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.microphone import WindowsMicrophone
 from zerknij.platform.windows.service import WindowsServiceInstaller
@@ -24,7 +25,7 @@ def build(**overrides: Any) -> Platform:
     session_lock = _pick(overrides, "session_lock", WindowsSessionLock)
     media = _pick(overrides, "media", WindowsMediaControl)
     microphone = _pick(overrides, "microphone", WindowsMicrophone)
-    launcher = _pick(overrides, "launcher", lambda: None)
+    launcher = _pick(overrides, "launcher", WindowsLauncher)
     terminal = _pick(overrides, "terminal", lambda: None)
     service = _pick(overrides, "service", WindowsServiceInstaller)
     stats = _pick(overrides, "stats", WindowsSystemStats)

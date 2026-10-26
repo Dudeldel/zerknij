@@ -4,6 +4,7 @@ import pytest
 
 from zerknij.platform import Capability
 from zerknij.platform.windows import windows_platform
+from zerknij.platform.windows.launcher import WindowsLauncher
 from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.microphone import WindowsMicrophone
 from zerknij.platform.windows.service import WindowsServiceInstaller
@@ -46,6 +47,12 @@ def test_service_defaults_to_task_scheduler() -> None:
     platform = windows_platform()
     assert isinstance(platform.service, WindowsServiceInstaller)
     assert Capability.ServiceInstaller in platform.available()
+
+
+def test_launcher_defaults_to_windows_launcher() -> None:
+    platform = windows_platform()
+    assert isinstance(platform.launcher, WindowsLauncher)
+    assert Capability.AppLauncher in platform.available()
 
 
 def test_override_replaces_capability() -> None:

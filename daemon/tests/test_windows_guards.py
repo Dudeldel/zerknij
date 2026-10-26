@@ -13,6 +13,7 @@ import serial
 
 from tests.helpers.guards_windows import GUARDED_WINDOWS_PROGRAMS, program_name
 from zerknij.platform.windows import windows_platform
+from zerknij.platform.windows.launcher import WindowsLauncher
 from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.microphone import WindowsMicrophone
 from zerknij.platform.windows.service import WindowsServiceInstaller
@@ -207,3 +208,21 @@ async def test_default_task_scheduler_connection_fails_the_test(
         service.install(executable)
     assert task_scheduler_guard == ["Schedule.Service", "Schedule.Service"]
     task_scheduler_guard.clear()  # the guard error is expected here
+
+
+async def test_default_process_list_fails_the_test(process_list_guard: list[str]) -> None:
+    launcher = windows_platform().launcher
+    assert isinstance(launcher, WindowsLauncher)
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        await launcher.is_running("Spotify")
+    assert process_list_guard == ["psutil.process_iter"]
+    process_list_guard.clear()  # the guard error is expected here
+
+
+def test_default_registry_reader_fails_the_test(process_list_guard: list[str]) -> None:
+    launcher = windows_platform().launcher
+    assert isinstance(launcher, WindowsLauncher)
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        launcher.browser_command()
+    assert process_list_guard == ["registry"]
+    process_list_guard.clear()  # the guard error is expected here
