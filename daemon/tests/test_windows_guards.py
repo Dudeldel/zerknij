@@ -18,6 +18,7 @@ from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.microphone import WindowsMicrophone
 from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
+from zerknij.platform.windows.terminal import WindowsTerminal
 
 pytestmark = pytest.mark.windows_only
 
@@ -215,6 +216,17 @@ async def test_default_process_list_fails_the_test(process_list_guard: list[str]
     assert isinstance(launcher, WindowsLauncher)
     with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
         await launcher.is_running("Spotify")
+    assert process_list_guard == ["psutil.process_iter"]
+    process_list_guard.clear()  # the guard error is expected here
+
+
+async def test_default_terminal_process_list_fails_the_test(
+    process_list_guard: list[str],
+) -> None:
+    terminal = windows_platform().terminal
+    assert isinstance(terminal, WindowsTerminal)
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        await asyncio.to_thread(terminal.running_markers, "m/0/")
     assert process_list_guard == ["psutil.process_iter"]
     process_list_guard.clear()  # the guard error is expected here
 

@@ -14,6 +14,7 @@ from zerknij.platform.windows.microphone import WindowsMicrophone
 from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
+from zerknij.platform.windows.terminal import WindowsTerminal
 
 
 def build(**overrides: Any) -> Platform:
@@ -26,7 +27,12 @@ def build(**overrides: Any) -> Platform:
     media = _pick(overrides, "media", WindowsMediaControl)
     microphone = _pick(overrides, "microphone", WindowsMicrophone)
     launcher = _pick(overrides, "launcher", WindowsLauncher)
-    terminal = _pick(overrides, "terminal", lambda: None)
+    # The terminal launches through the launcher in use, also an overridden one.
+    terminal = _pick(
+        overrides,
+        "terminal",
+        lambda: None if launcher is None else WindowsTerminal(launcher),
+    )
     service = _pick(overrides, "service", WindowsServiceInstaller)
     stats = _pick(overrides, "stats", WindowsSystemStats)
     serial = _pick(overrides, "serial", lambda: None)

@@ -1,8 +1,12 @@
 """`windows_platform()` (`zerknij.platform.windows.factory`)."""
 
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
 import pytest
 
 from zerknij.platform import Capability
+from zerknij.platform.terminal import TerminalTabSpec
 from zerknij.platform.windows import windows_platform
 from zerknij.platform.windows.launcher import WindowsLauncher
 from zerknij.platform.windows.media import WindowsMediaControl
@@ -10,6 +14,8 @@ from zerknij.platform.windows.microphone import WindowsMicrophone
 from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
+from zerknij.platform.windows.terminal import WindowsTerminal
+from zerknij.platform.windows.terminal_logic import wt_argv
 
 pytestmark = pytest.mark.windows_only
 
@@ -53,6 +59,41 @@ def test_launcher_defaults_to_windows_launcher() -> None:
     platform = windows_platform()
     assert isinstance(platform.launcher, WindowsLauncher)
     assert Capability.AppLauncher in platform.available()
+
+
+def test_terminal_defaults_to_windows_terminal() -> None:
+    platform = windows_platform()
+    assert isinstance(platform.terminal, WindowsTerminal)
+    assert Capability.Terminal in platform.available()
+
+
+class RecordingLauncher:
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    async def launch(
+        self,
+        argv: Sequence[str],
+        *,
+        env: Mapping[str, str] | None = None,
+        login_shell: bool = False,
+    ) -> None:
+        self.calls.append(list(argv))
+
+
+async def test_terminal_launches_through_the_launcher_in_use() -> None:
+    launcher = RecordingLauncher()
+    terminal = windows_platform(launcher=launcher).terminal
+    assert isinstance(terminal, WindowsTerminal)
+    tabs = [(TerminalTabSpec(cwd=Path(r"C:\work\app")), "m/0/0")]
+    await terminal.open_tabs(tabs)
+    assert launcher.calls == [wt_argv(tabs)]
+
+
+def test_no_launcher_no_terminal() -> None:
+    platform = windows_platform(launcher=None)
+    assert platform.terminal is None
+    assert Capability.Terminal not in platform.available()
 
 
 def test_override_replaces_capability() -> None:
