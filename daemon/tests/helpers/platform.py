@@ -13,17 +13,24 @@ def fake_platform(**capabilities: Any) -> Platform:
 
 
 def windows_session_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
-    """On Windows, the default platform's lock detection reads no session state: the WTS query
-    fails (instead of the guard failing the test). The counterpart of DBus addresses that point
-    nowhere on Linux; nothing on Linux.
+    """On Windows, the default platform reads no session state: the WTS query of lock detection
+    and the media session manager (SMTC) fail (instead of the guards failing the test). The
+    counterpart of DBus addresses that point nowhere on Linux (logind and MPRIS); nothing on Linux.
     """
     if sys.platform == "win32":
+        from zerknij.platform.windows.media import WindowsMediaControl
         from zerknij.platform.windows.session_lock import WindowsSessionLock
 
         def no_session() -> int | None:
             raise OSError(0, "no session in tests", None, 2)
 
-        init = WindowsSessionLock.__init__
-        kwdefaults = init.__kwdefaults__ or {}
-        assert "query_flags" in kwdefaults
-        monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, "query_flags": no_session})
+        async def no_media_manager() -> Any:
+            raise OSError(0, "no media sessions in tests", None, 2)
+
+        for init, name, fake in (
+            (WindowsSessionLock.__init__, "query_flags", no_session),
+            (WindowsMediaControl.__init__, "request_manager", no_media_manager),
+        ):
+            kwdefaults = init.__kwdefaults__ or {}
+            assert name in kwdefaults
+            monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, name: fake})

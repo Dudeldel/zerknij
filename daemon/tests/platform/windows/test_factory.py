@@ -4,6 +4,7 @@ import pytest
 
 from zerknij.platform import Capability
 from zerknij.platform.windows import windows_platform
+from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
 
@@ -25,6 +26,12 @@ def test_stats_defaults_to_psutil() -> None:
     platform = windows_platform()
     assert isinstance(platform.stats, WindowsSystemStats)
     assert Capability.SystemStats in platform.available()
+
+
+def test_media_defaults_to_smtc() -> None:
+    platform = windows_platform()
+    assert isinstance(platform.media, WindowsMediaControl)
+    assert Capability.MediaControl in platform.available()
 
 
 def test_override_replaces_capability() -> None:

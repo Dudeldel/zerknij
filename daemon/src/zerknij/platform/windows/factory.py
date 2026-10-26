@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from zerknij.platform.base import Platform
+from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
 
@@ -19,7 +20,7 @@ def build(**overrides: Any) -> Platform:
     until then each defaults to `None`, which disables the modules that require it.
     """
     session_lock = _pick(overrides, "session_lock", WindowsSessionLock)
-    media = _pick(overrides, "media", lambda: None)
+    media = _pick(overrides, "media", WindowsMediaControl)
     microphone = _pick(overrides, "microphone", lambda: None)
     launcher = _pick(overrides, "launcher", lambda: None)
     terminal = _pick(overrides, "terminal", lambda: None)

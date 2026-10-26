@@ -12,6 +12,7 @@ import serial
 
 from tests.helpers.guards_windows import GUARDED_WINDOWS_PROGRAMS, program_name
 from zerknij.platform.windows import windows_platform
+from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 
 pytestmark = pytest.mark.windows_only
@@ -148,3 +149,12 @@ async def test_default_session_query_fails_the_test(session_lock_guard: list[str
         await lock.diagnose()
     assert session_lock_guard == ["WTSQuerySessionInformation"]
     session_lock_guard.clear()  # the guard error is expected here
+
+
+async def test_default_media_manager_fails_the_test(media_guard: list[str]) -> None:
+    media = windows_platform().media
+    assert isinstance(media, WindowsMediaControl)
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        await media.player_running("Spotify")
+    assert media_guard == ["GlobalSystemMediaTransportControlsSessionManager.request_async"]
+    media_guard.clear()  # the guard error is expected here

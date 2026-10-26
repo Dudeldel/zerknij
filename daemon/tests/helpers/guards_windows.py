@@ -1,4 +1,5 @@
-"""Windows test guards: home, programs, COM ports, the session lock and computer stats (autouse).
+"""Windows test guards: home, programs, COM ports, the session lock, computer stats and media
+(autouse).
 
 A pytest plugin (`tests/conftest.py` lists it in `pytest_plugins` on Windows only). The Linux
 counterpart is `tests/helpers/guards_linux.py`.
@@ -21,6 +22,7 @@ import pytest
 import serial
 
 from tests.helpers.fake_psutil import FakePsutil
+from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
 
@@ -178,3 +180,30 @@ def sysstats_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     # A renamed parameter must fail here, not leave the real default in place.
     assert "psutil_module" in kwdefaults
     monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, "psutil_module": FakePsutil()})
+
+
+@pytest.fixture(autouse=True)
+def media_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """No test reaches the real media sessions (SMTC).
+
+    The keyword default `request_manager` of `WindowsMediaControl` (also the one
+    `windows_platform()` builds) fails the test: right away through `pytest.fail` (which
+    `except Exception` does not catch), or, if the call happened in a background task, at the end
+    of the test. A test passes its own fake manager. The fixture's value is the list of blocked
+    calls; the guard test clears it.
+    """
+    violations: list[str] = []
+
+    async def request_manager() -> NoReturn:
+        name = "GlobalSystemMediaTransportControlsSessionManager.request_async"
+        violations.append(name)
+        pytest.fail(f"zerknij-test-guard: test calls the real {name}")
+
+    init = WindowsMediaControl.__init__
+    kwdefaults = init.__kwdefaults__ or {}
+    # A renamed parameter must fail here, not leave the real default in place.
+    assert "request_manager" in kwdefaults
+    monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, "request_manager": request_manager})
+    yield violations
+    if violations:
+        pytest.fail(f"zerknij-test-guard: test called the real media sessions: {violations}")
