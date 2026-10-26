@@ -5,6 +5,7 @@ import asyncio
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -171,6 +172,25 @@ async def test_default_microphone_endpoint_fails_the_test(microphone_guard: list
         async with microphone.changes():
             pass
     assert microphone_guard == ["Core Audio default capture endpoint"] * 2
+    microphone_guard.clear()  # the guard error is expected here
+
+
+class _QuietEndpoint:
+    """Just enough of a capture endpoint to reach the notifier."""
+
+    def watch(self, on_volume: Callable[[], None]) -> None:
+        pass
+
+    def unwatch(self) -> None:
+        pass
+
+
+async def test_default_microphone_notifier_fails_the_test(microphone_guard: list[str]) -> None:
+    microphone = WindowsMicrophone(endpoint_factory=_QuietEndpoint)
+    with pytest.raises(pytest.fail.Exception, match="zerknij-test-guard"):
+        async with microphone.changes():
+            pass
+    assert microphone_guard == ["Core Audio device notifications"]
     microphone_guard.clear()  # the guard error is expected here
 
 

@@ -215,25 +215,29 @@ def media_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
 def microphone_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     """No test reaches the real microphone (Core Audio): no real mute, no real notifications.
 
-    The keyword default `endpoint_factory` of `WindowsMicrophone` (also the one
-    `windows_platform()` builds) fails the test: the failure reaches the awaiting call (it runs on
-    the microphone's COM thread), and the test fails at its end too. A test passes its own fake
-    endpoint factory. The fixture's value is the list of blocked calls; the guard test clears it.
+    The keyword defaults `endpoint_factory` and `notifier_factory` of `WindowsMicrophone` (also the
+    one `windows_platform()` builds) fail the test: the failure reaches the awaiting call (they run
+    on the microphone's COM thread), and the test fails at its end too. A test passes its own
+    fakes. The fixture's value is the list of blocked calls; the guard test clears it.
     """
     violations: list[str] = []
 
-    def endpoint_factory() -> NoReturn:
-        name = "Core Audio default capture endpoint"
+    def refuse(name: str) -> NoReturn:
         violations.append(name)
         pytest.fail(f"zerknij-test-guard: test reaches the real {name}")
 
+    def endpoint_factory() -> NoReturn:
+        refuse("Core Audio default capture endpoint")
+
+    def notifier_factory() -> NoReturn:
+        refuse("Core Audio device notifications")
+
     init = WindowsMicrophone.__init__
+    defaults = {"endpoint_factory": endpoint_factory, "notifier_factory": notifier_factory}
     kwdefaults = init.__kwdefaults__ or {}
     # A renamed parameter must fail here, not leave the real default in place.
-    assert "endpoint_factory" in kwdefaults
-    monkeypatch.setattr(
-        init, "__kwdefaults__", {**kwdefaults, "endpoint_factory": endpoint_factory}
-    )
+    assert defaults.keys() <= kwdefaults.keys(), defaults.keys() - kwdefaults.keys()
+    monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, **defaults})
     yield violations
     if violations:
         pytest.fail(f"zerknij-test-guard: test reached the real microphone: {violations}")

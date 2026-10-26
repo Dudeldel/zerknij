@@ -1,4 +1,5 @@
-"""The default capture endpoint through Core Audio (pycaw/comtypes): `CoreAudioEndpoint`.
+"""Core Audio through pycaw/comtypes: the default capture endpoint (`CoreAudioEndpoint`) and the
+default-device notifications (`DeviceNotifier`).
 
 Imported only on the microphone's COM thread (`microphone.WindowsMicrophone`), never at the top of
 another module. comtypes initialises COM on the thread that first imports it, in the apartment
@@ -54,7 +55,12 @@ def default_capture_endpoint() -> "CoreAudioEndpoint | None":
     if not device:
         return None
     volume = device.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None)
-    return CoreAudioEndpoint(device, volume.QueryInterface(IAudioEndpointVolume), enumerator)
+    return CoreAudioEndpoint(device, volume.QueryInterface(IAudioEndpointVolume))
+
+
+def default_device_notifier() -> "DeviceNotifier":
+    """Default-device notifications on an enumerator of their own, independent of any endpoint."""
+    return DeviceNotifier(AudioUtilities.GetDeviceEnumerator())
 
 
 def _text_property(store: Any, pid: int) -> str | None:
@@ -86,25 +92,24 @@ class _VolumeCallback(AudioEndpointVolumeCallback):  # type: ignore[misc]
 
 
 class _DeviceCallback(MMNotificationClient):  # type: ignore[misc]
-    def __init__(self, notify: Callable[[str], None]) -> None:
+    def __init__(self, notify: Callable[[str, str], None]) -> None:
         super().__init__()
         self._notify = notify
 
     def on_default_device_changed(
         self, flow: str, flow_id: int, role: str, role_id: int, default_device_id: str | None
     ) -> None:
-        self._notify(flow)
+        self._notify(flow, role)
 
 
 class CoreAudioEndpoint:
-    """One capture endpoint (`IMMDevice`), its `IAudioEndpointVolume` and the device enumerator,
-    for the default-device notifications. COM thread only, except the callbacks."""
+    """One capture endpoint (`IMMDevice`) and its `IAudioEndpointVolume`. COM thread only, except
+    the callback."""
 
-    def __init__(self, device: Any, volume: Any, enumerator: Any) -> None:
+    def __init__(self, device: Any, volume: Any) -> None:
         self._device = device
         self._volume = volume
-        self._enumerator = enumerator
-        self._callbacks: tuple[_VolumeCallback, _DeviceCallback] | None = None
+        self._callback: _VolumeCallback | None = None
 
     def name(self) -> str:
         """The friendly name, read on its own (pycaw's `CreateDevice` reads every property and
@@ -122,26 +127,33 @@ class CoreAudioEndpoint:
     def set_mute(self, muted: bool) -> None:
         self._volume.SetMute(int(muted), None)
 
-    def watch(
-        self, on_volume: Callable[[], None], on_default_device: Callable[[str], None]
-    ) -> None:
-        """Registers `on_volume` for volume and mute changes of this endpoint and
-        `on_default_device(flow)` for default-device changes ("eCapture", "eRender")."""
-        volume_callback = _VolumeCallback(on_volume)
-        device_callback = _DeviceCallback(on_default_device)
-        self._volume.RegisterControlChangeNotify(volume_callback)
-        try:
-            self._enumerator.RegisterEndpointNotificationCallback(device_callback)
-        except BaseException:
-            self._volume.UnregisterControlChangeNotify(volume_callback)
-            raise
-        self._callbacks = (volume_callback, device_callback)
+    def watch(self, on_volume: Callable[[], None]) -> None:
+        """Registers `on_volume` for volume and mute changes of this endpoint."""
+        callback = _VolumeCallback(on_volume)
+        self._volume.RegisterControlChangeNotify(callback)
+        self._callback = callback
 
     def unwatch(self) -> None:
-        callbacks, self._callbacks = self._callbacks, None
-        if callbacks is None:
-            return
-        try:
-            self._volume.UnregisterControlChangeNotify(callbacks[0])
-        finally:
-            self._enumerator.UnregisterEndpointNotificationCallback(callbacks[1])
+        callback, self._callback = self._callback, None
+        if callback is not None:
+            self._volume.UnregisterControlChangeNotify(callback)
+
+
+class DeviceNotifier:
+    """`IMMNotificationClient` on a device enumerator. COM thread only, except the callback."""
+
+    def __init__(self, enumerator: Any) -> None:
+        self._enumerator = enumerator
+        self._callback: _DeviceCallback | None = None
+
+    def watch(self, on_default_device: Callable[[str, str], None]) -> None:
+        """Registers `on_default_device(flow, role)` for default-device changes (flow "eCapture"
+        or "eRender", role "eConsole", "eMultimedia" or "eCommunications")."""
+        callback = _DeviceCallback(on_default_device)
+        self._enumerator.RegisterEndpointNotificationCallback(callback)
+        self._callback = callback
+
+    def unwatch(self) -> None:
+        callback, self._callback = self._callback, None
+        if callback is not None:
+            self._enumerator.UnregisterEndpointNotificationCallback(callback)
