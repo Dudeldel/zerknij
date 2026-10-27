@@ -109,7 +109,7 @@ mail:
 
 macros:
   # Macro board na ekranie: ulubione makra (wiersze stanu na ekranie Makra, w tej kolejności). Najwyżej 3,
-  # id z macros.items albo makro wbudowane (standup, branch.open_ticket; bez swojej sekcji jest pomijane).
+  # id z macros.items albo makro wbudowane (standup, branch.open_ticket, settings.open; bez swojej sekcji jest pomijane).
   # Bez macros.board ulubione to pierwsze trzy makra; pusta lista (favorites: []) zostawia sam kafel „Wszystkie”.
   board:
     favorites: [startup, lock, standup]
