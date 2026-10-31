@@ -979,11 +979,11 @@ The board checks of #36 are in W8.
 3. Limits and ccusage stats show on the Agents screen.
 4. `doctor` claude lines ✔.
 
-- [ ] Live check LC1–LC4; record results; commit `docs(windows): live check results (W14)`
-- [ ] Tests first, red
-- [ ] Implement, full check green
-- [ ] Commit `feat(claude): hooks, credentials and ccusage on Windows`
-- [ ] Checklist on the Latitude; fixes committed
+- [x] Live check LC1–LC4; record results; commit `docs(windows): live check results (W14)`
+- [x] Tests first, red
+- [x] Implement, full check green
+- [x] Commit `feat(claude): hooks, credentials and ccusage on Windows`
+- [x] Checklist on the Latitude; fixes committed
 
 ### Task W15: Codex on Windows
 
@@ -1237,3 +1237,10 @@ Probes (session scratchpad, not committed) on 2026-10-31 on the Latitude: Claude
 | LC2 | `%USERPROFILE%\.claude\.credentials.json` exists (checked for existence only); `doctor` read the plan limits from it before W14. | none |
 | LC3 | `node "%APPDATA%\npm\node_modules\ccusage\src\cli.js" claude daily --json --since <date>` with the machine and user `PATH` (Node's MSI puts `C:\Program Files\nodejs` into the machine `PATH`): exit 0, valid JSON with `daily`, about 1.6 s. `ccusage`'s `bin` is `./src/cli.js`; npm's `ccusage.cmd` and `ccusage.ps1` wrappers are not needed. | none: `["node", "<APPDATA>\npm\node_modules\ccusage\src\cli.js"]` |
 | LC4 | `Get-ExecutionPolicy -List`: `MachinePolicy` and `UserPolicy` Undefined (no group policy), `CurrentUser` and `LocalMachine` Undefined; `-ExecutionPolicy Bypass -File` ran the script from a process without `PSExecutionPolicyPreference`. | none |
+
+Checklist (#44) on 2026-10-31 and 2026-11-01, against a separate daemon instance (scratch config and state, `api.listen` 127.0.0.1:18765, the board on COM5, firmware `4d8c272`):
+
+1. `claude-hooks install` with the instance's config wrote a backup of the user's `%USERPROFILE%\.claude\settings.json` and six hook entries running `powershell -NoProfile -ExecutionPolicy Bypass -File "<scratch>/claude-hook.ps1"`. At the user's request they stay installed until the service's own install (W18).
+2. This Claude Code session showed in `claude_sessions` (project `windows`, `working`) and on the board's Agents screen, and a question to the user showed "needs input" there (the user confirmed both).
+3. Limits and ccusage stats showed on the Agents screen (user). `claude_usage` was `ok` with both limit windows; the ccusage totals read 0 right after midnight on 1 November (new day and month).
+4. `doctor`: ccusage ✔, hooks ✔ (6), USB ✔. Limits ✘ HTTP 429 only in `doctor`, which asks Anthropic itself: the running daemon had fetched the limits seconds before (on unlock), and the endpoint allows about one call a minute. The daemon's own fetches had no 429 in its log.
