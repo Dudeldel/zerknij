@@ -7,17 +7,16 @@ from pydantic import Field, field_validator
 from zerknij import paths
 from zerknij.core.model import Strict
 from zerknij.core.sections import SecretsModel, SectionSpec
-
-_NVM_NODE_BIN = ".nvm/versions/node/v20.20.2/bin"
+from zerknij.platform import paths as platform_paths
 
 
 def _default_ccusage_command() -> list[str]:
-    """Default `claude.ccusage_command`: node and ccusage from nvm in the home directory (§13).
+    """Default `claude.ccusage_command`: node and ccusage where this system's setup puts them
+    (§13; on Linux nvm in the home directory, on Windows npm's global packages).
 
     Another installation sets its own paths in the `claude` section.
     """
-    bin_dir = Path.home() / _NVM_NODE_BIN
-    return [str(bin_dir / "node"), str(bin_dir / "ccusage")]
+    return platform_paths.ccusage_command()
 
 
 def _default_credentials_file() -> Path:

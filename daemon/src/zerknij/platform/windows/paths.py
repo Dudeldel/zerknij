@@ -20,3 +20,11 @@ def uses_journal() -> bool:
 def daemon_executable(prefix: Path) -> Path:
     """`pythonw.exe` of the venv: no console window; the task runs `-m zerknij run`."""
     return prefix / "Scripts" / "pythonw.exe"
+
+
+def ccusage_command() -> list[str]:
+    """`node` from `PATH` (Node's installer puts it in the machine `PATH`) and ccusage's entry
+    script from npm's global packages (`npm install -g ccusage`), not npm's `.cmd` wrapper
+    (W14, LC3)."""
+    script = config_home() / "npm" / "node_modules" / "ccusage" / "src" / "cli.js"
+    return ["node", str(script)]

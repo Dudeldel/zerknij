@@ -1,11 +1,8 @@
 """ccusage (spec §7.11): a fake in tmp_path, the real ccusage never starts."""
 
 import asyncio
-import contextlib
 import gc
 import json
-import os
-import signal
 import sys
 import time
 from collections.abc import Iterator
@@ -16,6 +13,7 @@ from typing import Any
 import pytest
 import structlog
 
+from tests.helpers.processes import alive, gone, kill_hard, script_argv
 from tests.helpers.wait import wait_until
 from zerknij.core.errors import SourceFailure
 from zerknij.core.topics import ErrorKind
@@ -94,8 +92,7 @@ class Fake:
                 marker=MARKER,
             )
         )
-        self.path.chmod(0o755)
-        return [str(self.path)]
+        return script_argv(self.path)
 
     def entries(self) -> list[dict[str, Any]]:
         if not self.record.exists():
@@ -117,22 +114,11 @@ def fake(tmp_path: Path) -> Iterator[Fake]:
     yield instance
     # No fake outlives the test, even when the test (or the code) did not kill it.
     for pid in instance.pids():
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(pid, signal.SIGKILL)
+        kill_hard(pid)
 
 
-def _alive(pid: int) -> bool:
-    """The process exists and is not a zombie (`Z`); a missing `/proc/<pid>` means reaped."""
-    try:
-        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-    except (FileNotFoundError, ProcessLookupError):
-        return False
-    return stat.rsplit(")", 1)[1].split()[0] != "Z"
-
-
-def _gone(pid: int) -> bool:
-    """Reaped: neither a process nor a zombie remains."""
-    return not Path(f"/proc/{pid}").exists()
+_alive = alive
+_gone = gone
 
 
 async def _failure(client: CcusageClient, today: date = date(2026, 10, 2)) -> SourceFailure:
@@ -274,12 +260,13 @@ def test_summarize_ignores_extra_fields() -> None:
 
 
 async def test_stats_runs_fake_and_parses_fixture(fake: Fake) -> None:
-    client = CcusageClient(fake.write("fixture"))
+    command = fake.write("fixture")
+    client = CcusageClient(command)
     stats = await client.stats(date(2026, 10, 2))
     assert stats.today == UsageTotals(tokens=300000, cost_usd=1.25)
     assert stats.month == UsageTotals(tokens=2300000, cost_usd=13.5956)
     [entry] = fake.entries()
-    assert entry["argv"] == client.argv(date(2026, 10, 2))[1:]
+    assert entry["argv"] == client.argv(date(2026, 10, 2))[len(command) :]
 
 
 async def test_stats_inherits_environment_and_closes_stdin(
@@ -341,12 +328,23 @@ async def test_missing_command_is_config(tmp_path: Path) -> None:
     assert failure.message == "ccusage: nie można uruchomić (FileNotFoundError)"
 
 
+@pytest.mark.linux_only  # the exec bit; Windows: test_not_a_program_is_config
 async def test_not_executable_is_config(fake: Fake) -> None:
     command = fake.write("fixture")
     fake.path.chmod(0o644)
     failure = await _failure(CcusageClient(command))
     assert failure.kind is ErrorKind.CONFIG
     assert failure.message == "ccusage: nie można uruchomić (PermissionError)"
+
+
+@pytest.mark.windows_only
+async def test_not_a_program_is_config(tmp_path: Path) -> None:
+    """A file Windows cannot start (`CreateProcess`: not a valid application) is a config error."""
+    path = tmp_path / "ccusage"
+    path.write_text("nie program", encoding="utf-8")
+    failure = await _failure(CcusageClient([str(path)]))
+    assert failure.kind is ErrorKind.CONFIG
+    assert failure.message == "ccusage: nie można uruchomić (OSError)"
 
 
 async def test_timeout_kills_and_reaps(fake: Fake) -> None:
@@ -372,6 +370,7 @@ async def test_timeout_kills_grandchildren_too(fake: Fake) -> None:
     await wait_until(lambda: not any(_alive(pid) for pid in pids))
 
 
+@pytest.mark.linux_only  # a process group; on Windows the orphan is out of reach (no groups)
 @pytest.mark.filterwarnings("error::ResourceWarning")
 @pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
 async def test_timeout_kills_descendant_that_outlives_exited_child(fake: Fake) -> None:
@@ -400,6 +399,10 @@ async def test_cancel_kills_and_reaps(fake: Fake) -> None:
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+    if sys.platform == "win32":
+        # The recorded pid is the venv launcher's child (`tests/helpers/processes.py`), killed as
+        # a descendant; `TerminateProcess` ends a process asynchronously.
+        await wait_until(lambda: _gone(pid))
     # Already reaped on return from the cancellation: no waiting for another loop iteration.
     assert _gone(pid)
 

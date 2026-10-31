@@ -25,6 +25,7 @@ from zerknij.modules.claude.usage import (
     parse_usage,
     read_credentials,
 )
+from zerknij.platform import hook_script as forwarders
 
 MISSING = "—"
 HOOKS_HINT = "(zerknij claude-hooks install)"
@@ -106,8 +107,9 @@ def check_claude_hooks(client_url: str) -> Check:
     expected = hooks.hook_script(paths.api_token_file().absolute(), hooks.hook_url(client_url))
     if not hook_files.script_is_current(script, expected):
         return Check(name, False, f"skrypt {script} nieaktualny {HOOKS_HINT}")
-    if shutil.which("curl") is None:
-        return Check(name, False, "brak curl w PATH")
+    for program in forwarders.required_programs():
+        if shutil.which(program) is None:
+            return Check(name, False, f"brak {program} w PATH")
     return Check(name, True, f"{len(hooks.HOOK_EVENTS)} hooków, skrypt {script}")
 
 

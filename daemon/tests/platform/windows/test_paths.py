@@ -47,3 +47,10 @@ def test_windows_has_no_user_unit_dir(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.platform", "win32")
     with pytest.raises(RuntimeError, match="win32"):
         neutral.user_unit_dir()
+
+
+def test_ccusage_command_windows(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """`node` from `PATH` and ccusage's entry script from npm's global packages (W14, LC3)."""
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    cli = tmp_path / "roaming" / "npm" / "node_modules" / "ccusage" / "src" / "cli.js"
+    assert paths.ccusage_command() == ["node", str(cli)]

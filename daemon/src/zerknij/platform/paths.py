@@ -47,3 +47,10 @@ def daemon_executable(prefix: Path) -> Path:
     """The daemon's executable for the service, from the venv prefix (`sys.prefix`)."""
     result: Path = _backend().daemon_executable(prefix)
     return result
+
+
+def ccusage_command() -> list[str]:
+    """The default command of ccusage (node and its entry script) where this system's setup puts
+    it: nvm on Linux, npm's global packages on Windows (W14, LC3)."""
+    result: list[str] = _backend().ccusage_command()
+    return result

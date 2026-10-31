@@ -1,5 +1,7 @@
 """The `claude` section through the config loader."""
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,8 +21,12 @@ def test_claude_defaults(tmp_path: Path) -> None:
     # `CLAUDE_CONFIG_DIR` is set by the autouse `isolated_home` in conftest.py.
     assert claude.credentials_file == tmp_path / "claude" / ".credentials.json"
     assert claude.usage_interval_s == 120
-    nvm_bin = Path.home() / ".nvm" / "versions" / "node" / "v20.20.2" / "bin"
-    assert claude.ccusage_command == [str(nvm_bin / "node"), str(nvm_bin / "ccusage")]
+    if sys.platform == "win32":  # npm's global packages under `%APPDATA%` (W14, LC3)
+        cli = Path(os.environ["APPDATA"]) / "npm" / "node_modules" / "ccusage" / "src" / "cli.js"
+        assert claude.ccusage_command == ["node", str(cli)]
+    else:
+        nvm_bin = Path.home() / ".nvm" / "versions" / "node" / "v20.20.2" / "bin"
+        assert claude.ccusage_command == [str(nvm_bin / "node"), str(nvm_bin / "ccusage")]
     assert claude.stats_interval_s == 600
 
 

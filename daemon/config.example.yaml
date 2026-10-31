@@ -95,6 +95,8 @@ claude:
   ccusage_command:         # ścieżki tej maszyny (node i ccusage); tu przykładowe wartości
     - /home/user/.nvm/versions/node/v20.20.2/bin/node
     - /home/user/.nvm/versions/node/v20.20.2/bin/ccusage
+    # Windows (domyślnie, po `npm install -g ccusage`):
+    # [node, C:\Users\<ty>\AppData\Roaming\npm\node_modules\ccusage\src\cli.js]
   stats_interval_s: 600    # statystyki z ccusage (koszt to szacunek po cenach API)
 
 # Poczta (M5): konta w Thunderbirdzie z rozszerzeniem Zerknij, instrukcja w docs/setup.md.

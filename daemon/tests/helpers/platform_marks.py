@@ -11,11 +11,6 @@ from pathlib import Path
 # Test files (path relative to `daemon/tests`, POSIX form) that fail on Windows until the task
 # that ports the code under test lands. Each task removes its entries.
 WINDOWS_PENDING: dict[str, str] = {
-    "core/test_projects.py": "W14",
-    "modules/claude/test_ccusage.py": "W14",
-    "modules/claude/test_checks.py": "W14",
-    "modules/claude/test_credentials.py": "W14",
-    "modules/claude/test_hooks.py": "W14",
     "modules/codex/test_appserver.py": "W15",
     "modules/codex/test_checks.py": "W15",
     "modules/codex/test_hooks.py": "W15",

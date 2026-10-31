@@ -50,3 +50,9 @@ def test_linux_daemon_executable_is_bin_zerknij() -> None:
 
 def test_linux_uses_journal() -> None:
     assert paths.uses_journal() is True
+
+
+def test_ccusage_command_linux_unchanged() -> None:
+    """The nvm pair the `claude` section had as its default before W14."""
+    bin_dir = Path.home() / ".nvm" / "versions" / "node" / "v20.20.2" / "bin"
+    assert paths.ccusage_command() == [str(bin_dir / "node"), str(bin_dir / "ccusage")]

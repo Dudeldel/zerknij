@@ -89,6 +89,23 @@ def isolated_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
+# Guarded programs a test asked to run for real (`real_powershell`); empty otherwise.
+_allowed_programs: set[str] = set()
+
+
+@pytest.fixture
+def real_powershell() -> Iterator[list[str]]:
+    """Lets the requesting test run the real `powershell.exe`: the hook forwarder scripts are
+    PowerShell (W14), and only running them shows they work. The value is the argv prefix, with
+    no profile and the execution policy bypassed as in the hook command.
+    """
+    _allowed_programs.add("powershell")
+    try:
+        yield ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+    finally:
+        _allowed_programs.discard("powershell")
+
+
 @pytest.fixture(autouse=True)
 def program_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test runs a guarded program (`GUARDED_WINDOWS_PROGRAMS`) for real.
@@ -104,7 +121,7 @@ def program_guard(monkeypatch: pytest.MonkeyPatch) -> None:
         if executable is None and len(rest) > 1:
             executable = rest[1]
         name = _program_of(args, executable, bool(kwargs.get("shell")))
-        if name in GUARDED_WINDOWS_PROGRAMS:
+        if name in GUARDED_WINDOWS_PROGRAMS and name not in _allowed_programs:
             args = [sys.executable, str(GUARD_PROGRAM), name]
             if len(rest) > 1:  # (bufsize, executable, ...): drop `executable`, keep the rest
                 rest = (rest[0], None, *rest[2:])

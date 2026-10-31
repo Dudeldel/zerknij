@@ -1,7 +1,7 @@
 """The project of an agent session (Claude Code, Codex) from its working directory."""
 
 import os
-from pathlib import PurePosixPath
+from pathlib import PurePath
 
 
 def project_name(cwd: str) -> str:
@@ -10,7 +10,7 @@ def project_name(cwd: str) -> str:
     With no match, with a nonexistent or relative path and no permissions: the last component of
     `cwd`. Does not raise exceptions and does not start subprocesses.
     """
-    path = PurePosixPath(cwd)
+    path = PurePath(cwd)  # this system's paths: the agents run on the same machine
     if path.is_absolute():
         for directory in (path, *path.parents):
             # `os.path.lexists` returns False also on missing permissions and NUL characters in the

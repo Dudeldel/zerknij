@@ -32,7 +32,7 @@ LINUX_HELPERS = frozenset(
 LINUX_FIXTURES = frozenset({"private_bus", "players"})
 WINDOWS_HELPERS = frozenset({"guards_windows"})
 # Modules of `zerknij.platform.windows` that import nothing Windows-only (importable anywhere).
-WINDOWS_PURE_MODULES = frozenset({"clock", "paths", "serial_bridge"})
+WINDOWS_PURE_MODULES = frozenset({"clock", "hook_script", "paths", "serial_bridge"})
 
 
 def iter_test_files() -> list[Path]:

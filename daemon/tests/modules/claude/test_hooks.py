@@ -7,6 +7,7 @@ import shlex
 import socket
 import stat
 import subprocess
+import sys
 import time
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
@@ -101,6 +102,13 @@ def mode_of(path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
 
 
+def check_mode(path: Path, mode: int) -> None:
+    """The file mode on Linux; on Windows the owner-only ACLs that stand for it are tested in
+    `tests/core/test_hook_files.py`."""
+    if sys.platform == "linux":
+        assert mode_of(path) == mode
+
+
 def our_entries(document: dict[str, Any], event: str, command: str) -> list[dict[str, Any]]:
     return [
         hook
@@ -127,6 +135,7 @@ def test_hook_url_path_matches_daemon_endpoint() -> None:
     )
 
 
+@pytest.mark.linux_only  # the sh script; Windows: tests/platform/test_hook_script.py
 def test_hook_script_text_is_exact(tmp_path: Path) -> None:
     token = tmp_path / "it's a dir" / "api_token"
     url = "http://127.0.0.1:9999/hooks/claude"
@@ -140,6 +149,7 @@ def test_hook_script_text_is_exact(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.linux_only  # the sh script
 def test_hook_script_with_default_values_matches_spec_line() -> None:
     script = hook_script(Path("/home/u/.config/zerknij/api_token"), URL)
     assert script.splitlines()[2] == (
@@ -150,10 +160,23 @@ def test_hook_script_with_default_values_matches_spec_line() -> None:
     )
 
 
+@pytest.mark.linux_only  # the sh command; Windows: tests/platform/test_hook_script.py
 def test_hook_command_quotes_the_script_path(tmp_path: Path) -> None:
     script = tmp_path / "a b" / "claude-hook.sh"
     assert hook_command(script) == shlex.quote(str(script))
     assert shlex.split(hook_command(script)) == [str(script)]
+
+
+@pytest.mark.windows_only
+def test_windows_hook_is_a_powershell_script(tmp_path: Path) -> None:
+    """Claude Code on Windows runs hook commands in Git Bash (W14, LC1); the command starts
+    PowerShell with the script (`tests/platform/windows/test_hook_script.py` runs it)."""
+    script = hook_script(tmp_path / "api_token", URL)
+    assert script.startswith("﻿# Claude Code hook for the Zerknij daemon (spec §7.12)")
+    assert f"Create('{URL}')" in script
+    command = hook_command(tmp_path / "claude-hook.ps1")
+    assert command.startswith("powershell -NoProfile -ExecutionPolicy Bypass -File ")
+    assert command.endswith('/claude-hook.ps1"')
 
 
 def test_installed_events_finds_only_exact_command_objects() -> None:
@@ -195,9 +218,9 @@ def test_install_and_uninstall_keep_foreign_content(layout: Layout) -> None:
         assert document[key] == ORIGINAL[key]
     assert list(document) == list(ORIGINAL)
     assert list(document["hooks"])[:2] == ["Stop", "PreToolUse"]
-    assert mode_of(layout.settings) == 0o600
+    check_mode(layout.settings, 0o600)
     assert result.backup.read_bytes() == original
-    assert mode_of(result.backup) == 0o600
+    check_mode(result.backup, 0o600)
     assert layout.backups() == [result.backup]
 
     installed = layout.settings.read_bytes()
@@ -212,7 +235,7 @@ def test_install_and_uninstall_keep_foreign_content(layout: Layout) -> None:
     assert removed.backup == layout.settings.with_name("settings.json.bak-20261002-080000")
     assert removed.backup.read_bytes() == installed
     assert layout.settings.read_bytes() == original
-    assert mode_of(layout.settings) == 0o600
+    check_mode(layout.settings, 0o600)
 
     second = layout.uninstall(now=datetime(2026, 10, 3))
     assert (second.settings_changed, second.removed, second.backup) == (False, 0, None)
@@ -225,8 +248,8 @@ def test_install_without_settings_file_creates_it(layout: Layout, tmp_path: Path
     result = layout.install()
     assert (result.settings_changed, result.backup) == (True, None)
     assert result.added_events == HOOK_EVENTS
-    assert mode_of(layout.settings) == 0o600
-    assert mode_of(layout.settings.parent) == 0o700
+    check_mode(layout.settings, 0o600)
+    check_mode(layout.settings.parent, 0o700)
     document = json.loads(layout.settings.read_text(encoding="utf-8"))
     assert document == {
         "hooks": {
@@ -250,15 +273,17 @@ def test_uninstall_without_settings_file_does_nothing(layout: Layout) -> None:
     assert not layout.settings.parent.exists()
 
 
+@pytest.mark.linux_only  # file modes; Windows ACLs: tests/core/test_hook_files.py
 def test_install_keeps_mode_of_existing_file(layout: Layout) -> None:
     original = write_settings(layout.settings, {"model": "opus"}, mode=0o640)
     result = layout.install()
-    assert mode_of(layout.settings) == 0o640
+    check_mode(layout.settings, 0o640)
     assert result.backup is not None
-    assert mode_of(result.backup) == 0o640
+    check_mode(result.backup, 0o640)
     assert result.backup.read_bytes() == original
 
 
+@pytest.mark.linux_only  # file modes
 def test_modes_do_not_depend_on_umask(layout: Layout) -> None:
     original = write_settings(layout.settings, {"model": "opus"}, mode=0o644)
     previous = os.umask(0o077)
@@ -269,7 +294,7 @@ def test_modes_do_not_depend_on_umask(layout: Layout) -> None:
     assert result.backup is not None
     assert (mode_of(layout.settings), mode_of(result.backup)) == (0o644, 0o644)
     assert result.backup.read_bytes() == original
-    assert mode_of(layout.script) == 0o700
+    check_mode(layout.script, 0o700)
 
 
 def test_install_adds_only_missing_events(layout: Layout) -> None:
@@ -337,6 +362,7 @@ def test_backup_name_collision_gets_numeric_suffix(layout: Layout) -> None:
     assert taken.read_text(encoding="utf-8") == "stara kopia"
 
 
+@pytest.mark.linux_only  # symlinks need a privilege on Windows (WinError 1314)
 def test_install_writes_through_symlink(layout: Layout, tmp_path: Path) -> None:
     target = tmp_path / "dotfiles" / "claude-settings.json"
     original = write_settings(target, ORIGINAL, mode=0o600)
@@ -348,7 +374,7 @@ def test_install_writes_through_symlink(layout: Layout, tmp_path: Path) -> None:
     assert layout.settings.resolve() == target
     document = json.loads(target.read_text(encoding="utf-8"))
     assert installed_events(document, layout.command) == frozenset(HOOK_EVENTS)
-    assert mode_of(target) == 0o600
+    check_mode(target, 0o600)
     assert result.backup is not None
     assert not result.backup.is_symlink()
     assert result.backup.read_bytes() == original
@@ -466,8 +492,8 @@ def test_change_during_write_aborts_without_replacing(
     def racing_write_temp(directory: Path, name: str, data: bytes, mode: int) -> Path:
         temp = real_write_temp(directory, name, data, mode)
         if name == "settings.json":
-            with layout.settings.open("a", encoding="utf-8") as handle:
-                handle.write("\n")  # Claude Code writes its change
+            with layout.settings.open("ab") as handle:
+                handle.write(b"\n")  # Claude Code writes its change (bytes: no CRLF on Windows)
         return temp
 
     monkeypatch.setattr(hook_files, "_write_temp", racing_write_temp)
@@ -500,13 +526,14 @@ def test_file_created_during_write_aborts(layout: Layout, monkeypatch: pytest.Mo
 # --- script ---
 
 
+@pytest.mark.linux_only  # file modes; Windows ACLs: tests/core/test_hook_files.py
 def test_install_writes_script_with_mode_0700(layout: Layout) -> None:
     result = layout.install()
     assert result.script_changed is True
     assert layout.script.read_text(encoding="utf-8") == hook_script(layout.token, URL)
-    assert mode_of(layout.script) == 0o700
+    check_mode(layout.script, 0o700)
     assert os.access(layout.script, os.X_OK)
-    assert mode_of(layout.script.parent) == 0o700
+    check_mode(layout.script.parent, 0o700)
     assert sorted(p.name for p in layout.script.parent.iterdir()) == ["claude-hook.sh"]
 
     again = layout.install()
@@ -523,20 +550,23 @@ def test_install_with_other_url_updates_only_the_script(layout: Layout) -> None:
     assert layout.settings.read_bytes() == settings
 
 
+@pytest.mark.linux_only  # file modes
 def test_install_fixes_script_mode(layout: Layout) -> None:
     layout.install()
     layout.script.chmod(0o755)
     assert layout.install().script_changed is True
-    assert mode_of(layout.script) == 0o700
+    check_mode(layout.script, 0o700)
 
 
+@pytest.mark.linux_only  # file modes
 def test_install_keeps_mode_of_existing_config_dir(layout: Layout) -> None:
     layout.script.parent.mkdir(mode=0o750)
     layout.script.parent.chmod(0o750)
     layout.install()
-    assert mode_of(layout.script.parent) == 0o750
+    check_mode(layout.script.parent, 0o750)
 
 
+@pytest.mark.linux_only  # runs sh
 def test_script_with_quoted_token_path_passes_sh_syntax_check(tmp_path: Path) -> None:
     script = tmp_path / "hook.sh"
     script.write_text(hook_script(tmp_path / "it's a dir" / "api_token", URL), encoding="utf-8")
@@ -619,6 +649,7 @@ HOOK_BODY = json.dumps(
 ).encode()
 
 
+@pytest.mark.linux_only  # runs the sh script; Windows: tests/platform/windows/test_hook_script.py
 async def test_script_posts_stdin_with_token(aiohttp_server: AiohttpServer, tmp_path: Path) -> None:
     received = Received()
 
@@ -641,23 +672,27 @@ async def test_script_posts_stdin_with_token(aiohttp_server: AiohttpServer, tmp_
     assert body == HOOK_BODY
 
 
+@pytest.mark.linux_only  # runs the sh script
 async def test_script_with_closed_port_is_silent_and_fast(tmp_path: Path, closed_port: int) -> None:
     run = await run_script(make_script(tmp_path, closed_port), HOOK_BODY)
     assert (run.code, run.stdout, run.stderr) == (0, b"", b"")
     assert run.elapsed < 1.5
 
 
+@pytest.mark.linux_only  # runs the sh script
 async def test_script_with_silent_daemon_gives_up_in_time(tmp_path: Path, silent_port: int) -> None:
     run = await run_script(make_script(tmp_path, silent_port), HOOK_BODY)
     assert (run.code, run.stdout, run.stderr) == (0, b"", b"")
     assert run.elapsed <= 1.5
 
 
+@pytest.mark.linux_only  # runs the sh script
 async def test_script_without_token_file_is_silent(tmp_path: Path, closed_port: int) -> None:
     run = await run_script(make_script(tmp_path, closed_port, token=None), HOOK_BODY)
     assert (run.code, run.stdout, run.stderr) == (0, b"", b"")
 
 
+@pytest.mark.linux_only  # runs the sh script
 async def test_script_with_large_stdin_does_not_hang(tmp_path: Path, closed_port: int) -> None:
     run = await run_script(make_script(tmp_path, closed_port), b"x" * (1024 * 1024))
     assert (run.code, run.stdout, run.stderr) == (0, b"", b"")
@@ -691,6 +726,7 @@ async def proxy_listener() -> AsyncIterator[Listener]:
         await server.wait_closed()
 
 
+@pytest.mark.linux_only  # runs the sh script
 async def test_script_ignores_proxy_variables(
     aiohttp_server: AiohttpServer,
     tmp_path: Path,
@@ -719,6 +755,7 @@ async def test_script_ignores_proxy_variables(
     assert (path, headers["Authorization"], body) == (HOOK_URL_PATH, f"Bearer {TOKEN}", HOOK_BODY)
 
 
+@pytest.mark.linux_only  # runs the sh script with curl
 @pytest.mark.parametrize("option", ["-o", "--trace", "--dump-header"])
 async def test_script_ignores_curlrc(
     aiohttp_server: AiohttpServer, tmp_path: Path, option: str
@@ -739,6 +776,7 @@ async def test_script_ignores_curlrc(
     assert not leaked.exists()
 
 
+@pytest.mark.linux_only  # runs curl
 def test_curlrc_probe_is_effective_without_q(tmp_path: Path) -> None:
     """Control for the test above: without `-q` the same `~/.curlrc` creates a file."""
     home = tmp_path / "home"

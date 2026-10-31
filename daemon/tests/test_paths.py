@@ -95,11 +95,15 @@ def test_claude_dir_defaults_to_home(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     assert paths.claude_dir() == tmp_path / "home" / ".claude"
 
 
+# The forwarder script: `sh` on Linux, PowerShell on Windows (W14).
+HOOK_SCRIPT = "claude-hook.ps1" if sys.platform == "win32" else "claude-hook.sh"
+
+
 def test_claude_files_live_in_their_dirs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "cfg"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cc"))
     assert paths.claude_settings_file() == tmp_path / "cc" / "settings.json"
-    assert paths.claude_hook_script() == tmp_path / "cfg" / "claude-hook.sh"
+    assert paths.claude_hook_script() == tmp_path / "cfg" / HOOK_SCRIPT
 
 
 def test_claude_settings_file_is_not_in_the_real_home(tmp_path: Path) -> None:
@@ -108,7 +112,7 @@ def test_claude_settings_file_is_not_in_the_real_home(tmp_path: Path) -> None:
     assert not settings.is_relative_to(real_home() / ".claude")
     assert (
         paths.claude_hook_script()
-        == tmp_path.joinpath("home", *CONFIG_DEFAULT, "zerknij") / "claude-hook.sh"
+        == tmp_path.joinpath("home", *CONFIG_DEFAULT, "zerknij") / HOOK_SCRIPT
     )
 
 
