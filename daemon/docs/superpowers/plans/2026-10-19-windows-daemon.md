@@ -1172,6 +1172,17 @@ Checklist on the Latitude, 2026-10-31 (a separate daemon instance from the workt
 | 4, sign-out and switch user | Deferred to the final session (the sign-out ends this Claude session). |
 | 5 | Deferred to the final session (needs `install-service`). |
 
+### W14: Claude module
+
+Probes (session scratchpad, not committed) on 2026-10-31 on the Latitude: Claude Code 2.1.316, Windows PowerShell 5.1, Git for Windows 2.52.0 (bash 5.2.37, its own `curl`), Node.js 26.13.0, ccusage from `npm install -g`. A local probe server on `127.0.0.1:<random>` logged per POST only the path, whether the `Authorization` header matched a probe token, the content type, the body's length and SHA-256, and whether it decoded as UTF-8 with the Polish probe phrase. LC1's hooks were in a scratch project's `.claude/settings.json` (the user's own settings were not touched), run by one `claude -p --model haiku` call.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LC1 | **Claude Code on Windows runs hook commands in Git Bash** (a hook `echo shell=[$BASH_VERSION][%CMDCMDLINE%]…` wrote `[5.2.37(1)-release][%CMDCMDLINE%]`). The command `powershell -NoProfile -ExecutionPolicy Bypass -File "C:/…/probe.ps1"` (forward slashes, double quotes) ran under it for `UserPromptSubmit` and, with the argument `Stop`, for `Stop`: both POSTs arrived with the token and `application/json`, the prompt with "zażółć gęślą jaźń" intact, and Claude Code accepted the `{}` the `Stop` run printed. Run directly with a JSON body holding Polish characters, `✓`, quotes, `$` and a backtick, the script delivered it byte for byte (same SHA-256) and exited 0. One run takes about 650 ms (PowerShell's start; median 662 ms of 5 under `bash -c`). For comparison, today's Linux `sh` script with Git for Windows' `curl` took a median of 312 ms under `bash -c` (MSYS process start), but only with forward slashes in its path: `shlex.quote` of a Windows path with backslashes gave exit code 127 (bash does not run `'C:\…\x.sh'`). | none: under 1 s, the plan's PowerShell script stays (it does not depend on Git Bash, and W15's Codex may use another shell); the `sh` variant is the measured alternative if the hook latency matters |
+| LC2 | `%USERPROFILE%\.claude\.credentials.json` exists (checked for existence only); `doctor` read the plan limits from it before W14. | none |
+| LC3 | `node "%APPDATA%\npm\node_modules\ccusage\src\cli.js" claude daily --json --since <date>` with the machine and user `PATH` (Node's MSI puts `C:\Program Files\nodejs` into the machine `PATH`): exit 0, valid JSON with `daily`, about 1.6 s. `ccusage`'s `bin` is `./src/cli.js`; npm's `ccusage.cmd` and `ccusage.ps1` wrappers are not needed. | none: `["node", "<APPDATA>\npm\node_modules\ccusage\src\cli.js"]` |
+| LC4 | `Get-ExecutionPolicy -List`: `MachinePolicy` and `UserPolicy` Undefined (no group policy), `CurrentUser` and `LocalMachine` Undefined; `-ExecutionPolicy Bypass -File` ran the script from a process without `PSExecutionPolicyPreference`. | none |
+
 ### W9: system stats
 
 Probes (`.superpowers/sdd/2026-10-19-windows-daemon/w9-live/`, not committed) ran with the worktree venv (`uv run python -I`), psutil 7.2.2, on 2026-10-23. They logged only counts, interface names, sizes and timings; no process names.
