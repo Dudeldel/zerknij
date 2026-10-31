@@ -14,6 +14,7 @@ from pathlib import Path
 TIMEOUT_MS = 1000
 _BOM = "\ufeff"
 _PLAIN_ARGUMENT = re.compile(r"[A-Za-z0-9_.-]+")
+_SINGLE_QUOTES = re.compile("(['‘’‚‛])")
 
 
 def script_name(stem: str) -> str:
@@ -21,8 +22,9 @@ def script_name(stem: str) -> str:
 
 
 def _literal(text: str) -> str:
-    """A PowerShell single-quoted string: nothing inside expands, `'` is doubled."""
-    return "'" + text.replace("'", "''") + "'"
+    """A PowerShell single-quoted string: nothing inside expands, every quote PowerShell takes
+    for a single quote (`'` and the typographic `‘ ’ ‚ ‛`) is doubled."""
+    return "'" + _SINGLE_QUOTES.sub(r"\1\1", text) + "'"
 
 
 def forwarder_script(
@@ -46,6 +48,10 @@ def forwarder_script(
         f"    $request = [Net.HttpWebRequest]::Create({_literal(url)})",
         "    $request.Method = 'POST'",
         "    $request.Proxy = $null",
+        # Like curl without `-L`: a redirect would carry the body to another host.
+        "    $request.AllowAutoRedirect = $false",
+        # No `Expect: 100-continue` round trip before the body.
+        "    $request.ServicePoint.Expect100Continue = $false",
         f"    $request.Timeout = {TIMEOUT_MS}",
         f"    $request.ReadWriteTimeout = {TIMEOUT_MS}",
         "    $request.ContentType = 'application/json'",

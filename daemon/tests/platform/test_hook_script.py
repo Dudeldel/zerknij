@@ -96,6 +96,8 @@ def test_windows_script_text_shape() -> None:
     )
     assert "[Net.HttpWebRequest]::Create('http://127.0.0.1:8765/hooks/claude')" in script
     assert "$request.Proxy = $null" in script
+    assert "$request.AllowAutoRedirect = $false" in script
+    assert "$request.ServicePoint.Expect100Continue = $false" in script
     assert "$request.Timeout = 1000" in script
     assert "$request.ReadWriteTimeout = 1000" in script
     assert "$request.ContentType = 'application/json'" in script
@@ -129,3 +131,13 @@ def test_windows_command_escapes_what_git_bash_expands() -> None:
     script = PureWindowsPath(r"C:\Users\a$b`c\zerknij\claude-hook.ps1")
     command = windows.hook_command(script, "two words")  # type: ignore[arg-type]
     assert command.endswith(' -File "C:/Users/a\\$b\\`c/zerknij/claude-hook.ps1" "two words"')
+
+
+def test_windows_literals_double_typographic_quotes() -> None:
+    """PowerShell takes `‘ ’ ‚ ‛` for single quotes too."""
+    script = windows.forwarder_script(
+        PureWindowsPath("C:/Users/O’Neil/api_token"),  # type: ignore[arg-type]
+        "http://127.0.0.1:8765/hooks/claude",
+        title="t",
+    )
+    assert r"ReadAllText('C:\Users\O’’Neil\api_token')" in script

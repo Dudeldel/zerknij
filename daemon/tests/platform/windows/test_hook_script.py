@@ -26,6 +26,7 @@ TITLE = "Zerknij hook under test."
 class Received:
     bodies: list[bytes] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
+    redirected: list[bytes] = field(default_factory=list)
 
 
 @pytest.fixture
@@ -37,16 +38,26 @@ async def daemon(aiohttp_server: AiohttpServer) -> tuple[Received, str]:
         received.headers.append(dict(request.headers))
         return web.json_response({})
 
+    async def redirect(request: web.Request) -> web.Response:
+        raise web.HTTPTemporaryRedirect("/elsewhere")
+
+    async def elsewhere(request: web.Request) -> web.Response:
+        received.redirected.append(await request.read())
+        return web.json_response({})
+
     app = web.Application()
     app.router.add_post("/hooks/claude", hook)
+    app.router.add_post("/hooks/redirect", redirect)
+    app.router.add_post("/elsewhere", elsewhere)
     server = await aiohttp_server(app)
     return received, f"http://127.0.0.1:{server.port}/hooks/claude"
 
 
 def install(tmp_path: Path, url: str, **braces: str) -> Path:
     """Script and token as `hook_files.install` leaves them (UTF-8), in a folder with Polish
-    letters and an apostrophe, as a user name may have."""
-    folder = tmp_path / "Zażółć O'Brien"
+    letters and apostrophes (PowerShell takes the typographic ones for quotes too), as a user
+    name may have."""
+    folder = tmp_path / "Zażółć O'Brien O’Neil"
     folder.mkdir()
     token_file = folder / "api_token"
     token_file.write_text(TOKEN + "\n", encoding="utf-8")
@@ -78,8 +89,9 @@ def run(real_powershell: list[str]) -> Run:
             stderr=asyncio.subprocess.PIPE,
             env=env,
         )
-        stdout, _ = await asyncio.wait_for(process.communicate(body), 30)
+        stdout, stderr = await asyncio.wait_for(process.communicate(body), 30)
         assert process.returncode is not None
+        assert stderr == b""  # the hook says nothing, whatever happens
         return process.returncode, stdout, time.monotonic() - start
 
     return run_script
@@ -120,7 +132,9 @@ async def test_script_exits_zero_when_daemon_down(tmp_path: Path, run: Run) -> N
     script = install(tmp_path, f"http://127.0.0.1:{closed_port()}/hooks/claude")
     code, stdout, elapsed = await run(script, BODY)
     assert (code, stdout) == (0, b"")
-    assert elapsed < 15  # PowerShell's start plus at most the 1 s timeout; generous for CI
+    # PowerShell's start plus at most the 1 s timeout (measured: 1.3 s; a refused loopback
+    # connection alone would take about 2 s without the timeout).
+    assert elapsed < 5
 
 
 async def test_script_exits_zero_without_token_file(
@@ -160,7 +174,7 @@ async def test_script_with_silent_daemon_gives_up_in_time(
     script = install(tmp_path, f"http://127.0.0.1:{silent_port}/hooks/claude")
     code, stdout, elapsed = await run(script, BODY)
     assert (code, stdout) == (0, b"")
-    assert elapsed < 15  # the 1 s timeout plus PowerShell's start; generous for CI
+    assert elapsed < 5  # the 1 s timeout plus PowerShell's start (measured: 1.4 s)
 
 
 async def test_script_with_large_stdin_posts_it_whole(
@@ -176,10 +190,34 @@ async def test_script_with_large_stdin_posts_it_whole(
 async def test_script_ignores_proxy_variables(
     tmp_path: Path, daemon: tuple[Received, str], silent_port: int, run: Run
 ) -> None:
-    """The body and the token go only to the daemon, never to a proxy from the environment."""
+    """A smoke test: the body and the token reach the daemon, not a proxy from the environment.
+
+    .NET Framework ignores these variables and never proxies loopback anyway, so the script's
+    `$request.Proxy = $null` is guarded by `test_windows_script_text_shape`.
+    """
     received, url = daemon
     proxy = f"http://127.0.0.1:{silent_port}"
     proxies = {name: proxy for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy")}
     code, _, _ = await run(install(tmp_path, url), BODY, extra_env=proxies)
     assert code == 0
     assert received.bodies == [BODY]
+
+
+async def test_script_does_not_follow_redirects(
+    tmp_path: Path, daemon: tuple[Received, str], run: Run
+) -> None:
+    """Like curl without `-L`: a redirect would carry the body to another host."""
+    received, url = daemon
+    code, _, _ = await run(install(tmp_path, url.replace("/hooks/claude", "/hooks/redirect")), BODY)
+    assert code == 0
+    assert received.redirected == []
+
+
+async def test_script_with_silent_daemon_and_large_body_gives_up_in_time(
+    tmp_path: Path, silent_port: int, run: Run
+) -> None:
+    """A body larger than the socket buffers: the write itself times out (`ReadWriteTimeout`)."""
+    script = install(tmp_path, f"http://127.0.0.1:{silent_port}/hooks/claude")
+    code, _, elapsed = await run(script, b"x" * (4 * 1024 * 1024))
+    assert code == 0
+    assert elapsed < 5
