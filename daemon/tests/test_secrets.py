@@ -389,7 +389,7 @@ def test_logs_mask_tokens_url_encoded_and_basic_header(capsys: pytest.CaptureFix
     assert basic not in out
 
 
-# The USB link is not under test here (and Windows gets `SerialPorts` only in W8).
+# The USB link is not under test here.
 NO_USB = DisplayUsbConfig(enabled=False)
 
 

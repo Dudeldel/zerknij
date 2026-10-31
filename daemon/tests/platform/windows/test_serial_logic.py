@@ -106,3 +106,23 @@ def test_io_error_mapping() -> None:
     unknown = serial_logic.io_error(None)
     assert (unknown.kind, unknown.detail) == ("io", None)
     assert str(serial_logic.io_error(1167)) == "gone (ERROR_DEVICE_NOT_CONNECTED)"
+
+
+def test_winerror_from_pyserial_messages() -> None:
+    """pyserial keeps the Windows code only in its message, the `repr` of `ctypes.WinError()` with
+    a localized text (W8 LP3: these are the messages seen on the Latitude)."""
+    cases = {
+        "could not open port 'COM5': PermissionError(13, 'Odmowa dostępu.', None, 5)": 5,
+        "could not open port 'COM42': FileNotFoundError(2, 'Nie można odnaleźć określonego"
+        " pliku.', None, 2)": 2,
+        "ClearCommError failed (PermissionError(13, 'Urządzenie nie rozpoznaje polecenia.',"
+        " None, 22))": 22,
+        "WriteFile failed (OSError(22, 'Urządzenie (1, 2) nie działa.', None, 1167))": 1167,
+    }
+    for message, code in cases.items():
+        assert serial_logic.winerror_in(message) == code, message
+
+
+def test_winerror_absent() -> None:
+    for message in ("Write timeout", "Port must be configured before it can be used.", ""):
+        assert serial_logic.winerror_in(message) is None, message

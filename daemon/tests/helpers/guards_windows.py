@@ -25,6 +25,7 @@ from tests.helpers.fake_psutil import FakePsutil
 from zerknij.platform.windows.launcher import WindowsLauncher
 from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.microphone import WindowsMicrophone
+from zerknij.platform.windows.serial import WindowsSerialPorts
 from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
@@ -136,6 +137,25 @@ def com_port_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     yield violations
     if violations:
         pytest.fail(f"zerknij-test-guard: test opened real ports: {violations}")
+
+
+def _no_ports() -> list[object]:
+    return []
+
+
+@pytest.fixture(autouse=True)
+def comports_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test lists the machine's real COM ports.
+
+    The keyword default `list_ports` of `WindowsSerialPorts` (also the one `windows_platform()`
+    builds) sees no ports. A test that needs ports passes its own `list_ports`; opening one by
+    the default `open_port` is stopped by `com_port_guard`.
+    """
+    init = WindowsSerialPorts.__init__
+    kwdefaults = init.__kwdefaults__ or {}
+    # A renamed parameter must fail here, not leave the real default in place.
+    assert "list_ports" in kwdefaults
+    monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, "list_ports": _no_ports})
 
 
 @pytest.fixture(autouse=True)

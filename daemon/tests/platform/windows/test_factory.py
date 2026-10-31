@@ -11,6 +11,7 @@ from zerknij.platform.windows import windows_platform
 from zerknij.platform.windows.launcher import WindowsLauncher
 from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.microphone import WindowsMicrophone
+from zerknij.platform.windows.serial import WindowsSerialPorts
 from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
@@ -59,6 +60,12 @@ def test_launcher_defaults_to_windows_launcher() -> None:
     platform = windows_platform()
     assert isinstance(platform.launcher, WindowsLauncher)
     assert Capability.AppLauncher in platform.available()
+
+
+def test_serial_defaults_to_com_ports() -> None:
+    platform = windows_platform()
+    assert isinstance(platform.serial, WindowsSerialPorts)
+    assert Capability.SerialPorts in platform.available()
 
 
 def test_terminal_defaults_to_windows_terminal() -> None:

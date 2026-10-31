@@ -11,6 +11,7 @@ from zerknij.platform.base import Platform
 from zerknij.platform.windows.launcher import WindowsLauncher
 from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.microphone import WindowsMicrophone
+from zerknij.platform.windows.serial import WindowsSerialPorts
 from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
@@ -35,7 +36,7 @@ def build(**overrides: Any) -> Platform:
     )
     service = _pick(overrides, "service", WindowsServiceInstaller)
     stats = _pick(overrides, "stats", WindowsSystemStats)
-    serial = _pick(overrides, "serial", lambda: None)
+    serial = _pick(overrides, "serial", WindowsSerialPorts)
     notifications = _pick(overrides, "notifications", lambda: None)
     if overrides:
         raise TypeError(f"Unknown platform capabilities: {', '.join(sorted(overrides))}")

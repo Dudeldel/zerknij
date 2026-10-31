@@ -6,7 +6,8 @@ Windows error code, so nothing here imports pyserial. Windows has no per-plug-in
 Linux's `devnum`, so `device_key` is `COMn|serial|location`: a replug still resets the probe
 state, because a scan that misses the device drops its state. A port held by another program
 fails to open with "access denied", which is `busy` here, never `permission` (there is no udev
-rule to suggest). W8's live check confirms the codes.
+rule to suggest). W8's live check (LP3) confirmed the codes; pyserial keeps them only in its
+messages, so `winerror_in` reads them from there.
 """
 
 import re
@@ -52,6 +53,8 @@ _GONE_CODES = frozenset(
 
 _COM_NUMBER = re.compile(r"COM(\d+)", re.IGNORECASE)
 _PORT_NAME = re.compile(r"COM\d{1,3}", re.IGNORECASE)
+# The end of `repr(OSError(errno, text, None, winerror))`, possibly inside pyserial's parentheses.
+_WINERROR_AT_END = re.compile(r", None, (\d+)\)\)?$")
 
 
 @dataclass(frozen=True)
@@ -94,6 +97,16 @@ def _error_name(code: int | None) -> str | None:
     if code is None:
         return None
     return _ERROR_NAMES.get(code, f"winerror {code}")
+
+
+def winerror_in(message: str) -> int | None:
+    """The Windows error code in a pyserial `SerialException` message, `None` without one.
+
+    pyserial formats the `repr` of `ctypes.WinError()` into its messages, e.g. `could not open port
+    'COM5': PermissionError(13, '<localized text>', None, 5)`; the code is the last number.
+    """
+    match = _WINERROR_AT_END.search(message)
+    return int(match.group(1)) if match else None
 
 
 def open_error(winerror: int | None) -> PortError:
