@@ -16,10 +16,14 @@ Live check results (W8, the plan's "Live check results"):
 
 Timeouts are set on the handle after `open()`: a read returns as soon as any byte has arrived, or
 empty after `READ_TIMEOUT_MS` (`ReadIntervalTimeout` and `ReadTotalTimeoutMultiplier` at
-`MAXDWORD`), so a frame does not wait for the timeout; a write ends after `WRITE_TIMEOUT_MS` with
-what the driver took. pyserial's `write` raises on such a short write without the count, so
-`PyserialPort.write` makes the overlapped `WriteFile` call itself on pyserial's handle and returns
-the count: after a timeout or a cancel the bridge sends the rest, never a byte twice.
+`MAXDWORD`), so a frame does not wait for the timeout. A write has no timeout: it ends when the
+driver has taken all of it, on an error, or on the cancel when the port closes. A write timeout
+would make the stream depend on the partial count the driver reports after it (the bridge sends
+the rest), which nobody has measured for `usbser`; a wrong count would break a frame, maybe the
+redacted snapshot of a lock. A board that stops reading is caught by the USB session's stall check
+(`pending` and `last_progress`), which does not need the write to return. `PyserialPort.write`
+makes the overlapped `WriteFile` call itself on pyserial's handle, so that a cancelled write
+returns instead of raising pyserial's `SerialTimeoutException`; nothing is resent after a cancel.
 """
 
 import sys
@@ -48,10 +52,8 @@ from zerknij.platform.windows.serial_logic import (
 )
 
 READ_TIMEOUT_MS = 100
-WRITE_TIMEOUT_MS = 500
 
 _MAXDWORD = 0xFFFFFFFF
-_ERROR_SEM_TIMEOUT = 121
 _ERROR_OPERATION_ABORTED = 995
 _ERROR_IO_PENDING = 997
 
@@ -100,8 +102,8 @@ def _serial_error(exc: serial.SerialException, step: str) -> OSError:
 
 
 def set_timeouts(handle: int) -> None:
-    """Read: return with any data, or empty after `READ_TIMEOUT_MS`; write: `WRITE_TIMEOUT_MS`."""
-    timeouts = _CommTimeouts(_MAXDWORD, _MAXDWORD, READ_TIMEOUT_MS, 0, WRITE_TIMEOUT_MS)
+    """Read: return with any data, or empty after `READ_TIMEOUT_MS`; write: no timeout."""
+    timeouts = _CommTimeouts(_MAXDWORD, _MAXDWORD, READ_TIMEOUT_MS, 0, 0)
     if not _SetCommTimeouts(handle, ctypes.byref(timeouts)):
         raise port_os_error(ctypes.get_last_error(), "timeouts")
 
@@ -121,18 +123,19 @@ class PyserialPort:
         return data
 
     def write(self, data: bytes) -> int:
-        """Bytes the driver took: all of `data`, or fewer after the write timeout or a cancel."""
+        """All of `data` once the driver took it; after a cancel (the port is closing) the count
+        the driver reported, which nothing relies on."""
         handle = self._port._port_handle
         overlapped = ctypes.byref(self._port._overlapped_write)
         count = wintypes.DWORD()
-        if not _WriteFile(handle, data, len(data), ctypes.byref(count), overlapped):
+        # The count comes from `GetOverlappedResult`; an overlapped `WriteFile` gets NULL for it.
+        if not _WriteFile(handle, data, len(data), None, overlapped):
             code = ctypes.get_last_error()
             if code != _ERROR_IO_PENDING:
                 raise port_os_error(code, "write")
         if not _GetOverlappedResult(handle, overlapped, ctypes.byref(count), True):
             code = ctypes.get_last_error()
-            # A cancel or a timeout reported as an error: the count is what went out.
-            if code not in (_ERROR_OPERATION_ABORTED, _ERROR_SEM_TIMEOUT):
+            if code != _ERROR_OPERATION_ABORTED:
                 raise port_os_error(code, "write")
         return int(count.value)
 
@@ -162,7 +165,7 @@ def open_pyserial(name: str) -> BlockingPort:
     port.dtr = False
     port.rts = False
     port.timeout = READ_TIMEOUT_MS / 1000
-    port.write_timeout = WRITE_TIMEOUT_MS / 1000
+    port.write_timeout = None  # no write timeout (see the module docstring)
     try:
         port.open()
     except serial.SerialException as exc:
@@ -215,7 +218,11 @@ class WindowsSerialPorts:
         except OSError as exc:
             winerror = getattr(exc, "winerror", None)
             raise open_error(winerror if isinstance(winerror, int) else None) from None
-        return ThreadedSerialPort(port, loop)
+        try:
+            return ThreadedSerialPort(port, loop)
+        except BaseException:
+            port.close()  # e.g. a thread that failed to start: the port is not left held
+            raise
 
     def looks_like_port(self, path: str) -> bool:
         return serial_logic.looks_like_port(path)

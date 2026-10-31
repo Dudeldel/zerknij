@@ -3,7 +3,6 @@ and the port; `PyserialPort.write`'s own `WriteFile` runs against a real overlap
 """
 
 import asyncio
-import ctypes
 import threading
 import time
 import uuid
@@ -226,7 +225,7 @@ def test_open_pyserial_clears_dtr_and_rts_before_open(
     port = open_pyserial("COM5")
     assert isinstance(port, PyserialPort)
     assert recorded.opens == [
-        {"port": "COM5", "dtr": False, "rts": False, "timeout": 0.1, "write_timeout": 0.5}
+        {"port": "COM5", "dtr": False, "rts": False, "timeout": 0.1, "write_timeout": None}
     ]
     assert handles == [1234]
 
@@ -255,27 +254,49 @@ def test_open_pyserial_closes_when_timeouts_fail(
     assert recorded.closed == 1
 
 
-class PipePort:
-    """The parts of an open pyserial `Serial` that `PyserialPort.write` uses, on the client end of
-    an overlapped named pipe (which, like a COM port, blocks a write the other side does not take).
+async def test_failed_bridge_closes_the_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeBlockingPort()
+
+    def failing_bridge(port: object, loop: object) -> None:
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(windows_serial, "ThreadedSerialPort", failing_bridge)
+    with pytest.raises(RuntimeError):
+        await WindowsSerialPorts(open_port=lambda name: fake).open(Path("COM5"))
+    assert fake.closed
+
+
+# --- PyserialPort.write on a real pyserial `Serial` around an overlapped named pipe ---
+
+
+def pipe_serial(client: Any) -> serial.Serial:
+    """A pyserial `Serial` whose handle is the client end of a pipe, with pyserial's own events
+    (the write event is auto-reset, as `serialwin32.open` makes it) and its own `cancel_write`.
     """
+    port = serial.Serial()
+    port._port_handle = int(client)  # type: ignore[attr-defined]
+    port._overlapped_read = pyserial_win32.OVERLAPPED()  # type: ignore[attr-defined]
+    port._overlapped_read.hEvent = pyserial_win32.CreateEvent(None, 1, 0, None)  # type: ignore[attr-defined]
+    port._overlapped_write = pyserial_win32.OVERLAPPED()  # type: ignore[attr-defined]
+    port._overlapped_write.hEvent = pyserial_win32.CreateEvent(None, 0, 0, None)  # type: ignore[attr-defined]
+    port.is_open = True
+    return port
 
-    def __init__(self, handle: Any) -> None:
-        self.handle = handle
-        self._port_handle = int(handle)
-        self._overlapped_write = pyserial_win32.OVERLAPPED()
-        self._overlapped_write.hEvent = pyserial_win32.CreateEvent(None, 1, 0, None)
 
-    def cancel_write(self) -> None:
-        pyserial_win32.CancelIoEx(self._port_handle, ctypes.byref(self._overlapped_write))
-
-    def close(self) -> None:
-        self.handle.Close()
-        pyserial_win32.CloseHandle(self._overlapped_write.hEvent)
+def release_pipe_serial(port: serial.Serial) -> None:
+    """Closes the events; the pipe handle is closed by its pywin32 owner."""
+    for name in ("_overlapped_read", "_overlapped_write"):
+        overlapped = getattr(port, name)
+        pyserial_win32.CloseHandle(overlapped.hEvent)
+        setattr(port, name, None)
+    port._port_handle = None  # type: ignore[attr-defined]
+    port.is_open = False
 
 
 @pytest.fixture
-def pipe() -> Iterator[tuple[Any, PipePort]]:
+def pipe() -> Iterator[tuple[Any, Any, serial.Serial]]:
+    """(server, client, the client's `Serial`): a pipe whose 4 KiB buffer blocks a larger write
+    that the server does not read, like a COM port whose board does not read."""
     name = rf"\\.\pipe\zerknij-test-{uuid.uuid4().hex}"
     server = win32pipe.CreateNamedPipe(
         name,
@@ -296,43 +317,82 @@ def pipe() -> Iterator[tuple[Any, PipePort]]:
         win32file.FILE_FLAG_OVERLAPPED,
         None,
     )
-    port = PipePort(client)
+    port = pipe_serial(client)
     try:
-        yield server, port
+        yield server, client, port
     finally:
-        port.close()
+        release_pipe_serial(port)
+        client.Close()
         server.Close()
 
 
-def test_write_returns_the_count_taken(pipe: tuple[Any, PipePort]) -> None:
-    server, client = pipe
+def blocked_write(port: PyserialPort, size: int) -> tuple[threading.Thread, list[object]]:
+    result: list[object] = []
+
+    def write() -> None:
+        try:
+            result.append(port.write(bytes(size)))
+        except OSError as exc:
+            result.append(exc)
+
+    thread = threading.Thread(target=write)
+    thread.start()
+    time.sleep(0.2)
+    assert thread.is_alive()  # blocked: nobody reads the pipe
+    return thread, result
+
+
+def test_write_returns_the_count_taken(pipe: tuple[Any, Any, serial.Serial]) -> None:
+    server, _, client = pipe
     assert PyserialPort(client).write(b"hello") == 5
     _, data = win32file.ReadFile(server, 5)
     assert data == b"hello"
 
 
-def test_cancelled_write_returns_what_was_taken(pipe: tuple[Any, PipePort]) -> None:
-    """A write the other side does not take blocks; a cancel ends it with a count, no error."""
-    _, client = pipe
+def test_cancel_ends_a_blocked_write_without_an_error(
+    pipe: tuple[Any, Any, serial.Serial],
+) -> None:
+    """The bridge cancels a blocked write only when the port closes; the write must end there
+    with a count (nothing relies on its value), not with an exception."""
+    _, _, client = pipe
     port = PyserialPort(client)
-    data = bytes(256 * 1024)
-    result: list[int] = []
-    writer = threading.Thread(target=lambda: result.append(port.write(data)))
-    writer.start()
-    time.sleep(0.2)
-    assert writer.is_alive()  # blocked: nobody reads the pipe
-    port.cancel_write()
-    writer.join(2)
-    assert not writer.is_alive()
+    thread, result = blocked_write(port, 256 * 1024)
+    port.cancel_write()  # pyserial's own cancel
+    thread.join(2)
+    assert not thread.is_alive()
     assert len(result) == 1
-    assert 0 <= result[0] < len(data)
+    assert isinstance(result[0], int)
 
 
-def test_write_error_carries_the_code(pipe: tuple[Any, PipePort]) -> None:
-    server, client = pipe
+def test_error_during_a_pending_write_carries_the_code(
+    pipe: tuple[Any, Any, serial.Serial],
+) -> None:
+    """The other end goes away while the write waits (`GetOverlappedResult` fails)."""
+    server, _, client = pipe
+    thread, result = blocked_write(PyserialPort(client), 256 * 1024)
+    server.Close()
+    thread.join(2)
+    assert not thread.is_alive()
+    [error] = result
+    assert isinstance(error, OSError)
+    # ERROR_BROKEN_PIPE, or ERROR_NO_DATA (the pipe is being closed).
+    assert error.winerror in (109, 232)
+    assert str(error) == f"[WinError {error.winerror}] write"
+
+
+def test_write_error_carries_the_code(pipe: tuple[Any, Any, serial.Serial]) -> None:
+    server, _, client = pipe
     server.Close()
     with pytest.raises(OSError) as excinfo:
         PyserialPort(client).write(b"x")
-    # ERROR_NO_DATA (the pipe is being closed) or ERROR_BROKEN_PIPE.
-    assert excinfo.value.winerror in (232, 109)
+    assert excinfo.value.winerror in (109, 232)
     assert str(excinfo.value) == f"[WinError {excinfo.value.winerror}] write"
+
+
+def test_set_timeouts_failure_carries_the_code(pipe: tuple[Any, Any, serial.Serial]) -> None:
+    """A pipe is no COM port: `SetCommTimeouts` fails (ERROR_INVALID_FUNCTION)."""
+    _, client, _ = pipe
+    with pytest.raises(OSError) as excinfo:
+        windows_serial.set_timeouts(int(client))
+    assert excinfo.value.winerror == 1
+    assert str(excinfo.value) == "[WinError 1] timeouts"
