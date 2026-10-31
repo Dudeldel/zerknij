@@ -1,7 +1,9 @@
 """Session lock on Windows: WTS session notifications in a hidden top-level window.
 
 A message thread owns a hidden top-level window (a message-only window gets no broadcasts such as
-`WM_POWERBROADCAST`) registered with `WTSRegisterSessionNotification`. Lock, unlock, sign-out,
+`WM_POWERBROADCAST`) registered with `WTSRegisterSessionNotification` and, for sleep on Modern
+Standby, `RegisterSuspendResumeNotification` (S3 broadcasts the power messages to every top-level
+window, Modern Standby sends them only to registered ones). Lock, unlock, sign-out,
 console disconnect, sleep and the end of the session reach the window as messages, which
 `session_logic` maps to `SessionInputs` changes; the thread hands them to the event loop, and only
 the loop thread calls the sink. For the end of the session (`WM_QUERYENDSESSION`, `WM_ENDSESSION`)
@@ -112,6 +114,36 @@ def _lock_workstation() -> None:
         raise ctypes.WinError(ctypes.get_last_error())
 
 
+_DEVICE_NOTIFY_WINDOW_HANDLE = 0
+
+
+def _register_suspend_resume(hwnd: int) -> int:
+    """`RegisterSuspendResumeNotification` for `hwnd`; the registration handle.
+
+    On Modern Standby (S0 low power idle) `PBT_APMSUSPEND` and the resume messages reach only
+    windows registered this way (W8 checklist on the Latitude); S3 broadcasts them to every
+    top-level window. Raises `OSError` when it fails.
+    """
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    register = user32.RegisterSuspendResumeNotification
+    register.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    register.restype = wintypes.HANDLE
+    handle = register(hwnd, _DEVICE_NOTIFY_WINDOW_HANDLE)
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return int(handle)
+
+
+def _unregister_suspend_resume(handle: int) -> None:
+    """`UnregisterSuspendResumeNotification`; raises `OSError` when it fails."""
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    unregister = user32.UnregisterSuspendResumeNotification
+    unregister.argtypes = [wintypes.HANDLE]
+    unregister.restype = wintypes.BOOL
+    if not unregister(handle):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
 # The stub leaves `ProcessIdToSessionId` untyped.
 _process_session_id: Callable[[int], int] = win32ts.ProcessIdToSessionId
 
@@ -142,6 +174,7 @@ class _MessageThread:
         self._hwnd: int | None = None
         self._stopping = False
         self._registered = False  # message thread only
+        self._suspend_resume: int | None = None  # message thread only
         self._active = True  # loop thread only
         self.done: asyncio.Future[BaseException | None] = loop.create_future()
         self._thread = threading.Thread(target=self._main, name=THREAD_NAME, daemon=True)
@@ -230,6 +263,11 @@ class _MessageThread:
     def _watch(self, hwnd: int) -> None:
         win32ts.WTSRegisterSessionNotification(hwnd, win32ts.NOTIFY_FOR_THIS_SESSION)
         self._registered = True
+        try:
+            self._suspend_resume = _register_suspend_resume(hwnd)
+        except OSError as exc:
+            # S3 still broadcasts the power messages; Modern Standby then goes unnoticed.
+            log.warning("session_suspend_resume_register_failed", winerror=exc.winerror)
         with self._mutex:
             self._hwnd = hwnd
             stopping = self._stopping
@@ -262,6 +300,12 @@ class _MessageThread:
         return win32gui.DefWindowProc(hwnd, msg, wparam, lparam)
 
     def _unregister(self, hwnd: int) -> None:
+        if self._suspend_resume is not None:
+            handle, self._suspend_resume = self._suspend_resume, None
+            try:
+                _unregister_suspend_resume(handle)
+            except OSError as exc:
+                log.warning("session_suspend_resume_unregister_failed", winerror=exc.winerror)
         if not self._registered:
             return
         self._registered = False

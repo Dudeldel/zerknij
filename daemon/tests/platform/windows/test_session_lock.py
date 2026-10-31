@@ -162,6 +162,57 @@ async def test_posted_power_suspend_reaches_sink() -> None:
     assert sink.threads == {threading.get_ident()}
 
 
+async def test_window_registers_for_suspend_resume(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Modern Standby `PBT_APMSUSPEND` and the resume messages reach only a window registered
+    with `RegisterSuspendResumeNotification` (W8 checklist on the Latitude); S3 broadcasts them."""
+    calls: list[tuple[str, int]] = []
+
+    def register(hwnd: int) -> int:
+        calls.append(("register", hwnd))
+        return 4242
+
+    monkeypatch.setattr(session_lock_module, "_register_suspend_resume", register)
+    monkeypatch.setattr(
+        session_lock_module,
+        "_unregister_suspend_resume",
+        lambda handle: calls.append(("unregister", handle)),
+    )
+    sink = RecordingSink()
+    lock = make_lock()
+    async with running(lock, sink):
+        hwnd = lock.hwnd
+        assert hwnd is not None
+        assert calls == [("register", hwnd)]
+    assert calls == [("register", hwnd), ("unregister", 4242)]
+
+
+async def test_real_suspend_resume_registration_works() -> None:
+    """The real registration succeeds for the hidden window and is undone with it."""
+    sink = RecordingSink()
+    lock = make_lock()
+    async with running(lock, sink):
+        thread = lock._thread
+        assert thread is not None
+        assert thread._suspend_resume is not None
+    assert thread._suspend_resume is None
+
+
+async def test_suspend_resume_registration_failure_is_not_fatal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without the registration an S3 machine still gets the broadcast; detection keeps running."""
+
+    def failing(hwnd: int) -> int:
+        raise OSError(0, "register", None, 5)
+
+    monkeypatch.setattr(session_lock_module, "_register_suspend_resume", failing)
+    sink = RecordingSink()
+    lock = make_lock()
+    async with running(lock, sink):
+        post(lock, WM_POWERBROADCAST, PBT_APMSUSPEND)
+        await wait_until(lambda: sink.inputs.get("sleeping") is True)
+
+
 async def test_power_broadcast_and_query_end_session_return_true() -> None:
     sink = RecordingSink()
     lock = make_lock()
