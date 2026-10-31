@@ -1106,6 +1106,18 @@ The plan's Latitude is not available. The Windows tasks run on a desktop PC (`DE
 - Chrome and Thunderbird installed (App Paths), Edge preinstalled; Spotify is the Microsoft Store version (`SpotifyAB.SpotifyMusic_zpdnekdrzrea0`); Windows Terminal 1.24.12741.0.
 - Missing: Node.js and ccusage (needed by W14), Codex CLI (W15), the board on USB (W8 and #36 on the board).
 
+#### The Latitude (from 2026-10-31)
+
+The Latitude 5420 (`DESKTOP-GQ2VCJ5`) joined on 2026-10-31 with the board; W8 and the later Latitude tasks run there, in the worktree `.worktrees/windows` (checked out with `core.autocrlf=false`).
+
+- Windows 11 Enterprise 24H2, build 26100.9457 (the registry's `ProductName` says "Windows 10 Enterprise"); local account.
+- `powercfg /a`: **Standby (S0 Low Power Idle) Network Connected**, i.e. Modern Standby, plus Hibernate and Fast Startup; no S3. W6's sleep checks (LW2, LW7) ran on S3, so sleep on this machine is checked again at the W8 checklist (#36 on the board).
+- `HKCU\Control Panel\Desktop\DelayLockInterval` is 900, which is probably the "If you've been away…" setting at 15 minutes; to be confirmed by the user in Settings at the W8 checklist (a short sleep may then not require a sign-in).
+- Git for Windows 2.52.0 (`git config --global` set to the repository's author), uv 0.13.6, Node.js 26.13.0 with `ccusage` (npm global), GitHub CLI logged in; installed on 2026-10-31.
+- Chrome installed for the user alone (App Paths under HKCU, `%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe`), Edge under HKLM; Spotify is the desktop installer version (`%APPDATA%\Spotify\Spotify.exe`, SMTC app id `Spotify.exe`).
+- Missing: Thunderbird (W16), Windows Terminal (no package, no `wt.exe` alias; W13's checklist), Codex CLI (W15).
+- The board: `USB\VID_303A&PID_1001&MI_00`, `COM5`. Two more serial ports, `COM3` and `COM4`, belong to an Intel device `8087:0ACA` (the built-in WWAN modem).
+
 ### W6: session lock detection
 
 Probe: a hidden top-level window (`WS_OVERLAPPED`, pywin32) registered with `WTSRegisterSessionNotification(NOTIFY_FOR_THIS_SESSION)`, run with the worktree venv's `pythonw.exe`, plus a poller of `WTSSessionInfoEx` every 5 s. Logs held only codes and timestamps.
@@ -1135,6 +1147,17 @@ Probe: a task `ZerknijProbe` in the root folder, registered by a scratch script 
 | LS1 fallback (user's decision 2026-10-26) | **Chosen: a repetition every minute with "ignore new instance" (unbounded retries), on two triggers: the logon trigger of the current user and a registration trigger (type 7).** A logon trigger's repetition starts only at the next logon, so right after `install-service` a crashed daemon would stay down until then; the registration trigger starts the repetition at install time. Both have `Repetition.Interval` `PT1M`, no `Duration`, `StopAtDurationEnd` False; `MultipleInstances` stays IgnoreNew; `RestartInterval`/`RestartCount` stay for launch failures. Probe task `ZerknijProbeRep` (root folder, non-elevated, both triggers, action `pythonw.exe -X utf8 rep_sleeper.py`), 2026-10-26: (a) registration started the action 1 s after `RegisterTaskDefinition`; (b) after both processes of the running instance were killed (`taskkill /F /T`) the action was started again 30 s later (the next tick) and kept running; (c) an action that exits with code 1 after 5 s was started on every tick: 5 starts in 250 s, one minute apart (`LastTaskResult` 1); (d) while an instance ran, the repetition started no second one (one start in 150 s, two ticks, and none in the next 70 s after the restart), and a `Run` on the running task raised nothing and started nothing. Consequences for the checklist: after End task the daemon is back within about a minute; a broken config is retried every minute (no "three attempts, then stopped"), and `doctor` shows the last result `0x00000002`. Probe task and processes deleted afterwards. | none |
 
 Cleanup: `Get-ScheduledTask ZerknijProbe` fails (no task named `Zerknij*` exists) and no probe process is left (the only `pythonw.exe` processes running belong to the W6 probe of 22 October).
+
+### W8: USB display over COM
+
+Probes (session scratchpad, not committed) ran with the worktree venv on 2026-10-31 on the Latitude, pyserial 3.5, no daemon running, firmware `4d8c272` on the board (the same commit as `main`). They never replied to the board's `hello_device`, so the board kept retrying its handshake; they logged attempt numbers, codes and byte counts, no other board data. The board seeds its attempt number with `esp_random()` at boot and keeps it while it retries, so a new unrelated number means a reset.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LP1 | `comports()`: `device` `COM5`, `vid` 0x303A, `pid` 0x1001, `serial_number` `DC:B4:D9:36:96:F4` (the chip's MAC), `location` `1-2:x.0`; `manufacturer` `Microsoft` (the inbox `usbser` driver), `description` the localized "USB serial device (COM5)". After two replugs: `COM5` again, the same serial and location. The modem's `COM4` reports `location` `1-2:x.2`, so `location` does not tell devices apart here; the VID:PID filter does. | none |
+| LP2 | **Not as expected: pyserial's defaults reset the board at every close.** Opened with the defaults (DTR and RTS asserted) and closed plainly: a new attempt number at each of three reopenings. Opened with the defaults and closed after clearing RTS, then DTR: the same attempt number across three reopenings, as with DTR and RTS both cleared before `open()`, and with DTR set and RTS cleared before `open()`. So the open does not reset the board, the close does: `usbser` drops DTR before RTS, and RTS alone resets the ESP32-S3's USB Serial/JTAG (on Linux `cdc_acm` clears both lines in one control request). | open with DTR and RTS both cleared before `open()` (one `SetCommState`, no line is ever asserted, so the close has nothing to drop); the board sends its frames without DTR |
+| LP3 | Open: the port held by another process → `SerialException` whose message ends in `PermissionError(13, '…', None, 5)` (5, `busy`); a missing `COM42` and a name `XYZ` → `FileNotFoundError(2, '…', None, 2)` (2, `gone`). Unplug during a read → `SerialException("ClearCommError failed (PermissionError(13, '…', None, 22))")` (22, `gone`), the board gone from `comports()` at once, `close()` fine. Unplug during 64 KiB writes (`write_timeout` 2 s) → `SerialTimeoutException('Write timeout')` with no code, `close()` fine. **pyserial keeps the Windows code only in the message** (`repr` of `ctypes.WinError()`; the text is localized, the code is the last number). | the adapter reads the code from the message (the last `, None, <n>)`), `None` when absent; codes in `serial_logic.py` unchanged. A write timeout is not an error code (the reader reports the unplug as 22); pyserial's `SerialTimeoutException` does not say how many bytes went out, which the adapter must account for (W5's carry: a short count, not an exception) |
+| LP4 | Pending. Side note from LP3: plain writes of zeros reached about 0.56 MiB/s, so 2 MiB of cover art takes about 3.6 s. | |
 
 ### W9: system stats
 
