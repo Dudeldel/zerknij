@@ -195,15 +195,19 @@ def session_lock_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
 def sysstats_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test reads the real machine's statistics (computer stats).
 
-    The keyword default `psutil_module` of `WindowsSystemStats` (also the one `windows_platform()`
-    builds) is a fake psutil with fixed values. A test that needs other values passes its own
-    `FakePsutil`.
+    The keyword defaults of `WindowsSystemStats` (also the one `windows_platform()` builds):
+    `psutil_module` is a fake psutil with fixed values and `read_processes` sees no processes. A
+    test that needs other values passes its own `FakePsutil` or `read_processes`.
     """
     init = WindowsSystemStats.__init__
     kwdefaults = init.__kwdefaults__ or {}
     # A renamed parameter must fail here, not leave the real default in place.
-    assert "psutil_module" in kwdefaults
-    monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, "psutil_module": FakePsutil()})
+    assert {"psutil_module", "read_processes"} <= kwdefaults.keys()
+    monkeypatch.setattr(
+        init,
+        "__kwdefaults__",
+        {**kwdefaults, "psutil_module": FakePsutil(), "read_processes": list},
+    )
 
 
 @pytest.fixture(autouse=True)

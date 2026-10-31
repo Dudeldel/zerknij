@@ -2,6 +2,8 @@
 systems.
 """
 
+import struct
+
 import pytest
 
 from zerknij.platform.stats import CpuTimes, DiskUsage, MemoryInfo, ProcSample, StatsError
@@ -99,3 +101,99 @@ def test_describe_matches_linux_format() -> None:
     assert stats_logic.describe([], None, disk_path="C:\\") == (
         "temperatura CPU: brak czujnika; sieć: brak interfejsów fizycznych; dysk C:\\: brak danych"
     )
+
+
+# --- the process snapshot (`SystemProcessInformation`, x64 layout) ---
+
+BASE = 0x7FF0_0000_0000  # where the buffer lies in memory: name pointers are absolute
+ENTRY = stats_logic.PROCESS_ENTRY_SIZE
+UNIX_EPOCH_FILETIME = 116_444_736_000_000_000
+
+
+def entry(
+    *,
+    next_offset: int,
+    pid: int,
+    create_s: float,
+    user_s: float,
+    kernel_s: float,
+    working_set: int,
+    name_offset: int | None,
+    name_bytes: int,
+) -> bytes:
+    """One `SYSTEM_PROCESS_INFORMATION` record (without threads), its name stored elsewhere."""
+    raw = bytearray(ENTRY)
+    struct.pack_into("<I", raw, 0x00, next_offset)
+    create = round(create_s * 10_000_000) + UNIX_EPOCH_FILETIME if create_s else 0
+    struct.pack_into("<qqq", raw, 0x20, create, round(user_s * 1e7), round(kernel_s * 1e7))
+    pointer = BASE + name_offset if name_offset is not None else 0
+    struct.pack_into("<HHxxxxQ", raw, 0x38, name_bytes, name_bytes, pointer)
+    struct.pack_into("<Q", raw, 0x50, pid)
+    struct.pack_into("<Q", raw, 0x90, working_set)
+    return bytes(raw)
+
+
+def snapshot(*records: tuple[dict[str, object], str]) -> bytes:
+    """Records one after another (the last with offset 0), their names after all of them."""
+    names = bytearray()
+    name_area = ENTRY * len(records)
+    out = bytearray()
+    for index, (fields, name) in enumerate(records):
+        encoded = name.encode("utf-16-le")
+        offset = name_area + len(names) if encoded else None
+        names += encoded
+        last = index == len(records) - 1
+        out += entry(
+            next_offset=0 if last else ENTRY,
+            name_offset=offset,
+            name_bytes=len(encoded),
+            **fields,  # type: ignore[arg-type]
+        )
+    return bytes(out + names)
+
+
+def fields(pid: int, **overrides: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "pid": pid,
+        "create_s": 1_700_000_000.5,
+        "user_s": 1.0,
+        "kernel_s": 0.5,
+        "working_set": 4096,
+    }
+    return {**base, **overrides}
+
+
+def test_process_snapshot_records() -> None:
+    raw = snapshot(
+        (fields(0, create_s=0, kernel_s=822_055.0, working_set=8), ""),
+        (fields(4, create_s=0, kernel_s=6670.5, working_set=14_000_000), ""),
+        (fields(100), "chrome.exe"),
+        (fields(101, create_s=1_700_000_001.0, user_s=2.0, kernel_s=0.0), "Zażółć.exe"),
+    )
+    records = stats_logic.parse_process_snapshot(raw, BASE)
+    assert [record.pid for record in records] == [0, 4, 100, 101]
+    chrome = records[2]
+    assert chrome == stats_logic.ProcessRecord(100, "chrome.exe", 1_700_000_000.5, 1.0, 0.5, 4096)
+    assert records[3].name == "Zażółć.exe"
+    assert records[3].create_time == 1_700_000_001.0
+    # The kernel gives no name to the idle process and to System.
+    assert records[0].name == "" and records[1].name == ""
+    assert records[1].system_s == 6670.5
+
+
+def test_process_snapshot_bounds() -> None:
+    """A name pointer outside the buffer gives an empty name; a record or a next offset that
+    does not fit ends the list (a short or broken buffer never raises)."""
+    good = snapshot((fields(100), "a.exe"), (fields(101), "b.exe"))
+    outside = bytearray(good)
+    struct.pack_into("<Q", outside, 0x40, BASE + len(good) + 10)
+    assert [r.name for r in stats_logic.parse_process_snapshot(bytes(outside), BASE)] == [
+        "",
+        "b.exe",
+    ]
+    assert stats_logic.parse_process_snapshot(good[: ENTRY - 1], BASE) == []
+    assert [r.pid for r in stats_logic.parse_process_snapshot(good[: ENTRY + 8], BASE)] == [100]
+    looping = bytearray(good)
+    struct.pack_into("<I", looping, 0x00, 0)  # the first record says it is the last
+    assert [r.pid for r in stats_logic.parse_process_snapshot(bytes(looping), BASE)] == [100]
+    assert stats_logic.parse_process_snapshot(b"", BASE) == []

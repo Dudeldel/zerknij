@@ -3,10 +3,11 @@
 import os
 from pathlib import Path
 
+import psutil
 import pytest
 
 from tests.helpers import fake_psutil
-from tests.helpers.fake_psutil import FakePsutil, NetCounters, process
+from tests.helpers.fake_psutil import FakePsutil, NetCounters
 from zerknij.platform.stats import (
     CpuTimes,
     DiskUsage,
@@ -16,6 +17,7 @@ from zerknij.platform.stats import (
     SystemStats,
 )
 from zerknij.platform.windows import stats as stats_module
+from zerknij.platform.windows import stats_logic
 from zerknij.platform.windows.stats import WindowsSystemStats
 
 pytestmark = pytest.mark.windows_only
@@ -49,31 +51,35 @@ def test_read_maps_cpu_memory_disk_net() -> None:
     assert reading.processes == {}
 
 
-def test_processes_skip_access_denied() -> None:
-    fake = FakePsutil()
-    fake.processes = [
-        process(100, "chrome.exe", created=1_700_000_000.5, user=1.0, system=0.5, rss=4096),
-        process(101, "Code.exe", created=1_700_000_001.0, user=2.0, rss=8192),
-        fake_psutil.FakeProcess(fake_psutil.AccessDenied()),
-        fake_psutil.FakeProcess(fake_psutil.NoSuchProcess()),
-        # psutil's `process_iter(attrs)` stores `None` for an attribute it was denied.
-        fake_psutil.FakeProcess(
-            {
-                "pid": 102,
-                "name": "svc.exe",
-                "create_time": 1.0,
-                "cpu_times": None,
-                "memory_info": None,
-            }
-        ),
-        fake_psutil.FakeProcess(
-            {"pid": 103, "name": None, "create_time": 1.0, "cpu_times": None, "memory_info": None}
-        ),
-        process(0, "System Idle Process", system=822_055.0, rss=8192),
-        process(4, "System", system=6670.5, rss=14_000_000),
-    ]
-    processes = make(fake).read().processes
-    assert fake.process_attrs == [["pid", "name", "create_time", "cpu_times", "memory_info"]]
+def record(
+    pid: int,
+    name: str,
+    created: float = 1_700_000_000.0,
+    user: float = 0.0,
+    system: float = 0.0,
+    rss: int = 0,
+) -> stats_logic.ProcessRecord:
+    return stats_logic.ProcessRecord(pid, name, created, user, system, rss)
+
+
+def test_processes_from_one_snapshot() -> None:
+    snapshots: list[int] = []
+
+    def read_processes() -> list[stats_logic.ProcessRecord]:
+        snapshots.append(1)
+        return [
+            record(0, "", system=822_055.0, rss=8192),  # the idle process: skipped
+            record(4, "", system=6670.5, rss=14_000_000),  # System has no name from the kernel
+            record(100, "chrome.exe", created=1_700_000_000.5, user=1.0, system=0.5, rss=4096),
+            record(101, "Code.exe", created=1_700_000_001.0, user=2.0, rss=8192),
+            record(102, "", rss=1),  # no name: skipped
+        ]
+
+    stats = WindowsSystemStats(
+        psutil_module=FakePsutil(), read_processes=read_processes, disk_path=DISK
+    )
+    processes = stats.read().processes
+    assert snapshots == [1]
     assert processes == {
         (100, 1_700_000_000_500): ProcSample("chrome", 150, 4096),
         (101, 1_700_000_001_000): ProcSample("Code", 200, 8192),
@@ -82,11 +88,25 @@ def test_processes_skip_access_denied() -> None:
 
 
 def test_process_listing_failure_is_empty() -> None:
-    fake = FakePsutil()
-    fake.processes = OSError("listing failed")
-    reading = make(fake).read()
+    def failing() -> list[stats_logic.ProcessRecord]:
+        raise OSError("NtQuerySystemInformation 0xc0000005")
+
+    reading = WindowsSystemStats(
+        psutil_module=FakePsutil(), read_processes=failing, disk_path=DISK
+    ).read()
     assert reading.processes == {}
     assert reading.cpu.total > 0
+
+
+def test_real_snapshot_has_this_process() -> None:
+    """The real `NtQuerySystemInformation` call (read-only): this process with psutil's values."""
+    records = {r.pid: r for r in stats_module.read_process_snapshot()}
+    me = psutil.Process()
+    mine = records[me.pid]
+    assert mine.name.lower() == me.name().lower()
+    assert abs(mine.create_time - me.create_time()) < 0.01
+    assert mine.rss > 0
+    assert 4 in records and len(records) > 10
 
 
 def test_temperature_is_none() -> None:
@@ -186,3 +206,5 @@ def test_guard_default_is_a_fake_psutil() -> None:
     assert reading.memory.total_bytes == 16_000  # the fake's value, not this machine's
     assert reading.cpu == CpuTimes(busy=1550, total=9575)
     assert reading.processes == {}
+    defaults = WindowsSystemStats.__init__.__kwdefaults__ or {}
+    assert defaults["read_processes"] is not stats_module.read_process_snapshot

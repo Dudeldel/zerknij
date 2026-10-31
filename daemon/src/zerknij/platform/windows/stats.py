@@ -1,9 +1,11 @@
-"""Computer statistics on Windows (the `system` topic) through psutil: `WindowsSystemStats`.
+"""Computer statistics on Windows (the `system` topic): `WindowsSystemStats`.
 
-A thin adapter: it reads psutil (injected as `psutil_module`, so tests pass a fake) and hands plain
-values to `stats_logic`, which does the conversions. There is no CPU temperature: Windows has no
-unprivileged sensor (`MSAcpi_ThermalZoneTemperature` is "Not supported" without admin rights, and
-psutil has no `sensors_temperatures` there), so `celsius` and `sensor` stay `None`.
+A thin adapter: it reads psutil (injected as `psutil_module`, so tests pass a fake) and, for the
+processes, one `NtQuerySystemInformation` snapshot (`read_process_snapshot`, injected as
+`read_processes`), and hands plain values to `stats_logic`, which does the conversions. There is
+no CPU temperature: Windows has no unprivileged sensor (`MSAcpi_ThermalZoneTemperature` is "Not
+supported" without admin rights, and psutil has no `sensors_temperatures` there), so `celsius`
+and `sensor` stay `None`.
 
 Error messages only from the exception's class name: process names, paths and the exception's own
 text never reach exceptions or logs.
@@ -13,8 +15,10 @@ import sys
 
 assert sys.platform == "win32"
 
+import ctypes
 import os
 from collections.abc import Callable
+from ctypes import wintypes
 from pathlib import Path
 from typing import Any
 
@@ -34,14 +38,61 @@ from zerknij.platform.windows import stats_logic
 # The drive Windows is installed on, `C:\` unless the machine says otherwise.
 DEFAULT_DISK_PATH = Path(f"{os.environ.get('SystemDrive', 'C:')}\\")
 
-PROCESS_ATTRS = ["pid", "name", "create_time", "cpu_times", "memory_info"]
 # "System Idle Process": its CPU time is the idle time of every CPU, not a program's work.
 IDLE_PROCESS_PID = 0
+# The kernel gives System no image name; psutil calls it "System".
+SYSTEM_PROCESS_PID = 4
+SYSTEM_PROCESS_NAME = "System"
+
+_SYSTEM_PROCESS_INFORMATION = 5
+_STATUS_INFO_LENGTH_MISMATCH = -1073741820  # 0xC0000004 as NTSTATUS (signed)
+_SNAPSHOT_START_BYTES = 512 * 1024
+_SNAPSHOT_ATTEMPTS = 6
+
+
+def read_process_snapshot() -> list[stats_logic.ProcessRecord]:
+    """Every process from one `NtQuerySystemInformation(SystemProcessInformation)` call.
+
+    psutil's per-process calls fall back to such a snapshot for every process it may not open
+    (on the Latitude 146 of 297, about 5 ms each, so one read took about 0.6 s and the daemon used
+    a quarter to a half of a core); one snapshot gives all of them, protected ones included, with
+    no privileges. Raises `OSError` when it fails.
+    """
+    ntdll = ctypes.WinDLL("ntdll")
+    query = ntdll.NtQuerySystemInformation
+    query.argtypes = [
+        wintypes.ULONG,
+        ctypes.c_void_p,
+        wintypes.ULONG,
+        ctypes.POINTER(wintypes.ULONG),
+    ]
+    query.restype = wintypes.LONG
+    size = _SNAPSHOT_START_BYTES
+    for _ in range(_SNAPSHOT_ATTEMPTS):
+        buffer = ctypes.create_string_buffer(size)
+        returned = wintypes.ULONG()
+        status = query(_SYSTEM_PROCESS_INFORMATION, buffer, size, ctypes.byref(returned))
+        if status == _STATUS_INFO_LENGTH_MISMATCH:
+            # Processes may start between the calls: room to spare.
+            size = max(size * 2, returned.value + 64 * 1024)
+            continue
+        if status < 0:
+            raise OSError(f"NtQuerySystemInformation {status & 0xFFFFFFFF:#x}")
+        used = returned.value or size
+        return stats_logic.parse_process_snapshot(buffer.raw[:used], ctypes.addressof(buffer))
+    raise OSError("NtQuerySystemInformation: the process list keeps growing")
 
 
 class WindowsSystemStats:
-    def __init__(self, *, psutil_module: Any = psutil, disk_path: Path = DEFAULT_DISK_PATH) -> None:
+    def __init__(
+        self,
+        *,
+        psutil_module: Any = psutil,
+        read_processes: Callable[[], list[stats_logic.ProcessRecord]] = read_process_snapshot,
+        disk_path: Path = DEFAULT_DISK_PATH,
+    ) -> None:
         self._psutil = psutil_module
+        self._read_processes = read_processes
         self._disk_path = disk_path
 
     def read(self) -> StatsReading:
@@ -99,21 +150,14 @@ class WindowsSystemStats:
         return stats_logic.disk(path, int(usage.used), int(usage.total))
 
     def _processes(self) -> dict[ProcKey, ProcSample]:
-        """All processes; one that vanished, or is denied is skipped."""
-        skipped = (self._psutil.NoSuchProcess, self._psutil.AccessDenied)
+        """All processes from one snapshot; the idle process and nameless ones are skipped."""
         result: dict[ProcKey, ProcSample] = {}
-        for process in self._psutil.process_iter(PROCESS_ATTRS):
-            try:
-                info = process.info
-                pid, name = info["pid"], info["name"]
-                created, cpu, memory = info["create_time"], info["cpu_times"], info["memory_info"]
-            except skipped:
+        for record in self._read_processes():
+            name = SYSTEM_PROCESS_NAME if record.pid == SYSTEM_PROCESS_PID else record.name
+            if record.pid == IDLE_PROCESS_PID or not name:
                 continue
-            # psutil stores `None` for an attribute it was denied.
-            if pid == IDLE_PROCESS_PID or None in (name, created, cpu, memory):
-                continue
-            result[stats_logic.proc_key(pid, created)] = stats_logic.proc_sample(
-                name, cpu.user, cpu.system, memory.rss
+            result[stats_logic.proc_key(record.pid, record.create_time)] = stats_logic.proc_sample(
+                name, record.user_s, record.system_s, record.rss
             )
         return result
 
