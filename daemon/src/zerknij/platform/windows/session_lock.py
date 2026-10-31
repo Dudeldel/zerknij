@@ -172,7 +172,14 @@ class _MessageThread:
         if not done:
             log.warning("session_thread_stop_timeout", timeout_s=timeout_s)
             return
-        self._thread.join(timeout_s)  # it has only to return after reporting the end
+        self.join(timeout_s)
+
+    def join(self, timeout_s: float) -> None:
+        """Waits for the thread to return after it reported its end (`done`).
+
+        Returning is the only step left after the report, so this does not block in practice.
+        """
+        self._thread.join(timeout_s)
 
     def _main(self) -> None:
         error: BaseException | None = None
@@ -360,7 +367,9 @@ class WindowsSessionLock:
             thread.deactivate()
             if not thread.done.done():  # cancelled
                 await thread.stop(self._stop_timeout_s)
-        # The thread ended on its own: a loss, and a restart through the supervisor.
+        # The thread ended on its own: a loss, and a restart through the supervisor. No thread of
+        # this run outlives it.
+        thread.join(self._stop_timeout_s)
         sink.report_detection(BACKEND, False)
         self._set({"session_locked": after_loss(self._reported)})
         log.warning(

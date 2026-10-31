@@ -310,6 +310,27 @@ async def test_thread_death_reports_unavailable_and_keeps_lock() -> None:
     assert sink.threads == {threading.get_ident()}
 
 
+async def test_thread_end_is_joined_before_run_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The thread reports its end to the loop and only then returns; `run` waits for that return,
+    so no session thread outlives it (a slow return used to leave one behind on loaded runners).
+    """
+    original_main = session_lock_module._MessageThread._main
+
+    def slow_return(thread: object) -> None:
+        original_main(thread)  # type: ignore[arg-type]
+        time.sleep(0.3)
+
+    monkeypatch.setattr(session_lock_module._MessageThread, "_main", slow_return)
+    sink = RecordingSink()
+    lock = make_lock(flags(UNLOCKED))
+    task = asyncio.create_task(lock.run(sink))
+    await wait_until(lambda: sink.detection.get("wts") is True)
+    post(lock, win32con.WM_QUIT, 0)
+    with pytest.raises(SourceFailure):
+        await asyncio.wait_for(task, 2)
+    assert session_threads() == []
+
+
 async def test_thread_death_when_unlocked_is_unknown() -> None:
     sink = RecordingSink()
     lock = make_lock(flags(UNLOCKED))
