@@ -107,6 +107,8 @@ class FakeScheduleService:
         self.registered: list[FakeDefinition] = []
         self.register_error: Exception | None = None
         self.get_task_error: Exception | None = None
+        self.running: list[SimpleNamespace] = []
+        self.running_error: Exception | None = None
 
     def add_task(self, name: str, *, state: int = 3, last_result: int = 0) -> FakeTask:
         task = FakeTask(self.calls, state=state, last_result=last_result)
@@ -117,6 +119,17 @@ class FakeScheduleService:
         self.calls.append(("get_folder", path))
         return FakeFolder(self)
 
+    def GetRunningTasks(self, flags: int) -> list[SimpleNamespace]:
+        self.calls.append(("get_running_tasks", flags))
+        if self.running_error is not None:
+            raise self.running_error
+        return list(self.running)
+
     def NewTask(self, flags: int) -> FakeDefinition:
         self.calls.append(("new_task", flags))
         return FakeDefinition()
+
+
+def running_task(name: str, engine_pid: int) -> SimpleNamespace:
+    """An `IRunningTask` as `GetRunningTasks` lists it."""
+    return SimpleNamespace(Name=name, EnginePID=engine_pid)

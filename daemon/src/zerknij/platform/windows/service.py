@@ -10,15 +10,19 @@ import sys
 
 assert sys.platform == "win32"
 
+import os
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import psutil
 import pywintypes
 import win32api
 import win32com.client
 
 from zerknij.core.checks import Check
+from zerknij.platform import paths as platform_paths
 from zerknij.platform.service import RestartBy, ServiceError
 from zerknij.platform.windows import service_logic
 from zerknij.platform.windows.service_logic import TASK_NAME, hresult_text, task_spec
@@ -42,15 +46,55 @@ def _hresult(exc: pywintypes.com_error) -> int:
     return service_logic.com_hresult(exc.args)
 
 
+# LR1: the helper must outlive this process, also when Task Scheduler ends the task's job.
+_HELPER_FLAGS = (
+    subprocess.DETACHED_PROCESS
+    | subprocess.CREATE_NEW_PROCESS_GROUP
+    | subprocess.CREATE_BREAKAWAY_FROM_JOB
+)
+
+
+def _spawn_detached(argv: list[str]) -> None:
+    """Starts `argv` detached; without breakaway when the job forbids it (the per-minute
+    repetition still brings the daemon back then)."""
+    kwargs: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "close_fds": True,
+    }
+    try:
+        subprocess.Popen(argv, creationflags=_HELPER_FLAGS, **kwargs)
+    except PermissionError:
+        subprocess.Popen(
+            argv, creationflags=_HELPER_FLAGS & ~subprocess.CREATE_BREAKAWAY_FROM_JOB, **kwargs
+        )
+
+
+def _process_ids() -> tuple[int, int | None]:
+    """This process's id and its parent's (the venv launcher under the task, LR4)."""
+    return os.getpid(), psutil.Process().ppid()
+
+
+def _executable() -> Path:
+    return platform_paths.daemon_executable(Path(sys.prefix))
+
+
 class WindowsServiceInstaller:
     def __init__(
         self,
         *,
         connect: Callable[[], Any] = _connect,
         user: Callable[[], str] = _current_user,
+        spawn: Callable[[list[str]], None] = _spawn_detached,
+        process_ids: Callable[[], tuple[int, int | None]] = _process_ids,
+        executable: Callable[[], Path] = _executable,
     ) -> None:
         self._connect = connect
         self._user = user
+        self._spawn = spawn
+        self._process_ids = process_ids
+        self._executable = executable
 
     def install(self, executable: Path) -> list[str]:
         if not executable.exists():
@@ -79,13 +123,30 @@ class WindowsServiceInstaller:
         return []
 
     def runs_this_process(self) -> bool:
-        # S24 (settings plan, LR4): tell the task's own process apart; until then "unknown".
-        return False
+        """The running `Zerknij` task's `EnginePID` is this process or its parent (LR4);
+        False when Task Scheduler cannot be asked."""
+        pid, parent = self._process_ids()
+        try:
+            running = [
+                (str(task.Name), int(task.EnginePID))
+                for task in self._connect().GetRunningTasks(service_logic.TASK_ENUM_HIDDEN)
+            ]
+        except pywintypes.com_error:
+            return False
+        return service_logic.is_task_process(running, pid=pid, parent_pid=parent)
 
     def restart(self) -> RestartBy:
-        # S24 (settings plan, LR1-LR3): a detached helper that runs the task again after this
-        # process exits.
-        raise NotImplementedError("restart through Task Scheduler: settings plan S24")
+        """Starts the detached helper that runs the task once this process and its launcher
+        have exited (LR1-LR3); the daemon then stops by itself with code 0."""
+        pid, parent = self._process_ids()
+        pids = [pid] if parent is None else [pid, parent]
+        try:
+            self._spawn(service_logic.helper_argv(self._executable(), pids))
+        except OSError as exc:
+            raise ServiceError(
+                f"Nie można uruchomić pomocnika restartu ({type(exc).__name__})"
+            ) from None
+        return "self"
 
     async def diagnose(self) -> list[Check]:
         return [self._check_task()]

@@ -11,6 +11,7 @@ from tests.helpers.fake_task_scheduler import (
     FakeScheduleService,
     com_error,
     dispatch_error,
+    running_task,
 )
 from zerknij.core.checks import Check
 from zerknij.platform.service import ServiceError, ServiceInstaller
@@ -177,3 +178,55 @@ def test_no_legacy_on_windows() -> None:
     assert installer.legacy_installed() is False
     assert installer.legacy_location() == ""
     assert installer.retire_legacy() == []
+
+
+# --- restart (settings plan S24) ---
+
+
+def restarting(
+    service: FakeScheduleService, spawned: list[list[str]], *, pid: int = 41, parent: int = 40
+) -> WindowsServiceInstaller:
+    return WindowsServiceInstaller(
+        connect=lambda: service,
+        user=lambda: USER,
+        spawn=spawned.append,
+        process_ids=lambda: (pid, parent),
+        executable=lambda: Path("C:/z/.venv/Scripts/pythonw.exe"),
+    )
+
+
+def test_restart_spawns_detached_helper_and_returns_self() -> None:
+    spawned: list[list[str]] = []
+    assert restarting(FakeScheduleService(), spawned).restart() == "self"
+    assert spawned == [service_logic.helper_argv(Path("C:/z/.venv/Scripts/pythonw.exe"), [41, 40])]
+
+
+def test_restart_spawn_failure_is_service_error() -> None:
+    def spawn(_argv: list[str]) -> None:
+        raise OSError("nope")
+
+    installer = WindowsServiceInstaller(
+        connect=FakeScheduleService,
+        user=lambda: USER,
+        spawn=spawn,
+        process_ids=lambda: (41, 40),
+        executable=lambda: Path("C:/z/pythonw.exe"),
+    )
+    with pytest.raises(ServiceError) as info:
+        installer.restart()
+    assert info.value.message == "Nie można uruchomić pomocnika restartu (OSError)"
+
+
+def test_runs_this_process_per_lr4() -> None:
+    service = FakeScheduleService()
+    service.running = [running_task("Zerknij", 40)]
+    assert restarting(service, []).runs_this_process()
+    service.running = [running_task("Zerknij", 99), running_task("Inne", 40)]
+    assert not restarting(service, []).runs_this_process()
+    assert ("get_running_tasks", 1) in service.calls
+
+
+def test_runs_this_process_false_when_scheduler_fails() -> None:
+    service = FakeScheduleService()
+    service.running_error = com_error(HRESULT_ACCESS_DENIED)
+    assert not restarting(service, []).runs_this_process()

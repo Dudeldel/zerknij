@@ -109,3 +109,73 @@ def test_com_hresult_dispatch_exception_uses_the_servers_scode() -> None:
     assert service_logic.com_hresult((-2147024809, "x", (0, None, None, None, 0, -1), None)) == (
         0x80070057
     )
+
+
+# --- restart through Task Scheduler (settings plan S24, LR1-LR4) ---
+
+
+def test_helper_argv_runs_the_helper_module_with_the_pids() -> None:
+    executable = Path("C:/zerknij/daemon/.venv/Scripts/pythonw.exe")
+    assert service_logic.helper_argv(executable, [41, 40]) == [
+        str(executable),
+        "-X",
+        "utf8",
+        "-m",
+        "zerknij.platform.windows.restart_helper",
+        "41",
+        "40",
+    ]
+
+
+def test_is_task_process_matches_the_engine_pid_to_the_process_or_its_parent() -> None:
+    # LR4: the task's EnginePID is the venv launcher, the parent of the Python process.
+    assert service_logic.is_task_process([("Zerknij", 40)], pid=41, parent_pid=40)
+    assert service_logic.is_task_process([("Zerknij", 41)], pid=41, parent_pid=40)
+    assert not service_logic.is_task_process([("Zerknij", 7)], pid=41, parent_pid=40)
+    assert not service_logic.is_task_process([("Inne", 40)], pid=41, parent_pid=40)
+    assert not service_logic.is_task_process([], pid=41, parent_pid=None)
+
+
+def test_helper_waits_for_every_pid_then_runs_the_task() -> None:
+    alive = {41: 2, 40: 3}  # polls until each pid is gone
+    events: list[str] = []
+    now = [0.0]
+
+    def is_alive(pid: int) -> bool:
+        alive[pid] -= 1
+        return alive[pid] > 0
+
+    def sleep(seconds: float) -> None:
+        events.append("sleep")
+        now[0] += seconds
+
+    finished = service_logic.wait_then_run(
+        [41, 40],
+        alive=is_alive,
+        run=lambda: events.append("run"),
+        sleep=sleep,
+        now=lambda: now[0],
+    )
+    assert finished is True
+    assert events[-1] == "run" and events.count("run") == 1
+
+
+def test_helper_runs_the_task_after_the_timeout_too() -> None:
+    """A daemon that does not exit in time: `Run` is then ignored by "ignore new instance", and
+    the minute repetition is there anyway."""
+    now = [0.0]
+    ran: list[bool] = []
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    finished = service_logic.wait_then_run(
+        [41],
+        alive=lambda _pid: True,
+        run=lambda: ran.append(True),
+        sleep=sleep,
+        now=lambda: now[0],
+    )
+    assert finished is False
+    assert ran == [True]
+    assert now[0] >= service_logic.HELPER_WAIT_S

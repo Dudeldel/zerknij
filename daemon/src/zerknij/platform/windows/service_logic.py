@@ -8,7 +8,7 @@ instance": while one instance runs the repetition starts nothing, and once it is
 repetition starts it (without a limit, so a broken config is retried every minute).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -131,3 +131,57 @@ def scheduler_unavailable_check(hresult: int) -> Check:
         "check.task_scheduler_unavailable",
         {"error": hresult_text(hresult)},
     )
+
+
+# --- restart after a settings save (settings plan S24) ---
+#
+# Live check LR1-LR4 (2026-11-01): a helper started with `DETACHED_PROCESS`,
+# `CREATE_NEW_PROCESS_GROUP` and `CREATE_BREAKAWAY_FROM_JOB` outlives the task's process; once that
+# process and its parent are gone, `IRegisteredTask.Run` starts a new instance at once (about
+# 0.3 s; "ignore new instance" does not block it), and a run that exited with code 0 does not
+# touch the repetition that brings back a killed daemon. The task's `EnginePID` is the venv's
+# `pythonw.exe` launcher, the parent of the process that runs Python.
+
+RESTART_HELPER_MODULE = "zerknij.platform.windows.restart_helper"
+HELPER_WAIT_S = 30.0
+HELPER_POLL_S = 0.1
+TASK_ENUM_HIDDEN = 1  # `GetRunningTasks` flag: hidden tasks too
+
+
+def helper_argv(executable: Path, pids: Sequence[int]) -> list[str]:
+    """The helper's command: the venv's `pythonw.exe` with the pids it waits for."""
+    return [str(executable), "-X", "utf8", "-m", RESTART_HELPER_MODULE, *map(str, pids)]
+
+
+def is_task_process(
+    running: Iterable[tuple[str, int]], *, pid: int, parent_pid: int | None
+) -> bool:
+    """Whether a running `Zerknij` task's engine is this process or its parent (`running`:
+    `(name, EnginePID)` of every running task)."""
+    own = {pid} if parent_pid is None else {pid, parent_pid}
+    return any(name == TASK_NAME and engine in own for name, engine in running)
+
+
+def wait_then_run(
+    pids: Sequence[int],
+    *,
+    alive: Callable[[int], bool],
+    run: Callable[[], None],
+    sleep: Callable[[float], None],
+    now: Callable[[], float],
+    timeout: float = HELPER_WAIT_S,
+) -> bool:
+    """Waits until none of `pids` is alive (at most `timeout`), then runs the task; returns
+    whether they all exited. The task runs after a timeout too: "ignore new instance" then makes
+    the run harmless, and the per-minute repetition starts the daemon once it is gone."""
+    deadline = now() + timeout
+    exited = False
+    while True:
+        if not any(alive(pid) for pid in pids):
+            exited = True
+            break
+        if now() >= deadline:
+            break
+        sleep(HELPER_POLL_S)
+    run()
+    return exited
