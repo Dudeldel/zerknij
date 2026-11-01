@@ -287,9 +287,20 @@ def _rejected(status: int) -> str:
     return f"Daemon odrzucił żądanie: HTTP {status}"
 
 
+def _tolerant_output() -> None:
+    """A character the output's encoding lacks is printed escaped instead of failing the command:
+    Windows writes a pipe or a file in the ANSI code page (cp1250 for Polish), which has no `✔`
+    or `✘`. A console takes Unicode, and `pythonw.exe` has no output (`None`)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(errors="backslashreplace")
+
+
 def main(
     argv: list[str] | None = None, *, modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES
 ) -> int:
+    _tolerant_output()
     args = build_parser(modules).parse_args(argv)
     module_command = getattr(args, "module_command", None)
     if module_command is not None:
