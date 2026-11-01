@@ -168,7 +168,8 @@ def auth_google(
     except FileNotFoundError:
         return _fail(
             f"Brak pliku klienta OAuth {client_file}. Pobierz JSON klienta typu Desktop app "
-            "z konsoli Google Cloud i zapisz go pod tą ścieżką z trybem 600 (docs/setup.md)."
+            "z konsoli Google Cloud i zapisz go pod tą ścieżką z dostępem tylko dla właściciela "
+            "(docs/setup.md)."
         )
     except OSError as exc:
         return _fail(f"{client_file}: nie można odczytać pliku ({exc.strerror})")

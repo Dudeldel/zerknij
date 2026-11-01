@@ -93,7 +93,9 @@ _DEFAULT_ACCOUNT: dict[str, GoogleAccountName] = {
 # A consent that cannot start: constant texts, shown through the engine (`SourceFailure`).
 NO_ACCOUNT_MESSAGE = "Nie wybrano konta: wróć do kroku Konto"
 DRAFT_INVALID_MESSAGE = "Konto albo funkcje nie są gotowe: wróć do kroków Konto i Funkcje"
-CLIENT_NEEDED_MESSAGE = "Brak pliku klienta OAuth tego konta (tryb 600): wróć do kroku Konto"
+CLIENT_NEEDED_MESSAGE = (
+    "Brak pliku klienta OAuth tego konta (dostępnego tylko dla właściciela): wróć do kroku Konto"
+)
 CLIENT_INVALID_MESSAGE = (
     "Plik klienta OAuth nie jest klientem typu Desktop app: wróć do kroku Konto"
 )
