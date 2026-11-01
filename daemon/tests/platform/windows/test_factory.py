@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers.config import make_config
+from zerknij.core.loader import resolve
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability
 from zerknij.platform.terminal import TerminalTabSpec
 from zerknij.platform.windows import windows_platform
@@ -113,3 +116,18 @@ def test_override_replaces_capability() -> None:
 def test_unknown_override_rejected() -> None:
     with pytest.raises(TypeError):
         windows_platform(teleport=object())
+
+
+def test_no_notification_monitor_so_discord_is_disabled() -> None:
+    """W17, variant A: an unpackaged process may poll the notification centre but not subscribe
+    to its changes (LD1); the user deferred a polling monitor, so a `discord` section leaves the
+    module disabled with the loader's reason."""
+    platform = windows_platform()
+    assert platform.notifications is None
+    assert Capability.NotificationMonitor not in platform.available()
+    resolution = resolve(BUILTIN_MODULES, make_config(discord={"command": ["discord"]}), platform)
+    [discord] = [entry for entry in resolution.disabled if entry.module.id == "discord"]
+    assert (discord.reason, discord.ok) == (
+        "Wymaga NotificationMonitor, niedostępne na tej platformie",
+        False,
+    )
