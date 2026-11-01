@@ -360,7 +360,7 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
     claude_dir = paths.claude_dir()
     claude_dir.mkdir()
     write_credentials(claude_dir / ".credentials.json")
-    command = fake_ccusage(tmp_path, f"cat '{CCUSAGE_FIXTURE}'")
+    command = fake_ccusage(tmp_path, f"sys.stdout.write(open({str(CCUSAGE_FIXTURE)!r}).read())")
     config = {"claude": {"ccusage_command": command}, "discord": {}}
     (config_dir / "config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
     route = respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage_fixture()))
