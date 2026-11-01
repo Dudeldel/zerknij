@@ -66,6 +66,12 @@ def test_linux_command_unchanged() -> None:
     assert hook_script.required_programs() == ("curl",)
 
 
+@pytest.mark.linux_only
+def test_linux_native_command_is_the_sh_command() -> None:
+    script = Path("/home/u/a b/codex-hook.sh")
+    assert hook_script.native_hook_command(script, "Stop") == "'/home/u/a b/codex-hook.sh' Stop"
+
+
 @pytest.mark.windows_only
 def test_windows_dispatch() -> None:
     assert hook_script.script_name("claude-hook") == "claude-hook.ps1"
@@ -131,6 +137,21 @@ def test_windows_command_escapes_what_git_bash_expands() -> None:
     script = PureWindowsPath(r"C:\Users\a$b`c\zerknij\claude-hook.ps1")
     command = windows.hook_command(script, "two words")  # type: ignore[arg-type]
     assert command.endswith(' -File "C:/Users/a\\$b\\`c/zerknij/claude-hook.ps1" "two words"')
+
+
+def test_windows_native_command_is_a_script_block() -> None:
+    """For Codex, which runs hook commands in PowerShell (W15, LX1): the script's text as a script
+    block (no execution policy applies), the path a single-quoted literal with its quotes doubled,
+    plain arguments as they are and others as literals."""
+    script = PureWindowsPath(r"C:\Users\Zażółć O'Brien O’Neil\zerknij\codex-hook.ps1")
+    assert windows.native_hook_command(script, "Stop") == (  # type: ignore[arg-type]
+        "& ([scriptblock]::Create([IO.File]::ReadAllText("
+        r"'C:\Users\Zażółć O''Brien O’’Neil\zerknij\codex-hook.ps1'"
+        "))) Stop"
+    )
+    assert windows.native_hook_command(script, "two words", "$x").endswith(  # type: ignore[arg-type]
+        "))) 'two words' '$x'"
+    )
 
 
 def test_windows_literals_double_typographic_quotes() -> None:

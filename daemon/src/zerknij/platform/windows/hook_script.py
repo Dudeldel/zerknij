@@ -6,6 +6,8 @@ W14's live check (LC1): Claude Code on Windows runs hook commands in Git Bash, a
 quotes) runs there; the script delivered the body byte for byte in about 650 ms. The script
 starts with a UTF-8 BOM, so that Windows PowerShell 5.1 reads it as UTF-8 (without one it reads
 the file in the ANSI code page, and a token path with Polish letters would break).
+
+`hook_command` is for Claude Code (Git Bash), `native_hook_command` for Codex (PowerShell, W15).
 """
 
 import re
@@ -86,6 +88,18 @@ def hook_command(script: Path, *args: str) -> str:
     words = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
     words.append(_double_quoted(path))
     words += [arg if _PLAIN_ARGUMENT.fullmatch(arg) else _double_quoted(arg) for arg in args]
+    return " ".join(words)
+
+
+def native_hook_command(script: Path, *args: str) -> str:
+    """A Windows PowerShell command (W15's live check LX1: Codex runs a hook's command as
+    `powershell.exe -NoProfile -Command <command>`, with the machine's execution policy, which
+    may refuse a script file). The script's text becomes a script block, which the execution
+    policy does not apply to, run with `args`: one PowerShell start (about 0.36 s, against 0.59 s
+    for a nested `powershell -ExecutionPolicy Bypass -File`). The script reads the hook's input
+    from the standard input this PowerShell inherited."""
+    words = [f"& ([scriptblock]::Create([IO.File]::ReadAllText({_literal(str(script))})))"]
+    words += [arg if _PLAIN_ARGUMENT.fullmatch(arg) else _literal(arg) for arg in args]
     return " ".join(words)
 
 

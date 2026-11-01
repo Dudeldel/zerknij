@@ -176,5 +176,6 @@ macros:
 #                                    # PATH usługi nie ma właściwego node, lista [node, codex], np.
 #                                    # [/home/user/.nvm/versions/node/v20.20.2/bin/node,
 #                                    #  /home/user/.nvm/versions/node/v20.20.2/bin/codex]
+#                                    # Windows: domyślne `codex` (codex.exe z instalatora OpenAI w PATH)
 #   codex_home: null                 # null: $CODEX_HOME, a bez niego ~/.codex
 #   usage_interval_s: 300            # co ile sekund limity, najmniej 60

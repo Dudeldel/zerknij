@@ -1,12 +1,22 @@
 """Manifest of the Codex module, asserted field by field."""
 
-from zerknij.core.modules import EventSpec, TopicSpec
+import dataclasses
+import sqlite3
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from zerknij.core.modules import EventSpec, ModuleContext, TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.codex import CODEX_SECTION, MODULE, _sessions_count
 from zerknij.modules.codex.config import CodexConfig
 from zerknij.modules.codex.hooks import CODEX_HOOKS_COMMAND
+from zerknij.modules.codex.sessions import CodexSessionsSource
 from zerknij.modules.codex.sessions_logic import CodexSessionsData
 from zerknij.modules.codex.usage import CodexUsageData
+from zerknij.modules.codex.watcher import daemon_socket
 
 
 def test_manifest() -> None:
@@ -43,3 +53,27 @@ def test_registered_right_after_claude() -> None:
 def test_sessions_count_is_the_length_of_the_published_list() -> None:
     assert _sessions_count({"sessions": []}) == 0
     assert _sessions_count({"sessions": [{"id": "a"}, {"id": "b"}]}) == 2
+
+
+@pytest.mark.parametrize("unix_sockets", [True, False])
+def test_watcher_only_with_unix_socket_clients(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, unix_sockets: bool
+) -> None:
+    """The sessions source watches the Codex daemon's socket only where the system has Unix socket
+    clients; on Windows the sessions come from hooks only (W15, LX2)."""
+    monkeypatch.setattr("zerknij.modules.codex.unix_socket_clients", lambda: unix_sockets)
+    fields: dict[str, Any] = {f.name: None for f in dataclasses.fields(ModuleContext)}
+    connection = sqlite3.connect(":memory:")
+    fields.update(
+        config=CodexConfig(codex_home=tmp_path),
+        max_items=5,
+        services={},
+        db=SimpleNamespace(connection=connection),
+    )
+    try:
+        parts = MODULE.build(ModuleContext(**fields))
+        [sessions] = [s for s in parts.sources if isinstance(s, CodexSessionsSource)]
+        expected = daemon_socket(tmp_path) if unix_sockets else None
+        assert sessions._daemon_socket == expected
+    finally:
+        connection.close()

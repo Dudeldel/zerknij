@@ -565,6 +565,7 @@ async def test_flag_on_load_returns_to_working(tmp_path: Path, started: list[Rig
     db.close()
 
 
+@pytest.mark.linux_only  # a Unix socket; no watcher on Windows (W15, LX2)
 async def test_watcher_feeds_the_source(started: list[Rig]) -> None:
     with short_codex_home() as home:
         async with FakeCodexDaemon(home) as fake:
@@ -585,6 +586,7 @@ async def test_watcher_feeds_the_source(started: list[Rig]) -> None:
             await wait_until(lambda: states(rig) == {"s1": "working"})
 
 
+@pytest.mark.linux_only  # a Unix socket
 async def test_watcher_failure_never_errors_the_topic(started: list[Rig]) -> None:
     with short_codex_home() as home:
         async with FakeCodexDaemon(home) as fake:

@@ -14,7 +14,7 @@ Its own options come before the Codex arguments; without `--scenario` it plays `
   as `success.jsonl` and `hooks/list` from `hooks_list_<status>.json`
   (`hooks_missing`: no hooks); with `--hook-script PATH` the recorded probe commands
   (`/home/user/bin/probe_hook.py <Event>`) name that script instead, as zerknij's own entries
-  would (`<quoted PATH> <Event>`). Further scenarios are synthesized: `hang` (reads stdin, never
+  would (`hook_command` of `zerknij.modules.codex.hooks`). Further scenarios are synthesized: `hang` (reads stdin, never
   answers), `exit_early` (exits after the first request), `garbage` (a non-JSON line),
   `long_line` (a line over 1 MiB), `other_error` (code -32603 with the logged-out phrase) and
   `invalid_request` (code -32600 without it).
@@ -28,7 +28,6 @@ Its own options come before the Codex arguments; without `--scenario` it plays `
 
 import json
 import os
-import shlex
 import subprocess
 import sys
 import time
@@ -53,8 +52,11 @@ METHOD_NOT_FOUND = -32601
 
 
 def fake_codex_command(scenario: str = "success", *options: str) -> list[str]:
-    """`codex_command` for tests: this script under the current interpreter with a scenario."""
-    return [sys.executable, str(Path(__file__).resolve()), "--scenario", scenario, *options]
+    """`codex_command` for tests: this script under the current interpreter with a scenario.
+
+    `-P`: the script's own directory stays off `sys.path`, where `tests/helpers/platform.py`
+    would shadow the standard `platform` module for `--hook-script`'s import of zerknij."""
+    return [sys.executable, "-P", str(Path(__file__).resolve()), "--scenario", scenario, *options]
 
 
 def _write(message: dict[str, Any]) -> None:
@@ -87,10 +89,13 @@ def _hooks_reply(scenario: str, hook_script: str | None) -> dict[str, Any]:
     entry = json.loads((RECORDINGS / f"hooks_list_{status}.json").read_text(encoding="utf-8"))
     message: dict[str, Any] = entry["msg"]
     if hook_script is not None:
+        # Imported here: only the `--hook-script` runs pay for loading the module.
+        from zerknij.modules.codex.hooks import hook_command
+
         for listed in message["result"]["data"]:
             for hook in listed["hooks"]:
                 event = hook["command"].removeprefix(f"{PROBE_SCRIPT} ")
-                hook["command"] = f"{shlex.quote(hook_script)} {event}"
+                hook["command"] = hook_command(Path(hook_script), event)
     return message
 
 

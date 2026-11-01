@@ -26,8 +26,12 @@ from zerknij.modules.codex.appserver import (
 from zerknij.modules.codex.config import CodexConfig
 from zerknij.modules.codex.usage import UsageWindow, parse_rate_limits
 from zerknij.modules.codex.watcher import daemon_socket, probe_daemon
+from zerknij.platform import hook_script as forwarders
+from zerknij.platform.sockets import unix_socket_clients
 
 MISSING = "—"
+# No Unix socket client on this system (Windows, W15's LX2): the sessions come from hooks only.
+DAEMON_SKIPPED = "pominięto: na tym systemie tylko hooki"
 HOOKS_HINT = "(zerknij codex-hooks install)"
 TRUST_HINT = "uruchom codex, wpisz /hooks i zaakceptuj"
 # `managed` counts as trusted: managed hooks come from an administrator's policy, the user cannot
@@ -80,6 +84,8 @@ async def check_codex_usage(config: CodexConfig) -> Check:
 async def check_codex_daemon(config: CodexConfig) -> Check:
     """The Codex daemon's socket; a missing one only means Codex does not run in the background."""
     name = "codex: demon"
+    if not unix_socket_clients():
+        return Check(name, True, DAEMON_SKIPPED)
     probe = await probe_daemon(daemon_socket(config.home()), client_version=client_version())
     if probe.outcome == "connected":
         return Check(name, True, "połączono")
@@ -108,8 +114,9 @@ def check_codex_hooks(config: CodexConfig, client_url: str) -> Check:
     expected = hooks.hook_script(paths.api_token_file().absolute(), hooks.hook_url(client_url))
     if not hook_files.script_is_current(script, expected):
         return Check(name, False, f"skrypt {script} nieaktualny {HOOKS_HINT}")
-    if shutil.which("curl") is None:
-        return Check(name, False, "brak curl w PATH")
+    for program in forwarders.required_programs():
+        if shutil.which(program) is None:
+            return Check(name, False, f"brak {program} w PATH")
     return Check(name, True, f"{len(hooks.HOOK_EVENTS)} hooków, skrypt {script}")
 
 

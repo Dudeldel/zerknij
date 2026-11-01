@@ -2,7 +2,8 @@
 hook's input to the daemon, its file name and the command a hook entry runs.
 
 A neutral dispatch like `platform/paths.py`: a `sh` script with `curl` on Linux, a PowerShell
-script on Windows (W14).
+script on Windows (W14). The command that runs it depends on the shell the host runs hook commands
+in (`hook_command`, `native_hook_command`).
 """
 
 import sys
@@ -48,8 +49,17 @@ def forwarder_script(
 
 
 def hook_command(script: Path, *args: str) -> str:
-    """The command of a hook entry that runs `script` with `args`."""
+    """The command of a hook entry that runs `script` with `args`, for a host that runs hook
+    commands in a POSIX shell: `sh` on Linux, Git Bash on Windows (Claude Code, W14)."""
     result: str = _backend().hook_command(script, *args)
+    return result
+
+
+def native_hook_command(script: Path, *args: str) -> str:
+    """The command of a hook entry that runs `script` with `args`, for a host that runs hook
+    commands in the system's own shell: `sh` on Linux, Windows PowerShell on Windows (Codex,
+    W15)."""
+    result: str = _backend().native_hook_command(script, *args)
     return result
 
 

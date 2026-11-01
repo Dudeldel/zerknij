@@ -10,14 +10,7 @@ from pathlib import Path
 
 # Test files (path relative to `daemon/tests`, POSIX form) that fail on Windows until the task
 # that ports the code under test lands. Each task removes its entries.
-WINDOWS_PENDING: dict[str, str] = {
-    "modules/codex/test_appserver.py": "W15",
-    "modules/codex/test_checks.py": "W15",
-    "modules/codex/test_hooks.py": "W15",
-    "modules/codex/test_sessions.py": "W15",
-    "modules/codex/test_usage.py": "W15",
-    "modules/codex/test_watcher.py": "W15",
-}
+WINDOWS_PENDING: dict[str, str] = {}
 
 
 def _mark_names(node: ast.expr) -> set[str]:

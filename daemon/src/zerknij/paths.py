@@ -75,7 +75,7 @@ def codex_home() -> Path:
 
 
 def codex_hook_script() -> Path:
-    return config_dir() / "codex-hook.sh"
+    return config_dir() / hook_script.script_name("codex-hook")
 
 
 def log_file() -> Path | None:

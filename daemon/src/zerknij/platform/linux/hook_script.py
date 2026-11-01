@@ -44,5 +44,10 @@ def hook_command(script: Path, *args: str) -> str:
     return " ".join(shlex.quote(part) for part in (str(script), *args))
 
 
+def native_hook_command(script: Path, *args: str) -> str:
+    """The system's own shell is `sh` too."""
+    return hook_command(script, *args)
+
+
 def required_programs() -> tuple[str, ...]:
     return ("curl",)

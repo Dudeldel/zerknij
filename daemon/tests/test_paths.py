@@ -132,13 +132,17 @@ def test_codex_home_defaults_to_home(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     assert paths.codex_home() == tmp_path / "home" / ".codex"
 
 
+# Like Claude's (W15).
+CODEX_HOOK_SCRIPT = "codex-hook.ps1" if sys.platform == "win32" else "codex-hook.sh"
+
+
 def test_codex_hook_script_lives_in_the_config_dir(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     config = tmp_path.joinpath("home", *CONFIG_DEFAULT, "zerknij")
-    assert paths.codex_hook_script() == config / "codex-hook.sh"
+    assert paths.codex_hook_script() == config / CODEX_HOOK_SCRIPT
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(tmp_path / "cfg"))
-    assert paths.codex_hook_script() == tmp_path / "cfg" / "codex-hook.sh"
+    assert paths.codex_hook_script() == tmp_path / "cfg" / CODEX_HOOK_SCRIPT
 
 
 def test_log_file_is_none_with_journal(monkeypatch: pytest.MonkeyPatch) -> None:
