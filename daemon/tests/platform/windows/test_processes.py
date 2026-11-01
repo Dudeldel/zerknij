@@ -26,7 +26,9 @@ def _running(pid: int) -> bool:
 
 
 def test_group_spawn_uses_new_process_group() -> None:
-    assert group_spawn_kwargs() == {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    assert group_spawn_kwargs() == {
+        "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+    }
 
 
 async def test_kill_group_kills_descendants() -> None:

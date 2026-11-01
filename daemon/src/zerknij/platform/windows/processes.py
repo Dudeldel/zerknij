@@ -15,7 +15,10 @@ import psutil
 
 
 def group_spawn_kwargs() -> dict[str, Any]:
-    return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    """Its own process group, and no console window: the service runs as `pythonw.exe` without
+    a console, so a console program it starts (`codex`, `node` for ccusage, `git`) would
+    otherwise open a window of its own for its lifetime."""
+    return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
 
 
 def kill_group(process: asyncio.subprocess.Process) -> None:
