@@ -4,6 +4,8 @@ This document grows with every stage. Current scope: **M1** (core, screen lock, 
 
 The examples assume the repo is cloned to `~/zerknij`; adjust the paths to your checkout. Texts the daemon prints or the display shows are in Polish and are quoted as they appear, sometimes with an English gloss in parentheses.
 
+Everything up to [Windows 11](#windows-11) is about Linux. The Windows 11 section at the end lists what differs on Windows and refers back to the Linux sections for the rest.
+
 ## Requirements
 
 - Ubuntu with GNOME (Wayland or X11 session) and `systemd --user`
@@ -622,3 +624,267 @@ uv run zerknij codex-hooks install
 - **`Codex: brak logowania`** (not logged in): log in to Codex (`codex login` in a terminal).
 - **Sessions do not show up:** `codex: hooki` and `codex: zaufanie hooków` in `doctor`. Usually `codex-hooks install` again and accepting the hooks in `/hooks` is enough.
 - **A stopped daemon does not disturb Codex:** the hook script waits for the daemon at most 1 s and always exits with code 0.
+
+## Windows 11
+
+The daemon runs on Windows 11 (no other Windows version is supported) from a checkout, with the same topics, actions, privacy rules and board link as on Linux, started by a Task Scheduler task at logon. The sections above still describe each integration; this section lists only what differs on Windows. Design and live check results: `docs/superpowers/specs/2026-10-19-windows-daemon-design.md` and `docs/superpowers/plans/2026-10-19-windows-daemon.md` ("Live check results").
+
+The commands are for Windows PowerShell 5.1 (the default `powershell`) and run in `daemon\` of the checkout unless stated otherwise. `<user>` is your Windows user name.
+
+### Requirements
+
+- Windows 11, up to date.
+- [Git for Windows](https://git-scm.com/download/win) with the installer defaults (Claude Code runs its hooks in the Git Bash it installs), then `git config --global user.name` and `git config --global user.email`.
+- uv, then `uv --version` in a new terminal (uv downloads Python 3.12 itself):
+  ```powershell
+  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+  ```
+- For the Claude module: Node.js LTS (its installer puts `node` on the machine `PATH`), then `npm install -g ccusage`; Claude Code, logged in.
+- For `terminal` macro steps: Windows Terminal (`wt.exe`). It ships with Windows 11; when it is missing, install it from the Microsoft Store.
+- Optional, as on Linux: Chrome or Edge (extension), Spotify (installer or Microsoft Store version), Thunderbird, Codex CLI.
+
+Not needed on Windows: `dbus-daemon`, `systemd`, the udev rule and ModemManager.
+
+### Installation
+
+1. **Checkout and dependencies.** Keep the checkout outside folders synced by OneDrive (Desktop and Documents often are):
+   ```powershell
+   git clone https://github.com/Dudeldel/zerknij.git C:\Users\<user>\src\zerknij
+   cd C:\Users\<user>\src\zerknij\daemon
+   uv sync
+   ```
+   The repo's `.gitattributes` keeps LF line endings whatever `core.autocrlf` is set to.
+2. **Config** in `%APPDATA%\zerknij\` (the command does not overwrite an existing file):
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:APPDATA\zerknij" | Out-Null
+   if (-not (Test-Path "$env:APPDATA\zerknij\config.yaml")) { Copy-Item config.example.yaml "$env:APPDATA\zerknij\config.yaml" }
+   notepad "$env:APPDATA\zerknij\config.yaml"
+   ```
+   Set `weather.latitude` and `weather.longitude`, then remove or adapt what in the example is meant for Linux:
+   - `discord`: not available on Windows (see [Discord](#discord-1) below);
+   - `claude.ccusage_command`: the example's nvm paths; without the key the Windows default applies (see [Claude and Codex](#claude-and-codex));
+   - `macros.items` (`launch` and `terminal` steps) and `macros.standup.repos`: Linux programs and paths (Windows examples in [Macros](#macros-1));
+   - `ui.dir`: the directory of a built web display (section "Display"), or remove the key;
+   - `atlassian`, `google`, `mail`: as on Linux, or remove them (with `atlassian` the next step needs `secrets.yaml`).
+
+   Write Windows paths in YAML in single quotes, e.g. `'C:\Users\<user>\work\app'` (inside double quotes a backslash starts an escape).
+3. **Secrets** (only with `atlassian`), the counterpart of step 2 in [Atlassian (M2)](#atlassian-m2): create the file, make it owner-only (next section), then fill it in:
+   ```powershell
+   New-Item -ItemType File "$env:APPDATA\zerknij\secrets.yaml" | Out-Null
+   icacls "$env:APPDATA\zerknij\secrets.yaml" /inheritance:r /grant:r "${env:USERDOMAIN}\${env:USERNAME}:F"
+   notepad "$env:APPDATA\zerknij\secrets.yaml"
+   ```
+4. **Trial run** in the foreground (Ctrl+C stops it):
+   ```powershell
+   uv run zerknij run
+   ```
+   On Windows the daemon prints nothing in the terminal: it logs only to `%LOCALAPPDATA%\zerknij\logs\zerknij.log`, also when run like this. The first start creates `%APPDATA%\zerknij\api_token`, owner-only. In a second terminal `uv run zerknij state session` gives `"state": "active"`.
+5. **Service.** Stop the trial run (the service will not start on a busy port), then:
+   ```powershell
+   uv run zerknij install-service
+   uv run zerknij doctor          # every item with ✔
+   ```
+
+### Files and owner-only access
+
+| What | Where |
+|---|---|
+| `config.yaml`, `secrets.yaml`, `api_token`, `google\`, `claude-hook.ps1`, `codex-hook.ps1` | `%APPDATA%\zerknij\` |
+| `state.db`, `ui-start.html`, `logs\zerknij.log` | `%LOCALAPPDATA%\zerknij\` |
+| Claude Code (`settings.json`, `.credentials.json`) | `%USERPROFILE%\.claude\` |
+| Codex (`hooks.json`) | `%USERPROFILE%\.codex\` (or `CODEX_HOME`, `codex.codex_home`) |
+| the daemon's Python | `daemon\.venv\` of the checkout (uv keeps its Python 3.12 in its own directory) |
+
+Where Linux requires mode 0600 (`secrets.yaml`, `api_token`, `state.db`, the Google client and token files), Windows requires an owner-only ACL: inheritance from the folder turned off and a single entry, your account with full control. The daemon sets it on the files it creates itself (`api_token`, `state.db`, Google tokens, `ui-start.html`). A file you create or copy yourself (`secrets.yaml`, `google\client-work.json`) inherits the folder's ACL, and the daemon refuses it. `run` and `doctor` then print, e.g.:
+
+```
+C:\Users\<user>\AppData\Roaming\zerknij\secrets.yaml ma uprawnienia z dostępem dla innych (ACL); wymagane tylko dla właściciela (icacls "C:\Users\<user>\AppData\Roaming\zerknij\secrets.yaml" /inheritance:r /grant:r "<COMPUTER>\<user>:F")
+```
+
+Run the `icacls` command from the message (it names your account), then restart the daemon. The Google client file the same way, the counterpart of step 2 in [Google (M3)](#google-m3):
+
+```powershell
+New-Item -ItemType Directory -Force "$env:APPDATA\zerknij\google" | Out-Null
+Copy-Item "$env:USERPROFILE\Downloads\client_secret_<client-id>.json" "$env:APPDATA\zerknij\google\client-work.json"
+icacls "$env:APPDATA\zerknij\google\client-work.json" /inheritance:r /grant:r "${env:USERDOMAIN}\${env:USERNAME}:F"
+```
+
+`icacls <file>` shows the current entries; an owner-only file lists only your account.
+
+### Service (Task Scheduler)
+
+`uv run zerknij install-service` registers the task `Zerknij` in the Task Scheduler root folder (or updates it), without administrator rights, and starts it. It prints "Zainstalowano zadanie Zerknij w Harmonogramie zadań i uruchomiono daemona" (task installed and daemon started). The task:
+
+- runs `daemon\.venv\Scripts\pythonw.exe -X utf8 -m zerknij run` of this checkout: no console window, UTF-8 mode (Polish characters from `git` and `ccusage`), as your account with standard rights;
+- starts at your logon and once right after registration;
+- repeats every minute, and a repetition starts nothing while the daemon runs ("do not start a new instance"). After a crash or "End task" the daemon is back within about a minute. Task Scheduler's own "restart on failure" setting covers only a start that fails (3 attempts a minute apart), not a process that exits, so the repetition does the restarting;
+- retries a config or secrets error (exit code 2) every minute too: unlike Linux there is no exemption for exit code 2. `doctor` then shows ✘ `usługa (Harmonogram zadań)`: "zadanie Zerknij: gotowe, ostatni wynik 0x00000002" (ready, last result) and the log says what is wrong. After the fix the next repetition starts the daemon;
+- has no time limit and runs on battery;
+- ends only the daemon's own process: programs started by macros keep running.
+
+As on Linux, changes in `daemon\src\` and `uv sync` reach the daemon on its next start. Run `uv run zerknij install-service` again after moving the checkout.
+
+```powershell
+schtasks /End /TN Zerknij; schtasks /Run /TN Zerknij                  # restart, e.g. after a config change
+schtasks /Change /TN Zerknij /Disable; schtasks /End /TN Zerknij      # stop for longer (otherwise back within a minute)
+uv run zerknij install-service                                        # enable and start again
+Get-ScheduledTask Zerknij | Get-ScheduledTaskInfo                     # LastRunTime, LastTaskResult
+```
+
+`doctor` shows the task (✔ "zadanie Zerknij: działa", running; ✘ "brak zadania Zerknij (instalacja: zerknij install-service)" when there is no task, or its state and last result) and the line `logi` with the log path.
+
+**Logs:** JSON lines in `%LOCALAPPDATA%\zerknij\logs\zerknij.log`, rotated at 5 MB with 3 older files (`zerknij.log.1` …). Startup errors (config, secrets, token, port) go there too, since `pythonw.exe` has no console. Follow them with:
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\zerknij\logs\zerknij.log" -Wait -Tail 20
+```
+
+### Screen lock and sleep
+
+Lock detection uses Windows session notifications (Win+L, lock, unlock, sign-out, console disconnect) and power notifications (sleep and wake, also on Modern Standby). `doctor` shows `blokada: WTS` ✔ "sesja <n>, stan: odblokowana" (session, unlocked) and in `API daemona` "wykrywanie blokady: wts=ok". A daemon started while the screen is locked starts as `locked`.
+
+The daemon hides content from the moment the computer goes to sleep (`suspending`) until it wakes. After the wake the session is `active` again unless Windows asks for a sign-in, so the board would show content to whoever opens the lid. Set Settings → Accounts → Sign-in options → "If you've been away, when should Windows require you to sign in again?" to **"Every time"**: Windows then locks the session before sleep, and the board stays dimmed until you sign in.
+
+Switching to another user counts as a lock (the console disconnect), and the content comes back only after you unlock your session.
+
+### USB display (ESP32-S3)
+
+- The board uses Windows' own USB serial driver: no driver to install. It shows up in Device Manager under "Ports (COM & LPT)" as a USB serial device `COMn`, which keeps its number across replugs. Other serial ports (e.g. a built-in modem) are ignored: the daemon looks only for `303a:1001`.
+- `display_usb: {enabled: true}` as on Linux. `doctor` shows "ekran USB: podłączony: COM5, firmware …" (connected); there is no ModemManager line.
+- **Port busy:** only one program can hold a COM port. While another one has it open (a serial monitor, `idf.py monitor`), the daemon cannot connect: `doctor` shows "ekran USB: brak podłączonej płytki" (no board connected) and the log has `usb_display_port_error` with `kind` `busy`. The daemon connects within a few seconds after the other program closes the port.
+- The daemon opens the port without asserting DTR and RTS, so connecting and disconnecting do not reset the board. A serial monitor with default settings may reset it when it closes the port.
+- **Sleep on a laptop:** with the lid closed the laptop may cut USB power, and the board goes dark. After the wake it boots again and reconnects by itself.
+- **Flashing the firmware:** as in [Flashing the firmware](#flashing-the-firmware), with the port `COMn` instead of `/dev/ttyACM0`. Stop the daemon with `schtasks /Change /TN Zerknij /Disable; schtasks /End /TN Zerknij` (a plain `/End` brings it back within a minute) and start it again with `uv run zerknij install-service`.
+
+### Computer stats
+
+The `system` topic reads CPU, memory, swap, network, the system disk (`C:\`) and the top processes. Windows has no CPU temperature reading without administrator rights, so the "Komputer" screen shows the "Brak czujnika temperatury" card (no temperature sensor), and `doctor` "statystyki komputera" shows "temperatura CPU: brak czujnika". Virtual network adapters (`Loopback …`, `Połączenie lokalne* N` / `Local Area Connection* N`) do not count for traffic.
+
+### Media and microphone
+
+- **Media:** the player comes from the Windows media controls (the same ones as the media overlay of the volume keys). `media.player: spotify` (default) matches both the installer version (`Spotify.exe`) and the Microsoft Store version of Spotify. Other players, e.g. YouTube in Chrome, are ignored. Cover art comes from the player itself.
+- **Microphone:** the `mic` topic is about the default recording device (Settings → System → Sound → Input); muting from the board shows in Windows, and muting in Windows shows on the board. Plugging in a headset that becomes the default device switches the topic to it.
+
+### Macros
+
+- **`launch`:** `argv` without a shell. `argv[0]` is looked up in the daemon's `PATH` (with `PATHEXT`, so `.exe` may be left out); give a program outside `PATH` with its full path. A `.cmd` or `.bat` file runs through `cmd.exe`, and only with arguments that `cmd.exe` would not interpret (no quotes and none of `&|<>^%!`). There is no login shell: `login_shell` makes no difference. The program starts detached and survives the end of the task. `env` adds environment variables, as on Linux.
+- **`skip_if_running`:** the process name as in Task Manager's "Details" tab, without `.exe` and without regard to case (`Spotify` for `Spotify.exe`), among your own processes; at most 15 characters, as on Linux.
+- **`terminal`:** tabs open in Windows Terminal, in its most recently used window (a new window when none is open), each as `powershell -NoExit -Command "<marker>; <command>"`. `command` is therefore a PowerShell command, and the tab title is the last folder of `cwd`. The marker `ZERKNIJ_TAB` works as on Linux: a repeated macro opens only the missing tabs. Only the tab's own `powershell.exe` (child of Windows Terminal) counts.
+- **`action`:** `session.lock` locks like Win+L.
+- **Standup:** `git` comes from `PATH` (the Git for Windows installer adds it); `git fetch` runs without a terminal, so it must not ask for a password or passphrase.
+
+Example (the paths are this machine's; the installer version of Spotify lives in `%APPDATA%\Spotify\`):
+
+```yaml
+macros:
+  items:
+    - id: startup
+      label: Startup
+      icon: rocket_launch
+      steps:
+        - launch: {argv: ['C:\Users\<user>\AppData\Roaming\Spotify\Spotify.exe'], skip_if_running: Spotify}
+        - terminal:
+            tabs:
+              - {cwd: 'C:\Users\<user>\work\app', command: git status}
+              - {cwd: 'C:\Users\<user>\work\app', command: claude}
+    - id: lock
+      label: Zablokuj
+      icon: lock
+      steps:
+        - action: {name: session.lock}
+  standup:
+    repos: ['C:\Users\<user>\work\app']
+    author_email: jan.kowalski@example.com
+    from_status: In Dev
+    to_status: To Test
+```
+
+`doctor` checks the programs from `argv` (and `wt.exe` for `terminal` steps) with the `PATH` a task started at logon gets: the machine's `Path`, then your own, from the registry.
+
+### Claude and Codex
+
+**ccusage.** The default `claude.ccusage_command` on Windows is `node` from `PATH` with the globally installed ccusage script, `%APPDATA%\npm\node_modules\ccusage\src\cli.js` (after `npm install -g ccusage`). Leave the key out of the `claude` section unless Node or ccusage live elsewhere. The plan limits come from `%USERPROFILE%\.claude\.credentials.json`, as on Linux.
+
+**Claude Code hooks:**
+
+```powershell
+uv run zerknij claude-hooks install
+```
+
+As on Linux (six entries, a backup `settings.json.bak-<time>`), but the script is `%APPDATA%\zerknij\claude-hook.ps1` (PowerShell) and each entry runs `powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/<user>/AppData/Roaming/zerknij/claude-hook.ps1"`. Claude Code on Windows runs hook commands in Git Bash; one hook takes about 0.65 s (the start of PowerShell). `curl` is not needed.
+
+**Codex.** Install the Codex CLI with OpenAI's installer, which puts `codex.exe` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin` and adds it to your `PATH`:
+
+```powershell
+irm https://chatgpt.com/codex/install.ps1 | iex
+```
+
+A terminal opened before the installation does not see `codex`: open a new one, or refresh `PATH` in the old one:
+
+```powershell
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+```
+
+The same applies to the daemon: after installing Node or Codex restart the task (`schtasks /End /TN Zerknij; schtasks /Run /TN Zerknij`). Log in with `codex`, then enable the module with `codex: {}` in `config.yaml` (the default `codex_command`, plain `codex`, works) and install the hooks:
+
+```powershell
+uv run zerknij codex-hooks install
+```
+
+The seven entries in `%USERPROFILE%\.codex\hooks.json` have only the `command` field (no `command_windows`), because Codex on Windows runs hook commands in Windows PowerShell: each runs `%APPDATA%\zerknij\codex-hook.ps1` as a script block, `& ([scriptblock]::Create([IO.File]::ReadAllText('<script>'))) <event>`. Then accept the hooks in a new `codex` window with `/hooks`, as on Linux.
+
+On Windows Codex sessions come from the hooks only: there is no connection to the Codex background daemon, and `doctor` shows `codex: demon` ✔ "pominięto: na tym systemie tylko hooki" (skipped: hooks only on this system).
+
+Both hook scripts run with `-ExecutionPolicy Bypass` or as a script block, so the machine's execution policy does not matter. PowerShell in Constrained Language mode (AppLocker or WDAC policies on managed machines) blocks them.
+
+### Chrome and Edge
+
+Load the extension as in [Chrome (M4)](#chrome-m4), from `daemon\extensions\chrome` of this checkout: in Chrome `chrome://extensions`, in Edge `edge://extensions`, then "Developer mode" and "Load unpacked". The token for the options:
+
+```powershell
+Get-Content "$env:APPDATA\zerknij\api_token"
+```
+
+The daemon keeps one connection per extension (a newer one replaces the older), so load it in the browser you work in. When the extension is not connected, the daemon opens links in Chrome or, without Chrome, in Edge (both found through the registry's App Paths); `browser.chrome_command` overrides it.
+
+### Thunderbird
+
+As in [Thunderbird (M5)](#thunderbird-m5), except packing: PowerShell does not expand `*` for native programs, so the files are listed with `Get-ChildItem`. In `daemon\`, `git status --short --ignored extensions/thunderbird` must print nothing first:
+
+```powershell
+git status --short --ignored extensions/thunderbird
+New-Item -ItemType Directory -Force dist | Out-Null
+Push-Location extensions\thunderbird
+uv run python -m zipfile -c ..\..\dist\zerknij-thunderbird.xpi (Get-ChildItem -Name)
+Pop-Location
+```
+
+Then "Install Add-on From File…" with `dist\zerknij-thunderbird.xpi` and the token from `Get-Content "$env:APPDATA\zerknij\api_token"` in the extension options. Thunderbird must be running for the `mail` topic.
+
+### Discord
+
+Discord is not supported on Windows for now: the Linux module reads Discord's notifications from the session bus, which Windows does not have. With a `discord` section in `config.yaml`, `doctor` shows ✘ `moduł discord`: "Wymaga NotificationMonitor, niedostępne na tej platformie" (requires NotificationMonitor, not available on this platform), so leave the section out on Windows. A later version may read Discord's notifications from the Windows notification centre.
+
+### Day to day (Windows)
+
+| What | Command |
+|---|---|
+| logs | `Get-Content "$env:LOCALAPPDATA\zerknij\logs\zerknij.log" -Wait -Tail 20` |
+| restart after a config change | `schtasks /End /TN Zerknij; schtasks /Run /TN Zerknij` |
+| task state | `Get-ScheduledTask Zerknij \| Get-ScheduledTaskInfo` |
+| API token | `Get-Content "$env:APPDATA\zerknij\api_token"` |
+| refresh a topic | `uv run zerknij action source.refresh '{\"topic\": \"weather\"}'` |
+
+Windows PowerShell 5.1 drops double quotes inside an argument it passes to a program, so the JSON parameters of `zerknij action` need `\"` as above (in Git Bash, and in PowerShell 7.3 or later, the Linux form works).
+
+### Troubleshooting (Windows)
+
+- **`… ma uprawnienia z dostępem dla innych (ACL); wymagane tylko dla właściciela (icacls …)`** (has permissions with access for others; owner-only required): run the `icacls` command from the message (section "Files and owner-only access"), then restart the task.
+- **The daemon does not start:** the end of `%LOCALAPPDATA%\zerknij\logs\zerknij.log` has the reason, and `doctor` the task's last result (`0x00000002`: config or secrets error). The task retries every minute.
+- **`usługa (Harmonogram zadań)`: "brak zadania Zerknij"** (no task) or **"wyłączone"** (disabled): `uv run zerknij install-service`.
+- **The board shows content after waking the laptop:** Windows did not ask for a sign-in; set "Every time" (section "Screen lock and sleep").
+- **The board does not connect:** another program holds the COM port (section "USB display"); otherwise unplug and replug the cable, or press RST on the board.
+- **`Nie znaleziono programu … w PATH`** (`launch` step) or **`… nie ma w PATH`** (`doctor`, `makro <id>`): give the program's full path in `argv`. A program installed after the daemon started needs a task restart.
+- **`Program … argument niedozwolony dla skryptu .cmd`:** a `.cmd`/`.bat` program with an argument `cmd.exe` would interpret; start the program's `.exe` instead.
+- **Codex: `codex` not found:** see [Claude and Codex](#claude-and-codex) (`PATH` of an old terminal or of a daemon started before the installation).
+- **Hooks do nothing on a managed machine:** PowerShell may be in Constrained Language mode (`$ExecutionContext.SessionState.LanguageMode` prints something other than `FullLanguage`); the hook scripts cannot run there.
