@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
@@ -134,8 +135,10 @@ def test_windows_command_is_powershell(tmp_path: Path) -> None:
     """Codex on Windows runs the command in PowerShell (W15, LX1): the script's text as a script
     block, its path a single-quoted literal."""
     script = tmp_path / "z spacją" / "codex-hook.ps1"
+    # Quotes in `tmp_path` (a user name like O'Brien) are doubled in the literal.
+    literal = re.sub("(['‘’‚‛])", r"\1\1", str(script))
     assert hook_command(script, "Stop") == (
-        f"& ([scriptblock]::Create([IO.File]::ReadAllText('{script}'))) Stop"
+        f"& ([scriptblock]::Create([IO.File]::ReadAllText('{literal}'))) Stop"
     )
     assert hook_script(tmp_path / "api_token", URL).startswith(
         "﻿# Codex hook for the Zerknij daemon, from `zerknij codex-hooks install`.\n"
