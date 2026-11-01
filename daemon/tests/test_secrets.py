@@ -13,15 +13,16 @@ import structlog
 from pydantic import SecretStr
 
 from tests.helpers.config import make_config, make_secrets
-from tests.test_app import TOKEN
 from zerknij.app import Daemon
-from zerknij.config import ApiConfig, Config
+from zerknij.config import ApiConfig, Config, DisplayUsbConfig
 from zerknij.logging_setup import MASK, configure_logging, masker
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.config import BitbucketConfig, JiraConfig
 from zerknij.modules.atlassian.secrets import AtlassianCredentials, AtlassianSecrets
+from zerknij.platform import private_files
 from zerknij.secrets import Secrets, SecretsError, load_secrets
 
+TOKEN = "d" * 40
 EMAIL = "ktos@example.invalid"
 JIRA_TOKEN = "test-token-abcdef123"
 BB_TOKEN = "test-token-bitbucket456"
@@ -45,7 +46,7 @@ VALID_V2 = (
 def write(tmp_path: Path, text: str, mode: int = 0o600) -> Path:
     path = tmp_path / "secrets.yaml"
     path.write_text(text, encoding="utf-8")
-    path.chmod(mode)
+    private_files.apply_mode(path, mode)
     return path
 
 
@@ -120,6 +121,7 @@ def test_read_only_owner_mode_is_accepted(tmp_path: Path) -> None:
     assert atlassian(load_secrets(write(tmp_path, VALID, mode=0o400), BOTH)).jira is not None
 
 
+@pytest.mark.linux_only  # Linux mode in the message; Windows: test_private_files_windows.py
 @pytest.mark.parametrize("config", [BOTH, NONE], ids=["z-sekcjami", "bez-sekcji"])
 def test_group_readable_file_is_rejected(tmp_path: Path, config: Config) -> None:
     path = write(tmp_path, VALID, mode=0o644)
@@ -128,6 +130,7 @@ def test_group_readable_file_is_rejected(tmp_path: Path, config: Config) -> None
     )
 
 
+@pytest.mark.linux_only  # Linux mode in the message; Windows: test_private_files_windows.py
 def test_mode_is_checked_before_content(tmp_path: Path) -> None:
     path = write(tmp_path, f"jira: [{SECRET}\n", mode=0o640)
     assert "ma uprawnienia 640" in secrets_error(path, NONE)
@@ -188,6 +191,7 @@ def test_top_level_must_be_mapping(tmp_path: Path) -> None:
     assert message == f"{path}: oczekiwano mapy na najwyższym poziomie"
 
 
+@pytest.mark.linux_only  # a 0700 directory and the Linux strerror
 def test_unreadable_file(tmp_path: Path) -> None:
     path = tmp_path / "secrets.yaml"
     path.mkdir(mode=0o700)
@@ -197,7 +201,7 @@ def test_unreadable_file(tmp_path: Path) -> None:
 def test_non_utf8_file(tmp_path: Path) -> None:
     path = tmp_path / "secrets.yaml"
     path.write_bytes(b"jira:\n  api_token: \xff" + SECRET.encode())
-    path.chmod(0o600)
+    private_files.restrict(path)
     message = secrets_error(path, NONE)
     assert message.startswith(f"{path}: nie można odczytać pliku (")
     assert SECRET not in message
@@ -385,8 +389,12 @@ def test_logs_mask_tokens_url_encoded_and_basic_header(capsys: pytest.CaptureFix
     assert basic not in out
 
 
+# The USB link is not under test here.
+NO_USB = DisplayUsbConfig(enabled=False)
+
+
 def test_daemon_keeps_secrets(tmp_path: Path) -> None:
-    config = Config(api=ApiConfig(listen="127.0.0.1:0"))
+    config = Config(api=ApiConfig(listen="127.0.0.1:0"), display_usb=NO_USB)
     secrets = make_secrets(jira=credentials())
     daemon = Daemon(config, token=TOKEN, db_path=tmp_path / "state.db", secrets=secrets)
     try:
@@ -398,7 +406,8 @@ def test_daemon_keeps_secrets(tmp_path: Path) -> None:
 
 
 def test_daemon_defaults_to_empty_secrets(tmp_path: Path) -> None:
-    daemon = Daemon(Config(api=ApiConfig(listen="127.0.0.1:0")), token=TOKEN, db_path=None)
+    config = Config(api=ApiConfig(listen="127.0.0.1:0"), display_usb=NO_USB)
+    daemon = Daemon(config, token=TOKEN, db_path=None)
     try:
         assert daemon.secrets == Secrets()
     finally:

@@ -28,7 +28,6 @@ log line or exception text holds a file's content or a secret value.
 
 import copy
 import os
-import stat
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -297,7 +296,8 @@ def _version_first(raw: Mapping[str, Any], version: Any) -> dict[str, Any]:
 
 def _mode(path: Path) -> int:
     try:
-        return stat.S_IMODE(os.lstat(path).st_mode)
+        # Permission bits as they are (Windows: only the read-only bit, which `apply_mode` ignores).
+        return os.lstat(path).st_mode & 0o7777
     except OSError as exc:
         raise SaveFailed("stat", path, _reason(exc)) from None
 

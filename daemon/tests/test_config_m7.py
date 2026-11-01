@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from tests.helpers.config import ABS, R, absolute_paths
 from zerknij.config import Config, ConfigError, load_config
 from zerknij.contracts import browser as contracts_browser
 from zerknij.modules.browser import hub as browser
@@ -36,7 +37,8 @@ from zerknij.modules.media.config import MEDIA_SECTION, MediaConfig
 
 REPO = Path(__file__).parents[1]
 
-EXAMPLE = """\
+EXAMPLE = absolute_paths(
+    """\
 macros:
   - id: startup
     label: Start dnia
@@ -47,8 +49,9 @@ macros:
       - action: {name: source.refresh, params: {topic: jira}, continue_on_error: true}
       - wait: {seconds: 2}
 """
+)
 
-STANDUP = "standup:\n  repos: [/r]\n  author_email: a@example.invalid\n"
+STANDUP = f"standup:\n  repos: [{R}]\n  author_email: a@example.invalid\n"
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -108,7 +111,7 @@ def test_example_steps_have_kinds_and_timeouts(tmp_path: Path) -> None:
     assert [step.continue_on_error for step in steps] == [False, False, False, True, False]
     terminal = steps[2]
     assert isinstance(terminal, TerminalStep)
-    assert terminal.tabs[0].cwd == Path("/home/user/work/app")
+    assert terminal.tabs[0].cwd == Path(f"{ABS}/home/user/work/app")
     assert terminal.tabs[1].command == "claude"
     action = steps[3]
     assert isinstance(action, ActionStep)
@@ -485,10 +488,10 @@ def test_browser_tabs_unknown_step_field_is_an_error(tmp_path: Path) -> None:
 
 def test_terminal_tabs_bounds(tmp_path: Path) -> None:
     assert "macros.items.0.steps.0" in step_error(tmp_path, "terminal: {tabs: []}")
-    ten = ", ".join(["{cwd: /r}"] * 10)
+    ten = ", ".join([f"{{cwd: {R}}}"] * 10)
     step = load_step(tmp_path, f"terminal: {{tabs: [{ten}]}}")
     assert len(step.tabs) == 10
-    eleven = ", ".join(["{cwd: /r}"] * 11)
+    eleven = ", ".join([f"{{cwd: {R}}}"] * 11)
     assert "macros.items.0.steps.0" in step_error(tmp_path, f"terminal: {{tabs: [{eleven}]}}")
 
 
@@ -501,13 +504,13 @@ def test_bad_cwd(tmp_path: Path, cwd: str) -> None:
 
 @pytest.mark.parametrize("command", ['""', '"   "', '"a\\nb"', '"a\\rb"', '"a\\0b"'])
 def test_bad_tab_command(tmp_path: Path, command: str) -> None:
-    message = step_error(tmp_path, f"terminal: {{tabs: [{{cwd: /r, command: {command}}}]}}")
+    message = step_error(tmp_path, f"terminal: {{tabs: [{{cwd: {R}, command: {command}}}]}}")
     assert "command: jedna niepusta linia" in message
     assert "macros.items.0.steps.0" in message
 
 
 def test_tab_command_is_optional() -> None:
-    assert TerminalTab(cwd=Path("/r")).command is None
+    assert TerminalTab(cwd=Path(R)).command is None
 
 
 # --- action ---
@@ -553,12 +556,12 @@ def test_wait_timeout_must_exceed_seconds(tmp_path: Path, timeout: str) -> None:
 
 
 def standup(**fields: str) -> str:
-    base = {"repos": "[/r]", "author_email": "a@example.invalid"}
+    base = {"repos": f"[{R}]", "author_email": "a@example.invalid"}
     base.update(fields)
     return "standup:\n" + "".join(f"  {k}: {v}\n" for k, v in base.items())
 
 
-@pytest.mark.parametrize("repos", ["[]", "[relative]", "[/r, /r]", "[/r, /r/]", "[~/a, ~/a]"])
+@pytest.mark.parametrize("repos", ["[]", "[relative]", f"[{R}, {R}]", f"[{R}, {R}/]", "[~/a, ~/a]"])
 def test_bad_repos(tmp_path: Path, repos: str) -> None:
     message = config_error(tmp_path, standup(repos=repos))
     assert "repos: ścieżki bezwzględne, bez powtórzeń" in message
@@ -625,14 +628,14 @@ def test_config_without_m7_sections() -> None:
 
 
 def test_standup_defaults() -> None:
-    first = StandupConfig(repos=[Path("/r")], author_email="a@example.invalid")
+    first = StandupConfig(repos=[Path(R)], author_email="a@example.invalid")
     assert first.from_status == "In Dev"
     assert first.to_status == "To Test"
     assert first.exclude_branches == DEFAULT_EXCLUDE_BRANCHES
     assert first.workdays == ["mon", "tue", "wed", "thu", "fri"]
     first.exclude_branches.append("origin/extra")
     first.workdays.append("sat")
-    second = StandupConfig(repos=[Path("/r")], author_email="a@example.invalid")
+    second = StandupConfig(repos=[Path(R)], author_email="a@example.invalid")
     assert second.exclude_branches == DEFAULT_EXCLUDE_BRANCHES
     assert second.workdays == ["mon", "tue", "wed", "thu", "fri"]
 
@@ -654,6 +657,7 @@ def test_steps_can_be_built_directly() -> None:
 # --- config.example.yaml ---
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_has_m7_sections() -> None:
     config = load_config(REPO / "config.example.yaml")
     media = config.section(MEDIA_SECTION)

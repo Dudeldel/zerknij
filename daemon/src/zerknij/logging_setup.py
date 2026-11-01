@@ -2,8 +2,10 @@
 
 import json
 import logging
+import logging.handlers
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -18,6 +20,8 @@ MIN_SECRET_LENGTH = 8
 SENSITIVE_SUFFIXES = ("token", "secret", "password", "authorization", "cookie", "api_key", "apikey")
 QUIET_LOGGERS = ("httpx", "httpcore", "aiohttp.access")
 HANDLER_NAME = "zerknij-json"
+LOG_MAX_BYTES = 5 * 1024 * 1024
+LOG_BACKUPS = 3
 # aiohttp server loggers that record exceptions from request handling (web_protocol).
 AIOHTTP_SERVER_LOGGERS = ("aiohttp.server", "aiohttp.web", "aiohttp.access", "aiohttp.internal")
 
@@ -113,6 +117,20 @@ class MaskingStreamHandler(logging.StreamHandler):  # type: ignore[type-arg]
             pass
 
 
+class MaskingFileHandler(logging.handlers.RotatingFileHandler):
+    """Size-rotated file handler with the same error handling as `MaskingStreamHandler`."""
+
+    def handleError(self, record: logging.LogRecord) -> None:
+        error = masker.mask_text(repr(sys.exc_info()[1]))
+        line = {"event": "logging_error", "level": "error", "logger": record.name, "error": error}
+        try:
+            if self.stream is not None:
+                self.stream.write(json.dumps(line, ensure_ascii=False) + self.terminator)
+                self.flush()
+        except Exception:
+            pass
+
+
 def _exception_chain(exc: BaseException | None) -> list[BaseException]:
     chain: list[BaseException] = []
     while exc is not None and exc not in chain:
@@ -149,11 +167,14 @@ class HttpParserErrorFilter(logging.Filter):
 http_parser_error_filter = HttpParserErrorFilter()
 
 
-def configure_logging(level: str) -> None:
+def configure_logging(level: str, *, log_file: Path | None = None) -> None:
+    """JSON lines with masking on stdout, or, with `log_file`, in a size-rotated UTF-8 file
+    (nothing then goes to stdout: `pythonw.exe` has none)."""
     level_no = logging.getLevelNamesMapping()[level]
-    reconfigure = getattr(sys.stdout, "reconfigure", None)
-    if callable(reconfigure):
-        reconfigure(errors="backslashreplace")
+    if log_file is None:
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(errors="backslashreplace")
 
     shared: list[Processor] = [
         structlog.contextvars.merge_contextvars,
@@ -172,7 +193,14 @@ def configure_logging(level: str) -> None:
         cache_logger_on_first_use=True,
     )
 
-    handler = MaskingStreamHandler(sys.stdout)
+    handler: logging.Handler
+    if log_file is None:
+        handler = MaskingStreamHandler(sys.stdout)
+    else:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        handler = MaskingFileHandler(
+            log_file, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8"
+        )
     handler.set_name(HANDLER_NAME)
     handler.setFormatter(
         structlog.stdlib.ProcessorFormatter(
@@ -187,6 +215,7 @@ def configure_logging(level: str) -> None:
     root = logging.getLogger()
     for old in [h for h in root.handlers if h.get_name() == HANDLER_NAME]:
         root.removeHandler(old)
+        old.close()
     root.addHandler(handler)
     root.setLevel(level_no)
     for name in QUIET_LOGGERS:

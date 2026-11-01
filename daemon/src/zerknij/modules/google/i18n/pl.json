@@ -3,7 +3,7 @@
   "google.check.calendar_ok": "{count} spotkań z Meet w ciągu 24 h",
   "google.check.chat_ok": "{count} przestrzeni",
   "google.check.client_missing": "brak pliku klienta OAuth {path} (zob. docs/setup.md)",
-  "google.check.client_mode": "plik klienta {path} ma uprawnienia {mode}: chmod 600 {path}",
+  "google.check.client_mode": "plik klienta {path} ma uprawnienia {mode}: {fix}",
   "google.check.client_unreadable": "nieczytelny plik klienta OAuth {path}: {reason}",
   "google.check.disabled": "wyłączone (brak sekcji google.calendar, google.chat i google.tasks)",
   "google.check.tasks_ok": "{count} list",

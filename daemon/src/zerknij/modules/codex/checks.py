@@ -27,6 +27,8 @@ from zerknij.modules.codex.appserver import (
 from zerknij.modules.codex.config import CodexConfig
 from zerknij.modules.codex.usage import UsageWindow, parse_rate_limits
 from zerknij.modules.codex.watcher import daemon_socket, probe_daemon
+from zerknij.platform import hook_script as forwarders
+from zerknij.platform.sockets import unix_socket_clients
 
 MISSING = "—"
 
@@ -91,6 +93,10 @@ async def check_codex_usage(config: CodexConfig) -> Check:
 
 async def check_codex_daemon(config: CodexConfig) -> Check:
     """The Codex daemon's socket; a missing one only means Codex does not run in the background."""
+    if not unix_socket_clients():
+        # No Unix socket client on this system (Windows, W15's LX2): the sessions come from hooks
+        # only.
+        return Check("codex.check_name.daemon", True, "codex.check.daemon_skipped")
     probe = await probe_daemon(daemon_socket(config.home()), client_version=client_version())
     if probe.outcome == "connected":
         return Check("codex.check_name.daemon", True, "codex.check.daemon_connected")
@@ -135,8 +141,11 @@ def check_codex_hooks(config: CodexConfig, client_url: str) -> Check:
             {"script": str(script)},
             hint_code="codex.hint.hooks_install",
         )
-    if shutil.which("curl") is None:
-        return Check("codex.check_name.hooks", False, "codex.check.curl_missing")
+    for program in forwarders.required_programs():
+        if shutil.which(program) is None:
+            return Check(
+                "codex.check_name.hooks", False, "codex.check.program_missing", {"program": program}
+            )
     params: dict[str, Param] = {"count": len(hooks.HOOK_EVENTS), "script": str(script)}
     return Check("codex.check_name.hooks", True, "codex.check.hooks_ok", params)
 

@@ -19,6 +19,8 @@ from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.settings.access import PANEL_UNAVAILABLE_MESSAGE, cookie_name
 from zerknij.ui_launch import SETTINGS_START_FILE
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
 
 @pytest.fixture
 def quiet_logs() -> Iterator[None]:

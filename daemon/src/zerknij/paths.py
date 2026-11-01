@@ -4,6 +4,7 @@ in tests."""
 import os
 from pathlib import Path
 
+from zerknij.platform import hook_script
 from zerknij.platform import paths as platform_paths
 
 
@@ -62,7 +63,7 @@ def claude_settings_file() -> Path:
 
 
 def claude_hook_script() -> Path:
-    return config_dir() / "claude-hook.sh"
+    return config_dir() / hook_script.script_name("claude-hook")
 
 
 def codex_home() -> Path:
@@ -74,7 +75,14 @@ def codex_home() -> Path:
 
 
 def codex_hook_script() -> Path:
-    return config_dir() / "codex-hook.sh"
+    return config_dir() / hook_script.script_name("codex-hook")
+
+
+def log_file() -> Path | None:
+    """The daemon's log file; `None` where stdout goes to a journal (Linux)."""
+    if platform_paths.uses_journal():
+        return None
+    return state_dir() / "logs" / "zerknij.log"
 
 
 def extensions_dir() -> Path:

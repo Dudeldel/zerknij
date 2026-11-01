@@ -16,6 +16,8 @@ from zerknij.modules.atlassian.config import (
 )
 from zerknij.modules.atlassian.secrets import AtlassianCredentials
 
+pytestmark = pytest.mark.linux_only
+
 REPO = Path(__file__).parents[3]
 SITE = "https://demo.atlassian.net"
 GATEWAY = "https://api.atlassian.com/ex/jira/00000000-0000-0000-0000-000000000000"

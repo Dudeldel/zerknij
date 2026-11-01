@@ -19,6 +19,9 @@ from zerknij.core.modules import DoctorCheck, ModuleContext, ModuleParts
 from zerknij.settings import status
 from zerknij.settings.api import STATUS_PATH
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 CHECK_KEYS = {"name", "name_params", "ok", "code", "params", "hint_code", "hint_params"}
 SERVICE = stub_check("service-stub", True, "fake")
 

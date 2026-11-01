@@ -14,6 +14,9 @@ from tests.settings.test_wizard_api import call, line
 from zerknij.i18n import core_catalog
 from zerknij.settings.wizard import MAX_PENDING_OAUTH, OAUTH_TTL_S
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 CALLBACK = "/settings/oauth/callback"
 MARKER = "zz-oauth-code-91ab"
 EXPIRED = core_catalog("pl")["wizard.oauth_expired"]

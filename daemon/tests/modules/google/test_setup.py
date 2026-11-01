@@ -4,6 +4,7 @@ browser and no network: the consent's token exchange is a fake flow)."""
 import dataclasses
 import json
 import stat
+import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -52,6 +53,7 @@ from zerknij.modules.google.setup import (
     start_consent,
     submit_account,
 )
+from zerknij.platform import private_files
 
 CLIENT_ID = "123-abc.apps.googleusercontent.com"
 REDIRECT = "http://127.0.0.1:18765/settings/oauth/callback"
@@ -94,7 +96,7 @@ def saved_client(account: str = "work") -> Path:
     path = paths.google_client_file(account)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(client_json(), encoding="utf-8")
-    path.chmod(0o600)
+    private_files.restrict(path)
     return path
 
 
@@ -161,8 +163,9 @@ async def test_account_writes_the_client_file_with_mode_600() -> None:
     assert outcome.ok
     assert outcome.draft == {"accounts.work.email": WORK_EMAIL}
     client = paths.google_client_file("work")
-    assert stat.S_IMODE(client.stat().st_mode) == 0o600
-    assert stat.S_IMODE(client.parent.stat().st_mode) == 0o700
+    assert private_files.has_mode(client, 0o600)
+    if sys.platform == "linux":  # Windows: the directory keeps its inherited ACL
+        assert stat.S_IMODE(client.parent.stat().st_mode) == 0o700
     assert json.loads(client.read_text(encoding="utf-8"))["installed"]["client_id"] == CLIENT_ID
     assert codes(outcome) == [(True, "google.setup.account.client_saved")]
     assert CLIENT_SECRET not in lines_text(outcome)
@@ -193,7 +196,11 @@ async def test_account_problems() -> None:
 
 
 async def test_a_saved_client_with_a_wide_mode_is_not_used() -> None:
-    saved_client().chmod(0o644)
+    client = saved_client()
+    content = client.read_bytes()
+    client.unlink()
+    client.write_bytes(content)  # Linux: the umask's 0644; Windows: the directory's ACL
+    assert not private_files.is_private(client)
     outcome = await submit_account(ctx(inputs={"account": "work", "email": WORK_EMAIL}))
     assert codes(outcome) == [(False, "google.setup.account.client_needed")]
 
@@ -336,7 +343,7 @@ async def test_consent_writes_the_token_file() -> None:
     assert outcome.ok
     assert codes(outcome) == [(True, "google.setup.consent.saved")]
     token = paths.google_token_file("work")
-    assert stat.S_IMODE(token.stat().st_mode) == 0o600
+    assert private_files.has_mode(token, 0o600)
     info = read_token_file(token)
     assert (info["email"], info["sub"], info["refresh_token"]) == (
         "Jan.Kowalski@Example.com",

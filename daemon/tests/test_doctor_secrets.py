@@ -7,14 +7,17 @@ import pytest
 
 from tests.helpers.config import make_config
 from tests.helpers.doctor_lines import line, names
-from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
+from tests.helpers.platform import windows_session_unreadable
 from zerknij import doctor
 from zerknij.config import Config
 from zerknij.doctor import check_secrets, run_checks
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
 from zerknij.modules.atlassian.config import JiraConfig
+from zerknij.platform import private_files
 from zerknij.secrets import Secrets
 
+NO_SYSTEM_BUS = "unix:path=/nonexistent/zerknij-doctor-system-bus"
+NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-doctor-session-bus"
 EMAIL = "ktos@example.invalid"
 SECRET = "test-token-SEKRET"
 JIRA = make_config(jira=JiraConfig(site="https://demo.atlassian.net", statuses=["Draft"]))
@@ -31,10 +34,11 @@ def config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 def write_secrets(config_dir: Path, text: str, mode: int = 0o600) -> Path:
     path = config_dir / "secrets.yaml"
     path.write_text(text, encoding="utf-8")
-    path.chmod(mode)
+    private_files.apply_mode(path, mode)
     return path
 
 
+@pytest.mark.linux_only  # the octal mode in the detail
 def test_valid_file(config_dir: Path) -> None:
     text = (
         f"jira:\n  email: {EMAIL}\n  api_token: test-token-a1b2c3d4\n"
@@ -58,6 +62,7 @@ def test_missing_file_not_needed(config_dir: Path) -> None:
     assert not path.exists()
 
 
+@pytest.mark.linux_only  # Linux mode in the message; Windows: test_private_files_windows.py
 def test_group_readable_file(config_dir: Path) -> None:
     path = write_secrets(config_dir, f"jira:\n  email: {EMAIL}\n  api_token: {SECRET}\n", 0o644)
     check, secrets = check_secrets(Config())
@@ -111,6 +116,7 @@ async def test_run_checks_lists_secrets_after_token(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", NO_SYSTEM_BUS)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
+    windows_session_unreadable(monkeypatch)
     monkeypatch.setattr(shutil, "which", lambda name: None)
     checks = await run_checks()
     assert names(checks)[:3] == ["config", "token API", "sekrety"]

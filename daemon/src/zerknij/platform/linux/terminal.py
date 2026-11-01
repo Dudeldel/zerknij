@@ -9,6 +9,10 @@ The contents of `environ` are other people's environment variables (also secrets
 the markers found, nothing from it leaves `running_markers`, neither to the result nor to the log.
 """
 
+import sys
+
+assert sys.platform == "linux"
+
 import os
 import shlex
 from collections.abc import Sequence

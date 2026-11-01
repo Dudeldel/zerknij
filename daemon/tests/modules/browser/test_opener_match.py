@@ -9,6 +9,8 @@ from zerknij.contracts.browser import UrlOpener
 from zerknij.modules.browser.opener import ChromeOpener
 from zerknij.platform.linux.launcher import LinuxLauncher
 
+pytestmark = pytest.mark.linux_only
+
 
 class RecordingLauncher(LinuxLauncher):
     def __init__(self) -> None:

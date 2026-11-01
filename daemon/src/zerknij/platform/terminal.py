@@ -23,7 +23,11 @@ class Terminal(Protocol):
     """The terminal program (the doctor checks it in the login shell's `PATH`)."""
 
     async def open_tabs(self, tabs: Sequence[tuple[TerminalTabSpec, str]]) -> None:
-        """Opens one new window with `(tab, marker)` tabs in order; raises LaunchError."""
+        """Opens `(tab, marker)` tabs in order; raises LaunchError.
+
+        On Linux they open in one new window, on Windows in the most recently used Windows
+        Terminal window (a new one when none is open).
+        """
         ...
 
     def running_markers(self, prefix: str) -> set[str]:

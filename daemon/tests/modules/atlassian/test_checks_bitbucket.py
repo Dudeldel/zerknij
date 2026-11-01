@@ -15,11 +15,13 @@ from tests.helpers.bitbucket_fixtures import (
     user_body,
 )
 from tests.helpers.doctor_lines import line, lines, names
+from tests.helpers.platform import fake_platform
 from zerknij.doctor import run_checks
 from zerknij.modules.atlassian.bitbucket import API
 from zerknij.modules.atlassian.checks import check_bitbucket
 from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
+from zerknij.platform import private_files
 
 SECRETS = AtlassianSecrets(bitbucket=CREDENTIALS)
 ALPHA = f"{API}/repositories/{WORKSPACE}/alpha/pullrequests"
@@ -87,13 +89,13 @@ async def test_run_checks_runs_bitbucket_after_dev_repo(
         "bitbucket:\n  email: ktos@example.invalid\n  api_token: test-token-bb-123\n",
         encoding="utf-8",
     )
-    secrets_file.chmod(0o600)
+    private_files.restrict(secrets_file)
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
     mock_ok(respx_mock)
-    found = names(await run_checks())
+    found = names(await run_checks(platform=fake_platform(launcher=object())))
     # The module's own lines in order; where the module sits is the registry's (`FINAL_ORDER`).
     jira = found.index("Jira")
     assert found[jira : jira + 3] == ["Jira", "dev_repo", "Bitbucket"]

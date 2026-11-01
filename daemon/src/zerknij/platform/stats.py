@@ -10,6 +10,8 @@ from typing import Protocol
 
 ProcKey = tuple[int, int]  # (pid, starttime): a reused pid has a different starttime
 
+PROCESS_NAME_CHARS = 32
+
 
 class StatsError(Exception):
     """Failure to read CPU times or memory; the message is fixed (no file contents, no process
@@ -76,3 +78,10 @@ class SystemStats(Protocol):
 def percent_half_up(part: int, whole: int) -> int:
     """`part / whole · 100` rounded half up, for `part >= 0` and `whole > 0`."""
     return (200 * part + whole) // (2 * whole)
+
+
+def safe_process_name(text: str) -> str:
+    """A process name for display: non-printable characters as spaces, at most
+    `PROCESS_NAME_CHARS` characters, `?` when nothing is left."""
+    text = "".join(char if char.isprintable() else " " for char in text)
+    return text[:PROCESS_NAME_CHARS].strip() or "?"

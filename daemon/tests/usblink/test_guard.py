@@ -17,6 +17,8 @@ from zerknij.platform import current_platform
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.serial import LinuxSerialPorts, SerialPort
 
+pytestmark = pytest.mark.linux_only
+
 
 def assert_guarded(ports: object, tmp_path: Path) -> None:
     """Empty test directories instead of `/sys` and `/dev`, no real ModemManager or udev."""

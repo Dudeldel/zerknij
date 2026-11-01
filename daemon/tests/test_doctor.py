@@ -14,7 +14,7 @@ from pytest_aiohttp import AiohttpServer
 
 from tests.helpers.checks import stub_check
 from tests.helpers.clock import FakeClock
-from tests.helpers.doctor_lines import line, name, names
+from tests.helpers.doctor_lines import line, lines, name, names
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.platform import fake_platform
 from tests.helpers.wait import wait_until
@@ -35,9 +35,12 @@ from zerknij.doctor import (
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.claude.usage import USAGE_URL
+from zerknij.platform import paths as platform_paths
 from zerknij.platform.service import RestartBy
 from zerknij.platform.session_lock import SessionLockSink
 from zerknij.sources.session import OK, UNAVAILABLE
+
+pytestmark = pytest.mark.linux_only
 
 NO_SYSTEM_BUS = "unix:path=/nonexistent/zerknij-doctor-system-bus"
 NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-doctor-session-bus"
@@ -297,6 +300,27 @@ async def test_run_checks_reports_missing_service_installer(
     assert line(checks[-1]) == "✘ usługa: Brak ServiceInstaller na tej platformie"
 
 
+async def test_log_line_without_journal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    config_dir, state_dir = tmp_path / "config", tmp_path / "state"
+    config_dir.mkdir()
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(state_dir))
+    monkeypatch.setattr(platform_paths, "uses_journal", lambda: False)
+    checks = await run_checks(platform=fake_platform(service=FixedService()))
+    service = lines(checks).index("✔ usługa: test: a")
+    assert line(checks[service + 1]) == f"✔ logi: {state_dir / 'logs' / 'zerknij.log'}"
+
+
+async def test_no_log_line_with_journal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(platform_paths, "uses_journal", lambda: True)
+    checks = await run_checks(platform=fake_platform(service=FixedService()))
+    assert "logi" not in names(checks)
+
+
 def test_print_checks_marks_and_exit_code(capsys: pytest.CaptureFixture[str]) -> None:
     good = Check("check_name.config", True, "check.path", {"path": "/x/config.yaml"})
     bad = Check("weather.check_name", False, "check.message", {"message": "Open-Meteo: HTTP 503"})
@@ -364,7 +388,7 @@ async def test_run_checks_with_config_adds_claude_checks_and_is_read_only(
     claude_dir = paths.claude_dir()
     claude_dir.mkdir()
     write_credentials(claude_dir / ".credentials.json")
-    command = fake_ccusage(tmp_path, f"cat '{CCUSAGE_FIXTURE}'")
+    command = fake_ccusage(tmp_path, f"sys.stdout.write(open({str(CCUSAGE_FIXTURE)!r}).read())")
     config = {"claude": {"ccusage_command": command}, "discord": {}}
     (config_dir / "config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
     route = respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage_fixture()))

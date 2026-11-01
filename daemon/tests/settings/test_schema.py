@@ -3,6 +3,8 @@
 import re
 from typing import Any
 
+import pytest
+
 from tests.helpers.service import FakeServiceInstaller
 from tests.settings.conftest import OpenApi
 from tests.test_app import NO_BUS, WEATHER, private_bus_platform
@@ -16,6 +18,8 @@ from zerknij.modules.macros.look import FAVORITES_MAX, MACRO_COLORS, MACRO_ICONS
 from zerknij.settings.api import SCHEMA_PATH
 from zerknij.settings.core_setup import BOARD_SETUP
 from zerknij.settings.schema_export import resolve_ref
+
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
 
 
 def section(body: dict[str, Any], section_id: str) -> dict[str, Any]:
@@ -74,7 +78,7 @@ async def test_defaults_from_factories_are_exported(open_api: OpenApi) -> None:
     assert claude["ccusage_command"]["default"] == defaults.ccusage_command
     assert claude["credentials_file"]["default"] == str(defaults.credentials_file)
     browser = section(body, "browser")["schema"]["properties"]
-    assert browser["chrome_command"]["default"] == ["google-chrome"]
+    assert browser["chrome_command"]["default"] is None  # the platform's browser
     assert browser["watch"]["default"] == BrowserConfig().watch.model_dump(mode="json")
     assert browser["meet"]["default"] == {"microphone": False, "camera": False}
 

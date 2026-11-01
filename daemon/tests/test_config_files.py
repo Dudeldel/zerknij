@@ -10,6 +10,7 @@ import yaml
 
 from zerknij import config_files
 from zerknij.config_files import YamlDumper, dump_yaml, sync_dir, write_temp
+from zerknij.platform import private_files
 
 
 def test_dump_keeps_key_order_and_unicode() -> None:
@@ -32,21 +33,40 @@ def test_breaks_and_bom_are_escaped(char: str) -> None:
 def test_write_temp_sets_the_mode_before_any_byte(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seen: list[tuple[int, int, int]] = []
-    real_fchmod = os.fchmod
+    seen: list[tuple[int, int]] = []
+    real_apply_mode = private_files.apply_mode
 
-    def spy(fd: int, mode: int) -> None:
-        info = os.fstat(fd)
-        seen.append((stat.S_IMODE(info.st_mode), info.st_size, mode))
-        real_fchmod(fd, mode)
+    def spy(target: Path | int, mode: int) -> None:
+        assert isinstance(target, int)
+        seen.append((os.fstat(target).st_size, mode))
+        real_apply_mode(target, mode)
 
-    monkeypatch.setattr(config_files.os, "fchmod", spy)
+    monkeypatch.setattr(config_files.private_files, "apply_mode", spy)
     temp = write_temp(tmp_path, "secrets.yaml", b"token: x\n", 0o600)
-    # Created 0600 and still empty when its mode is set.
-    assert seen == [(0o600, 0, 0o600)]
+    # Still empty when its mode is set.
+    assert seen == [(0, 0o600)]
     assert temp.parent == tmp_path
     assert temp.name.startswith(".secrets.yaml.") and temp.name.endswith(".tmp")
     assert temp.read_bytes() == b"token: x\n"
+    assert private_files.has_mode(temp, 0o600)
+    assert private_files.is_private(temp)
+
+
+@pytest.mark.linux_only  # file modes
+def test_write_temp_is_created_0600_and_gets_the_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created: list[int] = []
+    real_apply_mode = private_files.apply_mode
+
+    def spy(target: Path | int, mode: int) -> None:
+        assert isinstance(target, int)
+        created.append(stat.S_IMODE(os.fstat(target).st_mode))
+        real_apply_mode(target, mode)
+
+    monkeypatch.setattr(config_files.private_files, "apply_mode", spy)
+    temp = write_temp(tmp_path, "secrets.yaml", b"token: x\n", 0o600)
+    assert created == [0o600]
     assert stat.S_IMODE(temp.stat().st_mode) == 0o600
     other = write_temp(tmp_path, "config.yaml", b"a: 1\n", 0o644)
     assert stat.S_IMODE(other.stat().st_mode) == 0o644

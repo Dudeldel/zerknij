@@ -9,6 +9,7 @@ from zerknij.config import ConfigError, load_config
 from zerknij.modules.google.config import GOOGLE_SECTION
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_has_google_sections_on_work_account() -> None:
     config = load_config(REPO / "config.example.yaml")
     google = config.section(GOOGLE_SECTION)

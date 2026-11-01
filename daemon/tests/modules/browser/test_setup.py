@@ -33,6 +33,9 @@ from zerknij.modules.browser.hub import BrowserHub
 from zerknij.modules.browser.setup import BROWSER_SETUP, load_values, wait_connected
 from zerknij.settings.api import SCHEMA_PATH
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 SETUP = "/api/v1/settings/setup/browser"
 
 config_dir = settings_fixtures.config_dir

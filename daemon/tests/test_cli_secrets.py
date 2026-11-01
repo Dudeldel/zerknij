@@ -9,6 +9,7 @@ import pytest
 from zerknij.cli import main
 from zerknij.logging_setup import MASK, SecretMasker
 from zerknij.modules.atlassian import ATLASSIAN_SECTION
+from zerknij.platform import private_files
 
 EMAIL = "ktos@example.invalid"
 JIRA_TOKEN = "test-token-abcdef123"
@@ -36,7 +37,7 @@ def fake_run(monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict[str, Any]], Sec
 
     local = SecretMasker()
     monkeypatch.setattr("zerknij.app.run_daemon", run_daemon)
-    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level, *, log_file=None: None)
     monkeypatch.setattr("zerknij.cli.masker", local)
     return calls, local
 
@@ -44,10 +45,11 @@ def fake_run(monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict[str, Any]], Sec
 def write_secrets(config_dir: Path, text: str, mode: int = 0o600) -> Path:
     path = config_dir / "secrets.yaml"
     path.write_text(text, encoding="utf-8")
-    path.chmod(mode)
+    private_files.apply_mode(path, mode)
     return path
 
 
+@pytest.mark.linux_only  # Linux mode in the message; Windows: test_private_files_windows.py
 def test_group_readable_secrets_exit_2(
     config_dir: Path,
     fake_run: tuple[list[dict[str, Any]], SecretMasker],

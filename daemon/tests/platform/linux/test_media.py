@@ -24,6 +24,8 @@ from zerknij.platform.linux.media import (
 )
 from zerknij.platform.media import MediaControl, MediaError, Track
 
+pytestmark = pytest.mark.linux_only
+
 NONE_TRACK = Track(title=None, artist=None, album=None, art_url=None)
 
 
@@ -221,6 +223,12 @@ async def test_player_running_without_bus_is_media_error() -> None:
     with pytest.raises(MediaError) as info:
         await LinuxMediaControl(bus_address=NO_BUS).player_running("testplayer")
     assert info.value.message == "DBus: brak szyny sesji"
+
+
+async def test_art_is_not_held_by_the_platform() -> None:
+    with pytest.raises(MediaError) as info:
+        await LinuxMediaControl().art("zerknij-art:0123456789abcdef")
+    assert info.value.message == "Okładka: brak"
 
 
 async def test_command_without_watch_uses_its_own_connection(

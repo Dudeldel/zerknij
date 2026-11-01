@@ -13,6 +13,8 @@ from zerknij.modules.mic import MODULE
 from zerknij.modules.mic.checks import check_mic
 from zerknij.platform.linux.microphone import LinuxMicrophone
 
+pytestmark = pytest.mark.linux_only
+
 
 async def test_mic_with_fake_pactl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fake = install_fake_pactl(tmp_path, monkeypatch)

@@ -273,3 +273,131 @@ Plan `docs/superpowers/plans/2026-10-07-discord.md` (topic `discord`, the "Czaty
 | 11 | Service restart | no Discord rows until the next message (known limitation) | ✔ accepted by the user without running it (2026-10-07) | |
 | 12 | A new message in a muted Chat space (e.g. reported, muted and hidden) | no row, toast or number on the bar | ✔ accepted by the user without running it (2026-10-07) | |
 | 13 | `journalctl --user -u zerknij` from the verification period | no names or texts from Discord | ✔ (2026-10-07, no Discord messages during verification): only `discord_monitor_started` (number of connections) and `discord_running` | |
+
+## Windows 11
+
+Plan `docs/superpowers/plans/2026-10-19-windows-daemon.md` (tasks W6–W17, "Checklist on the Latitude" of each task; probes and their outcomes in its "Live check results"). Setup: section "Windows 11" in `docs/setup.md`. Two machines:
+
+- **desktop** (`DESKTOP-CVPD676`): Windows 11 Home 25H2, S3 sleep, no board; W6 and the live checks of W7, W9–W13 ran there;
+- **Latitude** (Latitude 5420, `DESKTOP-GQ2VCJ5`): Windows 11 Enterprise 24H2, Modern Standby, the board on `COM5`; W8, W14, W15 and the final session run there.
+
+Until the service is installed (W7), the checks ran against a separate daemon instance from the worktree (config and state in a scratch directory, `api.listen` 127.0.0.1:18765). Items marked **pending** wait for the final session with the user, on the Latitude with the service installed (`uv run zerknij install-service`). Results without content: no track titles, process names, mail or ticket content; only ✔/✘, times, codes and numbers.
+
+### W6: screen lock (#36)
+
+Preparation: `display_usb.enabled: false`; the daemon with `uv run zerknij run` in a terminal, `uv run zerknij watch session` in another.
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | Win+L, then unlock | `locked` within 1 s; `active` after unlocking | ✔ 2026-10-22 desktop: `locked` in the same millisecond as the WTS event, `active` after unlocking. ✔ 2026-10-31 Latitude (W8 item 4) |
+| 2 | Sleep and wake | `suspending` and/or `locked` before sleep; `locked` until sign-in; then `active` | ✔ 2026-10-22 desktop (S3): `locked` → `suspending` (+63 ms) → `locked` at resume → `active` after sign-in; `time.monotonic()` 73.750 s across a 73.748 s sleep. Latitude (Modern Standby): see W8 item 4 |
+| 3 | Sign out | the log ends with `logging_out` | ✘ 2026-10-22 desktop with the daemon in a terminal: no `logging_out` (the terminal closes first; Windows sends only `WM_QUERYENDSESSION`). Fixed in eda5846 (`WM_QUERYENDSESSION` → `logging_out`). **Pending:** again with the service (`pythonw.exe`) |
+| 4 | Switch user (Start → another user), then back and unlock | `locked` while away; `active` after unlocking | **pending** (no second account so far; a console disconnect counts as a lock) |
+| 5 | `uv run zerknij action session.lock` | the screen locks; `locked` follows | ✔ 2026-10-22 desktop: locked 31 ms after the request, then `locked` |
+| 6 | Daemon started while locked (a delayed start, then Win+L) | its first snapshot is `locked` | ✔ 2026-10-22 desktop: `unknown` → `locked` from the initial query, first snapshot `locked`, everything redacted; then `active` |
+| 7 | `uv run zerknij doctor` | `blokada: WTS` ✔; `API daemona` "… wykrywanie blokady: wts=ok" | ✔ 2026-10-22 desktop: "blokada: WTS: sesja 6, stan: odblokowana", "wykrywanie blokady: wts=ok" |
+
+### W7: autostart with Task Scheduler (#37)
+
+The service's restart is a repetition every minute (the user's decision 2026-10-26, plan W7 LS1), so items 2 and 3 expect what it does, not the plan's original "three attempts, then stopped".
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | `uv run zerknij install-service` from the checkout | the report line "Zainstalowano zadanie Zerknij …"; no console window; `doctor` `usługa (Harmonogram zadań)` ✔ "zadanie Zerknij: działa" and `logi` ✔ | **pending** |
+| 2 | Task Manager → "End task" on the daemon's `pythonw.exe` | the daemon is back within about a minute | **pending** (probe 2026-10-26 desktop: a killed instance started again 30 s later) |
+| 3 | An invalid `api.listen` in the config, then a restart; after a few minutes fix it | a new attempt every minute, `doctor` ✘ "zadanie Zerknij: gotowe, ostatni wynik 0x00000002"; after the fix the next repetition starts the daemon | **pending** (probe 2026-10-26 desktop: an action exiting with 1 started every minute, 5 starts in 250 s) |
+| 4 | Sign out and in; reboot | the daemon runs after each | **pending** |
+| 5 | `Get-ScheduledTask Zerknij \| Get-ScheduledTaskInfo` | state and last result agree with `doctor` | **pending** |
+| 6 | On battery (Latitude): unplug the charger with the daemon running; sign in on battery | the daemon keeps running; it starts on battery | **pending** (desktop has no battery; settings read back as set, plan W7 LS4) |
+
+### W8: USB display over COM (#38), and #36 on the board
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | `display_usb.enabled: true`, daemon restarted | the board shows live data; `doctor` "ekran USB" ✔ with `COMn` and the firmware version (on `main`) | ✔ 2026-10-31 Latitude: live data on the board; "ekran USB: podłączony: COM5, firmware 4d8c272" (`4d8c272` is on `main`) |
+| 2 | Replug the cable | reconnects within the scan interval | ✔ 2026-10-31: `usb_display_port_error kind=gone`, connected again 4 s later |
+| 3 | Another program holds the port while the daemon starts; then it closes the port | `usb_display_port_error kind=busy` in the log, `doctor` "brak podłączonej płytki"; connects after the port is released | ✔ 2026-10-31: `kind=busy`, connected 2 s after the release |
+| 4a | Win+L, then unlock | the board's content disappears immediately; comes back after unlocking | ✔ 2026-10-31: `locked`, content gone; `active` 5 s later after the unlock, content back |
+| 4b | Sleep (lid closed) and wake | content gone before sleep; after the wake hidden until sign-in | ✘ at first: Modern Standby sends power messages only to registered windows, so the daemon missed the sleep. Fixed in eb1b54e. ✔ 2026-10-31 after the fix: `suspending` at the lid close; after a sleep with the session locked `locked` until sign-in. Windows asked for no sign-in after short sleeps (the "If you've been away" setting, `docs/setup.md`) |
+| 4c | Sign out | the board loses content immediately | **pending** |
+| 4d | Switch user, then back and unlock | content gone; back after unlocking | **pending** |
+| 5 | `schtasks /End /TN Zerknij`, then `schtasks /Run /TN Zerknij` | the board shows "Brak połączenia z daemonem" within the link timeout; back after `Run` | **pending** (needs the service) |
+
+### W9: computer stats (#39)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | The "Komputer" screen compared with Task Manager | CPU, memory, network and disk agree | **pending** (the board showed the stats on 2026-10-31, W8 item 1, not compared) |
+| 2 | The temperature card | "Brak czujnika temperatury" | **pending** |
+| 3 | Top processes | plausible, compared with Task Manager's "Details" | **pending** |
+| 4 | `uv run zerknij doctor` | "statystyki komputera" ✔ "temperatura CPU: brak czujnika; sieć: …; dysk C:\: …%" | **pending** |
+| 5 | The daemon's CPU use with the `system` topic, in Task Manager | small (one process snapshot per read) | **pending** (2026-10-31 Latitude, separate instance: 0.36 s CPU per 20 s after the snapshot rewrite) |
+
+### W10: media and cover art (#40)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | Spotify plays | the Music screen shows title, artist and cover | **pending** |
+| 2 | Play/pause, next and previous from the board | Spotify reacts | **pending** |
+| 3 | Track change in Spotify | shows within 1 s | **pending** |
+| 4 | Close Spotify | "not running" (`available: false`) | **pending** |
+| 5 | YouTube playing in Chrome | ignored | **pending** |
+| 6 | Win+L | content hidden | **pending** |
+
+### W11: microphone (#41)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | Mic toggle on the board | the default recording device is muted (Settings → Sound shows it) | **pending** |
+| 2 | Mute and unmute in Windows (Settings or the device's properties) | the board follows within 1 s | **pending** (not observed in the live check, plan W11 LMic1) |
+| 3 | Plug in a headset that becomes the default device | the topic follows the new device | **pending** (not observed in the live check) |
+| 4 | `uv run zerknij doctor` | the mic line ✔ | **pending** |
+
+### W12: app launcher and URL opener (#42)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | A macro with a `launch` step (Spotify by full path, `skip_if_running: Spotify`), run twice; then `schtasks /End /TN Zerknij` | Spotify starts; the second run skips the step; Spotify survives the end of the task | **pending** (probe 2026-10-26 desktop: a detached child survived `schtasks /End` and a killed task process) |
+| 2 | A Jira or Meet link from the board | opens in Chrome | **pending** |
+| 3 | `uv run zerknij doctor` | the macro program checks pass | **pending** |
+
+### W13: Windows Terminal tabs (#43, terminal step)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | A macro with two tabs (one runs `git status`, one `Write-Output 'zażółć'`) | both tabs open in Windows Terminal, in the most recently used window (or a new one), Polish characters intact | **pending** (probes 2026-10-26 desktop in a named window; `-w 0` itself not exercised) |
+| 2 | Run it again | nothing new opens | **pending** |
+| 3 | Close one tab, run it again | only that tab opens | **pending** |
+| 4 | `uv run zerknij doctor` | the macro check finds `wt.exe` | **pending** |
+
+### W14: Claude module (#44)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | `uv run zerknij claude-hooks install` | a backup of `%USERPROFILE%\.claude\settings.json` and the entries | ✔ 2026-10-31 Latitude: backup written, six entries running `powershell -NoProfile -ExecutionPolicy Bypass -File "…/claude-hook.ps1"` (the separate instance's script; to be reinstalled against the service) |
+| 2 | A Claude Code session; a permission prompt | the session on the board; "needs input" during the prompt | ✔ 2026-10-31 (user) |
+| 3 | The Agents screen | limits and ccusage stats | ✔ 2026-11-01 (user); `claude_usage` `ok` with both windows |
+| 4 | `uv run zerknij doctor` | claude lines ✔ | ✔ ccusage, hooks (6); limits ✘ HTTP 429 only in `doctor`, called seconds after the daemon's own fetch (the daemon had no 429) |
+
+### W15: Codex
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | `uv run zerknij codex-hooks install`; accept the hooks in Codex's `/hooks` | seven entries in `%USERPROFILE%\.codex\hooks.json`, trusted | ✔ 2026-11-01 Latitude: seven entries, `command` only; accepted in a new `codex` window (one opened before the Codex installation did not have `codex` on `PATH`) |
+| 2 | A Codex session; a permission prompt | the session on the Agents screen; "needs input" during the prompt | ✔ 2026-11-01 (user); `done` after `Stop` |
+| 3 | The Agents screen | Codex limits | ✔ 2026-11-01 (user; weekly window only) |
+| 4 | `uv run zerknij doctor` | Codex lines ✔ | ✔ `codex: program` 0.166.0, `limity`, `hooki` (7), `zaufanie hooków` "zaufane (7)", `demon` "pominięto: na tym systemie tylko hooki" |
+
+### W16: extensions and macros end to end (#45, #43)
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | Chrome and Edge with the extension (one at a time) | messenger counters, Meet join and the "Dołącz" flow as on Linux | **pending** |
+| 2 | Thunderbird with the XPI packed in PowerShell (`docs/setup.md`) | mail counters | **pending** |
+| 3 | The Communication screen | works | **pending** |
+| 4 | Macros on the board: `launch`, `terminal`, `browser.tabs`, `session.lock` (an `action` step), `standup` | each works; `standup` with `git` on Windows, Polish author names correct; the macro board | **pending** |
+| 5 | `uv run zerknij doctor` | no ✘ except modules left without a section | **pending** |
+
+### W17: Discord
+
+Discord: unavailable on Windows (outcome A); probe LD1 in the plan.

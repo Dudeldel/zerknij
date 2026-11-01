@@ -39,6 +39,8 @@ from zerknij.modules import browser as browser_module
 from zerknij.modules.browser import messengers
 from zerknij.modules.google.calendar import CalendarData, CalendarEvent
 
+pytestmark = pytest.mark.linux_only
+
 SECRET = "SEKRET"
 FB_TAB = "https://www.facebook.com/messages/e2ee/t/1"
 WA_URL = "https://web.whatsapp.com/"

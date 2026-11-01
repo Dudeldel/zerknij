@@ -44,6 +44,9 @@ from zerknij.settings import wizard as wizard_module_
 from zerknij.settings.api import SCHEMA_PATH
 from zerknij.settings.save import CONFIG_CHANGED_MESSAGE
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 SETUP = "/api/v1/settings/setup"
 MARKER = "zz-wizard-secret-5c1e"
 NO_BASE = object()

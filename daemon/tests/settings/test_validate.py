@@ -9,6 +9,9 @@ from tests.settings.conftest import OpenApi
 from zerknij.settings.api import MASK, VALIDATE_PATH
 from zerknij.settings.save import SecretChange, apply_secret_changes
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 JIRA = {"site": "https://example.atlassian.net", "statuses": ["In Dev"]}
 
 

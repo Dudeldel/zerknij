@@ -33,7 +33,7 @@
 ✘ claude: hooki: brak hooków: SessionStart, UserPromptSubmit, Notification, PostToolUse, Stop, SessionEnd (zerknij claude-hooks install)
 ✔ moduł codex: Brak sekcji codex w config.yaml
 ✔ moduł mail: Brak sekcji mail w config.yaml
-✘ media (spotify): brak szyny sesji DBus
+✘ media (spotify): DBus: brak szyny sesji
 ✘ moduł mic: błąd budowy: RuntimeError
 ✘ moduł system: pominięto: błąd modułu mic
 ✔ moduł discord: Brak sekcji discord w config.yaml

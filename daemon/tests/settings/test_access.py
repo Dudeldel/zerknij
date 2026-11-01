@@ -30,6 +30,9 @@ from zerknij.settings.access import (
     cookie_name,
 )
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 PL = core_catalog("pl")
 EN = core_catalog("en")
 AUTH = {"Authorization": f"Bearer {TOKEN}"}

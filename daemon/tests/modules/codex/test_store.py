@@ -14,6 +14,8 @@ from zerknij.core.db import Database
 from zerknij.modules.codex.config import CodexConfig
 from zerknij.modules.codex.store import CodexSessionRow, CodexSessionStore
 
+pytestmark = pytest.mark.linux_only
+
 NOW = FakeClock().now()
 
 

@@ -7,13 +7,14 @@ handlers are marked with `token_exempt`.
 import hmac
 import os
 import secrets
-import stat
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
 from aiohttp import web
 from aiohttp.typedefs import Handler, Middleware
+
+from zerknij.platform import private_files
 
 MIN_TOKEN_LENGTH = 32
 UNAUTHORIZED_TEXT = "Brak lub niepoprawny token"
@@ -37,7 +38,7 @@ TOKEN_LABEL = SecretLabel("token", "tokenu")
 
 
 def read_api_token(path: Path) -> str:
-    """Reads the token, requiring mode 0600.
+    """Reads the token, requiring an owner-only file (mode 0600, an owner-only ACL on Windows).
 
     A missing file is FileNotFoundError (doctor and the CLI then hint at the first `run`), any other
     problem with the file is TokenFileError.
@@ -47,9 +48,11 @@ def read_api_token(path: Path) -> str:
 
 def _read_secret_file(path: Path, *, min_length: int, label: SecretLabel) -> str:
     try:
-        mode = stat.S_IMODE(path.stat().st_mode)
-        if mode & 0o077:
-            raise TokenFileError(f"{path} ma uprawnienia {mode:o}; wymagane 600 (chmod 600 {path})")
+        if not private_files.is_private(path):
+            raise TokenFileError(
+                f"{path} ma uprawnienia {private_files.describe(path)}; "
+                f"wymagane {private_files.required()} ({private_files.fix_hint(path)})"
+            )
         value = path.read_text(encoding="ascii").strip()
     except FileNotFoundError:
         raise
@@ -67,11 +70,12 @@ def _read_secret_file(path: Path, *, min_length: int, label: SecretLabel) -> str
 def ensure_secret_file(
     path: Path, *, new_value: Callable[[], str], min_length: int, label: SecretLabel
 ) -> str:
-    """Returns the value of an existing 0600 secret file, or creates the file with `new_value()`.
+    """Returns the value of an existing owner-only secret file, or creates it with `new_value()`.
 
-    The rules are the API token's (`read_api_token`): mode 0600, ASCII, at least `min_length`
-    characters; a new file is created exclusively, in a 0700 directory. Messages name the file's
-    content by `label`.
+    The rules are the API token's (`read_api_token`): owner-only (mode 0600, an owner-only ACL on
+    Windows), ASCII, at least `min_length` characters; a new file is created exclusively, in a 0700
+    directory, and restricted before the value is written. Messages name the file's content by
+    `label`.
     """
     try:
         return _read_secret_file(path, min_length=min_length, label=label)
@@ -87,6 +91,7 @@ def ensure_secret_file(
         ) from exc
     try:
         with os.fdopen(fd, "w", encoding="ascii") as handle:
+            private_files.restrict(path)  # before the value is written
             handle.write(value + "\n")
     except OSError as exc:
         # An empty file would block every following start ("token shorter…").
@@ -98,7 +103,7 @@ def ensure_secret_file(
 
 
 def ensure_api_token(path: Path) -> str:
-    """Returns the existing token or creates a new one (32 bytes, urlsafe) in a 0600 file."""
+    """Returns the existing token or creates a new one (32 bytes, urlsafe) in an owner-only file."""
     return ensure_secret_file(
         path,
         new_value=lambda: secrets.token_urlsafe(32),

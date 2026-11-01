@@ -9,6 +9,8 @@ from zerknij.modules.browser.opener import ChromeOpener
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
 
+pytestmark = pytest.mark.linux_only
+
 
 class RecordingLauncher(LinuxLauncher):
     def __init__(self) -> None:

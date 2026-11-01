@@ -3,7 +3,7 @@
   "browser.error.regex_invalid": "niepoprawne wyrażenie regularne: {reason}",
   "browser.error.unread_regex_group": "wyrażenie musi mieć grupę z liczbą, np. \\((\\d+)\\)",
   "browser.error.watch_pattern": "niepoprawny wzorzec {pattern}: oczekiwano https://host/ścieżka, np. https://www.facebook.com/messages/*",
-  "browser.field.chrome_command.help": "Program i argumenty otwierające adres w Chrome.",
+  "browser.field.chrome_command.help": "Program i argumenty otwierające adres w Chrome; puste: Chrome, a na Windows Chrome albo Edge.",
   "browser.field.chrome_command.label": "Polecenie Chrome",
   "browser.field.meet.camera.help": "Dołączaj z włączoną kamerą.",
   "browser.field.meet.camera.label": "Kamera włączona",

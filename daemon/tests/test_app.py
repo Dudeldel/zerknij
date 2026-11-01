@@ -48,6 +48,8 @@ from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.session_lock import LinuxSessionLock
 from zerknij.secrets import Secrets
 
+pytestmark = pytest.mark.linux_only
+
 TOKEN = "d" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 WEATHER = WeatherConfig(latitude=52.23, longitude=21.01)
@@ -285,7 +287,9 @@ async def test_daemon_publishes_claude_usage_from_its_own_client(
     credentials = tmp_path / ".credentials.json"
     oauth = {"accessToken": "sk-ant-oat01-SYNTETYCZNY-0000", "expiresAt": 4102444800000}
     credentials.write_text(json.dumps({"claudeAiOauth": oauth}), encoding="utf-8")
-    usage = json.loads((Path(__file__).parent / "fixtures" / "claude_usage.json").read_text())
+    usage = json.loads(
+        (Path(__file__).parent / "fixtures" / "claude_usage.json").read_text(encoding="utf-8")
+    )
     route = respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage))
     factory = RecordingFactory()
     claude = fake_claude().model_copy(update={"credentials_file": credentials})

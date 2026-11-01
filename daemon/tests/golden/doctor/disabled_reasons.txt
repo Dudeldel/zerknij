@@ -13,7 +13,7 @@
 ✔ moduł codex: Brak sekcji codex w config.yaml
 ✔ moduł browser: Wyłączony w config.yaml (enabled: false)
 ✘ moduł mail: Wymaga UrlOpener z modułu browser, który jest wyłączony
-✘ media (spotify): brak szyny sesji DBus
+✘ media (spotify): DBus: brak szyny sesji
 ✘ moduł mic: Wymaga Microphone, niedostępne na tej platformie
 ✔ moduł system: Wyłączony w config.yaml (enabled: false)
 ✘ moduł discord: Wymaga NotificationMonitor, niedostępne na tej platformie
@@ -35,7 +35,7 @@
 ✘ claude: hooki: brak hooków: SessionStart, UserPromptSubmit, Notification, PostToolUse, Stop, SessionEnd (zerknij claude-hooks install)
 ✔ moduł codex: Brak sekcji codex w config.yaml
 ✘ moduł mail: Wymaga UrlOpener, którego nie dostarcza żaden moduł
-✘ media (spotify): brak szyny sesji DBus
+✘ media (spotify): DBus: brak szyny sesji
 ✘ moduł mic: Wymaga Microphone, niedostępne na tej platformie
 ✔ moduł system: Wyłączony w config.yaml (enabled: false)
 ✘ moduł discord: Wymaga NotificationMonitor, niedostępne na tej platformie

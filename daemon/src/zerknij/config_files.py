@@ -1,7 +1,7 @@
 """Writing `config.yaml` and `secrets.yaml`: the YAML dump and the atomic write helpers shared by
 the v1 → v2 rewrite (`config_migration`) and the settings panel's save (`settings/save.py`).
 
-Until the Windows plan's `PrivateFiles` lands, private files get their mode through `fchmod` on
+Private files get their mode through `PrivateFiles.apply_mode` (an owner-only DACL on Windows) on
 a file created 0600, before any byte is written.
 """
 
@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from zerknij.platform import private_files
 
 __all__ = ["YamlDumper", "dump_yaml", "sync_dir", "write_temp"]
 
@@ -42,12 +44,13 @@ def dump_yaml(data: Any) -> bytes:
 def write_temp(directory: Path, name: str, data: bytes, mode: int) -> Path:
     """Temporary file next to the target (same filesystem for `os.replace`), synced to disk.
 
-    It is created 0600 and gets `mode` before `data` is written; on any failure it is removed.
+    It is created 0600 and gets `mode` (`private_files.apply_mode`) before `data` is written; on
+    any failure it is removed.
     """
     fd, temp = tempfile.mkstemp(dir=directory, prefix=f".{name}.", suffix=".tmp")  # mode 0600
     try:
         with os.fdopen(fd, "wb") as handle:
-            os.fchmod(handle.fileno(), mode)
+            private_files.apply_mode(handle.fileno(), mode)
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())

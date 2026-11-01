@@ -30,6 +30,9 @@ from zerknij.settings.save import (
     apply_secret_changes,
 )
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 MARKER = "zz-secret-marker-7f3a"
 JIRA = {"site": "https://example.atlassian.net", "statuses": ["In Dev"]}
 CONFIG_TEXT = "version: 2\n# a hand comment\nweather:\n  latitude: 52.2\n  longitude: 21.0\n"

@@ -1,6 +1,7 @@
 """Codex: plan limits from a short-lived `codex app-server` (`codex_usage`), and Codex CLI
 sessions from hooks through `POST /hooks/codex` (`codex_sessions`), enriched by a passive
-connection to the Codex daemon's socket (questions that fire no hook).
+connection to the Codex daemon's socket (questions that fire no hook) where the system has Unix
+socket clients (not on Windows: hooks only, W15).
 
 The module never reads Codex's login: the app-server does, in its own process. The sessions live
 in the module's own `codex_sessions` table of the state database, created at build time
@@ -25,6 +26,7 @@ from zerknij.modules.codex.setup import CODEX_SETUP
 from zerknij.modules.codex.store import CodexSessionStore
 from zerknij.modules.codex.usage import CodexUsageData, CodexUsageSource
 from zerknij.modules.codex.watcher import daemon_socket
+from zerknij.platform.sockets import unix_socket_clients
 
 __all__ = ["CODEX_SECTION", "MODULE"]
 
@@ -50,7 +52,8 @@ def _build(ctx: ModuleContext[CodexConfig, SecretsModel]) -> ModuleParts:
         table,
         ctx.clock,
         max_items=ctx.max_items,
-        daemon_socket=daemon_socket(ctx.config.home()),
+        # No watcher without Unix socket clients (Windows, W15's LX2): sessions from hooks only.
+        daemon_socket=daemon_socket(ctx.config.home()) if unix_socket_clients() else None,
         client_version=client_version(),
     )
     client = AppServerClient(ctx.config.codex_command, codex_home=ctx.config.codex_home)

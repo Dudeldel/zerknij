@@ -25,6 +25,7 @@ from zerknij.doctor import (
     check_secrets,
     check_token,
     lock_checks,
+    log_checks,
     run_module_checks,
     serial_checks,
     service_checks,
@@ -203,6 +204,7 @@ class StatusBoard:
         )
         for group in await asyncio.gather(*groups):
             lines.extend(group)
+        lines.extend(log_checks())
         return lines
 
     async def _module(self, module: Module[Any, Any]) -> ModuleStatus:

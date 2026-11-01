@@ -44,7 +44,21 @@ _MIN_SUBSTRING = 4
 # Interpreters and programs that launch other programs: their name does not say which application it
 # is.
 _GENERIC_PROGRAMS = frozenset(
-    {"bash", "sh", "dash", "zsh", "env", "snap", "flatpak", "python", "python3", "node"}
+    {
+        "bash",
+        "sh",
+        "dash",
+        "zsh",
+        "env",
+        "snap",
+        "flatpak",
+        "python",
+        "python3",
+        "node",
+        "powershell",
+        "pwsh",
+        "cmd",
+    }
 )
 BRANCH_EXAMPLES = 10
 NO_LAUNCHER = Message("check.no_capability", {"capability": str(Capability.AppLauncher)})
@@ -59,12 +73,13 @@ def _runtime(text: str) -> Message:
 def _candidates(name: str, argv0: str, names: set[str]) -> list[str]:
     """Running processes that may be the application of a step (spec §10.2), case-insensitive.
 
-    A candidate has a name equal to `name` or to `basename(argv[0])` (truncated to 15 characters as
-    in the kernel), or contains the latter when it has at least `_MIN_SUBSTRING` characters. `name`
-    alone does not match as a substring: short names like `cli` would match `gsd-clipboard`. When
-    `argv[0]` is an interpreter or a launcher (`bash`, `env`, `snap`…), only `name` counts.
+    A candidate has a name equal to `name` or to `basename(argv[0])` without a `.exe` suffix
+    (truncated to 15 characters as in the kernel), or contains the latter when it has at least
+    `_MIN_SUBSTRING` characters. `name` alone does not match as a substring: short names like `cli`
+    would match `gsd-clipboard`. When `argv[0]` is an interpreter or a launcher (`bash`, `env`,
+    `snap`, `powershell`…), only `name` counts.
     """
-    program = Path(argv0).name.lower()[:_COMM_MAX]
+    program = Path(argv0).name.lower().removesuffix(".exe")[:_COMM_MAX]
     if program in _GENERIC_PROGRAMS:
         program = ""
     exact = {name.lower(), program} - {""}

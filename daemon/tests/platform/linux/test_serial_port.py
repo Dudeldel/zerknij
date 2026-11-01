@@ -16,6 +16,8 @@ from tests.helpers.wait import wait_until
 from zerknij.platform.linux.serial import LinuxSerialPorts, SerialPort
 from zerknij.platform.serial import PortError, SerialPortHandle
 
+pytestmark = pytest.mark.linux_only
+
 
 @pytest.fixture
 def pair() -> Iterator[PtyPair]:

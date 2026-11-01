@@ -296,6 +296,7 @@ def guide() -> str:
     return GUIDE.read_text(encoding="utf-8")
 
 
+@pytest.mark.linux_only  # imports every module the guide names, among them `zerknij.platform.linux`
 def test_every_path_command_and_name_exists(guide: str) -> None:
     problems, paths = guide_problems(guide)
     assert problems == []

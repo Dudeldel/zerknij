@@ -1,17 +1,22 @@
 """`zerknij codex-hooks install|uninstall` only on files in `tmp_path`."""
 
 import argparse
+import asyncio
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
+import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+from aiohttp import web
+from pytest_aiohttp import AiohttpServer
 
 from zerknij import paths
 from zerknij.core.hook_files import SCRIPT_MODE, HooksError
@@ -30,6 +35,7 @@ from zerknij.modules.codex.hooks import (
     uninstall,
 )
 from zerknij.modules.codex.routes import HOOK_PATH
+from zerknij.platform import hook_script as forwarders
 
 NOW = datetime(2026, 10, 19, 12, 30, 45)
 LATER = datetime(2026, 10, 20, 8, 0, 0)
@@ -70,7 +76,7 @@ class Layout:
 def layout(tmp_path: Path) -> Layout:
     return Layout(
         hooks_file=tmp_path / "codex" / "hooks.json",
-        script=tmp_path / "config" / "codex-hook.sh",
+        script=tmp_path / "config" / forwarders.script_name("codex-hook"),
         token=tmp_path / "config" / "api_token",
     )
 
@@ -115,7 +121,35 @@ def test_constants_and_helpers(tmp_path: Path) -> None:
     assert hook_url("http://127.0.0.1:8765") == URL
     assert URL.endswith(HOOK_PATH)
     script = tmp_path / "z spacją" / "codex-hook.sh"
+    assert hook_command(script, "Stop") == forwarders.native_hook_command(script, "Stop")
+
+
+@pytest.mark.linux_only  # the sh command; Windows: test_windows_command_is_powershell
+def test_hook_command_quotes_the_script_path(tmp_path: Path) -> None:
+    script = tmp_path / "z spacją" / "codex-hook.sh"
     assert hook_command(script, "Stop") == f"{shlex.quote(str(script))} Stop"
+
+
+@pytest.mark.windows_only
+def test_windows_command_is_powershell(tmp_path: Path) -> None:
+    """Codex on Windows runs the command in PowerShell (W15, LX1): the script's text as a script
+    block, its path a single-quoted literal."""
+    script = tmp_path / "z spacją" / "codex-hook.ps1"
+    # Quotes in `tmp_path` (a user name like O'Brien) are doubled in the literal.
+    literal = re.sub("(['‘’‚‛])", r"\1\1", str(script))
+    assert hook_command(script, "Stop") == (
+        f"& ([scriptblock]::Create([IO.File]::ReadAllText('{literal}'))) Stop"
+    )
+    assert hook_script(tmp_path / "api_token", URL).startswith(
+        "﻿# Codex hook for the Zerknij daemon, from `zerknij codex-hooks install`.\n"
+    )
+
+
+def check_mode(path: Path, mode: int) -> None:
+    """The file mode on Linux; on Windows the owner-only ACLs that stand for it are tested in
+    `tests/core/test_hook_files.py`."""
+    if sys.platform == "linux":
+        assert stat.S_IMODE(path.stat().st_mode) == mode
 
 
 def test_install_adds_seven_entries_with_timeout(layout: Layout) -> None:
@@ -126,7 +160,7 @@ def test_install_adds_seven_entries_with_timeout(layout: Layout) -> None:
     assert read_json(layout.hooks_file) == {
         "hooks": {event: [{"hooks": [ours(layout, event)]}] for event in HOOK_EVENTS}
     }
-    assert stat.S_IMODE(layout.hooks_file.stat().st_mode) == 0o600
+    check_mode(layout.hooks_file, 0o600)
 
 
 def test_install_keeps_user_entries(layout: Layout) -> None:
@@ -226,6 +260,7 @@ def test_uninstall_without_hooks_file_removes_the_script(layout: Layout) -> None
     assert not layout.hooks_file.exists()
 
 
+@pytest.mark.linux_only  # the sh script; Windows: tests/platform/test_hook_script.py
 def test_hook_script_text_is_exact(tmp_path: Path) -> None:
     token = tmp_path / "z spacją" / "api_token"
     assert hook_script(token, URL) == (
@@ -244,10 +279,11 @@ def test_hook_script_text_is_exact(tmp_path: Path) -> None:
 def test_install_writes_script_with_mode_0700(layout: Layout) -> None:
     do_install(layout)
     assert layout.script.read_text(encoding="utf-8") == hook_script(layout.token, URL)
-    assert stat.S_IMODE(layout.script.stat().st_mode) == SCRIPT_MODE == 0o700
+    assert SCRIPT_MODE == 0o700
+    check_mode(layout.script, SCRIPT_MODE)
 
 
-# --- the script, run with a fake `curl` ---
+# --- the script, run with a fake `curl` (sh); Windows: test_windows_entries_run_in_powershell ---
 
 
 def fake_curl(tmp_path: Path, *, exit_code: int) -> Path:
@@ -281,6 +317,7 @@ def run_script(layout: Layout, bin_dir: Path, event: str) -> subprocess.Complete
     )
 
 
+@pytest.mark.linux_only
 @pytest.mark.parametrize("event", HOOK_EVENTS)
 def test_script_prints_braces_only_for_stop(layout: Layout, tmp_path: Path, event: str) -> None:
     layout.token.parent.mkdir(parents=True)
@@ -297,6 +334,7 @@ def test_script_prints_braces_only_for_stop(layout: Layout, tmp_path: Path, even
     assert args[-1] == URL
 
 
+@pytest.mark.linux_only
 @pytest.mark.parametrize("event", ["Stop", "PostToolUse"])
 def test_script_exits_zero_when_curl_fails(layout: Layout, tmp_path: Path, event: str) -> None:
     bin_dir = fake_curl(tmp_path, exit_code=7)
@@ -307,6 +345,7 @@ def test_script_exits_zero_when_curl_fails(layout: Layout, tmp_path: Path, event
     assert (tmp_path / "curl-stdin").read_bytes() == b'{"hook_event_name": "x"}'
 
 
+@pytest.mark.linux_only
 def test_script_exits_zero_without_curl(layout: Layout, tmp_path: Path) -> None:
     empty = tmp_path / "empty-bin"
     empty.mkdir()
@@ -322,6 +361,7 @@ def test_script_exits_zero_without_curl(layout: Layout, tmp_path: Path) -> None:
     assert (done.returncode, done.stdout, done.stderr) == (0, b"{}\n", b"")
 
 
+@pytest.mark.linux_only
 def test_hook_command_runs_the_script_under_a_quoted_path(tmp_path: Path) -> None:
     # As Codex runs the entry: through the shell, with the path as `hook_command` quoted it.
     base = tmp_path / "katalog z ' i spacją"
@@ -344,6 +384,53 @@ def test_hook_command_runs_the_script_under_a_quoted_path(tmp_path: Path) -> Non
         )
         assert (done.returncode, done.stdout, done.stderr) == (0, stdout, b"")
     assert (tmp_path / "curl-args").read_text(encoding="utf-8").splitlines()[-1] == URL
+
+
+@pytest.mark.windows_only
+async def test_windows_entries_run_in_powershell(
+    tmp_path: Path, aiohttp_server: AiohttpServer, real_powershell: list[str]
+) -> None:
+    """The installed entries run as Codex runs them on Windows (W15, LX1:
+    `powershell.exe -NoProfile -Command <command>`), from a folder with Polish letters and both
+    apostrophes, without the execution policy of the process that runs the tests."""
+    received: list[tuple[bytes, str | None]] = []
+
+    async def hook(request: web.Request) -> web.Response:
+        received.append((await request.read(), request.headers.get("Authorization")))
+        return web.json_response({})
+
+    app = web.Application()
+    app.router.add_post(HOOK_PATH, hook)
+    server = await aiohttp_server(app)
+    base = tmp_path / "Zażółć O'Brien O’Neil"
+    layout = Layout(
+        hooks_file=base / "codex" / "hooks.json",
+        script=base / "config" / forwarders.script_name("codex-hook"),
+        token=base / "config" / "api_token",
+    )
+    url = f"http://127.0.0.1:{server.port}{HOOK_PATH}"
+    install(layout.hooks_file, layout.script, token_file=layout.token, url=url, now=NOW)
+    layout.token.write_text("token-123\n", encoding="utf-8")
+    document = read_json(layout.hooks_file)
+    env = {k: v for k, v in os.environ.items() if k != "PSExecutionPolicyPreference"}
+    body = '{"hook_event_name": "Stop", "prompt": "gęślą jaźń"}'.encode()
+    for event, stdout in (("Stop", b"{}\n"), ("SessionStart", b"")):
+        [group] = document["hooks"][event]
+        [entry] = group["hooks"]
+        assert set(entry) == {"type", "command", "timeout"}  # `command` only (LX1)
+        process = await asyncio.create_subprocess_exec(
+            "powershell",
+            "-NoProfile",
+            "-Command",
+            entry["command"],
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=env,
+        )
+        out, err = await asyncio.wait_for(process.communicate(body), 30)
+        assert (process.returncode, out, err) == (0, stdout, b"")
+    assert received == [(body, "Bearer token-123")] * 2
 
 
 # --- the hooks file the command uses ---

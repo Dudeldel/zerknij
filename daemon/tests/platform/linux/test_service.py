@@ -15,6 +15,8 @@ from zerknij.platform.linux import service as linux_service
 from zerknij.platform.linux.service import UNIT_NAME, LinuxServiceInstaller, render_unit
 from zerknij.platform.service import ServiceError
 
+pytestmark = pytest.mark.linux_only
+
 
 def test_render_unit_ties_service_to_graphical_session() -> None:
     unit = render_unit(Path("/opt/ds/.venv/bin/zerknij"))

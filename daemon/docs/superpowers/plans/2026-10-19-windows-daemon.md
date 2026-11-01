@@ -979,11 +979,11 @@ The board checks of #36 are in W8.
 3. Limits and ccusage stats show on the Agents screen.
 4. `doctor` claude lines ✔.
 
-- [ ] Live check LC1–LC4; record results; commit `docs(windows): live check results (W14)`
-- [ ] Tests first, red
-- [ ] Implement, full check green
-- [ ] Commit `feat(claude): hooks, credentials and ccusage on Windows`
-- [ ] Checklist on the Latitude; fixes committed
+- [x] Live check LC1–LC4; record results; commit `docs(windows): live check results (W14)`
+- [x] Tests first, red
+- [x] Implement, full check green
+- [x] Commit `feat(claude): hooks, credentials and ccusage on Windows`
+- [x] Checklist on the Latitude; fixes committed
 
 ### Task W15: Codex on Windows
 
@@ -1014,11 +1014,11 @@ The board checks of #36 are in W8.
 
 **Checklist on the Latitude:** `uv run zerknij codex-hooks install` and trust in `/hooks`; a Codex session shows on the Agents screen; a question shows "needs input" (through the hooks, and the daemon socket if LX2 allowed it); `doctor` Codex lines.
 
-- [ ] Live check LX1–LX4; record results; commit `docs(windows): live check results (W15)`
-- [ ] Tests first, red
-- [ ] Implement, full check green
-- [ ] Commit `feat(codex): hooks and app-server on Windows`
-- [ ] Checklist on the Latitude; fixes committed
+- [x] Live check LX1–LX4; record results; commit `docs(windows): live check results (W15)`
+- [x] Tests first, red
+- [x] Implement, full check green
+- [x] Commit `feat(codex): hooks and app-server on Windows`
+- [x] Checklist on the Latitude; fixes committed
 
 ### Task W16: Extensions and macros end to end (#45, #43); Windows docs
 
@@ -1074,8 +1074,8 @@ The board checks of #36 are in W8.
 
 **Outcome B (works without packaging):** stop and ask the user; a monitor built on `UserNotificationListener` needs its own design (its inputs differ from the DBus ones).
 
-- [ ] Live check LD1 with the user; record results; commit `docs(windows): Discord research results (W17)`
-- [ ] Outcome A: tests and the docs line; full check green; commit `test(platform): no notification monitor on Windows`
+- [x] Live check LD1 with the user; record results; commit `docs(windows): Discord research results (W17)`
+- [x] Outcome A: tests and the docs line; full check green; commit `test(platform): no notification monitor on Windows`
 
 ### Task W18: Merge and verify
 
@@ -1094,3 +1094,181 @@ The board checks of #36 are in W8.
 ## Live check results
 
 Appended by W0 and by each Latitude task (W6–W17): per check, the outcome and the fallback chosen.
+
+### W0: setup notes
+
+The plan's Latitude is not available. The Windows tasks run on a desktop PC (`DESKTOP-CVPD676`), the only machine; the pc30/Linux tasks W1–W5 ran there too, with the Linux half checked by the `daemon` CI job.
+
+- Windows 11 Home 25H2, build 26200.9711 (the registry's `ProductName` still says "Windows 10 Home"); Microsoft account.
+- `powercfg /a`: Standby (S3), Hibernate, Hybrid Sleep, Fast Startup; no Modern Standby (S0 Low Power Idle).
+- Sign-in after sleep ("If you've been away…"): required; Windows locks the session before sleep (W6, LW2).
+- Git for Windows 2.44.0, uv 0.13.4, Python 3.12.15 (uv-managed); checkout at `C:\Users\HARDPC\Desktop\zerknij`, not OneDrive-synced.
+- Chrome and Thunderbird installed (App Paths), Edge preinstalled; Spotify is the Microsoft Store version (`SpotifyAB.SpotifyMusic_zpdnekdrzrea0`); Windows Terminal 1.24.12741.0.
+- Missing: Node.js and ccusage (needed by W14), Codex CLI (W15), the board on USB (W8 and #36 on the board).
+
+#### The Latitude (from 2026-10-31)
+
+The Latitude 5420 (`DESKTOP-GQ2VCJ5`) joined on 2026-10-31 with the board; W8 and the later Latitude tasks run there, in the worktree `.worktrees/windows` (checked out with `core.autocrlf=false`).
+
+- Windows 11 Enterprise 24H2, build 26100.9457 (the registry's `ProductName` says "Windows 10 Enterprise"); local account.
+- `powercfg /a`: **Standby (S0 Low Power Idle) Network Connected**, i.e. Modern Standby, plus Hibernate and Fast Startup; no S3. W6's sleep checks (LW2, LW7) ran on S3, so sleep on this machine is checked again at the W8 checklist (#36 on the board).
+- `HKCU\Control Panel\Desktop\DelayLockInterval` is 900, which is probably the "If you've been away…" setting at 15 minutes; to be confirmed by the user in Settings at the W8 checklist (a short sleep may then not require a sign-in).
+- Git for Windows 2.52.0 (`git config --global` set to the repository's author), uv 0.13.6, Node.js 26.13.0 with `ccusage` (npm global), GitHub CLI logged in; installed on 2026-10-31.
+- Chrome installed for the user alone (App Paths under HKCU, `%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe`), Edge under HKLM; Spotify is the desktop installer version (`%APPDATA%\Spotify\Spotify.exe`, SMTC app id `Spotify.exe`).
+- Missing: Thunderbird (W16), Windows Terminal (no package, no `wt.exe` alias; W13's checklist), Codex CLI (W15).
+- The board: `USB\VID_303A&PID_1001&MI_00`, `COM5`. Two more serial ports, `COM3` and `COM4`, belong to an Intel device `8087:0ACA` (the built-in WWAN modem).
+
+### W6: session lock detection
+
+Probe: a hidden top-level window (`WS_OVERLAPPED`, pywin32) registered with `WTSRegisterSessionNotification(NOTIFY_FOR_THIS_SESSION)`, run with the worktree venv's `pythonw.exe`, plus a poller of `WTSSessionInfoEx` every 5 s. Logs held only codes and timestamps.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LW1 | Win+L: `WTS_SESSION_LOCK` 0x7 at the lock, `WTS_SESSION_UNLOCK` 0x8 at the unlock, `lParam` = session id. | none |
+| LW2 | S3 sleep: `WTS_SESSION_LOCK`, then `PBT_APMSUSPEND` 86 ms later; on wake `PBT_APMRESUMESUSPEND` and `PBT_APMRESUMEAUTOMATIC` within 30 ms, `WTS_SESSION_UNLOCK` after sign-in. | none |
+| LW3 | Run at checklist item 3. The `pythonw.exe` probe window got `WM_QUERYENDSESSION` (wParam 0, `lParam` `ENDSESSION_LOGOFF`) 6 s before Winlogon logged the logoff; neither `WM_ENDSESSION` nor `WTS_SESSION_LOGOFF` was logged before the process ended. The daemon run from a terminal ended without publishing `logging_out` (the terminal closes first). | `WM_QUERYENDSESSION` → `shutting_down=True` (reversible: `WM_ENDSESSION` FALSE clears it); `WM_ENDSESSION` TRUE → `logged_out` with `ENDSESSION_LOGOFF`, otherwise `shutting_down`; `WTS_SESSION_LOGOFF` → `logged_out`. The window procedure waits (bounded) until the loop has applied these changes before it returns. |
+| LW4 | Not run: no second account on this machine. | `WTS_CONSOLE_DISCONNECT` → `session_locked=True` (fail-closed; only `UNLOCK` clears it). |
+| LW5 | `SessionFlags` = 1 (`WTS_SESSIONSTATE_UNLOCK`) while unlocked, 0 (`WTS_SESSIONSTATE_LOCK`) while locked, including a query started 25 s after the lock and a listener started while already locked; the poller switched within one 5 s sample of each event. | none |
+| LW6 | `LockWorkStation()` from `pythonw.exe` returned 1 and `WTS_SESSION_LOCK` followed 37 ms later. | none |
+| LW7 | `time.get_clock_info("monotonic").implementation` is `GetTickCount64()`; across a 73.748 s S3 sleep (checklist item 2) `time.monotonic()` advanced 73.750 s. | none; `time.monotonic()` stays |
+| LW8 | The probe window, started at 16:36, still received every event at 19:17–19:34, after two sleeps. | none |
+
+### W7: autostart with Task Scheduler
+
+Probe: a task `ZerknijProbe` in the root folder, registered by a scratch script through pywin32 (`Schedule.Service`) from a non-elevated shell and deleted afterwards; actions ran `daemon\.venv\Scripts\pythonw.exe -X utf8 <probe>`. The probes logged only start times, pids and codes. The Task Scheduler history log (`Microsoft-Windows-TaskScheduler/Operational`) is disabled on this machine and enabling it needs elevation, so the evidence is the probes' own start logs and `LastRunTime`, `LastTaskResult`, `State`.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LS1 | **Not as expected: Task Scheduler does not restart a task whose process ended with a failure exit code.** With `RestartInterval` `PT1M` and `RestartCount` 3, the action `pythonw.exe -X utf8 fail_probe.py` (exit code 1) ran once and was not restarted in 7 minutes (`LastTaskResult` 1, `State` 3). The same with a 10 s delay before the exit, started by a one-shot time trigger instead of `Run`; with exit code 0xC0000005 (`LastTaskResult` -1); and for "End task" on a sleeping probe (`Stop-Process -Force` on its `pythonw.exe`: `LastTaskResult` -1, no restart in 2.5 min). The restart setting did work for a task that failed to start (action path to a missing exe: `LastTaskResult` 0x80070002, second attempt 61 s later). So the setting covers launch failures only. | ask the user (the plan's: a repetition trigger every minute with "ignore new instance", which retries without limit; the task keeps `MultipleInstances` IgnoreNew) |
+| LS2 | Registered from a non-elevated shell (`net session` refused): logon trigger (type 9, `UserId` `DESKTOP-CVPD676\HARDPC`), `LogonType` 3 (interactive token), `RunLevel` 0 (LUA), `RegisterTaskDefinition(..., flags 6, user, None, 3, None)` succeeded. The principal's `UserId` reads back as `HARDPC` (without the domain). | none |
+| LS3 | The task's action `pythonw.exe -X utf8 -c "..."` wrote `utf8=1 console=0 stdout=None`: UTF-8 mode on, no console window (`GetConsoleWindow()` 0), `sys.stdout` is `None` (as the plan's note 5 says). | none |
+| LS4 | Settings read back as set: `ExecutionTimeLimit` `PT0S`, `DisallowStartIfOnBatteries` False, `StopIfGoingOnBatteries` False, `MultipleInstances` 2 (IgnoreNew; a `Run` while the task ran did not start a second instance). This is a desktop PC without a battery, so the on-battery behaviour is deferred to the final checklist. | deferred to the final checklist |
+| LS5 | `Stop` on a running task ended its process (`LastTaskResult` 267014, 0x41306, `State` 3), a following `Run` started it again (`State` 4, new pid). **"End" ends only the task's process, not its tree**: a child `sys.executable` process started by the task survived `Stop` (checked by pid, then ended by hand). | record: the daemon's children (apps launched by W12, the serial bridge has none) are not ended with the task; affects W12's LL2 (a launched app survives the end of the task even without `CREATE_BREAKAWAY_FROM_JOB`) |
+| LS1 fallback (user's decision 2026-10-26) | **Chosen: a repetition every minute with "ignore new instance" (unbounded retries), on two triggers: the logon trigger of the current user and a registration trigger (type 7).** A logon trigger's repetition starts only at the next logon, so right after `install-service` a crashed daemon would stay down until then; the registration trigger starts the repetition at install time. Both have `Repetition.Interval` `PT1M`, no `Duration`, `StopAtDurationEnd` False; `MultipleInstances` stays IgnoreNew; `RestartInterval`/`RestartCount` stay for launch failures. Probe task `ZerknijProbeRep` (root folder, non-elevated, both triggers, action `pythonw.exe -X utf8 rep_sleeper.py`), 2026-10-26: (a) registration started the action 1 s after `RegisterTaskDefinition`; (b) after both processes of the running instance were killed (`taskkill /F /T`) the action was started again 30 s later (the next tick) and kept running; (c) an action that exits with code 1 after 5 s was started on every tick: 5 starts in 250 s, one minute apart (`LastTaskResult` 1); (d) while an instance ran, the repetition started no second one (one start in 150 s, two ticks, and none in the next 70 s after the restart), and a `Run` on the running task raised nothing and started nothing. Consequences for the checklist: after End task the daemon is back within about a minute; a broken config is retried every minute (no "three attempts, then stopped"), and `doctor` shows the last result `0x00000002`. Probe task and processes deleted afterwards. | none |
+
+Cleanup: `Get-ScheduledTask ZerknijProbe` fails (no task named `Zerknij*` exists) and no probe process is left (the only `pythonw.exe` processes running belong to the W6 probe of 22 October).
+
+### W8: USB display over COM
+
+Probes (session scratchpad, not committed) ran with the worktree venv on 2026-10-31 on the Latitude, pyserial 3.5, no daemon running, firmware `4d8c272` on the board (the same commit as `main`). They never replied to the board's `hello_device`, so the board kept retrying its handshake; they logged attempt numbers, codes and byte counts, no other board data. The board seeds its attempt number with `esp_random()` at boot and keeps it while it retries, so a new unrelated number means a reset.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LP1 | `comports()`: `device` `COM5`, `vid` 0x303A, `pid` 0x1001, `serial_number` `DC:B4:D9:36:96:F4` (the chip's MAC), `location` `1-2:x.0`; `manufacturer` `Microsoft` (the inbox `usbser` driver), `description` the localized "USB serial device (COM5)". After two replugs: `COM5` again, the same serial and location. The modem's `COM4` reports `location` `1-2:x.2`, so `location` does not tell devices apart here; the VID:PID filter does. | none |
+| LP2 | **Not as expected: pyserial's defaults reset the board at every close.** Opened with the defaults (DTR and RTS asserted) and closed plainly: a new attempt number at each of three reopenings. Opened with the defaults and closed after clearing RTS, then DTR: the same attempt number across three reopenings, as with DTR and RTS both cleared before `open()`, and with DTR set and RTS cleared before `open()`. So the open does not reset the board, the close does: `usbser` drops DTR before RTS, and RTS alone resets the ESP32-S3's USB Serial/JTAG (on Linux `cdc_acm` clears both lines in one control request). | open with DTR and RTS both cleared before `open()` (one `SetCommState`, no line is ever asserted, so the close has nothing to drop); the board sends its frames without DTR |
+| LP3 | Open: the port held by another process → `SerialException` whose message ends in `PermissionError(13, '…', None, 5)` (5, `busy`); a missing `COM42` and a name `XYZ` → `FileNotFoundError(2, '…', None, 2)` (2, `gone`). Unplug during a read → `SerialException("ClearCommError failed (PermissionError(13, '…', None, 22))")` (22, `gone`), the board gone from `comports()` at once, `close()` fine. Unplug during 64 KiB writes (`write_timeout` 2 s) → `SerialTimeoutException('Write timeout')` with no code, `close()` fine. **pyserial keeps the Windows code only in the message** (`repr` of `ctypes.WinError()`; the text is localized, the code is the last number). | the adapter reads the code from the message (the last `, None, <n>)`), `None` when absent; codes in `serial_logic.py` unchanged. A write timeout is not an error code (the reader reports the unplug as 22); pyserial's `SerialTimeoutException` does not say how many bytes went out, which the adapter must account for (W5's carry: a short count, not an exception) |
+| LP4 | Through the real adapter (`WindowsSerialPorts().open`, the threaded bridge, 64 KiB per write): handshake answered OK, then three unsolicited 2 MiB `art_reply` frames (unknown seq, so the board decoded and dropped them) with a ping every 0.5 s. Each frame took 3.6 s (0.56 MiB/s, the same as plain pyserial writes in LP3, so the board's USB full-speed link is the bound, not the bridge). Pong latency: idle 0–15 ms; under load 0.33–3.89 s, because a ping waits behind the frame in the outgoing queue; no ping lost, no port error. After `end` and `aclose` the board's next attempt number was the previous one plus one (no reset). | none needed for the link's limits (pong timeout 5 s, write stall 5 s: progress every 64 KiB); the margin at the 2 MiB maximum is about 1.1 s, real covers (W10: 110–180 KB) take about 0.3 s — reported to the user |
+| LP4 (after the review fix 470a969, no write timeout) | The same probe again: 3.66–3.78 s per 2 MiB frame (0.53–0.55 MiB/s), pong idle 0–16 ms, under load 0.44–3.97 s, no ping lost, no port error. | none |
+
+Checklist on the Latitude, 2026-10-31 (a separate daemon instance from the worktree, config in the session scratchpad with `display_usb.enabled: true` and `api.listen` 127.0.0.1:18765; the user's own config was not touched and the service is not installed yet):
+
+| Item | Outcome |
+|---|---|
+| 1 | ✔ The board showed live data (clock, computer stats, microphone, per the user); `doctor`: "ekran USB: podłączony: COM5, firmware 4d8c272" (`4d8c272` is on `main`). |
+| 2 | ✔ Replug: `usb_display_port_error kind=gone` at 17:32:03Z, connected again at 17:32:07Z. |
+| 3 | ✔ Another process held `COM5` while the daemon started: `usb_display_port_error kind=busy`; connected 2 s after the port was released. |
+| 4, Win+L | ✔ `locked` at 17:32:14Z, the board's content gone (per the user), `active` at 17:32:19Z after the unlock, content back. |
+| 4, sleep | **Not as expected: the daemon did not notice Modern Standby.** Two sleeps (4 s, then the lid closed for about a minute, Kernel-Power 506/507) left no session change in the daemon's log; the board went dark about 5 s after the lid closed because the laptop cut the USB power, and came back with a new attempt number (a reset) after the wake. Windows asked for no sign-in after the wake (the "If you've been away…" value is unknown to the user; `DelayLockInterval` 900). A probe window (`ms_power_probe.py`, session scratchpad) registered with `RegisterSuspendResumeNotification` and `RegisterPowerSettingNotification` got, at the lid close: `LIDSWITCH_STATE_CHANGE` 0, `CONSOLE_DISPLAY_STATE` 0, then `PBT_APMSUSPEND` 0.2 s later; at the wake `PBT_APMRESUMEAUTOMATIC` and `PBT_APMRESUMESUSPEND`; the process was frozen in between (a 4–8 s gap in its heartbeat). The daemon's window, registered only for WTS, got none of them: on Modern Standby the power messages reach only windows registered with `RegisterSuspendResumeNotification` (S3 broadcasts them, W6's LW2). Fix: the session window registers too: eb1b54e. Without it the board would show content while the lid is closed whenever the USB port stays powered (a powered hub or dock), and for the seconds before the power cut. **After eb1b54e (verified 18:09–18:11Z):** lid closed → `active → suspending` in the same second as `PBT_APMSUSPEND`; lid opened 13 s later → `active` (Windows required no sign-in). Then Windows locked (`locked`, `suspending` 1 s later), 40 s of sleep, wake → `locked` until the sign-in, `active` at 18:10:46Z. After the 40 s sleep the link ended with `write_stall` (the board had no USB power) and reconnected 5 s later. ✔ |
+| 4, sign-out and switch user | Deferred to the final session (the sign-out ends this Claude session). |
+| 5 | Deferred to the final session (needs `install-service`). |
+
+### W9: system stats
+
+Probes (`.superpowers/sdd/2026-10-19-windows-daemon/w9-live/`, not committed) ran with the worktree venv (`uv run python -I`), psutil 7.2.2, on 2026-10-23. They logged only counts, interface names, sizes and timings; no process names.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LT1 | Non-elevated `Get-CimInstance -Namespace root/wmi MSAcpi_ThermalZoneTemperature`: `CimException: Not supported`. `psutil` has no `sensors_temperatures` here (`hasattr` is `False`). | temperature stays `null` (spec); `celsius=None`, `sensor=None` |
+| LT2 | `net_io_counters(pernic=True)` names: `Ethernet` (down), `Połączenie lokalne* 11` and `Połączenie lokalne* 12` (Wi-Fi Direct virtual adapters, named in the Windows language; both down, 0 bytes), `Wi-Fi 2` (the live link), `Loopback Pseudo-Interface 1`. No Bluetooth, vEthernet or WSL interface on this machine. | `IGNORED_INTERFACE_PREFIXES` is now `("Loopback", "Połączenie lokalne*", "Local Area Connection*")`; the last is the English name of the same adapters (not seen here). `vEthernet` and `Bluetooth` were not seen and are not added. |
+| LT3 | `SystemDrive` is `C:`; `psutil.disk_usage("C:\\")` gave total 1 023 130 099 712, used 985 951 322 112, percent 96.4 (psutil rounds to one decimal). | none; default `disk_path` is `<SystemDrive>\` |
+| LT4 | 60 `read()` calls, one every 2 s over 120 s, real processes included (259): 0.259 s each (max 0.287 s). The probe process used 15.2 s of CPU in 120 s, which is 12.6 % of one core and **1.05 % of the machine (12 logical CPUs, the Task Manager figure)**. | none: under 2 %. The cost is high for one core, though (see the W9 report). |
+| carried: `cpu_times()` | Fields on Windows: `user`, `system`, `idle`, `interrupt`, `dpc`. Over 20 s (12 CPUs, 240 s of CPU time): `user + system + idle` = 240.03 s, wall time times CPU count = 240.00 s, and `interrupt + dpc` added another 1.24 s. So `interrupt` and `dpc` are part of `system` (kernel time) already. W4's `stats_logic.cpu_times` summed all five, counting that time twice: busy 4.20 % instead of 3.71 % at that load. | **bug fixed**: `cpu_times` leaves `interrupt` and `dpc` out of the total (`test_cpu_total_is_user_system_idle`) |
+| carried: disk percent | The adapter computes `pct` half up from used over total: 985 951 322 112 / 1 023 130 099 712 = 96.37 % gives 96, as Explorer and `psutil` (96.4) show. Linux `df` uses a ceiling of used over used plus available, which would be 97 for the same disk; the two systems differ by at most 1 point where the fraction is not whole. | none; not a bug, the Linux code is unchanged |
+| extra: pid 0 | `System Idle Process` (pid 0) reports `system` = 822 055 s, about the machine's idle time, so as a process it would always top the CPU list. The adapter skips pid 0. | none |
+
+### W10: media and cover art
+
+Probe (session scratchpad, not committed) ran with the worktree venv (`uv run python -I`), winrt 3.2.1 and pycaw, on 2026-10-26, with the Store Spotify running. It logged only app ids, playback status codes, the thumbnail's content type, size and first four bytes, thread names and timings; no titles, artists or albums.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LM1 | One session, `source_app_user_model_id` `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify` (the Store form `matches_player` already handles; it is also the current session). With a watcher subscribed to `sessions_changed`, `media_properties_changed` and `playback_info_changed`, commands from a second process gave: play/pause → `playback_info_changed` about 0.05 s later; next → `media_properties_changed` twice, about 1 s later (Spotify updates the metadata in two steps; no `playback_info_changed`, the status stayed playing); previous a few seconds into the track restarts it, no event (nothing changed); pause → `playback_info_changed` about 0.05 s later. Handlers run on WinRT pool threads (`Dummy-1`, `Dummy-2`), never on the loop thread. | none; `matches_player` unchanged. The adapter reads on every event, so the doubled event reads twice. |
+| LM2 | `thumbnail.open_read_async()`: `image/png`, 180 649 and 111 789 bytes for two covers; `read_async` into a `Buffer` gave all bytes, starting with the PNG signature `89504e47`. | none |
+| LM3 | `try_toggle_play_pause_async`, `try_skip_next_async`, `try_skip_previous_async` all returned `True`; status read 1 s later: 4 (playing) after play, 5 (paused) after the last pause. | none |
+| LM4 | One process: WinRT (manager, sessions, thumbnail read) on the main thread's loop, pycaw on its own thread (`AudioUtilities.GetMicrophone()`, `IAudioEndpointVolume.GetMute()` → 0); WinRT kept working after pycaw. comtypes initialises COM on the importing thread at import time with `sys.coinit_flags` (default STA), so a later `CoInitializeEx(COINIT_MULTITHREADED)` on that thread fails with `RPC_E_CHANGED_MODE` (0x80010106). | none; for W11: set `sys.coinit_flags` before the first comtypes import, on the thread that imports it, and do not call `CoInitializeEx` again |
+
+### W11: microphone
+
+Probe (session scratchpad, not committed) ran with the worktree venv (`uv run python -I`), pycaw and comtypes, on 2026-10-26. It logged device names, mute flags, event kinds, thread names and times.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LMic1 | Default capture endpoint (`AudioUtilities.GetMicrophone()`, eCapture/eMultimedia): `Mikrofon (SM100K)`, read through `AudioUtilities.CreateDevice(dev).FriendlyName`; `GetMute` 0. Five capture endpoints are active (SM100K, Logi C270, WO Mic, AudioRelay's virtual mic, Steam Streaming Microphone). `SetMute(1)` and `SetMute(0)` from a second process reached a registered `AudioEndpointVolumeCallback.on_notify` (mute 1, then 0) within milliseconds, on COM pool threads (`Dummy-1`, `Dummy-2`), not on the thread that registered it. Mute from `mmsys.cpl` and a default-device change from Settings (`MMNotificationClient.on_default_device_changed`) were not observed: in a 4-minute and a 10-minute listening window no event was logged, and the user's steps could not be confirmed inside them. The keyboard has no mic key. | deferred to the final checklist (mute from Windows and the default-device change); the plan's design is implemented as written |
+| LMic2 | `sys.coinit_flags = 0` set before the first `import comtypes`; pycaw on its own thread reported apartment flags 0 and worked (name, mute, callback registration and unregistration) while WinRT's SMTC manager ran on the main thread's loop in the same process; SMTC sessions read fine before and after. | none |
+
+### W12: app launcher
+
+Probes (session scratchpad, not committed) ran with the worktree venv (`uv run python -I`) on 2026-10-26 on `DESKTOP-CVPD676`, user `HARDPC`. They logged names, codes, pids and times. The probe task `ZerknijProbeLaunch` (root folder, non-elevated, logon trigger, `pythonw.exe -X utf8 launcher_probe.py`) was run twice per scenario, then deleted; no probe process was left.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LL1 | App Paths default value (`REG_SZ`, a full path): `chrome.exe` is under HKLM only, `C:\Program Files\Google\Chrome\Application\chrome.exe`; `msedge.exe` is under HKLM only, `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`. HKCU has neither. The 64-bit interpreter's default view, the explicit 64-bit view and the WOW6432Node (32-bit) view returned the same value for both, so no extra view is needed. | none; the lookup stays HKCU, then HKLM (the HKCU entry of an installation for the user alone wins), in the default view |
+| LL2 | A child started with `DETACHED_PROCESS \| CREATE_NEW_PROCESS_GROUP` (`creationflags=0x208`, streams on `DEVNULL`) by the task's process survived both `schtasks /End /TN ZerknijProbeLaunch` (the task's process was gone within 1 s, the child kept logging its heartbeat for the next 5 s) and `Stop-Process -Force` on the task's process (the child kept logging). The task's process runs inside a job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK` (limit flags `0x3000`), but not `BREAKAWAY_OK`: descendants leave the job silently, so `CREATE_BREAKAWAY_FROM_JOB` is not needed (and would fail without `BREAKAWAY_OK`). Note: the `Popen` pid of a `sys.executable` child inside a venv is the venv launcher shim, the heartbeat came from its child interpreter (another pid); both outlived the task. | none |
+| LL3 | `psutil.process_iter(["name", "username"])` gave `Spotify.exe` (and `SpotifyLauncher.exe`) and `chrome.exe`, with username `DESKTOP-CVPD676\HARDPC` (the form `DOMAIN\user`; the case of the name is the program's own). KeePass was not running. 254 of 384 processes have `username` `None` (psutil's value for access denied), among them 7 of 15 `Spotify.exe` and 36 of 63 `chrome.exe` (probably sandboxed child processes); the processes with the user's name include the main ones. | a `None` username is not the user's process and is skipped; the current user is `%USERNAME%` (the part after `\` of the process's username, compared without case) |
+
+### W13: Windows Terminal tabs
+
+Probes (throwaway scripts outside the repository) ran with the worktree venv (`uv run python -I`) on 2026-10-26 on `DESKTOP-CVPD676`, user `HARDPC`, Windows Terminal 1.24.12741.0, Windows PowerShell 5.1, without touching the user's config. They launched `wt.exe` through `WindowsLauncher().launch` and logged only the probe tabs' pids, process and parent names, command lines, the probe window's titles and the probe tabs' output files. `-w 0` itself was not exercised: every probe tab opened in a dedicated named window, `-w zerknij-probe`, so that the user's own Windows Terminal window got no tabs; the most-recently-used-window behaviour of `-w 0` is left to the checklist. The probe task `ZerknijProbeWt` (root folder, non-elevated, interactive principal, `pythonw.exe -X utf8 <probe>`, run on demand) was deleted afterwards; every probe `powershell.exe` was ended by pid and no probe process was left. `WM_CLOSE` did not close the probe window (several tabs: Windows Terminal asks to confirm), so it was left for the user to close.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LWT1 | wt splits at a `;` inside an argument: with a bare `;` in the `-Command` argument the tab's shell got only `$env:ZERKNIJ_TAB='…'`, and the rest opened as another (failing) tab. `\;` keeps the `;`, also in `--title` and `-d` (a cwd named `kat;ś`), and `\\;` arrives as `\;`. Polish characters (`zażółć`, a cwd `kat ż`) survive. wt joins the shell's arguments again, putting quotes around those that contain a space without escaping quotes inside them: plain double quotes in the command broke it (the shell got the argument split at the inner quotes, nothing ran). Escaping them for the shell's own parse (MSVC rules: `\"`, backslashes before a quote doubled, trailing backslashes doubled because wt adds the closing quote) made `"…a b…"` and backslashes arrive unchanged; `-EncodedCommand` worked too but is not needed. The title: `--title` without `--suppressApplicationTitle` was still the window title 4 s after PowerShell 5.1 ran the command (PowerShell does not set one). Two tabs joined by a `;` token opened in order in one call. | `\;` for every `;` after `-w 0`, plus MSVC escaping of the shell's arguments before it; no `--suppressApplicationTitle` (a program run in the tab may still set its own title), no `-EncodedCommand` |
+| LWT2 | The parent of every probe tab's `powershell.exe` was `WindowsTerminal.exe` (the one process that hosts all Windows Terminal windows); `OpenConsole.exe` never appeared. `psutil` `cmdline()` gave `['powershell', '-NoExit', '-Command', "$env:ZERKNIJ_TAB='<marker>'; <command>"]`, the marker statement verbatim at the start of the argument after `-Command` (with `\;` and `\"` already undone), and `"$env:ZERKNIJ_TAB='<marker>'"` alone for a tab without a command. | none: the parent must be `WindowsTerminal.exe`, and the marker is read from the start of the argument after `-Command` |
+| LWT3 | From the probe task, `shutil.which("wt.exe")` found the App Execution Alias `C:\Users\HARDPC\AppData\Local\Microsoft\WindowsApps\wt.exe`, `WindowsLauncher().launch` returned without `LaunchError`, the tab's `powershell.exe` appeared with parent `WindowsTerminal.exe`, and the task's last result was `0x0`. | none |
+| LWT4 | (added after review) The real `wt_argv` with `-w zerknij-probe` for one tab whose cwd was a temporary folder named `-foo`, then one named `-d` (an option's name): with `--title -foo -d <cwd>` and `--title -d -d <cwd>` as separate tokens, the window title was `-foo` and `-d`, the shell's `(Get-Location).Path` was the folder, and its command line equalled `tab_argv`. The `--title=<value>` form was therefore not needed. Both probe shells were ended by pid and the folders deleted. | none: `--title` and `-d` stay separate tokens |
+
+### W14: Claude module
+
+Probes (session scratchpad, not committed) on 2026-10-31 on the Latitude: Claude Code 2.1.316, Windows PowerShell 5.1, Git for Windows 2.52.0 (bash 5.2.37, its own `curl`), Node.js 26.13.0, ccusage from `npm install -g`. A local probe server on `127.0.0.1:<random>` logged per POST only the path, whether the `Authorization` header matched a probe token, the content type, the body's length and SHA-256, and whether it decoded as UTF-8 with the Polish probe phrase. LC1's hooks were in a scratch project's `.claude/settings.json` (the user's own settings were not touched), run by one `claude -p --model haiku` call.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LC1 | **Claude Code on Windows runs hook commands in Git Bash** (a hook `echo shell=[$BASH_VERSION][%CMDCMDLINE%]…` wrote `[5.2.37(1)-release][%CMDCMDLINE%]`). The command `powershell -NoProfile -ExecutionPolicy Bypass -File "C:/…/probe.ps1"` (forward slashes, double quotes) ran under it for `UserPromptSubmit` and, with the argument `Stop`, for `Stop`: both POSTs arrived with the token and `application/json`, the prompt with "zażółć gęślą jaźń" intact, and Claude Code accepted the `{}` the `Stop` run printed. Run directly with a JSON body holding Polish characters, `✓`, quotes, `$` and a backtick, the script delivered it byte for byte (same SHA-256) and exited 0. One run takes about 650 ms (PowerShell's start; median 662 ms of 5 under `bash -c`). For comparison, today's Linux `sh` script with Git for Windows' `curl` took a median of 312 ms under `bash -c` (MSYS process start), but only with forward slashes in its path: `shlex.quote` of a Windows path with backslashes gave exit code 127 (bash does not run `'C:\…\x.sh'`). | none: under 1 s, the plan's PowerShell script stays (it does not depend on Git Bash, and W15's Codex may use another shell); the `sh` variant is the measured alternative if the hook latency matters |
+| LC2 | `%USERPROFILE%\.claude\.credentials.json` exists (checked for existence only); `doctor` read the plan limits from it before W14. | none |
+| LC3 | `node "%APPDATA%\npm\node_modules\ccusage\src\cli.js" claude daily --json --since <date>` with the machine and user `PATH` (Node's MSI puts `C:\Program Files\nodejs` into the machine `PATH`): exit 0, valid JSON with `daily`, about 1.6 s. `ccusage`'s `bin` is `./src/cli.js`; npm's `ccusage.cmd` and `ccusage.ps1` wrappers are not needed. | none: `["node", "<APPDATA>\npm\node_modules\ccusage\src\cli.js"]` |
+| LC4 | `Get-ExecutionPolicy -List`: `MachinePolicy` and `UserPolicy` Undefined (no group policy), `CurrentUser` and `LocalMachine` Undefined; `-ExecutionPolicy Bypass -File` ran the script from a process without `PSExecutionPolicyPreference`. | none |
+
+Checklist (#44) on 2026-10-31 and 2026-11-01, against a separate daemon instance (scratch config and state, `api.listen` 127.0.0.1:18765, the board on COM5, firmware `4d8c272`):
+
+1. `claude-hooks install` with the instance's config wrote a backup of the user's `%USERPROFILE%\.claude\settings.json` and six hook entries running `powershell -NoProfile -ExecutionPolicy Bypass -File "<scratch>/claude-hook.ps1"`. At the user's request they stay installed until the service's own install (W18).
+2. This Claude Code session showed in `claude_sessions` (project `windows`, `working`) and on the board's Agents screen, and a question to the user showed "needs input" there (the user confirmed both).
+3. Limits and ccusage stats showed on the Agents screen (user). `claude_usage` was `ok` with both limit windows; the ccusage totals read 0 right after midnight on 1 November (new day and month).
+4. `doctor`: ccusage ✔, hooks ✔ (6), USB ✔. Limits ✘ HTTP 429 only in `doctor`, which asks Anthropic itself: the running daemon had fetched the limits seconds before (on unlock), and the endpoint allows about one call a minute. The daemon's own fetches had no 429 in its log.
+
+### W15: Codex
+
+Probes (session scratchpad, not committed) on 2026-11-01 on the Latitude: codex-cli 0.166.0 from OpenAI's installer (`irm https://chatgpt.com/codex/install.ps1 | iex`): native `codex.exe` (with `codex-code-mode-host.exe` and `codex-exec-server.exe`) in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, which the installer adds to the user `PATH`; no npm package. The user logged in through the TUI; `auth.json` was checked for existence only. LX1's hooks ran in throwaway `CODEX_HOME` folders (not logged in, so the model call failed with 401 after the hooks) through `codex exec --dangerously-bypass-hook-trust` (approved by the user for these folders); `~/.codex` was not touched. The probe hook logged only its label, the event name, the stdin length and its ancestors' command lines.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LX1 | **Codex on Windows runs a hook's command as `powershell.exe -NoProfile -Command <command>`** (Windows PowerShell 5.1, no `-ExecutionPolicy`; seen in the hook process's ancestors). So the command is PowerShell syntax: `& "C:/…/python.exe" …` and an unquoted path ran, a command starting with a double-quoted path failed (PowerShell takes it as a string). `hooks/list` (stdio app-server, untrusted) showed the parsed entries: with both `command` and `command_windows`, Windows uses `command_windows`; `command` alone is used too; **`command_windows` without `command` fails the whole file** ("missing field `command`"), dropping every hook in it, the user's own included. The machine's execution policy is effectively Restricted (LC4: every scope Undefined), so `& '<script>.ps1'` alone would not run. Two forms of our command, run as Codex runs them with the real forwarder script (`braces_for="Stop"`) in a folder with Polish letters and apostrophes against a local server: `powershell -NoProfile -ExecutionPolicy Bypass -File '<script>' Stop` (median 0.59 s of 5) and `& ([scriptblock]::Create([IO.File]::ReadAllText('<script>'))) Stop` (median 0.36 s, no second PowerShell); both delivered the body byte for byte with the token, printed `{}\n` for `Stop`, exit 0, empty stderr. | **Chosen:** only `command` (the same entry shape as Linux; `command_windows` would add nothing on a per-machine file) holding the scriptblock form with the path as a PowerShell single-quoted literal; it is a PowerShell command, unlike Claude Code's (Git Bash, W14), so `platform/hook_script.py` gets a second command builder for hosts that run hooks in the system's own shell |
+| LX2 | The Codex daemon's socket on Windows is the same path, `%USERPROFILE%\.codex\app-server-control\app-server-control.sock` (`codex app-server daemon version`: "failed to connect to …\app-server-control.sock", WSA error 10050), i.e. an AF_UNIX socket, not a named pipe (no Codex pipe in `\.\pipe\`). With the user's TUI running (feature `daemon_auto_start` reported `true`) there was no daemon and no socket: the TUI ran its threads in its own process. Python 3.12 on Windows has no `socket.AF_UNIX`, and asyncio's Proactor loop has no Unix connections. | **Fallback taken:** no watcher on Windows, hooks only (allowed by the Codex spec); a neutral platform function says whether the daemon's socket can be used, and doctor's `codex: demon` is ✔ "pominięto" |
+| LX3 | `codex_command` under the machine and user `PATH`: bare `codex` (the default) and the absolute `codex.exe` both work; one stdio exchange (`initialize`, `initialized`, `account/rateLimits/read`) took 0.64–0.83 s. The account has the weekly window only, as `primary` (`windowDurationMins` 10080), as on pc30. `initialize` reports `platformFamily`/`platformOs` `windows`. Notifications seen: `remoteControl/status/changed`, sometimes `account/updated`. | none: the default `codex` stays |
+| LX4 | `codex app-server` over stdio with `group_spawn_kwargs` and `kill_group`: no descendant appeared during the exchange or within 6 s after it, with cwd `C:\` and with cwd a git checkout (on Linux it started `git` children); nothing was left after `kill_group`. | none; the W14 carry (a Job Object for a descendant orphaned before the kill) is not needed by Codex and stays a known gap (`test_timeout_kills_descendant_that_outlives_exited_child` linux_only) |
+
+Checklist on 2026-11-01, against the separate daemon instance (the W14 one, now with `codex: {}`, started with Codex's `bin` on `PATH`; this session's shell predated the install, the service at logon gets the user `PATH`):
+
+1. `codex-hooks install` with the instance's config created the user's `%USERPROFILE%\.codex\hooks.json` (there was none) with seven entries, `command` only, running the scratch `codex-hook.ps1` as a script block. At the user's request they stay installed until the service's own install (W18). The user accepted them in Codex's `/hooks` (a new `codex` window: one opened before the install lacked Codex on `PATH`).
+2. A Codex session (cwd `C:\Users\Kuba`) showed in `codex_sessions` (project `Kuba`, then `done` after `Stop`, so Codex took the `{}`), and on the board's Agents screen with "needs input" during a permission prompt (user).
+3. Codex limits showed on the Agents screen (user).
+4. `doctor`: `codex: program` ✔ 0.166.0, `limity` ✔ (weekly only), `hooki` ✔ (7), `zaufanie hooków` ✔ "zaufane (7)" (so `hooks/list` with `cwds: ["\\"]`, `str(Path("/"))` on Windows, lists the user hooks, as a probe had shown), `demon` ✔ "pominięto: na tym systemie tylko hooki".
+
+Found on the way: `codex-hooks install` piped in Git Bash failed after writing the hooks, on the `✘` in its trust note (a pipe gets cp1250 on Windows); fixed for every command in 926400d (`errors="backslashreplace"`, as doctor had).
+
+### W17: Discord
+
+Probe (session scratchpad, not committed) on 2026-11-01 on the Latitude, from `uv run --no-project --with winrt-runtime --with winrt-Windows.UI.Notifications.Management --with winrt-Windows.UI.Notifications --with winrt-Windows.Foundation[.Collections] --with winrt-Windows.ApplicationModel python -I probe.py`, an unpackaged process; it printed only statuses, counts and exception names. Discord is not installed on the Latitude.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LD1 | **Differs from the expected outcome:** `UserNotificationListener.current` works, `get_access_status()` and `request_access_async()` return `Allowed` (the user's privacy setting for notification access), and `get_notifications_async(NotificationKinds.TOAST)` lists the notification centre's toasts (8, none from Discord). Subscribing to `NotificationChanged` fails (`OSError`, `WinError -2147023728`, element not found): live changes need package identity. So a monitor could poll the notification centre, which is Outcome B (a design of its own). Discord's toast format on Windows (title and text, versus the Linux summary `Sender (#channel, Server)` that `parse_summary` reads) could not be checked: no one was going to message the user then. | **User decision (2026-11-01):** defer; Outcome A for now (`notifications=None`, the `discord` module disabled with the loader's reason), a polling monitor tracked in a GitHub issue |

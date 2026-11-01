@@ -9,7 +9,6 @@ zerknij never writes hook trust: the user accepts the hooks in Codex's `/hooks`.
 """
 
 import argparse
-import shlex
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -22,6 +21,7 @@ from zerknij.core.modules import CommandContext, CommandSpec, ModuleConfigError
 from zerknij.modules.codex.config import CODEX_SECTION
 from zerknij.modules.codex.routes import HOOK_PATH
 from zerknij.modules.codex.sessions_logic import HOOK_EVENTS
+from zerknij.platform import hook_script as forwarders
 
 __all__ = [
     "CODEX_HOOKS_COMMAND",
@@ -41,6 +41,8 @@ __all__ = [
 ]
 
 HOOK_TIMEOUT_S = 5
+SCRIPT_TITLE = "Codex hook for the Zerknij daemon, from `zerknij codex-hooks install`."
+BRACES_NOTE = "Codex expects JSON on stdout from Stop and accepts nothing from the other events."
 
 
 def hooks_file(codex_home: Path) -> Path:
@@ -53,29 +55,21 @@ def hook_url(client_url: str) -> str:
 
 
 def hook_command(script: Path, event: str) -> str:
-    """Command of the hook entry for `event`; `install` and `uninstall` recognize ours by it."""
-    return f"{shlex.quote(str(script))} {event}"
+    """Command of the hook entry for `event`; `install` and `uninstall` recognize ours by it.
+
+    Codex runs it in the system's own shell (`sh`; Windows PowerShell, W15)."""
+    return forwarders.native_hook_command(script, event)
 
 
 def hook_script(token_file: Path, url: str) -> str:
-    token = shlex.quote(str(token_file))
-    return (
-        "#!/bin/sh\n"
-        "# Codex hook for the Zerknij daemon, from `zerknij codex-hooks install`.\n"
-        # `-q` (first option) skips ~/.curlrc, and `--noproxy '*'` skips proxies from environment
-        # variables: the hook body (prompt, tool input) and the token go only to the daemon.
-        "curl -q --noproxy '*' -s -m 1 -X POST"
-        f' -H "Authorization: Bearer $(cat {token} 2>/dev/null)"'
-        " -H 'Content-Type: application/json' --data-binary @- "
-        f"{shlex.quote(url)} >/dev/null 2>&1\n"
-        "# Codex expects JSON on stdout from Stop and accepts nothing from the other events.\n"
-        "if [ \"$1\" = Stop ]; then printf '{}\\n'; fi\n"
-        "exit 0\n"
+    return forwarders.forwarder_script(
+        token_file, url, title=SCRIPT_TITLE, braces_for="Stop", braces_note=BRACES_NOTE
     )
 
 
 def _entry(script: Path, event: str) -> dict[str, Any]:
-    # A dict of its own per event: room for a `command_windows` key later.
+    # Only `command`, on Windows too: Codex requires it (an entry with `command_windows` alone
+    # fails the whole file) and runs it in PowerShell there (W15, LX1).
     return {"type": "command", "command": hook_command(script, event), "timeout": HOOK_TIMEOUT_S}
 
 

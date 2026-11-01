@@ -8,7 +8,6 @@ becomes the key name).
 """
 
 import dataclasses
-import stat
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, get_args
@@ -19,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 from zerknij.core.model import FieldError, error_lines, field_errors
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.sections import S, SecretsModel, SectionSpec
+from zerknij.platform import private_files
 
 if TYPE_CHECKING:
     from zerknij.config import Config
@@ -109,7 +109,8 @@ def load_secrets(path: Path, config: "Config") -> Secrets:
     required = _required(config, specs)
     names = [f"{section}.{name}" for section, name in required]
     try:
-        mode = stat.S_IMODE(path.stat().st_mode)
+        private = private_files.is_private(path)
+        permissions = "" if private else private_files.describe(path)
     except FileNotFoundError:
         if not required:
             return Secrets()
@@ -119,8 +120,11 @@ def load_secrets(path: Path, config: "Config") -> Secrets:
         ) from None
     except OSError as exc:
         raise SecretsError(f"{path}: nie można odczytać pliku ({exc.strerror})") from None
-    if mode & 0o077:
-        raise SecretsError(f"{path} ma uprawnienia {mode:o}; wymagane 600 (chmod 600 {path})")
+    if not private:
+        raise SecretsError(
+            f"{path} ma uprawnienia {permissions}; wymagane {private_files.required()} "
+            f"({private_files.fix_hint(path)})"
+        )
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:

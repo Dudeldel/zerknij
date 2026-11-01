@@ -2,9 +2,13 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.helpers.wait import wait_until
 from tests.test_app import NO_BUS, make_daemon, status
 from zerknij.core.topics import TopicStatus
+
+pytestmark = pytest.mark.linux_only
 
 
 async def test_daemon_registers_and_publishes_system(tmp_path: Path) -> None:

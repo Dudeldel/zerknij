@@ -33,6 +33,7 @@ from aiohttp import WSMsgType, web
 
 from zerknij.devtools.chat_recording import find_project_root
 from zerknij.logging_setup import configure_logging
+from zerknij.platform import private_files
 
 RECORD_PORT = 8799
 RECORD_WATCH = {
@@ -131,22 +132,22 @@ def _make_dirs(directory: Path, mode: int) -> str | None:
     try:
         for path in reversed(missing):
             path.mkdir(mode=mode)
-            path.chmod(mode)
+            private_files.apply_mode(path, mode)
     except OSError as exc:
         return f"nie można utworzyć {directory} ({type(exc).__name__})"
     return None
 
 
 def _open_new(path: Path, mode: int) -> IO[str]:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
-    os.fchmod(fd, mode)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
+    private_files.apply_mode(fd, mode)
     return os.fdopen(fd, "w", encoding="utf-8")
 
 
 def _write_file(path: Path, text: str, mode: int) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), mode)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        os.fchmod(handle.fileno(), mode)
+        private_files.apply_mode(handle.fileno(), mode)
         handle.write(text)
 
 

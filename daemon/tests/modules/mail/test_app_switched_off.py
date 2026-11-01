@@ -2,10 +2,14 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.helpers.mail import mail_config
 from tests.test_app import NO_BUS, make_daemon
 from zerknij.app import Daemon
 from zerknij.core.topics import TopicStatus
+
+pytestmark = pytest.mark.linux_only
 
 OFF = {"enabled": False}
 

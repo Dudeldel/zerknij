@@ -17,6 +17,9 @@ from zerknij.core.i18n import Texts
 from zerknij.settings.access import cookie_name
 from zerknij.settings.static import import_map_of, load_panel_files, settings_ui_dir
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 UI_DIR = Path(str(settings_ui_dir()))
 EXPECTED_CSP = (
     "default-src 'none'; script-src 'self' 'sha256-{hash}'; style-src 'self'; img-src 'self'; "

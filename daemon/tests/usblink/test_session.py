@@ -30,6 +30,8 @@ from zerknij.usblink.frames import (
 )
 from zerknij.usblink.transport import OUT_BUFFER_MAX, SEND_WAIT_BELOW, OutBuffer, UsbTransport
 
+pytestmark = pytest.mark.linux_only
+
 # --- UsbTransport on the port itself ---
 
 

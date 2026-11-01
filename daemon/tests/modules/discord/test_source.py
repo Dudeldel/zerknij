@@ -53,6 +53,8 @@ from zerknij.platform.notifications import (
 from zerknij.platform.notifications import DISCONNECTED as DISCONNECTED_KIND
 from zerknij.platform.notifications import NO_BUS as NO_BUS_KIND
 
+pytestmark = pytest.mark.linux_only
+
 MAX_ITEMS = 20
 NO_BUS = NO_BUS_MESSAGE
 DISCONNECTED = DISCONNECTED_MESSAGE

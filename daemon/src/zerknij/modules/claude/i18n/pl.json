@@ -1,6 +1,5 @@
 {
   "claude.check.ccusage": "dziś: {tokens} tokenów, ${today_cost}; miesiąc: ${month_cost} (szacunek po cenach API)",
-  "claude.check.curl_missing": "brak curl w PATH",
   "claude.check.first_event": "pierwsze zdarzenie o {time}",
   "claude.check.hook_script": "skrypt hooka: {script}",
   "claude.check.hooks_added": "dodano hooki Zerknij w {settings}: {events}",
@@ -9,6 +8,7 @@
   "claude.check.hooks_ok": "{count} hooków, skrypt {script}",
   "claude.check.hooks_present": "hooki Zerknij już zainstalowane w {settings}",
   "claude.check.not_running": "nie działa: włącz moduł w ustawieniach, zapisz i uruchom daemona ponownie",
+  "claude.check.program_missing": "brak {program} w PATH",
   "claude.check.script_outdated": "skrypt {script} nieaktualny",
   "claude.check.usage": "5h: {session} (reset {session_reset}), tydzień: {weekly} (reset {weekly_reset}), token ważny do {valid_until}",
   "claude.check.usage_rate_limited": "Anthropic chwilowo ogranicza zapytania o limity (HTTP 429), daemon ponowi później; token ważny do {valid_until}",

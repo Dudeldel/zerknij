@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import dataclasses
 import json
+import logging
 import shlex
 import socket
 import subprocess
@@ -29,9 +30,12 @@ from zerknij.modules.claude.routes import HOOK_PATH
 from zerknij.modules.codex.hooks import HOOK_EVENTS as CODEX_HOOK_EVENTS
 from zerknij.modules.codex.routes import HOOK_PATH as CODEX_HOOK_PATH
 from zerknij.modules.google import GOOGLE_SECTION
+from zerknij.platform import paths as platform_paths
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.ui_launch import MISSING_UI_MESSAGE, UI_START_FILE
+
+pytestmark = pytest.mark.linux_only
 
 
 def test_parser_knows_all_commands() -> None:
@@ -135,6 +139,11 @@ def test_two_modules_under_one_parent_clash() -> None:
         )
 
 
+def test_install_service_help_names_no_init_system(capsys: pytest.CaptureFixture[str]) -> None:
+    build_parser().print_help()
+    assert "zainstaluj i uruchom usługę daemona" in " ".join(capsys.readouterr().out.split())
+
+
 def test_schema_command_prints_json(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["schema"]) == 0
     assert '"title": "Zerknij protocol"' in capsys.readouterr().out
@@ -163,6 +172,37 @@ def test_run_with_missing_config_exits_2(
     assert "Brak pliku konfiguracji" in capsys.readouterr().err
 
 
+def test_startup_error_reaches_the_log_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_dir, state_dir = tmp_path / "config", tmp_path / "state"
+    config_dir.mkdir()
+    (config_dir / "config.yaml").write_text("api: [niepoprawne\n", encoding="utf-8")
+    monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(state_dir))
+    monkeypatch.setattr(platform_paths, "uses_journal", lambda: False)
+    root = logging.getLogger()
+    handlers = list(root.handlers)
+    level = root.level
+    try:
+        assert main(["run"]) == 2
+    finally:
+        structlog.reset_defaults()
+        for handler in [h for h in root.handlers if h not in handlers]:
+            root.removeHandler(handler)
+            handler.close()
+        root.setLevel(level)
+    err = capsys.readouterr().err.strip()
+    assert err
+    lines = [
+        json.loads(line)
+        for line in (state_dir / "logs" / "zerknij.log").read_text(encoding="utf-8").splitlines()
+    ]
+    (failed,) = [line for line in lines if line["event"] == "startup_failed"]
+    assert failed["error"] == err
+    assert failed["level"] == "error"
+
+
 def test_state_without_token_file_explains(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -186,7 +226,7 @@ def test_run_reports_startup_error_and_exits_1(
 
     monkeypatch.setattr("zerknij.app.run_daemon", failing_run_daemon)
     # No global side effects: neither logging configuration nor an entry in the global masker.
-    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level, *, log_file=None: None)
     monkeypatch.setattr("zerknij.cli.masker", SecretMasker())
     assert main(["run"]) == 1
     assert message in capsys.readouterr().err
@@ -235,7 +275,7 @@ def test_run_reports_module_config_error_and_exits_2(
         raise ModuleStartupError(message)
 
     monkeypatch.setattr("zerknij.app.run_daemon", failing_run_daemon)
-    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level, *, log_file=None: None)
     monkeypatch.setattr("zerknij.cli.masker", SecretMasker())
     assert main(["run"]) == 2
     assert message in capsys.readouterr().err
@@ -865,7 +905,7 @@ def test_run_migrates_config_file_before_the_daemon_starts(
         seen.append(config.read_text(encoding="utf-8"))
 
     monkeypatch.setattr("zerknij.app.run_daemon", fake_run_daemon)
-    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level: None)
+    monkeypatch.setattr("zerknij.cli.configure_logging", lambda level, *, log_file=None: None)
     monkeypatch.setattr("zerknij.cli.masker", SecretMasker())
 
     assert main(["run"]) == 0
@@ -916,7 +956,7 @@ def test_doctor_migrates_files_and_prints_the_report(
         return []
 
     monkeypatch.setattr(doctor, "run_checks", no_checks)
-    monkeypatch.setattr(cli, "configure_logging", lambda level: None)
+    monkeypatch.setattr(cli, "configure_logging", lambda level, *, log_file=None: None)
 
     assert main(["doctor"]) == 0
 
@@ -938,7 +978,7 @@ def test_doctor_reports_failed_migration_and_still_checks(
         return []
 
     monkeypatch.setattr(doctor, "run_checks", no_checks)
-    monkeypatch.setattr(cli, "configure_logging", lambda level: None)
+    monkeypatch.setattr(cli, "configure_logging", lambda level, *, log_file=None: None)
 
     assert main(["doctor"]) == 0
 

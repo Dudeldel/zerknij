@@ -2,9 +2,13 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.test_app import NO_BUS, make_daemon, private_bus_platform
 from zerknij.app import Daemon
 from zerknij.core.topics import TopicStatus
+
+pytestmark = pytest.mark.linux_only
 
 
 def disabled_reason(daemon: Daemon, topic: str) -> str | None:

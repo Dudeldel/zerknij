@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 from zerknij import paths
+from zerknij.platform import private_files
 
 __all__ = ["FIXED_TIME", "XPI_NAME", "build_xpi", "xpi_target"]
 
@@ -65,7 +66,7 @@ def build_xpi(source_dir: Path, target: Path) -> Path:
                 entry.external_attr = (stat.S_IFREG | FILE_MODE) << 16
                 entry.compress_type = zipfile.ZIP_DEFLATED
                 package.writestr(entry, path.read_bytes())
-        Path(temporary).chmod(FILE_MODE)
+        private_files.apply_mode(Path(temporary), FILE_MODE)  # mkstemp makes it 0600
         Path(temporary).replace(target)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)

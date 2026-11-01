@@ -3,6 +3,7 @@ daemon executing its own command line again."""
 
 import asyncio
 import sys
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any, NoReturn
 
@@ -12,6 +13,10 @@ def _backend() -> ModuleType:
         from zerknij.platform.linux import processes
 
         return processes
+    if sys.platform == "win32":
+        from zerknij.platform.windows import processes as windows_processes
+
+        return windows_processes
     raise RuntimeError(f"Nieobsługiwana platforma: {sys.platform}")
 
 
@@ -24,6 +29,14 @@ def group_spawn_kwargs() -> dict[str, Any]:
 def kill_group(process: asyncio.subprocess.Process) -> None:
     """Kill the child started with `group_spawn_kwargs()` together with its whole group."""
     _backend().kill_group(process)
+
+
+def install_stop_handlers(loop: asyncio.AbstractEventLoop, stop: Callable[[], None]) -> None:
+    """Call `stop` (on the loop's thread) when the process is asked to end.
+
+    Linux: SIGTERM and SIGINT. Windows: Ctrl+C and Ctrl+Break of a console run.
+    """
+    _backend().install_stop_handlers(loop, stop)
 
 
 def can_reexec() -> bool:

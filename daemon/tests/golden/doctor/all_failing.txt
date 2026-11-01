@@ -20,7 +20,7 @@
 ✘ codex: hooki: brak hooków: SessionStart, UserPromptSubmit, PermissionRequest, PostToolUse, Stop, Interrupt, SessionEnd (zerknij codex-hooks install)
 ✘ codex: zaufanie hooków: Codex: nie znaleziono programu
 ✘ codex: demon: gniazdo nie odpowiada (ConnectionRefusedError)
-✘ media (spotify): brak szyny sesji DBus
+✘ media (spotify): DBus: brak szyny sesji
 ✘ mic: pactl: kod wyjścia 1
 ✘ statystyki komputera: Brak odczytu /proc/stat
 ✘ Discord: brak szyny sesji DBus

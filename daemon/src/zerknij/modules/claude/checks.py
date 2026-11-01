@@ -27,6 +27,7 @@ from zerknij.modules.claude.usage import (
     parse_usage,
     read_credentials,
 )
+from zerknij.platform import hook_script as forwarders
 
 MISSING = "—"
 
@@ -141,8 +142,14 @@ def check_claude_hooks(client_url: str) -> Check:
             {"script": str(script)},
             hint_code="claude.hint.hooks_install",
         )
-    if shutil.which("curl") is None:
-        return Check("claude.check_name.hooks", False, "claude.check.curl_missing")
+    for program in forwarders.required_programs():
+        if shutil.which(program) is None:
+            return Check(
+                "claude.check_name.hooks",
+                False,
+                "claude.check.program_missing",
+                {"program": program},
+            )
     params: dict[str, Param] = {"count": len(hooks.HOOK_EVENTS), "script": str(script)}
     return Check("claude.check_name.hooks", True, "claude.check.hooks_ok", params)
 

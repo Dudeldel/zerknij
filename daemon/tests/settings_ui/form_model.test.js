@@ -288,7 +288,9 @@ test("defaults: schema defaults, factory defaults as exported, none as undefined
   const claude = describe("claude");
   assert.equal(child(claude, "ccusage_command").default.length > 0, true);
   assert.equal(child(claude, "credentials_file").default, "/home/user/.claude/.credentials.json");
-  assert.deepEqual(child(describe("browser"), "chrome_command").default, ["google-chrome"]);
+  // `null`: the platform's browser (an optional field whose default is none).
+  const chrome = child(describe("browser"), "chrome_command");
+  assert.deepEqual([chrome.default, chrome.hasDefault], [null, true]);
 });
 
 test("required fields of the fixture's sections", () => {

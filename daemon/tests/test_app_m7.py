@@ -56,6 +56,8 @@ from zerknij.platform.linux.launcher import LinuxLauncher
 from zerknij.platform.linux.terminal import MARKER_ENV, LinuxTerminal, terminal_argv
 from zerknij.platform.terminal import TerminalTabSpec
 
+pytestmark = pytest.mark.linux_only
+
 # Fake `pgrep -x`: a process runs if its name is a line of the `running` file (last argument).
 PGREP_SCRIPT = '#!/bin/sh\nfor last; do :; done\ngrep -qxF -- "$last" {running}\n'
 URLS = ["https://mail.google.com/mail/u/?authuser=ja@example.invalid", "https://chat.google.com/"]

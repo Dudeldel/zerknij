@@ -6,7 +6,6 @@ secrets) is `core/hook_files.py`; here are Claude's events, entry, script and co
 """
 
 import argparse
-import shlex
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +15,7 @@ from zerknij import paths
 from zerknij.core import hook_files
 from zerknij.core.hook_files import HooksError, InstallResult, UninstallResult
 from zerknij.core.modules import CommandContext, CommandSpec
+from zerknij.platform import hook_script as forwarders
 
 __all__ = [
     "CLAUDE_HOOKS_COMMAND",
@@ -43,6 +43,9 @@ HOOK_EVENTS: tuple[str, ...] = (
     "SessionEnd",
 )
 HOOK_URL_PATH = "/hooks/claude"
+SCRIPT_TITLE = (
+    "Claude Code hook for the Zerknij daemon (spec §7.12), from `zerknij claude-hooks install`."
+)
 
 
 def hook_url(client_url: str) -> str:
@@ -52,22 +55,11 @@ def hook_url(client_url: str) -> str:
 
 def hook_command(script: Path) -> str:
     """Command of the hook entry; `install` and `uninstall` recognize our entry by it."""
-    return shlex.quote(str(script))
+    return forwarders.hook_command(script)
 
 
 def hook_script(token_file: Path, url: str) -> str:
-    token = shlex.quote(str(token_file))
-    return (
-        "#!/bin/sh\n"
-        "# Claude Code hook for the Zerknij daemon (spec §7.12),"
-        " from `zerknij claude-hooks install`.\n"
-        # `-q` (first option) skips ~/.curlrc, and `--noproxy '*'` skips proxies from environment
-        # variables: the hook body (prompt, tool output) and the token go only to the daemon.
-        "curl -q --noproxy '*' -s -m 1 -X POST"
-        f' -H "Authorization: Bearer $(cat {token} 2>/dev/null)"'
-        " -H 'Content-Type: application/json' --data-binary @- "
-        f"{shlex.quote(url)} >/dev/null 2>&1; exit 0\n"
-    )
+    return forwarders.forwarder_script(token_file, url, title=SCRIPT_TITLE)
 
 
 def _is_ours(command: str) -> hook_files.IsOurs:

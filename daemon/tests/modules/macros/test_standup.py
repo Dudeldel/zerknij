@@ -51,6 +51,8 @@ from zerknij.modules.macros.standup import (
     ticket_pattern,
 )
 
+pytestmark = pytest.mark.linux_only
+
 REGEX = BranchConfig().pattern
 SEARCH = SITE + "/rest/api/3/search/jql"
 DEFAULT_DAYS: list[Weekday] = ["mon", "tue", "wed", "thu", "fri"]

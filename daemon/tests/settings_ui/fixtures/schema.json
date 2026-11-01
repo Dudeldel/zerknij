@@ -786,14 +786,19 @@
         "additionalProperties": false,
         "properties": {
           "chrome_command": {
-            "default": [
-              "google-chrome"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "items": {
-              "type": "string"
-            },
-            "title": "Chrome Command",
-            "type": "array"
+            "default": null,
+            "title": "Chrome Command"
           },
           "meet": {
             "$ref": "#/$defs/MeetConfig",

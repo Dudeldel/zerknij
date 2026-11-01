@@ -1,5 +1,7 @@
 """The `claude` section through the config loader."""
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,8 +21,12 @@ def test_claude_defaults(tmp_path: Path) -> None:
     # `CLAUDE_CONFIG_DIR` is set by the autouse `isolated_home` in conftest.py.
     assert claude.credentials_file == tmp_path / "claude" / ".credentials.json"
     assert claude.usage_interval_s == 120
-    nvm_bin = Path.home() / ".nvm" / "versions" / "node" / "v20.20.2" / "bin"
-    assert claude.ccusage_command == [str(nvm_bin / "node"), str(nvm_bin / "ccusage")]
+    if sys.platform == "win32":  # npm's global packages under `%APPDATA%` (W14, LC3)
+        cli = Path(os.environ["APPDATA"]) / "npm" / "node_modules" / "ccusage" / "src" / "cli.js"
+        assert claude.ccusage_command == ["node", str(cli)]
+    else:
+        nvm_bin = Path.home() / ".nvm" / "versions" / "node" / "v20.20.2" / "bin"
+        assert claude.ccusage_command == [str(nvm_bin / "node"), str(nvm_bin / "ccusage")]
     assert claude.stats_interval_s == 600
 
 
@@ -69,6 +75,7 @@ def test_empty_ccusage_command_message_is_readable(tmp_path: Path) -> None:
     assert "Value error" not in str(excinfo.value)
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_has_claude_section() -> None:
     claude = load_config(REPO / "config.example.yaml").section(CLAUDE_SECTION)
     assert claude.credentials_file == Path.home() / ".claude" / ".credentials.json"

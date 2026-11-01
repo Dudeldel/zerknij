@@ -34,15 +34,16 @@ class MeetConfig(Strict):
 
 
 class BrowserConfig(Strict):
-    chrome_command: list[str] = Field(default_factory=lambda: ["google-chrome"])
+    # `None`: the platform's browser (`AppLauncher.browser_command`).
+    chrome_command: list[str] | None = None
     watch: BrowserWatch = Field(default_factory=BrowserWatch)
     unread_regex: str = r"\((\d+)\)"
     meet: MeetConfig = Field(default_factory=MeetConfig)
 
     @field_validator("chrome_command")
     @classmethod
-    def _check_chrome_command(cls, value: list[str]) -> list[str]:
-        if not value or "" in value:
+    def _check_chrome_command(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None and (not value or "" in value):
             raise custom_error(
                 "browser.error.chrome_command",
                 "chrome_command musi być niepustą listą niepustych napisów",

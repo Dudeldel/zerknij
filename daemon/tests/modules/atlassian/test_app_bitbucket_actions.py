@@ -2,9 +2,13 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.helpers.bitbucket_fixtures import CREDENTIALS, bitbucket_config
 from tests.helpers.config import make_secrets
 from tests.test_app import NO_BUS, make_daemon
+
+pytestmark = pytest.mark.linux_only
 
 BITBUCKET_ACTIONS = ["bitbucket.open", "branch.open_pr"]
 

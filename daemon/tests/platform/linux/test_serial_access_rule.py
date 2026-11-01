@@ -14,6 +14,9 @@ from zerknij.platform.linux import serial
 from zerknij.platform.linux.serial import LinuxSerialPorts
 from zerknij.platform.serial import AccessRule
 
+pytestmark = pytest.mark.linux_only  # udev rules of the Linux serial ports
+
+
 COMMAND = (
     f"echo {shlex.quote(RULE)} | sudo tee /etc/udev/rules.d/70-zerknij-esp.rules > /dev/null"
     " && sudo udevadm control --reload-rules && sudo udevadm trigger"

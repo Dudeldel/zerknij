@@ -2,7 +2,6 @@
 
 import asyncio
 import inspect
-import signal
 import sqlite3
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -172,7 +171,11 @@ class Daemon:
         self.hub = ClientHub(self.store, self.events, self.gate, self.registry, version=__version__)
         # Cover art: one `MediaArt` for the HTTP route and the USB link (shared memory of the last
         # cover).
-        self.media_art = MediaArt(self.new_http_client(), self._media_art_url)
+        self.media_art = MediaArt(
+            self.new_http_client(),
+            self._media_art_url,
+            local_art=None if self.platform.media is None else self._platform_art,
+        )
         # USB display (ESP display plan, D4): a daemon task alongside the server, not a source.
         self.usb_link: UsbDisplayLink | None = None
         if config.display_usb.enabled:
@@ -348,6 +351,12 @@ class Daemon:
         value = None if state is None or state.data is None else state.data.get("art_url")
         return value if isinstance(value, str) else None
 
+    async def _platform_art(self, art_url: str) -> tuple[bytes, str]:
+        """Art the platform holds (`MediaControl.art`); only used when the platform has `media`."""
+        media = self.platform.media
+        assert media is not None
+        return await media.art(art_url)
+
     def new_http_client(self) -> httpx.AsyncClient:
         """Own HTTP client for one integration (spec §11); `_release` closes all of them.
 
@@ -521,8 +530,9 @@ def _no_stop() -> None:
 async def run_daemon(
     config: Config, *, token: str, secrets: Secrets, db_path: Path, state_dir: Path
 ) -> bool:
-    """Runs until SIGTERM or SIGINT, or until a panel save restarts it (True: the caller starts
-    the daemon again, `processes.reexec()`). When it cannot start, it raises StartupError."""
+    """Runs until it is asked to stop (SIGTERM or SIGINT; Ctrl+C or Ctrl+Break on Windows), or
+    until a panel save restarts it (True: the caller starts the daemon again,
+    `processes.reexec()`). When it cannot start, it raises StartupError."""
     stop = asyncio.Event()
     restart = False
 
@@ -540,9 +550,7 @@ async def run_daemon(
         request_stop=stop.set,
         request_restart=request_restart if processes.can_reexec() else None,
     )
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, stop.set)
+    processes.install_stop_handlers(asyncio.get_running_loop(), stop.set)
     await daemon.start()
     await stop.wait()
     try:

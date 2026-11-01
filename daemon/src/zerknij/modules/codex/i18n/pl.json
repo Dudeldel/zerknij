@@ -1,7 +1,7 @@
 {
-  "codex.check.curl_missing": "brak curl w PATH",
   "codex.check.daemon_connected": "połączono",
   "codex.check.daemon_no_socket": "brak gniazda (Codex w tle nie działa)",
+  "codex.check.daemon_skipped": "pominięto: na tym systemie tylko hooki",
   "codex.check.daemon_unresponsive": "gniazdo nie odpowiada ({error})",
   "codex.check.hook_script": "skrypt hooka: {script}",
   "codex.check.hook_script_written": "skrypt hooka: {script} (zapisany)",
@@ -11,6 +11,7 @@
   "codex.check.hooks_not_visible": "Codex nie widzi hooków Zerknij",
   "codex.check.hooks_ok": "{count} hooków, skrypt {script}",
   "codex.check.hooks_present": "hooki Zerknij już zainstalowane w {hooks}",
+  "codex.check.program_missing": "brak {program} w PATH",
   "codex.check.script_outdated": "skrypt {script} nieaktualny",
   "codex.check.trust_modified": "zmienione od zaufania: {events}",
   "codex.check.trust_note": "zaufaj hookom w Codex: uruchom codex, wpisz /hooks i zaakceptuj hooki Zerknij",

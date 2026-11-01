@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 
 import aiohttp
+import pytest
 
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.serial import FakeSysfs, make_pty_pair
@@ -16,6 +17,8 @@ from zerknij.core.checks import Check
 from zerknij.platform.linux.serial import LinuxSerialPorts
 from zerknij.platform.serial import AccessRule, PortCandidate, SerialPortHandle
 from zerknij.usblink.frames import FrameType
+
+pytestmark = pytest.mark.linux_only
 
 
 async def health_display_usb(daemon: object) -> dict[str, object]:

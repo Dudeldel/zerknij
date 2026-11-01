@@ -39,6 +39,9 @@ from zerknij.modules.claude.store import ClaudeSessionStore
 from zerknij.modules.claude.usage import MISSING_MESSAGE, USAGE_URL
 from zerknij.platform import Platform
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 CLIENT_URL = "http://127.0.0.1:18767"
 FORM_HINT = "(popraw w formularzu modułu Claude)"
 

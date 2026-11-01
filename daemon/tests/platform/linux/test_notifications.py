@@ -49,6 +49,8 @@ from zerknij.platform.notifications import (
     NotifyReply,
 )
 
+pytestmark = pytest.mark.linux_only
+
 APP_URI = "application://discord_discord"
 MISSING_BUS = "unix:path=/nonexistent/zerknij-notifications-bus"
 ACCESS_DENIED = "org.freedesktop.DBus.Error.AccessDenied"

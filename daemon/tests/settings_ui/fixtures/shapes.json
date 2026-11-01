@@ -94,7 +94,7 @@
     ],
     [
       "chrome_command",
-      "string_list"
+      "optional"
     ],
     [
       "meet",

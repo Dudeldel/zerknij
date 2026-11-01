@@ -2,11 +2,15 @@
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from tests.settings.conftest import OpenApi
 from zerknij.settings.api import CONFIG_PATH, SCHEMA_PATH, VALIDATE_PATH
 from zerknij.settings.files import read_raw_files, revision
+
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
 
 CONFIG = """\
 version: 2

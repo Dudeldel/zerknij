@@ -25,6 +25,8 @@ from zerknij.platform.launcher import AppLauncher, LaunchError
 from zerknij.platform.linux import launcher, linux_platform
 from zerknij.platform.linux.launcher import LinuxLauncher
 
+pytestmark = pytest.mark.linux_only
+
 # Error-detection window in tests that wait for the fake to finish: the result then does not
 # depend on whether the fake (interpreter startup) finishes within the default 0.5 s.
 LONG_WINDOW_S = 5.0
@@ -85,7 +87,7 @@ class FakeSystemdRun:
         """Calls recorded by the fake; complete once `launch` has waited for it to finish."""
         if not self.record.exists():
             return []
-        return [json.loads(line) for line in self.record.read_text().splitlines()]
+        return [json.loads(line) for line in self.record.read_text(encoding="utf-8").splitlines()]
 
     def recorded_pids(self) -> list[int]:
         return [call["pid"] for call in self.calls()]
@@ -114,7 +116,7 @@ class FakeSystemdRun:
 def proc_state(pid: int) -> str | None:
     """Process state from /proc/<pid>/stat (`Z` is a zombie); None when there is no process."""
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except (FileNotFoundError, ProcessLookupError):
         return None
     return stat.rsplit(")", 1)[1].split()[0]
@@ -157,6 +159,10 @@ async def dry(
 def test_linux_platform_has_a_linux_launcher() -> None:
     app_launcher: AppLauncher | None = linux_platform().launcher
     assert isinstance(app_launcher, LinuxLauncher)
+
+
+def test_browser_command_is_google_chrome() -> None:
+    assert LinuxLauncher().browser_command() == ["google-chrome"]
 
 
 async def test_systemd_run_argv_is_exact(dry: FakeSystemdRun) -> None:

@@ -31,6 +31,7 @@ from zerknij.modules.google.auth import (
     SCOPES_IDENTITY,
     write_token_file,
 )
+from zerknij.platform import private_files
 
 FIX = "uruchom zerknij auth google --account work"
 
@@ -185,6 +186,7 @@ async def test_missing_file(token_path: Path) -> None:
     assert failure.message == f"Google (work): brak tokenu, {FIX}"
 
 
+@pytest.mark.linux_only  # Linux mode in the message
 async def test_wide_mode(token_path: Path) -> None:
     write_token_file(token_path, token_info())
     os.chmod(token_path, 0o644)
@@ -193,6 +195,7 @@ async def test_wide_mode(token_path: Path) -> None:
     assert failure.message == "Google (work): plik token-work.json ma uprawnienia 644, wymagane 600"
 
 
+@pytest.mark.linux_only  # Linux mode in the message
 async def test_mode_is_checked_on_every_call(token_path: Path) -> None:
     write_token_file(token_path, token_info())
     account = account_for(token_path, FakeRefresh())
@@ -200,6 +203,27 @@ async def test_mode_is_checked_on_every_call(token_path: Path) -> None:
     os.chmod(token_path, 0o640)
     failure = await failure_of(account, (SCOPE_CALENDAR,))
     assert failure.message == "Google (work): plik token-work.json ma uprawnienia 640, wymagane 600"
+
+
+def replace_with_plain_copy(path: Path) -> None:
+    """The same bytes in a new file with the directory's inherited ACL."""
+    plain = path.with_name("plain.json")
+    plain.write_bytes(path.read_bytes())
+    os.replace(plain, path)
+
+
+@pytest.mark.windows_only
+async def test_inherited_acl_is_checked_on_every_call(token_path: Path) -> None:
+    write_token_file(token_path, token_info())
+    account = account_for(token_path, FakeRefresh())
+    assert await account.access_token((SCOPE_CALENDAR,)) == OLD_TOKEN
+    replace_with_plain_copy(token_path)
+    failure = await failure_of(account, (SCOPE_CALENDAR,))
+    assert failure.kind is ErrorKind.AUTH
+    assert failure.message == (
+        "Google (work): plik token-work.json ma uprawnienia z dostępem dla innych (ACL), "
+        "wymagane tylko dla właściciela"
+    )
 
 
 @pytest.mark.parametrize(
@@ -213,6 +237,7 @@ async def test_mode_is_checked_on_every_call(token_path: Path) -> None:
 async def test_unreadable_file(token_path: Path, content: bytes) -> None:
     token_path.parent.mkdir(mode=0o700)
     fd = os.open(token_path, os.O_WRONLY | os.O_CREAT, 0o600)
+    private_files.apply_mode(fd, 0o600)
     os.write(fd, content)
     os.close(fd)
     failure = await failure_of(account_for(token_path, FakeRefresh()), (SCOPE_CALENDAR,))

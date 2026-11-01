@@ -3,7 +3,7 @@
   "browser.error.regex_invalid": "invalid regular expression: {reason}",
   "browser.error.unread_regex_group": "the expression must have a group with the number, e.g. \\((\\d+)\\)",
   "browser.error.watch_pattern": "invalid pattern {pattern}: expected https://host/path, e.g. https://www.facebook.com/messages/*",
-  "browser.field.chrome_command.help": "The program and arguments that open an address in Chrome.",
+  "browser.field.chrome_command.help": "The program and arguments that open an address in Chrome; empty: Chrome, on Windows Chrome or Edge.",
   "browser.field.chrome_command.label": "Chrome command",
   "browser.field.meet.camera.help": "Join with the camera on.",
   "browser.field.meet.camera.label": "Camera on",

@@ -50,6 +50,10 @@ class AppLauncher(Protocol):
         """Names of the user's processes (a hint for the `skip_if_running` name)."""
         ...
 
+    def browser_command(self) -> list[str] | None:
+        """The browser that opens URLs (the program and its fixed arguments); `None`: none found."""
+        ...
+
     async def service_path(self) -> str | None:
         """`PATH` of the user service manager (the service launches with it); `None` if unknown."""
         ...

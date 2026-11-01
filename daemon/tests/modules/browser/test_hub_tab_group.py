@@ -24,6 +24,8 @@ from zerknij.modules.browser.hub import (
 from zerknij.platform.launcher import LaunchError
 from zerknij.platform.linux.launcher import LAUNCH_CHECK_S
 
+pytestmark = pytest.mark.linux_only
+
 URLS = [
     "https://mail.google.com/",
     "https://chat.google.com/",

@@ -28,6 +28,9 @@ from zerknij.settings.api import SCHEMA_PATH, core_model
 from zerknij.settings.schema_export import secret_paths, section_schema
 from zerknij.settings.shapes import Shape, _children, shape_of, unsupported_paths
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 FIXTURE = Path(__file__).parents[1] / "settings_ui" / "fixtures" / "schema.json"
 SHAPES_FIXTURE = FIXTURE.with_name("shapes.json")
 

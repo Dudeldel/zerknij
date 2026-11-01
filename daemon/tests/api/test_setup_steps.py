@@ -25,6 +25,8 @@ from zerknij.core.i18n import Message
 from zerknij.core.setup import CopyValue, StepOutcome
 from zerknij.i18n import core_catalog
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
 
 @pytest.fixture
 def token_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:

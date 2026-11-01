@@ -31,6 +31,10 @@ from zerknij.modules.codex.watcher import (
     probe_daemon,
 )
 
+# A Unix socket server and client; Windows has no watcher (W15, LX2): test_checks.py and
+# test_manifest.py.
+pytestmark = pytest.mark.linux_only
+
 RECORDINGS = Path(__file__).parent / "recordings"
 THREAD = "00000000-0000-7000-8000-000000000001"
 MARKER = "TAJNA-TRESC-WATEK"

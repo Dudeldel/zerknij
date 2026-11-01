@@ -12,6 +12,8 @@ from zerknij.modules.media.checks import check_media
 from zerknij.modules.media.config import MediaConfig
 from zerknij.platform.linux.media import LinuxMediaControl
 
+pytestmark = pytest.mark.linux_only
+
 PLAYER = MediaConfig(player="testplayer")
 NO_SESSION_BUS = "unix:path=/nonexistent/ds-doctor-desktop-session"
 
@@ -39,7 +41,7 @@ async def test_media_without_session_bus(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
     assert (
         line(await check_media(MediaConfig(), LinuxMediaControl()))
-        == "✘ media (spotify): brak szyny sesji DBus"
+        == "✘ media (spotify): DBus: brak szyny sesji"
     )
 
 

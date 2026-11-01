@@ -15,6 +15,8 @@ from zerknij.platform.launcher import LaunchError
 from zerknij.settings.access import PANEL_UNAVAILABLE_MESSAGE, LoginCodes
 from zerknij.ui_launch import SETTINGS_START_FILE
 
+pytestmark = pytest.mark.linux_only  # the Linux launcher of tests/test_ui_launch.py
+
 
 @pytest.fixture
 def state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:

@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import sys
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -12,6 +13,7 @@ import respx
 
 from tests.helpers.clock import FakeClock
 from tests.helpers.doctor_lines import line, name
+from tests.helpers.processes import script_argv
 from tests.modules.claude.test_usage import EXPIRED_AT, write_credentials
 from tests.modules.claude.test_usage import TOKEN as CLAUDE_TOKEN
 from tests.modules.claude.test_usage import fixture as usage_fixture
@@ -49,11 +51,10 @@ def fixed_clock() -> FakeClock:
 
 
 def fake_ccusage(directory: Path, body: str) -> list[str]:
-    """Fake ccusage in tmp_path: the real ccusage does not start in tests."""
+    """Fake ccusage in tmp_path (Python, `body` its code): the real ccusage does not start."""
     script = directory / "ccusage-fake"
-    script.write_text(f"#!/bin/sh\n{body}\n")
-    script.chmod(0o700)
-    return [str(script)]
+    script.write_text(f"#!{sys.executable}\nimport sys\n{body}\n", encoding="utf-8")
+    return script_argv(script)
 
 
 def claude_config(credentials: Path, command: list[str] | None = None) -> ClaudeConfig:
@@ -181,14 +182,14 @@ async def test_check_claude_usage_without_credentials_file(
 
 async def test_check_ccusage_reports_costs(tmp_path: Path) -> None:
     clock = FakeClock(datetime(2026, 10, 2, 12, 0, tzinfo=TZ))
-    command = fake_ccusage(tmp_path, f"cat '{CCUSAGE_FIXTURE}'")
+    command = fake_ccusage(tmp_path, f"sys.stdout.write(open({str(CCUSAGE_FIXTURE)!r}).read())")
     check = await check_ccusage(claude_config(tmp_path / "c.json", command), clock=clock)
     detail = "dziś: 300 000 tokenów, $1.25; miesiąc: $13.60 (szacunek po cenach API)"
     assert line(check) == f"✔ claude: ccusage: {detail}"
 
 
 async def test_check_ccusage_exit_code(tmp_path: Path) -> None:
-    command = fake_ccusage(tmp_path, "echo tajne >&2; exit 1")
+    command = fake_ccusage(tmp_path, "sys.stderr.write('tajne'); sys.exit(1)")
     check = await check_ccusage(claude_config(tmp_path / "c.json", command), clock=FakeClock())
     assert line(check) == "✘ claude: ccusage: ccusage: kod wyjścia 1"
 
@@ -252,9 +253,14 @@ def test_check_claude_hooks_stale_script(change: str) -> None:
     install_hooks()
     script = paths.claude_hook_script()
     if change == "mode":
-        script.chmod(0o755)
+        if sys.platform == "win32":  # a new file: the directory's inherited ACL, not owner-only
+            content = script.read_bytes()
+            script.unlink()
+            script.write_bytes(content)
+        else:
+            script.chmod(0o755)
     elif change == "content":
-        script.write_text(script.read_text() + "# zmiana\n")
+        script.write_text(script.read_text(encoding="utf-8") + "# zmiana\n", encoding="utf-8")
     else:
         script.unlink()
     assert line(check_claude_hooks(DEFAULT_URL)) == f"✘ claude: hooki: {stale_script_detail()}"
@@ -278,6 +284,15 @@ def test_check_claude_hooks_bad_json() -> None:
     assert settings.read_text(encoding="utf-8") == '{"hooks": '
 
 
+@pytest.mark.windows_only
+def test_check_claude_hooks_needs_no_program_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The PowerShell script needs no `curl` (W14)."""
+    install_hooks()
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    assert check_claude_hooks(DEFAULT_URL).ok
+
+
+@pytest.mark.linux_only  # the sh script's curl
 def test_check_claude_hooks_without_curl(monkeypatch: pytest.MonkeyPatch) -> None:
     install_hooks()
     monkeypatch.setattr(shutil, "which", lambda name: None)
@@ -291,7 +306,7 @@ async def test_module_checks_are_one_line_each_in_todays_order(
     credentials = tmp_path / ".credentials.json"
     write_credentials(credentials)
     respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage_fixture()))
-    command = fake_ccusage(tmp_path, f"cat '{CCUSAGE_FIXTURE}'")
+    command = fake_ccusage(tmp_path, f"sys.stdout.write(open({str(CCUSAGE_FIXTURE)!r}).read())")
     install_hooks()
     issued: list[httpx.AsyncClient] = []
 

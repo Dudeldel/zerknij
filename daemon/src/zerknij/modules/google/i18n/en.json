@@ -3,7 +3,7 @@
   "google.check.calendar_ok": "{count} Meet meetings within 24 h",
   "google.check.chat_ok": "{count} spaces",
   "google.check.client_missing": "OAuth client file {path} is missing (see docs/setup.md)",
-  "google.check.client_mode": "client file {path} has permissions {mode}: chmod 600 {path}",
+  "google.check.client_mode": "client file {path} has permissions {mode}: {fix}",
   "google.check.client_unreadable": "cannot read the OAuth client file {path}: {reason}",
   "google.check.disabled": "disabled (no google.calendar, google.chat or google.tasks section)",
   "google.check.tasks_ok": "{count} lists",

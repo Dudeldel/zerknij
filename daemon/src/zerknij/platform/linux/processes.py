@@ -1,10 +1,14 @@
 """Process groups: a new session per child (pgid equal to pid), SIGKILL for the whole group."""
 
+import sys
+
+assert sys.platform == "linux"
+
 import asyncio
 import contextlib
 import os
 import signal
-import sys
+from collections.abc import Callable
 from typing import Any, NoReturn
 
 
@@ -28,3 +32,8 @@ def reexec() -> NoReturn:
     sys.stdout.flush()
     sys.stderr.flush()
     os.execv(sys.executable, sys.orig_argv)
+
+
+def install_stop_handlers(loop: asyncio.AbstractEventLoop, stop: Callable[[], None]) -> None:
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop)

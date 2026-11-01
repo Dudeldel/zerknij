@@ -13,6 +13,7 @@ import yaml
 
 from zerknij.config import ConfigError, config_from_raw, parse_config_text
 from zerknij.config_files import dump_yaml, sync_dir, write_temp
+from zerknij.platform import private_files
 from zerknij.secrets import (
     SecretsError,
     parse_secrets_text,
@@ -160,7 +161,8 @@ def _config_rewrite(path: Path) -> _Rewrite | None:
     # What will be on disk must load: validate the dumped text, not the in-memory dict.
     config_from_raw(_read_back(path, data, migrated, ConfigError), source=str(path))
     _refuse_symlink(path, ConfigError)
-    mode = stat.S_IMODE(path.stat().st_mode)
+    # Permission bits as they are (on Windows only the read-only bit, which `apply_mode` ignores).
+    mode = path.stat().st_mode & 0o7777
     return _Rewrite(
         path,
         original,
@@ -177,10 +179,10 @@ def _config_rewrite(path: Path) -> _Rewrite | None:
 
 def _secrets_rewrite(path: Path) -> _Rewrite | None:
     try:
-        mode = stat.S_IMODE(path.stat().st_mode)
+        private = private_files.is_private(path)
     except OSError:
         return None
-    if mode & 0o077:
+    if not private:
         # load_secrets reports it; a rewrite must not quietly fix the mode of exposed tokens.
         return None
     loaded = _load_raw(path, parse_secrets_text)
@@ -292,7 +294,7 @@ def _write_backup(rewrite: _Rewrite) -> Path:
             raise rewrite.error(_backup_failed(path, backup, exc)) from None
         try:
             with os.fdopen(fd, "wb") as handle:
-                os.fchmod(handle.fileno(), rewrite.backup_mode)
+                private_files.apply_mode(handle.fileno(), rewrite.backup_mode)
                 handle.write(rewrite.original)
                 handle.flush()
                 os.fsync(handle.fileno())

@@ -2,9 +2,13 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.modules.google.test_app import PRIVATE_EMAIL, google_sections
 from tests.test_app import NO_BUS, make_daemon
 from zerknij.modules.google.config import CalendarConfig, GoogleAccountConfig
+
+pytestmark = pytest.mark.linux_only
 
 
 def test_meet_join_registered_with_google_sections(tmp_path: Path) -> None:

@@ -24,6 +24,8 @@ from zerknij.modules import browser as browser_module
 from zerknij.modules.browser import hub as browser_mod
 from zerknij.modules.browser.hub import ExtensionUrlOpener
 
+pytestmark = pytest.mark.linux_only
+
 ISSUE_URL = f"{SITE}/browse/DEMO-101"
 
 

@@ -17,6 +17,8 @@ from zerknij.platform.linux import linux_platform
 from zerknij.platform.linux.session_lock import LinuxSessionLock
 from zerknij.platform.session_lock import SessionLock
 
+pytestmark = pytest.mark.linux_only
+
 
 @pytest.fixture
 def silent_socket() -> Iterator[tuple[socket.socket, str]]:

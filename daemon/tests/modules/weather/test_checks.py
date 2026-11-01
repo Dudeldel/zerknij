@@ -9,14 +9,15 @@ import respx
 
 from tests.helpers.config import make_config
 from tests.helpers.doctor_lines import line, lines, names
-from tests.helpers.platform import fake_platform
+from tests.helpers.platform import fake_platform, windows_session_unreadable
 from tests.modules.weather.test_source import forecast
-from tests.test_doctor import NO_SESSION_BUS, NO_SYSTEM_BUS
 from zerknij import __version__
 from zerknij.doctor import module_checks, run_checks
 from zerknij.modules.weather import MODULE
 from zerknij.modules.weather.client import FORECAST_URL
 
+NO_SYSTEM_BUS = "unix:path=/nonexistent/zerknij-doctor-system-bus"
+NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-doctor-session-bus"
 CONFIG = make_config(weather={"latitude": 52.23, "longitude": 21.01})
 
 
@@ -56,15 +57,13 @@ async def test_weather_line_follows_lock_detection(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", NO_SYSTEM_BUS)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", NO_SESSION_BUS)
+    windows_session_unreadable(monkeypatch)
     monkeypatch.setattr(shutil, "which", lambda name: None)
     respx_mock.get(FORECAST_URL).mock(return_value=httpx.Response(200, json=forecast()))
     found = names(await run_checks())
-    assert found[:5] == [
-        "config",
-        "token API",
-        "sekrety",
-        "blokada: logind",
-        "blokada: GNOME ScreenSaver",
-    ]
-    assert found.index("pogoda") > 4
+    assert found[:3] == ["config", "token API", "sekrety"]
+    lock_lines = [name for name in found if name.startswith("blokada")]
+    assert lock_lines  # the platform's own lines (logind and GNOME on Linux, WTS on Windows)
+    assert found[3 : 3 + len(lock_lines)] == lock_lines
+    assert found.index("pogoda") > 2 + len(lock_lines)
     assert "moduł weather" not in found

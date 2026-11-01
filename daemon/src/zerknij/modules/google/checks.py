@@ -4,8 +4,6 @@ The result goes only to the user's terminal, so it may carry Tasks list names; e
 from `SourceFailure` anyway (without response content and secrets).
 """
 
-import os
-import stat
 from collections.abc import Awaitable, Callable
 
 import httpx
@@ -22,6 +20,7 @@ from zerknij.modules.google.calendar import LOOKAHEAD, LOOKBACK, CalendarClient,
 from zerknij.modules.google.chat import ChatClient
 from zerknij.modules.google.config import GoogleAccountName, GoogleSection
 from zerknij.modules.google.tasks import TasksClient
+from zerknij.platform import private_files
 
 AccountFactory = Callable[[GoogleAccountName], GoogleAccount]
 TopicCheck = Callable[[GoogleSection, httpx.AsyncClient, GoogleAccount], Awaitable[Check]]
@@ -52,14 +51,16 @@ def _used_accounts(google: GoogleSection) -> list[GoogleAccountName]:
 def _client_file_problem(name: GoogleAccountName) -> Message | None:
     path = paths.google_client_file(name)
     try:
-        mode = stat.S_IMODE(os.stat(path).st_mode)
+        correct = private_files.has_mode(path, 0o600)
+        permissions = "" if correct else private_files.describe(path)
     except FileNotFoundError:
         return Message("google.check.client_missing", {"path": str(path)})
     except OSError as exc:
         reason = exc.strerror or type(exc).__name__
         return Message("google.check.client_unreadable", {"path": str(path), "reason": reason})
-    if mode != 0o600:
-        return Message("google.check.client_mode", {"path": str(path), "mode": f"{mode:o}"})
+    if not correct:
+        params = {"path": str(path), "mode": permissions, "fix": private_files.fix_hint(path)}
+        return Message("google.check.client_mode", params)
     return None
 
 

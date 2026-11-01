@@ -2,9 +2,13 @@
 
 from pathlib import Path
 
+import pytest
+
 from tests.test_app import NO_BUS, make_daemon, private_bus_platform
 from zerknij.app import Daemon
 from zerknij.core.topics import TopicStatus
+
+pytestmark = pytest.mark.linux_only
 
 ACTIONS = {"mic.toggle_mute", "mic.set_mute"}
 

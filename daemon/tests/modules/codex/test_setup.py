@@ -28,6 +28,9 @@ from zerknij.modules.codex.appserver import NOT_FOUND, NOT_LOGGED_IN, TIMEOUT
 from zerknij.platform import Platform
 from zerknij.settings.wizard import WAIT_POLL_TIMEOUT_S
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 # The settings API fixtures, for the whole wizard over the engine.
 open_api = settings_conftest.open_api
 config_dir = settings_conftest.config_dir

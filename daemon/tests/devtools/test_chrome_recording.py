@@ -25,6 +25,7 @@ from zerknij.devtools.chrome_recording import (
     record,
     recorder_app,
 )
+from zerknij.platform import private_files
 
 AiohttpClient = Callable[[web.Application], Awaitable[TestClient[Any, Any]]]
 
@@ -169,6 +170,9 @@ async def run_session(port: int, tabs_frames: int) -> None:
             await ws.send_json({"v": 1, "type": "tabs", "tabs": TABS_1})
 
 
+# Notes from stdin use `loop.add_reader`, which the Windows Proactor loop lacks (W16: extensions
+# end to end); the file modes are Linux too.
+@pytest.mark.linux_only
 async def test_record_writes_private_jsonl_and_survives_stdin_eof(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], closed_pipe: Callable[[str], int]
 ) -> None:
@@ -352,6 +356,23 @@ def run_anonymize(raw: Path, tmp_path: Path, *allow: str) -> tuple[Path, int]:
     return out, code
 
 
+@pytest.mark.windows_only
+def test_anonymize_mapping_is_owner_only(raw_dir: Path, tmp_path: Path) -> None:
+    out, code = run_anonymize(raw_dir, tmp_path)
+    assert code == 0
+    assert private_files.is_private(raw_dir / chrome_recording.MAPPING_FILE)
+    for path in out.iterdir():
+        assert not private_files.is_private(path), path  # 0644: the inherited ACL
+
+
+@pytest.mark.windows_only
+def test_new_recording_file_is_owner_only(tmp_path: Path) -> None:
+    with chrome_recording._open_new(tmp_path / "tabs-1.jsonl", 0o600) as handle:
+        handle.write("{}")
+    assert private_files.is_private(tmp_path / "tabs-1.jsonl")
+
+
+@pytest.mark.linux_only  # file modes; Windows: test_anonymize_mapping_is_owner_only
 def test_anonymize_removes_every_secret_value_and_keeps_structure(
     raw_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

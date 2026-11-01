@@ -17,6 +17,7 @@ def test_ui_defaults_to_no_dir() -> None:
 
 def test_dir_is_expanded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # `~` on Windows
     assert UiConfig(dir=Path("~/display/build-web")).dir == tmp_path / "display" / "build-web"
 
 
@@ -42,6 +43,7 @@ def test_unknown_key_is_rejected() -> None:
         Config.model_validate({"ui": {"dir": "/tmp/x", "port": 1}})
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_sets_ui_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     config = load_config(REPO / "config.example.yaml")
@@ -55,6 +57,7 @@ def test_display_usb_enabled_by_default_and_strict() -> None:
         Config.model_validate({"display_usb": {"enabled": True, "port": "/dev/ttyACM0"}})
 
 
+@pytest.mark.linux_only  # config.example.yaml has POSIX paths; its Windows examples come in W16
 def test_example_config_enables_display_usb(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -1,5 +1,7 @@
 """`make_config` and `make_secrets`: from v1-style keyword arguments, through the real loaders."""
 
+import re
+import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -31,3 +33,15 @@ def make_config(
 def make_secrets(**kwargs: Any) -> Secrets:
     """v1 keywords (`jira=`, `bitbucket=`) with `AtlassianCredentials` or plain mappings."""
     return secrets_from_raw(migrate_secrets_1_to_2(kwargs), source="test")
+
+
+# Absolute-path prefix of the fixtures' POSIX paths (`/home/user/...`): on Windows a path needs a
+# drive to be absolute.
+ABS = "C:" if sys.platform == "win32" else ""
+# A short absolute path, valid on both systems.
+R = f"{ABS}/r"
+
+
+def absolute_paths(text: str) -> str:
+    """`text` with the POSIX roots `/home/` and `/tmp/` made absolute on Windows (a no-op elsewhere)."""
+    return re.sub(r"(?<![\w.:/])/(home|tmp)/", rf"{ABS}/\1/", text) if ABS else text

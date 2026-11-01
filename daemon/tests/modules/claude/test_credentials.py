@@ -3,6 +3,7 @@
 import json
 import os
 import stat
+import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -127,12 +128,13 @@ def test_missing_file(tmp_path: Path) -> None:
 def test_directory_instead_of_file(tmp_path: Path) -> None:
     path = tmp_path / ".credentials.json"
     path.mkdir()
-    assert fail(path).message == (
-        "Nie można odczytać pliku poświadczeń Claude Code (IsADirectoryError)"
-    )
+    # Windows refuses to open a directory as a file with "access denied".
+    error = "PermissionError" if sys.platform == "win32" else "IsADirectoryError"
+    assert fail(path).message == f"Nie można odczytać pliku poświadczeń Claude Code ({error})"
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root czyta plik bez praw")
+@pytest.mark.linux_only  # a file mode of 000; Windows has ACLs instead
+@pytest.mark.skipif(getattr(os, "geteuid", lambda: -1)() == 0, reason="root czyta plik bez praw")
 def test_file_without_permissions(tmp_path: Path) -> None:
     path = write(tmp_path, json.dumps(valid_document()))
     path.chmod(0o000)

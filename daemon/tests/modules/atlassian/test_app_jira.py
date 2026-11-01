@@ -13,6 +13,8 @@ from zerknij.core.topics import TopicStatus
 from zerknij.modules.atlassian.jira import JiraSearchService
 from zerknij.secrets import Secrets
 
+pytestmark = pytest.mark.linux_only
+
 
 async def test_jira_section_creates_client_and_topic(tmp_path: Path) -> None:
     factory = RecordingFactory()

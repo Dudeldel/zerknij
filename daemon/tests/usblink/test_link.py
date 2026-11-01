@@ -18,6 +18,8 @@ from zerknij.usblink import transport
 from zerknij.usblink.frames import FrameType, HelloStatus, encode_frame
 from zerknij.usblink.session import UsbSession
 
+pytestmark = pytest.mark.linux_only
+
 
 def count_opens(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     opened: list[Path] = []

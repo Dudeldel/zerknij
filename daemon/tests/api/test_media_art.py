@@ -32,6 +32,8 @@ from zerknij.core.store import StateStore
 from zerknij.modules.media.source import MediaData
 from zerknij.sources.session_logic import SessionData, SessionStateName
 
+pytestmark = pytest.mark.linux_only
+
 TOKEN = "a" * 40
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 PATH = "/api/v1/media/art"

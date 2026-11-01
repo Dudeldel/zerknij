@@ -25,6 +25,8 @@ from zerknij.modules.mic.source import CHECK_INTERVAL_S, MicSource
 from zerknij.platform.linux.microphone import LinuxMicrophone
 from zerknij.platform.microphone import Microphone, MicrophoneError
 
+pytestmark = pytest.mark.linux_only
+
 Env = tuple[StateStore, MicSource, FakePactl]
 
 

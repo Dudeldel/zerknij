@@ -16,6 +16,8 @@ from zerknij.core.db import Database
 from zerknij.core.topics import TopicStatus
 from zerknij.secrets import Secrets
 
+pytestmark = pytest.mark.linux_only
+
 
 async def test_bitbucket_section_creates_client_and_topic(tmp_path: Path) -> None:
     factory = RecordingFactory()

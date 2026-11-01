@@ -93,7 +93,7 @@ def membership(space_id: str, user: str, display_name: str | None) -> dict[str, 
 
 
 def load_fixture(name: str) -> Any:
-    return json.loads((FIXTURES / name).read_text())
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 def _error(status: int) -> httpx.Response:

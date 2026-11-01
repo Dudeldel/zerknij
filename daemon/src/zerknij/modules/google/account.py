@@ -8,7 +8,6 @@ how to fix it; the token server's response content goes at most to the log.
 
 import asyncio
 import os
-import stat
 from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any
@@ -24,6 +23,7 @@ from zerknij.core.http import TOTAL_TIMEOUT_S
 from zerknij.core.topics import ErrorKind
 from zerknij.modules.google.auth import GoogleTokenError, read_token_file
 from zerknij.modules.google.config import GoogleAccountName
+from zerknij.platform import private_files
 
 log = structlog.get_logger(__name__)
 
@@ -171,16 +171,17 @@ class GoogleAccount:
         """File checks on every call; loading when the file changed."""
         try:
             status = os.stat(self._token_path)
+            private = private_files.is_private(self._token_path)
+            permissions = "" if private else private_files.describe(self._token_path)
         except FileNotFoundError:
             self._forget()
             raise self._auth_failure("brak tokenu") from None
         except OSError:
             self._forget()
             raise self._auth_failure("nieczytelny plik tokenu") from None
-        mode = stat.S_IMODE(status.st_mode)
-        if mode & 0o077:
+        if not private:
             self._forget()
-            raise self._mode_failure(mode)
+            raise self._mode_failure(permissions)
         key = (status.st_ino, status.st_mtime_ns, status.st_size)
         if self._credentials is None or key != self._file_key:
             self._load(key)
@@ -193,9 +194,11 @@ class GoogleAccount:
             raise self._auth_failure("token bez wymaganych uprawnień")
         return self._credentials
 
-    def _mode_failure(self, mode: int) -> SourceFailure:
+    def _mode_failure(self, permissions: str) -> SourceFailure:
         return self._auth_failure(
-            f"plik token-{self.name}.json ma uprawnienia {mode:o}, wymagane 600", fix=False
+            f"plik token-{self.name}.json ma uprawnienia {permissions}, "
+            f"wymagane {private_files.required()}",
+            fix=False,
         )
 
     def _load(self, key: FileKey) -> None:

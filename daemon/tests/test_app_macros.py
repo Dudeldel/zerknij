@@ -31,6 +31,8 @@ from zerknij.core.actions import ActionError
 from zerknij.modules.macros.config import MacroBoardConfig, MacroConfig
 from zerknij.modules.macros.model import MacrosData
 
+pytestmark = pytest.mark.linux_only
+
 DEMO = MacroConfig.model_validate(
     {
         "id": "demo",

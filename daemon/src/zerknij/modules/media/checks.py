@@ -21,8 +21,15 @@ async def check_media(config: MediaConfig, media: MediaControl | None) -> Check:
         )
     try:
         running = await media.player_running(config.player)
-    except MediaError:
-        return Check("media.check_name", False, "check.no_session_bus", name_params=name_params)
+    except MediaError as exc:
+        # Built from constants by the platform (spec: Windows plan, notes item 19).
+        return Check(
+            "media.check_name",
+            False,
+            "check.message",
+            {"message": exc.message},
+            name_params=name_params,
+        )
     if not running:
         return Check("media.check_name", True, "media.check.not_running", name_params=name_params)
     return Check("media.check_name", True, "media.check.running", name_params=name_params)

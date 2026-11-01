@@ -22,6 +22,8 @@ from zerknij.modules._template.config import ExampleConfig
 from zerknij.modules._template.secrets import ExampleSecrets
 from zerknij.secrets import Secrets
 
+pytestmark = pytest.mark.linux_only
+
 MODULES = [*BUILTIN_MODULES, TEMPLATE_MODULE]
 SECRETS = Secrets(sections={"example": ExampleSecrets(api_token=TOKEN)})
 LEAK_MARKER = "SEKRET"

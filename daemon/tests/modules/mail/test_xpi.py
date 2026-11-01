@@ -8,6 +8,7 @@ import pytest
 
 from zerknij import paths
 from zerknij.modules.mail.xpi import FIXED_TIME, XPI_NAME, build_xpi, xpi_target
+from zerknij.platform import private_files
 
 
 def tree(root: Path, files: dict[str, str]) -> Path:
@@ -38,7 +39,7 @@ def test_names_sorted_with_fixed_time_and_mode(tmp_path: Path) -> None:
         assert info.date_time == FIXED_TIME
         assert info.external_attr >> 16 == stat.S_IFREG | 0o644
         assert info.compress_type == zipfile.ZIP_DEFLATED
-    assert stat.S_IMODE(target.stat().st_mode) == 0o644
+    assert private_files.has_mode(target, 0o644)  # Linux: the mode; Windows: nothing to check
 
 
 def test_the_same_tree_gives_the_same_bytes(tmp_path: Path) -> None:
@@ -48,6 +49,7 @@ def test_the_same_tree_gives_the_same_bytes(tmp_path: Path) -> None:
     assert build_xpi(source, tmp_path / "2.xpi").read_bytes() == first
 
 
+@pytest.mark.linux_only  # creating a symlink needs a privilege on Windows (WinError 1314)
 def test_hidden_files_and_links_stay_out(tmp_path: Path) -> None:
     """Hidden files at any depth (editor backups, `.git`) and symbolic links are not packed."""
     source = tree(

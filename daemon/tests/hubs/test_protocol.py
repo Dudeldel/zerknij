@@ -45,7 +45,7 @@ def test_parse_frame_returns_whole_object() -> None:
         ('{"v":1,"type":"tabs\\n"}', "type"),
         ("{zly", "json"),
         ("", "json"),
-        ("[" * 100_000 + "]" * 100_000, "json"),
+        pytest.param("[" * 100_000 + "]" * 100_000, "json", id="deeply-nested"),
     ],
 )
 def test_parse_frame_rejects(data: str, reason: str) -> None:

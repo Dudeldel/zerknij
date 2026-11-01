@@ -5,7 +5,6 @@ hook script.
 """
 
 import inspect
-import stat
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -39,7 +38,7 @@ from zerknij.i18n import load_texts
 from zerknij.logging_setup import masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.atlassian import DISCOVERY_NAME
-from zerknij.platform import Capability, Platform, current_platform
+from zerknij.platform import Capability, Platform, current_platform, private_files
 from zerknij.platform.serial import SerialPorts
 from zerknij.secrets import Secrets, SecretsError, load_secrets
 from zerknij.sources.health import DisplayUsbHealth
@@ -74,13 +73,15 @@ def check_token(path: Path | None = None) -> tuple[Check, str | None]:
 
 
 def check_secrets(config: Config | None, path: Path | None = None) -> tuple[Check, Secrets | None]:
-    """`secrets.yaml` (spec §4.3): mode 0600 and the sections required by the config."""
+    """`secrets.yaml` (spec §4.3): owner-only (mode 0600) and the sections required by the
+    config.
+    """
     if config is None:
         return Check("check_name.secrets", False, "check.skipped_config"), None
     path = path if path is not None else paths.secrets_file()
     try:
         secrets = load_secrets(path, config)
-        mode = stat.S_IMODE(path.stat().st_mode)
+        permissions = private_files.describe(path, padded=True)
     except SecretsError as exc:
         return Check("check_name.secrets", False, "check.message", {"message": str(exc)}), None
     except FileNotFoundError:
@@ -93,7 +94,7 @@ def check_secrets(config: Config | None, path: Path | None = None) -> tuple[Chec
     present = _present_secrets(secrets)
     params_present: dict[str, Param] = {
         "path": str(path),
-        "mode": f"{mode:04o}",
+        "mode": permissions,
         "sections": present or Message("check.none"),
     }
     return Check("check_name.secrets", True, "check.secrets_present", params_present), secrets
@@ -462,6 +463,14 @@ async def service_checks(platform: Platform) -> list[Check]:
     return list(await platform.service.diagnose())
 
 
+def log_checks() -> list[Check]:
+    """The daemon's log file where there is one (not on Linux: the journal)."""
+    log_file = paths.log_file()
+    if log_file is None:
+        return []
+    return [Check("check_name.logs", True, "check.path", {"path": str(log_file)})]
+
+
 async def run_checks(
     *,
     discover_repos: bool = False,
@@ -484,6 +493,7 @@ async def run_checks(
         if config.display_usb.enabled:
             checks.extend(await serial_checks(platform))
     checks.extend(await service_checks(platform))
+    checks.extend(log_checks())
     if token is not None:
         api = config.api if config else ApiConfig()
         checks.append(await check_daemon(api, token))

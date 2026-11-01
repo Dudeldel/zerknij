@@ -1,7 +1,7 @@
 {
-  "codex.check.curl_missing": "curl not found in PATH",
   "codex.check.daemon_connected": "connected",
   "codex.check.daemon_no_socket": "no socket (Codex is not running in the background)",
+  "codex.check.daemon_skipped": "skipped: only hooks on this system",
   "codex.check.daemon_unresponsive": "the socket does not respond ({error})",
   "codex.check.hook_script": "hook script: {script}",
   "codex.check.hook_script_written": "hook script: {script} (written)",
@@ -11,6 +11,7 @@
   "codex.check.hooks_not_visible": "Codex does not see the Zerknij hooks",
   "codex.check.hooks_ok": "{count} hooks, script {script}",
   "codex.check.hooks_present": "the Zerknij hooks are already installed in {hooks}",
+  "codex.check.program_missing": "{program} not found in PATH",
   "codex.check.script_outdated": "script {script} is out of date",
   "codex.check.trust_modified": "changed since trusted: {events}",
   "codex.check.trust_note": "trust the hooks in Codex: run codex, type /hooks and accept the Zerknij hooks",

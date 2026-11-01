@@ -30,6 +30,9 @@ from zerknij.platform.serial import AccessRule, PortCandidate, SerialPortHandle
 from zerknij.settings.api import SCHEMA_PATH
 from zerknij.settings.core_setup import BOARD_SETUP, CORE_SETUPS, check_udev, wait_board
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 config_dir = settings_fixtures.config_dir
 open_api = settings_fixtures.open_api
 

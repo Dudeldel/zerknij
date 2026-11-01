@@ -8,7 +8,7 @@ class), without the response content.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
 import httpx
@@ -19,6 +19,7 @@ from zerknij.api.server import error_response
 from zerknij.core.errors import SourceFailure
 from zerknij.core.http import TOTAL_TIMEOUT_S
 from zerknij.core.http_errors import check_response, transport_failure
+from zerknij.platform.media import LOCAL_ART_PREFIX, MediaError
 
 log = structlog.get_logger(__name__)
 
@@ -31,6 +32,7 @@ LOCKED_MESSAGE = "Komputer jest zablokowany"
 NO_ART_MESSAGE = "Brak okładki"
 TOO_LARGE_MESSAGE = f"{SERVICE}: za duża"
 BAD_TYPE_MESSAGE = f"{SERVICE}: nieobsługiwany typ"
+UNAVAILABLE_MESSAGE = f"{SERVICE}: niedostępna"
 
 
 class ArtError(Exception):
@@ -52,32 +54,74 @@ def _fetchable(url: str) -> bool:
         return False
 
 
+def _local(url: str) -> bool:
+    """Art the platform holds (`MediaControl.art`), addressed as `zerknij-art:<id>`."""
+    return url.startswith(LOCAL_ART_PREFIX)
+
+
 class MediaArt:
-    def __init__(self, http: httpx.AsyncClient, current_url: Callable[[], str | None]) -> None:
+    """Cover art of the current track: fetched over HTTP, or taken from `local_art` for art the
+    platform holds (`zerknij-art:<id>`). Without `local_art` such an address gives 404."""
+
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        current_url: Callable[[], str | None],
+        *,
+        local_art: Callable[[str], Awaitable[tuple[bytes, str]]] | None = None,
+    ) -> None:
         self._http = http
         self._current_url = current_url
+        self._local_art = local_art
         # The last triple (address, bytes, type); a change of address replaces the entry.
         self._cached: tuple[str, bytes, str] | None = None
         self._lock = asyncio.Lock()
 
+    def _servable(self, url: str | None) -> str | None:
+        """The address when it can be served: http(s) with a host, or platform art with a
+        provider."""
+        if url is None:
+            return None
+        if _local(url):
+            return url if self._local_art is not None else None
+        return url if _fetchable(url) else None
+
     async def get(self) -> tuple[bytes, str]:
-        url = self._current_url()
-        if url is None or not _fetchable(url):
+        url = self._servable(self._current_url())
+        if url is None:
             raise ArtError(404, "not_found", NO_ART_MESSAGE)
         async with self._lock:
             # Address read again under the lock: a waiter sees the result of the previous fetch.
-            url = self._current_url()
-            if url is None or not _fetchable(url):
+            url = self._servable(self._current_url())
+            if url is None:
                 raise ArtError(404, "not_found", NO_ART_MESSAGE)
             if self._cached is not None and self._cached[0] == url:
                 return self._cached[1], self._cached[2]
-            try:
-                async with asyncio.timeout(TOTAL_TIMEOUT_S):
-                    body, content_type = await self._download(url)
-            except (httpx.RequestError, TimeoutError) as exc:
-                raise ArtError(502, "failed", transport_failure(exc, SERVICE).message) from exc
+            if _local(url):
+                body, content_type = await self._platform_art(url)
+            else:
+                try:
+                    async with asyncio.timeout(TOTAL_TIMEOUT_S):
+                        body, content_type = await self._download(url)
+                except (httpx.RequestError, TimeoutError) as exc:
+                    raise ArtError(502, "failed", transport_failure(exc, SERVICE).message) from exc
             self._cached = (url, body, content_type)
             return body, content_type
+
+    async def _platform_art(self, url: str) -> tuple[bytes, str]:
+        assert self._local_art is not None  # checked by `_servable`
+        try:
+            async with asyncio.timeout(TOTAL_TIMEOUT_S):
+                body, content_type = await self._local_art(url)
+        except (MediaError, TimeoutError) as exc:
+            # The platform's message may be built from player data; only a constant goes out.
+            raise ArtError(502, "failed", UNAVAILABLE_MESSAGE) from exc
+        if content_type not in ART_TYPES:
+            log.warning("media_art_bad_type", content_type=content_type[:64])
+            raise ArtError(502, "failed", BAD_TYPE_MESSAGE)
+        if len(body) > ART_MAX_BYTES:
+            raise ArtError(502, "failed", TOO_LARGE_MESSAGE)
+        return body, content_type
 
     async def _download(self, url: str) -> tuple[bytes, str]:
         # `identity`: the size limit counts bytes from the network, and compression (a decompression

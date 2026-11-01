@@ -32,6 +32,7 @@ def make_old_layout(root: Path) -> None:
     (state / "state.db").write_bytes(b"sqlite")
 
 
+@pytest.mark.linux_only  # the pre-rename layout lived in the XDG directories (Linux only)
 def test_moves_old_config_and_state_keeping_permissions(xdg: Path) -> None:
     make_old_layout(xdg)
 
@@ -49,6 +50,7 @@ def test_moves_old_config_and_state_keeping_permissions(xdg: Path) -> None:
     assert len(report) == 2
 
 
+@pytest.mark.linux_only  # the pre-rename layout lived in the XDG directories (Linux only)
 def test_never_overwrites_existing_new_dir(xdg: Path) -> None:
     make_old_layout(xdg)
     paths.config_dir().mkdir(parents=True)
@@ -76,6 +78,7 @@ def test_nothing_to_do_without_old_layout(xdg: Path) -> None:
     assert legacy.migrate_dirs() == []
 
 
+@pytest.mark.linux_only  # the pre-rename layout lived in the XDG directories (Linux only)
 def test_hooks_pointing_at_old_script_are_replaced(xdg: Path) -> None:
     old_script = (xdg / "config" / "deskstation" / "claude-hook.sh").absolute()
     settings = paths.claude_settings_file()
@@ -136,6 +139,7 @@ def test_hooks_untouched_with_config_dir_override(
     assert paths.claude_settings_file().read_bytes() == before
 
 
+@pytest.mark.linux_only  # the pre-rename layout lived in the XDG directories (Linux only)
 def test_failed_uninstall_keeps_new_hooks_and_rerun_finishes(
     xdg: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

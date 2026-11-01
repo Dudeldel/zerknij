@@ -24,6 +24,7 @@ from zerknij.core.hook_files import (
     script_is_current,
     uninstall,
 )
+from zerknij.platform import private_files
 
 NOW = datetime(2026, 10, 19, 9, 15, 0)
 LATER = datetime(2026, 10, 19, 10, 0, 0)
@@ -43,7 +44,7 @@ def write_json(path: Path, document: object) -> bytes:
     path.parent.mkdir(parents=True, exist_ok=True)
     data = (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode()
     path.write_bytes(data)
-    path.chmod(0o600)
+    private_files.restrict(path)
     return data
 
 
@@ -86,6 +87,7 @@ def do_install(
     )
 
 
+@pytest.mark.linux_only  # file modes; Windows: test_script_is_current_with_an_owner_only_acl
 def test_install_adds_entries_with_extra_fields(files: tuple[Path, Path]) -> None:
     hooks_file, script = files
     result = do_install(hooks_file, script, timeout=5)
@@ -257,6 +259,7 @@ def test_invalid_document_leaves_file_and_script_untouched(
     assert sorted(p.name for p in hooks_file.parent.iterdir()) == ["hooks.json"]
 
 
+@pytest.mark.linux_only  # file modes
 def test_script_is_current(tmp_path: Path) -> None:
     script = tmp_path / "hook.sh"
     assert script_is_current(script, SCRIPT) is False
@@ -274,6 +277,42 @@ def test_script_is_current(tmp_path: Path) -> None:
         script.chmod(0o700)
 
 
+@pytest.mark.windows_only
+def test_backup_and_rewrite_keep_an_owner_only_acl(files: tuple[Path, Path]) -> None:
+    hooks_file, script = files
+    write_json(hooks_file, FOREIGN)  # owner-only, like a 0600 file
+    result = do_install(hooks_file, script)
+    assert result.backup is not None
+    assert private_files.is_private(result.backup)
+    assert private_files.is_private(hooks_file)
+
+
+@pytest.mark.windows_only
+def test_backup_and_rewrite_keep_an_inherited_acl(files: tuple[Path, Path]) -> None:
+    hooks_file, script = files
+    hooks_file.parent.mkdir(parents=True)
+    hooks_file.write_bytes(json.dumps(FOREIGN).encode())  # the directory's inherited ACL
+    result = do_install(hooks_file, script)
+    assert result.backup is not None
+    assert not private_files.is_private(result.backup)
+    assert not private_files.is_private(hooks_file)
+
+
+@pytest.mark.windows_only
+def test_script_is_current_with_an_owner_only_acl(files: tuple[Path, Path]) -> None:
+    hooks_file, script = files
+    do_install(hooks_file, script)
+    assert private_files.is_private(hooks_file)
+    assert private_files.is_private(script)
+    assert script_is_current(script, SCRIPT) is True
+    script.unlink()
+    script.write_bytes(SCRIPT.encode("utf-8"))  # the inherited ACL
+    assert script_is_current(script, SCRIPT) is False
+    private_files.restrict(script)
+    assert script_is_current(script, SCRIPT) is True
+    assert script_is_current(script, SCRIPT + "#\n") is False
+
+
 def test_change_during_write_aborts_without_replacing(
     files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -284,8 +323,8 @@ def test_change_during_write_aborts_without_replacing(
     def racing_write_temp(directory: Path, name: str, data: bytes, mode: int) -> Path:
         temp = real_write_temp(directory, name, data, mode)
         if name == "hooks.json":
-            with hooks_file.open("a", encoding="utf-8") as handle:
-                handle.write("\n")  # the agent writes its change
+            with hooks_file.open("ab") as handle:
+                handle.write(b"\n")  # the agent writes its change
         return temp
 
     monkeypatch.setattr(hook_files, "_write_temp", racing_write_temp)

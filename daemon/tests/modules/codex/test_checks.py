@@ -28,11 +28,17 @@ from zerknij.modules.codex.checks import (
     trust_check,
 )
 from zerknij.modules.codex.config import CodexConfig
+from zerknij.platform.sockets import unix_socket_clients
 
 CLIENT_URL = "http://127.0.0.1:8765"
 HOOKS_HINT = "(zerknij codex-hooks install)"
 TRUST_HINT = "uruchom codex, wpisz /hooks i zaakceptuj"
-NO_DAEMON = "✔ codex: demon: brak gniazda (Codex w tle nie działa)"
+# The daemon line of a config whose Codex home has no daemon socket, on this system.
+NO_DAEMON = (
+    "✔ codex: demon: brak gniazda (Codex w tle nie działa)"
+    if unix_socket_clients()
+    else "✔ codex: demon: pominięto: na tym systemie tylko hooki"
+)
 
 
 async def run(config: CodexConfig) -> list[Check]:
@@ -82,6 +88,7 @@ async def test_limits_use_the_configured_codex_home(tmp_path: Path) -> None:
     assert all(line["codex_home"] == str(home) for line in app_servers)
 
 
+@pytest.mark.linux_only  # a Unix socket; no watcher on Windows (W15, LX2)
 async def test_daemon_connected() -> None:
     with short_codex_home() as home:
         config = CodexConfig(codex_command=fake_codex_command("success"), codex_home=home)
@@ -94,12 +101,14 @@ async def test_daemon_connected() -> None:
         ]
 
 
+@pytest.mark.linux_only  # a Unix socket
 async def test_daemon_socket_missing_is_information(tmp_path: Path) -> None:
     config = CodexConfig(codex_command=fake_codex_command("success"), codex_home=tmp_path)
     checks = await run(config)
     assert line(checks[-1]) == NO_DAEMON
 
 
+@pytest.mark.linux_only  # a Unix socket
 async def test_daemon_not_answering() -> None:
     with short_codex_home() as home:
         config = CodexConfig(codex_command=fake_codex_command("success"), codex_home=home)
@@ -109,6 +118,20 @@ async def test_daemon_not_answering() -> None:
             stale.bind(str(path))  # left by a daemon that is gone: connections are refused
             checks = await run(config)
     assert line(checks[-1]) == "✘ codex: demon: gniazdo nie odpowiada (ConnectionRefusedError)"
+
+
+async def test_daemon_skipped_without_unix_socket_clients(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without Unix socket clients (Windows, W15's LX2) the line says so and probes nothing,
+    even with a socket file in place."""
+    monkeypatch.setattr("zerknij.modules.codex.checks.unix_socket_clients", lambda: False)
+    socket_file = tmp_path / "app-server-control" / "app-server-control.sock"
+    socket_file.parent.mkdir()
+    socket_file.write_bytes(b"")
+    config = CodexConfig(codex_command=fake_codex_command("success"), codex_home=tmp_path)
+    checks = await run(config)
+    assert line(checks[-1]) == "✔ codex: demon: pominięto: na tym systemie tylko hooki"
 
 
 # --- hooks ---
@@ -186,13 +209,15 @@ def test_hooks_read_the_configured_codex_home(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("with_curl")
-@pytest.mark.parametrize("change", ["mode", "content", "missing"])
+@pytest.mark.parametrize(
+    "change", [pytest.param("mode", marks=pytest.mark.linux_only), "content", "missing"]
+)
 def test_hooks_stale_script(change: str) -> None:
     install_hooks()
     if change == "mode":
         script().chmod(0o755)
     elif change == "content":
-        script().write_text(script().read_text() + "# zmiana\n")
+        script().write_text(script().read_text(encoding="utf-8") + "# zmiana\n", encoding="utf-8")
     else:
         script().unlink()
     assert line(check_codex_hooks(CodexConfig(), CLIENT_URL)) == stale_script()
@@ -216,10 +241,21 @@ def test_hooks_bad_json() -> None:
     assert hooks_file.read_text(encoding="utf-8") == '{"hooks": '
 
 
+@pytest.mark.linux_only  # the sh script needs curl; Windows: test_hooks_need_no_program
 def test_hooks_without_curl(monkeypatch: pytest.MonkeyPatch) -> None:
     install_hooks()
     monkeypatch.setattr(shutil, "which", lambda name: None)
     assert line(check_codex_hooks(CodexConfig(), CLIENT_URL)) == "✘ codex: hooki: brak curl w PATH"
+
+
+@pytest.mark.windows_only
+def test_hooks_need_no_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The PowerShell script needs nothing on `PATH` (`powershell.exe` is part of Windows)."""
+    install_hooks()
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    assert line(check_codex_hooks(CodexConfig(), CLIENT_URL)) == (
+        f"✔ codex: hooki: 7 hooków, skrypt {script()}"
+    )
 
 
 # --- hook trust ---
@@ -277,7 +313,7 @@ async def test_trust_asks_for_user_hooks_with_the_configured_codex_home(tmp_path
     assert lines[0] == {"argv": ["app-server"], "codex_home": str(home)}
     request = lines[-1]["msg"]
     assert request["method"] == "hooks/list"
-    assert request["params"] == {"cwds": ["/"]}
+    assert request["params"] == {"cwds": [str(Path("/"))]}
 
 
 def listed(event: str, status: str, command: str | None = None) -> dict[str, Any]:

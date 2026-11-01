@@ -6,7 +6,11 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from zerknij import paths
+
+pytestmark = pytest.mark.linux_only
 
 REMOVED = ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "ZERKNIJ_CONFIG_DIR", "ZERKNIJ_STATE_DIR")
 

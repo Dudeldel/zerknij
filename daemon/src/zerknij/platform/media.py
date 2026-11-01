@@ -11,9 +11,15 @@ from typing import Literal, Protocol
 MediaStatus = Literal["playing", "paused", "stopped"]
 MediaCommand = Literal["PlayPause", "Next", "Previous"]
 
+# `Track.art_url` starting with this prefix names art the platform holds itself (bytes from
+# `MediaControl.art`), not an address to fetch.
+LOCAL_ART_PREFIX = "zerknij-art:"
+
 
 @dataclass(frozen=True)
 class Track:
+    """`art_url` is an http(s) URL or `LOCAL_ART_PREFIX` + an id for art the platform holds."""
+
     title: str | None
     artist: str | None
     album: str | None
@@ -50,4 +56,9 @@ class MediaControl(Protocol):
 
     async def player_running(self, player: str) -> bool:
         """Whether the player is running now; raises MediaError."""
+        ...
+
+    async def art(self, art_url: str) -> tuple[bytes, str]:
+        """Bytes and content type of platform-held art (`art_url` starts with `LOCAL_ART_PREFIX`);
+        raises MediaError."""
         ...

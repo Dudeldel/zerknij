@@ -264,6 +264,7 @@ async def test_transitions_of_odd_shape_is_failed(
     assert "nieoczekiwany kształt" in error.message
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_branch_key_resolves_from_dev_repo(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -274,6 +275,7 @@ async def test_branch_key_resolves_from_dev_repo(
     assert route.call_count == 1
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_branch_key_without_ticket_in_branch(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -289,6 +291,7 @@ async def test_branch_key_without_dev_repo_is_unavailable(build: Build) -> None:
     assert (await error_of(env, "jira.transitions", {"key": "@branch"})).code == "unavailable"
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_transition_accepts_branch_placeholder(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -351,18 +354,21 @@ async def test_post_404_is_not_found(respx_mock: respx.MockRouter, build: Build)
 # branch.open_ticket
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_ticket_from_branch(build: Build, tmp_path: Path) -> None:
     env = await build(dev_repo=make_repo(tmp_path, "DEMO-101-opis"))
     assert await invoke(env, "branch.open_ticket", {}) == {"key": "DEMO-101"}
     assert env.opener.urls == [f"{SITE}/browse/DEMO-101"]
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_ticket_on_branch_without_key(build: Build, tmp_path: Path) -> None:
     env = await build(dev_repo=make_repo(tmp_path, "main"))
     assert (await error_of(env, "branch.open_ticket", {})).code == "no_ticket_in_branch"
     assert env.opener.urls == []
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_ticket_uses_custom_regex(build: Build, tmp_path: Path) -> None:
     env = await build(
         dev_repo=make_repo(tmp_path, "feature/DEMO-7-x"),
@@ -376,12 +382,14 @@ async def test_open_ticket_without_dev_repo_is_unavailable(build: Build) -> None
     assert (await error_of(env, "branch.open_ticket", {})).code == "unavailable"
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_open_ticket_launch_error_is_failed(build: Build, tmp_path: Path) -> None:
     env = await build(dev_repo=make_repo(tmp_path, "DEMO-101-opis"))
     env.opener.error = LaunchError("Chrome nie wystartował")
     assert (await error_of(env, "branch.open_ticket", {})).code == "failed"
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_locked_session_rejects_before_anything(
     respx_mock: respx.MockRouter, build: Build, tmp_path: Path
 ) -> None:
@@ -398,6 +406,7 @@ AUTH = {"Authorization": f"Bearer {'t' * 40}"}
 AiohttpClient = Callable[[Any], Awaitable[TestClient[Any, Any]]]
 
 
+@pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
 async def test_http_branch_without_key_is_404_no_ticket(
     aiohttp_client: AiohttpClient, build: Build, tmp_path: Path
 ) -> None:

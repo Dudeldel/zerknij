@@ -18,6 +18,8 @@ from zerknij.modules.atlassian.config import BranchConfig
 from zerknij.modules.macros.config import DEFAULT_EXCLUDE_BRANCHES
 from zerknij.modules.macros.standup import parse_pushes
 
+pytestmark = pytest.mark.linux_only  # POSIX shell fakes and real git; the Windows guard forbids git
+
 ME = "ja@example.invalid"
 SINCE = datetime(2026, 10, 2, 0, 0, tzinfo=TZ)
 BEFORE = "2026-10-01T12:00:00+02:00"
@@ -124,7 +126,7 @@ async def test_fetch_passes_no_prompt_environment(
     wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setattr(git, "GIT", str(wrapper))
     await fetch(work)
-    assert dump.read_text().strip() == "0 never z-rodzica"
+    assert dump.read_text(encoding="utf-8").strip() == "0 never z-rodzica"
 
 
 async def test_fetch_with_missing_origin_is_git_error(repos: tuple[Path, Path]) -> None:
@@ -169,7 +171,7 @@ async def test_fetch_timeout_kills_the_whole_process_group(
     # Without killing the group `wait()` would wait for the child (30 s) that holds the pipes.
     assert time.monotonic() - started < 5
     assert "brak odpowiedzi" in str(info.value)
-    await assert_gone(int(pid_file.read_text()))
+    await assert_gone(int(pid_file.read_text(encoding="utf-8")))
 
 
 async def test_cancelled_fetch_kills_the_whole_process_group(
@@ -179,7 +181,7 @@ async def test_cancelled_fetch_kills_the_whole_process_group(
     monkeypatch.setattr(git, "GIT", str(fake))
     task = asyncio.create_task(fetch(tmp_path))
     for _ in range(100):
-        if pid_file.exists() and pid_file.read_text().strip():
+        if pid_file.exists() and pid_file.read_text(encoding="utf-8").strip():
             break
         await asyncio.sleep(0.02)
     started = time.monotonic()
@@ -187,4 +189,4 @@ async def test_cancelled_fetch_kills_the_whole_process_group(
     with pytest.raises(asyncio.CancelledError):
         await task
     assert time.monotonic() - started < 5
-    await assert_gone(int(pid_file.read_text()))
+    await assert_gone(int(pid_file.read_text(encoding="utf-8")))

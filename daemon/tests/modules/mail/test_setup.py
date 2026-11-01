@@ -55,6 +55,9 @@ from zerknij.modules.mail.setup import (
 from zerknij.modules.mail.xpi import XPI_NAME
 from zerknij.settings.api import SCHEMA_PATH
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 SETUP = "/api/v1/settings/setup/mail"
 GMAIL = "ktos@gmail.com"
 GOOGLEMAIL = "Ktos.Inny@GoogleMail.com"

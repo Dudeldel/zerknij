@@ -1,0 +1,48 @@
+"""Platform marks of test files and the Windows porting backlog.
+
+A module-level `pytestmark` with `linux_only` or `windows_only` keeps the file from being imported
+on the other system (`tests/conftest.py`, `pytest_ignore_collect`); an item-level mark skips the
+item.
+"""
+
+import ast
+from pathlib import Path
+
+# Test files (path relative to `daemon/tests`, POSIX form) that fail on Windows until the task
+# that ports the code under test lands. Each task removes its entries.
+WINDOWS_PENDING: dict[str, str] = {}
+
+
+def _mark_names(node: ast.expr) -> set[str]:
+    """Names of the `pytest.mark.<name>` marks in an expression (single mark, list or tuple)."""
+    if isinstance(node, (ast.List, ast.Tuple)):
+        return set().union(*(_mark_names(item) for item in node.elts)) if node.elts else set()
+    if isinstance(node, ast.Call):
+        return _mark_names(node.func)
+    if (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Attribute)
+        and node.value.attr == "mark"
+        and isinstance(node.value.value, ast.Name)
+        and node.value.value.id == "pytest"
+    ):
+        return {node.attr}
+    return set()
+
+
+def module_marks(path: Path) -> frozenset[str]:
+    """Marks of the module-level `pytestmark`, read from the file's AST without importing it."""
+    marks: set[str] = set()
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "pytestmark" for target in node.targets
+        ):
+            marks |= _mark_names(node.value)
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "pytestmark"
+            and node.value is not None
+        ):
+            marks |= _mark_names(node.value)
+    return frozenset(marks)

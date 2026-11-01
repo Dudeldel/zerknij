@@ -20,6 +20,9 @@ from zerknij.platform.base import Platform
 from zerknij.platform.linux.notifications import LinuxNotificationMonitor
 from zerknij.settings.api import SCHEMA_PATH
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 # The settings API fixtures: a daemon with a logged-in panel session.
 config_dir = settings_fixtures.config_dir
 open_api = settings_fixtures.open_api

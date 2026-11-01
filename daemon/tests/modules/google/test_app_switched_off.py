@@ -9,6 +9,8 @@ from tests.modules.google.test_app import google_sections
 from tests.test_app import NO_BUS, RecordingFactory, make_daemon
 from zerknij.core.topics import TopicStatus
 
+pytestmark = pytest.mark.linux_only
+
 SERVICE_REASON = "Wymaga UrlOpener z modułu browser, który jest wyłączony"
 SWITCHED_OFF_REASON = "Wyłączony w config.yaml (enabled: false)"
 GOOGLE_TOPICS = ("calendar", "chat", "tasks")

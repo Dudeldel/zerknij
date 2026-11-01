@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import aiohttp
+import pytest
 
 from tests.helpers.fake_dbus import export_desktop
 from tests.helpers.fake_mpris import ExportPlayer, track_metadata
@@ -12,6 +13,8 @@ from zerknij.api.schema import TOPIC_MODELS
 from zerknij.core.topics import TopicStatus
 from zerknij.modules.media.config import MediaConfig
 from zerknij.modules.media.source import MediaData
+
+pytestmark = pytest.mark.linux_only
 
 
 def test_topic_after_mail_before_health_and_actions_registered(tmp_path: Path) -> None:

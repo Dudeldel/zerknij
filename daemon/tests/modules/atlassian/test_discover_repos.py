@@ -19,6 +19,7 @@ from tests.helpers.bitbucket_fixtures import (
 )
 from tests.helpers.checks import stub_check
 from tests.helpers.doctor_lines import line, names
+from tests.helpers.platform import fake_platform, windows_session_unreadable
 from zerknij import cli, doctor
 from zerknij.cli import build_parser, main
 from zerknij.core.checks import Check
@@ -28,6 +29,7 @@ from zerknij.modules.atlassian.bitbucket import API, BitbucketClient
 from zerknij.modules.atlassian.checks import check_repo_discovery
 from zerknij.modules.atlassian.config import AtlassianSection
 from zerknij.modules.atlassian.secrets import AtlassianSecrets
+from zerknij.platform import private_files
 
 REPOS = f"{API}/repositories/{WORKSPACE}"
 SECRETS = AtlassianSecrets(bitbucket=CREDENTIALS)
@@ -302,7 +304,7 @@ def setup_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "bitbucket:\n  email: ktos@example.invalid\n  api_token: test-token-bb-123\n",
         encoding="utf-8",
     )
-    secrets_file.chmod(0o600)
+    private_files.restrict(secrets_file)
     monkeypatch.setenv("ZERKNIJ_CONFIG_DIR", str(config_dir))
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
@@ -317,7 +319,8 @@ async def test_run_checks_adds_discovery_at_end_only_on_flag(
     mock_workspace(respx_mock, ["alpha", "beta"])
     respx_mock.get(pulls("alpha")).mock(return_value=MISS)
     respx_mock.get(pulls("beta")).mock(return_value=MISS)
-    checks = await run_checks(discover_repos=flag) if flag else await run_checks()
+    platform = fake_platform(launcher=object())
+    checks = await run_checks(discover_repos=flag, platform=platform)
     found = names(checks)
     assert (NAME in found) is flag
     if flag:
@@ -339,7 +342,7 @@ def test_doctor_passes_flag_to_run_checks(monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(doctor, "run_checks", fake_run_checks)
     # Real logging setup caches loggers, which would hide them from later `capture_logs`.
-    monkeypatch.setattr(cli, "configure_logging", lambda level: None)
+    monkeypatch.setattr(cli, "configure_logging", lambda level, *, log_file=None: None)
     assert main(["doctor", "--discover-repos"]) == 0
     assert main(["doctor"]) == 0
     assert seen == [True, False]
@@ -355,5 +358,6 @@ async def test_run_checks_with_flag_and_broken_config_skips_discovery(
     monkeypatch.setenv("ZERKNIJ_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ds-system")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ds-session")
+    windows_session_unreadable(monkeypatch)
     checks = await run_checks(discover_repos=True)
     assert line(checks[-1]) == f"✘ {NAME}: pominięto: błąd config.yaml"

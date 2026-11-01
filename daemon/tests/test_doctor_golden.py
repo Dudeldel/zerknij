@@ -80,6 +80,9 @@ from zerknij.platform.linux.service import LinuxServiceInstaller
 from zerknij.platform.linux.stats import LinuxSystemStats
 from zerknij.platform.terminal import TerminalTabSpec
 
+pytestmark = pytest.mark.linux_only  # the Linux platform's lines (logind, GNOME, systemd)
+
+
 GOLDEN_DIR = Path(__file__).parent / "golden" / "doctor"
 UPDATE_ENV = "ZERKNIJ_UPDATE_GOLDEN"
 TOKEN = "t" * 40

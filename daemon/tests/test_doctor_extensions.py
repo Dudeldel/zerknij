@@ -18,6 +18,8 @@ from zerknij.core.checks import Check
 from zerknij.doctor import check_extensions, run_checks
 from zerknij.modules.claude import checks as claude_checks
 
+pytestmark = pytest.mark.linux_only
+
 SINCE = "2026-10-02T10:15:00+00:00"  # in Europe/Warsaw (CEST): 12:15
 
 

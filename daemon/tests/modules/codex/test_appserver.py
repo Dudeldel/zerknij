@@ -11,6 +11,7 @@ import pytest
 import structlog
 
 from tests.helpers.fake_codex import MARKER, VERSION, fake_codex_command
+from tests.helpers.processes import script_argv
 from tests.helpers.wait import wait_until
 from zerknij import __version__
 from zerknij.core.errors import SourceFailure
@@ -196,6 +197,7 @@ async def test_program_not_found(tmp_path: Path) -> None:
     assert NOT_FOUND == "Codex: nie znaleziono programu"
 
 
+@pytest.mark.linux_only  # the exec bit; Windows: test_not_a_program
 async def test_program_not_executable(tmp_path: Path) -> None:
     program = tmp_path / "codex"
     program.write_text("#!/bin/sh\n", encoding="utf-8")
@@ -203,6 +205,16 @@ async def test_program_not_executable(tmp_path: Path) -> None:
     with pytest.raises(SourceFailure) as info:
         await AppServerClient([str(program)], codex_home=None).rate_limits()
     assert (info.value.kind, info.value.message) == (ErrorKind.CONFIG, "Codex: PermissionError")
+
+
+@pytest.mark.windows_only
+async def test_not_a_program(tmp_path: Path) -> None:
+    """A file Windows cannot start (`CreateProcess`: not a valid application) is a config error."""
+    program = tmp_path / "nie-program"  # not `codex`: the guard would run instead
+    program.write_text("nie program", encoding="utf-8")
+    with pytest.raises(SourceFailure) as info:
+        await AppServerClient([str(program)], codex_home=None).rate_limits()
+    assert (info.value.kind, info.value.message) == (ErrorKind.CONFIG, "Codex: OSError")
 
 
 async def test_codex_home_is_passed_to_the_child(tmp_path: Path) -> None:
@@ -228,6 +240,9 @@ def install_fake_as_codex(directory: Path, monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("PATH", os.pathsep.join([str(directory), os.environ["PATH"]]))
 
 
+# Windows finds only `codex.exe` for a bare `codex` (CreateProcess adds `.exe`), and no test can
+# make one; W15's LX3 ran the default against the real `codex.exe` on `PATH`.
+@pytest.mark.linux_only
 async def test_default_command_runs_codex_from_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -276,12 +291,12 @@ async def test_version_is_the_first_line() -> None:
 async def test_version_is_printable_ascii_and_short(tmp_path: Path) -> None:
     program = tmp_path / "codex"
     program.write_text(
-        "#!/bin/sh\nprintf 'codex\\033[31m-cli \\303\\263 %s\\nsecond line\\n' "
-        + "$(printf 'x%.0s' $(seq 1 100))\n",
+        "#!/usr/bin/env python3\nimport sys\n"
+        "sys.stdout.buffer.write("
+        "b'codex\\x1b[31m-cli \\xc3\\xb3 ' + b'x' * 100 + b'\\nsecond line\\n')\n",
         encoding="utf-8",
     )
-    program.chmod(0o755)
-    version = await codex_version([str(program)], timeout_s=5)
+    version = await codex_version(script_argv(program), timeout_s=5)
     assert version.startswith("codex[31m-cli")
     assert all(0x20 <= ord(char) < 0x7F for char in version)
     assert len(version) == 64

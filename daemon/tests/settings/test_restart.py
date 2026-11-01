@@ -16,6 +16,9 @@ from zerknij.settings import restart as restart_module
 from zerknij.settings.api import CONFIG_PATH, SCHEMA_PATH
 from zerknij.settings.restart import RESTART_DELAY_S, Restarter
 
+pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
+
+
 CONFIG = "version: 2\nweather:\n  latitude: 52.2\n  longitude: 21.0\n"
 
 

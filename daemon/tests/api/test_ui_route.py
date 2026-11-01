@@ -24,6 +24,8 @@ from zerknij.core.events import EventBus
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.store import StateStore
 
+pytestmark = pytest.mark.linux_only
+
 HTML = "<!doctype html><title>Ekran</title><p>zażółć gęślą jaźń</p>\n"
 NOT_FOUND = {"ok": False, "error": {"code": "not_found", "message": MISSING_UI_MESSAGE}}
 
