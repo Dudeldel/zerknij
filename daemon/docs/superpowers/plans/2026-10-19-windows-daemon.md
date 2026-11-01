@@ -1014,11 +1014,11 @@ The board checks of #36 are in W8.
 
 **Checklist on the Latitude:** `uv run zerknij codex-hooks install` and trust in `/hooks`; a Codex session shows on the Agents screen; a question shows "needs input" (through the hooks, and the daemon socket if LX2 allowed it); `doctor` Codex lines.
 
-- [ ] Live check LX1–LX4; record results; commit `docs(windows): live check results (W15)`
-- [ ] Tests first, red
-- [ ] Implement, full check green
-- [ ] Commit `feat(codex): hooks and app-server on Windows`
-- [ ] Checklist on the Latitude; fixes committed
+- [x] Live check LX1–LX4; record results; commit `docs(windows): live check results (W15)`
+- [x] Tests first, red
+- [x] Implement, full check green
+- [x] Commit `feat(codex): hooks and app-server on Windows`
+- [x] Checklist on the Latitude; fixes committed
 
 ### Task W16: Extensions and macros end to end (#45, #43); Windows docs
 
@@ -1255,3 +1255,12 @@ Probes (session scratchpad, not committed) on 2026-11-01 on the Latitude: codex-
 | LX2 | The Codex daemon's socket on Windows is the same path, `%USERPROFILE%\.codex\app-server-control\app-server-control.sock` (`codex app-server daemon version`: "failed to connect to …\app-server-control.sock", WSA error 10050), i.e. an AF_UNIX socket, not a named pipe (no Codex pipe in `\.\pipe\`). With the user's TUI running (feature `daemon_auto_start` reported `true`) there was no daemon and no socket: the TUI ran its threads in its own process. Python 3.12 on Windows has no `socket.AF_UNIX`, and asyncio's Proactor loop has no Unix connections. | **Fallback taken:** no watcher on Windows, hooks only (allowed by the Codex spec); a neutral platform function says whether the daemon's socket can be used, and doctor's `codex: demon` is ✔ "pominięto" |
 | LX3 | `codex_command` under the machine and user `PATH`: bare `codex` (the default) and the absolute `codex.exe` both work; one stdio exchange (`initialize`, `initialized`, `account/rateLimits/read`) took 0.64–0.83 s. The account has the weekly window only, as `primary` (`windowDurationMins` 10080), as on pc30. `initialize` reports `platformFamily`/`platformOs` `windows`. Notifications seen: `remoteControl/status/changed`, sometimes `account/updated`. | none: the default `codex` stays |
 | LX4 | `codex app-server` over stdio with `group_spawn_kwargs` and `kill_group`: no descendant appeared during the exchange or within 6 s after it, with cwd `C:\` and with cwd a git checkout (on Linux it started `git` children); nothing was left after `kill_group`. | none; the W14 carry (a Job Object for a descendant orphaned before the kill) is not needed by Codex and stays a known gap (`test_timeout_kills_descendant_that_outlives_exited_child` linux_only) |
+
+Checklist on 2026-11-01, against the separate daemon instance (the W14 one, now with `codex: {}`, started with Codex's `bin` on `PATH`; this session's shell predated the install, the service at logon gets the user `PATH`):
+
+1. `codex-hooks install` with the instance's config created the user's `%USERPROFILE%\.codex\hooks.json` (there was none) with seven entries, `command` only, running the scratch `codex-hook.ps1` as a script block. At the user's request they stay installed until the service's own install (W18). The user accepted them in Codex's `/hooks` (a new `codex` window: one opened before the install lacked Codex on `PATH`).
+2. A Codex session (cwd `C:\Users\Kuba`) showed in `codex_sessions` (project `Kuba`, then `done` after `Stop`, so Codex took the `{}`), and on the board's Agents screen with "needs input" during a permission prompt (user).
+3. Codex limits showed on the Agents screen (user).
+4. `doctor`: `codex: program` ✔ 0.166.0, `limity` ✔ (weekly only), `hooki` ✔ (7), `zaufanie hooków` ✔ "zaufane (7)" (so `hooks/list` with `cwds: ["\\"]`, `str(Path("/"))` on Windows, lists the user hooks, as a probe had shown), `demon` ✔ "pominięto: na tym systemie tylko hooki".
+
+Found on the way: `codex-hooks install` piped in Git Bash failed after writing the hooks, on the `✘` in its trust note (a pipe gets cp1250 on Windows); fixed for every command in 926400d (`errors="backslashreplace"`, as doctor had).
