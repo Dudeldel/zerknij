@@ -1074,8 +1074,8 @@ The board checks of #36 are in W8.
 
 **Outcome B (works without packaging):** stop and ask the user; a monitor built on `UserNotificationListener` needs its own design (its inputs differ from the DBus ones).
 
-- [ ] Live check LD1 with the user; record results; commit `docs(windows): Discord research results (W17)`
-- [ ] Outcome A: tests and the docs line; full check green; commit `test(platform): no notification monitor on Windows`
+- [x] Live check LD1 with the user; record results; commit `docs(windows): Discord research results (W17)`
+- [x] Outcome A: tests and the docs line; full check green; commit `test(platform): no notification monitor on Windows`
 
 ### Task W18: Merge and verify
 
@@ -1264,3 +1264,11 @@ Checklist on 2026-11-01, against the separate daemon instance (the W14 one, now 
 4. `doctor`: `codex: program` ✔ 0.166.0, `limity` ✔ (weekly only), `hooki` ✔ (7), `zaufanie hooków` ✔ "zaufane (7)" (so `hooks/list` with `cwds: ["\\"]`, `str(Path("/"))` on Windows, lists the user hooks, as a probe had shown), `demon` ✔ "pominięto: na tym systemie tylko hooki".
 
 Found on the way: `codex-hooks install` piped in Git Bash failed after writing the hooks, on the `✘` in its trust note (a pipe gets cp1250 on Windows); fixed for every command in 926400d (`errors="backslashreplace"`, as doctor had).
+
+### W17: Discord
+
+Probe (session scratchpad, not committed) on 2026-11-01 on the Latitude, from `uv run --no-project --with winrt-runtime --with winrt-Windows.UI.Notifications.Management --with winrt-Windows.UI.Notifications --with winrt-Windows.Foundation[.Collections] --with winrt-Windows.ApplicationModel python -I probe.py`, an unpackaged process; it printed only statuses, counts and exception names. Discord is not installed on the Latitude.
+
+| # | Outcome | Fallback |
+|---|---|---|
+| LD1 | **Differs from the expected outcome:** `UserNotificationListener.current` works, `get_access_status()` and `request_access_async()` return `Allowed` (the user's privacy setting for notification access), and `get_notifications_async(NotificationKinds.TOAST)` lists the notification centre's toasts (8, none from Discord). Subscribing to `NotificationChanged` fails (`OSError`, `WinError -2147023728`, element not found): live changes need package identity. So a monitor could poll the notification centre, which is Outcome B (a design of its own). Discord's toast format on Windows (title and text, versus the Linux summary `Sender (#channel, Server)` that `parse_summary` reads) could not be checked: no one was going to message the user then. | **User decision (2026-11-01):** defer; Outcome A for now (`notifications=None`, the `discord` module disabled with the loader's reason), a polling monitor tracked in a GitHub issue |
