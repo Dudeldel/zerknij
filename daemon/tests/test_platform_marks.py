@@ -238,3 +238,15 @@ def test_windows_pending_markers_name_a_task() -> None:
 )
 def test_windows_adapter_modules_are_recognised(module: str, expected: bool) -> None:
     assert is_windows_adapter(module) is expected
+
+
+def test_nothing_pending_on_windows() -> None:
+    """The port is done (W18): every test file runs on Windows, and no source line waits for a
+    Windows task."""
+    assert WINDOWS_PENDING == {}
+    pending = [
+        path.relative_to(SRC).as_posix()
+        for path in sorted(SRC.rglob("*.py"))
+        if "windows-pending:" in path.read_text(encoding="utf-8")
+    ]
+    assert pending == []
