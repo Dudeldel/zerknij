@@ -72,3 +72,4 @@ Display: the same sources (`display/cmake/ds_sources.cmake`) build host (tests w
 - On-screen texts (display, CLI output) stay in Polish for now; they will become translatable later.
 - Commit messages in Conventional Commits style (`feat(…): …`), `git add` with explicit paths.
 - Commits pushed to origin carry no Claude attribution lines (no `Co-Authored-By`, no `Claude-Session`).
+- After a push to origin, update the Status (Todo / In Progress / Done) of the affected issues in the GitHub Project "Road to public" (user `Dudeldel`, project nr 2) to match the pushed work, through `gh api graphql` (`gh project` is not available). Issues are closed only when their plan says so.
