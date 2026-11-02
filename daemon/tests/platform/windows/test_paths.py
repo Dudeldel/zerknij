@@ -32,10 +32,31 @@ def test_missing_variables_fall_back_to_the_profile(
     assert paths.state_home() == tmp_path / "profile" / "AppData" / "Local"
 
 
-def test_daemon_executable_is_pythonw_in_scripts(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_daemon_executable_is_pythonw_in_scripts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.setattr("sys.platform", "win32")
-    prefix = Path("daemon") / ".venv"
+    prefix = tmp_path / ".venv"
+    prefix.mkdir()
+    (prefix / "pyvenv.cfg").write_text("", encoding="utf-8")
     assert neutral.daemon_executable(prefix) == prefix / "Scripts" / "pythonw.exe"
+
+
+@pytest.mark.windows_only
+def test_daemon_executable_in_a_venv(tmp_path: Path) -> None:
+    """A checkout's venv (it has `pyvenv.cfg`) keeps `pythonw.exe` in `Scripts`."""
+    prefix = tmp_path / "daemon" / ".venv"
+    prefix.mkdir(parents=True)
+    (prefix / "pyvenv.cfg").write_text("", encoding="utf-8")
+    assert paths.daemon_executable(prefix) == prefix / "Scripts" / "pythonw.exe"
+
+
+@pytest.mark.windows_only
+def test_daemon_executable_in_a_bundle(tmp_path: Path) -> None:
+    """The installed runtime has no venv: `pythonw.exe` is in the prefix itself."""
+    prefix = tmp_path / "Zerknij" / "runtime"
+    prefix.mkdir(parents=True)
+    assert paths.daemon_executable(prefix) == prefix / "pythonw.exe"
 
 
 def test_windows_has_no_journal(monkeypatch: pytest.MonkeyPatch) -> None:

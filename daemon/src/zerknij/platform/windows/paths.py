@@ -18,8 +18,12 @@ def uses_journal() -> bool:
 
 
 def daemon_executable(prefix: Path) -> Path:
-    """`pythonw.exe` of the venv: no console window; the task runs `-m zerknij run`."""
-    return prefix / "Scripts" / "pythonw.exe"
+    """`pythonw.exe`: no console window; the task runs `-m zerknij run`. A checkout's venv (it has
+    `pyvenv.cfg`) keeps it in `Scripts`; the installed bundle's runtime has no venv and holds it
+    in the prefix itself."""
+    if (prefix / "pyvenv.cfg").exists():
+        return prefix / "Scripts" / "pythonw.exe"
+    return prefix / "pythonw.exe"
 
 
 def ccusage_command() -> list[str]:

@@ -20,6 +20,7 @@ from zerknij.config_migration import migrate_files
 from zerknij.core.modules import CommandContext, Module, ModuleConfigError, SectionReader
 from zerknij.logging_setup import configure_logging, masker
 from zerknij.modules import BUILTIN_MODULES
+from zerknij.paths import BundleError
 from zerknij.secrets import SecretsError, load_secrets
 
 # `state` reads from the daemon's memory; a longer wait means the daemon hangs. `action` keeps
@@ -131,11 +132,12 @@ def _run() -> int:
     else:
         _migrate_legacy()
     try:
+        paths.bundle()  # a broken installation is not retried
         _migrate_files()
         config = load_config(paths.config_file())
         secrets = load_secrets(paths.secrets_file(), config)
         token = ensure_api_token(paths.api_token_file())
-    except (ConfigError, SecretsError, TokenFileError) as exc:
+    except (BundleError, ConfigError, SecretsError, TokenFileError) as exc:
         return _startup_failed(exc, 2, log_file)
     if log_file is None:
         configure_logging(config.logging.level)
