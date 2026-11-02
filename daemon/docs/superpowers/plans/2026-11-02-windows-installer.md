@@ -313,6 +313,15 @@ Shared files: `src/zerknij/cli.py` (I3 only), `i18n/pl.json` and `en.json` (I3 a
 | LI1 | esptool output under the daemon (child of `pythonw.exe` with `CREATE_NO_WINDOW`): progress lines arrive as in I1's fixtures | as fixtures | adjust `parse_progress` and the fixtures; re-run the I4 tests |
 | LI2 | Upgrade while the panel is open in the browser | the panel shows the restart and comes back | record; fix only if the panel stays broken |
 
+**Extra checks from the I3–I5 reviews** (record each with the results):
+- Installers to use: older `zerknij-setup-0.1.0+cf8ea9f.exe` (SHA-256 `05486bd9ca22c77ecb4781e99619a174bd84bc73329217edbee7223fa03ffbae`), newer `zerknij-setup-0.1.0+dd7f942.exe` (SHA-256 `5603d6d79a49d923cd8ae9c5c91f11f4174cc551681b7202fac38e6205d5dae9`).
+- Isolated runtime: `runtime\python.exe -c "import sys,site,win32com.client;print(sys.flags.isolated, sys.flags.no_user_site, site.ENABLE_USER_SITE, sys.prefix, sys.path)"` gives `1 1 False <…\runtime>` with `Lib\site-packages` and the pywin32 directories on `sys.path`; `doctor` under the installed runtime reads `bundle.json`.
+- After `service-stop`: `Get-ScheduledTask Zerknij` is disabled and not running; the next install (`bundle-install`) enables it again and the daemon runs.
+- `service-stop` with nothing running: time it (a refused loopback connect takes about 2 s on Windows; it must exit 0 well within 10 s).
+- Upgrade: no Restart Manager "close applications" page; whether the "Zatrzymywanie daemona Zerknij…" caption is visible (it may not be; harmless); Chrome's behaviour when `share\extensions\chrome` is recreated by the upgrade.
+- If a `bundle-install` failure can be provoked (e.g. an invalid `api.listen` set by the user), the message box shows the Polish report text and "Otwórz ustawienia" is not offered.
+- Uninstall: the task is gone even if stopping it failed; no task keeps trying to start a missing `pythonw.exe`.
+
 - [ ] Setup; full Windows suite green on the Latitude
 - [ ] Part A; record in `docs/verification.md` "Windows: instalator"
 - [ ] Part B; record; fixes as `fix(…): …` (rebuilt on pc30, copied again by the user)
@@ -344,7 +353,7 @@ Filled by I0, I1 and I6 (date, machine, result, fallback chosen).
 **Pins for `build.py` / I5 (I0, 2026-11-02):**
 
 - Runtime: python-build-standalone release `20261026`, `cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz`, SHA-256 `590dfcbe3a34c07301e6332e13e2188b98655cd072b08afa45a7998dc4c22bc5` (alternative `install_only_stripped`, SHA-256 `1f2ab53880fc67ea323398c6388e05af28addc99a8e389209f08a51fdff4b149`, 22 MB instead of 47 MB). Checksums from `https://github.com/astral-sh/python-build-standalone/releases/download/20261026/SHA256SUMS`.
-- Packages: `uv export --frozen --no-dev --no-emit-project` (hashes) then `uv pip install --python-platform x86_64-pc-windows-msvc --python-version 3.12 --target <runtime>/Lib/site-packages --only-binary :all: --no-binary esptool --require-hashes -r <file>`; the wheel of `daemon/` with `--no-deps` and the same flags; delete `Lib/site-packages/bin` afterwards.
+- Packages: `uv export --locked --no-dev --no-emit-project` (hashes; `--locked` since the I5 review) then `uv pip install --python-platform x86_64-pc-windows-msvc --python-version 3.12 --target <runtime>/Lib/site-packages --only-binary :all: --no-binary esptool --require-hashes -r <file>`; the wheel of `daemon/` with `--no-deps` and the same flags; delete `Lib/site-packages/bin` afterwards.
 - Inno Setup: 6.7.4, installer SHA-256 `a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c`; Docker base image `debian:trixie-slim@sha256:f6b08b09a05725f9431502d3b5714f5c4576e82c1a84fa1debe0c24a7e0c3ec4`.
 - Scratch files of this task (not committed): `Dockerfile` `/tmp/claude-1000/-home-pc30-Desktop-zerknij/44a3182e-cba1-4422-bcf4-7c4041a0956f/scratchpad/i0/lb4/Dockerfile`, probe script `/tmp/claude-1000/-home-pc30-Desktop-zerknij/44a3182e-cba1-4422-bcf4-7c4041a0956f/scratchpad/i0/lb4/probe/probe.iss`, `runtime-probe.zip` `/tmp/claude-1000/-home-pc30-Desktop-zerknij/44a3182e-cba1-4422-bcf4-7c4041a0956f/scratchpad/i0/runtime-probe.zip`, `probe-setup.exe` `/tmp/claude-1000/-home-pc30-Desktop-zerknij/44a3182e-cba1-4422-bcf4-7c4041a0956f/scratchpad/i0/probe-setup.exe`, `zerknij-fw-4d8c272.bin` `/tmp/claude-1000/-home-pc30-Desktop-zerknij/44a3182e-cba1-4422-bcf4-7c4041a0956f/scratchpad/i0/zerknij-fw-4d8c272.bin`.
 
