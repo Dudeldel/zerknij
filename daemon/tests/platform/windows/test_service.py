@@ -138,9 +138,30 @@ def test_stop_running_task() -> None:
 
 def test_stop_ready_task_is_noop() -> None:
     service = FakeScheduleService()
-    service.add_task("Zerknij", state=3)
-    assert make(service).stop() == []
+    task = service.add_task("Zerknij", state=3)
+    assert make(service).stop() == []  # still disabled: it must not start again
     assert "stop" not in names(service)
+    assert task.Enabled is False
+
+
+def test_stop_disables_task_before_stopping() -> None:
+    service = FakeScheduleService()
+    task = service.add_task("Zerknij", state=service_logic.TASK_STATE_RUNNING)
+    make(service).stop()
+    steps = [call for call in service.calls if call[0] in ("enabled", "stop")]
+    assert steps == [("enabled", False), ("stop", 0)]
+    assert task.Enabled is False
+
+
+def test_install_reenables_a_disabled_task(executable: Path) -> None:
+    service = FakeScheduleService()
+    task = service.add_task("Zerknij", state=3)
+    installer = make(service)
+    installer.stop()
+    assert task.Enabled is False
+    installer.install(executable)
+    assert task.Enabled is True
+    assert ("run", None) in service.calls
 
 
 def test_stop_missing_task_is_noop() -> None:

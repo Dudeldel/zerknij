@@ -116,7 +116,12 @@ class WindowsServiceInstaller:
     def stop(self) -> list[str]:
         try:
             task = self._find_task(self._connect())
-            if task is None or task.State != service_logic.TASK_STATE_RUNNING:
+            if task is None:
+                return []
+            # Disabled first: the per-minute repetition and the logon trigger would start the
+            # daemon again at once. `install` registers the task enabled again.
+            task.Enabled = False
+            if task.State != service_logic.TASK_STATE_RUNNING:
                 return []
             task.Stop(0)
         except pywintypes.com_error as exc:

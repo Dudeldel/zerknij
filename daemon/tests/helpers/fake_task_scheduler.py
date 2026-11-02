@@ -54,9 +54,19 @@ class FakeTask:
     def __init__(self, calls: list[tuple[Any, ...]], *, state: int = 3, last_result: int = 0):
         self._calls = calls
         self.State = state
+        self._enabled = True
         self.LastTaskResult = last_result
         self.Definition: FakeDefinition | None = None
         self.stop_error: Exception | None = None
+
+    @property
+    def Enabled(self) -> bool:
+        return self._enabled
+
+    @Enabled.setter
+    def Enabled(self, value: bool) -> None:
+        self._calls.append(("enabled", value))
+        self._enabled = value
 
     def Run(self, params: object) -> None:
         self._calls.append(("run", params))
@@ -88,6 +98,9 @@ class FakeFolder:
             raise service.register_error
         task = service.tasks.get(name) or FakeTask(service.calls)
         task.Definition = definition
+        # Registering applies the definition's settings, `Enabled` included (not recorded as a
+        # call: it is not a property assignment on the task).
+        task._enabled = bool(getattr(definition.Settings, "Enabled", True))
         service.tasks[name] = task
         service.registered.append(definition)
         return task

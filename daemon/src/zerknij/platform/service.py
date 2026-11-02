@@ -27,7 +27,8 @@ class ServiceInstaller(Protocol):
         ...
 
     def stop(self) -> list[str]:
-        """Stops the daemon the service manager runs; returns report lines.
+        """Stops the daemon the service manager runs and keeps the manager from starting it again
+        until the next `install`; returns report lines.
 
         Nothing to do (not installed, not running) returns `[]`. Raises ServiceError.
         """
