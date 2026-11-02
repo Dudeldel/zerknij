@@ -1,0 +1,121 @@
+﻿; Zerknij for Windows 11, installed per user (no administrator). Compiled by build.py:
+;   ISCC.exe /DAppVersion=<version> /DStage=<stage directory> /O<output directory> zerknij.iss
+; Inno only copies files; the install logic is in the daemon's commands `service-stop`,
+; `bundle-install` and `bundle-uninstall`. Saved as UTF-8 with BOM (Polish texts).
+
+#ifndef AppVersion
+  #error Pass the version: /DAppVersion=<version>
+#endif
+#ifndef Stage
+  #error Pass the stage directory: /DStage=<directory>
+#endif
+
+[Setup]
+AppId={{951C9B36-8EA1-48C2-96D5-B768F7F70A27}
+AppName=Zerknij
+AppVersion={#AppVersion}
+AppPublisher=Zerknij
+PrivilegesRequired=lowest
+DefaultDirName={autopf}\Zerknij
+DisableProgramGroupPage=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.22000
+OutputBaseFilename=zerknij-setup-{#AppVersion}
+UninstallDisplayIcon={app}\runtime\pythonw.exe
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+SetupLogging=yes
+UninstallLogging=yes
+
+[Languages]
+Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
+
+[InstallDelete]
+; An upgrade replaces the runtime and the resources as a whole: no files of the older version
+; (packages, firmware images) stay behind. Runs after PrepareToInstall stopped the daemon.
+Type: filesandordirs; Name: "{app}\runtime"
+Type: filesandordirs; Name: "{app}\share"
+
+[Files]
+Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{userprograms}\Zerknij – ustawienia"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij settings"
+Name: "{userprograms}\Zerknij – ekran"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij ui"
+
+[Run]
+Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij settings"; Description: "Otwórz ustawienia"; Flags: postinstall nowait
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}"
+
+[Code]
+const
+  StopFailed = 'Nie udało się zatrzymać daemona Zerknij. Zamknij go i uruchom instalator ponownie.';
+  StartFailed = 'Nie udało się uruchomić daemona Zerknij.';
+  RemoveExtensions = 'Rozszerzenie w Chrome/Edge i dodatek w Thunderbirdzie usuń ręcznie w ustawieniach przeglądarki i Thunderbirda.';
+
+{ Runs `python.exe -X utf8 -m zerknij <Args>` of the installation, hidden, and waits.
+  The exit code, or -1 when it could not be started. }
+function RunZerknij(const Args: String): Integer;
+var
+  ResultCode: Integer;
+begin
+  if Exec(ExpandConstant('{app}\runtime\python.exe'), '-X utf8 -m zerknij ' + Args, '',
+          SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := ResultCode
+  else
+    Result := -1;
+  Log(Format('zerknij %s: %d', [Args, Result]));
+end;
+
+{ An upgrade: the running daemon holds the runtime's files, so stop it first; if it does not
+  stop, abort before anything is overwritten. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{app}\runtime\python.exe')) then
+    if RunZerknij('service-stop') <> 0 then
+      Result := StopFailed;
+end;
+
+{ The first config, the autostart task and the daemon's start; the files stay on failure. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Report: String;
+  Text: AnsiString;
+  Message: String;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  Report := ExpandConstant('{tmp}\bundle-install.txt');
+  if RunZerknij('bundle-install --report "' + Report + '"') <> 0 then
+  begin
+    { The report is UTF-8 without BOM; LoadStringFromFile gives its raw bytes. }
+    if LoadStringFromFile(Report, Text) then
+      Message := Trim(UTF8Decode(Text))
+    else
+      Message := StartFailed;
+    SuppressibleMsgBox(Message, mbError, MB_OK, IDOK);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Ignored: Integer;
+begin
+  case CurUninstallStep of
+    usUninstall:
+      { The autostart task, the daemon and the hooks; best effort, the result is only logged. }
+      Ignored := RunZerknij('bundle-uninstall');
+    usPostUninstall:
+      begin
+        DelTree(ExpandConstant('{userappdata}\zerknij'), True, True, True);
+        DelTree(ExpandConstant('{localappdata}\zerknij'), True, True, True);
+        if not UninstallSilent then
+          MsgBox(RemoveExtensions, mbInformation, MB_OK);
+      end;
+  end;
+end;

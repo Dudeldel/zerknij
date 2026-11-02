@@ -5,5 +5,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 dist/
+# Windows installer: stage, caches (tools/windows_installer/build.py)
+build/
 .worktrees/
 .superpowers/
