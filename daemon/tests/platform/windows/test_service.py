@@ -209,14 +209,26 @@ def test_uninstall_disables_before_stop_and_delete() -> None:
     assert steps == [("enabled", False), ("stop", 0), ("delete_task", "Zerknij", 0)]
 
 
-def test_uninstall_stop_error_keeps_the_task() -> None:
+def test_uninstall_deletes_task_even_when_stop_fails() -> None:
     service = FakeScheduleService()
     task = service.add_task("Zerknij", state=service_logic.TASK_STATE_RUNNING)
     task.stop_error = dispatch_error(HRESULT_ACCESS_DENIED)
-    with pytest.raises(ServiceError):
+    with pytest.raises(ServiceError) as caught:
         make(service).uninstall()
-    assert "Zerknij" in service.tasks
-    assert "delete_task" not in names(service)
+    assert caught.value.message == "Harmonogram zadań: błąd 0x80070005"
+    assert ("delete_task", "Zerknij", 0) in service.calls
+    assert "Zerknij" not in service.tasks
+
+
+def test_uninstall_reports_the_stop_error_when_delete_fails_too() -> None:
+    service = FakeScheduleService()
+    task = service.add_task("Zerknij", state=service_logic.TASK_STATE_RUNNING)
+    task.stop_error = dispatch_error(HRESULT_ACCESS_DENIED)
+    service.delete_task_error = dispatch_error(HRESULT_NOT_FOUND + 1)
+    with pytest.raises(ServiceError) as caught:
+        make(service).uninstall()
+    assert caught.value.message == "Harmonogram zadań: błąd 0x80070005"
+    assert ("delete_task", "Zerknij", 0) in service.calls
 
 
 def test_uninstall_ready_task_is_deleted_without_stop() -> None:

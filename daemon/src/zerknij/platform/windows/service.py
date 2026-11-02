@@ -131,7 +131,19 @@ class WindowsServiceInstaller:
         return [f"Zatrzymano zadanie {TASK_NAME}"]
 
     def uninstall(self) -> list[str]:
-        self.stop()  # disables the task and ends a running instance; raises ServiceError
+        try:
+            self.stop()  # disables the task and ends a running instance
+        except ServiceError:
+            # The program files go anyway, and a leftover task would try to start a missing
+            # executable every minute: delete it still, and report the stop error.
+            try:
+                self._delete_task()
+            except ServiceError:
+                pass
+            raise
+        return self._delete_task()
+
+    def _delete_task(self) -> list[str]:
         try:
             service = self._connect()
             if self._find_task(service) is None:
