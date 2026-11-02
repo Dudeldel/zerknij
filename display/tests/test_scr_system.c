@@ -252,6 +252,7 @@ static void assert_no_charts(void)
 {
     for (int c = DS_SCR_SYSTEM_CPU; c <= DS_SCR_SYSTEM_NET; c++) {
         TEST_ASSERT_NULL(ds_scr_system_chart((ds_scr_system_chart_t)c));
+        TEST_ASSERT_NULL(ds_scr_system_chart_image((ds_scr_system_chart_t)c));
     }
 }
 
@@ -259,6 +260,55 @@ static void assert_all_charts(void)
 {
     for (int c = DS_SCR_SYSTEM_CPU; c <= DS_SCR_SYSTEM_NET; c++) {
         TEST_ASSERT_NOT_NULL(ds_scr_system_chart((ds_scr_system_chart_t)c));
+        TEST_ASSERT_NOT_NULL(ds_scr_system_chart_image((ds_scr_system_chart_t)c));
+    }
+}
+
+/* Pixels of a chart's image (its draw buffer). */
+static const lv_draw_buf_t *image_buf(ds_scr_system_chart_t which)
+{
+    lv_obj_t *img = ds_scr_system_chart_image(which);
+    TEST_ASSERT_NOT_NULL(img);
+    const lv_draw_buf_t *buf = (const lv_draw_buf_t *)lv_image_get_src(img);
+    TEST_ASSERT_NOT_NULL(buf);
+    return buf;
+}
+
+/* FNV-1a of an image's pixel rows (without stride padding). */
+static uint32_t image_hash(ds_scr_system_chart_t which)
+{
+    const lv_draw_buf_t *buf = image_buf(which);
+    uint32_t row = buf->header.w * lv_color_format_get_size(buf->header.cf);
+    uint32_t h = 2166136261u;
+    for (uint32_t y = 0; y < buf->header.h; y++) {
+        const uint8_t *p = buf->data + (size_t)y * buf->header.stride;
+        for (uint32_t i = 0; i < row; i++) {
+            h = (h ^ p[i]) * 16777619u;
+        }
+    }
+    return h;
+}
+
+/* The image shows, pixel for pixel, what the (hidden) chart draws for its current points. */
+static bool image_matches_chart(ds_scr_system_chart_t which)
+{
+    const lv_draw_buf_t *buf = image_buf(which);
+    lv_draw_buf_t *now = lv_snapshot_take(ds_scr_system_chart(which), buf->header.cf);
+    TEST_ASSERT_NOT_NULL(now);
+    bool same = now->header.w == buf->header.w && now->header.h == buf->header.h;
+    uint32_t row = buf->header.w * lv_color_format_get_size(buf->header.cf);
+    for (uint32_t y = 0; same && y < buf->header.h; y++) {
+        same = memcmp(now->data + (size_t)y * now->header.stride,
+                      buf->data + (size_t)y * buf->header.stride, row) == 0;
+    }
+    lv_draw_buf_destroy(now);
+    return same;
+}
+
+static void assert_images_current(void)
+{
+    for (int c = DS_SCR_SYSTEM_CPU; c <= DS_SCR_SYSTEM_NET; c++) {
+        TEST_ASSERT_TRUE_MESSAGE(image_matches_chart((ds_scr_system_chart_t)c), "image");
     }
 }
 
@@ -377,8 +427,19 @@ static void test_charts_from_sample(void)
         TEST_ASSERT_EQUAL(LV_CHART_TYPE_LINE, lv_chart_get_type(chart));
         TEST_ASSERT_EQUAL_INT32(220, lv_obj_get_width(chart));
         TEST_ASSERT_EQUAL_INT32(64, lv_obj_get_height(chart));
-        TEST_ASSERT_FALSE(lv_obj_is_hidden(chart));
+        /* The chart only draws into the image, which the screen shows in its place:
+         * a swipe copies pixels instead of drawing the lines and fills each frame. */
+        TEST_ASSERT_TRUE(lv_obj_is_hidden(chart));
+        lv_obj_t *img = ds_scr_system_chart_image((ds_scr_system_chart_t)c);
+        TEST_ASSERT_TRUE(lv_obj_check_type(img, &lv_image_class));
+        TEST_ASSERT_FALSE(lv_obj_is_hidden(img));
+        TEST_ASSERT_EQUAL_PTR(lv_obj_get_parent(chart), lv_obj_get_parent(img));
+        TEST_ASSERT_EQUAL_INT32(lv_obj_get_x(chart), lv_obj_get_x(img));
+        TEST_ASSERT_EQUAL_INT32(lv_obj_get_y(chart), lv_obj_get_y(img));
+        TEST_ASSERT_EQUAL_INT32(220, lv_obj_get_width(img));
+        TEST_ASSERT_EQUAL_INT32(64, lv_obj_get_height(img));
     }
+    assert_images_current();
     const ds_system_t *s = &s_model.system;
     assert_series(DS_SCR_SYSTEM_CPU, &s->cpu_history, 0, 100);
     assert_series(DS_SCR_SYSTEM_RAM, &s->mem_history, 0, 100);
@@ -420,6 +481,7 @@ static void assert_cpu_texts(int32_t cpu_pct)
     TEST_ASSERT_EQUAL_MESSAGE(1, count_visible(tile(), buf), buf);
     assert_series(DS_SCR_SYSTEM_CPU, &s_model.system.cpu_history, 0, 100);
     assert_series(DS_SCR_SYSTEM_RAM, &s_model.system.mem_history, 0, 100);
+    assert_images_current();
 }
 
 static void test_updates_in_place(void)
@@ -427,10 +489,15 @@ static void test_updates_in_place(void)
     start_active();
     show_system();
     lv_obj_t *charts[4];
+    lv_obj_t *images[4];
+    const lv_draw_buf_t *bufs[4];
     for (int c = 0; c < 4; c++) {
         charts[c] = ds_scr_system_chart((ds_scr_system_chart_t)c);
         TEST_ASSERT_NOT_NULL(charts[c]);
+        images[c] = ds_scr_system_chart_image((ds_scr_system_chart_t)c);
+        bufs[c] = image_buf((ds_scr_system_chart_t)c);
     }
+    uint32_t cpu_hash = image_hash(DS_SCR_SYSTEM_CPU);
     int objects = count_objects(tile());
 
     /* 1: short history, more traffic (different network scale), one CPU process. */
@@ -460,9 +527,13 @@ static void test_updates_in_place(void)
     assert_cpu_texts(77);
     TEST_ASSERT_EQUAL(1, count_visible(tile(), DS_ICON_HISTORY));
 
+    /* The same objects and image buffers, drawn anew (no allocation every 2 s). */
     for (int c = 0; c < 4; c++) {
         TEST_ASSERT_EQUAL_PTR(charts[c], ds_scr_system_chart((ds_scr_system_chart_t)c));
+        TEST_ASSERT_EQUAL_PTR(images[c], ds_scr_system_chart_image((ds_scr_system_chart_t)c));
+        TEST_ASSERT_EQUAL_PTR(bufs[c], image_buf((ds_scr_system_chart_t)c));
     }
+    TEST_ASSERT_NOT_EQUAL_UINT32(cpu_hash, image_hash(DS_SCR_SYSTEM_CPU));
     TEST_ASSERT_EQUAL(objects, count_objects(tile()));
 
     /* Returning to ok hides the marker. */
@@ -509,21 +580,54 @@ static void test_no_sensor_and_back(void)
     show_system();
     lv_obj_t *chart = ds_scr_system_chart(DS_SCR_SYSTEM_TEMP);
     TEST_ASSERT_NOT_NULL(chart);
+    lv_obj_t *img = ds_scr_system_chart_image(DS_SCR_SYSTEM_TEMP);
+    TEST_ASSERT_NOT_NULL(img);
 
     cJSON *doc = system_doc();
     doc_set_data(doc, "temperature", cJSON_CreateNull());
     apply_doc_free(doc);
     TEST_ASSERT_EQUAL_PTR(chart, ds_scr_system_chart(DS_SCR_SYSTEM_TEMP));
-    TEST_ASSERT_TRUE(lv_obj_is_hidden(chart));
+    TEST_ASSERT_EQUAL_PTR(img, ds_scr_system_chart_image(DS_SCR_SYSTEM_TEMP));
+    TEST_ASSERT_TRUE(lv_obj_is_hidden(img));
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "Brak czujnika temperatury"));
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "—"));
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "55 °C"));
 
     apply_sample("topic_system_ok.json");
     TEST_ASSERT_EQUAL_PTR(chart, ds_scr_system_chart(DS_SCR_SYSTEM_TEMP));
-    TEST_ASSERT_FALSE(lv_obj_is_hidden(chart));
+    TEST_ASSERT_EQUAL_PTR(img, ds_scr_system_chart_image(DS_SCR_SYSTEM_TEMP));
+    TEST_ASSERT_FALSE(lv_obj_is_hidden(img));
+    TEST_ASSERT_TRUE(image_matches_chart(DS_SCR_SYSTEM_TEMP));
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "Brak czujnika temperatury"));
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "55 °C"));
+}
+
+/* --- Images while the screen is out of view ------------------------------------------ */
+
+/* The images are drawn only when the screen can be seen: data arriving on another screen
+ * (every 2 s) costs nothing there and is drawn as soon as the screen scrolls into view. */
+static void test_images_drawn_when_screen_scrolls_in(void)
+{
+    start_active(); /* the data arrives while the Start screen is shown */
+    ds_test_render();
+    assert_all_charts();
+    TEST_ASSERT_FALSE(image_matches_chart(DS_SCR_SYSTEM_CPU));
+
+    show_system();
+    assert_images_current();
+
+    ds_ui_show_screen(DS_SCR_MUSIC, false);
+    at_ms(2000);
+    uint32_t shown = image_hash(DS_SCR_SYSTEM_CPU);
+    apply_variant("ok", 64, 3, 12, 2048, 1);
+    assert_series(DS_SCR_SYSTEM_CPU, &s_model.system.cpu_history, 0, 100);
+    TEST_ASSERT_EQUAL_UINT32(shown, image_hash(DS_SCR_SYSTEM_CPU));
+
+    /* A finger halfway between Music and Computer: drawn before any of it shows. */
+    lv_obj_t *view = lv_obj_get_parent(tile());
+    lv_obj_scroll_to_x(view, 4 * DS_UI_SCREEN_W + DS_UI_SCREEN_W / 2, LV_ANIM_OFF);
+    assert_images_current();
+    TEST_ASSERT_NOT_EQUAL_UINT32(shown, image_hash(DS_SCR_SYSTEM_CPU));
 }
 
 /* --- Remaining edge cases -------------------------------------------------------------- */
@@ -682,6 +786,7 @@ int main(void)
     RUN_TEST(test_updates_in_place);
     RUN_TEST(test_short_history);
     RUN_TEST(test_no_sensor_and_back);
+    RUN_TEST(test_images_drawn_when_screen_scrolls_in);
     RUN_TEST(test_disk_null);
     RUN_TEST(test_swap_zero);
     RUN_TEST(test_top_cpu_zero_and_empty);

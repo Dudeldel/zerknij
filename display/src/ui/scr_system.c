@@ -6,11 +6,19 @@
  * only change texts, chart points, the network scale, the bar and the visibility of
  * objects, without creating and removing objects (ESP). UNAVAILABLE and EMPTY
  * remove the cards, returning creates them anew.
+ *
+ * Each chart is hidden and drawn (lv_snapshot) into an image shown in its place,
+ * once per change of its points: the area fill costs two draw tasks per line
+ * segment, which in every frame of a swipe made the screen stutter on the board.
+ * The images are drawn only when the screen can be seen; data arriving while
+ * another screen is shown is drawn when the carousel scrolls this one into view.
  */
 #include "scr_system.h"
 
 #include <stdio.h>
 #include <string.h>
+
+#include "src/misc/cache/instance/lv_image_cache.h"
 
 #include "assets/ds_fonts.h"
 #include "assets/ds_icons.h"
@@ -65,6 +73,18 @@
  */
 #define DS_SYS_NET_UNIT 1024
 
+/*
+ * Chart image format: RGB565 like the ESP panel; elsewhere ARGB8888, the format the
+ * test screenshots are drawn in, so a chart blends into its image exactly as it
+ * would straight onto the screen. The chart has the card's opaque background,
+ * because RGB565 has no alpha channel.
+ */
+#if LV_COLOR_DEPTH == 16
+#define DS_SYS_IMAGE_CF LV_COLOR_FORMAT_RGB565
+#else
+#define DS_SYS_IMAGE_CF LV_COLOR_FORMAT_ARGB8888
+#endif
+
 #define DS_SYS_TOPICS (DS_TOPIC_BIT(DS_T_SYSTEM) | DS_TOPIC_BIT(DS_T_SESSION))
 
 typedef enum { DS_SYS_NONE, DS_SYS_CARDS, DS_SYS_UNAVAILABLE, DS_SYS_EMPTY } ds_sys_mode_t;
@@ -79,8 +99,12 @@ typedef struct {
 /* Part of the ds_ui singleton: objects of the current tile. */
 static struct {
     lv_obj_t *root;
+    lv_obj_t *scroller; /* the carousel's tileview, parent of the tile */
     ds_sys_mode_t mode;
     lv_obj_t *charts[4];
+    lv_obj_t *images[4];
+    lv_draw_buf_t *bufs[4]; /* owned by the images (freed in their LV_EVENT_DELETE) */
+    bool dirty;             /* chart points changed since the images were drawn */
     lv_chart_series_t *cpu_ser;
     lv_chart_series_t *mem_ser;
     lv_chart_series_t *temp_ser;
@@ -109,6 +133,14 @@ lv_obj_t *ds_scr_system_chart(ds_scr_system_chart_t which)
         return NULL;
     }
     return s_sys.charts[which];
+}
+
+lv_obj_t *ds_scr_system_chart_image(ds_scr_system_chart_t which)
+{
+    if ((unsigned)which > (unsigned)DS_SCR_SYSTEM_NET || s_sys.mode != DS_SYS_CARDS) {
+        return NULL;
+    }
+    return s_sys.images[which];
 }
 
 /* --- Helpers --------------------------------------------------------------------- */
@@ -271,7 +303,65 @@ static void on_draw_task(lv_event_t *e)
     }
 }
 
-static lv_obj_t *chart_create(lv_obj_t *card, int32_t lo, int32_t hi)
+static void on_image_delete(lv_event_t *e)
+{
+    lv_draw_buf_t *buf = (lv_draw_buf_t *)lv_event_get_user_data(e);
+    lv_image_cache_drop(buf);
+    lv_draw_buf_destroy(buf);
+}
+
+/* Image in the chart's place with its own buffer (cleared until the first drawing). */
+static lv_obj_t *image_create(lv_obj_t *card, lv_draw_buf_t **buf_out)
+{
+    lv_obj_t *img = lv_image_create(card);
+    lv_obj_set_pos(img, 0, DS_SYS_CHART_Y);
+    lv_obj_set_size(img, DS_SYS_IN_W, DS_SYS_CHART_H);
+    lv_draw_buf_t *buf =
+        lv_draw_buf_create(DS_SYS_IN_W, DS_SYS_CHART_H, DS_SYS_IMAGE_CF, LV_STRIDE_AUTO);
+    if (buf != NULL) {
+        lv_draw_buf_clear(buf, NULL);
+        lv_image_set_src(img, buf);
+        lv_obj_add_event_cb(img, on_image_delete, LV_EVENT_DELETE, buf);
+    }
+    *buf_out = buf;
+    return img;
+}
+
+/*
+ * Draws the charts into their images when their points changed and the screen can be
+ * seen (also partly, during a swipe). Hidden images (temperature without a sensor)
+ * are skipped; they are drawn with the data that shows them again.
+ */
+static void draw_images(void)
+{
+    if (!s_sys.dirty || s_sys.mode != DS_SYS_CARDS || !lv_obj_is_visible(s_sys.root)) {
+        return;
+    }
+    s_sys.dirty = false;
+    /* Cards created in this update have no coordinates yet. */
+    lv_obj_update_layout(s_sys.root);
+    for (int i = 0; i < 4; i++) {
+        lv_draw_buf_t *buf = s_sys.bufs[i];
+        if (buf == NULL || lv_obj_is_hidden(s_sys.images[i])) {
+            continue;
+        }
+        if (lv_snapshot_take_to_draw_buf(s_sys.charts[i], DS_SYS_IMAGE_CF, buf) != LV_RESULT_OK) {
+            continue;
+        }
+        lv_image_cache_drop(buf);
+        lv_obj_invalidate(s_sys.images[i]);
+    }
+}
+
+/* Any carousel scroll (finger, animation, a tile set without one) comes before drawing. */
+static void on_scroll(lv_event_t *e)
+{
+    (void)e;
+    draw_images();
+}
+
+/* Hidden chart drawing into its image (which = slot in charts and images). */
+static lv_obj_t *chart_create(lv_obj_t *card, ds_scr_system_chart_t which, int32_t lo, int32_t hi)
 {
     lv_obj_t *chart = lv_chart_create(card);
     lv_obj_set_size(chart, DS_SYS_IN_W, DS_SYS_CHART_H);
@@ -282,7 +372,6 @@ static lv_obj_t *chart_create(lv_obj_t *card, int32_t lo, int32_t hi)
     lv_chart_set_point_count(chart, DS_SYSTEM_POINTS);
     lv_chart_set_div_line_count(chart, 3, 0);
     lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, lo, hi);
-    lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(chart, 0, 0);
     lv_obj_set_style_radius(chart, 0, 0);
     lv_obj_set_style_pad_all(chart, 0, 0);
@@ -293,6 +382,11 @@ static lv_obj_t *chart_create(lv_obj_t *card, int32_t lo, int32_t hi)
     lv_obj_set_style_height(chart, 0, LV_PART_INDICATOR);
     lv_obj_add_event_cb(chart, on_draw_task, LV_EVENT_DRAW_TASK_ADDED, NULL);
     lv_obj_set_send_draw_task_events(chart, true);
+    lv_obj_set_style_bg_color(chart, lv_color_hex(DS_C_CARD), 0);
+    lv_obj_set_style_bg_opa(chart, LV_OPA_COVER, 0);
+    lv_obj_set_hidden(chart, true);
+    s_sys.charts[which] = chart;
+    s_sys.images[which] = image_create(card, &s_sys.bufs[which]);
     return chart;
 }
 
@@ -327,8 +421,7 @@ static void build_cpu(lv_obj_t *root)
     s_sys.stale = ds_stale_mark_create(left);
     lv_obj_set_hidden(s_sys.stale, true);
     s_sys.cpu_value = big_value(value_box(card), DS_SYS_IN_W);
-    s_sys.charts[DS_SCR_SYSTEM_CPU] = chart_create(card, 0, 100);
-    s_sys.cpu_ser = series_add(s_sys.charts[DS_SCR_SYSTEM_CPU], DS_C_SYS_CPU);
+    s_sys.cpu_ser = series_add(chart_create(card, DS_SCR_SYSTEM_CPU, 0, 100), DS_C_SYS_CPU);
 }
 
 static void build_mem(lv_obj_t *root)
@@ -345,8 +438,7 @@ static void build_mem(lv_obj_t *root)
     s_sys.mem_swap = line_label(box, &ds_font_16, DS_C_MUTED, DS_SYS_MEM_LINES_W,
                                 LV_TEXT_ALIGN_RIGHT);
     lv_obj_align(s_sys.mem_swap, LV_ALIGN_RIGHT_MID, 0, lh - lh / 2);
-    s_sys.charts[DS_SCR_SYSTEM_RAM] = chart_create(card, 0, 100);
-    s_sys.mem_ser = series_add(s_sys.charts[DS_SCR_SYSTEM_RAM], DS_C_SYS_RAM);
+    s_sys.mem_ser = series_add(chart_create(card, DS_SCR_SYSTEM_RAM, 0, 100), DS_C_SYS_RAM);
 }
 
 static void build_temp(lv_obj_t *root)
@@ -355,8 +447,8 @@ static void build_temp(lv_obj_t *root)
         card_at(root, DS_SYS_PAD, DS_SYS_PAD + DS_SYS_CARD_H + DS_SYS_GAP, DS_SYS_CARD_H);
     title_row(card, DS_ICON_TEMP, DS_C_SYS_TEMP, "Temperatura", NULL);
     s_sys.temp_value = big_value(value_box(card), DS_SYS_IN_W);
-    s_sys.charts[DS_SCR_SYSTEM_TEMP] = chart_create(card, 20, 100);
-    s_sys.temp_ser = series_add(s_sys.charts[DS_SCR_SYSTEM_TEMP], DS_C_SYS_TEMP);
+    s_sys.temp_ser =
+        series_add(chart_create(card, DS_SCR_SYSTEM_TEMP, 20, 100), DS_C_SYS_TEMP);
 
     /* In place of the chart, when there is no sensor. */
     s_sys.no_sensor =
@@ -393,8 +485,7 @@ static void build_net(lv_obj_t *root)
     s_sys.net_down = net_line(box, 0, DS_ICON_DOWN, DS_C_SYS_NET_DOWN);
     s_sys.net_up = net_line(box, DS_SYS_ROW_H, DS_ICON_UP, DS_C_SYS_NET_UP);
 
-    lv_obj_t *chart = chart_create(card, 0, 1);
-    s_sys.charts[DS_SCR_SYSTEM_NET] = chart;
+    lv_obj_t *chart = chart_create(card, DS_SCR_SYSTEM_NET, 0, 1);
     /* Download first, then upload. */
     s_sys.down_ser = series_add(chart, DS_C_SYS_NET_DOWN);
     s_sys.up_ser = series_add(chart, DS_C_SYS_NET_UP);
@@ -554,7 +645,7 @@ static void fill(const ds_system_t *s, bool stale)
         snprintf(buf, sizeof(buf), "%s", "—");
     }
     set_text(s_sys.temp_value, buf);
-    lv_obj_set_hidden(s_sys.charts[DS_SCR_SYSTEM_TEMP], !s->temp_present);
+    lv_obj_set_hidden(s_sys.images[DS_SCR_SYSTEM_TEMP], !s->temp_present);
     lv_obj_set_hidden(s_sys.no_sensor, s->temp_present);
     set_points(s_sys.charts[DS_SCR_SYSTEM_TEMP], s_sys.temp_ser, &s->temp_history, 20, 100, 1);
 
@@ -589,6 +680,9 @@ static void fill(const ds_system_t *s, bool stale)
     }
 
     fill_processes(s);
+
+    s_sys.dirty = true;
+    draw_images();
 }
 
 /* --- Screen --------------------------------------------------------------------------- */
@@ -597,15 +691,21 @@ static void fill(const ds_system_t *s, bool stale)
 static void clear_content(void)
 {
     lv_obj_t *root = s_sys.root;
+    lv_obj_t *scroller = s_sys.scroller;
     lv_obj_clean(root);
     memset(&s_sys, 0, sizeof(s_sys));
     s_sys.root = root;
+    s_sys.scroller = scroller;
     s_sys.mode = DS_SYS_NONE;
 }
 
 static void on_root_delete(lv_event_t *e)
 {
     (void)e;
+    /* A no-op when the tileview itself is being deleted (its callbacks are gone). */
+    if (s_sys.scroller != NULL) {
+        lv_obj_remove_event_cb(s_sys.scroller, on_scroll);
+    }
     memset(&s_sys, 0, sizeof(s_sys));
 }
 
@@ -616,6 +716,10 @@ static void create(lv_obj_t *tile)
     lv_obj_set_size(root, LV_PCT(100), LV_PCT(100));
     lv_obj_add_event_cb(root, on_root_delete, LV_EVENT_DELETE, NULL);
     s_sys.root = root;
+    s_sys.scroller = lv_obj_get_parent(tile);
+    if (s_sys.scroller != NULL) {
+        lv_obj_add_event_cb(s_sys.scroller, on_scroll, LV_EVENT_SCROLL, NULL);
+    }
 }
 
 static void update(const ds_model_t *m, uint32_t changed)
