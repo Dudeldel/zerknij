@@ -10,13 +10,17 @@ Who does what:
 - Stop (`close`): every session immediately gets the last snapshot without content and
   `end(4001)` (if `ClientHub.close_all` did not do it first), then the port is closed by
   `aclose` with a limit; the whole thing fits within `server.STOP_MAX_S`.
+- Release (`port_released`, for flashing the board): the ports are closed as on a stop and no
+  probe starts until the release ends; then scanning resumes at the next scan.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import enum
 import math
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -180,7 +184,7 @@ class _BoardPort:
     def _on_hello(self, hello: HelloDevice) -> None:
         """Handshake (link contract, "Handshake and sessions", points 1 and 2)."""
         link = self.link
-        if link.closing:
+        if link.closing or link.released:
             return
         session = self.session
         if session is not None:
@@ -280,6 +284,7 @@ class UsbDisplayLink:
         # Port affected by `problem = "permission"` (path and device key).
         self._permission_port: PortCandidate | None = None
         self.closing = False
+        self.released = False  # `port_released`: no probes, no open ports
         self._probes: dict[str, _ProbeState] = {}
         self._open_errors: dict[str, str] = {}
         self._tasks: dict[Path, asyncio.Task[None]] = {}
@@ -304,6 +309,35 @@ class UsbDisplayLink:
         self._deadline = loop.time() + server.STOP_MAX_S
         if self._scan_task is not None:
             self._scan_task.cancel()
+        await self._end_ports(self._scan_task)
+
+    @contextlib.asynccontextmanager
+    async def port_released(self) -> AsyncIterator[None]:
+        """The board's port for another program (esptool): on enter no new probe starts, every
+        open port ends its sessions as on `close` and is closed within `server.STOP_MAX_S`, and
+        enter returns once no port task is left; on exit scanning resumes at the next scan.
+
+        `health` says `searching` meanwhile. Entering again while released raises `RuntimeError`.
+        """
+        if self.released:
+            raise RuntimeError("the board's port is already released")
+        self.released = True
+        try:
+            loop = asyncio.get_running_loop()
+            if not self.closing:
+                self._deadline = loop.time() + server.STOP_MAX_S
+            await self._end_ports(None)
+            yield
+        finally:
+            self.released = False
+            if not self.closing:
+                self._deadline = math.inf
+                # A fresh start: the board comes back from the flash as a new device.
+                self._probes.clear()
+
+    async def _end_ports(self, scan_task: asyncio.Task[None] | None) -> None:
+        """Ends every port task (and `scan_task`) by `_deadline`: a session gets the snapshot
+        without content and `end(4001)`, a port still being opened is cancelled."""
         for path, task in self._tasks.items():
             board = self._boards.get(path)
             if board is None:
@@ -312,15 +346,18 @@ class UsbDisplayLink:
             if board.session is not None:
                 board.session.stop()
             board.finish(_Outcome.CLOSING)
-        tasks = [task for task in (self._scan_task, *self._tasks.values()) if task is not None]
+        tasks = [task for task in (scan_task, *self._tasks.values()) if task is not None]
         if not tasks:
             return
+        loop = asyncio.get_running_loop()
         _, pending = await asyncio.wait(tasks, timeout=max(0.0, self._deadline - loop.time()))
         for task in pending:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
     def health(self) -> DisplayUsbHealth:
+        if self.released:
+            return DisplayUsbHealth(state="searching")
         board = self.owner
         if board is not None and board.session is not None:
             return DisplayUsbHealth(
@@ -355,7 +392,8 @@ class UsbDisplayLink:
     async def _scan_loop(self) -> None:
         while True:
             try:
-                self._scan_once()
+                if not self.released:
+                    self._scan_once()
             except Exception as exc:
                 log.error("usb_display_scan_failed", error=type(exc).__name__)
             await asyncio.sleep(self.timing.scan_interval_s)
@@ -404,7 +442,7 @@ class UsbDisplayLink:
             return
         self._open_errors.pop(key, None)
         self._clear_permission()
-        if self.closing:
+        if self.closing or self.released:
             await port.aclose(0.0)
             return
         log.info("usb_display_probe", port=name)

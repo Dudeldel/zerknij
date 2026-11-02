@@ -60,7 +60,7 @@ from zerknij.core.sections import SectionSpec
 from zerknij.i18n import load_texts
 from zerknij.modules.macros import MACRO_LOOK
 from zerknij.platform.service import ServiceInstaller
-from zerknij.settings.core_setup import CORE_SETUPS
+from zerknij.settings.core_setup import core_setups
 from zerknij.settings.files import (
     RawFiles,
     SettingsFileError,
@@ -197,7 +197,10 @@ class SettingsApi:
         status: StatusBoard,
         request_restart: Callable[[], None] | None = None,
         wizard_env: WizardEnv,
+        firmware: bool = False,
     ) -> None:
+        """`firmware`: the daemon can flash the installer's firmware (the board wizard's firmware
+        steps)."""
         self._modules = tuple(modules)
         self._config = config
         self._resolution = resolution
@@ -218,7 +221,7 @@ class SettingsApi:
         self._secrets_sections: tuple[_SecretsSection, ...] | None = None
         self._lock = asyncio.Lock()
         # The core wizards as registered when the daemon starts.
-        self._core_setups = dict(CORE_SETUPS)
+        self._core_setups = core_setups(firmware=firmware)
         self.wizard = WizardEngine(self._wizard_owners(), wizard_env, self.save_section)
 
     def routes(self, protect: Callable[[Handler], Handler]) -> list[web.RouteDef]:

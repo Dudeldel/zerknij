@@ -55,6 +55,7 @@ from zerknij.sources.health import (
     display_usb_disabled,
 )
 from zerknij.sources.session import SessionSource
+from zerknij.usblink.flash import FirmwareFlasher
 from zerknij.usblink.link import UsbDisplayLink
 
 log = structlog.get_logger(__name__)
@@ -114,6 +115,11 @@ class Daemon:
             settings_key = load_cookie_key(state_dir or paths.state_dir())
         except TokenFileError as exc:
             raise StartupError(str(exc)) from exc
+        # The installed bundle (its firmware for the board wizard), also before the database.
+        try:
+            bundle = paths.bundle()
+        except paths.BundleError as exc:
+            raise StartupError(exc.message) from exc
         self.clock = clock or SystemClock()
         try:
             self.db = Database(db_path)
@@ -183,6 +189,13 @@ class Daemon:
             self.usb_link = UsbDisplayLink(
                 self.hub, self.media_art, serial=self.platform.serial, clock=self.clock
             )
+        # The installer's firmware for the board wizard (installer plan, I4): only in an installed
+        # bundle that carries an image, and with serial ports to flash it through.
+        self.flasher: FirmwareFlasher | None = None
+        if bundle is not None and bundle.firmware is not None and self.platform.serial is not None:
+            self.flasher = FirmwareFlasher(
+                bundle.firmware, python=bundle.python, link=self.usb_link, clock=self.clock
+            )
         self.settings_api = SettingsApi(
             modules=modules,
             config=config,
@@ -218,6 +231,7 @@ class Daemon:
                 state=self._setup_state,
                 disabled=self._disabled_reason,
             ),
+            firmware=self.flasher is not None,
         )
         self.server = ApiServer(
             self.hub,
@@ -317,10 +331,13 @@ class Daemon:
                 return built.parts
         raise KeyError(module_id)
 
-    def _setup_state(self, module_id: str) -> object | None:
-        """The `setup_state` of a built module for its wizard, or None when it does not run."""
+    def _setup_state(self, owner: str) -> object | None:
+        """What a wizard's handlers get: the firmware flasher for the board wizard (the core key
+        `display_usb`), the `setup_state` of a built module, or None when it does not run."""
+        if owner == "display_usb":
+            return self.flasher
         try:
-            return self.module(module_id).setup_state
+            return self.module(owner).setup_state
         except KeyError:
             return None
 
@@ -415,21 +432,25 @@ class Daemon:
         server_stop = asyncio.Task(self.server.stop(), loop=loop, eager_start=True)
         # The USB link in parallel (≤ server.STOP_MAX_S): the board gets a snapshot without content
         # and `end(4001)` from `close_all` or from the link itself when `close_all` is waiting for
-        # the board. Module `on_stop` hooks (e.g. the macros' engine, ≤ its CLOSE_TIMEOUT_S) also
-        # in parallel, before the sources: the §11 budget is unchanged.
+        # the board. A flash still running too: esptool killed (≤ flash.CLOSE_WAIT_S). Module
+        # `on_stop` hooks (e.g. the macros' engine, ≤ its CLOSE_TIMEOUT_S) also in parallel,
+        # before the sources: the §11 budget is unchanged.
         hooks = [(built.module.id, hook) for built in self.built for hook in built.parts.on_stop]
         hubs = list(self.extensions.values())
         results = await asyncio.gather(
             server_stop,
             self._close_usb_link(),
+            self._close_flasher(),
             *(hub.close() for hub in hubs),
             *(_await_hook(hook) for _, hook in hooks),
             return_exceptions=True,
         )
-        server_result, usb_result, *rest = results
+        server_result, usb_result, flasher_result, *rest = results
         hub_results, hook_results = rest[: len(hubs)], rest[len(hubs) :]
         if isinstance(usb_result, Exception):
             log.warning("usb_display_close_failed", error=type(usb_result).__name__)
+        if isinstance(flasher_result, Exception):
+            log.warning("firmware_flash_close_failed", error=type(flasher_result).__name__)
         for result in hub_results:
             if isinstance(result, Exception):
                 log.warning("extension_close_failed", error=type(result).__name__)
@@ -449,6 +470,11 @@ class Daemon:
     async def _close_usb_link(self) -> None:
         if self.usb_link is not None:
             await self.usb_link.close()
+
+    async def _close_flasher(self) -> None:
+        """A flash still running: esptool killed, the link resumed (≤ `flash.CLOSE_WAIT_S`)."""
+        if self.flasher is not None:
+            await self.flasher.aclose()
 
     async def _release(self) -> None:
         """Closes the integration HTTP clients and SQLite; an error of one client does not hold

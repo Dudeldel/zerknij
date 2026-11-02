@@ -150,7 +150,8 @@ class WizardEnv:
     secrets: Callable[[SectionSpec[Any, Any]], object | None]
     # The saved section model (`Config.section`), or None.
     config: Callable[[SectionSpec[Any, Any]], object | None]
-    # The `ModuleParts.setup_state` of a running module, or None.
+    # What an owner's handlers get as `ctx.state`: a running module's `ModuleParts.setup_state`,
+    # the firmware flasher for the core key `display_usb`, or None.
     state: Callable[[str], object | None]
     # Why a module does not run (the loader's reason), or None while it runs.
     disabled: Callable[[str], Message | None] = lambda _owner: None
@@ -334,7 +335,7 @@ class WizardEngine:
             inputs=call.inputs,
             secrets=env.secrets(owner.section) if owner.section is not None else None,
             config=env.config(owner.section) if owner.section is not None else None,
-            state=env.state(owner.id) if owner.section is not None else None,
+            state=env.state(owner.id),
             http=env.http,
             platform=env.platform,
             services=env.services,

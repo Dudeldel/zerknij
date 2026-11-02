@@ -14,7 +14,7 @@ from zerknij.core.setup import ActionStep, SetupSpec, required_text_keys
 from zerknij.i18n import _read, core_catalog, load_texts, module_catalog
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 from zerknij.settings.api import core_model
-from zerknij.settings.core_setup import CORE_SETUPS
+from zerknij.settings.core_setup import CORE_SETUPS, core_setups
 from zerknij.settings.schema_export import TAG_KEY, resolve_ref, section_schema
 from zerknij.settings.shapes import Shape, shape_of
 
@@ -201,7 +201,8 @@ def _wizards() -> list[tuple[str, SetupSpec, dict[Language, dict[str, str]]]]:
         if module.setup is not None:
             catalogs = {language: module_catalog(module, language) for language in LANGUAGES}
             found.append((module.id, module.setup, catalogs))
-    for key, spec in CORE_SETUPS.items():
+    # The core's: today's, and the board wizard with the installer's firmware steps.
+    for key, spec in (*CORE_SETUPS.items(), *core_setups(firmware=True).items()):
         found.append((key, spec, {language: core_catalog(language) for language in LANGUAGES}))
     return found
 

@@ -160,7 +160,8 @@ class SetupContext:
       `started_at` (when the panel entered a wait step, ISO 8601 text);
     - `secrets`: the saved secrets model of the section as the daemon loaded it, or None;
     - `config`: the saved section model as the daemon loaded it, or None (absent, switched off);
-    - `state`: the running module's `ModuleParts.setup_state`, or None when it does not run;
+    - `state`: the running module's `ModuleParts.setup_state`, or None when it does not run (for
+      the core key `display_usb`, the daemon's `FirmwareFlasher`, or None without one);
     - `disabled`: why the module does not run (the loader's reason, e.g. no section, as at the
       start of the daemon), or None while it runs (and for a core key);
     - `http`: a factory of HTTP clients (close each one, e.g. `async with ctx.http() as c`);
