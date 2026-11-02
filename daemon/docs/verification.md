@@ -281,7 +281,7 @@ Plan `docs/superpowers/plans/2026-10-19-windows-daemon.md` (tasks W6–W17, "Che
 - **desktop** (`DESKTOP-CVPD676`): Windows 11 Home 25H2, S3 sleep, no board; W6 and the live checks of W7, W9–W13 ran there;
 - **Latitude** (Latitude 5420, `DESKTOP-GQ2VCJ5`): Windows 11 Enterprise 24H2, Modern Standby, the board on `COM5`; W8, W14, W15 and the final session run there.
 
-Until the service is installed (W7), the checks ran against a separate daemon instance from the worktree (config and state in a scratch directory, `api.listen` 127.0.0.1:18765). Items marked **pending** wait for the final session with the user, on the Latitude with the service installed (`uv run zerknij install-service`). Results without content: no track titles, process names, mail or ticket content; only ✔/✘, times, codes and numbers.
+Until the service is installed (W7), the checks ran against a separate daemon instance from the worktree (config and state in a scratch directory, `api.listen` 127.0.0.1:18765). Items marked **pending** were meant for a final session with the user on the Latitude with the service installed; on 2026-11-02 the user decided to skip that session, so they remain unverified. Results without content: no track titles, process names, mail or ticket content; only ✔/✘, times, codes and numbers.
 
 ### W6: screen lock (#36)
 
