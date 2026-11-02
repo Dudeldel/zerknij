@@ -15,7 +15,7 @@ from tests.settings.conftest import OpenApi
 from zerknij import app
 from zerknij.api import server
 from zerknij.core.checks import Check, check_to_json
-from zerknij.core.i18n import Message
+from zerknij.core.i18n import Message, Texts
 from zerknij.core.setup import (
     ActionStep,
     CheckStep,
@@ -26,6 +26,7 @@ from zerknij.core.setup import (
     WaitStep,
 )
 from zerknij.core.topics import TopicState, TopicStatus
+from zerknij.i18n import core_catalog
 from zerknij.paths import Bundle, BundleFirmware
 from zerknij.platform.base import Platform
 from zerknij.platform.serial import AccessRule, PortCandidate, SerialPortHandle
@@ -252,6 +253,25 @@ async def test_wait_flash_failed_line() -> None:
         {"error": "A fatal error occurred: No serial data received."},
     )
     assert await wait_flash(ctx) == WaitOutcome(done=False, line=line)
+
+
+async def test_wait_flash_failed_without_error_line_shows_exit_code() -> None:
+    ctx = context(SEARCHING)
+    flasher = cast(FirmwareFlasher, ctx.state)
+    flasher.state, flasher.error, flasher.exit_code = "failed", None, 3
+    outcome = await wait_flash(ctx)
+    exit_code = Message("display_usb.check.flash_exit_code", {"code": 3})
+    line = Check(NAME, False, "display_usb.check.flash_failed", {"error": exit_code})
+    assert outcome == WaitOutcome(done=False, line=line)
+    rendered = {
+        language: Texts(language, core_catalog(language)).render(Message(line.code, line.params))
+        for language in ("pl", "en")
+    }
+    assert rendered == {
+        "pl": "esptool: kod wyjścia 3. Przytrzymaj BOOT, podłącz płytkę ponownie i spróbuj"
+        " jeszcze raz (Wstecz)",
+        "en": "esptool: exit code 3. Hold BOOT, connect the board again and try once more (Back)",
+    }
 
 
 async def test_wait_flash_done_when_board_reports_version() -> None:

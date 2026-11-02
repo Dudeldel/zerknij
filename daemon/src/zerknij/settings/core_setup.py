@@ -199,7 +199,10 @@ async def wait_flash(ctx: SetupContext) -> WaitOutcome:
         case "flashing":
             return WaitOutcome(done=False, line=progress)
         case "failed":
-            params: dict[str, Param] = {"error": flasher.error or ""}
+            error: Param = flasher.error or ""
+            if flasher.error is None and flasher.exit_code is not None:
+                error = Message("display_usb.check.flash_exit_code", {"code": flasher.exit_code})
+            params: dict[str, Param] = {"error": error}
             line = Check(FIRMWARE_NAME, False, "display_usb.check.flash_failed", params)
             return WaitOutcome(done=False, line=line)
         case "done":

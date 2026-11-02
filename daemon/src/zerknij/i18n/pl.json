@@ -137,6 +137,7 @@
   "display_usb.check.firmware_no_answer": "brak odpowiedzi",
   "display_usb.check.firmware_versions": "na płytce: {board}, w instalatorze: {bundle}",
   "display_usb.check.flash_done": "Firmware wgrany: {version}",
+  "display_usb.check.flash_exit_code": "esptool: kod wyjścia {code}",
   "display_usb.check.flash_failed": "{error}. Przytrzymaj BOOT, podłącz płytkę ponownie i spróbuj jeszcze raz (Wstecz)",
   "display_usb.check.flash_no_new_version": "Płytka nie zgłosiła nowej wersji; odłącz i podłącz ją ponownie",
   "display_usb.check.flash_no_port": "Podłącz płytkę kablem USB",

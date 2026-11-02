@@ -432,9 +432,10 @@ class Daemon:
         server_stop = asyncio.Task(self.server.stop(), loop=loop, eager_start=True)
         # The USB link in parallel (≤ server.STOP_MAX_S): the board gets a snapshot without content
         # and `end(4001)` from `close_all` or from the link itself when `close_all` is waiting for
-        # the board. A flash still running too: esptool killed (≤ flash.CLOSE_WAIT_S). Module
-        # `on_stop` hooks (e.g. the macros' engine, ≤ its CLOSE_TIMEOUT_S) also in parallel,
-        # before the sources: the §11 budget is unchanged.
+        # the board. A flash still running too: cancelled at once, esptool killed and the link
+        # resumed (≤ flash.CLOSE_WAIT_S, within server.STOP_MAX_S). Module `on_stop` hooks (e.g.
+        # the macros' engine, ≤ its CLOSE_TIMEOUT_S) also in parallel, before the sources: the §11
+        # budget is unchanged.
         hooks = [(built.module.id, hook) for built in self.built for hook in built.parts.on_stop]
         hubs = list(self.extensions.values())
         results = await asyncio.gather(
@@ -472,7 +473,8 @@ class Daemon:
             await self.usb_link.close()
 
     async def _close_flasher(self) -> None:
-        """A flash still running: esptool killed, the link resumed (≤ `flash.CLOSE_WAIT_S`)."""
+        """A flash still running is cancelled at once: esptool killed, the link resumed (it waits
+        at most `flash.CLOSE_WAIT_S`); none starts after this."""
         if self.flasher is not None:
             await self.flasher.aclose()
 

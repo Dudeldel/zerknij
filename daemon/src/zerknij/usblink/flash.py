@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import codecs
+import contextlib
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
@@ -34,8 +35,9 @@ FlashState = Literal["idle", "flashing", "failed", "done"]
 Spawn = Callable[..., Awaitable[asyncio.subprocess.Process]]
 
 ERROR_MAX = 200  # characters of esptool's error line kept as the error
-# How long `aclose` waits for the run to end after killing the child, before cancelling it.
-CLOSE_WAIT_S = 2.0
+# How long `aclose` waits for the cancelled run (esptool killed, the link resumed): well under
+# `server.STOP_MAX_S`, which the daemon's stop shares.
+CLOSE_WAIT_S = 0.5
 _READ_CHUNK = 4096
 _LINE_MAX = 64 * 1024  # a longer run without a line break counts as a line
 
@@ -100,7 +102,8 @@ def _printable(line: str) -> str:
 class _ErrorLine:
     """Picks the error to show from esptool's output: the last error line (`ERROR: …`, `A fatal
     error occurred: …`, as it is), else the last other line that is not pySerial's trailer, else
-    the last non-empty line; with no output at all, the exit code."""
+    the last non-empty line; progress lines never count. None without any such line (the wizard
+    shows the exit code then)."""
 
     def __init__(self) -> None:
         self._error: str | None = None
@@ -109,7 +112,7 @@ class _ErrorLine:
 
     def feed(self, line: str) -> None:
         text = _printable(line)
-        if not text:
+        if not text or parse_progress(line) is not None:
             return
         self._any = text
         if text.startswith(_ERROR_PREFIXES):
@@ -117,9 +120,12 @@ class _ErrorLine:
         elif not text.startswith(_TRAILER_PREFIXES):
             self._other = text
 
-    def error(self, code: int) -> str:
-        found = self._error or self._other or self._any
-        return found if found is not None else f"esptool: kod wyjścia {code}"
+    def error(self) -> str | None:
+        return self._error or self._other or self._any
+
+
+class _Closed(Exception):
+    """The flasher was closed (the daemon stops) before esptool started."""
 
 
 async def _lines(stream: asyncio.StreamReader) -> AsyncIterator[str]:
@@ -146,8 +152,8 @@ class FirmwareFlasher:
 
     `state`: idle, then flashing, then done or failed (a new `start` begins again); `progress`:
     the percentage of the write (0-100); `error`: esptool's error line (`_ErrorLine`), or the
-    class of the error that kept it from starting; `finished_at`: `clock.monotonic()` of a
-    success.
+    class of the error that kept it from starting; `exit_code`: esptool's exit code of a failure;
+    `finished_at`: `clock.monotonic()` of a success.
     """
 
     def __init__(
@@ -167,9 +173,9 @@ class FirmwareFlasher:
         self.state: FlashState = "idle"
         self.progress = 0
         self.error: str | None = None
+        self.exit_code: int | None = None
         self.finished_at: float | None = None
         self._task: asyncio.Task[None] | None = None
-        self._process: asyncio.subprocess.Process | None = None
         self._closed = False
 
     def start(self, port: str) -> bool:
@@ -179,22 +185,24 @@ class FirmwareFlasher:
         self.state = "flashing"
         self.progress = 0
         self.error = None
+        self.exit_code = None
         self.finished_at = None
         self._task = asyncio.create_task(self._run(port))
         return True
 
     async def aclose(self) -> None:
-        """Daemon stop: kills esptool's process group and waits for the run (the link resumed)."""
+        """Daemon stop: no flash starts any more, a running one is cancelled at once (esptool's
+        process group killed, the link resumed); waits for it at most `CLOSE_WAIT_S`."""
         self._closed = True
         task = self._task
-        if task is None:
+        if task is None or task.done():
             return
-        if self._process is not None and self._process.returncode is None:
-            kill_group(self._process)
-        _, pending = await asyncio.wait({task}, timeout=CLOSE_WAIT_S)
-        for left in pending:
-            left.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        task.cancel()
+        await asyncio.wait({task}, timeout=CLOSE_WAIT_S)
+        if task.done() and not task.cancelled():
+            task.exception()  # retrieved: nothing to report at a stop
+        if task.done() and self.state == "flashing":  # cancelled before it ran at all
+            self._failed(None, "CancelledError")
 
     async def _run(self, port: str) -> None:
         log.info("firmware_flash_started", port=port)
@@ -207,6 +215,9 @@ class FirmwareFlasher:
         except asyncio.CancelledError:
             self._failed(None, "CancelledError")
             raise
+        except _Closed:
+            self._failed(None, None)
+            return
         except Exception as exc:  # OSError of the spawn, or anything unexpected
             self._failed(None, type(exc).__name__)
             return
@@ -220,11 +231,12 @@ class FirmwareFlasher:
     def _failed(self, code: int | None, error: str | None) -> None:
         self.state = "failed"
         self.error = error
+        self.exit_code = code
         log.warning("firmware_flash_failed", exit_code=code)
 
-    async def _flash(self, port: str) -> tuple[int, str]:
+    async def _flash(self, port: str) -> tuple[int, str | None]:
         """Runs esptool to its end: its exit code and the error its output shows. The child is
-        killed if this is cancelled."""
+        killed if this is cancelled; nothing is spawned after `aclose` (`_Closed`)."""
         argv = esptool_argv(self._python, port, self.firmware.file)
         kwargs: dict[str, Any] = {
             "stdin": asyncio.subprocess.DEVNULL,
@@ -232,20 +244,30 @@ class FirmwareFlasher:
             "stderr": asyncio.subprocess.STDOUT,
             **group_spawn_kwargs(),
         }
-        process = await self._spawn(*argv, **kwargs)
-        self._process = process
+        if self._closed:
+            raise _Closed
+        spawning = asyncio.ensure_future(self._spawn(*argv, **kwargs))
+        try:
+            process = await asyncio.shield(spawning)
+        except asyncio.CancelledError:
+            # Cancelled while the child was being created: it is killed as soon as it exists.
+            with contextlib.suppress(Exception):
+                started = await spawning
+                kill_group(started)
+                await started.wait()
+            raise
         errors = _ErrorLine()
         try:
+            if self._closed:
+                kill_group(process)  # closed while it was being created
             assert process.stdout is not None
             async for line in _lines(process.stdout):
                 percent = parse_progress(line)
                 if percent is not None:
                     self.progress = percent
                 errors.feed(line)
-            code = await process.wait()
-            return code, errors.error(code)
+            return await process.wait(), errors.error()
         finally:
             if process.returncode is None:
                 kill_group(process)
                 await asyncio.shield(process.wait())
-            self._process = None

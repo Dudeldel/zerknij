@@ -198,6 +198,7 @@ async def test_flash_failure_keeps_last_line() -> None:
         flash.start("COM5")
         await finished(flash)
     assert (flash.state, flash.progress, flash.error) == ("failed", 42, FAILED_LINE)
+    assert flash.exit_code == 1
     assert flash.finished_at is None
     assert link.events == ["released", "resumed"]
     (failed,) = [e for e in logs if e["event"] == "firmware_flash_failed"]
@@ -245,9 +246,20 @@ async def test_failure_without_error_line_skips_the_pyserial_trailer(tmp_path: P
 
 
 async def test_failure_without_output_gives_the_exit_code(tmp_path: Path) -> None:
+    """No error line: `error` None, the wizard shows the exit code (`flash_exit_code`)."""
     flash = await run_output(tmp_path, b"", 3)
-    assert (flash.state, flash.error) == ("failed", "esptool: kod wyjścia 3")
-    assert (await run_output(tmp_path, b"\n  \n\x07\n", 5)).error == "esptool: kod wyjścia 5"
+    assert (flash.state, flash.error, flash.exit_code) == ("failed", None, 3)
+    blank = await run_output(tmp_path, b"\n  \n\x07\n", 5)
+    assert (blank.error, blank.exit_code) == (None, 5)
+
+
+async def test_progress_lines_are_no_error(tmp_path: Path) -> None:
+    """Killed mid-write without an error line: the exit code, not the last progress line."""
+    output = b"Writing at 0x00010000 \xe2\x94\x81 10.0% 16.00kB/605.90kB [0s] \n" * 3
+    flash = await run_output(tmp_path, output, 9)
+    assert (flash.progress, flash.error, flash.exit_code) == (10, None, 9)
+    output = b"Compressed 967952 bytes to 620437...\n" + output
+    assert (await run_output(tmp_path, output, 9)).error == "Compressed 967952 bytes to 620437..."
 
 
 async def test_failure_line_is_cut_to_200_printable_characters(tmp_path: Path) -> None:

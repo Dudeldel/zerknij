@@ -137,6 +137,7 @@
   "display_usb.check.firmware_no_answer": "no answer",
   "display_usb.check.firmware_versions": "on the board: {board}, in the installer: {bundle}",
   "display_usb.check.flash_done": "Firmware flashed: {version}",
+  "display_usb.check.flash_exit_code": "esptool: exit code {code}",
   "display_usb.check.flash_failed": "{error}. Hold BOOT, connect the board again and try once more (Back)",
   "display_usb.check.flash_no_new_version": "The board did not report the new version; unplug it and plug it in again",
   "display_usb.check.flash_no_port": "Connect the board with a USB cable",
