@@ -3,7 +3,7 @@
 `FirmwareFlasher` runs `python -m esptool ... write-flash 0x0 <image>` of the installed bundle as a
 child in its own process group, while the USB link has released the board's port
 (`UsbDisplayLink.port_released`), and follows its output: the progress of the write
-(`parse_progress`), and the last non-empty line, which is the error shown when esptool fails.
+(`parse_progress`), and the line that says why it failed (`_ErrorLine`), shown by the wizard.
 
 esptool 5 writes one line per progress update when its output is not a terminal (the daemon reads
 a pipe), e.g. `Writing at 0x0001c459 ━╸    5.3% 32.00kB/605.90kB [0s] `; on a terminal it redraws
@@ -33,7 +33,7 @@ log = structlog.get_logger(__name__)
 FlashState = Literal["idle", "flashing", "failed", "done"]
 Spawn = Callable[..., Awaitable[asyncio.subprocess.Process]]
 
-ERROR_MAX = 200  # characters of esptool's last line kept as the error
+ERROR_MAX = 200  # characters of esptool's error line kept as the error
 # How long `aclose` waits for the run to end after killing the child, before cancelling it.
 CLOSE_WAIT_S = 2.0
 _READ_CHUNK = 4096
@@ -83,10 +83,43 @@ def parse_progress(line: str) -> int | None:
     return int(value) if value <= 100 else None
 
 
+# esptool's own error lines (`log.die`, `log.err`), and the trailer pySerial errors come with.
+_ERROR_PREFIXES = ("A fatal error occurred", "ERROR:")
+_TRAILER_PREFIXES = (
+    "Note: This error originates from pySerial",
+    "For troubleshooting steps visit:",
+)
+
+
 def _printable(line: str) -> str:
     """A line of output as the error text: no ANSI codes or control characters, trimmed, cut."""
     text = "".join(ch for ch in _ANSI.sub("", line) if ch.isprintable())
     return text.strip()[:ERROR_MAX]
+
+
+class _ErrorLine:
+    """Picks the error to show from esptool's output: the last error line (`ERROR: …`, `A fatal
+    error occurred: …`, as it is), else the last other line that is not pySerial's trailer, else
+    the last non-empty line; with no output at all, the exit code."""
+
+    def __init__(self) -> None:
+        self._error: str | None = None
+        self._other: str | None = None
+        self._any: str | None = None
+
+    def feed(self, line: str) -> None:
+        text = _printable(line)
+        if not text:
+            return
+        self._any = text
+        if text.startswith(_ERROR_PREFIXES):
+            self._error = text
+        elif not text.startswith(_TRAILER_PREFIXES):
+            self._other = text
+
+    def error(self, code: int) -> str:
+        found = self._error or self._other or self._any
+        return found if found is not None else f"esptool: kod wyjścia {code}"
 
 
 async def _lines(stream: asyncio.StreamReader) -> AsyncIterator[str]:
@@ -112,8 +145,9 @@ class FirmwareFlasher:
     """One flash at a time of the bundle's firmware; the board wizard reads its state.
 
     `state`: idle, then flashing, then done or failed (a new `start` begins again); `progress`:
-    the percentage of the write (0-100); `error`: esptool's last non-empty line (or the class of
-    the error that kept it from starting); `finished_at`: `clock.monotonic()` of a success.
+    the percentage of the write (0-100); `error`: esptool's error line (`_ErrorLine`), or the
+    class of the error that kept it from starting; `finished_at`: `clock.monotonic()` of a
+    success.
     """
 
     def __init__(
@@ -188,8 +222,8 @@ class FirmwareFlasher:
         self.error = error
         log.warning("firmware_flash_failed", exit_code=code)
 
-    async def _flash(self, port: str) -> tuple[int, str | None]:
-        """Runs esptool to its end: its exit code and last non-empty line of output. The child is
+    async def _flash(self, port: str) -> tuple[int, str]:
+        """Runs esptool to its end: its exit code and the error its output shows. The child is
         killed if this is cancelled."""
         argv = esptool_argv(self._python, port, self.firmware.file)
         kwargs: dict[str, Any] = {
@@ -200,17 +234,16 @@ class FirmwareFlasher:
         }
         process = await self._spawn(*argv, **kwargs)
         self._process = process
-        last: str | None = None
+        errors = _ErrorLine()
         try:
             assert process.stdout is not None
             async for line in _lines(process.stdout):
                 percent = parse_progress(line)
                 if percent is not None:
                     self.progress = percent
-                text = _printable(line)
-                if text:
-                    last = text
-            return await process.wait(), last
+                errors.feed(line)
+            code = await process.wait()
+            return code, errors.error(code)
         finally:
             if process.returncode is None:
                 kill_group(process)

@@ -28,9 +28,10 @@ FAKE_ESPTOOL = Path(__file__).resolve().parents[1] / "helpers" / "fake_esptool.p
 PYTHON = Path("C:/Zerknij/runtime/python.exe")
 IMAGE = Path("C:/Zerknij/share/firmware/zerknij-a9a2d2b.bin")
 FIRMWARE = BundleFirmware(file=IMAGE, version="a9a2d2b")
-LAST_FAILED_LINE = (
-    "For troubleshooting steps visit: "
-    "https://docs.espressif.com/projects/esptool/en/latest/troubleshooting.html"
+# The error line of `write_flash_failed.txt` (not pySerial's note or the troubleshooting link after it).
+FAILED_LINE = (
+    "ERROR: A serial exception error occurred: could not open port 'COM5': "
+    "FileNotFoundError(2, 'The system cannot find the file specified.', None, 2)"
 )
 # The percentages of the 38 progress lines of `write_flash.txt`, in order.
 WRITE_FLASH_PROGRESS = [
@@ -196,11 +197,57 @@ async def test_flash_failure_keeps_last_line() -> None:
     with capture_logs() as logs:
         flash.start("COM5")
         await finished(flash)
-    assert (flash.state, flash.progress, flash.error) == ("failed", 42, LAST_FAILED_LINE)
+    assert (flash.state, flash.progress, flash.error) == ("failed", 42, FAILED_LINE)
     assert flash.finished_at is None
     assert link.events == ["released", "resumed"]
     (failed,) = [e for e in logs if e["event"] == "firmware_flash_failed"]
     assert failed == {"event": "firmware_flash_failed", "exit_code": 1, "log_level": "warning"}
+
+
+async def run_output(tmp_path: Path, output: bytes, code: int) -> FirmwareFlasher:
+    """A flash whose esptool prints `output` and exits with `code`."""
+    path = tmp_path / "out.txt"
+    path.write_bytes(output)
+    spawn = FakeEsptool("write_flash.txt", code)
+    spawn.fixture = path
+    flash = flasher(spawn, None)
+    flash.start("COM5")
+    await finished(flash)
+    return flash
+
+
+async def test_failure_shows_the_fatal_error_line(tmp_path: Path) -> None:
+    output = (
+        b"Connecting......\n"
+        b"\n"
+        b"A fatal error occurred: Failed to connect to ESP32-S3: No serial data received.\n"
+        b"For troubleshooting steps visit: https://docs.espressif.com/x.html\n"
+    )
+    flash = await run_output(tmp_path, output, 2)
+    assert flash.error == (
+        "A fatal error occurred: Failed to connect to ESP32-S3: No serial data received."
+    )
+    # Two error lines: the last one; ANSI and control characters stripped before the prefix test.
+    output = b"\x1b[31mERROR:\x1b[0m first\n\x07A fatal error occurred: second\nFor x\n"
+    assert (await run_output(tmp_path, output, 2)).error == "A fatal error occurred: second"
+
+
+async def test_failure_without_error_line_skips_the_pyserial_trailer(tmp_path: Path) -> None:
+    output = (
+        b"Writing at 0x00010000 10.0%\n"
+        b"Something broke\n"
+        b"Note: This error originates from pySerial. It is likely not a problem with esptool.\n"
+        b"For troubleshooting steps visit: https://docs.espressif.com/x.html\n"
+    )
+    assert (await run_output(tmp_path, output, 1)).error == "Something broke"
+    only_trailer = b"For troubleshooting steps visit: https://docs.espressif.com/x.html\n"
+    assert (await run_output(tmp_path, only_trailer, 1)).error == only_trailer.decode().strip()
+
+
+async def test_failure_without_output_gives_the_exit_code(tmp_path: Path) -> None:
+    flash = await run_output(tmp_path, b"", 3)
+    assert (flash.state, flash.error) == ("failed", "esptool: kod wyjścia 3")
+    assert (await run_output(tmp_path, b"\n  \n\x07\n", 5)).error == "esptool: kod wyjścia 5"
 
 
 async def test_failure_line_is_cut_to_200_printable_characters(tmp_path: Path) -> None:
