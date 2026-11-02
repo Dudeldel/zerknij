@@ -989,21 +989,28 @@ The installer is built on Linux (pc30), with Inno Setup 6 under Wine in a Docker
 - ESP-IDF v6.1 in `~/esp/esp-idf` and emsdk in `~/emsdk`, installed as in `display/README.md`;
 - network on the first build: the python-build-standalone archive and the Inno Setup installer (both checked against SHA-256 values pinned in `build.py`, downloaded once into the cache), the packages, the firmware's registry components and the Debian image with Wine (about 1.9 GB, built once; a change to the `Dockerfile` builds a new one).
 
-The build takes only committed files: uncommitted or untracked files in `daemon/` or `display/` stop it ("Niezatwierdzone zmiany w …; zbuduj z czystego drzewa"), so commit first. In one shell, from the repo root:
+The build takes only committed files: a change to any tracked file of the repo, or an untracked file in `daemon/` or `display/`, stops it ("Niezatwierdzone zmiany w …; zbuduj z czystego drzewa"), so commit first. In one shell, from the repo root:
 
 ```bash
-. ~/esp/esp-idf/export.sh      # when it picks a Python without venv: PATH=<dir of a newer python3>:$PATH first
+. ~/esp/esp-idf/export.sh
 . ~/emsdk/emsdk_env.sh
 cd daemon
 uv run python tools/windows_installer/build.py
 ```
 
-It prints one line per step (`[1/8] Czyste drzewo` … `[8/8] Instalator (Inno Setup w Dockerze)`): the runtime with the packages for Windows, the web display (`display/build-web`), the firmware (`display/firmware/build`, merged into one image at offset 0), the tracked files of `extensions/chrome` and `extensions/thunderbird`, `bundle.json`, a check of the staged files, and the compilation. A missing tool is named with the command that provides it; a failed step prints the tool's output and exits with code 1. The result is `daemon/dist/zerknij-setup-<version>.exe`, where `<version>` is the `pyproject.toml` version plus the short commit (`0.1.0+a53a984`); the last line gives its size and SHA-256. The staged files and caches stay in `daemon/build/windows-installer/` (`stage/`, `cache/`, `work/`); `uv run python tools/windows_installer/build.py --check` checks an existing `stage/` again. A build takes about 2 minutes on pc30 once the Docker image exists.
+When `export.sh` fails on its Python environment (it picks a system Python without `venv`, or reports a broken `python_env`), put a Python 3.10 or newer with `venv` first on `PATH` in that shell before sourcing it. Two commands, not `PATH=… . export.sh` on one line: bash restores `PATH` after a sourced script with a prefix assignment, which drops what `export.sh` added.
+
+```bash
+export PATH=<dir with python3 ≥3.10 and venv>:$PATH
+. ~/esp/esp-idf/export.sh
+```
+
+It prints one line per step (`[1/8] Czyste drzewo` … `[8/8] Instalator (Inno Setup w Dockerze)`): the runtime with the packages for Windows, the web display (`display/build-web`), the firmware (built afresh every time in `daemon/build/windows-installer/firmware-build` with its own `sdkconfig` from `sdkconfig.defaults`, so `display/firmware/build` and `display/firmware/sdkconfig` stay untouched; merged into one image at offset 0; its version, which the board reports, is `git describe --always --tags --dirty`), the tracked files of `extensions/chrome` and `extensions/thunderbird`, `bundle.json`, a check of the staged files, and the compilation. A missing tool is named with the command that provides it; a failed step prints the tool's output and exits with code 1. The result is `daemon/dist/zerknij-setup-<version>.exe`, where `<version>` is the `pyproject.toml` version plus the short commit (`0.1.0+a53a984`); the last line gives its size and SHA-256. The staged files and caches stay in `daemon/build/windows-installer/` (`stage/`, `cache/`, `work/`, `firmware-build/`, `sdkconfig`); `uv run python tools/windows_installer/build.py --check` checks an existing `stage/` again. A build takes about 2 minutes on pc30 once the Docker image exists.
 
 ### Installing
 
 1. Copy the `.exe` to the Windows machine and run it. The installer is not signed, so SmartScreen stops it with "System Windows ochronił ten komputer": click "Więcej informacji", then "Uruchom mimo to".
-2. No UAC prompt: the program goes to `%LOCALAPPDATA%\Programs\Zerknij` (the wizard is in Polish; the folder can be changed on the first install only).
+2. No UAC prompt: the program goes to `%LOCALAPPDATA%\Programs\Zerknij` (the wizard is in Polish; the folder is fixed).
 3. At the end the installer runs `zerknij bundle-install`, hidden:
    - when there is no `%APPDATA%\zerknij\config.yaml` yet, it writes a minimal one (`ui.dir` pointing at the bundle's web display, `display_usb` on); an existing config is never touched;
    - it registers the Task Scheduler task `Zerknij` (at logon, the bundle's `pythonw.exe`; it replaces a checkout's task of the same name) and starts it;
