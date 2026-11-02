@@ -127,7 +127,7 @@ async def test_check_reports_limits_and_ccusage_with_the_draft(
     credentials = tmp_path / "creds.json"
     write_credentials(credentials)
     respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage_fixture()))
-    command = fake_ccusage(tmp_path, f"cat '{CCUSAGE_FIXTURE}'")
+    command = fake_ccusage(tmp_path, f"sys.stdout.write(open({str(CCUSAGE_FIXTURE)!r}).read())")
     masked = Masked()
     state = ClaudeSetupState(sessions_source(clock), masked.add)
     draft = {"credentials_file": str(credentials), "ccusage_command": command}
@@ -145,7 +145,7 @@ async def test_check_reports_limits_and_ccusage_with_the_draft(
 async def test_failed_lines_point_at_the_form(
     tmp_path: Path, respx_mock: respx.MockRouter, clock: FakeClock
 ) -> None:
-    command = fake_ccusage(tmp_path, "echo tajne >&2; exit 1")
+    command = fake_ccusage(tmp_path, "sys.stderr.write('tajne'); sys.exit(1)")
     draft = {"credentials_file": str(tmp_path / "missing.json"), "ccusage_command": command}
     outcome = await run_check(context(clock, draft=draft))
     assert outcome.ok is False
@@ -178,7 +178,7 @@ async def test_check_without_a_running_module_still_runs(
     credentials = tmp_path / "creds.json"
     write_credentials(credentials)
     respx_mock.get(USAGE_URL).mock(return_value=httpx.Response(200, json=usage_fixture()))
-    command = fake_ccusage(tmp_path, f"cat '{CCUSAGE_FIXTURE}'")
+    command = fake_ccusage(tmp_path, f"sys.stdout.write(open({str(CCUSAGE_FIXTURE)!r}).read())")
     draft = {"credentials_file": str(credentials), "ccusage_command": command}
     outcome = await run_check(context(clock, draft=draft, state=None))
     assert outcome.ok is True
@@ -223,7 +223,7 @@ async def test_check_closes_its_client(
         issued.append(make_http_client())
         return issued[-1]
 
-    command = fake_ccusage(tmp_path, f"cat '{CCUSAGE_FIXTURE}'")
+    command = fake_ccusage(tmp_path, f"sys.stdout.write(open({str(CCUSAGE_FIXTURE)!r}).read())")
     draft = {"credentials_file": str(credentials), "ccusage_command": command}
     await run_check(context(clock, draft=draft, http=http))
     assert len(issued) == 1 and issued[0].is_closed
