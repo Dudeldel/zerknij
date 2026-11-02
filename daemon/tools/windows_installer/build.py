@@ -12,6 +12,7 @@ Every step takes its command runner (and downloader) as a parameter, so the test
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -54,10 +55,16 @@ WINDOWS_PLATFORM = ["--python-platform", "x86_64-pc-windows-msvc", "--python-ver
 NO_BINARY = "esptool"
 JOBS = "-j8"  # minikube runs on pc30: no more than 8 build jobs
 
+# The interpreter's `._pth` file: an isolated runtime (no user site directory, `PYTHON*`
+# variables ignored); `import site` still processes the `.pth` files in site-packages (pywin32).
+PTH_FILE = "python312._pth"
+PTH_LINES = ("python312.zip", "DLLs", "Lib", ".", "import site")
+
 # Files `check_stage` requires (relative to the stage).
 REQUIRED_FILES = (
     "runtime/python.exe",
     "runtime/pythonw.exe",
+    f"runtime/{PTH_FILE}",
     "runtime/Lib/site-packages/zerknij/__init__.py",
     "share/ui/index.html",
     "share/extensions/chrome/manifest.json",
@@ -98,12 +105,13 @@ class IdfTools:
     idf_py: Path
 
 
-def run_ok(run: Runner, argv: Sequence[str], *, cwd: Path | None = None) -> str:
-    """Runs a command and returns its stdout; a non-zero exit is a `BuildError` with the output."""
+def run_ok(run: Runner, name: str, argv: Sequence[str], *, cwd: Path | None = None) -> str:
+    """Runs a command and returns its stdout; a non-zero exit is a `BuildError` naming the tool
+    (`name`, e.g. `esptool merge-bin`) with its output."""
     result = run(argv, cwd=cwd)
     if result.returncode != 0:
         output = "\n".join(part.rstrip() for part in (result.stdout, result.stderr) if part.strip())
-        raise BuildError(f"{argv[0]} zakończył się kodem {result.returncode}:\n{output}")
+        raise BuildError(f"{name} zakończył się kodem {result.returncode}:\n{output}")
     return result.stdout
 
 
@@ -176,18 +184,35 @@ def check_tools(env: Mapping[str, str], which: Which) -> IdfTools:
 # --- step 1: clean tree
 
 
-def check_clean_tree(repo: Path, run: Runner) -> str:
-    """The short sha of `HEAD`; refuses uncommitted or untracked files in `daemon` and
-    `display` (the installer must match a commit)."""
-    status = run_ok(
+@dataclass(frozen=True)
+class Commit:
+    """`HEAD` of a clean tree: `sha` (short) for `bundle.json`, `describe` as ESP-IDF computes
+    the firmware's version (`git describe --always --tags --dirty`)."""
+
+    sha: str
+    describe: str
+
+
+def check_clean_tree(repo: Path, run: Runner) -> Commit:
+    """Refuses a change to any tracked file of the repo and untracked files in `daemon` and
+    `display` (the installer and the firmware must match a commit)."""
+    tracked = run_ok(
+        run, "git status", ["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo
+    )
+    untracked = run_ok(
         run,
+        "git status",
         ["git", "status", "--porcelain", "--untracked-files=all", "--", "daemon", "display"],
         cwd=repo,
     )
-    changed = [line[3:] for line in status.splitlines() if line.strip()]
+    changed = sorted({line[3:] for line in (tracked + untracked).splitlines() if line.strip()})
     if changed:
         raise BuildError(f"Niezatwierdzone zmiany w {', '.join(changed)}; zbuduj z czystego drzewa")
-    return run_ok(run, ["git", "rev-parse", "--short", "HEAD"], cwd=repo).strip()
+    sha = run_ok(run, "git rev-parse", ["git", "rev-parse", "--short", "HEAD"], cwd=repo)
+    describe = run_ok(
+        run, "git describe", ["git", "describe", "--always", "--tags", "--dirty"], cwd=repo
+    )
+    return Commit(sha.strip(), describe.strip())
 
 
 # --- step 2: runtime
@@ -243,15 +268,17 @@ def stage_runtime(
         tar.extractall(unpack, filter="data")
     runtime.parent.mkdir(parents=True, exist_ok=True)
     (unpack / "python").rename(runtime)
+    (runtime / PTH_FILE).write_text("".join(f"{line}\n" for line in PTH_LINES), encoding="utf-8")
 
     site = runtime / "Lib" / "site-packages"
     requirements = work / "requirements.txt"
     run_ok(
         run,
+        "uv export",
         [
             "uv",
             "export",
-            "--frozen",
+            "--locked",
             "--no-dev",
             "--no-emit-project",
             "--format",
@@ -264,6 +291,7 @@ def stage_runtime(
     install = ["uv", "pip", "install", *WINDOWS_PLATFORM, "--target", str(site)]
     run_ok(
         run,
+        "uv pip install",
         [
             *install,
             "--only-binary",
@@ -278,11 +306,11 @@ def stage_runtime(
     )
     wheels = work / "wheel"
     shutil.rmtree(wheels, ignore_errors=True)
-    run_ok(run, ["uv", "build", "--wheel", "--out-dir", str(wheels)], cwd=daemon)
+    run_ok(run, "uv build", ["uv", "build", "--wheel", "--out-dir", str(wheels)], cwd=daemon)
     built = sorted(wheels.glob("zerknij-*.whl"))
     if len(built) != 1:
         raise BuildError(f"Oczekiwano jednego koła zerknij w {wheels}, jest {len(built)}")
-    run_ok(run, [*install, "--no-deps", str(built[0])], cwd=daemon)
+    run_ok(run, "uv pip install", [*install, "--no-deps", str(built[0])], cwd=daemon)
     # `--target` writes POSIX launcher stubs that are useless on Windows.
     shutil.rmtree(site / "bin", ignore_errors=True)
     remove_pycache(stage)
@@ -294,10 +322,11 @@ def stage_runtime(
 def stage_ui(*, display: Path, stage: Path, run: Runner) -> None:
     run_ok(
         run,
+        "emcmake cmake",
         ["emcmake", "cmake", "-B", "build-web", "-G", "Ninja", "-DDS_PLATFORM=web"],
         cwd=display,
     )
-    run_ok(run, ["cmake", "--build", "build-web", JOBS], cwd=display)
+    run_ok(run, "cmake --build", ["cmake", "--build", "build-web", JOBS], cwd=display)
     target = stage / "share" / "ui"
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True)
@@ -331,28 +360,53 @@ def merge_arguments(flasher_args: dict[str, object]) -> list[str]:
     return arguments
 
 
-def stage_firmware(*, display: Path, stage: Path, sha: str, idf: IdfTools, run: Runner) -> Path:
-    """Builds the firmware (its version must be the commit) and merges it into one image at
-    offset 0, `stage/share/firmware/zerknij-<sha>.bin`."""
-    firmware = display / "firmware"
-    build_dir = firmware / "build"
-    configured = (build_dir / "CMakeCache.txt").is_file()
-    configure = ["reconfigure"] if configured else ["set-target", "esp32s3"]
-    idf_py = [str(idf.python), str(idf.idf_py), "-C", str(firmware), "-B", str(build_dir)]
-    run_ok(run, [*idf_py, *configure])
-    run_ok(run, ["cmake", "--build", str(build_dir), JOBS])
+def stage_firmware(
+    *,
+    display: Path,
+    stage: Path,
+    commit: Commit,
+    build_dir: Path,
+    sdkconfig: Path,
+    idf: IdfTools,
+    run: Runner,
+) -> Path:
+    """Builds the firmware afresh in the private `build_dir` with its own `sdkconfig` (from
+    `sdkconfig.defaults`; the developer's `display/firmware/build` and `sdkconfig` stay as they
+    are), checks its version against `commit.describe` and merges it into one image at offset 0,
+    `stage/share/firmware/zerknij-<sha>.bin`."""
+    shutil.rmtree(build_dir, ignore_errors=True)
+    sdkconfig.unlink(missing_ok=True)
+    run_ok(
+        run,
+        "idf.py set-target",
+        [
+            str(idf.python),
+            str(idf.idf_py),
+            "-C",
+            str(display / "firmware"),
+            "-B",
+            str(build_dir),
+            "-D",
+            f"SDKCONFIG={sdkconfig}",
+            "set-target",
+            "esp32s3",
+        ],
+    )
+    run_ok(run, "cmake --build", ["cmake", "--build", str(build_dir), JOBS])
     version = read_json(build_dir / "project_description.json").get("project_version")
-    if version != sha:
+    if version != commit.describe:
         raise BuildError(
-            f"Firmware ma wersję {version}, a commit to {sha}; zbuduj z czystego drzewa"
+            f"Firmware ma wersję {version}, a git describe daje {commit.describe}; "
+            "zbuduj z czystego drzewa"
         )
     target = stage / "share" / "firmware"
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True)
-    image = target / f"zerknij-{sha}.bin"
+    image = target / f"zerknij-{commit.sha}.bin"
     flash = merge_arguments(read_json(build_dir / "flasher_args.json"))
     run_ok(
         run,
+        "esptool merge-bin",
         [
             str(idf.python),
             "-m",
@@ -379,6 +433,7 @@ def stage_extensions(*, repo: Path, stage: Path, run: Runner) -> None:
     """The tracked files of the Chrome extension and the Thunderbird add-on (plan note 1)."""
     listed = run_ok(
         run,
+        "git ls-files",
         ["git", "ls-files", "-z", "--", *(f"daemon/extensions/{name}" for name in EXTENSIONS)],
         cwd=repo,
     )
@@ -403,12 +458,13 @@ def firmware_file(sha: str) -> str:
     return f"share/firmware/zerknij-{sha}.bin"
 
 
-def write_manifest(stage: Path, version: str, sha: str) -> None:
-    """`stage/bundle.json` in the schema of `zerknij.paths.bundle()`."""
+def write_manifest(stage: Path, version: str, commit: Commit) -> None:
+    """`stage/bundle.json` in the schema of `zerknij.paths.bundle()`; the firmware's version is
+    what the board reports (`git describe`, as ESP-IDF computed it)."""
     data = {
         "version": version,
-        "commit": sha,
-        "firmware": {"file": firmware_file(sha), "version": sha},
+        "commit": commit.sha,
+        "firmware": {"file": firmware_file(commit.sha), "version": commit.describe},
     }
     (stage / paths.BUNDLE_FILE).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
@@ -444,9 +500,9 @@ def check_stage(stage: Path) -> list[str]:
         file = bundle.firmware.file.relative_to(bundle.root).as_posix()
         if file != firmware_file(commit):
             problems.append(f"Firmware {file} nie pasuje do commita {commit}")
-        if bundle.firmware.version != commit:
+        if bundle.firmware.version.endswith("-dirty"):
             problems.append(
-                f"Wersja firmware {bundle.firmware.version} nie pasuje do commita {commit}"
+                f"Firmware {bundle.firmware.version} zbudowany z niezatwierdzonymi zmianami"
             )
     return problems
 
@@ -467,7 +523,9 @@ INNO_IMAGE = image_tag(DOCKERFILE.read_bytes())
 def ensure_image(*, image: str, dockerfile: Path, context: Path, run: Runner) -> None:
     if run(["docker", "image", "inspect", image]).returncode == 0:
         return
-    run_ok(run, ["docker", "build", "-t", image, "-f", str(dockerfile), str(context)])
+    run_ok(
+        run, "docker build", ["docker", "build", "-t", image, "-f", str(dockerfile), str(context)]
+    )
 
 
 # The prefix belongs to root (I0, LB4), so ISCC runs as root and the output is handed back.
@@ -483,6 +541,7 @@ def compile_installer(
     exe.unlink(missing_ok=True)
     run_ok(
         run,
+        "ISCC (docker run)",
         [
             "docker",
             "run",
@@ -542,9 +601,24 @@ class Layout:
     def dist(self) -> Path:
         return self.daemon / "dist"
 
+    @property
+    def firmware_build(self) -> Path:
+        return self.root / "firmware-build"
 
-def step(number: int, text: str) -> None:
-    print(f"[{number}/8] {text}", flush=True)
+    @property
+    def sdkconfig(self) -> Path:
+        return self.root / "sdkconfig"
+
+
+class Progress:
+    """Prints one line per step and remembers the current one for an unexpected error."""
+
+    def __init__(self) -> None:
+        self.current = "Narzędzia"
+
+    def step(self, number: int, text: str) -> None:
+        self.current = text
+        print(f"[{number}/8] {text}", flush=True)
 
 
 def report_problems(problems: list[str]) -> None:
@@ -552,15 +626,17 @@ def report_problems(problems: list[str]) -> None:
         print(f"✘ {problem}", file=sys.stderr)
 
 
-def build(layout: Layout, env: Mapping[str, str], run: Runner, fetch: Fetch) -> Path:
+def build(
+    layout: Layout, env: Mapping[str, str], run: Runner, fetch: Fetch, progress: Progress
+) -> Path:
     idf = check_tools(env, lambda name, path: shutil.which(name, path=path))
-    step(1, "Czyste drzewo")
-    sha = check_clean_tree(layout.repo, run)
-    version = bundle_version(layout.daemon, sha)
+    progress.step(1, "Czyste drzewo")
+    commit = check_clean_tree(layout.repo, run)
+    version = bundle_version(layout.daemon, commit.sha)
     shutil.rmtree(layout.stage, ignore_errors=True)
     layout.stage.mkdir(parents=True)
 
-    step(2, f"Środowisko Pythona {PYTHON_VERSION} i pakiety dla Windows")
+    progress.step(2, f"Środowisko Pythona {PYTHON_VERSION} i pakiety dla Windows")
     stage_runtime(
         daemon=layout.daemon,
         stage=layout.stage,
@@ -569,21 +645,29 @@ def build(layout: Layout, env: Mapping[str, str], run: Runner, fetch: Fetch) -> 
         run=run,
         fetch=fetch,
     )
-    step(3, "Ekran web (Emscripten)")
+    progress.step(3, "Ekran web (Emscripten)")
     stage_ui(display=layout.repo / "display", stage=layout.stage, run=run)
-    step(4, "Firmware płytki (ESP-IDF)")
-    stage_firmware(display=layout.repo / "display", stage=layout.stage, sha=sha, idf=idf, run=run)
-    step(5, "Rozszerzenia Chrome i Thunderbirda")
+    progress.step(4, "Firmware płytki (ESP-IDF)")
+    stage_firmware(
+        display=layout.repo / "display",
+        stage=layout.stage,
+        commit=commit,
+        build_dir=layout.firmware_build,
+        sdkconfig=layout.sdkconfig,
+        idf=idf,
+        run=run,
+    )
+    progress.step(5, "Rozszerzenia Chrome i Thunderbirda")
     stage_extensions(repo=layout.repo, stage=layout.stage, run=run)
-    step(6, f"bundle.json ({version})")
-    write_manifest(layout.stage, version, sha)
-    step(7, "Sprawdzenie katalogu instalacji")
+    progress.step(6, f"bundle.json ({version})")
+    write_manifest(layout.stage, version, commit)
+    progress.step(7, "Sprawdzenie katalogu instalacji")
     problems = check_stage(layout.stage)
     if problems:
         report_problems(problems)
         raise BuildError("Katalog instalacji jest niekompletny")
 
-    step(8, "Instalator (Inno Setup w Dockerze)")
+    progress.step(8, "Instalator (Inno Setup w Dockerze)")
     context = layout.cache / "inno"
     cached_download(INNO_URL, INNO_SHA256, context / INNO_FILE, fetch)
     ensure_image(image=INNO_IMAGE, dockerfile=DOCKERFILE, context=context, run=run)
@@ -598,11 +682,12 @@ def build(layout: Layout, env: Mapping[str, str], run: Runner, fetch: Fetch) -> 
     )
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, layout: Layout | None = None) -> int:
     parser = argparse.ArgumentParser(description="Buduje instalator Zerknij dla Windows.")
     parser.add_argument("--check", action="store_true", help="tylko sprawdza istniejący stage")
     args = parser.parse_args(argv)
-    layout = Layout(HERE.parents[1])
+    if layout is None:
+        layout = Layout(HERE.parents[1])
     if args.check:
         problems = check_stage(layout.stage)
         report_problems(problems)
@@ -610,10 +695,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Katalog instalacji w porządku: {layout.stage}")
         return 1 if problems else 0
     env = tool_env(os.environ)
+    progress = Progress()
     try:
-        exe = build(layout, env, subprocess_runner(env), url_fetch)
+        exe = build(layout, env, subprocess_runner(env), url_fetch, progress)
     except BuildError as exc:
         print(exc.message, file=sys.stderr)
+        return 1
+    except (OSError, KeyError, ValueError, tarfile.TarError, http.client.HTTPException) as exc:
+        print(
+            f"Krok „{progress.current}” nie powiódł się: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
         return 1
     print(f"Gotowe: {exe} ({exe.stat().st_size} B, SHA-256 {sha256_of(exe)})")
     return 0

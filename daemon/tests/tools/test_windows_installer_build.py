@@ -2,14 +2,16 @@
 starts git, uv, Docker, Wine, ESP-IDF, emsdk or the network."""
 
 import hashlib
+import io
 import json
+import tarfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
 from tools.windows_installer import build
-from tools.windows_installer.build import BuildError, Completed, IdfTools
+from tools.windows_installer.build import BuildError, Commit, Completed, IdfTools, Layout
 from zerknij import paths
 
 # The installer is built on Linux only (POSIX paths, Docker, the owner's uid).
@@ -17,6 +19,7 @@ pytestmark = pytest.mark.linux_only
 
 SHA = "abc1234"
 VERSION = f"0.1.0+{SHA}"
+COMMIT = Commit(sha=SHA, describe=SHA)
 IDF = IdfTools(python=Path("/idf/env/bin/python"), idf_py=Path("/idf/tools/idf.py"))
 
 type Handler = Callable[[list[str], Path | None], Completed | None]
@@ -51,6 +54,7 @@ def make_stage(stage: Path, commit: str = SHA) -> Path:
     files = [
         "runtime/python.exe",
         "runtime/pythonw.exe",
+        "runtime/python312._pth",
         "runtime/Lib/site-packages/zerknij/__init__.py",
         "runtime/Lib/site-packages/zerknij-0.1.0.dist-info/METADATA",
         "share/ui/index.html",
@@ -61,7 +65,7 @@ def make_stage(stage: Path, commit: str = SHA) -> Path:
     for name in files:
         (stage / name).parent.mkdir(parents=True, exist_ok=True)
         (stage / name).write_bytes(b"x")
-    build.write_manifest(stage, f"0.1.0+{commit}", commit)
+    build.write_manifest(stage, f"0.1.0+{commit}", Commit(commit, commit))
     return stage
 
 
@@ -70,6 +74,8 @@ def make_stage(stage: Path, commit: str = SHA) -> Path:
 
 def test_dirty_tree_refused(tmp_path: Path) -> None:
     def handler(args: list[str], cwd: Path | None) -> Completed | None:
+        if args == ["git", "status", "--porcelain", "--untracked-files=no"]:
+            return ok(" M CLAUDE.md\n M daemon/src/zerknij/cli.py\n")
         if args[:2] == ["git", "status"]:
             return ok(" M daemon/src/zerknij/cli.py\n?? display/src/new.c\n")
         return ok("abc1234\n")
@@ -78,24 +84,41 @@ def test_dirty_tree_refused(tmp_path: Path) -> None:
     with pytest.raises(BuildError) as error:
         build.check_clean_tree(tmp_path, run)
     assert error.value.message == (
-        "Niezatwierdzone zmiany w daemon/src/zerknij/cli.py, display/src/new.c; "
+        "Niezatwierdzone zmiany w CLAUDE.md, daemon/src/zerknij/cli.py, display/src/new.c; "
         "zbuduj z czystego drzewa"
     )
+
+
+def test_tracked_change_outside_daemon_and_display_refused(tmp_path: Path) -> None:
+    def handler(args: list[str], cwd: Path | None) -> Completed | None:
+        if args == ["git", "status", "--porcelain", "--untracked-files=no"]:
+            return ok(" M .gitattributes\n")
+        return ok("")
+
+    with pytest.raises(BuildError) as error:
+        build.check_clean_tree(tmp_path, FakeRunner(handler))
+    assert ".gitattributes" in error.value.message
 
 
 def test_clean_tree_gives_short_sha(tmp_path: Path) -> None:
     def handler(args: list[str], cwd: Path | None) -> Completed | None:
         if args[:2] == ["git", "rev-parse"]:
             return ok("abc1234\n")
+        if args[:2] == ["git", "describe"]:
+            return ok("v0.1-3-gabc1234\n")
         return ok("")
 
     run = FakeRunner(handler)
-    assert build.check_clean_tree(tmp_path, run) == "abc1234"
-    assert (
-        ["git", "status", "--porcelain", "--untracked-files=all", "--", "daemon", "display"],
-        tmp_path,
-    ) in run.calls
-    assert (["git", "rev-parse", "--short", "HEAD"], tmp_path) in run.calls
+    assert build.check_clean_tree(tmp_path, run) == Commit("abc1234", "v0.1-3-gabc1234")
+    assert run.calls == [
+        (["git", "status", "--porcelain", "--untracked-files=no"], tmp_path),
+        (
+            ["git", "status", "--porcelain", "--untracked-files=all", "--", "daemon", "display"],
+            tmp_path,
+        ),
+        (["git", "rev-parse", "--short", "HEAD"], tmp_path),
+        (["git", "describe", "--always", "--tags", "--dirty"], tmp_path),
+    ]
 
 
 # --- step 2: runtime
@@ -146,6 +169,123 @@ def test_cached_download_accepts_pinned_file(tmp_path: Path) -> None:
     assert path.read_bytes() == data
 
 
+def fake_runtime_archive(path: Path) -> str:
+    """A tiny python-build-standalone-like archive (`python/...`); returns its SHA-256."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        for name in ["python/python.exe", "python/pythonw.exe", "python/Lib/os.py"]:
+            info = tarfile.TarInfo(name)
+            info.size = 1
+            tar.addfile(info, io.BytesIO(b"x"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(buffer.getvalue())
+    return hashlib.sha256(buffer.getvalue()).hexdigest()
+
+
+def test_runtime_installs_locked_packages_for_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache, stage, work = tmp_path / "cache", tmp_path / "stage", tmp_path / "work"
+    monkeypatch.setattr(build, "PBS_FILE", "runtime.tar.gz")
+    monkeypatch.setattr(build, "PBS_SHA256", fake_runtime_archive(cache / "runtime.tar.gz"))
+    site = stage / "runtime" / "Lib" / "site-packages"
+
+    def handler(args: list[str], cwd: Path | None) -> Completed | None:
+        if args[:2] == ["uv", "build"]:
+            out = Path(args[args.index("--out-dir") + 1])
+            out.mkdir(parents=True)
+            (out / "zerknij-0.1.0-py3-none-any.whl").write_bytes(b"PK")
+        elif args[:3] == ["uv", "pip", "install"]:
+            (site / "bin").mkdir(parents=True, exist_ok=True)
+            (site / "bin" / "esptool").write_text("#!/bin/sh", encoding="utf-8")
+            (site / "aiohttp" / "__pycache__").mkdir(parents=True, exist_ok=True)
+        return None
+
+    run = FakeRunner(handler)
+    build.stage_runtime(
+        daemon=tmp_path, stage=stage, cache=cache, work=work, run=run, fetch=lambda u, d: None
+    )
+
+    requirements = str(work / "requirements.txt")
+    platform = ["--python-platform", "x86_64-pc-windows-msvc", "--python-version", "3.12"]
+    assert run.calls == [
+        (
+            [
+                "uv",
+                "export",
+                "--locked",
+                "--no-dev",
+                "--no-emit-project",
+                "--format",
+                "requirements-txt",
+                "--output-file",
+                requirements,
+            ],
+            tmp_path,
+        ),
+        (
+            [
+                "uv",
+                "pip",
+                "install",
+                *platform,
+                "--target",
+                str(site),
+                "--only-binary",
+                ":all:",
+                "--no-binary",
+                "esptool",
+                "--require-hashes",
+                "-r",
+                requirements,
+            ],
+            tmp_path,
+        ),
+        (["uv", "build", "--wheel", "--out-dir", str(work / "wheel")], tmp_path),
+        (
+            [
+                "uv",
+                "pip",
+                "install",
+                *platform,
+                "--target",
+                str(site),
+                "--no-deps",
+                str(work / "wheel" / "zerknij-0.1.0-py3-none-any.whl"),
+            ],
+            tmp_path,
+        ),
+    ]
+    assert (stage / "runtime" / "python.exe").is_file()
+    assert not (site / "bin").exists()
+    assert list(stage.rglob("__pycache__")) == []
+    assert (stage / "runtime" / "python312._pth").read_text(encoding="utf-8") == (
+        "python312.zip\nDLLs\nLib\n.\nimport site\n"
+    )
+
+
+# --- step 3: web display
+
+
+def test_ui_builds_the_web_display(tmp_path: Path) -> None:
+    display, stage = tmp_path / "display", tmp_path / "stage"
+
+    def handler(args: list[str], cwd: Path | None) -> Completed | None:
+        if args[:2] == ["cmake", "--build"]:
+            (display / "build-web").mkdir(parents=True)
+            (display / "build-web" / "index.html").write_text("<html>", encoding="utf-8")
+        return None
+
+    run = FakeRunner(handler)
+    build.stage_ui(display=display, stage=stage, run=run)
+
+    assert run.calls == [
+        (["emcmake", "cmake", "-B", "build-web", "-G", "Ninja", "-DDS_PLATFORM=web"], display),
+        (["cmake", "--build", "build-web", "-j8"], display),
+    ]
+    assert (stage / "share" / "ui" / "index.html").read_text(encoding="utf-8") == "<html>"
+
+
 # --- step 4: firmware
 
 
@@ -179,43 +319,79 @@ def firmware_build_handler(build_dir: Path, version: str) -> Handler:
     return handler
 
 
+def stage_firmware(tmp_path: Path, run: FakeRunner, commit: Commit = COMMIT) -> Path:
+    return build.stage_firmware(
+        display=tmp_path / "display",
+        stage=tmp_path / "stage",
+        commit=commit,
+        build_dir=tmp_path / "fw-build",
+        sdkconfig=tmp_path / "sdkconfig",
+        idf=IDF,
+        run=run,
+    )
+
+
 def test_firmware_version_must_match_sha(tmp_path: Path) -> None:
-    display = tmp_path / "display"
-    build_dir = display / "firmware" / "build"
-    run = FakeRunner(firmware_build_handler(build_dir, "deadbee-dirty"))
+    run = FakeRunner(firmware_build_handler(tmp_path / "fw-build", "deadbee-dirty"))
 
     with pytest.raises(BuildError) as error:
-        build.stage_firmware(display=display, stage=tmp_path / "stage", sha=SHA, idf=IDF, run=run)
+        stage_firmware(tmp_path, run)
 
     assert "deadbee-dirty" in error.value.message
     assert SHA in error.value.message
-    # No CMakeCache.txt yet: set-target, not reconfigure.
-    assert run.commands()[0] == [
-        str(IDF.python),
-        str(IDF.idf_py),
-        "-C",
-        str(display / "firmware"),
-        "-B",
-        str(build_dir),
-        "set-target",
-        "esp32s3",
-    ]
-    assert run.commands()[1] == ["cmake", "--build", str(build_dir), "-j8"]
     assert not any("merge-bin" in args for args in run.commands())
 
 
+def test_firmware_version_is_git_describe(tmp_path: Path) -> None:
+    run = FakeRunner(firmware_build_handler(tmp_path / "fw-build", "v0.1-3-gabc1234"))
+    image = stage_firmware(tmp_path, run, Commit(SHA, "v0.1-3-gabc1234"))
+    assert image.name == f"zerknij-{SHA}.bin"  # named by the short sha
+
+
+def test_firmware_builds_fresh_in_a_private_directory(tmp_path: Path) -> None:
+    build_dir, sdkconfig = tmp_path / "fw-build", tmp_path / "sdkconfig"
+    build_dir.mkdir()
+    (build_dir / "CMakeCache.txt").write_text("old", encoding="utf-8")
+    sdkconfig.write_text("CONFIG_OLD=y", encoding="utf-8")
+    developer_build = tmp_path / "display" / "firmware" / "build"
+    developer_build.mkdir(parents=True)
+    (developer_build / "CMakeCache.txt").write_text("mine", encoding="utf-8")
+    seen: list[bool] = []
+
+    def handler(args: list[str], cwd: Path | None) -> Completed | None:
+        if "set-target" in args:
+            seen.append(build_dir.exists() or sdkconfig.exists())
+        return firmware_build_handler(build_dir, SHA)(args, cwd)
+
+    run = FakeRunner(handler)
+    stage_firmware(tmp_path, run)
+
+    assert seen == [False]  # both removed before configuring
+    assert run.commands()[:2] == [
+        [
+            str(IDF.python),
+            str(IDF.idf_py),
+            "-C",
+            str(tmp_path / "display" / "firmware"),
+            "-B",
+            str(build_dir),
+            "-D",
+            f"SDKCONFIG={sdkconfig}",
+            "set-target",
+            "esp32s3",
+        ],
+        ["cmake", "--build", str(build_dir), "-j8"],
+    ]
+    assert (developer_build / "CMakeCache.txt").read_text(encoding="utf-8") == "mine"
+
+
 def test_merge_uses_flasher_args(tmp_path: Path) -> None:
-    display = tmp_path / "display"
-    build_dir = display / "firmware" / "build"
-    build_dir.mkdir(parents=True)
-    (build_dir / "CMakeCache.txt").write_text("", encoding="utf-8")
+    build_dir = tmp_path / "fw-build"
     run = FakeRunner(firmware_build_handler(build_dir, SHA))
-    stage = tmp_path / "stage"
 
-    image = build.stage_firmware(display=display, stage=stage, sha=SHA, idf=IDF, run=run)
+    image = stage_firmware(tmp_path, run)
 
-    assert image == stage / "share" / "firmware" / f"zerknij-{SHA}.bin"
-    assert run.commands()[0][-1] == "reconfigure"
+    assert image == tmp_path / "stage" / "share" / "firmware" / f"zerknij-{SHA}.bin"
     merge, cwd = run.calls[-1]
     assert cwd == build_dir  # flash_files are relative to the build directory
     assert merge == [
@@ -240,6 +416,19 @@ def test_merge_uses_flasher_args(tmp_path: Path) -> None:
         "0x10000",
         "zerknij_display.bin",
     ]
+
+
+def test_failed_merge_names_esptool(tmp_path: Path) -> None:
+    firmware = firmware_build_handler(tmp_path / "fw-build", SHA)
+
+    def handler(args: list[str], cwd: Path | None) -> Completed | None:
+        if "merge-bin" in args:
+            return Completed(2, "", "A fatal error occurred")
+        return firmware(args, cwd)
+
+    with pytest.raises(BuildError) as error:
+        stage_firmware(tmp_path, FakeRunner(handler))
+    assert error.value.message.startswith("esptool merge-bin zakończył się kodem 2")
 
 
 # --- step 5: extensions
@@ -297,7 +486,7 @@ def test_manifest_matches_bundle_schema(tmp_path: Path) -> None:
     firmware.write_bytes(b"\xe9")
     (stage / "runtime").mkdir()
 
-    build.write_manifest(stage, VERSION, SHA)
+    build.write_manifest(stage, VERSION, Commit(SHA, "v0.1-3-gabc1234"))
 
     read = paths.bundle(stage / "runtime")
     assert read is not None
@@ -306,7 +495,7 @@ def test_manifest_matches_bundle_schema(tmp_path: Path) -> None:
     assert read.commit == SHA
     assert read.firmware is not None
     assert read.firmware.file == firmware.absolute()
-    assert read.firmware.version == SHA
+    assert read.firmware.version == "v0.1-3-gabc1234"  # what the board reports
 
 
 def test_version_from_pyproject(tmp_path: Path) -> None:
@@ -327,6 +516,7 @@ def test_check_stage_reports_missing_files(tmp_path: Path) -> None:
     stage = make_stage(tmp_path / "stage")
     (stage / "share" / "ui" / "index.html").unlink()
     (stage / "runtime" / "pythonw.exe").unlink()
+    (stage / "runtime" / "python312._pth").unlink()
     (stage / "runtime" / "Lib" / "site-packages" / "bin").mkdir()
     (stage / "runtime" / "Lib" / "site-packages" / "zerknij" / "__pycache__").mkdir()
 
@@ -334,6 +524,7 @@ def test_check_stage_reports_missing_files(tmp_path: Path) -> None:
 
     assert "Brak pliku share/ui/index.html" in problems
     assert "Brak pliku runtime/pythonw.exe" in problems
+    assert "Brak pliku runtime/python312._pth" in problems
     assert "Zbędny katalog runtime/Lib/site-packages/bin" in problems
     assert "Zbędne katalogi __pycache__: 1" in problems
 
@@ -350,19 +541,52 @@ def test_check_stage_reports_sha_mismatch(tmp_path: Path) -> None:
     manifest = stage / "bundle.json"
     data = json.loads(manifest.read_text(encoding="utf-8"))
     data["firmware"]["file"] = "share/firmware/zerknij-1234567.bin"
-    data["firmware"]["version"] = "1234567"
     manifest.write_text(json.dumps(data), encoding="utf-8")
 
     problems = build.check_stage(stage)
 
-    assert "Firmware share/firmware/zerknij-1234567.bin nie pasuje do commita abc1234" in problems
-    assert "Wersja firmware 1234567 nie pasuje do commita abc1234" in problems
+    assert problems == ["Firmware share/firmware/zerknij-1234567.bin nie pasuje do commita abc1234"]
+
+
+def test_check_stage_reports_dirty_firmware(tmp_path: Path) -> None:
+    stage = make_stage(tmp_path / "stage")
+    build.write_manifest(stage, VERSION, Commit(SHA, f"{SHA}-dirty"))
+    assert build.check_stage(stage) == [
+        f"Firmware {SHA}-dirty zbudowany z niezatwierdzonymi zmianami"
+    ]
 
 
 def test_check_stage_reports_version_without_sha(tmp_path: Path) -> None:
     stage = make_stage(tmp_path / "stage")
-    build.write_manifest(stage, "0.1.0+1234567", SHA)
+    build.write_manifest(stage, "0.1.0+1234567", COMMIT)
     assert "Wersja 0.1.0+1234567 nie kończy się na +abc1234" in build.check_stage(stage)
+
+
+def test_main_check_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    layout = Layout(tmp_path / "daemon")
+    make_stage(layout.stage)
+    assert build.main(["--check"], layout=layout) == 0
+    assert "Katalog instalacji w porządku" in capsys.readouterr().out
+
+    (layout.stage / "share" / "ui" / "index.html").unlink()
+    assert build.main(["--check"], layout=layout) == 1
+    assert "✘ Brak pliku share/ui/index.html" in capsys.readouterr().err
+
+
+def test_main_names_the_failed_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def failing_build(
+        layout: Layout, env: object, run: object, fetch: object, progress: build.Progress
+    ) -> Path:
+        progress.step(4, "Firmware płytki (ESP-IDF)")
+        raise KeyError("project_version")
+
+    monkeypatch.setattr(build, "build", failing_build)
+    assert build.main([], layout=Layout(tmp_path)) == 1
+    assert capsys.readouterr().err.strip() == (
+        "Krok „Firmware płytki (ESP-IDF)” nie powiódł się: KeyError: 'project_version'"
+    )
 
 
 # --- tools
@@ -524,6 +748,7 @@ def test_iss_pins() -> None:
         "PrivilegesRequired=lowest",
         "DefaultDirName={autopf}\\Zerknij",
         "DisableProgramGroupPage=yes",
+        "DisableDirPage=yes",
         "ArchitecturesAllowed=x64compatible",
         "ArchitecturesInstallIn64BitMode=x64compatible",
         "MinVersion=10.0.22000",
@@ -546,5 +771,13 @@ def test_iss_pins() -> None:
         "Zerknij – ustawienia",
         "Zerknij – ekran",
         "Otwórz ustawienia",
+        "Zatrzymywanie daemona Zerknij…",
+        "Uruchamianie daemona Zerknij…",
     ]:
         assert message in text, message
+    run_line = next(line for line in text.splitlines() if "Otwórz ustawienia" in line)
+    assert "Flags: postinstall nowait skipifsilent" in run_line
+    assert "Check: BundleInstalled" in run_line
+    icons = [line for line in text.splitlines() if line.startswith('Name: "{userprograms}')]
+    assert len(icons) == 2
+    assert all('WorkingDir: "{app}\\runtime"' in line for line in icons)

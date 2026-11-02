@@ -16,9 +16,9 @@ Daemon, in `daemon/` (Python 3.12 via uv; tests need `dbus-daemon`):
 uv sync
 uv run pytest -q                                   # about 3.4k tests
 uv run pytest tests/core/test_store.py::test_registered_topic_starts_as_error -q
-uv run mypy src                                    # strict mode
-uv run ruff check src tests
-uv run ruff format --check src tests
+uv run mypy src tools                              # strict mode
+uv run ruff check src tests tools
+uv run ruff format --check src tests tools
 (cd extensions && node --test)                     # JS of the Chrome and Thunderbird extensions
 uv run zerknij schema > protocol/schema.json       # after changing protocol models
 ```

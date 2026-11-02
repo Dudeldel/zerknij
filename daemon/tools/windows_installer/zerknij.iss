@@ -17,6 +17,9 @@ AppVersion={#AppVersion}
 AppPublisher=Zerknij
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\Zerknij
+; Always %LOCALAPPDATA%\Programs\Zerknij: [InstallDelete] and [UninstallDelete] never reach a
+; folder the user picked.
+DisableDirPage=yes
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -42,11 +45,11 @@ Type: filesandordirs; Name: "{app}\share"
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\Zerknij – ustawienia"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij settings"
-Name: "{userprograms}\Zerknij – ekran"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij ui"
+Name: "{userprograms}\Zerknij – ustawienia"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij settings"; WorkingDir: "{app}\runtime"
+Name: "{userprograms}\Zerknij – ekran"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij ui"; WorkingDir: "{app}\runtime"
 
 [Run]
-Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij settings"; Description: "Otwórz ustawienia"; Flags: postinstall nowait
+Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij settings"; Description: "Otwórz ustawienia"; Flags: postinstall nowait skipifsilent; Check: BundleInstalled
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
@@ -56,6 +59,11 @@ const
   StopFailed = 'Nie udało się zatrzymać daemona Zerknij. Zamknij go i uruchom instalator ponownie.';
   StartFailed = 'Nie udało się uruchomić daemona Zerknij.';
   RemoveExtensions = 'Rozszerzenie w Chrome/Edge i dodatek w Thunderbirdzie usuń ręcznie w ustawieniach przeglądarki i Thunderbirda.';
+  Stopping = 'Zatrzymywanie daemona Zerknij…';
+  Starting = 'Uruchamianie daemona Zerknij…';
+
+var
+  BundleInstallFailed: Boolean;
 
 { Runs `python.exe -X utf8 -m zerknij <Args>` of the installation, hidden, and waits.
   The exit code, or -1 when it could not be started. }
@@ -77,8 +85,11 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if FileExists(ExpandConstant('{app}\runtime\python.exe')) then
+  begin
+    WizardForm.StatusLabel.Caption := Stopping;
     if RunZerknij('service-stop') <> 0 then
       Result := StopFailed;
+  end;
 end;
 
 { The first config, the autostart task and the daemon's start; the files stay on failure. }
@@ -91,8 +102,10 @@ begin
   if CurStep <> ssPostInstall then
     Exit;
   Report := ExpandConstant('{tmp}\bundle-install.txt');
+  WizardForm.StatusLabel.Caption := Starting;
   if RunZerknij('bundle-install --report "' + Report + '"') <> 0 then
   begin
+    BundleInstallFailed := True;
     { The report is UTF-8 without BOM; LoadStringFromFile gives its raw bytes. }
     if LoadStringFromFile(Report, Text) then
       Message := Trim(UTF8Decode(Text))
@@ -100,6 +113,12 @@ begin
       Message := StartFailed;
     SuppressibleMsgBox(Message, mbError, MB_OK, IDOK);
   end;
+end;
+
+{ "Otwórz ustawienia" only when the daemon runs. }
+function BundleInstalled: Boolean;
+begin
+  Result := not BundleInstallFailed;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
