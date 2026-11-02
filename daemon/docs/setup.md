@@ -4,7 +4,7 @@ This document grows with every stage. Current scope: **M1** (core, screen lock, 
 
 The examples assume the repo is cloned to `~/zerknij`; adjust the paths to your checkout. Texts the daemon prints or the display shows are in Polish and are quoted as they appear, sometimes with an English gloss in parentheses.
 
-Everything up to [Windows 11](#windows-11) is about Linux. The Windows 11 section at the end lists what differs on Windows and refers back to the Linux sections for the rest.
+Everything up to [Windows 11](#windows-11) is about Linux. The Windows 11 section at the end lists what differs on Windows and refers back to the Linux sections for the rest; [Windows: instalator](#windows-instalator) after it builds and uses the Windows installer.
 
 ## Requirements
 
@@ -976,3 +976,53 @@ Windows PowerShell 5.1 drops double quotes inside an argument it passes to a pro
 - **`Program … argument niedozwolony dla skryptu .cmd`:** a `.cmd`/`.bat` program with an argument `cmd.exe` would interpret; start the program's `.exe` instead.
 - **Codex: `codex` not found:** see [Claude and Codex](#claude-and-codex) (`PATH` of an old terminal or of a daemon started before the installation).
 - **Hooks do nothing on a managed machine:** PowerShell may be in Constrained Language mode (`$ExecutionContext.SessionState.LanguageMode` prints something other than `FullLanguage`); the hook scripts cannot run there.
+
+## Windows: instalator
+
+One `zerknij-setup-<version>.exe` installs Zerknij for the current Windows 11 user, without administrator rights and without a checkout, uv, Python, ESP-IDF or Node.js: the runtime (CPython 3.12 from python-build-standalone with the locked packages and the daemon), the web display, the Chrome/Edge extension, the Thunderbird add-on and the board's firmware. Everything else in [Windows 11](#windows-11) (integrations, lock, files) holds for an installed Zerknij too; only the commands there run in a checkout. Design: `docs/superpowers/specs/2026-11-02-windows-installer-design.md`, plan and live check results: `docs/superpowers/plans/2026-11-02-windows-installer.md`.
+
+### Building (Linux)
+
+The installer is built on Linux (pc30), with Inno Setup 6 under Wine in a Docker container. Needed:
+
+- git, uv, and Docker usable without `sudo` (the user in the `docker` group);
+- ESP-IDF v6.1 in `~/esp/esp-idf` and emsdk in `~/emsdk`, installed as in `display/README.md`;
+- network on the first build: the python-build-standalone archive and the Inno Setup installer (both checked against SHA-256 values pinned in `build.py`, downloaded once into the cache), the packages, the firmware's registry components and the Debian image with Wine (about 1.9 GB, built once; a change to the `Dockerfile` builds a new one).
+
+The build takes only committed files: uncommitted or untracked files in `daemon/` or `display/` stop it ("Niezatwierdzone zmiany w …; zbuduj z czystego drzewa"), so commit first. In one shell, from the repo root:
+
+```bash
+. ~/esp/esp-idf/export.sh      # when it picks a Python without venv: PATH=<dir of a newer python3>:$PATH first
+. ~/emsdk/emsdk_env.sh
+cd daemon
+uv run python tools/windows_installer/build.py
+```
+
+It prints one line per step (`[1/8] Czyste drzewo` … `[8/8] Instalator (Inno Setup w Dockerze)`): the runtime with the packages for Windows, the web display (`display/build-web`), the firmware (`display/firmware/build`, merged into one image at offset 0), the tracked files of `extensions/chrome` and `extensions/thunderbird`, `bundle.json`, a check of the staged files, and the compilation. A missing tool is named with the command that provides it; a failed step prints the tool's output and exits with code 1. The result is `daemon/dist/zerknij-setup-<version>.exe`, where `<version>` is the `pyproject.toml` version plus the short commit (`0.1.0+a53a984`); the last line gives its size and SHA-256. The staged files and caches stay in `daemon/build/windows-installer/` (`stage/`, `cache/`, `work/`); `uv run python tools/windows_installer/build.py --check` checks an existing `stage/` again. A build takes about 2 minutes on pc30 once the Docker image exists.
+
+### Installing
+
+1. Copy the `.exe` to the Windows machine and run it. The installer is not signed, so SmartScreen stops it with "System Windows ochronił ten komputer": click "Więcej informacji", then "Uruchom mimo to".
+2. No UAC prompt: the program goes to `%LOCALAPPDATA%\Programs\Zerknij` (the wizard is in Polish; the folder can be changed on the first install only).
+3. At the end the installer runs `zerknij bundle-install`, hidden:
+   - when there is no `%APPDATA%\zerknij\config.yaml` yet, it writes a minimal one (`ui.dir` pointing at the bundle's web display, `display_usb` on); an existing config is never touched;
+   - it registers the Task Scheduler task `Zerknij` (at logon, the bundle's `pythonw.exe`; it replaces a checkout's task of the same name) and starts it;
+   - it waits up to 20 s for the daemon's API. On failure the installer shows the reason (e.g. "Daemon nie odpowiada po 20 s; szczegóły w …\zerknij.log"); the files stay installed.
+4. "Otwórz ustawienia" on the last page (checked) opens the settings panel in the browser.
+
+The Start menu gets "Zerknij – ustawienia" (the settings panel) and "Zerknij – ekran" (the web display). The program's files: `runtime\` (Python and the daemon), `share\ui\`, `share\extensions\`, `share\firmware\` and `bundle.json` (version and commit; `doctor` and the board wizard read it). Config, secrets and data are where a checkout keeps them (section "Files and owner-only access").
+
+### First run in the settings panel
+
+- **Modules:** turn on and set up the integrations in the panel; each has its wizard (weather needs no account). "Wgraj zmiany" saves the config and restarts the daemon.
+- **Chrome or Edge:** the browser module's wizard shows the extension's folder, `%LOCALAPPDATA%\Programs\Zerknij\share\extensions\chrome`; load it in `chrome://extensions` or `edge://extensions` ("Developer mode", "Load unpacked") and paste the token from the wizard into the extension's options.
+- **Thunderbird:** the mail module's wizard packs the add-on from `share\extensions\thunderbird` into an XPI file and shows its path for "Install Add-on From File…".
+- **Board:** the board wizard's firmware step shows the version on the board and the one in the installer. When they differ, "Wgraj firmware" flashes `share\firmware\zerknij-<commit>.bin` over USB (the daemon releases the port while esptool runs) and shows the progress; then the board connects and shows data.
+
+### Upgrade
+
+Run the newer `setup.exe` over the installed one (same SmartScreen steps). Before copying anything the installer runs `zerknij service-stop`: it stops and disables the task and waits until the daemon's API no longer answers (a daemon started by hand counts too). If the daemon does not stop, the installer says "Nie udało się zatrzymać daemona Zerknij. Zamknij go i uruchom instalator ponownie." and changes nothing. Otherwise it replaces `runtime\` and `share\` as a whole and runs `bundle-install` as on the first install, which enables and starts the task again; config and data stay. A cancelled or failed upgrade after the daemon was stopped leaves the autostart task disabled; running `setup.exe` again re-enables it. A newer installer usually carries newer firmware: the board wizard offers it.
+
+### Uninstall
+
+Ustawienia → Aplikacje → Zainstalowane aplikacje → Zerknij → Odinstaluj. The uninstaller runs `zerknij bundle-uninstall` (removes the task, waits until the daemon stops, removes the Claude Code and Codex hooks), then deletes the program folder, the Start menu shortcuts and **the user data**: `%APPDATA%\zerknij` (config, secrets, API token, Google tokens) and `%LOCALAPPDATA%\zerknij` (state, logs). Copy `%APPDATA%\zerknij` elsewhere first if you want to keep the config. The extension in Chrome/Edge and the add-on in Thunderbird stay; the uninstaller reminds you to remove them by hand in the browser's and Thunderbird's settings.
