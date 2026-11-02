@@ -17,5 +17,8 @@ def test_daemon_executable_comes_from_running_venv(monkeypatch: pytest.MonkeyPat
 def test_windows_daemon_executable_is_pythonw_of_the_running_venv(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(sys, "prefix", str(tmp_path / ".venv"))
-    assert daemon_executable() == tmp_path / ".venv" / "Scripts" / "pythonw.exe"
+    venv = tmp_path / ".venv"
+    venv.mkdir()
+    (venv / "pyvenv.cfg").write_text("", encoding="utf-8")  # a venv, not an installed bundle
+    monkeypatch.setattr(sys, "prefix", str(venv))
+    assert daemon_executable() == venv / "Scripts" / "pythonw.exe"
