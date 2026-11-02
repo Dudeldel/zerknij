@@ -56,12 +56,16 @@ class FakeTask:
         self.State = state
         self.LastTaskResult = last_result
         self.Definition: FakeDefinition | None = None
+        self.stop_error: Exception | None = None
 
     def Run(self, params: object) -> None:
         self._calls.append(("run", params))
 
     def Stop(self, flags: int) -> None:
         self._calls.append(("stop", flags))
+        if self.stop_error is not None:
+            raise self.stop_error
+        self.State = 3  # ready: no instance runs any more
 
 
 class FakeFolder:
@@ -88,6 +92,14 @@ class FakeFolder:
         service.registered.append(definition)
         return task
 
+    def DeleteTask(self, name: str, flags: int) -> None:
+        service = self._service
+        service.calls.append(("delete_task", name, flags))
+        if service.delete_task_error is not None:
+            raise service.delete_task_error
+        if service.tasks.pop(name.lstrip("\\"), None) is None:
+            raise dispatch_error(HRESULT_NOT_FOUND)
+
     def GetTask(self, name: str) -> FakeTask:
         self._service.calls.append(("get_task", name))
         if self._service.get_task_error is not None:
@@ -107,6 +119,7 @@ class FakeScheduleService:
         self.registered: list[FakeDefinition] = []
         self.register_error: Exception | None = None
         self.get_task_error: Exception | None = None
+        self.delete_task_error: Exception | None = None
         self.running: list[SimpleNamespace] = []
         self.running_error: Exception | None = None
 

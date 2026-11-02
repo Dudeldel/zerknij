@@ -26,6 +26,20 @@ class ServiceInstaller(Protocol):
         """
         ...
 
+    def stop(self) -> list[str]:
+        """Stops the daemon the service manager runs; returns report lines.
+
+        Nothing to do (not installed, not running) returns `[]`. Raises ServiceError.
+        """
+        ...
+
+    def uninstall(self) -> list[str]:
+        """Stops and removes the service; returns report lines (`[]` when not installed).
+
+        Raises ServiceError.
+        """
+        ...
+
     def legacy_installed(self) -> bool:
         """Whether the service from before the rename (deskstation) is still installed."""
         ...

@@ -4,7 +4,7 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -59,6 +59,14 @@ def build_parser(
         ),
     )
     sub.add_parser("install-service", help="zainstaluj i uruchom usługę daemona")
+    bundle_install = sub.add_parser(
+        "bundle-install", help="przygotuj instalację z instalatora (config, autostart)"
+    )
+    bundle_install.add_argument(
+        "--report", type=Path, help="zapisz tu komunikat błędu (dla instalatora)"
+    )
+    sub.add_parser("service-stop", help="zatrzymaj daemona uruchomionego przez usługę")
+    sub.add_parser("bundle-uninstall", help="usuń autostart i hooki przed odinstalowaniem")
     sub.add_parser("ui", help="otwórz ekran (klient display) w oknie Chrome 800x480")
     sub.add_parser("settings", help="otwórz panel ustawień w przeglądarce")
     add_module_commands(sub, modules)
@@ -273,6 +281,89 @@ def _install_service() -> int:
     return 0
 
 
+def _module_command_runner(
+    modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES,
+) -> Callable[[list[str]], int]:
+    """Runs a module command given as `argv` (`["claude-hooks", "uninstall"]`) through the parser
+    like `main` does, so that core code needs no module internals."""
+    parser = build_parser(modules)
+
+    def run(argv: list[str]) -> int:
+        args = parser.parse_args(argv)
+        command = getattr(args, "module_command", None)
+        if command is None:
+            raise ValueError(f"not a module command: {argv[0]}")
+        result: int = command(args, command_context())
+        return result
+
+    return run
+
+
+def _bundle_command() -> paths.Bundle | None:
+    """The installed bundle; `None` (with the reason on stderr) in a checkout or when it is
+    broken."""
+    from zerknij.bundle_commands import BUNDLE_ONLY_MESSAGE
+
+    try:
+        bundle = paths.bundle()
+    except BundleError as exc:
+        print(exc, file=sys.stderr)
+        return None
+    if bundle is None:
+        print(BUNDLE_ONLY_MESSAGE, file=sys.stderr)
+    return bundle
+
+
+def _bundle_install(report: Path | None) -> int:
+    from zerknij import service_unit
+    from zerknij.bundle_commands import bundle_install
+    from zerknij.platform import current_platform
+
+    bundle = _bundle_command()
+    if bundle is None:
+        return 1
+    service = current_platform().service
+    if service is None:
+        return _missing_service()
+    return bundle_install(
+        bundle=bundle,
+        service=service,
+        executable=service_unit.daemon_executable(),
+        report=report,
+    )
+
+
+def _service_stop() -> int:
+    from zerknij.bundle_commands import service_stop
+    from zerknij.platform import current_platform
+
+    service = current_platform().service
+    if service is None:
+        return _missing_service()
+    return service_stop(service=service, client_url=_client_url())
+
+
+def _bundle_uninstall() -> int:
+    from zerknij.bundle_commands import bundle_uninstall
+    from zerknij.platform import current_platform
+
+    if _bundle_command() is None:
+        return 1
+    service = current_platform().service
+    if service is None:
+        return _missing_service()
+    return bundle_uninstall(
+        service=service, client_url=_client_url(), run_command=_module_command_runner()
+    )
+
+
+def _missing_service() -> int:
+    from zerknij.platform import Capability
+
+    print(f"Brak {Capability.ServiceInstaller} na tej platformie", file=sys.stderr)
+    return 1
+
+
 def _client_api() -> ApiConfig:
     try:
         return load_config(paths.config_file()).api
@@ -378,6 +469,12 @@ def main(
         return 0
     if args.command == "install-service":
         return _install_service()
+    if args.command == "bundle-install":
+        return _bundle_install(args.report)
+    if args.command == "service-stop":
+        return _service_stop()
+    if args.command == "bundle-uninstall":
+        return _bundle_uninstall()
     if args.command == "ui":
         return _ui()
     if args.command == "doctor":

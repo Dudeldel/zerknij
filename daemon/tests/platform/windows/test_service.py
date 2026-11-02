@@ -8,6 +8,7 @@ import pytest
 from tests.helpers.doctor_lines import lines
 from tests.helpers.fake_task_scheduler import (
     HRESULT_ACCESS_DENIED,
+    HRESULT_NOT_FOUND,
     FakeScheduleService,
     com_error,
     dispatch_error,
@@ -123,6 +124,82 @@ def test_com_error_is_service_error_with_hresult(executable: Path) -> None:
     with pytest.raises(ServiceError) as caught:
         WindowsServiceInstaller(connect=refuse, user=lambda: USER).install(executable)
     assert caught.value.message == "Harmonogram zadań: błąd 0x800401f3"
+
+
+def test_stop_running_task() -> None:
+    service = FakeScheduleService()
+    task = service.add_task("Zerknij", state=service_logic.TASK_STATE_RUNNING)
+    assert make(service).stop() == ["Zatrzymano zadanie Zerknij"]
+    assert ("stop", 0) in service.calls
+    assert task.State != service_logic.TASK_STATE_RUNNING
+    assert "delete_task" not in names(service)
+    assert "register" not in names(service)
+
+
+def test_stop_ready_task_is_noop() -> None:
+    service = FakeScheduleService()
+    service.add_task("Zerknij", state=3)
+    assert make(service).stop() == []
+    assert "stop" not in names(service)
+
+
+def test_stop_missing_task_is_noop() -> None:
+    service = FakeScheduleService()
+    assert make(service).stop() == []
+    assert "stop" not in names(service)
+
+
+def test_stop_com_error() -> None:
+    service = FakeScheduleService()
+    task = service.add_task("Zerknij", state=service_logic.TASK_STATE_RUNNING)
+    task.stop_error = dispatch_error(HRESULT_ACCESS_DENIED)
+    with pytest.raises(ServiceError) as caught:
+        make(service).stop()
+    assert caught.value.message == "Harmonogram zadań: błąd 0x80070005"
+    service.get_task_error = dispatch_error(HRESULT_ACCESS_DENIED)
+    with pytest.raises(ServiceError) as caught:
+        make(service).stop()
+    assert caught.value.message == "Harmonogram zadań: błąd 0x80070005"
+
+
+def test_uninstall_deletes_task() -> None:
+    service = FakeScheduleService()
+    service.add_task("Zerknij", state=service_logic.TASK_STATE_RUNNING)
+    assert make(service).uninstall() == ["Usunięto zadanie Zerknij z Harmonogramu zadań"]
+    steps = [call for call in service.calls if call[0] in ("stop", "delete_task")]
+    assert steps == [("stop", 0), ("delete_task", "Zerknij", 0)]
+    assert "Zerknij" not in service.tasks
+
+
+def test_uninstall_ready_task_is_deleted_without_stop() -> None:
+    service = FakeScheduleService()
+    service.add_task("Zerknij", state=3)
+    assert make(service).uninstall() == ["Usunięto zadanie Zerknij z Harmonogramu zadań"]
+    assert "stop" not in names(service)
+    assert ("delete_task", "Zerknij", 0) in service.calls
+
+
+def test_uninstall_missing_task_is_noop() -> None:
+    service = FakeScheduleService()
+    assert make(service).uninstall() == []
+    assert "delete_task" not in names(service)
+
+
+def test_uninstall_com_error() -> None:
+    service = FakeScheduleService()
+    service.add_task("Zerknij")
+    service.delete_task_error = dispatch_error(HRESULT_ACCESS_DENIED)
+    with pytest.raises(ServiceError) as caught:
+        make(service).uninstall()
+    assert caught.value.message == "Harmonogram zadań: błąd 0x80070005"
+    assert "Zerknij" in service.tasks
+
+
+def test_uninstall_task_gone_meanwhile_is_not_an_error() -> None:
+    service = FakeScheduleService()
+    service.add_task("Zerknij")
+    service.delete_task_error = dispatch_error(HRESULT_NOT_FOUND)
+    assert make(service).uninstall() == ["Usunięto zadanie Zerknij z Harmonogramu zadań"]
 
 
 def diagnose(service: FakeScheduleService) -> list[Check]:

@@ -113,6 +113,33 @@ class WindowsServiceInstaller:
             raise ServiceError(f"Harmonogram zadań: błąd {hresult_text(_hresult(exc))}") from None
         return ["Zainstalowano zadanie Zerknij w Harmonogramie zadań i uruchomiono daemona"]
 
+    def stop(self) -> list[str]:
+        try:
+            task = self._find_task(self._connect())
+            if task is None or task.State != service_logic.TASK_STATE_RUNNING:
+                return []
+            task.Stop(0)
+        except pywintypes.com_error as exc:
+            raise ServiceError(f"Harmonogram zadań: błąd {hresult_text(_hresult(exc))}") from None
+        return [f"Zatrzymano zadanie {TASK_NAME}"]
+
+    def uninstall(self) -> list[str]:
+        try:
+            service = self._connect()
+            task = self._find_task(service)
+            if task is None:
+                return []
+            if task.State == service_logic.TASK_STATE_RUNNING:
+                task.Stop(0)
+            try:
+                service.GetFolder(ROOT_FOLDER).DeleteTask(TASK_NAME, 0)
+            except pywintypes.com_error as exc:
+                if _hresult(exc) != HRESULT_NOT_FOUND:  # already gone: the goal is reached
+                    raise
+        except pywintypes.com_error as exc:
+            raise ServiceError(f"Harmonogram zadań: błąd {hresult_text(_hresult(exc))}") from None
+        return [f"Usunięto zadanie {TASK_NAME} z Harmonogramu zadań"]
+
     def legacy_installed(self) -> bool:
         return False
 
@@ -150,6 +177,15 @@ class WindowsServiceInstaller:
 
     async def diagnose(self) -> list[Check]:
         return [self._check_task()]
+
+    def _find_task(self, service: Any) -> Any | None:
+        """The registered task, `None` when there is none; other COM errors propagate."""
+        try:
+            return service.GetFolder(ROOT_FOLDER).GetTask(TASK_NAME)
+        except pywintypes.com_error as exc:
+            if _hresult(exc) == HRESULT_NOT_FOUND:
+                return None
+            raise
 
     def _register(self, service: Any, spec: service_logic.TaskSpec) -> Any:
         folder = service.GetFolder(ROOT_FOLDER)

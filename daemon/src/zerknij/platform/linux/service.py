@@ -68,6 +68,24 @@ class LinuxServiceInstaller:
             self._systemctl_user(*args)
         return [f"Zainstalowano {path} i uruchomiono {UNIT_NAME}"]
 
+    def stop(self) -> list[str]:
+        if not self.unit_path().exists():
+            return []
+        self._systemctl_user("stop", UNIT_NAME)
+        return [f"Zatrzymano {UNIT_NAME}"]
+
+    def uninstall(self) -> list[str]:
+        path = self.unit_path()
+        if not path.exists():
+            return []
+        self._systemctl_user("disable", "--now", UNIT_NAME)
+        try:
+            path.unlink()
+        except OSError as exc:
+            raise ServiceError(f"Nie można usunąć {path}: {exc.strerror or exc}") from None
+        self._systemctl_user("daemon-reload")
+        return [f"Usunięto {path} (usługa zatrzymana i wyłączona)"]
+
     def legacy_installed(self) -> bool:
         return self.legacy_unit_path().exists()
 

@@ -259,6 +259,12 @@ class FixedService:
     def install(self, executable: Path) -> list[str]:
         raise AssertionError("doctor does not install the service")
 
+    def stop(self) -> list[str]:
+        raise AssertionError("doctor does not stop the service")
+
+    def uninstall(self) -> list[str]:
+        raise AssertionError("doctor does not remove the service")
+
     def legacy_installed(self) -> bool:
         raise AssertionError("doctor does not look for the old service")
 

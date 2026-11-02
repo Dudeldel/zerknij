@@ -24,6 +24,12 @@ class FakeServiceInstaller:
     def install(self, executable: Path) -> list[str]:
         return []
 
+    def stop(self) -> list[str]:
+        return []
+
+    def uninstall(self) -> list[str]:
+        return []
+
     def legacy_installed(self) -> bool:
         return False
 

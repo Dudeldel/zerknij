@@ -146,6 +146,71 @@ def make_old_unit(root: Path) -> Path:
     return old_unit
 
 
+def make_unit(installer: LinuxServiceInstaller) -> Path:
+    path = installer.unit_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[Unit]\n", encoding="utf-8")
+    return path
+
+
+def test_stop_runs_systemctl_stop(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_systemctl(monkeypatch)
+    installer = LinuxServiceInstaller()
+    unit = make_unit(installer)
+    assert installer.stop() == ["Zatrzymano zerknij.service"]
+    assert calls == [["systemctl", "--user", "stop", UNIT_NAME]]
+    assert unit.exists()  # stopping keeps the unit
+
+
+def test_stop_without_unit_is_noop(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("systemctl"))
+    assert LinuxServiceInstaller().stop() == []
+
+
+def test_stop_failing_command_is_service_error(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_systemctl(monkeypatch, failing="stop")
+    make_unit(LinuxServiceInstaller())
+    with pytest.raises(ServiceError) as excinfo:
+        LinuxServiceInstaller().stop()
+    assert excinfo.value.message == f"`systemctl --user stop {UNIT_NAME}` zakończyło się kodem 1"
+
+
+def test_uninstall_disables_and_removes_unit(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_systemctl(monkeypatch)
+    installer = LinuxServiceInstaller()
+    unit = make_unit(installer)
+    report = installer.uninstall()
+    assert calls == [
+        ["systemctl", "--user", "disable", "--now", UNIT_NAME],
+        ["systemctl", "--user", "daemon-reload"],
+    ]
+    assert not unit.exists()
+    assert report == [f"Usunięto {unit} (usługa zatrzymana i wyłączona)"]
+
+
+def test_uninstall_without_unit_is_noop(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("systemctl"))
+    assert LinuxServiceInstaller().uninstall() == []
+
+
+def test_uninstall_failing_disable_keeps_unit(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_systemctl(monkeypatch, failing="disable")
+    installer = LinuxServiceInstaller()
+    unit = make_unit(installer)
+    with pytest.raises(ServiceError):
+        installer.uninstall()
+    assert unit.exists()
+
+
+def test_uninstall_leaves_the_legacy_unit(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_systemctl(monkeypatch)
+    old_unit = make_old_unit(xdg)
+    installer = LinuxServiceInstaller()
+    make_unit(installer)
+    installer.uninstall()
+    assert old_unit.exists()
+
+
 def test_retires_old_unit(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = fake_systemctl(monkeypatch)
     old_unit = make_old_unit(xdg)
