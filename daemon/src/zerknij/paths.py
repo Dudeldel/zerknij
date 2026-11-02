@@ -157,7 +157,7 @@ def bundle(prefix: Path | None = None) -> Bundle | None:
 
 @functools.cache
 def _read_bundle(prefix: Path) -> Bundle | None:
-    root = prefix.parent
+    root = prefix.parent.absolute()
     path = root / BUNDLE_FILE
     if not path.is_file():
         return None

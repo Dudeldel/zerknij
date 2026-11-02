@@ -120,6 +120,10 @@ def _run() -> int:
     log_file = paths.log_file()
     if log_file is not None:
         configure_logging("INFO", log_file=log_file)
+    try:
+        paths.bundle()  # a broken installation stops the start before any state is touched
+    except BundleError as exc:
+        return _startup_failed(exc, 2, log_file)
     service = current_platform().service
     if service is not None and service.legacy_installed():
         # An old daemon may still be running on the old directories: we do not touch them from under
@@ -132,12 +136,11 @@ def _run() -> int:
     else:
         _migrate_legacy()
     try:
-        paths.bundle()  # a broken installation is not retried
         _migrate_files()
         config = load_config(paths.config_file())
         secrets = load_secrets(paths.secrets_file(), config)
         token = ensure_api_token(paths.api_token_file())
-    except (BundleError, ConfigError, SecretsError, TokenFileError) as exc:
+    except (ConfigError, SecretsError, TokenFileError) as exc:
         return _startup_failed(exc, 2, log_file)
     if log_file is None:
         configure_logging(config.logging.level)
