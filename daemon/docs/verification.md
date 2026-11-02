@@ -401,3 +401,16 @@ The service's restart is a repetition every minute (the user's decision 2026-10-
 ### W17: Discord
 
 Discord: unavailable on Windows (outcome A); probe LD1 in the plan.
+
+## Settings panel
+
+pc30 (Ubuntu 22.04), the real service after merging `feat/settings` into `main` (f49aad7); `uv run zerknij settings`. The user walked through the panel during S16–S23 (2026-10-26, 2026-10-27) and confirmed on 2026-11-02 that it works on the merged service. The Windows walkthrough of S24 was skipped (as was the Windows final session).
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | Login with the code | the panel opens | ✔ 2026-11-02 |
+| 2 | "Sprawdź teraz" on status cards | fresh lines from the module's checks | ✔ 2026-11-02 |
+| 3 | A form save | "Uruchamianie ponowne…", then the panel is back on the restarted service | ✔ 2026-11-02 |
+| 4 | A hand edit of `config.yaml` while the panel is open | `config_changed` shown | ✔ 2026-11-02 |
+| 5 | Language switch to English and back; a macro edited and run from the board | texts switch; the macro runs | ✔ 2026-11-02 |
+| 6 | `uv run zerknij doctor` before and after the merge | the same lines | ✔ 2026-11-02 (only live usage numbers and a transient HTTP 429 differ) |
