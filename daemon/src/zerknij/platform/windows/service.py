@@ -121,7 +121,9 @@ class WindowsServiceInstaller:
             # Disabled first: the per-minute repetition and the logon trigger would start the
             # daemon again at once. `install` registers the task enabled again.
             task.Enabled = False
-            if task.State != service_logic.TASK_STATE_RUNNING:
+            # By running instances, not by `State`: a disabled task may report "disabled" while
+            # an instance still runs.
+            if task.GetInstances(0).Count == 0:
                 return []
             task.Stop(0)
         except pywintypes.com_error as exc:
@@ -129,13 +131,11 @@ class WindowsServiceInstaller:
         return [f"Zatrzymano zadanie {TASK_NAME}"]
 
     def uninstall(self) -> list[str]:
+        self.stop()  # disables the task and ends a running instance; raises ServiceError
         try:
             service = self._connect()
-            task = self._find_task(service)
-            if task is None:
+            if self._find_task(service) is None:
                 return []
-            if task.State == service_logic.TASK_STATE_RUNNING:
-                task.Stop(0)
             try:
                 service.GetFolder(ROOT_FOLDER).DeleteTask(TASK_NAME, 0)
             except pywintypes.com_error as exc:

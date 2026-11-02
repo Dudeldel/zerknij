@@ -6,6 +6,7 @@ import json
 import os
 import stat
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -305,6 +306,34 @@ def test_install_refused_without_bundle(
     assert not dirs.config.exists()
 
 
+def test_install_early_failures_go_to_the_report_file(
+    dirs: SimpleNamespace,
+    bundle: Bundle,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    report = tmp_path / "bundle-install.txt"
+    monkeypatch.setattr(paths, "bundle", lambda prefix=None: None)
+    assert cli.main(["bundle-install", "--report", str(report)]) == 1
+    message = "Ta komenda działa tylko w instalacji z instalatora\n"
+    assert report.read_text(encoding="utf-8") == message
+    assert capsys.readouterr().err == message
+
+    def broken(prefix: Path | None = None) -> Bundle:
+        raise paths.BundleError("bundle.json: nieczytelny")
+
+    monkeypatch.setattr(paths, "bundle", broken)
+    assert cli.main(["bundle-install", "--report", str(report)]) == 1
+    assert report.read_text(encoding="utf-8") == "bundle.json: nieczytelny\n"
+
+    monkeypatch.setattr(paths, "bundle", lambda prefix=None: bundle)
+    monkeypatch.setattr("zerknij.platform.current_platform", lambda: SimpleNamespace(service=None))
+    assert cli.main(["bundle-install", "--report", str(report)]) == 1
+    assert report.read_text(encoding="utf-8") == "Brak ServiceInstaller na tej platformie\n"
+    assert not dirs.config.exists()
+
+
 def test_install_command_passes_bundle_report_and_executable(
     dirs: SimpleNamespace,
     bundle: Bundle,
@@ -497,6 +526,25 @@ def test_uninstall_one_failing_step_fails_the_command(events: list[Any], failing
     codes = {failing: 1} if failing.endswith("hooks") else None
     assert uninstall(events, service=service, waits=waits, codes=codes) == 1
     assert len(events) == 4  # the other steps ran
+
+
+def test_uninstall_unexpected_error_in_the_service_step(
+    events: list[Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Exploding(FakeService):
+        def uninstall(self) -> list[str]:
+            self.events.append("uninstall")
+            raise RuntimeError("secret detail")
+
+    assert uninstall(events, service=Exploding(events)) == 1
+    assert [e if isinstance(e, str) else e[0] for e in events] == [
+        "uninstall",
+        "gone",
+        "command",
+        "command",
+    ]
+    err = capsys.readouterr().err
+    assert err == "Nie można usunąć autostartu (RuntimeError)\n"
 
 
 def test_uninstall_raising_steps_do_not_stop_the_others(
@@ -698,6 +746,36 @@ async def test_wait_api_gone_when_the_server_stops_meanwhile(
     task = asyncio.create_task(close())
     assert await wait_api_gone(url, 5.0) is True
     await task
+
+
+async def test_wait_api_gone_on_slow_refusal(
+    unused_tcp_port: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows refuses a connect to a closed port only after about 2 s: that is "gone", not a
+    hang (the request timeout is patched far below the delay)."""
+    monkeypatch.setattr(bundle_commands, "POLL_INTERVAL_S", 0.01)
+    monkeypatch.setattr(bundle_commands, "REQUEST_TIMEOUT_S", 0.05)
+
+    async def slow_refusal(sock: Any, address: Any) -> None:
+        await asyncio.sleep(0.2)
+        raise ConnectionRefusedError(10061, "refused")
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "sock_connect", slow_refusal)
+    assert await wait_api_gone(f"http://127.0.0.1:{unused_tcp_port}", 5.0) is True
+
+
+async def test_waits_hold_their_budget_against_a_stalled_connect(
+    unused_tcp_port: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(bundle_commands, "POLL_INTERVAL_S", 0.01)
+
+    async def stalled(sock: Any, address: Any) -> None:
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "sock_connect", stalled)
+    started = time.monotonic()
+    assert await wait_api_gone(f"http://127.0.0.1:{unused_tcp_port}", 0.3) is False
+    assert time.monotonic() - started < 2.0
 
 
 async def test_wait_api_gone_a_hanging_server_still_runs(

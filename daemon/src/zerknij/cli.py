@@ -299,18 +299,18 @@ def _module_command_runner(
     return run
 
 
-def _bundle_command() -> paths.Bundle | None:
-    """The installed bundle; `None` (with the reason on stderr) in a checkout or when it is
-    broken."""
-    from zerknij.bundle_commands import BUNDLE_ONLY_MESSAGE
+def _bundle_command(report: Path | None = None) -> paths.Bundle | None:
+    """The installed bundle; `None` (with the reason on stderr and in `report`) in a checkout or
+    when it is broken."""
+    from zerknij.bundle_commands import BUNDLE_ONLY_MESSAGE, report_failure
 
     try:
         bundle = paths.bundle()
     except BundleError as exc:
-        print(exc, file=sys.stderr)
+        report_failure(str(exc), report)
         return None
     if bundle is None:
-        print(BUNDLE_ONLY_MESSAGE, file=sys.stderr)
+        report_failure(BUNDLE_ONLY_MESSAGE, report)
     return bundle
 
 
@@ -319,12 +319,12 @@ def _bundle_install(report: Path | None) -> int:
     from zerknij.bundle_commands import bundle_install
     from zerknij.platform import current_platform
 
-    bundle = _bundle_command()
+    bundle = _bundle_command(report)
     if bundle is None:
         return 1
     service = current_platform().service
     if service is None:
-        return _missing_service()
+        return _missing_service(report)
     return bundle_install(
         bundle=bundle,
         service=service,
@@ -357,11 +357,11 @@ def _bundle_uninstall() -> int:
     )
 
 
-def _missing_service() -> int:
+def _missing_service(report: Path | None = None) -> int:
+    from zerknij.bundle_commands import report_failure
     from zerknij.platform import Capability
 
-    print(f"Brak {Capability.ServiceInstaller} na tej platformie", file=sys.stderr)
-    return 1
+    return report_failure(f"Brak {Capability.ServiceInstaller} na tej platformie", report)
 
 
 def _client_api() -> ApiConfig:

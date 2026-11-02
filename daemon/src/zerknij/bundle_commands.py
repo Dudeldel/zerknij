@@ -28,6 +28,7 @@ __all__ = [
     "bundle_install",
     "bundle_uninstall",
     "minimal_config",
+    "report_failure",
     "service_stop",
     "wait_api_gone",
     "wait_api_up",
@@ -42,8 +43,11 @@ UP_TIMEOUT_S = 20.0
 GONE_TIMEOUT_S = 10.0
 # Between two polls of the API (tests patch it).
 POLL_INTERVAL_S = 0.5
-# One request of a poll; a daemon that does not answer in time counts as running.
+# A daemon that does not answer a request within this counts as running.
 REQUEST_TIMEOUT_S = 2.0
+# Windows refuses a loopback connect to a closed port only after about 2 s (SYN retries), so
+# the connect gets more room than `REQUEST_TIMEOUT_S`: a refusal must not look like a hang.
+CONNECT_TIMEOUT_S = 5.0
 STATE_PATH = "/api/v1/state"
 HTTP_OK = 200
 
@@ -56,12 +60,23 @@ def minimal_config(ui_dir: Path) -> dict[str, object]:
     return {"version": 2, "ui": {"dir": str(ui_dir)}, "display_usb": {"enabled": True}}
 
 
+def _client_timeout() -> aiohttp.ClientTimeout:
+    return aiohttp.ClientTimeout(
+        total=None, sock_connect=CONNECT_TIMEOUT_S, sock_read=REQUEST_TIMEOUT_S
+    )
+
+
 async def _poll(check: Callable[[], Awaitable[bool]], timeout_s: float) -> bool:
-    """Runs `check` every `POLL_INTERVAL_S` until it is true; false after `timeout_s`."""
+    """Runs `check` every `POLL_INTERVAL_S` until it is true; false after `timeout_s`. A single
+    `check` is cut off at the deadline too, so the budget holds."""
     deadline = time.monotonic() + timeout_s
     while True:
-        if await check():
-            return True
+        try:
+            async with asyncio.timeout(max(deadline - time.monotonic(), 0)):
+                if await check():
+                    return True
+        except TimeoutError:
+            pass
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return False
@@ -71,7 +86,7 @@ async def _poll(check: Callable[[], Awaitable[bool]], timeout_s: float) -> bool:
 async def wait_api_gone(client_url: str, timeout_s: float) -> bool:
     """Whether the API stopped answering within `timeout_s`: a refused connection is "gone";
     an answer of any status (or a hang) means it still runs."""
-    timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT_S)
+    timeout = _client_timeout()
 
     async def gone() -> bool:
         try:
@@ -91,7 +106,7 @@ async def wait_api_gone(client_url: str, timeout_s: float) -> bool:
 async def wait_api_up(client_url: str, token_file: Path, timeout_s: float) -> bool:
     """Whether `GET /api/v1/state` with the token from `token_file` answers 200 within
     `timeout_s`; a missing token file and a refused connection are retried."""
-    timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT_S)
+    timeout = _client_timeout()
 
     async def up() -> bool:
         try:
@@ -113,7 +128,11 @@ async def wait_api_up(client_url: str, token_file: Path, timeout_s: float) -> bo
 
 
 def _client_url() -> str:
-    """From the config when it loads, else the default `api` (as `CommandContext.client_url`)."""
+    """From the config when it loads, else the default `api` (as `CommandContext.client_url`).
+
+    The twin of `cli._client_url`; read after the config is written, so that a first install
+    polls the address of the config it just made.
+    """
     try:
         return load_config(paths.config_file()).api.client_url
     except ConfigError:
@@ -138,7 +157,8 @@ def _write_minimal_config(path: Path, ui_dir: Path) -> None:
     sync_dir(directory)
 
 
-def _fail(message: str, report: Path | None) -> int:
+def report_failure(message: str, report: Path | None) -> int:
+    """Prints `message` to stderr and writes it to the `report` file; returns exit code 1."""
     print(message, file=sys.stderr)
     if report is not None:
         try:
@@ -164,17 +184,17 @@ def bundle_install(
         try:
             _write_minimal_config(config, bundle.share / "ui")
         except OSError as exc:
-            return _fail(f"Nie można zapisać {config}: {_reason(exc)}", report)
+            return report_failure(f"Nie można zapisać {config}: {_reason(exc)}", report)
     try:
         lines = service.install(executable)
     except ServiceError as exc:
-        return _fail(exc.message, report)
+        return report_failure(exc.message, report)
     for line in lines:
         print(line)
     if not asyncio.run(wait_up(_client_url(), paths.api_token_file(), UP_TIMEOUT_S)):
         log_file = paths.log_file()
         detail = "" if log_file is None else f"; szczegóły w {log_file}"
-        return _fail(f"Daemon nie odpowiada po {UP_TIMEOUT_S:g} s{detail}", report)
+        return report_failure(f"Daemon nie odpowiada po {UP_TIMEOUT_S:g} s{detail}", report)
     if report is not None:
         try:
             report.unlink(missing_ok=True)  # a report of an earlier run is no longer true
@@ -225,6 +245,8 @@ def bundle_uninstall(
             print(line)
     except ServiceError as exc:
         fail(exc.message)
+    except Exception as exc:
+        fail(f"Nie można usunąć autostartu ({type(exc).__name__})")
     try:
         gone = asyncio.run(wait_gone(client_url, GONE_TIMEOUT_S))
     except Exception as exc:

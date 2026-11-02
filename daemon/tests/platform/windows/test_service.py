@@ -153,6 +153,15 @@ def test_stop_disables_task_before_stopping() -> None:
     assert task.Enabled is False
 
 
+def test_stop_disabled_task_with_running_instance_is_stopped() -> None:
+    service = FakeScheduleService()
+    task = service.add_task("Zerknij", state=service_logic.TASK_STATE_DISABLED)
+    task.instances = 1  # disabled, yet an instance still runs
+    assert make(service).stop() == ["Zatrzymano zadanie Zerknij"]
+    assert ("stop", 0) in service.calls
+    assert task.instances == 0
+
+
 def test_install_reenables_a_disabled_task(executable: Path) -> None:
     service = FakeScheduleService()
     task = service.add_task("Zerknij", state=3)
@@ -190,6 +199,24 @@ def test_uninstall_deletes_task() -> None:
     steps = [call for call in service.calls if call[0] in ("stop", "delete_task")]
     assert steps == [("stop", 0), ("delete_task", "Zerknij", 0)]
     assert "Zerknij" not in service.tasks
+
+
+def test_uninstall_disables_before_stop_and_delete() -> None:
+    service = FakeScheduleService()
+    service.add_task("Zerknij", state=service_logic.TASK_STATE_RUNNING)
+    make(service).uninstall()
+    steps = [call for call in service.calls if call[0] in ("enabled", "stop", "delete_task")]
+    assert steps == [("enabled", False), ("stop", 0), ("delete_task", "Zerknij", 0)]
+
+
+def test_uninstall_stop_error_keeps_the_task() -> None:
+    service = FakeScheduleService()
+    task = service.add_task("Zerknij", state=service_logic.TASK_STATE_RUNNING)
+    task.stop_error = dispatch_error(HRESULT_ACCESS_DENIED)
+    with pytest.raises(ServiceError):
+        make(service).uninstall()
+    assert "Zerknij" in service.tasks
+    assert "delete_task" not in names(service)
 
 
 def test_uninstall_ready_task_is_deleted_without_stop() -> None:

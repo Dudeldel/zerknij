@@ -58,6 +58,8 @@ class FakeTask:
         self.LastTaskResult = last_result
         self.Definition: FakeDefinition | None = None
         self.stop_error: Exception | None = None
+        # Running instances; `None`: one when the state says "running", else none.
+        self.instances: int | None = None
 
     @property
     def Enabled(self) -> bool:
@@ -71,11 +73,19 @@ class FakeTask:
     def Run(self, params: object) -> None:
         self._calls.append(("run", params))
 
+    def GetInstances(self, flags: int) -> SimpleNamespace:
+        """An `IRunningTaskCollection`: only its `Count`."""
+        self._calls.append(("get_instances", flags))
+        if self.instances is not None:
+            return SimpleNamespace(Count=self.instances)
+        return SimpleNamespace(Count=1 if self.State == 4 else 0)
+
     def Stop(self, flags: int) -> None:
         self._calls.append(("stop", flags))
         if self.stop_error is not None:
             raise self.stop_error
         self.State = 3  # ready: no instance runs any more
+        self.instances = 0
 
 
 class FakeFolder:
