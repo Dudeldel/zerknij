@@ -23,4 +23,7 @@ const ds_screen_ops_t *ds_scr_system_ops(void);
 /* Card chart (for tests); NULL when there are no cards (UNAVAILABLE or EMPTY view). */
 lv_obj_t *ds_scr_system_chart(ds_scr_system_chart_t which);
 
+/* Image of a card chart (for tests); NULL when there are no cards. */
+lv_obj_t *ds_scr_system_chart_image(ds_scr_system_chart_t which);
+
 #endif /* DS_SCR_SYSTEM_H */
