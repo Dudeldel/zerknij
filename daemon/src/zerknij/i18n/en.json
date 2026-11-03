@@ -6,7 +6,7 @@
   "check.build_failed": "build error: {error}",
   "check.check_failed": "check error: {error}",
   "check.extension_connected": "connected, version {version}",
-  "check.extension_disconnected": "not connected since {since}; instructions: docs/setup.md",
+  "check.extension_disconnected": "not connected since {since}; wizard in the settings panel (zerknij settings)",
   "check.extensions_dir_missing": "{path} is missing: the daemon does not run from a checkout of the repository (docs/setup.md)",
   "check.gnome_active": "GetActive={active}",
   "check.http_status": "HTTP {status}",

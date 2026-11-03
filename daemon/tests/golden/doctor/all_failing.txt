@@ -30,5 +30,5 @@
 ✘ ekran USB: ModemManager: ModemManager może sondować płytkę: brak reguły udev (docs/setup.md)
 ✘ usługa systemd: zerknij.service: failed (logi: journalctl --user -u zerknij)
 ✘ API daemona: http://127.0.0.1:<port>, sesja: active, wykrywanie blokady: logind=ok, gnome=unavailable
-✘ rozszerzenie chrome: niepołączone od 2026-10-02 12:15; instrukcja: docs/setup.md
+✘ rozszerzenie chrome: niepołączone od 2026-10-02 12:15; kreator w ustawieniach (zerknij settings)
 ✘ ekran USB: brak dostępu do portu /dev/ttyACM0: reguła udev z docs/setup.md

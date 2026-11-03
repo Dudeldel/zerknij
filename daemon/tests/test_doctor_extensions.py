@@ -66,7 +66,7 @@ async def test_check_extensions_lists_connected_and_disconnected_alphabetically(
     api = await serve_json(aiohttp_server, body)
     assert lines(await check_extensions(api, TOKEN)) == [
         "✔ rozszerzenie chrome: połączone, wersja 0.1.0",
-        "✘ rozszerzenie thunderbird: niepołączone od 2026-10-02 12:15; instrukcja: docs/setup.md",
+        "✘ rozszerzenie thunderbird: niepołączone od 2026-10-02 12:15; kreator w ustawieniach (zerknij settings)",
     ]
 
 

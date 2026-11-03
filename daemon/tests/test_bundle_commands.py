@@ -137,6 +137,7 @@ def test_install_writes_minimal_config_that_loads(
         "version": 2,
         "ui": {"dir": str(bundle.share / "ui")},
         "display_usb": {"enabled": True},
+        "claude": {"enabled": False},
     }
 
 

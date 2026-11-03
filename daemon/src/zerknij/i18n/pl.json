@@ -6,7 +6,7 @@
   "check.build_failed": "błąd budowy: {error}",
   "check.check_failed": "błąd kontroli: {error}",
   "check.extension_connected": "połączone, wersja {version}",
-  "check.extension_disconnected": "niepołączone od {since}; instrukcja: docs/setup.md",
+  "check.extension_disconnected": "niepołączone od {since}; kreator w ustawieniach (zerknij settings)",
   "check.extensions_dir_missing": "brak {path}: daemon nie działa z kopii repozytorium (docs/setup.md)",
   "check.gnome_active": "GetActive={active}",
   "check.http_status": "HTTP {status}",

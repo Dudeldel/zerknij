@@ -56,8 +56,15 @@ type WaitGone = Callable[[str, float], Coroutine[object, object, bool]]
 
 
 def minimal_config(ui_dir: Path) -> dict[str, object]:
-    """The first config of an installation: the web display from the bundle and the board on."""
-    return {"version": 2, "ui": {"dir": str(ui_dir)}, "display_usb": {"enabled": True}}
+    """The first config of an installation: the web display from the bundle, the board on and the
+    Claude module off until its wizard turns it on (on by default, it would report Claude Code's
+    missing hooks and ccusage on a machine that may have neither; I6)."""
+    return {
+        "version": 2,
+        "ui": {"dir": str(ui_dir)},
+        "display_usb": {"enabled": True},
+        "claude": {"enabled": False},
+    }
 
 
 def _client_timeout() -> aiohttp.ClientTimeout:
