@@ -1,9 +1,14 @@
 """The Task Scheduler service installer (`WindowsServiceInstaller`) on a fake `Schedule.Service`."""
 
 import asyncio
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import pythoncom
+import pywintypes
+import win32com.client
 
 from tests.helpers.doctor_lines import lines
 from tests.helpers.fake_task_scheduler import (
@@ -16,6 +21,7 @@ from tests.helpers.fake_task_scheduler import (
 )
 from zerknij.core.checks import Check
 from zerknij.platform.service import ServiceError, ServiceInstaller
+from zerknij.platform.windows import service as service_module
 from zerknij.platform.windows import service_logic
 from zerknij.platform.windows.service import WindowsServiceInstaller
 
@@ -367,3 +373,55 @@ def test_runs_this_process_false_when_scheduler_fails() -> None:
     service = FakeScheduleService()
     service.running_error = com_error(HRESULT_ACCESS_DENIED)
     assert not restarting(service, []).runs_this_process()
+
+
+# --- COM on the calling thread (installer plan I6) ---------------------------------------------
+
+
+def _on_fresh_thread(call: Callable[[], object]) -> object:
+    """`call`'s result, or the exception it raised, on a new thread without COM."""
+    result: list[object] = []
+
+    def main() -> None:
+        try:
+            result.append(call())
+        except Exception as exc:
+            result.append(exc)
+
+    thread = threading.Thread(target=main)
+    thread.start()
+    thread.join(10)
+    return result[0]
+
+
+def test_a_fresh_thread_has_no_com() -> None:
+    """The precondition of the next test: Dispatch on a pool thread fails as it did in the panel."""
+    outcome = _on_fresh_thread(lambda: win32com.client.Dispatch("Scripting.Dictionary"))
+    assert isinstance(outcome, pywintypes.com_error)
+
+
+def test_connect_initialises_com_on_a_fresh_thread(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`runs_this_process()` runs in `asyncio.to_thread`; `_connect` must work there."""
+
+    class Scheduler:
+        def __init__(self) -> None:
+            # a real COM object, so the call fails like `Schedule.Service` without COM
+            self.dictionary = real_dispatch("Scripting.Dictionary")
+
+        def Connect(self) -> None:
+            pass
+
+    real_dispatch = win32com.client.Dispatch
+    monkeypatch.setattr(service_module.win32com.client, "Dispatch", lambda name: Scheduler())
+    assert isinstance(_on_fresh_thread(service_module._connect), Scheduler)
+
+
+def test_connect_keeps_a_thread_in_another_apartment() -> None:
+    """The main thread is single-threaded (pythoncom's default); joining again is no error."""
+
+    def call() -> object:
+        pythoncom.CoInitialize()  # this thread's apartment: single-threaded
+        service_module._ensure_com()
+        return win32com.client.Dispatch("Scripting.Dictionary")
+
+    assert not isinstance(_on_fresh_thread(call), Exception)

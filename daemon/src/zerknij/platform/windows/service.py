@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import psutil
+import pythoncom
 import pywintypes
 import win32api
 import win32com.client
@@ -29,9 +30,24 @@ from zerknij.platform.windows.service_logic import TASK_NAME, hresult_text, task
 
 ROOT_FOLDER = "\\"
 HRESULT_NOT_FOUND = 0x80070002  # ERROR_FILE_NOT_FOUND: no task of that name
+RPC_E_CHANGED_MODE = 0x80010106  # the thread is in another apartment already
+
+
+def _ensure_com() -> None:
+    """Joins the calling thread to COM. The panel asks the installer through `asyncio.to_thread`,
+    and a pool thread starts without COM (`CO_E_NOTINITIALIZED`, so `runs_this_process()` was
+    False and a save asked for a manual restart; installer plan I6). Never balanced: pool
+    threads are reused until exit. A thread already in another apartment (the main thread,
+    which pythoncom initialises) stays as it is."""
+    try:
+        pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
+    except pywintypes.com_error as exc:
+        if _hresult(exc) != RPC_E_CHANGED_MODE:
+            raise
 
 
 def _connect() -> Any:
+    _ensure_com()
     service = win32com.client.Dispatch("Schedule.Service")
     service.Connect()
     return service
