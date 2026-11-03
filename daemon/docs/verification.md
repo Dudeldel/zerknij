@@ -449,3 +449,15 @@ Plan `docs/superpowers/plans/2026-11-02-windows-installer.md` (task I6; probes i
 | E4 | A provoked `bundle-install` failure (`api.listen: nie-adres`) | ✔ message box "Daemon nie odpowiada po 20 s; szczegóły w <log>", no "Otwórz ustawienia" (it does not name the config error) |
 | E5 | Uninstall while the daemon cannot be stopped (started by hand) | ✔ the task is deleted (`bundle-uninstall: 1`, uninstall goes on); ✘ the program directory (55 files in use) and `%LOCALAPPDATA%\zerknij` stay, while the uninstall entry is gone |
 | E6 | Upgrade while the panel is open (LI2) | ✔ the panel was used right after both upgrades |
+
+### Re-check after the I6 fixes (installer `0.1.0+6684972`)
+
+2026-11-03, Latitude. The user reported the re-check as passed and asked to go on without the detailed results; no per-step output was recorded.
+
+| # | Check | Result |
+|---|---|---|
+| R1 | Upgrade `dd7f942` → `6684972`: the task and the daemon run with `-s -X utf8 -m zerknij run` | ✔ (user, no details) |
+| R2 | `no_user_site` 1, `ENABLE_USER_SITE` False; a user-site `.pth` probe is not run by the daemon or `bundle-install` | ✔ (user, no details) |
+| R3 | Fresh install: `claude: enabled: false`, `doctor` without Claude ✘, the extension hint names `zerknij settings` | ✔ (user, no details) |
+| R4 | Weather wizard save restarts the daemon by itself | ✔ (user, no details) |
+| R5 | Optional: the board wizard flashes `6684972` | not reported |
