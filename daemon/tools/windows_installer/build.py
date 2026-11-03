@@ -532,6 +532,13 @@ def ensure_image(*, image: str, dockerfile: Path, context: Path, run: Runner) ->
 ISCC_SCRIPT = 'wine "$ISCC" "$@"; code=$?; chown -R "$OWNER" /dist; exit $code'
 
 
+def output_owner() -> str:
+    """`uid:gid` that the container hands the output back to; the build runs on Linux only."""
+    if sys.platform == "win32":
+        raise BuildError("Instalator buduje się na Linuksie (Docker z Wine), nie na Windows")
+    return f"{os.getuid()}:{os.getgid()}"
+
+
 def compile_installer(
     *, stage: Path, iss: Path, dist: Path, version: str, image: str, owner: str, run: Runner
 ) -> Path:
@@ -677,7 +684,7 @@ def build(
         dist=layout.dist,
         version=version,
         image=INNO_IMAGE,
-        owner=f"{os.getuid()}:{os.getgid()}",
+        owner=output_owner(),
         run=run,
     )
 
