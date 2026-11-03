@@ -51,6 +51,7 @@ def esptool_argv(python: Path, port: str, image: Path) -> list[str]:
     """The command writing `image` at 0x0 of the ESP32-S3 on `port` (esptool 5 option forms)."""
     return [
         str(python),
+        "-s",
         "-X",
         "utf8",
         "-m",

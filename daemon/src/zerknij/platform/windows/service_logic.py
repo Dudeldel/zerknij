@@ -18,8 +18,9 @@ from zerknij.core.i18n import Message, Param
 
 TASK_NAME = "Zerknij"
 
-# `-X utf8` (UTF-8 mode, as on Linux) and `-m zerknij run` of the venv's `pythonw.exe`.
-ARGUMENTS = "-X utf8 -m zerknij run"
+# `-s` (no user site directory: a bundle's `._pth` does not turn it off), `-X utf8` (UTF-8 mode,
+# as on Linux) and `-m zerknij run` of the venv's or the bundle's `pythonw.exe`.
+ARGUMENTS = "-s -X utf8 -m zerknij run"
 
 # ISO 8601 durations of the task settings.
 RESTART_INTERVAL = "PT1M"
@@ -150,7 +151,7 @@ TASK_ENUM_HIDDEN = 1  # `GetRunningTasks` flag: hidden tasks too
 
 def helper_argv(executable: Path, pids: Sequence[int]) -> list[str]:
     """The helper's command: the venv's `pythonw.exe` with the pids it waits for."""
-    return [str(executable), "-X", "utf8", "-m", RESTART_HELPER_MODULE, *map(str, pids)]
+    return [str(executable), "-s", "-X", "utf8", "-m", RESTART_HELPER_MODULE, *map(str, pids)]
 
 
 def is_task_process(

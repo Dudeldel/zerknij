@@ -21,7 +21,7 @@ def test_task_spec_runs_pythonw_with_utf8_mode() -> None:
     spec = task_spec(executable, r"PC\ala")
     assert spec == TaskSpec(
         executable=executable,
-        arguments="-X utf8 -m zerknij run",
+        arguments="-s -X utf8 -m zerknij run",
         working_dir=Path("venv") / "Scripts",
         user=r"PC\ala",
     )
@@ -118,6 +118,7 @@ def test_helper_argv_runs_the_helper_module_with_the_pids() -> None:
     executable = Path("C:/zerknij/daemon/.venv/Scripts/pythonw.exe")
     assert service_logic.helper_argv(executable, [41, 40]) == [
         str(executable),
+        "-s",
         "-X",
         "utf8",
         "-m",

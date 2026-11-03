@@ -82,7 +82,7 @@ def test_install_registers_logon_task_with_settings(executable: Path) -> None:
     (action,) = definition.Actions.items
     assert action.Type == service_logic.TASK_ACTION_EXEC
     assert action.Path == str(executable)
-    assert action.Arguments == "-X utf8 -m zerknij run"
+    assert action.Arguments == "-s -X utf8 -m zerknij run"
     assert action.WorkingDirectory == str(executable.parent)
     settings = definition.Settings
     assert settings.RestartInterval == "PT1M"

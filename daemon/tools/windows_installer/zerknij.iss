@@ -45,11 +45,11 @@ Type: filesandordirs; Name: "{app}\share"
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\Zerknij – ustawienia"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij settings"; WorkingDir: "{app}\runtime"
-Name: "{userprograms}\Zerknij – ekran"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij ui"; WorkingDir: "{app}\runtime"
+Name: "{userprograms}\Zerknij – ustawienia"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-s -X utf8 -m zerknij settings"; WorkingDir: "{app}\runtime"
+Name: "{userprograms}\Zerknij – ekran"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-s -X utf8 -m zerknij ui"; WorkingDir: "{app}\runtime"
 
 [Run]
-Filename: "{app}\runtime\pythonw.exe"; Parameters: "-X utf8 -m zerknij settings"; Description: "Otwórz ustawienia"; Flags: postinstall nowait skipifsilent; Check: BundleInstalled
+Filename: "{app}\runtime\pythonw.exe"; Parameters: "-s -X utf8 -m zerknij settings"; Description: "Otwórz ustawienia"; Flags: postinstall nowait skipifsilent; Check: BundleInstalled
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
@@ -65,13 +65,13 @@ const
 var
   BundleInstallFailed: Boolean;
 
-{ Runs `python.exe -X utf8 -m zerknij <Args>` of the installation, hidden, and waits.
+{ Runs `python.exe -s -X utf8 -m zerknij <Args>` of the installation, hidden, and waits.
   The exit code, or -1 when it could not be started. }
 function RunZerknij(const Args: String): Integer;
 var
   ResultCode: Integer;
 begin
-  if Exec(ExpandConstant('{app}\runtime\python.exe'), '-X utf8 -m zerknij ' + Args, '',
+  if Exec(ExpandConstant('{app}\runtime\python.exe'), '-s -X utf8 -m zerknij ' + Args, '',
           SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     Result := ResultCode
   else

@@ -55,8 +55,9 @@ WINDOWS_PLATFORM = ["--python-platform", "x86_64-pc-windows-msvc", "--python-ver
 NO_BINARY = "esptool"
 JOBS = "-j8"  # minikube runs on pc30: no more than 8 build jobs
 
-# The interpreter's `._pth` file: an isolated runtime (no user site directory, `PYTHON*`
-# variables ignored); `import site` still processes the `.pth` files in site-packages (pywin32).
+# The interpreter's `._pth` file: `PYTHON*` variables ignored; `import site` still processes the
+# `.pth` files in site-packages (pywin32). It does not turn off the user site directory (I6 E2):
+# every command of the installation and of the daemon passes `-s` for that.
 PTH_FILE = "python312._pth"
 PTH_LINES = ("python312.zip", "DLLs", "Lib", ".", "import site")
 

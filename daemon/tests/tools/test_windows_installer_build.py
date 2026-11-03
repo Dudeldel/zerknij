@@ -781,3 +781,12 @@ def test_iss_pins() -> None:
     icons = [line for line in text.splitlines() if line.startswith('Name: "{userprograms}')]
     assert len(icons) == 2
     assert all('WorkingDir: "{app}\\runtime"' in line for line in icons)
+
+
+def test_iss_runs_python_without_the_user_site() -> None:
+    """Every interpreter run of the installation passes `-s` (I6 E2: the `._pth` file leaves the
+    user site directory on)."""
+    text = build.ISS.read_bytes().decode("utf-8-sig")
+    runs = [line for line in text.splitlines() if "-X utf8 -m zerknij" in line]
+    assert len(runs) == 5
+    assert all("-s -X utf8 -m zerknij" in line for line in runs), runs

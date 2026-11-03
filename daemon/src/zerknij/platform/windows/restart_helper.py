@@ -1,6 +1,6 @@
 """Runs the daemon's Task Scheduler task again once the daemon has exited (settings plan S24).
 
-`WindowsServiceInstaller.restart()` starts it detached as `pythonw.exe -X utf8 -m
+`WindowsServiceInstaller.restart()` starts it detached as `pythonw.exe -s -X utf8 -m
 zerknij.platform.windows.restart_helper <pid>...`; it waits for those processes (the daemon and
 its venv launcher) and calls `Run` on the task. It has no output: a failure leaves the daemon to
 the task's per-minute repetition.

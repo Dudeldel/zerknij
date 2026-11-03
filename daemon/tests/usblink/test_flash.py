@@ -111,6 +111,7 @@ def fixture_lines(name: str) -> list[str]:
 def test_argv() -> None:
     assert esptool_argv(PYTHON, "COM5", IMAGE) == [
         str(PYTHON),
+        "-s",
         "-X",
         "utf8",
         "-m",
