@@ -333,10 +333,10 @@ Shared files: `src/zerknij/cli.py` (I3 only), `i18n/pl.json` and `en.json` (I3 a
 
 **Runs on:** pc30/Linux.
 
-- [ ] `feat/windows-installer` rebased on `main` if `main` moved; full check green on pc30; `git merge --ff-only feat/windows-installer` on `main`, `git push`.
-- [ ] pc30: `uv sync` in the main checkout, `uv run zerknij install-service`; `doctor` unchanged (only live numbers).
-- [ ] Close #58, then #57, each with a comment naming the merge commit and `docs/verification.md` "Windows: instalator" (`gh issue comment`, then `gh issue close`: gh 2.4 has no `--comment`); set both to Done in the GitHub Project "Road to public" (user `Dudeldel`, project 2) with `gh api graphql` (project id, the Status field id and the "Done" option id; each issue's item id; `updateProjectV2ItemFieldValue`).
-- [ ] Remove the merged worktrees on both machines (branches stay); tell the user what the Latitude needs (`git pull`, and the installed Zerknij or the checkout service, as they chose in I6).
+- [x] `feat/windows-installer` rebased on `main` if `main` moved; full check green on pc30; `git merge --ff-only feat/windows-installer` on `main`, `git push`.
+- [x] pc30: `uv sync` in the main checkout, `uv run zerknij install-service`; `doctor` unchanged (only live numbers).
+- [x] Close #58, then #57, each with a comment naming the merge commit and `docs/verification.md` "Windows: instalator" (`gh issue comment`, then `gh issue close`: gh 2.4 has no `--comment`); set both to Done in the GitHub Project "Road to public" (user `Dudeldel`, project 2) with `gh api graphql` (project id, the Status field id and the "Done" option id; each issue's item id; `updateProjectV2ItemFieldValue`).
+- [x] Remove the merged worktrees on both machines (branches stay); tell the user what the Latitude needs (`git pull`, and the installed Zerknij or the checkout service, as they chose in I6).
 
 ---
 
