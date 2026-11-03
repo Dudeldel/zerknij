@@ -414,3 +414,38 @@ pc30 (Ubuntu 22.04), the real service after merging `feat/settings` into `main` 
 | 4 | A hand edit of `config.yaml` while the panel is open | `config_changed` shown | ✔ 2026-11-02 |
 | 5 | Language switch to English and back; a macro edited and run from the board | texts switch; the macro runs | ✔ 2026-11-02 |
 | 6 | `uv run zerknij doctor` before and after the merge | the same lines | ✔ 2026-11-02 (only live usage numbers and a transient HTTP 429 differ) |
+
+## Windows: instalator
+
+Plan `docs/superpowers/plans/2026-11-02-windows-installer.md` (task I6; probes in its "Live check results"). 2026-11-03 on the Latitude (`DESKTOP-GQ2VCJ5`, Windows 11 Enterprise 24H2, the board on `COM5`), with the user; installers `zerknij-setup-0.1.0+cf8ea9f.exe` (older) and `zerknij-setup-0.1.0+dd7f942.exe` (newer) from `test/windows-installer-i6`. Part A in Windows Sandbox (a clean Windows 11, the installers in a read-only mapped folder, checks through a script runner in a second mapped folder), part B on the Latitude itself after a backup of `%APPDATA%\zerknij` and `%LOCALAPPDATA%\zerknij`. Files from a mapped folder or from git carry no mark of the web, so SmartScreen was checked separately (I1 LW3).
+
+### Part A: Windows Sandbox
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | Older installer, defaults, "Otwórz ustawienia" ticked | no UAC, no console windows; the panel opens logged in; program in `%LOCALAPPDATA%\Programs\Zerknij`, minimal `config.yaml`, task `Zerknij` running | ✔ no prompts or windows (user); Edge opened the panel; `config.yaml` = `version`, `ui.dir` (`share\ui`), `display_usb.enabled: true`; task running `runtime\pythonw.exe -X utf8 -m zerknij run`, EnginePID = the daemon; both Start menu shortcuts; uninstall entry under HKCU only; `doctor` API ✔ |
+| 2 | Weather wizard saved, restart, the module runs | the panel restarts the daemon; weather `ok` | ✘ saved (3×), but the panel asked for a manual restart: `runs_this_process()` got `CO_E_NOTINITIALIZED` on the `asyncio.to_thread` pool thread. Fixed in the commit "fix(platform): join COM on the Task Scheduler's calling thread"; with the fixed `service.py` copied into the installation: a save restarted the daemon by itself (`settings_restart by=self`, back in 8 s) ✔; weather `ok` |
+| 3 | Start menu "Zerknij – ekran", "Zerknij – ustawienia" | display and panel open | ✔ (user) |
+| 4 | Newer installer over it, panel open | no "close applications" page; config kept; new version runs | ✔ `service-stop: 0`, Restart Manager found no applications, `runtime\` reinstalled, `bundle-install: 0`; config with the weather section kept; `bundle.json` `0.1.0+dd7f942`; no messages (user) |
+| 5 | Uninstall from Settings → Aplikacje | program directory, `%APPDATA%\zerknij`, `%LOCALAPPDATA%\zerknij`, task, shortcuts gone; message about extensions | ✔ all gone, no Python process left; message shown (user) |
+
+### Part B: the Latitude with the board
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 1 | Older installer over the checkout's service | the bundle's task replaces the checkout's; `doctor` "usługa (Harmonogram zadań)" ✔; the existing config untouched | ✔ (by accident first, instead of part A step 1) task → bundle `pythonw.exe`; config untouched; board connected |
+| 2 | Board wizard: versions, "Wgraj firmware", the board shows data | both versions; progress; "Firmware wgrany" | ✔ "na płytce: 9215974, w instalatorze: cf8ea9f"; progress shown (LI1); flash 7 s; the board reported `cf8ea9f` 2 s later and showed data (user) |
+| 3 | Extensions from `share\extensions` | the add-on directories are complete | ✔ `chrome` (12 files) and `thunderbird` (9) equal to git at `cf8ea9f` byte for byte; loading in Chrome skipped (the user: the extension does not depend on the installer) |
+| 4 | Newer installer with the panel open; firmware step offers the newer version | upgrade; flash | ✔ `service-stop: 0`, `bundle-install: 0`; a panel save right after restarted the daemon (`by=self`; 29 s from stop to start); flash `cf8ea9f` → `dd7f942` 7 s, reported 2 s later |
+| 5 | Uninstall; restore | everything gone; the checkout's service back | ✔ all gone, Claude Code and Codex hooks removed; backup restored, `install-service` from `.worktrees\settings`, firmware `9215974` written back; the hooks are reinstalled by the user (`zerknij claude-hooks install`, `codex-hooks install`) |
+
+### Extra checks (plan I6, from the I3–I5 reviews)
+
+| # | Check | Result |
+|---|---|---|
+| E1 | esptool progress under the daemon (LI1) | ✔ percentages shown in the wizard; the I4 fixtures replaced by recordings from the board (I1) |
+| E2 | Isolated runtime: `1 1 False <runtime>` | ✘ `1 0 True <runtime>`: the `._pth` file sets isolated mode but not `no_user_site`, so `%APPDATA%\Python\Python312\site-packages` (and its `.pth` files) would be loaded if it existed; `sys.path` otherwise only the runtime |
+| E3 | After `service-stop`: task disabled and not running; next install enables it; `service-stop` with nothing running well within 10 s | ✔ 4.5 s, task `Disabled`, no Python, API gone; nothing running: exit 0 in 3.1 s; the next install enabled the task. The task's `Stop` ends the daemon without its shutdown (no `daemon_stopped` in the log) |
+| E4 | A provoked `bundle-install` failure (`api.listen: nie-adres`) | ✔ message box "Daemon nie odpowiada po 20 s; szczegóły w <log>", no "Otwórz ustawienia" (it does not name the config error) |
+| E5 | Uninstall while the daemon cannot be stopped (started by hand) | ✔ the task is deleted (`bundle-uninstall: 1`, uninstall goes on); ✘ the program directory (55 files in use) and `%LOCALAPPDATA%\zerknij` stay, while the uninstall entry is gone |
+| E6 | Upgrade while the panel is open (LI2) | ✔ the panel was used right after both upgrades |
