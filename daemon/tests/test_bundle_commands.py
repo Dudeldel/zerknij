@@ -716,7 +716,8 @@ async def test_wait_api_gone_on_refused_connection(
     unused_tcp_port: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(bundle_commands, "POLL_INTERVAL_S", 0.01)
-    assert await wait_api_gone(f"http://127.0.0.1:{unused_tcp_port}", 1.0) is True
+    # Windows refuses a loopback connect to a closed port only after about 2 s (SYN retries).
+    assert await wait_api_gone(f"http://127.0.0.1:{unused_tcp_port}", 5.0) is True
 
 
 @pytest.mark.parametrize("status", [200, 401, 404, 500])

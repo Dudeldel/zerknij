@@ -142,7 +142,12 @@ def test_firmware_symlink_out_of_root_rejected(tmp_path: Path) -> None:
     root = tmp_path / "root"
     (root / "share").mkdir(parents=True)
     (tmp_path / "outside.bin").write_bytes(b"\x00")
-    (root / "share" / "fw.bin").symlink_to(tmp_path / "outside.bin")
+    try:
+        (root / "share" / "fw.bin").symlink_to(tmp_path / "outside.bin")
+    except OSError:
+        if sys.platform != "win32":
+            raise
+        pytest.skip("symlinks need Developer Mode or administrator rights on Windows")
     prefix = make_bundle(
         root,
         {"version": "1", "commit": "a9a2d2b", "firmware": {"file": "share/fw.bin", "version": "a"}},
