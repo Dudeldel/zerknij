@@ -40,6 +40,8 @@ Decided while planning (2026-11-02); the spec stays as committed, these notes ru
 8. **Firmware step as three engine steps.** No wizard engine change: `firmware` (an info step whose values show both versions), `flash` (an action step "Wgraj firmware") and `flashing` (a wait step polling progress), then the existing `board` wait.
 9. **Locked session.** Wizard calls are panel requests, not protocol actions; the flash step follows the panel's access rules like every wizard step and adds no lock rule. The spec's sentence about locked actions does not apply.
 10. **Upgrade test.** Needs two installers from two commits of the branch: I5 builds one before and one after its last docs commit.
+11. **`-s` on every interpreter run (after I6, E2).** The `._pth` file sets isolated mode but leaves the user site directory on, so the task, the restart helper, esptool, the Start menu shortcuts and the installer's own runs pass `-s`.
+12. **Claude off in the minimal config (after I6, user decision 2026-11-03).** `bundle-install` writes `claude: {enabled: false}` next to the core keys (the spec says core keys only): the module is on by default and a fresh installation's `doctor` showed ✘ for Claude Code's hooks and ccusage. Its wizard turns it on. The browser module stays on (Google, Atlassian and mail require its URL opener); the disconnected extension's hint names the settings panel instead of `docs/setup.md`.
 
 ## Target layout
 

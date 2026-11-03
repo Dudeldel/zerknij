@@ -1009,15 +1009,15 @@ It prints one line per step (`[1/8] Czyste drzewo` … `[8/8] Instalator (Inno S
 
 ### Installing
 
-1. Copy the `.exe` to the Windows machine and run it. The installer is not signed, so SmartScreen stops it with "System Windows ochronił ten komputer": click "Więcej informacji", then "Uruchom mimo to".
+1. Copy the `.exe` to the Windows machine and run it. The installer is not signed, so when a downloaded file is opened from Explorer, SmartScreen stops it with "System Windows ochronił ten komputer" ("Filtr Microsoft Defender SmartScreen uniemożliwił uruchomienie nierozpoznanej aplikacji…"): click "Więcej informacji", then "Uruchom mimo to". A file copied from a USB stick or a network share, or started from PowerShell, usually runs without the prompt.
 2. No UAC prompt: the program goes to `%LOCALAPPDATA%\Programs\Zerknij` (the wizard is in Polish; the folder is fixed).
 3. At the end the installer runs `zerknij bundle-install`, hidden:
-   - when there is no `%APPDATA%\zerknij\config.yaml` yet, it writes a minimal one (`ui.dir` pointing at the bundle's web display, `display_usb` on); an existing config is never touched;
+   - when there is no `%APPDATA%\zerknij\config.yaml` yet, it writes a minimal one (`ui.dir` pointing at the bundle's web display, `display_usb` on, the Claude module off until its wizard turns it on); an existing config is never touched;
    - it registers the Task Scheduler task `Zerknij` (at logon, the bundle's `pythonw.exe`; it replaces a checkout's task of the same name) and starts it;
    - it waits up to 20 s for the daemon's API. On failure the installer shows the reason (e.g. "Daemon nie odpowiada po 20 s; szczegóły w …\zerknij.log"); the files stay installed.
 4. "Otwórz ustawienia" on the last page (checked) opens the settings panel in the browser.
 
-The Start menu gets "Zerknij – ustawienia" (the settings panel) and "Zerknij – ekran" (the web display). The program's files: `runtime\` (Python and the daemon), `share\ui\`, `share\extensions\`, `share\firmware\` and `bundle.json` (version and commit; `doctor` and the board wizard read it). Config, secrets and data are where a checkout keeps them (section "Files and owner-only access").
+The Start menu gets "Zerknij – ustawienia" (the settings panel) and "Zerknij – ekran" (the web display). Every command of the installation runs Python with `-s`, so packages in a user site directory (`%APPDATA%\Python\Python312\site-packages`) are never loaded. The program's files: `runtime\` (Python and the daemon), `share\ui\`, `share\extensions\`, `share\firmware\` and `bundle.json` (version and commit; `doctor` and the board wizard read it). Config, secrets and data are where a checkout keeps them (section "Files and owner-only access").
 
 ### First run in the settings panel
 
