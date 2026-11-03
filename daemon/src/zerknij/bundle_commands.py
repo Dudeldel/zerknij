@@ -162,7 +162,7 @@ def report_failure(message: str, report: Path | None) -> int:
     print(message, file=sys.stderr)
     if report is not None:
         try:
-            report.write_text(f"{message}\n", encoding="utf-8")
+            report.write_text(f"{message}\n", encoding="utf-8", newline="\n")  # LF on Windows too
         except OSError:
             pass  # stderr has it; the installer then says it has no details
     return 1
