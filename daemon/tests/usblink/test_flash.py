@@ -33,11 +33,13 @@ FAILED_LINE = (
     "ERROR: A serial exception error occurred: could not open port 'COM5': "
     "FileNotFoundError(2, 'The system cannot find the file specified.', None, 2)"
 )
-# The percentages of the 38 progress lines of `write_flash.txt`, in order.
+# The percentages of the 38 progress lines of `write_flash.txt` (recorded on the board), in order.
 WRITE_FLASH_PROGRESS = [
-    2, 5, 7, 10, 13, 15, 18, 21, 23, 26, 29, 31, 34, 37, 39, 42, 44, 47, 50,
-    52, 55, 58, 60, 63, 66, 68, 71, 73, 76, 79, 81, 84, 87, 89, 92, 95, 97, 100,
+    2, 5, 7, 10, 13, 15, 18, 21, 23, 26, 29, 31, 34, 36, 39, 42, 44, 47, 50,
+    52, 55, 58, 60, 63, 65, 68, 71, 73, 76, 79, 81, 84, 87, 89, 92, 94, 97, 100,
 ]  # fmt: skip
+# The percentages of the 16 progress lines of `write_flash_failed.txt` (synthetic, another image).
+WRITE_FLASH_FAILED_PROGRESS = [2, 5, 7, 10, 13, 15, 18, 21, 23, 26, 29, 31, 34, 37, 39, 42]
 
 
 class FakeLink:
@@ -135,7 +137,11 @@ def test_parse_progress_on_recorded_lines() -> None:
     for line, value in zip(lines, parsed, strict=True):
         assert (value is not None) == line.startswith("Writing at "), line
     failed = [parse_progress(line) for line in fixture_lines("write_flash_failed.txt")]
-    assert [value for value in failed if value is not None] == WRITE_FLASH_PROGRESS[:16]
+    assert [value for value in failed if value is not None] == WRITE_FLASH_FAILED_PROGRESS
+    # read-flash draws the same kind of bar, but only `Writing at` lines are write progress
+    assert [parse_progress(line) for line in fixture_lines("read_flash.txt")] == [None] * len(
+        fixture_lines("read_flash.txt")
+    )
 
 
 def test_parse_progress_ignores_other_lines() -> None:
@@ -350,7 +356,7 @@ async def test_flash_without_link() -> None:
     assert spawn.calls[0][spawn.calls[0].index("--port") + 1] == "/dev/ttyACM0"
 
 
-@pytest.mark.parametrize("fixture", ["write_flash.txt", "write_flash_failed.txt"])
+@pytest.mark.parametrize("fixture", ["write_flash.txt", "write_flash_failed.txt", "read_flash.txt"])
 def test_every_fixture_line_parses_or_is_ignored(fixture: str) -> None:
     """The review probe: the parser on every line of every fixture, without an exception."""
     for line in fixture_lines(fixture):
