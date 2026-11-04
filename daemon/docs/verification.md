@@ -475,10 +475,10 @@ Plan `docs/superpowers/plans/2026-11-04-linux-tray.md` (task L5, on pc30 from th
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| LL1 | After `zerknij install-service` | the orange "Z" left of the input-source indicator; tooltip "Zerknij: ekran …" | |
-| LL2 | A failing source (one that already fails, or weather with a bad URL in the panel, undone afterwards) | red icon, its menu line, the tooltip counts it | |
-| LL3 | "Otwórz ekran", "Otwórz ustawienia" | the display, the panel logged in | |
-| LL4 | "Zakończ", then `zerknij settings` | the icon goes and `systemctl --user is-active zerknij` says inactive; then the service starts, the panel opens, the icon is back | |
-| LL5 | "Zakończ", sign out and in | the service and the icon are back | |
-| LL6 | `gnome-extensions disable ubuntu-appindicators@ubuntu.com`, then `zerknij doctor`, then `enable` | the icon goes; doctor ✔ "zasobnik: brak StatusNotifierWatcher …"; the icon is back after enable | |
-| LL7 | The board connected | menu line "Ekran: podłączony (/dev/ttyACM0)" | |
+| LL1 | After `zerknij install-service` | the orange "Z" left of the input-source indicator; tooltip "Zerknij: ekran …" || ✔ (user, 2026-11-04) |
+| LL2 | A failing source (one that already fails, or weather with a bad URL in the panel, undone afterwards) | red icon, its menu line, the tooltip counts it || ✔ (user, 2026-11-04, no details) |
+| LL3 | "Otwórz ekran", "Otwórz ustawienia" | the display, the panel logged in || ✔ (user, 2026-11-04) |
+| LL4 | "Zakończ", then `zerknij settings` | the icon goes and `systemctl --user is-active zerknij` says inactive; then the service starts, the panel opens, the icon is back || ✔ 2026-11-04: `quit_requested`, `daemon_stopped`, service inactive with the marker; `zerknij settings` printed "Uruchomiono zerknij.service", removed the marker, `tray_registered` |
+| LL5 | "Zakończ", sign out and in | the service and the icon are back || ✔ (user, 2026-11-04, no details) |
+| LL6 | `gnome-extensions disable ubuntu-appindicators@ubuntu.com`, then `zerknij doctor`, then `enable` | the icon goes; doctor ✔ "zasobnik: brak StatusNotifierWatcher …"; the icon is back after enable || ✔ 2026-11-04: `tray_no_watcher` on disable, doctor "✔ zasobnik: brak StatusNotifierWatcher (rozszerzenie AppIndicator wyłączone?)", `tray_registered` again within 5 s of enable |
+| LL7 | The board connected | menu line "Ekran: podłączony (/dev/ttyACM0)" || ✔ 2026-11-04: `health.display_usb` connected on `/dev/ttyACM0` (firmware 9215974); the line seen in the menu by the user |
