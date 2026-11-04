@@ -30,6 +30,7 @@ from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
 from zerknij.platform.windows.terminal import WindowsTerminal
+from zerknij.platform.windows.tray import TrayShell, WindowsTray
 
 GUARD_PROGRAM = Path(__file__).with_name("guard_program.py")
 
@@ -350,3 +351,54 @@ def process_list_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
         pytest.fail(
             f"zerknij-test-guard: test reached the real process list or registry: {violations}"
         )
+
+
+@pytest.fixture(autouse=True)
+def tray_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """No test shows a real tray icon or menu.
+
+    The keyword default `shell` of `WindowsTray` (also the one `windows_platform()` builds) is a
+    shell whose every call fails the test: on the tray's thread `pytest.fail` ends the thread (and
+    `run` raises `TrayError`), and the test fails at its end too. A test passes its own fake
+    `TrayShell`. The fixture's value is the list of blocked calls; the guard test clears it.
+    """
+    violations: list[str] = []
+
+    def refuse(name: str) -> NoReturn:
+        violations.append(name)
+        pytest.fail(f"zerknij-test-guard: WindowsTray with the real shell ({name})")
+
+    def add(hwnd: int, icon: int, tip: str) -> bool:
+        refuse("add")
+
+    def modify(hwnd: int, icon: int, tip: str) -> bool:
+        refuse("modify")
+
+    def delete(hwnd: int) -> None:
+        refuse("delete")
+
+    def load_icon(path: Path) -> int:
+        refuse("load_icon")
+
+    def destroy_icon(handle: int) -> None:
+        refuse("destroy_icon")
+
+    def show_menu(hwnd: int, items: tuple[Any, ...]) -> int:
+        refuse("show_menu")
+
+    shell = TrayShell(
+        add=add,
+        modify=modify,
+        delete=delete,
+        load_icon=load_icon,
+        destroy_icon=destroy_icon,
+        show_menu=show_menu,
+    )
+    init = WindowsTray.__init__
+    kwdefaults = init.__kwdefaults__ or {}
+    # A renamed parameter must fail here, not leave the real default in place.
+    assert "shell" in kwdefaults
+    monkeypatch.setattr(init, "__kwdefaults__", {**kwdefaults, "shell": shell})
+    yield violations
+    if violations:
+        pytest.fail(f"zerknij-test-guard: test used the real tray shell: {violations}")

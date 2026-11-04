@@ -16,6 +16,7 @@ from zerknij.platform.windows.service import WindowsServiceInstaller
 from zerknij.platform.windows.session_lock import WindowsSessionLock
 from zerknij.platform.windows.stats import WindowsSystemStats
 from zerknij.platform.windows.terminal import WindowsTerminal
+from zerknij.platform.windows.tray import WindowsTray
 
 
 def build(**overrides: Any) -> Platform:
@@ -38,6 +39,7 @@ def build(**overrides: Any) -> Platform:
     stats = _pick(overrides, "stats", WindowsSystemStats)
     serial = _pick(overrides, "serial", WindowsSerialPorts)
     notifications = _pick(overrides, "notifications", lambda: None)
+    tray = _pick(overrides, "tray", WindowsTray)
     if overrides:
         raise TypeError(f"Unknown platform capabilities: {', '.join(sorted(overrides))}")
     return Platform(
@@ -51,6 +53,7 @@ def build(**overrides: Any) -> Platform:
         stats=stats,
         serial=serial,
         notifications=notifications,
+        tray=tray,
     )
 
 
