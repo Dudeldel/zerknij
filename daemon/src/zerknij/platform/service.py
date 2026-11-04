@@ -26,6 +26,14 @@ class ServiceInstaller(Protocol):
         """
         ...
 
+    def start(self) -> list[str]:
+        """Starts the installed service now (a daemon already running makes it a no-op); returns
+        report lines.
+
+        Not installed returns `[]`. Raises ServiceError.
+        """
+        ...
+
     def stop(self) -> list[str]:
         """Stops the daemon the service manager runs and keeps the manager from starting it again
         until the next `install`; returns report lines.

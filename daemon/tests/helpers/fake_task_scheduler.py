@@ -58,6 +58,7 @@ class FakeTask:
         self.LastTaskResult = last_result
         self.Definition: FakeDefinition | None = None
         self.stop_error: Exception | None = None
+        self.run_error: Exception | None = None
         # Running instances; `None`: one when the state says "running", else none.
         self.instances: int | None = None
 
@@ -72,6 +73,8 @@ class FakeTask:
 
     def Run(self, params: object) -> None:
         self._calls.append(("run", params))
+        if self.run_error is not None:
+            raise self.run_error
 
     def GetInstances(self, flags: int) -> SimpleNamespace:
         """An `IRunningTaskCollection`: only its `Count`."""

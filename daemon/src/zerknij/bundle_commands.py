@@ -4,6 +4,8 @@ calls (it only copies files). Neutral: everything OS-specific is behind `Service
 "Stopped" means the API no longer answers (plan note 7): that also catches a daemon started by
 hand, which would hold the runtime's files as well. A failure of `bundle-install` goes to stderr
 and to the `--report` file too (plan note 6): Inno cannot read a hidden process's stderr.
+`bundle-install` removes the quit marker first, so that an upgrade after "Zakończ" in the tray
+starts the daemon (tray plan T3).
 """
 
 import asyncio
@@ -15,7 +17,7 @@ from pathlib import Path
 
 import aiohttp
 
-from zerknij import paths
+from zerknij import paths, quit_marker
 from zerknij.api.auth import TokenFileError, read_api_token
 from zerknij.config import ApiConfig, ConfigError, load_config
 from zerknij.config_files import dump_yaml, sync_dir, write_temp
@@ -28,8 +30,10 @@ __all__ = [
     "bundle_install",
     "bundle_uninstall",
     "minimal_config",
+    "remove_quit_marker",
     "report_failure",
     "service_stop",
+    "up_timeout_message",
     "wait_api_gone",
     "wait_api_up",
 ]
@@ -164,6 +168,24 @@ def _write_minimal_config(path: Path, ui_dir: Path) -> None:
     sync_dir(directory)
 
 
+def up_timeout_message(timeout_s: float = UP_TIMEOUT_S) -> str:
+    """What a command says when the daemon's API did not come up within `timeout_s`."""
+    log_file = paths.log_file()
+    detail = "" if log_file is None else f"; szczegóły w {log_file}"
+    return f"Daemon nie odpowiada po {timeout_s:g} s{detail}"
+
+
+def remove_quit_marker() -> str | None:
+    """Removes the quit marker ("Zakończ" in the tray) before the daemon is started; the error
+    message when it cannot be removed (a daemon started with it would exit at once)."""
+    state_dir = paths.state_dir()
+    try:
+        quit_marker.remove(state_dir)
+    except OSError as exc:
+        return f"Nie można usunąć {quit_marker.path(state_dir)}: {_reason(exc)}"
+    return None
+
+
 def report_failure(message: str, report: Path | None) -> int:
     """Prints `message` to stderr and writes it to the `report` file; returns exit code 1."""
     print(message, file=sys.stderr)
@@ -192,6 +214,10 @@ def bundle_install(
             _write_minimal_config(config, bundle.share / "ui")
         except OSError as exc:
             return report_failure(f"Nie można zapisać {config}: {_reason(exc)}", report)
+    # An upgrade after "Zakończ" must start the daemon, not a daemon that exits at once.
+    failure = remove_quit_marker()
+    if failure is not None:
+        return report_failure(failure, report)
     try:
         lines = service.install(executable)
     except ServiceError as exc:
@@ -199,9 +225,7 @@ def bundle_install(
     for line in lines:
         print(line)
     if not asyncio.run(wait_up(_client_url(), paths.api_token_file(), UP_TIMEOUT_S)):
-        log_file = paths.log_file()
-        detail = "" if log_file is None else f"; szczegóły w {log_file}"
-        return report_failure(f"Daemon nie odpowiada po {UP_TIMEOUT_S:g} s{detail}", report)
+        return report_failure(up_timeout_message(), report)
     if report is not None:
         try:
             report.unlink(missing_ok=True)  # a report of an earlier run is no longer true

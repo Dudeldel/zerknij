@@ -12,7 +12,7 @@ from typing import Any
 import aiohttp
 import structlog
 
-from zerknij import paths
+from zerknij import paths, quit_marker
 from zerknij.api.auth import TokenFileError, ensure_api_token, read_api_token
 from zerknij.api.schema import schema_json
 from zerknij.config import ApiConfig, ConfigError, load_config
@@ -21,6 +21,8 @@ from zerknij.core.modules import CommandContext, Module, ModuleConfigError, Sect
 from zerknij.logging_setup import configure_logging, masker
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.paths import BundleError
+from zerknij.platform import login as platform_login
+from zerknij.platform.service import ServiceError, ServiceInstaller
 from zerknij.secrets import SecretsError, load_secrets
 
 # `state` reads from the daemon's memory; a longer wait means the daemon hangs. `action` keeps
@@ -119,7 +121,7 @@ def command_context() -> CommandContext:
     return CommandContext(load_config=_load_config_for_command, client_url=_client_url)
 
 
-def _run() -> int:
+def _run(current_login: Callable[[], str | None] = platform_login.current_login) -> int:
     from zerknij.app import ModuleStartupError, StartupError, run_daemon
     from zerknij.platform import current_platform
 
@@ -132,6 +134,8 @@ def _run() -> int:
         paths.bundle()  # a broken installation stops the start before any state is touched
     except BundleError as exc:
         return _startup_failed(exc, 2, log_file)
+    if _quit_until_next_login(paths.state_dir(), current_login):
+        return 0
     service = current_platform().service
     if service is not None and service.legacy_installed():
         # An old daemon may still be running on the old directories: we do not touch them from under
@@ -177,6 +181,57 @@ def _run() -> int:
     return 0
 
 
+def _quit_until_next_login(state_dir: Path, current_login: Callable[[], str | None]) -> bool:
+    """Whether a quit marker ("Zakończ" in the tray) names this login, so `run` exits at once.
+
+    The login is asked for only when the marker names one. Any other marker (another login, an
+    unknown login, malformed, unreadable) is removed and the start goes on, also when removing it
+    fails.
+    """
+    if not quit_marker.exists(state_dir):
+        return False
+    log = structlog.get_logger("zerknij.cli")
+    marker = quit_marker.read(state_dir)
+    if marker is not None:
+        login = current_login()
+        if login is not None and marker == login:
+            log.info("quit_marker_skip")
+            return True
+    try:
+        quit_marker.remove(state_dir)
+    except OSError as exc:
+        log.warning("quit_marker_remove_failed", error=type(exc).__name__)
+    else:
+        log.info("quit_marker_removed")
+    return False
+
+
+async def _start_after_quit(service: ServiceInstaller | None) -> str | None:
+    """`ui` and `settings` after "Zakończ" in the tray (a quit marker): removes the marker,
+    starts the service (when the platform has one) and waits for the API.
+
+    The error message when the daemon is not up after that; `None` when it is, and right away
+    without a marker.
+    """
+    from zerknij import bundle_commands
+
+    if not quit_marker.exists(paths.state_dir()):
+        return None
+    failure = bundle_commands.remove_quit_marker()
+    if failure is not None:
+        return failure
+    if service is not None:
+        try:
+            for line in service.start():
+                print(line)
+        except ServiceError as exc:
+            return exc.message
+    up = await bundle_commands.wait_api_up(
+        _client_url(), paths.api_token_file(), bundle_commands.UP_TIMEOUT_S
+    )
+    return None if up else bundle_commands.up_timeout_message()
+
+
 def _startup_failed(exc: Exception, code: int, log_file: Path | None) -> int:
     """Reports a startup error on stderr and, when logging goes to a file, in the log too."""
     print(exc, file=sys.stderr)
@@ -190,9 +245,14 @@ def _ui() -> int:
     from zerknij.platform.launcher import LaunchError
     from zerknij.ui_launch import UiLaunchError, open_ui
 
-    launcher = current_platform().launcher
+    platform = current_platform()
+    launcher = platform.launcher
     if launcher is None:
         print(f"Brak {Capability.AppLauncher} na tej platformie", file=sys.stderr)
+        return 1
+    failure = asyncio.run(_start_after_quit(platform.service))
+    if failure is not None:
+        print(failure, file=sys.stderr)
         return 1
     try:
         config = load_config(paths.config_file())
@@ -215,9 +275,14 @@ async def _settings() -> int:
     from zerknij.settings.access import CODE_PATH, PANEL_UNAVAILABLE_MESSAGE, panel_available
     from zerknij.ui_launch import UiLaunchError, open_settings
 
-    launcher = current_platform().launcher
+    platform = current_platform()
+    launcher = platform.launcher
     if launcher is None:
         print(f"Brak {Capability.AppLauncher} na tej platformie", file=sys.stderr)
+        return 1
+    failure = await _start_after_quit(platform.service)
+    if failure is not None:
+        print(failure, file=sys.stderr)
         return 1
     try:
         config = load_config(paths.config_file())
@@ -256,8 +321,8 @@ async def _settings() -> int:
 def _install_service() -> int:
     """Rename migration first (old unit, then directories and hooks), then the new service."""
     from zerknij import service_unit
+    from zerknij.bundle_commands import remove_quit_marker
     from zerknij.platform import Capability, current_platform
-    from zerknij.platform.service import ServiceError
 
     service = current_platform().service
     if service is None:
@@ -271,6 +336,11 @@ def _install_service() -> int:
     for line in retired:
         print(line, file=sys.stderr)
     _migrate_legacy()
+    # A service started with the quit marker of this login would exit at once.
+    failure = remove_quit_marker()
+    if failure is not None:
+        print(failure, file=sys.stderr)
+        return 1
     try:
         report = service.install(service_unit.daemon_executable())
     except ServiceError as exc:

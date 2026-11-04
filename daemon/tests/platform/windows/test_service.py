@@ -132,6 +132,40 @@ def test_com_error_is_service_error_with_hresult(executable: Path) -> None:
     assert caught.value.message == "Harmonogram zadań: błąd 0x800401f3"
 
 
+def test_start_runs_task() -> None:
+    service = FakeScheduleService()
+    service.add_task("Zerknij", state=3)
+    assert make(service).start() == ["Uruchomiono zadanie Zerknij"]
+    assert ("run", None) in service.calls
+    assert not {"register", "stop", "enabled", "delete_task"} & set(names(service))
+
+
+def test_start_missing_task_is_noop() -> None:
+    service = FakeScheduleService()
+    assert make(service).start() == []
+    assert "run" not in names(service)
+
+
+def test_start_com_error() -> None:
+    service = FakeScheduleService()
+    task = service.add_task("Zerknij", state=3)
+    task.run_error = dispatch_error(HRESULT_ACCESS_DENIED)
+    with pytest.raises(ServiceError) as caught:
+        make(service).start()
+    assert caught.value.message == "Harmonogram zadań: błąd 0x80070005"
+    service.get_task_error = dispatch_error(HRESULT_ACCESS_DENIED)
+    with pytest.raises(ServiceError) as caught:
+        make(service).start()
+    assert caught.value.message == "Harmonogram zadań: błąd 0x80070005"
+
+    def refuse() -> FakeScheduleService:
+        raise com_error(-2147221005)
+
+    with pytest.raises(ServiceError) as caught:
+        WindowsServiceInstaller(connect=refuse, user=lambda: USER).start()
+    assert caught.value.message == "Harmonogram zadań: błąd 0x800401f3"
+
+
 def test_stop_running_task() -> None:
     service = FakeScheduleService()
     task = service.add_task("Zerknij", state=service_logic.TASK_STATE_RUNNING)
