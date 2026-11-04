@@ -18,10 +18,11 @@ import structlog
 from tests.helpers.config import make_config
 from tests.helpers.fake_dbus import UID, export_desktop
 from tests.helpers.platform import fake_platform
+from tests.helpers.sample_modules import sample_module
 from tests.helpers.texts import pl
 from tests.helpers.wait import wait_until
 from tests.modules.weather.test_source import forecast
-from zerknij import app
+from zerknij import app, quit_marker
 from zerknij.app import SHUTDOWN_TIMEOUT_S, Daemon, StartupError, run_daemon
 from zerknij.config import (
     ApiConfig,
@@ -29,12 +30,14 @@ from zerknij.config import (
     known_sections,
 )
 from zerknij.contracts.browser import URL_OPENER
+from zerknij.contracts.desktop import DESKTOP_SHELL
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
 from zerknij.core.http import make_http_client
-from zerknij.core.modules import Module
+from zerknij.core.modules import Module, ModuleContext, ModuleParts, ServiceKey
 from zerknij.core.privacy import is_active
 from zerknij.core.topics import TopicStatus
+from zerknij.desktop_shell import DaemonDesktopShell
 from zerknij.hubs.base import ExtensionHub
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.browser.config import BROWSER_SECTION, BrowserConfig
@@ -384,6 +387,43 @@ async def test_opener_runs_configured_chrome_command_through_the_daemon_launcher
     finally:
         daemon.db.close()
     assert launched == [["my-chrome", "--incognito", "https://example.com/a"]]
+
+
+def test_daemon_provides_desktop_shell_to_modules_that_ask(tmp_path: Path) -> None:
+    received: dict[str, dict[ServiceKey[Any], object]] = {}
+
+    def recording(module_id: str) -> Callable[[ModuleContext[Any, Any]], ModuleParts]:
+        def build(ctx: ModuleContext[Any, Any]) -> ModuleParts:
+            received[module_id] = dict(ctx.services)
+            return ModuleParts()
+
+        return build
+
+    modules = [
+        sample_module("asks", build=recording("asks"), optional_requires=[DESKTOP_SHELL]),
+        sample_module("plain", build=recording("plain")),
+    ]
+    stops: list[str] = []
+    daemon = make_daemon(
+        NO_BUS,
+        tmp_path / "state.db",
+        modules=modules,
+        state_dir=tmp_path / "state",
+        request_stop=lambda: stops.append("stop"),
+        asks={},
+        plain={},
+    )
+    try:
+        shell = received["asks"][DESKTOP_SHELL]
+        assert shell is daemon.desktop_shell
+        assert isinstance(shell, DaemonDesktopShell)
+        assert received["plain"] == {}
+        assert shell.source_label("session") == "Sesja"
+        shell.quit_until_next_login()  # no login on Linux: no marker, only the stop
+        assert stops == ["stop"]
+        assert not quit_marker.exists(tmp_path / "state")
+    finally:
+        daemon.db.close()
 
 
 def test_make_daemon_passes_extra_sections_to_config(tmp_path: Path) -> None:

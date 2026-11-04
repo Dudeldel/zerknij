@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Any, cast
 
 import pytest
@@ -23,6 +24,8 @@ from zerknij.platform.base import Capability
 
 OPENER: ServiceKey[object] = ServiceKey("UrlOpener")
 PLAYER: ServiceKey[object] = ServiceKey("Player")
+SHELL: ServiceKey[object] = ServiceKey("Shell")
+OTHER_CORE: ServiceKey[object] = ServiceKey("OtherCore")
 
 
 def _resolve(modules: list[Module[Any, Any]], *, media: bool = True) -> Resolution:
@@ -60,6 +63,28 @@ def test_missing_capability_disables_without_ok() -> None:
     module = sample_module("alpha", requires_platform={Capability.MediaControl})
     resolution = _resolve([module], media=False)
     assert resolution.enabled == ()
+    assert _reasons(resolution) == {
+        "alpha": ("Wymaga MediaControl, niedostępne na tej platformie", False)
+    }
+
+
+def test_missing_capability_with_implicit_section_is_ok() -> None:
+    """A default-enabled module the config does not mention: off here, not a problem."""
+    module = sample_module(
+        "alpha", default_enabled=True, requires_platform={Capability.MediaControl}
+    )
+    resolution = resolve([module], sample_config([module], sections=[]), fake_platform())
+    assert resolution.enabled == ()
+    assert _reasons(resolution) == {
+        "alpha": ("Wymaga MediaControl, niedostępne na tej platformie", True)
+    }
+
+
+def test_missing_capability_with_explicit_section_is_not_ok() -> None:
+    module = sample_module(
+        "alpha", default_enabled=True, requires_platform={Capability.MediaControl}
+    )
+    resolution = resolve([module], sample_config([module], sections=["alpha"]), fake_platform())
     assert _reasons(resolution) == {
         "alpha": ("Wymaga MediaControl, niedostępne na tej platformie", False)
     }
@@ -209,6 +234,24 @@ def test_build_returns_what_it_built_and_fills_the_sink() -> None:
     built = build_modules(resolution, lambda _module, _services: cast(Any, None), into=into)
     assert built == tuple(into)
     assert [item.module.id for item in built] == ["a", "b"]
+
+
+def test_build_modules_passes_declared_core_services_only() -> None:
+    shell, other = object(), object()
+    received: dict[str, dict[ServiceKey[Any], object]] = {}
+
+    def context(module: Module[Any, Any], services: Mapping[ServiceKey[Any], object]) -> Any:
+        received[module.id] = dict(services)
+        return None
+
+    modules = [
+        sample_module("asks", optional_requires=[SHELL]),
+        sample_module("needs", requires=[OTHER_CORE]),
+        sample_module("plain"),
+    ]
+    resolution = Resolution(enabled=tuple(modules), disabled=())
+    build_modules(resolution, context, core_services={SHELL: shell, OTHER_CORE: other})
+    assert received == {"asks": {SHELL: shell}, "needs": {OTHER_CORE: other}, "plain": {}}
 
 
 @pytest.mark.parametrize("default_enabled", [False, True])

@@ -4,6 +4,7 @@ order they are built.
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 from zerknij.config import Config
@@ -16,7 +17,9 @@ from zerknij.platform.base import Platform
 class Disabled:
     module: Module[Any, Any]
     reason: Message
-    ok: bool  # True: switched off by the config; False: cannot run here
+    # True: switched off by the config, or a default-enabled module the config does not mention
+    # that cannot run here; False: cannot run here although configured
+    ok: bool
 
 
 @dataclass(frozen=True)
@@ -50,7 +53,10 @@ def _static_reason(module: Module[Any, Any], config: Config, platform: Platform)
     for capability in sorted(module.requires_platform):
         if capability not in available:
             reason = Message("disabled.no_capability", {"capability": str(capability)})
-            return Disabled(module, reason, ok=False)
+            # Present only through `default_enabled` (not written in config.yaml): nothing the
+            # user asked for is missing, so not a problem; a written section is one.
+            implicit = module.section.id not in config.sections
+            return Disabled(module, reason, ok=implicit)
     return None
 
 
@@ -159,6 +165,9 @@ def _check_parts(module: Module[Any, Any], parts: ModuleParts) -> None:
             fail(f"disabled topic {name!r} has a source")
 
 
+_NO_SERVICES: Mapping[ServiceKey[Any], object] = MappingProxyType({})
+
+
 def build_modules(
     resolution: Resolution,
     context: Callable[
@@ -166,8 +175,12 @@ def build_modules(
     ],
     *,
     into: list[BuiltModule] | None = None,
+    core_services: Mapping[ServiceKey[Any], object] = _NO_SERVICES,
 ) -> tuple[BuiltModule, ...]:
     """Builds the enabled modules in order; each gets only the services it declares.
+
+    `core_services` (`contracts.desktop.CORE_SERVICES`, only from the daemon) seed the services
+    the modules may receive, next to those of the modules built before.
 
     Exceptions from `build` (e.g. `ModuleConfigError`) go to the caller. The modules built
     before the failure are then lost with the return value, so a caller that has to close
@@ -175,7 +188,7 @@ def build_modules(
     match its declaration, and on an exception the caller runs the closers of what `into`
     holds.
     """
-    services: dict[ServiceKey[Any], object] = {}
+    services: dict[ServiceKey[Any], object] = dict(core_services)
     built: list[BuiltModule] = [] if into is None else into
     start = len(built)
     for module in resolution.enabled:

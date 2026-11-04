@@ -65,7 +65,8 @@ async def test_module_gives_one_line_with_the_configured_player(
 
 
 async def test_module_without_the_capability_gives_the_platform_reason() -> None:
-    checks, _ = await module_checks(make_config(), None, fake_platform(), [MODULE])
+    # Written in config.yaml: a module the user asked for that cannot run here is a ✘.
+    checks, _ = await module_checks(make_config(media={}), None, fake_platform(), [MODULE])
     assert lines(checks) == ["✘ moduł media: Wymaga MediaControl, niedostępne na tej platformie"]
 
 

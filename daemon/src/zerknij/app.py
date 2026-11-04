@@ -24,6 +24,7 @@ from zerknij.api.server import ApiServer
 from zerknij.api.ui import ui_routes
 from zerknij.catalog import full_catalog
 from zerknij.config import Config
+from zerknij.contracts.desktop import DESKTOP_SHELL
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.clock import Clock, SystemClock
 from zerknij.core.db import Database
@@ -36,6 +37,7 @@ from zerknij.core.privacy import PrivacyGate
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
+from zerknij.desktop_shell import DaemonDesktopShell, source_labels
 from zerknij.hubs.base import ExtensionHub
 from zerknij.i18n import core_catalog, load_texts
 from zerknij.modules import BUILTIN_MODULES
@@ -145,6 +147,19 @@ class Daemon:
         # Core topics first: the store keeps registration order (the `hello` topic list).
         self.supervisor.add(self.session)
         self.supervisor.add(ClockSource(self.clock))
+        # One-time panel login codes: from the API (`zerknij settings`), the `settings.open`
+        # action and the desktop shell alike.
+        self.login_codes = LoginCodes(self.clock)
+        # The core service for desktop modules (the tray); only the daemon passes it in.
+        self.desktop_shell = DaemonDesktopShell(
+            config=config,
+            token=token,
+            launcher=self.platform.launcher,
+            codes=self.login_codes,
+            request_stop=request_stop or _no_stop,
+            state_dir=state_dir or paths.state_dir(),
+            labels=source_labels(modules),
+        )
         try:
             self._add_modules(modules)
         except ModuleConfigError as exc:
@@ -154,9 +169,6 @@ class Daemon:
             self._release_now()
             raise
         register_session_actions(self.registry, self.session)
-        # One-time panel login codes: from the API (`zerknij settings`) and the `settings.open`
-        # action alike.
-        self.login_codes = LoginCodes(self.clock)
         register_settings_actions(
             self.registry, config=config, codes=self.login_codes, launcher=self.platform.launcher
         )
@@ -263,7 +275,10 @@ class Daemon:
         """
         self.resolution: Resolution = resolve(modules, self.config, self.platform)
         self.built: tuple[BuiltModule, ...] = build_modules(
-            self.resolution, self._module_context, into=self._built_so_far
+            self.resolution,
+            self._module_context,
+            into=self._built_so_far,
+            core_services={DESKTOP_SHELL: self.desktop_shell},
         )
         # Every built module's services (`Daemon.services`).
         self.services: Mapping[ServiceKey[Any], object] = {

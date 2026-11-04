@@ -354,8 +354,9 @@ async def test_build_error(env: Env, capsys: pytest.CaptureFixture[str]) -> None
 
 
 async def test_disabled_reasons(env: Env, capsys: pytest.CaptureFixture[str]) -> None:
-    """Every reason a module does not run: no section, `enabled: false`, a missing capability,
-    a missing service and a provider that is switched off.
+    """Every reason a module does not run: no section, `enabled: false`, a missing capability
+    (✔ for `mic`, present only by default; ✘ for `discord`, written in the config), a missing
+    service and a provider that is switched off.
     """
     env.config(
         {
