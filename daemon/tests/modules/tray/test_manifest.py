@@ -5,7 +5,6 @@ import sys
 import pytest
 from pydantic import ValidationError
 
-from tests.helpers.texts import pl
 from zerknij.config import config_from_raw
 from zerknij.contracts.desktop import DESKTOP_SHELL
 from zerknij.core.loader import resolve
@@ -49,10 +48,8 @@ def test_registered_last() -> None:
 
 
 @pytest.mark.linux_only
-def test_disabled_on_linux_with_ok_reason() -> None:
+def test_enabled_on_linux() -> None:
     config = config_from_raw({}, source="config.yaml")
     resolution = resolve(BUILTIN_MODULES, config, linux_platform())
-    assert MODULE not in resolution.enabled
-    [disabled] = [d for d in resolution.disabled if d.module is MODULE]
-    assert disabled.ok is True
-    assert pl(disabled.reason) == "Wymaga TrayIcon, niedostępne na tej platformie"
+    assert MODULE in resolution.enabled
+    assert not [d for d in resolution.disabled if d.module is MODULE]

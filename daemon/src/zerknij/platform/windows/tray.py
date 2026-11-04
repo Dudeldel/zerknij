@@ -33,14 +33,12 @@ import win32con
 import win32gui
 
 from zerknij.platform.tray import TrayCommand, TrayError, TrayState
+from zerknij.platform.tray_menu import MenuItem, command_for, menu_items
 from zerknij.platform.windows.tray_logic import (
     CALLBACK_MESSAGE,
     ICON_ID,
     STATE_MESSAGE,
-    MenuItem,
-    command_for,
     cut_tooltip,
-    menu_items,
     opens_menu,
 )
 
@@ -451,6 +449,10 @@ class WindowsTray:
     def _latest(self) -> TrayState | None:
         with self._mutex:
             return self._state
+
+    async def host_problem(self) -> str | None:
+        """The notification area is part of the Windows shell: always somewhere to go."""
+        return None
 
     async def run(self, on_command: Callable[[TrayCommand], None]) -> None:
         thread = _TrayThread(asyncio.get_running_loop(), self._shell, self._latest, on_command)

@@ -49,6 +49,9 @@ class FakeTray:
     def show(self, state: TrayState) -> None:
         self.shown.append(state)
 
+    async def host_problem(self) -> str | None:
+        return None
+
 
 class FakeShell:
     def __init__(self, error: Exception | None = None) -> None:

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.helpers.doctor_lines import lines
+from tests.helpers.fake_tray import InertTray
 from zerknij.platform.launcher import LaunchError, ProcessCheckError
 from zerknij.platform.linux import linux_platform
 from zerknij.platform.microphone import MicrophoneError
@@ -68,3 +69,10 @@ def test_session_bus_points_to_a_missing_socket() -> None:
     address = os.environ["DBUS_SESSION_BUS_ADDRESS"]
     assert address == "unix:path=/nonexistent/zerknij-test-session-bus"
     assert not Path(address.removeprefix("unix:path=")).exists()
+
+
+async def test_platform_tray_is_inert() -> None:
+    tray = linux_platform(session_bus_address="unix:path=/nonexistent/x").tray
+    assert isinstance(tray, InertTray)
+    assert tray.bus_address == "unix:path=/nonexistent/x"
+    assert await tray.host_problem() is None

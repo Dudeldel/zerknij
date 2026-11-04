@@ -18,6 +18,7 @@ from zerknij.platform.linux.service import LinuxServiceInstaller
 from zerknij.platform.linux.session_lock import LinuxSessionLock
 from zerknij.platform.linux.stats import LinuxSystemStats
 from zerknij.platform.linux.terminal import LinuxTerminal
+from zerknij.platform.linux.tray import LinuxTray
 from zerknij.platform.media import MediaControl
 from zerknij.platform.microphone import Microphone
 from zerknij.platform.notifications import NotificationMonitor
@@ -26,6 +27,7 @@ from zerknij.platform.service import ServiceInstaller
 from zerknij.platform.session_lock import SessionLock
 from zerknij.platform.stats import SystemStats
 from zerknij.platform.terminal import Terminal
+from zerknij.platform.tray import TrayIcon
 
 
 def linux_platform(
@@ -70,6 +72,9 @@ def linux_platform(
         "notifications",
         lambda: LinuxNotificationMonitor(bus_address=session_bus_address),
     )
+    tray: TrayIcon | None = _pick(
+        overrides, "tray", lambda: LinuxTray(bus_address=session_bus_address)
+    )
     if overrides:
         raise TypeError(f"Unknown platform capabilities: {', '.join(sorted(overrides))}")
     return Platform(
@@ -83,6 +88,7 @@ def linux_platform(
         stats=stats,
         serial=serial,
         notifications=notifications,
+        tray=tray,
     )
 
 

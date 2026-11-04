@@ -4,19 +4,8 @@ Messages are given by their numeric values from the Windows headers, so the cons
 too.
 """
 
-from zerknij.platform.tray import TrayCommand
 from zerknij.platform.windows import tray_logic
-from zerknij.platform.windows.tray_logic import (
-    MENU_OPEN_DISPLAY,
-    MENU_OPEN_SETTINGS,
-    MENU_QUIT,
-    TOOLTIP_MAX,
-    MenuItem,
-    command_for,
-    cut_tooltip,
-    menu_items,
-    opens_menu,
-)
+from zerknij.platform.windows.tray_logic import TOOLTIP_MAX, cut_tooltip, opens_menu
 
 WM_MOUSEMOVE = 0x0200
 WM_LBUTTONDOWN = 0x0201
@@ -26,42 +15,12 @@ WM_RBUTTONDOWN = 0x0204
 WM_RBUTTONUP = 0x0205
 WM_CONTEXTMENU = 0x007B
 
-COMMANDS = (
-    MenuItem("command", "Otwórz ekran", 1001),
-    MenuItem("command", "Otwórz ustawienia", 1002),
-    MenuItem("separator"),
-    MenuItem("command", "Zakończ", 1003),
-)
-
 
 def test_constants() -> None:
     assert tray_logic.CALLBACK_MESSAGE == 0x8001
     assert tray_logic.STATE_MESSAGE == 0x8002
     assert tray_logic.ICON_ID == 1
     assert TOOLTIP_MAX == 127
-    assert (MENU_OPEN_DISPLAY, MENU_OPEN_SETTINGS, MENU_QUIT) == (1001, 1002, 1003)
-
-
-def test_menu_without_lines() -> None:
-    assert menu_items(()) == COMMANDS
-
-
-def test_menu_with_status_lines_greyed_first() -> None:
-    lines = ("Ekran: podłączony (COM5)", "Pogoda: błąd")
-    assert menu_items(lines) == (
-        MenuItem("status", "Ekran: podłączony (COM5)"),
-        MenuItem("status", "Pogoda: błąd"),
-        MenuItem("separator"),
-        *COMMANDS,
-    )
-
-
-def test_command_for_each_id_and_unknown() -> None:
-    assert command_for(MENU_OPEN_DISPLAY) is TrayCommand.OPEN_DISPLAY
-    assert command_for(MENU_OPEN_SETTINGS) is TrayCommand.OPEN_SETTINGS
-    assert command_for(MENU_QUIT) is TrayCommand.QUIT
-    for unknown in (0, 1, 1000, 1004, -1):
-        assert command_for(unknown) is None
 
 
 def test_opens_menu_on_left_and_right_button_up_only() -> None:

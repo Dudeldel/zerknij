@@ -27,7 +27,6 @@
 ✔ makro startup: slack: działa
 ✔ ulubione makra: startup, standup
 ✔ standup: standup: 1 gałęzi bez klucza ticketu poza exclude_branches, np. hotfix-abc
-✔ moduł tray: Wymaga TrayIcon, niedostępne na tej platformie
 ✔ ekran USB: ModemManager: nieaktywny
 ✔ usługa systemd: zerknij.service: active
 ✔ API daemona: http://127.0.0.1:<port>, sesja: active, wykrywanie blokady: logind=ok, gnome=ok

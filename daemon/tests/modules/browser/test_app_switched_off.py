@@ -66,6 +66,7 @@ async def test_weather_only_with_browser_off_starts_without_the_browser(tmp_path
             "mic",
             "system",
             "macros",
+            "tray",
         ]
         assert disabled_reason(daemon, "messengers") == "Wyłączony w config.yaml (enabled: false)"
         assert "chrome" not in daemon.extensions

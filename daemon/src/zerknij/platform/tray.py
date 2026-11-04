@@ -48,3 +48,8 @@ class TrayIcon(Protocol):
         """Shows `state`; callable from the event loop at any time, before or during `run`. Only
         the latest state counts."""
         ...
+
+    async def host_problem(self) -> str | None:
+        """None when the icon has somewhere to go (a notification area); otherwise a reason in
+        Polish for `doctor`."""
+        ...

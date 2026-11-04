@@ -16,6 +16,7 @@ import pytest
 from tests.helpers.fake_dbus import private_bus
 from tests.helpers.fake_mpris import players
 from tests.helpers.fake_sysstats import minimal_tree
+from tests.helpers.fake_tray import InertTray
 from zerknij.platform import linux as linux_platform_module
 from zerknij.platform.linux.serial import LinuxSerialPorts, SerialPort
 from zerknij.platform.linux.stats import LinuxSystemStats
@@ -165,3 +166,14 @@ def sysstats_guard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "LinuxSystemStats",
         functools.partial(LinuxSystemStats, proc=proc, sysfs=sysfs, disk_path=disk),
     )
+
+
+@pytest.fixture(autouse=True)
+def tray_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test puts an icon on a session bus through `linux_platform()`.
+
+    `linux_platform()` (also the one `make_daemon` and `doctor` use) builds an inert tray
+    (`tests/helpers/fake_tray.py`). A test of the adapter builds `LinuxTray` itself, on a private
+    bus.
+    """
+    monkeypatch.setattr(linux_platform_module, "LinuxTray", InertTray)

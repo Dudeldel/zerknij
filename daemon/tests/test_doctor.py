@@ -371,7 +371,8 @@ def tree(*roots: Path) -> list[tuple[str, bytes | None, int]]:
 
 
 # The doctor lines of the built-in modules `test_run_checks_with_config_…` builds: the
-# default-enabled ones (`claude` among them) and `discord` from its config; `browser` has no checks.
+# default-enabled ones (`claude` among them) and `discord` from its config; `browser` and `tray`
+# have no checks.
 BUILT_LINES = {
     "claude": ["claude: limity", "claude: ccusage", "claude: hooki"],
     "browser": [],
@@ -380,6 +381,7 @@ BUILT_LINES = {
     "system": ["statystyki komputera"],
     "discord": ["Discord"],
     "macros": ["ulubione makra"],
+    "tray": [],
 }
 
 

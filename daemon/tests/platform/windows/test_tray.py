@@ -24,18 +24,11 @@ import win32gui
 from tests.helpers.wait import wait_until
 from zerknij.platform import Capability
 from zerknij.platform.tray import TrayCommand, TrayError, TrayIcon, TrayState
+from zerknij.platform.tray_menu import MENU_OPEN_SETTINGS, MENU_QUIT, MenuItem, menu_items
 from zerknij.platform.windows import tray as tray_module
 from zerknij.platform.windows import windows_platform
 from zerknij.platform.windows.tray import THREAD_NAME, TrayShell, WindowsTray
-from zerknij.platform.windows.tray_logic import (
-    CALLBACK_MESSAGE,
-    MENU_OPEN_SETTINGS,
-    MENU_QUIT,
-    TOOLTIP_MAX,
-    MenuItem,
-    cut_tooltip,
-    menu_items,
-)
+from zerknij.platform.windows.tray_logic import CALLBACK_MESSAGE, TOOLTIP_MAX, cut_tooltip
 
 pytestmark = pytest.mark.windows_only
 
@@ -166,6 +159,10 @@ def post_taskbar_created(tray: WindowsTray) -> None:
 def test_is_a_tray_icon() -> None:
     tray: TrayIcon = WindowsTray(shell=FakeShell().shell())
     assert tray is not None
+
+
+async def test_host_problem_is_none() -> None:
+    assert await WindowsTray(shell=FakeShell().shell()).host_problem() is None
 
 
 async def test_run_adds_icon_with_last_state() -> None:
