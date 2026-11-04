@@ -57,8 +57,8 @@ Shared files: `tools/tray_icons.py` (L1 only), `platform/tray.py` and `platform/
 
 **Acceptance tests:** `test_committed_pngs_size_and_mode` (44 × 44, RGBA), `test_committed_png_colours` (same pixel rules as the `.ico` test), `test_main_writes_icons_and_pngs` (with a font from the test, skipped without it).
 
-- [ ] Tests first, red; implement, generate, full check green
-- [ ] Commit `feat(tray): PNG icons for Linux`
+- [x] Tests first, red; implement, generate, full check green
+- [x] Commit `feat(tray): PNG icons for Linux`
 
 ### Task L2: `LinuxTray` and the shared menu model (deep review)
 
@@ -85,8 +85,8 @@ Shared files: `tools/tray_icons.py` (L1 only), `platform/tray.py` and `platform/
 
 **Deep review probes:** every exported signature matches the published interfaces (introspect the exported objects on the private bus and compare with the StatusNotifierItem and dbusmenu specs); no handler raises into dbus-fast (a failing handler logs and replies with an error, never kills the connection); a cancel with a pending `GetLayout` stops promptly; 100 `show` calls with alternating states leave one connection and no growing state.
 
-- [ ] Tests first, red; implement, full check green
-- [ ] Commit `feat(platform): Linux tray icon over StatusNotifierItem`
+- [x] Tests first, red; implement, full check green
+- [x] Commit `feat(platform): Linux tray icon over StatusNotifierItem`
 
 ### Task L3: Linux login identity (deep review)
 
@@ -103,8 +103,8 @@ Shared files: `tools/tray_icons.py` (L1 only), `platform/tray.py` and `platform/
 
 **Deep review probes:** a quit and a later start in the same login give equal identities (same commands, same output); a new login gives a different one (another session id or timestamp); every failure gives `None`, so `run` starts the daemon (never a skip on failure); no path reaches the real `loginctl` in tests.
 
-- [ ] Tests first, red; implement, full check green
-- [ ] Commit `feat(platform): Linux login identity from logind`
+- [x] Tests first, red; implement, full check green
+- [x] Commit `feat(platform): Linux login identity from logind`
 
 ### Task L4: Module host check, goldens, docs
 
@@ -117,8 +117,8 @@ Shared files: `tools/tray_icons.py` (L1 only), `platform/tray.py` and `platform/
 
 **Acceptance tests:** `test_check_without_problem`, `test_check_with_problem`, `test_build_without_shell_has_only_the_check`, the doctor goldens.
 
-- [ ] Tests first, red; implement, docs, full check green
-- [ ] Commit `feat(tray): tray icon on Linux (doctor line, docs)`
+- [x] Tests first, red; implement, docs, full check green
+- [x] Commit `feat(tray): tray icon on Linux (doctor line, docs)`
 
 ### Task L5: Live checks (user, pc30)
 
@@ -134,12 +134,12 @@ Shared files: `tools/tray_icons.py` (L1 only), `platform/tray.py` and `platform/
 | LL6 | `gnome-extensions disable ubuntu-appindicators@ubuntu.com`, then `uv run zerknij doctor`, then `enable` | the icon goes; doctor ✔ "zasobnik: brak StatusNotifierWatcher …"; the icon is back after enable | not back: record, fix the re-registration |
 | LL7 | The board connected | menu line "Ekran: podłączony (/dev/ttyACM0)" | none |
 
-- [ ] Run LL1–LL7 with the user; fixes as `fix(…): …`
-- [ ] Commit `docs(tray): Linux live check results (L5)`
+- [x] Run LL1–LL7 with the user; fixes as `fix(…): …`
+- [x] Commit `docs(tray): Linux live check results (L5)`
 
 ### Task L6: Merge into `feat/windows-tray`
 
-- [ ] `feat/windows-tray` merged into `feat/linux-tray` if it moved; full check green; `feat/linux-tray` merged into `feat/windows-tray` (fast-forward when possible), push.
+- [x] `feat/windows-tray` merged into `feat/linux-tray` if it moved; full check green; `feat/linux-tray` merged into `feat/windows-tray` (fast-forward when possible), push.
 - [ ] The service stays on the worktree until the Windows plan's T8, which merges into `main` and reinstalls the service from the main checkout; remove the `ltray-*` worktrees after that.
 
 ---
@@ -148,3 +148,6 @@ Shared files: `tools/tray_icons.py` (L1 only), `platform/tray.py` and `platform/
 
 | # | Task | Result | Fallback used |
 |---|---|---|---|
+| LL1–LL5 | L5 | ✔ 2026-11-04, pc30 (Ubuntu 22.04, GNOME 42), the user clicked through, no details; LL4 also seen in the log (marker written, `zerknij settings` started the service and removed it) | none |
+| LL6 | L5 | ✔ 2026-11-04: doctor "brak StatusNotifierWatcher …" with the extension off, the icon registered again after enable | none |
+| LL7 | L5 | ✔ 2026-11-04: board on `/dev/ttyACM0` | none |
