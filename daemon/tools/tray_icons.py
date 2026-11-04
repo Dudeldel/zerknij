@@ -1,12 +1,13 @@
-"""Render the tray icons `ok.ico` and `error.ico` (a white "Z" on a coloured circle).
+"""Render the tray icons `ok.ico`, `error.ico`, `ok.png` and `error.png` (a white "Z" on a circle).
 
-Run on a development machine, not by the build or the daemon; the two files are committed:
+Run on a development machine, not by the build or the daemon; the four files are committed:
 
     uv run python tools/tray_icons.py [--font PATH]
 
 Each size is drawn on its own at `size * SUPERSAMPLE` and reduced with Lanczos, so the small
 sizes keep a crisp edge; the `.ico` holds exactly the four images (`append_images`), not one
-image scaled by the ICO writer.
+image scaled by the ICO writer. The `.png` files (Linux StatusNotifierItem, `IconName`) are one
+`PNG_SIZE` render each.
 """
 
 import argparse
@@ -16,6 +17,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 SIZES = (16, 20, 24, 32)
+PNG_SIZE = 44
 OK_COLOR = (0xE0, 0x66, 0x2B)  # DS_C_ACCENT in display/src/ui/ds_theme.h
 ERROR_COLOR = (0xD9, 0x3B, 0x3B)  # DS_C_DANGER
 SUPERSAMPLE = 4
@@ -61,8 +63,13 @@ def write_icon(font: Path, color: tuple[int, int, int], target: Path) -> None:
     )
 
 
+def write_png(font: Path, color: tuple[int, int, int], target: Path) -> None:
+    """Write one `PNG_SIZE` x `PNG_SIZE` RGBA render."""
+    render(font, color, PNG_SIZE).save(target, format="PNG")
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Render the tray icons (ok.ico, error.ico).")
+    parser = argparse.ArgumentParser(description="Render the tray icons (.ico and .png).")
     parser.add_argument("--font", type=Path, default=DEFAULT_FONT, help="Inter SemiBold TTF")
     args = parser.parse_args(argv)
     font: Path = args.font
@@ -76,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
     ICONS_DIR.mkdir(parents=True, exist_ok=True)
     write_icon(font, OK_COLOR, ICONS_DIR / "ok.ico")
     write_icon(font, ERROR_COLOR, ICONS_DIR / "error.ico")
+    write_png(font, OK_COLOR, ICONS_DIR / "ok.png")
+    write_png(font, ERROR_COLOR, ICONS_DIR / "error.png")
     return 0
 
 

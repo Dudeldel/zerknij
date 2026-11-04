@@ -1,7 +1,8 @@
 # Tray icon licences
 
-`ok.ico` and `error.ico` are renderings made by `tools/tray_icons.py`: a white "Z" on a
-filled circle, 16, 20, 24 and 32 px.
+`ok.ico`, `error.ico`, `ok.png` and `error.png` are renderings made by `tools/tray_icons.py`: a
+white "Z" on a filled circle; the `.ico` files hold 16, 20, 24 and 32 px, the `.png` files (used by
+the Linux tray) are 44 px.
 
 | Asset | Source | Licence |
 |---|---|---|
