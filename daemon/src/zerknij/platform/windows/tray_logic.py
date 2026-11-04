@@ -13,7 +13,7 @@ from zerknij.platform.tray import TrayCommand
 CALLBACK_MESSAGE = 0x8001
 STATE_MESSAGE = 0x8002
 ICON_ID = 1
-# `NOTIFYICONDATAW.szTip` holds 128 UTF-16 units with the terminating null.
+# `NOTIFYICONDATAW.szTip` holds 128 UTF-16 code units with the terminating null.
 TOOLTIP_MAX = 127
 _ELLIPSIS = "…"
 
@@ -72,8 +72,21 @@ def opens_menu(lparam: int) -> bool:
     return lparam in (WM_LBUTTONUP, WM_RBUTTONUP)
 
 
+def _units(char: str) -> int:
+    """UTF-16 code units of one character: 2 outside the Basic Multilingual Plane."""
+    return 2 if ord(char) > 0xFFFF else 1
+
+
 def cut_tooltip(text: str) -> str:
-    """`text` cut to `TOOLTIP_MAX` characters; a cut text ends with "…"."""
-    if len(text) <= TOOLTIP_MAX:
+    """`text` cut to `TOOLTIP_MAX` UTF-16 code units (the shell's measure); a cut text ends with
+    "…" and never splits a surrogate pair."""
+    if len(text.encode("utf-16-le")) // 2 <= TOOLTIP_MAX:
         return text
-    return text[: TOOLTIP_MAX - len(_ELLIPSIS)] + _ELLIPSIS
+    budget = TOOLTIP_MAX - _units(_ELLIPSIS)
+    kept: list[str] = []
+    for char in text:
+        budget -= _units(char)
+        if budget < 0:
+            break
+        kept.append(char)
+    return "".join(kept) + _ELLIPSIS

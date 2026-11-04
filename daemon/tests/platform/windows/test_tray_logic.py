@@ -93,3 +93,18 @@ def test_tooltip_short_unchanged() -> None:
     exact = "y" * TOOLTIP_MAX
     assert cut_tooltip(exact) == exact
     assert cut_tooltip("") == ""
+
+
+def utf16_units(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def test_tooltip_counts_utf16_units_and_keeps_surrogate_pairs() -> None:
+    faces = "😀" * 100  # outside the BMP: 2 units each
+    cut = cut_tooltip(faces)
+    assert cut == "😀" * 63 + "…"
+    assert utf16_units(cut) == TOOLTIP_MAX
+    # 125 + 2 + 2 units: the first face would leave no room for "…", so it goes whole.
+    assert cut_tooltip("x" * 125 + "😀😀") == "x" * 125 + "…"
+    fits = "x" * 125 + "😀"  # exactly 127 units
+    assert cut_tooltip(fits) == fits

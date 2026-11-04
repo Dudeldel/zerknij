@@ -145,9 +145,15 @@ def _win32_show_menu(hwnd: int, items: tuple[MenuItem, ...]) -> int:
         except pywintypes.error:
             pass  # the menu still opens
         flags = win32con.TPM_RETURNCMD | win32con.TPM_NONOTIFY | win32con.TPM_RIGHTBUTTON
-        chosen = _gui.TrackPopupMenu(menu, flags, x, y, 0, hwnd, None)
+        try:
+            chosen = _gui.TrackPopupMenu(menu, flags, x, y, 0, hwnd, None)
+        except pywintypes.error:
+            chosen = 0  # dismissed: with `TPM_RETURNCMD` pywin32 may report the 0 as an error
         # The documented fix for a menu that does not close on the next click.
-        _gui.PostMessage(hwnd, win32con.WM_NULL, 0, 0)
+        try:
+            _gui.PostMessage(hwnd, win32con.WM_NULL, 0, 0)
+        except pywintypes.error:
+            pass  # the window was destroyed during the menu (`stop`)
         return int(chosen or 0)
     finally:
         _gui.DestroyMenu(menu)
@@ -187,7 +193,9 @@ class _TrayThread:
         # Tray thread only:
         self._taskbar_created = 0
         self._added = False
+        self._add_attempted = False  # an add may land although it reported failure
         self._destroyed = False
+        self._menu_open = False
         self._icons: dict[Path, int] = {}
         self._error: BaseException | None = None
         self._active = True  # loop thread only
@@ -297,8 +305,10 @@ class _TrayThread:
                 if win32gui.IsWindow(hwnd):
                     win32gui.DestroyWindow(hwnd)  # its WM_DESTROY deletes the icon
         finally:
-            win32gui.UnregisterClass(atom, hinstance)
-            self._destroy_icons()
+            try:
+                self._destroy_icons()
+            finally:
+                win32gui.UnregisterClass(atom, hinstance)
 
     def _window_proc(self, hwnd: int, msg: int, wparam: int, lparam: int) -> int:
         """Never raises into Windows: a failing handler ends the thread (and `run` raises)."""
@@ -318,7 +328,7 @@ class _TrayThread:
             self._refresh(hwnd)
             return 0
         if msg == CALLBACK_MESSAGE:
-            if opens_menu(lparam):
+            if opens_menu(lparam) and not self._menu_open:  # a click during the menu: ignored
                 self._menu(hwnd)
             return 0
         if msg == self._taskbar_created and self._taskbar_created:
@@ -327,7 +337,7 @@ class _TrayThread:
             return 0
         if msg == win32con.WM_DESTROY:
             self._destroyed = True
-            if self._added:
+            if self._add_attempted:  # also after a failed add, which may have landed
                 self._added = False
                 self._shell.delete(hwnd)
             win32gui.PostQuitMessage(0)
@@ -347,9 +357,14 @@ class _TrayThread:
             if not self._shell.modify(hwnd, icon, tip):
                 log.warning("tray_modify_failed")
             return
+        self._add_attempted = True
         if self._shell.add(hwnd, icon, tip):
             self._added = True
             log.info("tray_icon_added")
+        elif self._shell.modify(hwnd, icon, tip):
+            # A busy Explorer (right after login) may time out the add and still add the icon.
+            self._added = True
+            log.info("tray_icon_added", after_failed_add=True)
         else:
             # No taskbar yet (right after login): `TaskbarCreated` adds it.
             log.warning("tray_add_failed")
@@ -374,7 +389,11 @@ class _TrayThread:
         state = self._latest()
         lines = state.lines if state is not None else ()
         # A modal loop: messages (also `WM_CLOSE` from `stop`) are dispatched while it is open.
-        chosen = self._shell.show_menu(hwnd, menu_items(lines))
+        self._menu_open = True
+        try:
+            chosen = self._shell.show_menu(hwnd, menu_items(lines))
+        finally:
+            self._menu_open = False
         if self._destroyed:
             # The window was destroyed during the menu; make sure the outer loop ends too (a
             # menu loop that swallowed `WM_QUIT` would leave it running).
@@ -450,5 +469,5 @@ class WindowsTray:
         # outlives `run`.
         thread.join(self._stop_timeout_s)
         reason = type(error).__name__ if error is not None else THREAD_ENDED
-        log.warning("tray_failed", error=reason)
+        log.warning("tray_thread_failed", error=reason)
         raise TrayError(f"{ERROR_PREFIX}: {reason}") from error

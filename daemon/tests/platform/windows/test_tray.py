@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import pywintypes
 import structlog
 import win32con
 import win32gui
@@ -23,6 +24,7 @@ import win32gui
 from tests.helpers.wait import wait_until
 from zerknij.platform import Capability
 from zerknij.platform.tray import TrayCommand, TrayError, TrayIcon, TrayState
+from zerknij.platform.windows import tray as tray_module
 from zerknij.platform.windows import windows_platform
 from zerknij.platform.windows.tray import THREAD_NAME, TrayShell, WindowsTray
 from zerknij.platform.windows.tray_logic import (
@@ -55,9 +57,18 @@ def no_choice(hwnd: int, items: tuple[MenuItem, ...]) -> int:
 class FakeShell:
     """Records every shell call (in order) and the threads they came from."""
 
-    def __init__(self, *, add_results: tuple[bool, ...] = (), menu: Menu = no_choice) -> None:
+    def __init__(
+        self,
+        *,
+        add_results: tuple[bool, ...] = (),
+        failed_add_lands: bool = False,
+        menu: Menu = no_choice,
+    ) -> None:
         self.calls: list[tuple[Any, ...]] = []
         self.add_results = list(add_results)
+        # A failed add that still adds the icon (a busy Explorer timing out).
+        self.failed_add_lands = failed_add_lands
+        self.present = False  # whether the icon is in the (fake) notification area
         self.menu = menu
         self.menus: list[tuple[MenuItem, ...]] = []
         self.loaded: dict[int, Path] = {}
@@ -71,14 +82,17 @@ class FakeShell:
 
     def add(self, hwnd: int, icon: int, tip: str) -> bool:
         self._record("add", self.loaded[icon], tip)
-        return self.add_results.pop(0) if self.add_results else True
+        result = self.add_results.pop(0) if self.add_results else True
+        self.present = self.present or result or self.failed_add_lands
+        return result
 
     def modify(self, hwnd: int, icon: int, tip: str) -> bool:
         self._record("modify", self.loaded[icon], tip)
-        return True
+        return self.present
 
     def delete(self, hwnd: int) -> None:
         self._record("delete")
+        self.present = False
 
     def load_icon(self, path: Path) -> int:
         self._record("load_icon", path)
@@ -243,6 +257,7 @@ async def test_add_failure_retried_on_taskbar_created() -> None:
     assert shell.names() == [
         "load_icon",
         "add",
+        "modify",  # the failed add did not land
         "add",
         "load_icon",
         "modify",
@@ -250,6 +265,40 @@ async def test_add_failure_retried_on_taskbar_created() -> None:
         "destroy_icon",
         "destroy_icon",
     ]
+
+
+async def test_failed_add_that_landed_counts_as_added() -> None:
+    """A busy Explorer times out the add but still adds the icon: the modify that follows
+    succeeds, so later states modify it and the stop deletes it."""
+    shell = FakeShell(add_results=(False,), failed_add_lands=True)
+    tray = WindowsTray(shell=shell.shell())
+    tray.show(STARTING)
+    async with running(tray):
+        await wait_until(lambda: "modify" in shell.names())
+        tray.show(FAILING)
+        await wait_until(lambda: shell.names().count("modify") == 2)
+    assert shell.names() == [
+        "load_icon",
+        "add",
+        "modify",
+        "load_icon",
+        "modify",
+        "delete",
+        "destroy_icon",
+        "destroy_icon",
+    ]
+    assert not shell.present
+
+
+async def test_failed_add_is_still_deleted_on_cancel() -> None:
+    """The delete after a failed add is harmless when the icon is not there and removes it when
+    the add landed unnoticed."""
+    shell = FakeShell(add_results=(False,))
+    tray = WindowsTray(shell=shell.shell())
+    tray.show(STARTING)
+    async with running(tray):
+        await wait_until(lambda: "modify" in shell.names())
+    assert shell.names() == ["load_icon", "add", "modify", "delete", "destroy_icon"]
 
 
 async def test_taskbar_created_readds_icon() -> None:
@@ -314,6 +363,98 @@ async def test_cancel_during_menu_stops_thread() -> None:
     assert tray_threads() == []
     assert "delete" in shell.names()
     assert commands.received == []
+
+
+async def test_click_during_open_menu_is_ignored() -> None:
+    entered = threading.Event()
+    release = threading.Event()
+
+    def modal_menu(hwnd: int, items: tuple[MenuItem, ...]) -> int:
+        entered.set()
+        deadline = time.monotonic() + 5
+        while not release.is_set() and time.monotonic() < deadline:
+            win32gui.PumpWaitingMessages()  # as the menu's modal loop dispatches
+            time.sleep(0.005)
+        return 0
+
+    shell = FakeShell(menu=modal_menu)
+    tray = WindowsTray(shell=shell.shell())
+    tray.show(STARTING)
+    async with running(tray):
+        await wait_until(lambda: "add" in shell.names())
+        post(tray, CALLBACK_MESSAGE, 0, WM_LBUTTONUP)
+        await wait_until(entered.is_set)
+        post(tray, CALLBACK_MESSAGE, 0, WM_RBUTTONUP)
+        tray.show(FAILING)  # dispatched after the click: both were handled by the menu's loop
+        await wait_until(lambda: "modify" in shell.names())
+        release.set()
+        await asyncio.sleep(0.05)
+    assert shell.names().count("show_menu") == 1
+
+
+class FakeGui:
+    """The win32gui calls of the real menu (`WIN32_SHELL.show_menu`), recorded; no real menu."""
+
+    def __init__(self, *, chosen: int | None, window_gone: bool) -> None:
+        self.chosen = chosen  # None: `TrackPopupMenu` raises, as a dismissed menu may
+        self.window_gone = window_gone
+        self.calls: list[tuple[Any, ...]] = []
+
+    def CreatePopupMenu(self) -> int:
+        return 77
+
+    def AppendMenu(self, menu: int, flags: int, item_id: int, label: str) -> None:
+        self.calls.append(("AppendMenu", flags, item_id, label))
+
+    def GetCursorPos(self) -> tuple[int, int]:
+        return (10, 20)
+
+    def SetForegroundWindow(self, hwnd: int) -> None:
+        self.calls.append(("SetForegroundWindow",))
+
+    def TrackPopupMenu(self, *args: Any) -> int:
+        self.calls.append(("TrackPopupMenu", *args))
+        if self.chosen is None:
+            raise pywintypes.error(0, "TrackPopupMenu", "dismissed")
+        return self.chosen
+
+    def PostMessage(self, hwnd: int, message: int, wparam: int, lparam: int) -> None:
+        self.calls.append(("PostMessage", message))
+        if self.window_gone:
+            raise pywintypes.error(1400, "PostMessage", "Invalid window handle.")
+
+    def DestroyMenu(self, menu: int) -> None:
+        self.calls.append(("DestroyMenu", menu))
+
+
+def test_win32_menu_items_and_choice(monkeypatch: pytest.MonkeyPatch) -> None:
+    gui = FakeGui(chosen=MENU_QUIT, window_gone=False)
+    monkeypatch.setattr(tray_module, "_gui", gui)
+    assert tray_module.WIN32_SHELL.show_menu(5, menu_items(("A & B",))) == MENU_QUIT
+    menu_flags = win32con.TPM_RETURNCMD | win32con.TPM_NONOTIFY | win32con.TPM_RIGHTBUTTON
+    assert gui.calls == [
+        ("AppendMenu", win32con.MF_STRING | win32con.MF_GRAYED, 0, "A && B"),
+        ("AppendMenu", win32con.MF_SEPARATOR, 0, ""),
+        ("AppendMenu", win32con.MF_STRING, 1001, "Otwórz ekran"),
+        ("AppendMenu", win32con.MF_STRING, 1002, "Otwórz ustawienia"),
+        ("AppendMenu", win32con.MF_SEPARATOR, 0, ""),
+        ("AppendMenu", win32con.MF_STRING, MENU_QUIT, "Zakończ"),
+        ("SetForegroundWindow",),
+        ("TrackPopupMenu", 77, menu_flags, 10, 20, 0, 5, None),
+        ("PostMessage", win32con.WM_NULL),
+        ("DestroyMenu", 77),
+    ]
+
+
+def test_win32_menu_dismissed_and_window_destroyed_returns_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dismissed menu may raise in `TrackPopupMenu`, and a window destroyed during the menu
+    (`stop`) makes the `WM_NULL` post fail: neither reaches the window procedure."""
+    gui = FakeGui(chosen=None, window_gone=True)
+    monkeypatch.setattr(tray_module, "_gui", gui)
+    assert tray_module.WIN32_SHELL.show_menu(5, menu_items(())) == 0
+    assert gui.calls[-2:] == [("PostMessage", win32con.WM_NULL), ("DestroyMenu", 77)]
 
 
 async def test_show_after_cancel_does_nothing() -> None:
