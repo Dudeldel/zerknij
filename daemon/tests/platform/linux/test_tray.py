@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from dbus_fast import Message, MessageType, Variant
+from dbus_fast import DBusError, Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 from dbus_fast.annotations import DBusStr
 from dbus_fast.introspection import Node
@@ -21,6 +21,7 @@ from tests.helpers.wait import wait_until
 from zerknij.platform import Capability
 from zerknij.platform import linux as linux_platform_module
 from zerknij.platform.linux import linux_platform
+from zerknij.platform.linux import tray as tray_module
 from zerknij.platform.linux.dbus import (
     DBusCallError,
     add_match,
@@ -57,20 +58,27 @@ NOWHERE = "unix:path=/nonexistent/zerknij-test-tray-bus"
 
 
 class FakeWatcher(ServiceInterface):
-    def __init__(self) -> None:
+    """Records registrations; the first `failures` calls get an error reply."""
+
+    def __init__(self, failures: int = 0) -> None:
         super().__init__(WATCHER_NAME)
         self.registered: list[str] = []
+        self.calls = 0
+        self._failures = failures
 
     @dbus_method()
     def RegisterStatusNotifierItem(self, service: DBusStr) -> None:
+        self.calls += 1
+        if self.calls <= self._failures:
+            raise DBusError("org.kde.StatusNotifierWatcher.Error.Busy", "not now")
         self.registered.append(service)
 
 
 @contextlib.asynccontextmanager
-async def watcher(address: str) -> AsyncIterator[FakeWatcher]:
+async def watcher(address: str, failures: int = 0) -> AsyncIterator[FakeWatcher]:
     """The watcher on a connection of its own; leaving the context drops it from the bus."""
     bus = await MessageBus(bus_address=address).connect()
-    service = FakeWatcher()
+    service = FakeWatcher(failures)
     bus.export(WATCHER_PATH, service)
     await bus.request_name(WATCHER_NAME)
     try:
@@ -207,7 +215,7 @@ async def test_item_properties(private_bus: str) -> None:
         assert await peer.item("Id") == "zerknij"
         assert await peer.item("Title") == "Zerknij"
         assert await peer.item("Status") == "Active"
-        assert await peer.item("IconName") == "ok"
+        assert await peer.item("IconName") == "zerknij-ok"
         assert await peer.item("IconThemePath") == str(ICONS)
         assert await peer.item("ItemIsMenu") is True
         assert await peer.item("Menu") == MENU_PATH
@@ -372,7 +380,7 @@ async def test_show_emits_new_icon_and_tooltip(private_bus: str) -> None:
         tray.show(OK)  # unchanged: no signal
         tray.show(OK.__class__(icon=FAILING.icon, tooltip=OK.tooltip, lines=()))
         await wait_until(lambda: peer.names() == ["NewIcon"])
-        assert await peer.item("IconName") == "error"
+        assert await peer.item("IconName") == "zerknij-error"
         tray.show(OK.__class__(icon=FAILING.icon, tooltip="Zerknij: inny", lines=()))
         await wait_until(lambda: peer.names() == ["NewIcon", "NewToolTip"])
         [tooltip] = await peer.call(
@@ -405,7 +413,7 @@ async def test_show_before_run(private_bus: str) -> None:
     tray.show(OK)
     tray.show(FAILING)
     async with running(tray, private_bus) as peer:
-        assert await peer.item("IconName") == "error"
+        assert await peer.item("IconName") == "zerknij-error"
         _, root = await peer.layout()
         assert labels(root)[1] == "Pogoda: błąd"
         await asyncio.sleep(0.05)
@@ -449,6 +457,76 @@ async def wait_until_names(peer: Client, expected: set[str]) -> None:
     while set(await list_names(peer.bus)) != expected:
         assert time.monotonic() < deadline, "a connection outlived the tray"
         await asyncio.sleep(0.01)
+
+
+async def test_register_failure_retried_once(
+    monkeypatch: pytest.MonkeyPatch, private_bus: str
+) -> None:
+    monkeypatch.setattr(tray_module, "REGISTER_RETRY_S", 0.05)
+    with capture_logs() as logs:
+        async with watcher(private_bus, failures=1) as fake:
+            async with running(make_tray(private_bus), private_bus):
+                await wait_until(lambda: fake.registered == [ITEM_NAME])
+    assert fake.calls == 2
+    assert [e["attempt"] for e in logs if e["event"] == "tray_register_failed"] == [1]
+
+
+async def test_register_gives_up_after_the_retry_until_the_watcher_changes(
+    monkeypatch: pytest.MonkeyPatch, private_bus: str
+) -> None:
+    monkeypatch.setattr(tray_module, "REGISTER_RETRY_S", 0.05)
+    async with running(make_tray(private_bus), private_bus):
+        async with watcher(private_bus, failures=5) as failing:
+            await wait_until(lambda: failing.calls == 2)
+            await asyncio.sleep(0.2)
+            assert failing.calls == 2
+        async with watcher(private_bus) as fresh:
+            await wait_until(lambda: fresh.registered == [ITEM_NAME])
+
+
+async def test_name_taken_raises_tray_error(private_bus: str) -> None:
+    holder = await MessageBus(bus_address=private_bus).connect()
+    try:
+        await holder.request_name(ITEM_NAME)
+        tray = make_tray(private_bus)
+        with pytest.raises(TrayError) as excinfo:
+            await tray.run(lambda command: None)
+        assert excinfo.value.message == "Ikona w zasobniku: nazwa zajęta"
+        tray.show(FAILING)  # after the failed run: no effect, no exception
+    finally:
+        holder.disconnect()
+
+
+async def test_second_cancel_while_closing_still_disconnects(private_bus: str) -> None:
+    async with client(private_bus) as peer:
+        before = set(await list_names(peer.bus))
+        task = asyncio.create_task(make_tray(private_bus).run(peer.commands.append))
+        await wait_for_owner(peer)
+        task.cancel()
+        await asyncio.sleep(0)  # `run` is now releasing the name
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await wait_until_names(peer, before)
+
+
+async def test_ids_never_reused_for_other_content(private_bus: str) -> None:
+    tray = make_tray(private_bus)
+    states = [
+        OK,
+        FAILING,
+        TrayState(icon=OK.icon, tooltip=OK.tooltip, lines=("Pogoda: błąd",)),
+        OK,
+        FAILING,
+    ]
+    async with running(tray, private_bus) as peer:
+        seen: dict[int, dict[str, Any]] = {}
+        for state in states:
+            tray.show(state)
+            _, root = await peer.layout()
+            for item_id, props in children(root):
+                assert seen.setdefault(item_id, props) == props, item_id
+        assert len(seen) > len(children(root))
 
 
 async def test_cancel_with_pending_layout_call_is_prompt(private_bus: str) -> None:
@@ -601,12 +679,12 @@ def described(node: Node, name: str) -> dict[str, Any]:
     return {
         "methods": {
             m.name: (
-                "".join(a.signature for a in m.in_args),
-                "".join(a.signature for a in m.out_args),
+                "".join(str(a.signature) for a in m.in_args),
+                "".join(str(a.signature) for a in m.out_args),
             )
             for m in interface.methods
         },
-        "signals": {s.name: "".join(a.signature for a in s.args) for s in interface.signals},
+        "signals": {s.name: "".join(str(a.signature) for a in s.args) for s in interface.signals},
         "properties": {p.name: (p.signature, p.access.value) for p in interface.properties},
     }
 

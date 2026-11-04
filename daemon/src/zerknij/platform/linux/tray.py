@@ -14,7 +14,6 @@ assert sys.platform == "linux"
 
 import asyncio
 import contextlib
-import itertools
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -65,13 +64,20 @@ ERROR_PREFIX = "Ikona w zasobniku"
 # The reason when the connection ends without an exception from dbus-fast.
 DISCONNECTED = "Disconnected"
 STOP_TIMEOUT_S = 1.0
+NAME_TAKEN = "nazwa zajęta"
+# A failed registration is tried once more after this; then the next watcher owner change.
+REGISTER_RETRY_S = 1.0
 
 ITEM_ID = "zerknij"
+ICON_PREFIX = "zerknij-"
 TITLE = "Zerknij"
 ROOT_ID = 0
 _LAYOUT_SIGNATURE = "(ia{sv}av)"
 _ROOT_PROPERTIES = {"children-display": Variant("s", "submenu")}
 _MAX_REVISION = 0xFFFFFFFF
+# Item ids are `i` (int32); ids for status lines and separators rise up to this and wrap to 1.
+_MAX_ITEM_ID = 2**31 - 1
+_COMMAND_IDS = frozenset(item.id for item in menu_items(()) if item.kind == "command")
 
 
 def _error(reason: str) -> TrayError:
@@ -96,22 +102,38 @@ def _label(text: str) -> Variant:
     return Variant("s", text.replace("_", "__"))
 
 
-def _entries(lines: tuple[str, ...]) -> tuple[_Entry, ...]:
-    """The menu's items: commands keep their menu ids, status lines and separators get the
-    lowest free ids from 1 (0 is the root)."""
-    items = menu_items(lines)
-    taken = {item.id for item in items if item.kind == "command"}
-    free = (number for number in itertools.count(1) if number not in taken)
+class _Ids:
+    """Ids for status lines and separators: rising across layouts, never 0 (the root) or a
+    command id.
+
+    A DBusMenu client re-reads only `type` and `children-display` of an id it already knows after
+    `LayoutUpdated` (the GNOME AppIndicator extension), so an id never comes back with different
+    content; it wraps to 1 only after `_MAX_ITEM_ID`.
+    """
+
+    def __init__(self) -> None:
+        self._last = 0
+
+    def next(self) -> int:
+        while True:
+            self._last = self._last % _MAX_ITEM_ID + 1
+            if self._last not in _COMMAND_IDS:
+                return self._last
+
+
+def _entries(lines: tuple[str, ...], ids: _Ids) -> tuple[_Entry, ...]:
+    """The menu's items: commands keep their menu ids, status lines and separators get fresh ids
+    from `ids`."""
     entries: list[_Entry] = []
-    for item in items:
+    for item in menu_items(lines):
         if item.kind == "command":
             entries.append(_Entry(item.id, {"label": _label(item.label)}, command_for(item.id)))
         elif item.kind == "status":
             entries.append(
-                _Entry(next(free), {"label": _label(item.label), "enabled": Variant("b", False)})
+                _Entry(ids.next(), {"label": _label(item.label), "enabled": Variant("b", False)})
             )
         else:
-            entries.append(_Entry(next(free), {"type": Variant("s", "separator")}))
+            entries.append(_Entry(ids.next(), {"type": Variant("s", "separator")}))
     return tuple(entries)
 
 
@@ -129,7 +151,8 @@ class _Model:
         self.state: TrayState | None = None
         self.revision = 1
         self.root = _Entry(ROOT_ID, _ROOT_PROPERTIES)
-        self.entries = _entries(())
+        self._ids = _Ids()
+        self.entries = _entries((), self._ids)
         self.by_id = self._index()
 
     def _index(self) -> dict[int, _Entry]:
@@ -141,7 +164,9 @@ class _Model:
 
     @property
     def icon_name(self) -> str:
-        return self.state.icon.stem if self.state is not None else ""
+        # A name of our own: the GNOME AppIndicator extension looks `IconName` up in the icon
+        # themes before `IconThemePath`, and a theme has e.g. `error` (Humanity).
+        return ICON_PREFIX + self.state.icon.stem if self.state is not None else ""
 
     @property
     def icon_theme_path(self) -> str:
@@ -152,7 +177,7 @@ class _Model:
         return self.state.tooltip if self.state is not None else ""
 
     def set_lines(self, lines: tuple[str, ...]) -> None:
-        self.entries = _entries(lines)
+        self.entries = _entries(lines, self._ids)
         self.by_id = self._index()
         self.revision = self.revision % _MAX_REVISION + 1
 
@@ -438,9 +463,10 @@ class LinuxTray:
         try:
             try:
                 await self._start(live)
+            except TrayError:
+                raise
             except Exception as exc:
                 raise _error(type(exc).__name__) from exc
-            self._live = live
             reason = DISCONNECTED
             try:
                 await bus.wait_for_disconnect()  # type: ignore[no-untyped-call]
@@ -481,13 +507,15 @@ class LinuxTray:
         bus = live.bus
         bus.export(ITEM_PATH, live.item)
         bus.export(MENU_PATH, live.menu)
+        # From here `show` emits its signals on this connection.
+        self._live = live
         bus.add_message_handler(lambda message: self._on_message(live, message))
         await add_match(bus, name_owner_rule(WATCHER_NAME))
         reply = await asyncio.wait_for(
             bus.request_name(self._name, NameFlag.DO_NOT_QUEUE), CALL_TIMEOUT_S
         )
         if reply not in (RequestNameReply.PRIMARY_OWNER, RequestNameReply.ALREADY_OWNER):
-            raise _NameTakenError
+            raise _error(NAME_TAKEN)
         self._watcher_owner(live, await name_owner(bus, WATCHER_NAME))
 
     def _on_message(self, live: _Live, message: Message) -> None:
@@ -514,24 +542,31 @@ class LinuxTray:
         task.add_done_callback(live.tasks.discard)
 
     async def _register(self, live: _Live, owner: str) -> None:
-        try:
-            await call(
-                live.bus,
-                destination=owner,
-                path=WATCHER_PATH,
-                interface=WATCHER_NAME,
-                member="RegisterStatusNotifierItem",
-                signature="s",
-                body=[self._name],
-            )
-        except DBusCallError as exc:
-            # A watcher that went away comes back through `NameOwnerChanged`; a lost connection
-            # ends `run`.
-            if live.registered == owner:
-                live.registered = None
-            log.warning("tray_register_failed", error=exc.name)
-        else:
-            log.info("tray_registered")
+        """Registers with the watcher `owner`, trying once more after `REGISTER_RETRY_S`."""
+        for attempt in range(2):
+            if attempt:
+                await asyncio.sleep(REGISTER_RETRY_S)
+                if live.registered != owner:
+                    return  # the watcher changed meanwhile: its own registration runs
+            try:
+                await call(
+                    live.bus,
+                    destination=owner,
+                    path=WATCHER_PATH,
+                    interface=WATCHER_NAME,
+                    member="RegisterStatusNotifierItem",
+                    signature="s",
+                    body=[self._name],
+                )
+            except DBusCallError as exc:
+                log.warning("tray_register_failed", error=exc.name, attempt=attempt + 1)
+            else:
+                log.info("tray_registered")
+                return
+        # A watcher that comes back registers through `NameOwnerChanged`; a lost connection ends
+        # `run`.
+        if live.registered == owner:
+            live.registered = None
 
     def _deliver(
         self, live: _Live, on_command: Callable[[TrayCommand], None], command: TrayCommand
@@ -546,13 +581,12 @@ class LinuxTray:
     async def _close(self, live: _Live) -> None:
         """Releases the name and disconnects, so the icon goes; bounded by `STOP_TIMEOUT_S`."""
         bus = live.bus
-        if bus.connected:
-            with contextlib.suppress(Exception):
-                await asyncio.wait_for(bus.release_name(self._name), STOP_TIMEOUT_S)
-        bus.disconnect()
+        try:
+            if bus.connected:
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(bus.release_name(self._name), STOP_TIMEOUT_S)
+        finally:
+            # Also when a second cancel interrupts the release: the connection never stays.
+            bus.disconnect()
         with contextlib.suppress(Exception):
             await asyncio.wait_for(bus.wait_for_disconnect(), STOP_TIMEOUT_S)  # type: ignore[no-untyped-call]
-
-
-class _NameTakenError(Exception):
-    """Another connection holds the item's name."""

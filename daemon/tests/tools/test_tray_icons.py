@@ -51,7 +51,7 @@ def test_committed_icon_colours(name: str) -> None:
             assert image.getpixel(corner)[3] == 0, (size, corner)
 
 
-PNGS = {"ok.png": tray_icons.OK_COLOR, "error.png": tray_icons.ERROR_COLOR}
+PNGS = {"zerknij-ok.png": tray_icons.OK_COLOR, "zerknij-error.png": tray_icons.ERROR_COLOR}
 
 
 @pytest.mark.parametrize("name", sorted(PNGS))
@@ -89,9 +89,9 @@ def test_main_writes_icons_and_pngs(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert tray_icons.main(["--font", str(tray_icons.DEFAULT_FONT)]) == 0
     assert sorted(p.name for p in target.iterdir()) == [
         "error.ico",
-        "error.png",
         "ok.ico",
-        "ok.png",
+        "zerknij-error.png",
+        "zerknij-ok.png",
     ]
     for name in PNGS:
         with Image.open(target / name) as png:

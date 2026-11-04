@@ -1,4 +1,5 @@
-"""Render the tray icons `ok.ico`, `error.ico`, `ok.png` and `error.png` (a white "Z" on a circle).
+"""Render the tray icons `ok.ico`, `error.ico`, `zerknij-ok.png` and `zerknij-error.png` (a white
+"Z" on a circle).
 
 Run on a development machine, not by the build or the daemon; the four files are committed:
 
@@ -7,7 +8,8 @@ Run on a development machine, not by the build or the daemon; the four files are
 Each size is drawn on its own at `size * SUPERSAMPLE` and reduced with Lanczos, so the small
 sizes keep a crisp edge; the `.ico` holds exactly the four images (`append_images`), not one
 image scaled by the ICO writer. The `.png` files (Linux StatusNotifierItem, `IconName`) are one
-`PNG_SIZE` render each.
+`PNG_SIZE` render each; their names start with `zerknij-`, since the GNOME AppIndicator extension
+looks an `IconName` up in the icon themes before `IconThemePath` (Humanity has an `error` icon).
 """
 
 import argparse
@@ -83,8 +85,8 @@ def main(argv: list[str] | None = None) -> int:
     ICONS_DIR.mkdir(parents=True, exist_ok=True)
     write_icon(font, OK_COLOR, ICONS_DIR / "ok.ico")
     write_icon(font, ERROR_COLOR, ICONS_DIR / "error.ico")
-    write_png(font, OK_COLOR, ICONS_DIR / "ok.png")
-    write_png(font, ERROR_COLOR, ICONS_DIR / "error.png")
+    write_png(font, OK_COLOR, ICONS_DIR / "zerknij-ok.png")
+    write_png(font, ERROR_COLOR, ICONS_DIR / "zerknij-error.png")
     return 0
 
 
