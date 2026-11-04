@@ -83,9 +83,14 @@ def events() -> list[Any]:
 
 @pytest.fixture
 def quiet_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No global logging setup and a local masker, as in `test_cli_secrets`."""
+    """No global logging setup and a local masker, as in `test_cli_secrets`.
+
+    No log file either: on Windows `_startup_failed` would log `startup_failed` into it, an
+    extra event in the captured lists.
+    """
     monkeypatch.setattr(cli, "configure_logging", lambda level, *, log_file=None: None)
     monkeypatch.setattr(cli, "masker", SecretMasker())
+    monkeypatch.setattr(paths, "log_file", lambda: None)
 
 
 def refuse(name: str) -> Callable[..., NoReturn]:
