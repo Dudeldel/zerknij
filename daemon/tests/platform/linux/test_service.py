@@ -153,6 +153,29 @@ def make_unit(installer: LinuxServiceInstaller) -> Path:
     return path
 
 
+def test_start_runs_systemctl_start(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_systemctl(monkeypatch)
+    installer = LinuxServiceInstaller()
+    unit = make_unit(installer)
+    unit_text = unit.read_text(encoding="utf-8")
+    assert installer.start() == ["Uruchomiono zerknij.service"]
+    assert calls == [["systemctl", "--user", "start", UNIT_NAME]]
+    assert unit.read_text(encoding="utf-8") == unit_text  # starting does not rewrite the unit
+
+
+def test_start_without_unit_is_noop(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("systemctl"))
+    assert LinuxServiceInstaller().start() == []
+
+
+def test_start_failing_command_is_service_error(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_systemctl(monkeypatch, failing="start")
+    make_unit(LinuxServiceInstaller())
+    with pytest.raises(ServiceError) as excinfo:
+        LinuxServiceInstaller().start()
+    assert excinfo.value.message == f"`systemctl --user start {UNIT_NAME}` zakończyło się kodem 1"
+
+
 def test_stop_runs_systemctl_stop(xdg: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = fake_systemctl(monkeypatch)
     installer = LinuxServiceInstaller()

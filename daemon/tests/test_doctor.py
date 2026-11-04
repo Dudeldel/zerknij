@@ -259,6 +259,9 @@ class FixedService:
     def install(self, executable: Path) -> list[str]:
         raise AssertionError("doctor does not install the service")
 
+    def start(self) -> list[str]:
+        raise AssertionError("doctor does not start the service")
+
     def stop(self) -> list[str]:
         raise AssertionError("doctor does not stop the service")
 

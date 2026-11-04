@@ -129,6 +129,17 @@ class WindowsServiceInstaller:
             raise ServiceError(f"Harmonogram zadań: błąd {hresult_text(_hresult(exc))}") from None
         return ["Zainstalowano zadanie Zerknij w Harmonogramie zadań i uruchomiono daemona"]
 
+    def start(self) -> list[str]:
+        try:
+            task = self._find_task(self._connect())
+            if task is None:
+                return []
+            # "Ignore new instance": a running daemon makes this a no-op.
+            task.Run(None)
+        except pywintypes.com_error as exc:
+            raise ServiceError(f"Harmonogram zadań: błąd {hresult_text(_hresult(exc))}") from None
+        return [f"Uruchomiono zadanie {TASK_NAME}"]
+
     def stop(self) -> list[str]:
         try:
             task = self._find_task(self._connect())

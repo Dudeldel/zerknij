@@ -1,5 +1,5 @@
 """Windows test guards: home, programs, COM ports, the session lock, computer stats, media, the
-microphone, the Task Scheduler and the process list (autouse).
+microphone, the Task Scheduler, the process list and the login query (autouse).
 
 A pytest plugin (`tests/conftest.py` lists it in `pytest_plugins` on Windows only). The Linux
 counterpart is `tests/helpers/guards_linux.py`.
@@ -22,6 +22,7 @@ import pytest
 import serial
 
 from tests.helpers.fake_psutil import FakePsutil
+from zerknij.platform.windows import login as windows_login
 from zerknij.platform.windows.launcher import WindowsLauncher
 from zerknij.platform.windows.media import WindowsMediaControl
 from zerknij.platform.windows.microphone import WindowsMicrophone
@@ -350,3 +351,28 @@ def process_list_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
         pytest.fail(
             f"zerknij-test-guard: test reached the real process list or registry: {violations}"
         )
+
+
+@pytest.fixture(autouse=True)
+def login_query_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """No test asks Windows for the real login (`WTSSessionInfoEx` of the current session).
+
+    `platform.windows.login.query_session_info_ex` fails the test: right away through
+    `pytest.fail` (which `except Exception` does not catch), and at the end of the test too. Code
+    that needs the login takes `current_login` as a parameter, so a test passes a fake; a test of
+    the adapter replaces `query_session_info_ex` itself. The fixture's value is the list of
+    blocked calls; the guard test clears it.
+    """
+    violations: list[str] = []
+
+    def query_session_info_ex() -> NoReturn:
+        name = "WTSQuerySessionInformation(WTSSessionInfoEx)"
+        violations.append(name)
+        pytest.fail(f"zerknij-test-guard: test calls the real {name}")
+
+    # A renamed function must fail here, not leave the real query in place.
+    assert callable(getattr(windows_login, "query_session_info_ex", None))
+    monkeypatch.setattr(windows_login, "query_session_info_ex", query_session_info_ex)
+    yield violations
+    if violations:
+        pytest.fail(f"zerknij-test-guard: test called the real login query: {violations}")

@@ -24,6 +24,9 @@ class FakeServiceInstaller:
     def install(self, executable: Path) -> list[str]:
         return []
 
+    def start(self) -> list[str]:
+        return []
+
     def stop(self) -> list[str]:
         return []
 

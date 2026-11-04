@@ -15,7 +15,7 @@ import pytest
 from aiohttp import web
 from pytest_aiohttp import AiohttpServer
 
-from zerknij import bundle_commands, cli, paths
+from zerknij import bundle_commands, cli, paths, quit_marker
 from zerknij.api.auth import ensure_api_token
 from zerknij.bundle_commands import (
     bundle_install,
@@ -28,6 +28,7 @@ from zerknij.bundle_commands import (
 from zerknij.config import load_config
 from zerknij.paths import Bundle
 from zerknij.platform.service import ServiceError
+from zerknij.quit_marker import QUIT_MARKER_FILE
 
 URL = "http://127.0.0.1:8765"
 STILL_RUNNING = "Daemon dalej działa (może uruchomiony ręcznie); zamknij go i spróbuj ponownie"
@@ -228,6 +229,41 @@ def test_install_timeout_without_log_file(
     monkeypatch.setattr(paths, "log_file", lambda: None)  # a journal, as on Linux
     assert install(bundle, events, waits=Waits(events, result=False)) == 1
     assert capsys.readouterr().err == "Daemon nie odpowiada po 20 s\n"
+
+
+def test_bundle_install_removes_marker_first(
+    dirs: SimpleNamespace, bundle: Bundle, events: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quit_marker.write(dirs.state, "2-133500000000000000")
+    seen: list[bool] = []
+
+    class Service(FakeService):
+        def install(self, executable: Path) -> list[str]:
+            seen.append(quit_marker.exists(dirs.state))
+            return super().install(executable)
+
+    assert install(bundle, events, service=Service(events)) == 0
+    assert seen == [False]  # gone before the service (re)starts the daemon
+    assert not (dirs.state / QUIT_MARKER_FILE).exists()
+    assert install(bundle, events) == 0  # without a marker as well
+
+
+def test_marker_remove_failure_stops_install(
+    dirs: SimpleNamespace,
+    bundle: Bundle,
+    events: list[Any],
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    marker = dirs.state / QUIT_MARKER_FILE
+    marker.mkdir(parents=True)  # a directory in its place cannot be removed as a file
+    (marker / "x").write_text("x", encoding="utf-8")
+    report = tmp_path / "bundle-install.txt"
+    assert install(bundle, events, report=report) == 1
+    message = report.read_text(encoding="utf-8")
+    assert message.startswith(f"Nie można usunąć {marker}: ")
+    assert capsys.readouterr().err == message
+    assert events == []  # neither installed nor waited for
 
 
 def test_install_service_error_to_report_file(

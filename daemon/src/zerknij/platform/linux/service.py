@@ -68,6 +68,12 @@ class LinuxServiceInstaller:
             self._systemctl_user(*args)
         return [f"Zainstalowano {path} i uruchomiono {UNIT_NAME}"]
 
+    def start(self) -> list[str]:
+        if not self.unit_path().exists():
+            return []
+        self._systemctl_user("start", UNIT_NAME)
+        return [f"Uruchomiono {UNIT_NAME}"]
+
     def stop(self) -> list[str]:
         if not self.unit_path().exists():
             return []
