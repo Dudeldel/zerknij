@@ -13,6 +13,7 @@ from zerknij.platform.service import ServiceInstaller
 from zerknij.platform.session_lock import SessionLock
 from zerknij.platform.stats import SystemStats
 from zerknij.platform.terminal import Terminal
+from zerknij.platform.tray import TrayIcon
 
 
 class Capability(StrEnum):
@@ -27,6 +28,7 @@ class Capability(StrEnum):
     SystemStats = "SystemStats"
     SerialPorts = "SerialPorts"
     NotificationMonitor = "NotificationMonitor"
+    TrayIcon = "TrayIcon"
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,7 @@ class Platform:
         "stats": Capability.SystemStats,
         "serial": Capability.SerialPorts,
         "notifications": Capability.NotificationMonitor,
+        "tray": Capability.TrayIcon,
     }
 
     name: str
@@ -55,6 +58,7 @@ class Platform:
     stats: SystemStats | None = None
     serial: SerialPorts | None = None
     notifications: NotificationMonitor | None = None
+    tray: TrayIcon | None = None
 
     def available(self) -> frozenset[Capability]:
         return frozenset(
