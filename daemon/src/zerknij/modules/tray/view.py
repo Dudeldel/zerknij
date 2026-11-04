@@ -6,6 +6,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from zerknij.core.store import NOT_YET_READ, RESTORED
 from zerknij.platform.tray import TrayState
 
 STARTING_TOOLTIP = "Zerknij: uruchamianie"
@@ -61,6 +62,18 @@ def _display(display: Mapping[str, Any]) -> tuple[str, str, bool]:
     return phrase, line, False
 
 
+def _failing(source: Mapping[str, Any]) -> bool:
+    """A source that does not work: `error` other than not read yet this run, or `stale` with an
+    error other than being restored from the previous run (it failed after having data)."""
+    error = source.get("error")
+    message = error.get("message") if error is not None else None
+    if source["status"] == "error":
+        return message != NOT_YET_READ
+    if source["status"] == "stale":
+        return error is not None and message != RESTORED
+    return False
+
+
 def tray_state(
     health: Mapping[str, Any] | None, *, label: Callable[[str], str], icons: TrayIcons
 ) -> TrayState:
@@ -71,7 +84,7 @@ def tray_state(
     phrase, display_line, display_error = _display(health["display_usb"])
     lines = [display_line]
     for topic, source in health["sources"].items():
-        if source["status"] == "error":
+        if _failing(source):
             lines.append(f"{label(topic)}: błąd")
     errors = len(lines) - 1 + (1 if display_error else 0)
     tooltip = f"Zerknij: {phrase}"

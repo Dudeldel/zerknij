@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from zerknij.core.store import NOT_YET_READ, RESTORED
 from zerknij.core.topics import ErrorKind, TopicError, TopicStatus
 from zerknij.modules.tray.view import TrayIcons, default_icons, errors_phrase, tray_state
 from zerknij.platform.tray import TrayState
@@ -32,6 +33,11 @@ def _ok() -> SourceHealth:
 def _error() -> SourceHealth:
     error = TopicError(kind=ErrorKind.UNAVAILABLE, message="Brak połączenia", since=NOW)
     return SourceHealth(status=TopicStatus.ERROR, last_ok_at=None, error=error)
+
+
+def _stale(message: str) -> SourceHealth:
+    error = TopicError(kind=ErrorKind.UNAVAILABLE, message=message, since=NOW)
+    return SourceHealth(status=TopicStatus.STALE, last_ok_at=NOW, error=error)
 
 
 def _health(
@@ -145,3 +151,29 @@ def test_default_icons_exist() -> None:
     for path in (icons.ok, icons.error):
         assert path.is_file()
         assert path.read_bytes()[:4] == b"\x00\x00\x01\x00"  # ICONDIR, type 1 (icon)
+
+
+def test_not_yet_read_is_not_an_error() -> None:
+    error = TopicError(kind=ErrorKind.UNAVAILABLE, message=NOT_YET_READ, since=NOW)
+    unread = SourceHealth(status=TopicStatus.ERROR, last_ok_at=None, error=error)
+    health = _health(DisplayUsbHealth(state="searching"), {"weather": unread})
+    assert _state(health) == TrayState(
+        ICONS.ok, "Zerknij: ekran niepodłączony", ("Ekran: niepodłączony",)
+    )
+
+
+def test_restored_stale_is_not_an_error() -> None:
+    health = _health(DisplayUsbHealth(state="searching"), {"weather": _stale(RESTORED)})
+    assert _state(health) == TrayState(
+        ICONS.ok, "Zerknij: ekran niepodłączony", ("Ekran: niepodłączony",)
+    )
+
+
+def test_stale_after_failure_is_an_error() -> None:
+    sources = {"weather": _stale("Pogoda: HTTP 500"), "chat": _ok()}
+    health = _health(DisplayUsbHealth(state="searching"), sources)
+    assert _state(health) == TrayState(
+        ICONS.error,
+        "Zerknij: ekran niepodłączony, 1 błąd",
+        ("Ekran: niepodłączony", "Pogoda: błąd"),
+    )

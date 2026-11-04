@@ -39,6 +39,7 @@ Decided while planning (2026-11-04); the spec stays as committed, these notes ru
 8. **Shortcut start simplified.** `zerknij ui` and `zerknij settings` with a marker present remove it, start the service (a running daemon makes that a no-op) and wait for the API; they do not first probe the API.
 9. **Starting the service.** `ServiceInstaller` gains `start()` (Windows: the task's `Run`; Linux: `systemctl --user start`), used by note 8.
 10. **Pillow** joins the dev dependency group for the icon script and its test; it is not in the bundle (`uv export --no-dev`).
+11. **What counts as an error.** A source that fails after it had data is `stale` (with its error), not `error`; a topic not read yet this run is `error` ("Jeszcze nie odczytano"); a topic restored from the previous run is `stale` ("Dane z poprzedniego uruchomienia"). So a line counts a source with `status: error` other than not-read-yet, and a `stale` one with an error other than restored.
 
 ## Target layout
 
