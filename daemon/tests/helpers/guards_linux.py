@@ -31,7 +31,15 @@ _PATH_OVERRIDES = (
 )
 
 # Desktop programs a test must not really launch (M7): a guard stands in for them.
-_GUARDED_PROGRAMS = ("systemd-run", "systemctl", "gnome-terminal", "pactl", "pgrep", "codex")
+_GUARDED_PROGRAMS = (
+    "systemd-run",
+    "systemctl",
+    "gnome-terminal",
+    "pactl",
+    "pgrep",
+    "codex",
+    "loginctl",
+)
 _GUARD_SCRIPT = '#!/bin/sh\necho "zerknij-test-guard: $0" >&2\nexit 97\n'
 _NO_SESSION_BUS = "unix:path=/nonexistent/zerknij-test-session-bus"
 
