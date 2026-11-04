@@ -18,6 +18,7 @@
 ✔ moduł system: Wyłączony w config.yaml (enabled: false)
 ✘ moduł discord: Wymaga NotificationMonitor, niedostępne na tej platformie
 ✔ ulubione makra: settings.open
+✔ zasobnik: ikona w obszarze powiadomień
 ✔ ekran USB: ModemManager: nieaktywny
 ✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
 ✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]
@@ -40,6 +41,7 @@
 ✔ moduł system: Wyłączony w config.yaml (enabled: false)
 ✘ moduł discord: Wymaga NotificationMonitor, niedostępne na tej platformie
 ✔ ulubione makra: settings.open
+✔ zasobnik: ikona w obszarze powiadomień
 ✔ ekran USB: ModemManager: nieaktywny
 ✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
 ✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]

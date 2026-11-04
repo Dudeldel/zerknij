@@ -27,6 +27,7 @@
 ✘ makro startup: brak-programu: nie znaleziono w PATH; skip_if_running slack: działa Slack, popraw nazwę; terminal: brak katalogu <tmp>/brak-katalogu
 ✔ ulubione makra: startup, branch.open_ticket
 ✘ standup: <tmp>/repos/plain: to nie jest repozytorium git; Jira: HTTP 401, sprawdź atlassian.jira w secrets.yaml; token z zakresami wymaga atlassian.jira.api_base z api.atlassian.com
+✔ zasobnik: ikona w obszarze powiadomień
 ✘ ekran USB: ModemManager: ModemManager może sondować płytkę: brak reguły udev (docs/setup.md)
 ✘ usługa systemd: zerknij.service: failed (logi: journalctl --user -u zerknij)
 ✘ API daemona: http://127.0.0.1:<port>, sesja: active, wykrywanie blokady: logind=ok, gnome=unavailable

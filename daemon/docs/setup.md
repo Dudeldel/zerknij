@@ -1021,14 +1021,14 @@ The Start menu gets "Zerknij – ustawienia" (the settings panel) and "Zerknij �
 
 ### Tray icon
 
-After login the daemon shows a "Z" icon in the notification area (or in its overflow behind "^"). It is orange while everything works and red on an error. The tooltip gives the display's state and the number of errors, e.g. "Zerknij: ekran podłączony, 2 błędy". A left or right click opens the menu:
+The daemon shows a "Z" icon in the notification area: on Windows after login (or in the overflow behind "^"), on Ubuntu in the top bar's indicator area, left of the input-source indicator (a StatusNotifierItem; it needs the AppIndicator extension, `ubuntu-appindicators@ubuntu.com`, which is on by default on Ubuntu). It is orange while everything works and red on an error. The tooltip gives the display's state and the number of errors, e.g. "Zerknij: ekran podłączony, 2 błędy". On Windows a left or right click opens the menu, on Ubuntu a click:
 
-- greyed-out status lines: the display ("Ekran: podłączony (COM5)", "Ekran: niepodłączony", "Ekran: wyłączony", or its problem) and one line per failing source ("Pogoda: błąd");
+- greyed-out status lines: the display ("Ekran: podłączony (COM5)" or "(/dev/ttyACM0)", "Ekran: niepodłączony", "Ekran: wyłączony", or its problem) and one line per failing source ("Pogoda: błąd");
 - "Otwórz ekran" opens the web display, as "Zerknij – ekran" does;
 - "Otwórz ustawienia" opens the settings panel logged in, as "Zerknij – ustawienia" does;
-- "Zakończ" stops Zerknij until the next login: the icon goes and the task does not start the daemon again before you sign out and in. "Zerknij – ekran" or "Zerknij – ustawienia" from the Start menu starts it again earlier; so does running the installer again.
+- "Zakończ" stops Zerknij until the next login. On Windows the icon goes and the task does not start the daemon again before you sign out and in; "Zerknij – ekran" or "Zerknij – ustawienia" from the Start menu starts it again earlier, so does running the installer again. On Linux it stops `zerknij.service` and the icon goes; the service does not start again before you sign out and in, and `zerknij ui` or `zerknij settings` start it earlier.
 
-A daemon from a checkout (`install-service`) shows the same icon.
+A daemon from a checkout (`install-service`) shows the same icon. `zerknij doctor` has a "zasobnik" line: always ✔, and without the StatusNotifierWatcher (the AppIndicator extension is off) it says so: "brak StatusNotifierWatcher (rozszerzenie AppIndicator wyłączone?)". Enable it with `gnome-extensions enable ubuntu-appindicators@ubuntu.com`; the icon comes back without restarting the daemon.
 
 ### First run in the settings panel
 

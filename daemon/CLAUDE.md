@@ -14,6 +14,7 @@ Written in Polish during development and kept as they are (`docs/superpowers/`);
 - Settings panel (M2): spec `specs/2026-10-19-settings-panel-design.md`, plan `plans/2026-10-19-settings-panel.md` (tasks S1–S25; dependencies on the Codex and Windows plans and their merge rules in the plan; live check results appended to the plan).
 - Windows installer (M2): spec `specs/2026-11-02-windows-installer-design.md` (Inno Setup per user, runtime prepared on pc30, firmware flashed from the board wizard), plan `plans/2026-11-02-windows-installer.md` (tasks I0–I7, each marked pc30/Linux or Latitude/Windows; "Notes on the spec" rule where they differ; live check results appended to the plan).
 - Windows tray icon (M2): spec `specs/2026-11-03-windows-tray-design.md`, plan `plans/2026-11-03-windows-tray.md` (tasks T1–T8; "Notes on the spec" rule where they differ; live check results appended to the plan).
+- Linux tray icon (M2): spec `specs/2026-11-04-linux-tray-design.md`, plan `plans/2026-11-04-linux-tray.md` (tasks L1–L6; "Notes on the spec" rule where they differ; live check results appended to the plan).
 - Display: web (`specs/2026-10-06-display-web-design.md`, `plans/2026-10-06-display-web.md`), ESP32-S3 over USB (`specs/2026-10-06-display-esp-design.md`, `plans/2026-10-06-display-esp.md`, link contract and "Uwagi wobec specu" in the plan), macro board (`specs/2026-10-06-macro-board-design.md`, `plans/2026-10-06-macro-board.md`), Discord (`specs/2026-10-07-discord-design.md`, `plans/2026-10-07-discord.md`).
 
 ## Project decisions

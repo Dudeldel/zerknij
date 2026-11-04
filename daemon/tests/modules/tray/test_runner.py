@@ -13,7 +13,7 @@ from structlog.testing import capture_logs
 from tests.helpers.clock import FakeClock
 from zerknij.contracts.desktop import DESKTOP_SHELL, DesktopError
 from zerknij.core.db import Database
-from zerknij.core.modules import ModuleContext, ModuleParts
+from zerknij.core.modules import ModuleContext
 from zerknij.core.store import StateStore
 from zerknij.modules.tray import MODULE
 from zerknij.modules.tray.config import TrayConfig
@@ -277,8 +277,12 @@ def _context(services: dict[Any, object], tray: FakeTray) -> ModuleContext[Any, 
     return ModuleContext(**fields)
 
 
-def test_build_without_shell_is_empty() -> None:
-    assert MODULE.build(_context({}, FakeTray())) == ModuleParts()
+def test_build_without_shell_has_only_the_check() -> None:
+    parts = MODULE.build(_context({}, FakeTray()))
+    assert len(parts.checks) == 1
+    assert not parts.on_start
+    assert not parts.on_stop
+    assert parts.sources == ()
 
 
 def test_build_with_shell_starts_and_stops_a_runner() -> None:
@@ -289,4 +293,4 @@ def test_build_with_shell_starts_and_stops_a_runner() -> None:
     assert isinstance(runner, TrayRunner)
     assert getattr(stop, "__self__", None) is runner
     assert parts.sources == ()
-    assert parts.checks == ()
+    assert len(parts.checks) == 1

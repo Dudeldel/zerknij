@@ -1,3 +1,6 @@
 {
+  "tray.check.ok": "ikona w obszarze powiadomień",
+  "tray.check.problem": "{reason}",
+  "tray.check_name": "zasobnik",
   "tray.name": "Ikona w zasobniku"
 }

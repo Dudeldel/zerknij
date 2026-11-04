@@ -468,3 +468,17 @@ Plan `docs/superpowers/plans/2026-11-03-windows-tray.md` (task T7; part A in Win
 
 | # | Check | Expected | Result |
 |---|---|---|---|
+
+## Linux: ikona w zasobniku
+
+Plan `docs/superpowers/plans/2026-11-04-linux-tray.md` (task L5, on pc30 from the `feat/linux-tray` worktree).
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| LL1 | After `zerknij install-service` | the orange "Z" left of the input-source indicator; tooltip "Zerknij: ekran …" | |
+| LL2 | A failing source (one that already fails, or weather with a bad URL in the panel, undone afterwards) | red icon, its menu line, the tooltip counts it | |
+| LL3 | "Otwórz ekran", "Otwórz ustawienia" | the display, the panel logged in | |
+| LL4 | "Zakończ", then `zerknij settings` | the icon goes and `systemctl --user is-active zerknij` says inactive; then the service starts, the panel opens, the icon is back | |
+| LL5 | "Zakończ", sign out and in | the service and the icon are back | |
+| LL6 | `gnome-extensions disable ubuntu-appindicators@ubuntu.com`, then `zerknij doctor`, then `enable` | the icon goes; doctor ✔ "zasobnik: brak StatusNotifierWatcher …"; the icon is back after enable | |
+| LL7 | The board connected | menu line "Ekran: podłączony (/dev/ttyACM0)" | |

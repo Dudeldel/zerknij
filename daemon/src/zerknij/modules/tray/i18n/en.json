@@ -1,3 +1,6 @@
 {
+  "tray.check.ok": "icon in the notification area",
+  "tray.check.problem": "{reason}",
+  "tray.check_name": "tray host",
   "tray.name": "Tray icon"
 }
