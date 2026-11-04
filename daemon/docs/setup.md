@@ -1019,6 +1019,17 @@ It prints one line per step (`[1/8] Czyste drzewo` … `[8/8] Instalator (Inno S
 
 The Start menu gets "Zerknij – ustawienia" (the settings panel) and "Zerknij – ekran" (the web display). Every command of the installation runs Python with `-s`, so packages in a user site directory (`%APPDATA%\Python\Python312\site-packages`) are never loaded. The program's files: `runtime\` (Python and the daemon), `share\ui\`, `share\extensions\`, `share\firmware\` and `bundle.json` (version and commit; `doctor` and the board wizard read it). Config, secrets and data are where a checkout keeps them (section "Files and owner-only access").
 
+### Tray icon
+
+After login the daemon shows a "Z" icon in the notification area (or in its overflow behind "^"). It is orange while everything works and red on an error. The tooltip gives the display's state and the number of errors, e.g. "Zerknij: ekran podłączony, 2 błędy". A left or right click opens the menu:
+
+- greyed-out status lines: the display ("Ekran: podłączony (COM5)", "Ekran: niepodłączony", "Ekran: wyłączony", or its problem) and one line per failing source ("Pogoda: błąd");
+- "Otwórz ekran" opens the web display, as "Zerknij – ekran" does;
+- "Otwórz ustawienia" opens the settings panel logged in, as "Zerknij – ustawienia" does;
+- "Zakończ" stops Zerknij until the next login: the icon goes and the task does not start the daemon again before you sign out and in. "Zerknij – ekran" or "Zerknij – ustawienia" from the Start menu starts it again earlier; so does running the installer again.
+
+A daemon from a checkout (`install-service`) shows the same icon.
+
 ### First run in the settings panel
 
 - **Modules:** turn on and set up the integrations in the panel; each has its wizard (weather needs no account). "Wgraj zmiany" saves the config and restarts the daemon.

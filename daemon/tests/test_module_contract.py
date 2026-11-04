@@ -505,6 +505,7 @@ FINAL_ORDER = [
     "system",
     "discord",
     "macros",
+    "tray",
 ]
 
 

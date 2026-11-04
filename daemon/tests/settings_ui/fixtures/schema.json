@@ -1491,6 +1491,18 @@
       },
       "secret_fields": [],
       "secrets_schema": null
+    },
+    {
+      "editor": "form",
+      "id": "tray",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "TrayConfig",
+        "type": "object"
+      },
+      "secret_fields": [],
+      "secrets_schema": null
     }
   ],
   "template": {

@@ -60,6 +60,7 @@ mail:
 media: {player: vlc}
 mic: {}
 system: {}
+tray: {}
 discord: {command: [discord-ptb]}
 macros:
   items:

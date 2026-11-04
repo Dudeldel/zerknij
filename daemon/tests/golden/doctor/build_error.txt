@@ -16,6 +16,7 @@
 ✘ moduł system: pominięto: błąd modułu weather
 ✔ moduł discord: Brak sekcji discord w config.yaml
 ✘ moduł macros: pominięto: błąd modułu weather
+✔ moduł tray: Wymaga TrayIcon, niedostępne na tej platformie
 ✔ ekran USB: ModemManager: nieaktywny
 ✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
 ✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]
@@ -38,6 +39,7 @@
 ✘ moduł system: pominięto: błąd modułu mic
 ✔ moduł discord: Brak sekcji discord w config.yaml
 ✘ moduł macros: pominięto: błąd modułu mic
+✔ moduł tray: Wymaga TrayIcon, niedostępne na tej platformie
 ✔ ekran USB: ModemManager: nieaktywny
 ✘ usługa systemd: zerknij.service: inactive (instalacja: zerknij install-service)
 ✘ API daemona: http://127.0.0.1:<port>: Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]

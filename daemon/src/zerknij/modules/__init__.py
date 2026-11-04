@@ -18,6 +18,7 @@ from zerknij.modules import (
     media,
     mic,
     system,
+    tray,
     weather,
 )
 
@@ -34,6 +35,7 @@ BUILTIN_MODULES: tuple[Module[Any, Any], ...] = (
     system.MODULE,
     discord.MODULE,
     macros.MODULE,
+    tray.MODULE,
 )
 
 # The module template (`modules/_template/`, manifest id `example`) to copy for a new module. Never

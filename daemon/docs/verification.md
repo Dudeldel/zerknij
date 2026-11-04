@@ -461,3 +461,10 @@ Plan `docs/superpowers/plans/2026-11-02-windows-installer.md` (task I6; probes i
 | R3 | Fresh install: `claude: enabled: false`, `doctor` without Claude ✘, the extension hint names `zerknij settings` | ✔ (user, no details) |
 | R4 | Weather wizard save restarts the daemon by itself | ✔ (user, no details) |
 | R5 | Optional: the board wizard flashes `6684972` | not reported |
+
+## Windows: ikona w zasobniku
+
+Plan `docs/superpowers/plans/2026-11-03-windows-tray.md` (task T7; part A in Windows Sandbox with the installer, part B on the Latitude from the checkout).
+
+| # | Check | Expected | Result |
+|---|---|---|---|
