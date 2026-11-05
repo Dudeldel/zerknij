@@ -431,7 +431,10 @@ def _on_fresh_thread(call: Callable[[], object]) -> object:
 def test_a_fresh_thread_has_no_com() -> None:
     """The precondition of the next test: Dispatch on a pool thread fails as it did in the panel."""
     outcome = _on_fresh_thread(lambda: win32com.client.Dispatch("Scripting.Dictionary"))
-    assert isinstance(outcome, pywintypes.com_error)
+    if not isinstance(outcome, pywintypes.com_error):
+        # A live thread of an earlier test in the multithreaded apartment puts every thread
+        # without COM into it implicitly (the full suite); the precondition cannot be shown.
+        pytest.skip("another thread holds the multithreaded apartment (implicit MTA)")
 
 
 def test_connect_initialises_com_on_a_fresh_thread(monkeypatch: pytest.MonkeyPatch) -> None:
