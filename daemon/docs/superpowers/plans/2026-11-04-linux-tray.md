@@ -140,7 +140,7 @@ Shared files: `tools/tray_icons.py` (L1 only), `platform/tray.py` and `platform/
 ### Task L6: Merge into `feat/windows-tray`
 
 - [x] `feat/windows-tray` merged into `feat/linux-tray` if it moved; full check green; `feat/linux-tray` merged into `feat/windows-tray` (fast-forward when possible), push.
-- [ ] The service stays on the worktree until the Windows plan's T8, which merges into `main` and reinstalls the service from the main checkout; remove the `ltray-*` worktrees after that.
+- [x] The service stays on the worktree until the Windows plan's T8, which merges into `main` and reinstalls the service from the main checkout; remove the `ltray-*` worktrees after that.
 
 ---
 

@@ -113,9 +113,9 @@ Shared files: `platform/base.py` (T2 only), `cli.py` and `bundle_commands.py` (T
 - `test_render_uses_the_size` (a render with a font from the test, skipped when `display/assets-src/Inter-SemiBold.ttf` is missing: `render(...).size == (s, s)` for each size).
 - `test_missing_font_message` (exit 1 and the message).
 
-- [ ] Tests first, red
-- [ ] Implement, generate the icons, full check green
-- [ ] Commit `feat(tray): icons for the tray`
+- [x] Tests first, red
+- [x] Implement, generate the icons, full check green
+- [x] Commit `feat(tray): icons for the tray`
 
 ### Task T2: `TrayIcon` capability and the Windows adapter (deep review)
 
@@ -159,9 +159,9 @@ Shared files: `platform/base.py` (T2 only), `cli.py` and `bundle_commands.py` (T
 
 **Deep review probes:** cancel during a shown menu (the menu's modal loop) still stops within `stop_timeout_s` plus the menu's close; a `show` after cancel does nothing and does not raise; the window procedure never raises into Windows (every handler wrapped); no handle leaks across 100 `show` calls with two alternating paths.
 
-- [ ] Tests first, red
-- [ ] Implement, full check green
-- [ ] Commit `feat(platform): tray icon capability with a Windows adapter`
+- [x] Tests first, red
+- [x] Implement, full check green
+- [x] Commit `feat(platform): tray icon capability with a Windows adapter`
 
 ### Task T3: Login identity, quit marker, `start()`, CLI (deep review)
 
@@ -193,9 +193,9 @@ Shared files: `platform/base.py` (T2 only), `cli.py` and `bundle_commands.py` (T
 
 **Deep review probes:** no path makes `run` exit 0 without a marker that equals a non-`None` login; a marker from another login never survives a start; `install-service`, `bundle-install`, `ui` and `settings` each leave no marker behind on success; the marker file is written only by T4's quit path (grep).
 
-- [ ] Tests first, red
-- [ ] Implement, full check green
-- [ ] Commit `feat(cli): quit until the next login (marker, start, shortcuts)`
+- [x] Tests first, red
+- [x] Implement, full check green
+- [x] Commit `feat(cli): quit until the next login (marker, start, shortcuts)`
 
 ### Task T4: `DesktopShell` and the loader
 
@@ -224,9 +224,9 @@ Shared files: `platform/base.py` (T2 only), `cli.py` and `bundle_commands.py` (T
 - `core/test_loader.py`: `test_missing_capability_with_implicit_section_is_ok`, `test_missing_capability_with_explicit_section_is_not_ok`, `test_build_modules_passes_declared_core_services_only`.
 - `test_app.py`: `test_daemon_provides_desktop_shell_to_modules_that_ask` (a test module with `optional_requires=(DESKTOP_SHELL,)` receives it; one without does not).
 
-- [ ] Tests first, red
-- [ ] Implement, full check green
-- [ ] Commit `feat(core): desktop shell service for modules`
+- [x] Tests first, red
+- [x] Implement, full check green
+- [x] Commit `feat(core): desktop shell service for modules`
 
 ### Task T5: Module `tray` and docs
 
@@ -258,17 +258,17 @@ Shared files: `platform/base.py` (T2 only), `cli.py` and `bundle_commands.py` (T
 - `test_view.py`: `test_before_health`, `test_connected_display_no_errors`, `test_searching_display`, `test_disabled_display`, `test_permission_problem_is_an_error`, `test_version_problem_is_an_error`, `test_error_lines_use_labels_in_order`, `test_tooltip_counts_and_plurals` (1, 2, 4, 5, 12, 22), `test_icon_paths`, `test_default_icons_exist`.
 - `test_runner.py` (a fake `TrayIcon`, a real `StateStore`, a fake shell): `test_shows_current_health_at_start`, `test_updates_on_health_change_only_when_different`, `test_ignores_other_topics`, `test_open_commands_call_shell`, `test_command_error_logged_and_menu_stays`, `test_quit_calls_shell`, `test_tray_error_retried_after_delay`, `test_stop_cancels`, `test_build_without_shell_is_empty`.
 
-- [ ] Tests first, red
-- [ ] Implement, docs, full check green
-- [ ] Commit `feat(tray): tray icon module` (docs in the same commit or `docs(tray): …`)
+- [x] Tests first, red
+- [x] Implement, docs, full check green
+- [x] Commit `feat(tray): tray icon module` (docs in the same commit or `docs(tray): …`)
 
 ### Task T6: Installer for the live checks
 
 **Runs on:** pc30/Linux.
 
-- [ ] `feat/windows-tray` with `main` merged if `main` moved; full check green.
-- [ ] `uv run python tools/windows_installer/build.py` (Docker image rebuilt by the script: about a minute more, the image was removed on 2026-11-03); the installer `daemon/dist/zerknij-setup-0.1.0+<sha>.exe`, SHA-256 recorded.
-- [ ] Branch `test/windows-tray` from `feat/windows-tray` with `zerknij-test/` holding the installer and a `README.md` (the T7 steps, the SHA-256, the privacy rules, "never merge this branch"); push; tell the user what to do on the Latitude.
+- [x] `feat/windows-tray` with `main` merged if `main` moved; full check green.
+- [x] `uv run python tools/windows_installer/build.py` (Docker image rebuilt by the script: about a minute more, the image was removed on 2026-11-03); the installer `daemon/dist/zerknij-setup-0.1.0+<sha>.exe`, SHA-256 recorded.
+- [x] Branch `test/windows-tray` from `feat/windows-tray` with `zerknij-test/` holding the installer and a `README.md` (the T7 steps, the SHA-256, the privacy rules, "never merge this branch"); push; tell the user what to do on the Latitude.
 
 ### Task T7: Live checks (user)
 
@@ -305,10 +305,10 @@ Shared files: `platform/base.py` (T2 only), `cli.py` and `bundle_commands.py` (T
 
 **Runs on:** pc30/Linux.
 
-- [ ] T7's commits cherry-picked onto `feat/windows-tray` without `zerknij-test/`; `main` merged if it moved; full check green; `git merge --ff-only feat/windows-tray` on `main`, `git push`.
-- [ ] pc30: `uv sync` in the main checkout, `uv run zerknij install-service`; `doctor` unchanged except the one ✔ "moduł tray" line.
-- [ ] Close #59, then #57, each with a comment naming the merge commit and `docs/verification.md` "Windows: ikona w zasobniku" (`gh issue comment`, then `gh issue close`); set both to Done in the GitHub Project "Road to public" with `gh api graphql`. Check first that #57 has no other open sub-issue.
-- [ ] Remove the merged worktrees; delete `test/windows-tray` (on origin too) after asking the user.
+- [x] T7's commits cherry-picked onto `feat/windows-tray` without `zerknij-test/`; `main` merged if it moved; full check green; `git merge --ff-only feat/windows-tray` on `main`, `git push`.
+- [x] pc30: `uv sync` in the main checkout, `uv run zerknij install-service`; `doctor` unchanged except the one ✔ "moduł tray" line.
+- [x] Close #59, then #57, each with a comment naming the merge commit and `docs/verification.md` "Windows: ikona w zasobniku" (`gh issue comment`, then `gh issue close`); set both to Done in the GitHub Project "Road to public" with `gh api graphql`. Check first that #57 has no other open sub-issue.
+- [ ] Remove the merged worktrees; delete `test/windows-tray` (on origin too) after asking the user. (Worktrees removed 2026-11-05; the branch waits for the user.)
 
 ---
 
