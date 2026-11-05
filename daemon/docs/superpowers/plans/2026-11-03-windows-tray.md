@@ -308,7 +308,7 @@ Shared files: `platform/base.py` (T2 only), `cli.py` and `bundle_commands.py` (T
 - [x] T7's commits cherry-picked onto `feat/windows-tray` without `zerknij-test/`; `main` merged if it moved; full check green; `git merge --ff-only feat/windows-tray` on `main`, `git push`.
 - [x] pc30: `uv sync` in the main checkout, `uv run zerknij install-service`; `doctor` unchanged except the one ✔ "moduł tray" line.
 - [x] Close #59, then #57, each with a comment naming the merge commit and `docs/verification.md` "Windows: ikona w zasobniku" (`gh issue comment`, then `gh issue close`); set both to Done in the GitHub Project "Road to public" with `gh api graphql`. Check first that #57 has no other open sub-issue.
-- [ ] Remove the merged worktrees; delete `test/windows-tray` (on origin too) after asking the user. (Worktrees removed 2026-11-05; the branch waits for the user.)
+- [x] Remove the merged worktrees; delete `test/windows-tray` (on origin too) after asking the user.
 
 ---
 
