@@ -297,9 +297,9 @@ Shared files: `platform/base.py` (T2 only), `cli.py` and `bundle_commands.py` (T
 | LT10 | Display scale 150 % (Settings → Ekran), then 100 % | the icon is sharp at both (the 24 px and 16 px images) | blurred: record; ask whether to add sizes |
 | LT11 | The board connected (if the user wants): the menu line "Ekran: podłączony (COMn)" | as expected | skipped without the board |
 
-- [ ] Setup; record LT1–LT11 in "Live check results" and in `docs/verification.md` "Windows: ikona w zasobniku"; fixes as `fix(…): …` (rebuilt on pc30 per T6, copied again by the user)
-- [ ] Restore part B: the checkout back on the branch the Latitude used before, `install-service`, the backup by the user
-- [ ] Commit `docs(tray): live check results (T7)` on `test/windows-tray` (only `daemon/` files), push
+- [x] Setup; record LT1–LT11 in "Live check results" and in `docs/verification.md` "Windows: ikona w zasobniku"; fixes as `fix(…): …` (rebuilt on pc30 per T6, copied again by the user)
+- [x] Restore part B: the checkout back on the branch the Latitude used before, `install-service`, the backup by the user
+- [x] Commit `docs(tray): live check results (T7)` on `test/windows-tray` (only `daemon/` files), push
 
 ### Task T8: Merge and close
 
@@ -318,3 +318,9 @@ Filled by T7 (date, machine, result, fallback chosen).
 
 | # | Task | Result | Fallback used |
 |---|---|---|---|
+| Setup | T7 | 2026-11-05, Latitude (`DESKTOP-GQ2VCJ5`), `feat/windows-tray` at d949df9: 4419 passed, 171 skipped, 1 failed: `test_a_fresh_thread_has_no_com` (from the installer's COM fix) found COM working on a new thread, because a live thread of an earlier test holds the multithreaded apartment (implicit MTA); passes on its own. The test now skips in that case (commit on `test/windows-tray`). | test fixed |
+| LT1 | T7 | 2026-11-05, Windows Sandbox, installer `0.1.0+23e228a` (SHA-256 checked): "Z" icon right after the install (`tray_icon_added` 0.5 s after `daemon_started`), tooltip "Zerknij: ekran brak płytki" (user). | none |
+| LT2 | T7 | 2026-11-05, Sandbox: `api.open-meteo.com` blocked in `hosts` (the weather URL is not configurable; geocoding still reachable): red icon and the menu line as expected (user). The Sandbox log read at 12:37Z did not show it yet; the user confirmed it afterwards. | none |
+| LT3 | T7 | 2026-11-05: reported ✔ by the user ("Otwórz ekran", "Otwórz ustawienia"); not visible in the log (opening does not log). | none |
+| LT4 | T7 | 2026-11-05: icon gone and the daemon stopped (user). The Sandbox log read at 12:37Z did not show it yet; the user confirmed it afterwards. | none |
+| LT5–LT11 | T7 | 2026-11-05: reported ✔ by the user without details after the session (shortcut start, Explorer restart, upgrade, sign-out, quit and sign-in, scaling, board line). | none |

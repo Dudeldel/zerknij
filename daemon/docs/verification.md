@@ -464,10 +464,21 @@ Plan `docs/superpowers/plans/2026-11-02-windows-installer.md` (task I6; probes i
 
 ## Windows: ikona w zasobniku
 
-Plan `docs/superpowers/plans/2026-11-03-windows-tray.md` (task T7; part A in Windows Sandbox with the installer, part B on the Latitude from the checkout).
+Plan `docs/superpowers/plans/2026-11-03-windows-tray.md` (task T7; details in its "Live check results"). 2026-11-05, Latitude: part A in Windows Sandbox with the installer `0.1.0+23e228a`, part B on the Latitude from the checkout.
 
 | # | Check | Expected | Result |
 |---|---|---|---|
+| LT1 | Install, panel open | "Z" icon within 10 s; tooltip "Zerknij: ekran …" | ✔ icon at once (`tray_icon_added` 0.5 s after `daemon_started`), "Zerknij: ekran brak płytki" |
+| LT2 | A failing source (weather unreachable) | red icon, "Pogoda: błąd", the tooltip counts it | ✔ (user; the Sandbox log read at 12:37Z did not show it yet) |
+| LT3 | "Otwórz ekran", "Otwórz ustawienia" | display and panel open | ✔ (user) |
+| LT4 | "Zakończ", 3 min | icon gone, `daemon_stopped`, `quit_marker_skip` each minute | ✔ (user; the Sandbox log read at 12:37Z did not show it yet) |
+| LT5 | Start menu "Zerknij – ustawienia" after LT4 | daemon, panel and icon back | ✔ (user, no details) |
+| LT6 | Explorer restarted | icon back within 5 s | ✔ (user, no details) |
+| LT7 | "Zakończ", then the installer again | `bundle-install: 0`, icon back | ✔ (user, no details) |
+| LT8 | Sign out and in | icon after login | ✔ (user, no details) |
+| LT9 | "Zakończ", sign out and in | daemon and icon back | ✔ (user, no details) |
+| LT10 | Scale 150 %, then 100 % | icon sharp at both | ✔ (user, no details) |
+| LT11 | The board connected | "Ekran: podłączony (COMn)" | ✔ (user, no details) |
 
 ## Linux: ikona w zasobniku
 
