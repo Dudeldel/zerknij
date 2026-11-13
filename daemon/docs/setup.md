@@ -47,7 +47,7 @@ Everything up to [Windows 11](#windows-11) is about Linux. The Windows 11 sectio
 
 ## Config version 2
 
-`config.yaml` and `secrets.yaml` start with `version: 2`. The core keys (`api`, `privacy`, `logging`, `ui`, `display_usb`) stay at the top level; every other key is a section owned by one module (`weather`, `atlassian`, `google`, `claude`, `browser`, `mail`, `media`, `discord`, `macros`). Compared to version 1 (files without `version`):
+`config.yaml` and `secrets.yaml` start with `version: 2`. The core keys (`api`, `privacy`, `logging`, `ui`, `display_usb`, `layout`) stay at the top level; every other key is a section owned by one module (`weather`, `atlassian`, `google`, `claude`, `browser`, `mail`, `media`, `discord`, `macros`). Compared to version 1 (files without `version`):
 
 - `jira`, `bitbucket`, `dev_repo` and `branch` moved under `atlassian`;
 - `calendar`, `chat` and `tasks` moved under `google`, next to `accounts`;
@@ -404,7 +404,7 @@ The station's display is the `display/` directory of this repo (C on LVGL, in th
    ```
    A Chrome window in app mode, 800×480. The token reaches Chrome through the file `~/.local/state/zerknij/ui-start.html` (0600) with a redirect, not through process arguments. After every rebuild of the display it is enough to reload the window (Ctrl+R); no service restart needed.
 
-The display scrolls every 15 s (Start, Communication, Work, Claude, Music, Macros), a touch pauses scrolling for 60 s. While the computer is locked it shows only a dimmed clock.
+The display scrolls through the layout's screens every 15 s (the default layout's, see "Layout"), a touch pauses scrolling for 60 s. While the computer is locked it shows only a dimmed clock.
 
 ### Troubleshooting (display)
 
@@ -413,6 +413,84 @@ The display scrolls every 15 s (Start, Communication, Work, Claude, Music, Macro
 - **"Brak połączenia z daemonem"** (no connection to the daemon): the service is not running (`systemctl --user status zerknij`) or the token in the window URL is stale (e.g. after deleting `api_token`); close the window and run `uv run zerknij ui` again. After the service starts the display reconnects by itself within a few seconds.
 - **"Brak tokenu: otwórz przez zerknij ui"** (no token): the page was opened without a token in the URL (e.g. a hand-typed `http://127.0.0.1:8765/ui/`). Open the display with `uv run zerknij ui`.
 - **"Nie można uruchomić ekranu"** (the display could not start): the browser did not start the program (e.g. a corrupt or incomplete `index.html` during a build). Rebuild the display and reload the window.
+
+## Layout
+
+The screens of the display come from the daemon's topic `layout`: a top bar of counters and up to eight screens (tabs), each a set of widgets on a grid of 6 columns by 4 rows. Without a `layout` key in `config.yaml` the daemon composes the default layout (below); a `layout` key replaces it completely, nothing is merged. The daemon reads the key at start, so a change needs a restart (`systemctl --user restart zerknij`), and an invalid key stops the daemon like any other config error. The settings panel has no form for `layout` and keeps the key when it saves.
+
+```yaml
+layout:
+  bar: [mail, jira, {counter: example}]    # up to 6 counters of the top bar
+  screens:                                  # 1 to 8 screens, in the order of the tabs
+    - name: Start                           # the tab's label, 1 to 24 characters
+      icon: schedule                        # a macro icon name (protocol/macro_icons.json)
+      color: orange                         # optional, one of the macro colors
+      widgets:
+        - {type: meeting_next, at: [0, 0], size: [3, 2]}
+        - {type: weather_now, at: [3, 0], size: [3, 2]}
+        - {type: list, at: [0, 2], size: [6, 2], options: {topic: example}}
+```
+
+- **Grid and placement.** `at: [column, row]` is the top-left cell (columns 0 to 5, rows 0 to 3), `size: [columns, rows]` the cells the widget covers; it must fit inside the 6×4 grid, and widgets of one screen must not overlap (touching is fine). Every widget has its `type`, `at` and `size`; `options` only where the table says so. A screen has `name`, `icon` and `widgets` (an empty list is allowed), and `color` is optional; `bar` and `screens` are both required.
+- **Colors** are `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan` and `orange`; **icons** are the names in `protocol/macro_icons.json`, the same as for macros.
+- **Bar counters.** A bar entry is one of `mail`, `chats` (Google Chat and Discord together), `messengers`, `jira`, `bitbucket`, or `{counter: <topic>}` for the `counter` view of a module's topic (`view.<topic>.counter`, "Views and widgets" in `docs/modules.md`). An entry whose topic is off (or has no such view) is left out of the bar. The layout gives each counter the first screen with an available widget of its topic (what a tap on the counter shows), if any. Weather and the microphone are the bar's fixed part and not in `bar`.
+- **A widget whose module is off** or whose `type` is unknown is not an error: the layout marks it unavailable (`module_off`, `unknown_type`). A `type: list`, `value` or `counter` with a `topic` that has no such view is likewise unavailable, not a config error.
+
+Widget types, sizes `columns×rows` (minimum and maximum) and options:
+
+| Type | Module | Topics | Options | Min | Max |
+|---|---|---|---|---|---|
+| `meeting_next` | google | `calendar` | | 3×2 | 6×2 |
+| `meetings_today` | google | `calendar` | | 3×2 | 6×4 |
+| `tasks` | google | `tasks` | | 2×3 | 6×4 |
+| `weather_now` | weather | `weather` | | 3×2 | 6×4 |
+| `weather_hours` | weather | `weather` | | 3×2 | 6×2 |
+| `mail` | mail | `mail` | | 3×2 | 6×4 |
+| `chats` | core | `chat`, `discord` | | 3×2 | 6×4 |
+| `messenger` | browser | `messengers` | `app`: `messenger` or `whatsapp` | 3×2 | 6×4 |
+| `jira` | atlassian | `jira` | | 2×3 | 6×4 |
+| `bitbucket` | atlassian | `bitbucket` | | 2×3 | 6×4 |
+| `agent_usage` | core | `claude_usage` or `codex_usage` | `agent`: `claude` or `codex` | 3×2 | 6×4 |
+| `agent_sessions` | core | `claude_sessions` or `codex_sessions` | `agent`: `claude` or `codex` | 3×2 | 6×4 |
+| `cpu`, `memory`, `temperature`, `network` | system | `system` | | 2×2 | 6×4 |
+| `disk` | system | `system` | | 2×1 | 6×1 |
+| `processes` | system | `system` | | 2×3 | 3×4 |
+| `player` | media | `media` | | 4×3 | 6×4 |
+| `mic` | mic | `mic` | | 2×1 | 6×1 |
+| `macros` | macros | `macros` | | 2×2 | 6×4 |
+| `list` | core | `view.<topic>.list` | `topic` (required) | 2×2 | 6×4 |
+| `value` | core | `view.<topic>.value` | `topic` (required) | 1×1 | 3×2 |
+| `counter` | core | `view.<topic>.counter` | `topic` (required) | 1×1 | 2×2 |
+
+The generic `list`, `value` and `counter` show a view a module declares for its topic. Today the weather module has a `value` view (`options: {topic: weather}`); the module template shows how a module declares one ("Views and widgets" in `docs/modules.md`).
+
+**Errors.** A mistake in `layout` stops `run` and shows in `doctor` as a config error with the place (`layout.screens.0.widgets.1`) and its text; an unknown key, a wrong type or a wrong option are reported like any other config error. The layout's own codes:
+
+| Code | Place | Text (pl) |
+|---|---|---|
+| `core.error.layout_outside` | the widget | "widżet wychodzi poza siatkę 6×4" |
+| `core.error.layout_overlap` | the later widget | "widżet zachodzi na wcześniejszy widżet" |
+| `core.error.layout_size` | the widget's `size` | "rozmiar … poza zakresem … dla widgetu …" |
+| `core.error.layout_screens` | `screens` | "ekranów musi być od 1 do 8" |
+| `core.error.layout_bar` | `bar` or the entry | "pasek: najwyżej 6 pozycji, każda to mail, chats, messengers, jira, bitbucket albo licznik modułu" |
+| `core.error.layout_icon` | the screen's `icon` | "nieznana ikona …; dozwolone: …" |
+| `core.error.layout_color` | the screen's `color` | "nieznany kolor …; dozwolone: …" |
+
+**The default layout** (no `layout` key) is today's seven screens, each with the widgets of the modules that are enabled, and the bar's counters of the enabled topics (`mail`, `chats`, `messengers`, `jira`, `bitbucket`, in this order). A screen with no widget left is dropped.
+
+| Screen (icon) | Widgets |
+|---|---|
+| "Start" (`schedule`) | `meeting_next`, `meetings_today`, `weather_now`, `weather_hours` |
+| "Komunikacja" (`forum`) | `mail`, `chats`, `messenger` (`messenger`), `messenger` (`whatsapp`) |
+| "Praca" (`confirmation_number`) | `jira`, `bitbucket`, `tasks` |
+| "Agenci" (`smart_toy`) | `agent_usage` and `agent_sessions` of Claude, then of Codex |
+| "Komputer" (`memory`) | `cpu`, `memory`, `temperature`, `network`, `disk`, `processes` (all `system`, so all or none) |
+| "Muzyka" (`music_note`) | `player`, `mic` |
+| "Makra" (`bolt`) | `macros` |
+
+With every widget of a screen present, each has its place from the screen's full arrangement (for "Start": four 3×2 quarters). With some missing, the remaining ones share the screen: one fills it (6×4), two are 3×4 each, three are 2×4 each, four are 3×2 each, in the screen's order; a widget is clamped to its maximum size, and when a share would be smaller than a widget's minimum the next larger arrangement is used with its extra places left empty, and when even the four-widget arrangement does not fit the minimums, the widgets keep their places from the screen's full arrangement. The topic `layout` of `uv run zerknij state layout` shows the result with every widget's topics and availability.
+
+Writing a `layout` key replaces the default: the screens, their order and the bar are then exactly what the key says, including widgets of modules that are off (unavailable, see above).
 
 ## USB display (ESP32-S3)
 

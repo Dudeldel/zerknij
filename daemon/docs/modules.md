@@ -179,6 +179,61 @@ The lock policy (`TopicSpec.lock`) decides what leaves the daemon while the sess
 
 The module's own events (other than `new_item`) are declared in the manifest's `events` as `EventSpec(kind, locked_fields)`, emitted with `ctx.events.emit(kind, data)`, and keep only the scalar fields in `EventSpec.locked_fields` while locked (none by default). Locked fields are pinned in `PINNED_EVENT_FIELDS` of the same test.
 
+### Views and widgets
+
+The display draws screens from the layout (`docs/setup.md`, "Layout"): a grid of widgets, each bound to topics. A module takes part in two ways, both optional.
+
+**A view** lets the generic widgets `list`, `value` and `counter` show the module's topic without display code. `TopicSpec.views` maps a shape (`list`, `value` or `counter`) to a function from the topic's validated model to that shape's model (`ListView`, `ValueView`, `CounterView` in `src/zerknij/core/views.py`). The catalog derives a topic `view.<topic>.<shape>` from each entry; it is registered, listed in `hello` and in snapshots like any topic, also when no layout uses it. The core publishes it (`ViewPublisher`), so a module has no source for it:
+
+- It is volatile (recomputed from the source, never saved) and mirrors the source's `status`, `updated_at` and error (`disabled` and `error` included); it is not listed in `health`.
+- It has the source's lock policy: a `visible` source gives a `visible` view, a `hidden` one a `hidden` view, and a `counter` source a `counter` view, whose count the publisher takes from the source's `count` function and puts into the view's `count`, overwriting what the function set (a `counter`-shape function still sets `count`, which that shape requires; `list` and `value` views leave it empty).
+- A function that raises, or returns another model, makes the view `error` with the constant message `Widok: <exception class>`, never topic content. The text limits are in `src/zerknij/core/views.py` (`TEXT_CHARS`, `HEADER_CHARS`, `BADGE_CHARS`, `MAX_ITEMS`): a longer text fails validation, so cut free text with `preview(text, TEXT_CHARS)` and the items with `MAX_ITEMS`.
+- A list item's `action` is a `ViewAction(name, params)` that a tap runs through the action registry as any action (`params` at most 128 bytes as JSON); a name no module registered is dropped from the item (and logged once as `view_action_unknown`). An item's `icon` is a macro icon name (`protocol/macro_icons.json`).
+- A topic of a module must not start with `view.`.
+
+The weather module declares a `value` view, the current temperature rounded with the description (`src/zerknij/modules/weather/__init__.py`):
+
+```python
+from zerknij.core.modules import TopicSpec
+from zerknij.core.preview import preview
+from zerknij.core.views import TEXT_CHARS, ValueView
+
+
+def weather_value(data: WeatherData) -> ValueView:
+    return ValueView(
+        label="Pogoda",
+        value=f"{_round_temp(data.temp_c)}°",
+        detail=preview(data.description, TEXT_CHARS),
+    )
+
+
+TopicSpec("weather", WeatherData, lock="visible", views={"value": weather_value})
+```
+
+The derived topic is `view.weather.value`; a layout shows it with `{type: value, options: {topic: weather}}`. The template declares a `list` view (`example_list` in `src/zerknij/modules/_template/__init__.py`) on its counter topic: each item carries a `ViewAction` for `example.open`, and while locked the view has only the topic's count. A module's `counter` view can also stand in the layout's top bar, `bar: [{counter: <topic>}]`.
+
+**A widget** is a screen part with a type name the layout refers to, declared in `Module.widgets` as a `WidgetSpec`:
+
+- `type`: unique across the core and every module (a type declared twice is an error in `full_catalog()`), e.g. `weather_now`.
+- `topics`: a function from the widget's options to the topics it reads; `fixed_topics("weather")` for a widget that always reads the same ones. The widget is available when at least one of them is registered and not `disabled`; otherwise the layout marks it `module_off`.
+- `min_size` and `max_size`: `(columns, rows)` on the 6×4 grid; the layout rejects a size outside the range (`core.error.layout_size`).
+- `options`: a `Strict` model of the widget's options (the layout validates them with it), or `None` for a widget without options.
+- `defaults`: `DefaultPlacement(screen, order, options)` puts the widget on a default screen (`start`, `comm`, `work`, `agents`, `system`, `music` or `macros`) at position `order` among that screen's widgets. Without it the widget appears only when the user's layout names it.
+
+```python
+from zerknij.core.modules import DefaultPlacement, WidgetSpec, fixed_topics
+
+WidgetSpec(
+    "weather_hours",
+    fixed_topics("weather"),
+    (3, 2),
+    (6, 2),
+    defaults=(DefaultPlacement("start", 3),),
+)
+```
+
+The widgets of the built-in modules and the core's own (`chats`, `agent_usage`, `agent_sessions`, `list`, `value`, `counter`; `src/zerknij/layout/core_widgets.py`) are listed in `docs/setup.md`. A widget that spans several modules' topics belongs in the core. The daemon only declares the type, its sizes and topics; what the display draws for a type is display code, except for the generic widgets, which draw any view.
+
 ## 6. Actions
 
 Register actions in `build` with `ctx.registry.register(name, ParamsModel, handler)` (`src/zerknij/core/actions.py`; default timeout 30 s, `timeout_s=` to change it):
@@ -279,6 +334,7 @@ The samples in `protocol/samples/` are written by hand (`json.dumps(indent=2, en
 - `protocol/samples/hello.json`: the topic in `topics`, at its position in the daemon's order.
 - The `health` topic's `data.sources`: an entry for the new topic in `protocol/samples/snapshot_active.json`, `protocol/samples/snapshot_locked.json` and `protocol/samples/topic_health_ok.json` (the order of `sources` is free; append it).
 - `protocol/samples/snapshot_active.json`: the same state; `protocol/samples/snapshot_locked.json`: what `PrivacyGate` makes of it while locked (section 5).
+- For a module with `views`: no `health` entry (a view is not a source), but the derived topics are in `hello.json` and `protocol/samples/snapshot_active.json`, and `protocol/samples/snapshot_locked.json` has what the gate makes of them; a sample per shape (`topic_view.weather.value_ok.json`, `topic_view_list_ok.json`) as for a topic. The `layout` topic's data lists the topics each widget reads: a new widget type with `defaults` changes `protocol/samples/topic_layout_ok.json`, the default layout of every module on.
 - For an event of the module: an `event_*.json` sample (and its locked form when it has locked fields) and its entry in `EVENT_KEYS`.
 
 `tests/test_protocol_samples.py` checks the samples against the models and the privacy projection; update the file count in `tests/test_protocol_samples.py::test_samples_exist` and the topic count in `tests/test_protocol_samples.py::test_hello_lists_all_topics_in_daemon_order`.
@@ -359,6 +415,7 @@ The settings panel shows texts in Polish and English (`ui.language`, default `pl
 [ ] 4. Error messages from constants only, tested with a marker in the response
 [ ] 5. Topic model, source (PollingSource or EventSource), max_items, new_item, volatile decided
 [ ] 5. Lock policy decided; tests/core/test_privacy.py pinned sets updated in the same commit
+[ ] 5. Views (TopicSpec.views) and widgets (Module.widgets) only if the generic or a dedicated widget should show the topic
 [ ] 6. Actions named <id>.<verb>, parameter model, constant ActionError texts, services via ctx.service
 [ ] 7. Services in contracts/ only when a second module needs them; provides/requires/optional_requires
 [ ] 8. requires_platform or optional_platform; no zerknij.platform.linux import
