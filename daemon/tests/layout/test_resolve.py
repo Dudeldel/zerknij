@@ -109,7 +109,8 @@ def test_resolve_generic_without_view() -> None:
         False,
         "module_off",
     )
-    data = resolved(config)
+    without_view = ALL_TOPICS - {"view.weather.value"}
+    data = resolved(config, enabled=without_view, registered=without_view)
     assert data.screens[0].widgets[0].reason == "module_off"
 
 
@@ -181,5 +182,6 @@ def test_topics_list() -> None:
     # The fixed bar's topics only when they are on.
     assert "mic" not in resolved(config, enabled=ALL_TOPICS - {"mic"}).topics
     default = resolved(None, enabled=topics, registered=topics)
-    assert set(default.topics) == ALL_TOPICS - ALWAYS
+    # The default layout has no generic widgets, so it needs no view topics.
+    assert set(default.topics) == {t for t in ALL_TOPICS - ALWAYS if not t.startswith("view.")}
     assert not set(default.topics) & ALWAYS
