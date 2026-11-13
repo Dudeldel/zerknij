@@ -2,7 +2,15 @@
 
 from functools import partial
 
-from zerknij.core.modules import Module, ModuleContext, ModuleParts, TopicSpec
+from zerknij.core.modules import (
+    DefaultPlacement,
+    Module,
+    ModuleContext,
+    ModuleParts,
+    TopicSpec,
+    WidgetSpec,
+    fixed_topics,
+)
 from zerknij.core.sections import SecretsModel
 from zerknij.modules.weather.checks import check_weather
 from zerknij.modules.weather.client import OpenMeteoClient
@@ -28,5 +36,21 @@ MODULE: Module[WeatherConfig, SecretsModel] = Module(
     section=WEATHER_SECTION,
     build=_build,
     topics=(TopicSpec("weather", WeatherData, lock="visible"),),
+    widgets=(
+        WidgetSpec(
+            "weather_now",
+            fixed_topics("weather"),
+            (3, 2),
+            (6, 4),
+            defaults=(DefaultPlacement("start", 2),),
+        ),
+        WidgetSpec(
+            "weather_hours",
+            fixed_topics("weather"),
+            (3, 2),
+            (6, 2),
+            defaults=(DefaultPlacement("start", 3),),
+        ),
+    ),
     setup=SETUP,
 )

@@ -2,7 +2,7 @@
 
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.contracts.browser import URL_OPENER
-from zerknij.core.modules import TopicSpec
+from zerknij.core.modules import DefaultPlacement, TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.atlassian import ATLASSIAN_SECTION, MODULE, _bitbucket_count, _jira_count
 from zerknij.modules.atlassian.bitbucket import BitbucketData
@@ -57,3 +57,13 @@ def test_registered() -> None:
 
 JIRA = {"site": "https://demo.atlassian.net", "statuses": ["Draft"]}
 BITBUCKET = {"workspace": "demo-ws", "repos": ["alpha"]}
+
+
+def test_manifest_widgets() -> None:
+    assert [
+        (w.type, w.topics({}), w.min_size, w.max_size, w.options, w.defaults)
+        for w in MODULE.widgets
+    ] == [
+        ("jira", ("jira",), (2, 3), (6, 4), None, (DefaultPlacement("work", 0),)),
+        ("bitbucket", ("bitbucket",), (2, 3), (6, 4), None, (DefaultPlacement("work", 1),)),
+    ]

@@ -1,7 +1,15 @@
 """Thunderbird: the extension hub, the `mail` topic and the `mail.open` action."""
 
 from zerknij.contracts.browser import URL_OPENER
-from zerknij.core.modules import Module, ModuleContext, ModuleParts, TopicSpec
+from zerknij.core.modules import (
+    DefaultPlacement,
+    Module,
+    ModuleContext,
+    ModuleParts,
+    TopicSpec,
+    WidgetSpec,
+    fixed_topics,
+)
 from zerknij.core.sections import SecretsModel
 from zerknij.modules.mail.actions import register_mail_actions
 from zerknij.modules.mail.config import MAIL_SECTION, MailConfig
@@ -30,6 +38,15 @@ MODULE: Module[MailConfig, SecretsModel] = Module(
     # M5 (Thunderbird): sum of unread in the Odebrane (Inbox) folders of the accounts from the
     # config.
     topics=(TopicSpec("mail", MailData, lock="counter", count=_mail_count),),
+    widgets=(
+        WidgetSpec(
+            "mail",
+            fixed_topics("mail"),
+            (3, 2),
+            (6, 4),
+            defaults=(DefaultPlacement("comm", 0),),
+        ),
+    ),
     requires=(URL_OPENER,),
     # Enables the module, waits for the add-on, then chooses the accounts it reports.
     setup=MAIL_SETUP,

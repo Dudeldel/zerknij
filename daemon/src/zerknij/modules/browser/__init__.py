@@ -1,9 +1,19 @@
 """Chrome: the extension hub, the URL opener with the Chrome fallback, messengers and Meet."""
 
-from typing import Any
+from typing import Any, Literal
 
 from zerknij.contracts.browser import BROWSER_TABS, MEET_JOIN, URL_OPENER
-from zerknij.core.modules import EventSpec, Module, ModuleContext, ModuleParts, TopicSpec
+from zerknij.core.model import Strict
+from zerknij.core.modules import (
+    DefaultPlacement,
+    EventSpec,
+    Module,
+    ModuleContext,
+    ModuleParts,
+    TopicSpec,
+    WidgetSpec,
+    fixed_topics,
+)
 from zerknij.core.sections import SecretsModel
 from zerknij.modules.browser.config import BROWSER_SECTION, BrowserConfig
 from zerknij.modules.browser.hub import BrowserHub, ExtensionUrlOpener
@@ -44,6 +54,12 @@ def _build(ctx: ModuleContext[BrowserConfig, SecretsModel]) -> ModuleParts:
     )
 
 
+class MessengerOptions(Strict):
+    """Options of the `messenger` widget: which messenger it shows."""
+
+    app: Literal["messenger", "whatsapp"]
+
+
 MODULE: Module[BrowserConfig, SecretsModel] = Module(
     id="browser",
     name="Przeglądarka",
@@ -52,6 +68,19 @@ MODULE: Module[BrowserConfig, SecretsModel] = Module(
     build=_build,
     # M4: sum of unread counts from the tab titles of both messengers.
     topics=(TopicSpec("messengers", MessengersData, lock="counter", count=_messengers_count),),
+    widgets=(
+        WidgetSpec(
+            "messenger",
+            fixed_topics("messengers"),
+            (3, 2),
+            (6, 4),
+            MessengerOptions,
+            defaults=(
+                DefaultPlacement("comm", 2, {"app": "messenger"}),
+                DefaultPlacement("comm", 3, {"app": "whatsapp"}),
+            ),
+        ),
+    ),
     # No locked fields: stripped while locked.
     events=(EventSpec("meet.autojoin_failed"),),
     requires_platform=frozenset({Capability.AppLauncher}),

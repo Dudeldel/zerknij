@@ -1,6 +1,6 @@
 """Manifest of the media module, asserted field by field."""
 
-from zerknij.core.modules import TopicSpec
+from zerknij.core.modules import DefaultPlacement, TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.media import MODULE
 from zerknij.modules.media.config import MEDIA_SECTION, MediaConfig
@@ -29,3 +29,12 @@ def test_manifest() -> None:
 def test_registered() -> None:
     # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
     assert MODULE in BUILTIN_MODULES
+
+
+def test_manifest_widgets() -> None:
+    assert [
+        (w.type, w.topics({}), w.min_size, w.max_size, w.options, w.defaults)
+        for w in MODULE.widgets
+    ] == [
+        ("player", ("media",), (4, 3), (6, 4), None, (DefaultPlacement("music", 0),)),
+    ]

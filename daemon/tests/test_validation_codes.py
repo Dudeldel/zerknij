@@ -113,6 +113,14 @@ CONFIG_CASES: dict[str, dict[str, Any]] = {
     "core.error.layout_color": {
         "layout": {"bar": [], "screens": [{**LAYOUT_SCREEN, "color": "nope"}]}
     },
+    "core.error.layout_size": {
+        "layout": {
+            "bar": [],
+            "screens": [
+                {**LAYOUT_SCREEN, "widgets": [{"type": "cpu", "at": [0, 0], "size": [1, 1]}]}
+            ],
+        }
+    },
     "core.error.config_version": {"version": 3},
     "core.error.config_version_type": {"version": "2"},
     "atlassian.error.https_base_url": _jira(site="http://example.com"),

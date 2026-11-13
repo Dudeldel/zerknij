@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from zerknij.core.modules import TopicSpec
+from zerknij.core.modules import DefaultPlacement, TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.mic import MODULE
 from zerknij.modules.mic.config import MIC_SECTION, MicConfig
@@ -38,3 +38,12 @@ def test_section_has_no_settings() -> None:
 def test_registered() -> None:
     # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
     assert MODULE in BUILTIN_MODULES
+
+
+def test_manifest_widgets() -> None:
+    assert [
+        (w.type, w.topics({}), w.min_size, w.max_size, w.options, w.defaults)
+        for w in MODULE.widgets
+    ] == [
+        ("mic", ("mic",), (2, 1), (6, 1), None, (DefaultPlacement("music", 1),)),
+    ]

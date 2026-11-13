@@ -1,14 +1,23 @@
 """The `layout` key of `config.yaml`: a bar of counters and screens of widgets on a 6x4 grid.
 
-This is the structure and the grid geometry only; what a widget type allows (its sizes and
-options) is checked against the widget catalog, not here: any `type` string passes.
+Besides the structure and the grid geometry, the size and the options of a widget of a known
+type are checked against the widget catalog; an unknown `type` string passes (whether a widget
+can be shown is the display's availability, not a config error).
 """
 
 from typing import Any
 
-from pydantic import Field, NonNegativeInt, PositiveInt, field_validator, model_validator
+from pydantic import (
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
+from zerknij.catalog import full_catalog
 from zerknij.core.model import Joined, Strict, custom_error, located_error
 from zerknij.modules.macros import MACRO_LOOK
 
@@ -34,13 +43,48 @@ MAX_NAME = 24
 BAR_COUNTERS = ("mail", "chats", "messengers", "jira", "bitbucket")
 
 
+class _NoOptions(Strict):
+    """Options of a widget type that takes none."""
+
+
+def _size_text(size: tuple[int, int]) -> str:
+    return f"{size[0]}×{size[1]}"
+
+
 class WidgetConfig(Strict):
     """A widget: its type, the top-left cell `at` (column, row) and its `size` in cells."""
 
     type: str
     at: tuple[NonNegativeInt, NonNegativeInt]
     size: tuple[PositiveInt, PositiveInt]
-    options: dict[str, Any] = Field(default_factory=dict)
+    options: dict[str, Any] = Field(default_factory=dict, validate_default=True)
+
+    @field_validator("size")
+    @classmethod
+    def _check_size(cls, value: tuple[int, int], info: ValidationInfo) -> tuple[int, int]:
+        spec = full_catalog().widgets.get(info.data.get("type", ""))
+        if spec is not None and not (
+            spec.min_size[0] <= value[0] <= spec.max_size[0]
+            and spec.min_size[1] <= value[1] <= spec.max_size[1]
+        ):
+            raise custom_error(
+                "core.error.layout_size",
+                "rozmiar {size} poza zakresem {min}–{max} dla widgetu {type}",
+                size=_size_text(value),
+                min=_size_text(spec.min_size),
+                max=_size_text(spec.max_size),
+                type=spec.type,
+            )
+        return value
+
+    @field_validator("options")
+    @classmethod
+    def _check_options(cls, value: dict[str, Any], info: ValidationInfo) -> dict[str, Any]:
+        spec = full_catalog().widgets.get(info.data.get("type", ""))
+        if spec is not None:
+            # A type without options gets a model with no fields: any key is "unknown".
+            (spec.options or _NoOptions).model_validate(value)
+        return value
 
     @model_validator(mode="after")
     def _check_inside_grid(self) -> "WidgetConfig":

@@ -91,6 +91,7 @@
   "core.error.layout_outside": "widżet wychodzi poza siatkę {cols}×{rows}",
   "core.error.layout_overlap": "widżet zachodzi na wcześniejszy widżet",
   "core.error.layout_screens": "ekranów musi być od 1 do {max}",
+  "core.error.layout_size": "rozmiar {size} poza zakresem {min}–{max} dla widgetu {type}",
   "core.error.listen_format": "api.listen musi mieć postać host:port, jest {listen}",
   "core.error.listen_not_local": "api.listen={listen} nie jest adresem lokalnym; ustaw api.allow_lan: true, jeśli to zamierzone",
   "core.error.secret_required": "brak sekcji {section}.{field} (wymaga jej config.yaml)",
