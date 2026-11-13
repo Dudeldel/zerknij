@@ -2,10 +2,36 @@
 
 #include "ui/ds_widget.h"
 
+/*
+ * Each widget task (layouts plan E4–E9) adds its lines only right below its own markers,
+ * here (its w_<type>.h includes) and in the function body (one
+ * ds_widget_register(ds_w_<type>_type()); per type), so parallel tasks never touch the
+ * same lines. Keep the markers and the blank lines between them.
+ */
+
+/* E4 Start */
+
+/* E5 Komunikacja */
+
+/* E6 Praca */
+
+/* E7 Agenci, Muzyka, Makra */
+
+/* E8 Komputer */
+
+/* E9 Generic */
+
 void ds_widget_register_all(void)
 {
-    /*
-     * Each widget task (layouts plan E4–E9) appends its types here, one line per type:
-     * ds_widget_register(ds_w_<type>_type()); with its header included above.
-     */
+    /* E4 Start */
+
+    /* E5 Komunikacja */
+
+    /* E6 Praca */
+
+    /* E7 Agenci, Muzyka, Makra */
+
+    /* E8 Komputer */
+
+    /* E9 Generic */
 }

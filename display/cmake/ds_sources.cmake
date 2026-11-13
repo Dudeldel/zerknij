@@ -81,10 +81,23 @@ list(APPEND _ds_core_rel
     src/model/ds_layout.c
     src/model/ds_views.c)
 
-# Layouts E3: widget runtime (registry, grid, layout screens). E4–E9 append their
-# src/ui/w_<type>.c files in their own blocks below.
+# Layouts E3: widget runtime (registry, grid, layout screens).
 list(APPEND _ds_core_rel
     src/ui/ds_widget.c src/ui/scr_layout.c src/ui/ds_widgets_all.c)
+
+# Layouts E4–E9: each task adds its list(APPEND _ds_core_rel src/ui/w_<type>.c …) block
+# right below its own marker line; keep the markers and the blank lines between them.
+# E4 widgets
+
+# E5 widgets
+
+# E6 widgets
+
+# E7 widgets
+
+# E8 widgets
+
+# E9 widgets
 
 set(DS_CORE_SOURCES)
 foreach(_f IN LISTS _ds_core_rel)

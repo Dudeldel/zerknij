@@ -202,4 +202,18 @@ if(DS_PLATFORM STREQUAL "host")
 
     # Layouts E3: widget runtime (registry, grid, screens and bar from the layout).
     ds_add_test(test_widget_runtime)
+
+    # Layouts E4–E9: each task adds its ds_add_test(test_w_<group>) right below its own
+    # marker line; keep the markers and the blank lines between them.
+    # E4 widgets
+
+    # E5 widgets
+
+    # E6 widgets
+
+    # E7 widgets
+
+    # E8 widgets
+
+    # E9 widgets
 endif()
