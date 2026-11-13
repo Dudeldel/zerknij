@@ -33,22 +33,19 @@
 #define DS_C_BAR_BUTTON 0xf1e8dd
 #define DS_C_BAR_DIVIDER 0xe6dccf
 
-/* topics: topics whose change refreshes the counter. */
+/* topic: the counted topic; also: another topic whose change refreshes the counter. */
 static const struct {
-    ds_topic_t topic;
-    uint32_t topics;
+    const char *topic;
+    const char *also;
     const char *icon;
     uint32_t color;
     ds_screen_t screen;
 } k_counters[DS_BAR__COUNT] = {
-    [DS_BAR_MAIL] = {DS_T_MAIL, DS_TOPIC_BIT(DS_T_MAIL), DS_ICON_MAIL, DS_C_MAIL, DS_SCR_COMM},
-    [DS_BAR_CHAT] = {DS_T_CHAT, DS_TOPIC_BIT(DS_T_CHAT) | DS_TOPIC_BIT(DS_T_DISCORD), DS_ICON_CHAT,
-                     DS_C_CHAT, DS_SCR_COMM},
-    [DS_BAR_MESSENGERS] = {DS_T_MESSENGERS, DS_TOPIC_BIT(DS_T_MESSENGERS), DS_ICON_SMS,
-                           DS_C_MESSENGER, DS_SCR_COMM},
-    [DS_BAR_JIRA] = {DS_T_JIRA, DS_TOPIC_BIT(DS_T_JIRA), DS_ICON_JIRA, DS_C_JIRA, DS_SCR_WORK},
-    [DS_BAR_PRS] = {DS_T_BITBUCKET, DS_TOPIC_BIT(DS_T_BITBUCKET), DS_ICON_BITBUCKET, DS_C_BITBUCKET,
-                    DS_SCR_WORK},
+    [DS_BAR_MAIL] = {"mail", NULL, DS_ICON_MAIL, DS_C_MAIL, DS_SCR_COMM},
+    [DS_BAR_CHAT] = {"chat", "discord", DS_ICON_CHAT, DS_C_CHAT, DS_SCR_COMM},
+    [DS_BAR_MESSENGERS] = {"messengers", NULL, DS_ICON_SMS, DS_C_MESSENGER, DS_SCR_COMM},
+    [DS_BAR_JIRA] = {"jira", NULL, DS_ICON_JIRA, DS_C_JIRA, DS_SCR_WORK},
+    [DS_BAR_PRS] = {"bitbucket", NULL, DS_ICON_BITBUCKET, DS_C_BITBUCKET, DS_SCR_WORK},
 };
 
 /* Part of the ds_ui singleton. */
@@ -253,15 +250,16 @@ lv_obj_t *ds_bar_create(lv_obj_t *parent)
 
 static void update_clock(const ds_model_t *m)
 {
-    if (m->clock.time[0] != '\0') {
-        lv_label_set_text(s_bar.time, m->clock.time);
+    const ds_clock_t *clock = ds_model_clock(m, "clock");
+    if (clock != NULL && clock->time[0] != '\0') {
+        lv_label_set_text(s_bar.time, clock->time);
     } else {
         char hhmm[6];
         ds_platform_local_hhmm(hhmm);
         lv_label_set_text(s_bar.time, hhmm);
     }
     char date[96];
-    ds_ui_format_date(date, sizeof(date), &m->clock);
+    ds_ui_format_date(date, sizeof(date), clock);
     lv_label_set_text(s_bar.date, date);
 }
 
@@ -272,15 +270,15 @@ static int round_temp(double t)
 
 static void update_weather(const ds_model_t *m)
 {
-    ds_status_t st = m->meta[DS_T_WEATHER].status;
-    bool show = st == DS_ST_OK || st == DS_ST_STALE;
+    ds_status_t st = ds_model_status(m, "weather");
+    const ds_weather_t *w = ds_model_weather(m, "weather");
+    bool show = w != NULL && (st == DS_ST_OK || st == DS_ST_STALE);
     lv_obj_set_hidden(s_bar.weather, !show);
     if (!show) {
         return;
     }
-    lv_image_set_src(s_bar.weather_icon,
-                     ds_weather_icon(m->weather.weather_code, m->weather.is_day, false));
-    lv_label_set_text_fmt(s_bar.weather_temp, "%d°", round_temp(m->weather.temp_c));
+    lv_image_set_src(s_bar.weather_icon, ds_weather_icon(w->weather_code, w->is_day, false));
+    lv_label_set_text_fmt(s_bar.weather_temp, "%d°", round_temp(w->temp_c));
 }
 
 static void update_counter(const ds_model_t *m, ds_bar_counter_t c)
@@ -301,30 +299,35 @@ static void update_counter(const ds_model_t *m, ds_bar_counter_t c)
 
 static void update_mic(const ds_model_t *m)
 {
-    bool muted = m->meta[DS_T_MIC].status == DS_ST_OK && m->mic.muted;
+    const ds_mic_t *mic = ds_model_mic(m, "mic");
+    bool muted = ds_model_status(m, "mic") == DS_ST_OK && mic != NULL && mic->muted;
     lv_obj_set_style_bg_color(s_bar.mic, lv_color_hex(muted ? DS_C_DANGER : DS_C_BAR_BUTTON), 0);
     lv_obj_set_style_text_color(s_bar.mic_glyph, muted ? lv_color_white() : lv_color_hex(DS_C_TEXT),
                                 0);
     lv_label_set_text(s_bar.mic_glyph, muted ? DS_ICON_MIC_OFF : DS_ICON_MIC);
 }
 
-void ds_bar_update(const ds_model_t *m, uint32_t changed)
+void ds_bar_update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     if (m == NULL) {
         return;
     }
-    if (changed & DS_TOPIC_BIT(DS_T_CLOCK)) {
+    if (changed & ds_model_mask(m, "clock")) {
         update_clock(m);
     }
-    if (changed & DS_TOPIC_BIT(DS_T_WEATHER)) {
+    if (changed & ds_model_mask(m, "weather")) {
         update_weather(m);
     }
     for (int c = 0; c < DS_BAR__COUNT; c++) {
-        if (changed & k_counters[c].topics) {
+        ds_slot_mask_t topics = ds_model_mask(m, k_counters[c].topic);
+        if (k_counters[c].also != NULL) {
+            topics |= ds_model_mask(m, k_counters[c].also);
+        }
+        if (changed & topics) {
             update_counter(m, (ds_bar_counter_t)c);
         }
     }
-    if (changed & DS_TOPIC_BIT(DS_T_MIC)) {
+    if (changed & ds_model_mask(m, "mic")) {
         update_mic(m);
     }
 }

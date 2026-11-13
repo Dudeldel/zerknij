@@ -1,85 +1,329 @@
-/* Topic state in memory (description in ds_model.h). */
+/* Topic state in memory: a table of slots (description in ds_model.h). */
 #include "model/ds_model.h"
 
+#include <stdalign.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
-/* Location and size of each topic's data in ds_model_t. */
-#define TOPIC_DATA(field) {offsetof(ds_model_t, field), sizeof(((ds_model_t *)0)->field)}
-
-static const struct {
-    size_t offset;
-    size_t size;
-} k_topic_data[DS_T__COUNT] = {
-    [DS_T_SESSION] = TOPIC_DATA(session),
-    [DS_T_CLOCK] = TOPIC_DATA(clock),
-    [DS_T_WEATHER] = TOPIC_DATA(weather),
-    [DS_T_JIRA] = TOPIC_DATA(jira),
-    [DS_T_BITBUCKET] = TOPIC_DATA(bitbucket),
-    [DS_T_CALENDAR] = TOPIC_DATA(calendar),
-    [DS_T_CHAT] = TOPIC_DATA(chat),
-    [DS_T_TASKS] = TOPIC_DATA(tasks),
-    [DS_T_CLAUDE_SESSIONS] = TOPIC_DATA(claude_sessions),
-    [DS_T_CLAUDE_USAGE] = TOPIC_DATA(claude_usage),
-    [DS_T_MESSENGERS] = TOPIC_DATA(messengers),
-    [DS_T_MAIL] = TOPIC_DATA(mail),
-    [DS_T_MEDIA] = TOPIC_DATA(media),
-    [DS_T_MIC] = TOPIC_DATA(mic),
-    [DS_T_MACROS] = TOPIC_DATA(macros),
-    [DS_T_HEALTH] = TOPIC_DATA(health),
-    [DS_T_SYSTEM] = TOPIC_DATA(system),
-    [DS_T_DISCORD] = TOPIC_DATA(discord),
-    [DS_T_CODEX_SESSIONS] = TOPIC_DATA(codex_sessions),
-    [DS_T_CODEX_USAGE] = TOPIC_DATA(codex_usage),
+/* Data struct of each kind; the view kinds have none yet. */
+static const size_t k_kind_size[DS_TK__COUNT] = {
+    [DS_TK_SESSION] = sizeof(ds_session_t),
+    [DS_TK_CLOCK] = sizeof(ds_clock_t),
+    [DS_TK_WEATHER] = sizeof(ds_weather_t),
+    [DS_TK_JIRA] = sizeof(ds_jira_t),
+    [DS_TK_BITBUCKET] = sizeof(ds_bitbucket_t),
+    [DS_TK_CALENDAR] = sizeof(ds_calendar_t),
+    [DS_TK_CHAT] = sizeof(ds_chat_t),
+    [DS_TK_TASKS] = sizeof(ds_tasks_t),
+    [DS_TK_AGENT_SESSIONS] = sizeof(ds_agent_sessions_t),
+    [DS_TK_CLAUDE_USAGE] = sizeof(ds_agent_usage_t),
+    [DS_TK_CODEX_USAGE] = sizeof(ds_agent_usage_t),
+    [DS_TK_MESSENGERS] = sizeof(ds_messengers_t),
+    [DS_TK_MAIL] = sizeof(ds_mail_t),
+    [DS_TK_MEDIA] = sizeof(ds_media_t),
+    [DS_TK_MIC] = sizeof(ds_mic_t),
+    [DS_TK_MACROS] = sizeof(ds_macros_t),
+    [DS_TK_HEALTH] = sizeof(ds_health_t),
+    [DS_TK_SYSTEM] = sizeof(ds_system_t),
+    [DS_TK_DISCORD] = sizeof(ds_discord_t),
 };
+
+/* Block of a slot: the meta, then the data at an offset aligned for any type. */
+#define DATA_ALIGN alignof(max_align_t)
+#define DATA_OFFSET ((sizeof(ds_topic_meta_t) + DATA_ALIGN - 1u) / DATA_ALIGN * DATA_ALIGN)
+
+static void *(*s_alloc)(size_t) = malloc;
+static void (*s_free)(void *) = free;
+
+/* memset through a volatile pointer: zeroing before free is not optimized away. */
+static void *(*const volatile s_wipe)(void *, int, size_t) = memset;
+
+void ds_model_set_alloc(void *(*alloc)(size_t), void (*free_fn)(void *))
+{
+    if (alloc == NULL || free_fn == NULL) {
+        s_alloc = malloc;
+        s_free = free;
+    } else {
+        s_alloc = alloc;
+        s_free = free_fn;
+    }
+}
+
+size_t ds_model_data_size(ds_topic_kind_t kind)
+{
+    return (unsigned)kind < (unsigned)DS_TK__COUNT ? k_kind_size[kind] : 0u;
+}
+
+static size_t block_size(ds_topic_kind_t kind)
+{
+    size_t data = ds_model_data_size(kind);
+    return data > 0u ? DATA_OFFSET + data : sizeof(ds_topic_meta_t);
+}
+
+/* State and data of an empty topic. */
+static void reset_slot(ds_slot_t *s)
+{
+    memset(s->meta, 0, sizeof(*s->meta));
+    s->meta->status = DS_ST_NONE;
+    s->meta->redacted_count = -1;
+    s->data_count = -1;
+    if (s->data != NULL) {
+        memset(s->data, 0, ds_model_data_size(s->kind));
+    }
+}
+
+static void free_slot(ds_slot_t *s)
+{
+    if (s->meta != NULL) {
+        s_wipe(s->meta, 0, block_size(s->kind));
+        s_free(s->meta);
+    }
+    memset(s, 0, sizeof(*s));
+}
+
+/* The slot's block; false (slot untouched) when it cannot be allocated. */
+static bool alloc_slot(ds_slot_t *s, const char *name, ds_topic_kind_t kind)
+{
+    unsigned char *block = s_alloc(block_size(kind));
+    if (block == NULL) {
+        return false;
+    }
+    memset(block, 0, block_size(kind));
+    memset(s, 0, sizeof(*s));
+    /* The name fits: ds_topic_kind_of rejects names of DS_STR_TOPIC bytes or more. */
+    strcpy(s->name, name);
+    s->kind = kind;
+    s->meta = (ds_topic_meta_t *)block;
+    s->data = ds_model_data_size(kind) > 0u ? block + DATA_OFFSET : NULL;
+    reset_slot(s);
+    return true;
+}
+
+static const ds_slot_t *find(const ds_model_t *m, const char *name)
+{
+    int i = ds_model_slot(m, name);
+    return i < 0 ? NULL : &m->slots[i];
+}
+
+/* Kinds that keep their content outside active (topics clock, session, weather). */
+static bool kind_kept(ds_topic_kind_t kind)
+{
+    return kind == DS_TK_CLOCK || kind == DS_TK_SESSION || kind == DS_TK_WEATHER;
+}
+
+/* Core topics: never removed. */
+static bool kind_core(ds_topic_kind_t kind)
+{
+    return kind == DS_TK_SESSION || kind == DS_TK_CLOCK || kind == DS_TK_HEALTH;
+}
 
 void ds_model_init(ds_model_t *m)
 {
     memset(m, 0, sizeof(*m));
     for (int t = 0; t < DS_T__COUNT; t++) {
-        m->meta[t].redacted_count = -1;
-        m->data_count[t] = -1;
+        ds_model_add_slot(m, ds_topic_name((ds_topic_t)t));
     }
 }
 
-void ds_model_reset_topic(ds_model_t *m, ds_topic_t t)
+void ds_model_deinit(ds_model_t *m)
 {
-    if ((unsigned)t >= (unsigned)DS_T__COUNT) {
-        return;
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        free_slot(&m->slots[i]);
     }
-    memset((char *)m + k_topic_data[t].offset, 0, k_topic_data[t].size);
-    memset(&m->meta[t], 0, sizeof(m->meta[t]));
-    m->meta[t].status = DS_ST_NONE;
-    m->meta[t].redacted_count = -1;
-    m->data_count[t] = -1;
+    m->connected = false;
+}
+
+int ds_model_slot(const ds_model_t *m, const char *name)
+{
+    if (m == NULL || name == NULL || name[0] == '\0') {
+        return -1;
+    }
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        if (m->slots[i].meta != NULL && strcmp(m->slots[i].name, name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool ds_model_add_slot(ds_model_t *m, const char *name)
+{
+    if (ds_model_slot(m, name) >= 0) {
+        return true;
+    }
+    ds_topic_kind_t kind;
+    if (!ds_topic_kind_of(name, &kind)) {
+        return false;
+    }
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        if (m->slots[i].meta == NULL) {
+            return alloc_slot(&m->slots[i], name, kind);
+        }
+    }
+    return false;
+}
+
+void ds_model_remove_slot(ds_model_t *m, const char *name)
+{
+    int i = ds_model_slot(m, name);
+    if (i >= 0 && !kind_core(m->slots[i].kind)) {
+        free_slot(&m->slots[i]);
+    }
+}
+
+ds_slot_mask_t ds_model_mask(const ds_model_t *m, const char *name)
+{
+    int i = ds_model_slot(m, name);
+    return i < 0 ? 0u : DS_SLOT_BIT(i);
+}
+
+ds_slot_mask_t ds_model_content_mask(const ds_model_t *m)
+{
+    ds_slot_mask_t mask = 0;
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        if (m->slots[i].meta != NULL && !kind_kept(m->slots[i].kind)) {
+            mask |= DS_SLOT_BIT(i);
+        }
+    }
+    return mask;
+}
+
+const ds_topic_meta_t *ds_model_meta(const ds_model_t *m, const char *name)
+{
+    const ds_slot_t *s = find(m, name);
+    return s == NULL ? NULL : s->meta;
+}
+
+ds_status_t ds_model_status(const ds_model_t *m, const char *name)
+{
+    const ds_topic_meta_t *meta = ds_model_meta(m, name);
+    return meta == NULL ? DS_ST_NONE : meta->status;
+}
+
+/* Data of a slot of one of two kinds (the same kind twice for one). */
+static const void *data_of(const ds_model_t *m, const char *name, ds_topic_kind_t a, ds_topic_kind_t b)
+{
+    const ds_slot_t *s = find(m, name);
+    if (s == NULL || (s->kind != a && s->kind != b)) {
+        return NULL;
+    }
+    return s->data;
+}
+
+#define DS_ACCESSOR(fn, type, kind)                                \
+    const type *fn(const ds_model_t *m, const char *name)          \
+    {                                                              \
+        return data_of(m, name, kind, kind);                       \
+    }
+
+DS_ACCESSOR(ds_model_session, ds_session_t, DS_TK_SESSION)
+DS_ACCESSOR(ds_model_clock, ds_clock_t, DS_TK_CLOCK)
+DS_ACCESSOR(ds_model_weather, ds_weather_t, DS_TK_WEATHER)
+DS_ACCESSOR(ds_model_jira, ds_jira_t, DS_TK_JIRA)
+DS_ACCESSOR(ds_model_bitbucket, ds_bitbucket_t, DS_TK_BITBUCKET)
+DS_ACCESSOR(ds_model_calendar, ds_calendar_t, DS_TK_CALENDAR)
+DS_ACCESSOR(ds_model_chat, ds_chat_t, DS_TK_CHAT)
+DS_ACCESSOR(ds_model_tasks, ds_tasks_t, DS_TK_TASKS)
+DS_ACCESSOR(ds_model_agent_sessions, ds_agent_sessions_t, DS_TK_AGENT_SESSIONS)
+DS_ACCESSOR(ds_model_messengers, ds_messengers_t, DS_TK_MESSENGERS)
+DS_ACCESSOR(ds_model_mail, ds_mail_t, DS_TK_MAIL)
+DS_ACCESSOR(ds_model_media, ds_media_t, DS_TK_MEDIA)
+DS_ACCESSOR(ds_model_mic, ds_mic_t, DS_TK_MIC)
+DS_ACCESSOR(ds_model_macros, ds_macros_t, DS_TK_MACROS)
+DS_ACCESSOR(ds_model_health, ds_health_t, DS_TK_HEALTH)
+DS_ACCESSOR(ds_model_system, ds_system_t, DS_TK_SYSTEM)
+DS_ACCESSOR(ds_model_discord, ds_discord_t, DS_TK_DISCORD)
+
+const ds_agent_usage_t *ds_model_agent_usage(const ds_model_t *m, const char *name)
+{
+    return data_of(m, name, DS_TK_CLAUDE_USAGE, DS_TK_CODEX_USAGE);
+}
+
+void ds_model_reset_topic(ds_model_t *m, const char *name)
+{
+    int i = ds_model_slot(m, name);
+    if (i >= 0) {
+        reset_slot(&m->slots[i]);
+    }
 }
 
 void ds_model_clear_content(ds_model_t *m)
 {
-    for (int t = 0; t < DS_T__COUNT; t++) {
-        if ((DS_CONTENT_MASK & DS_TOPIC_BIT(t)) != 0) {
-            ds_model_reset_topic(m, (ds_topic_t)t);
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        if (m->slots[i].meta != NULL && !kind_kept(m->slots[i].kind)) {
+            reset_slot(&m->slots[i]);
         }
     }
 }
 
 bool ds_model_active(const ds_model_t *m)
 {
-    return m->meta[DS_T_SESSION].status == DS_ST_OK && strcmp(m->session.state, "active") == 0;
+    const ds_session_t *session = ds_model_session(m, "session");
+    return session != NULL && ds_model_status(m, "session") == DS_ST_OK &&
+           strcmp(session->state, "active") == 0;
 }
 
-int32_t ds_model_count(const ds_model_t *m, ds_topic_t t)
+int32_t ds_model_count(const ds_model_t *m, const char *name)
 {
-    if ((unsigned)t >= (unsigned)DS_T__COUNT) {
+    const ds_slot_t *s = find(m, name);
+    if (s == NULL) {
         return -1;
     }
-    switch (m->meta[t].status) {
+    switch (s->meta->status) {
     case DS_ST_REDACTED:
-        return m->meta[t].redacted_count;
+        return s->meta->redacted_count;
     case DS_ST_OK:
     case DS_ST_STALE:
-        return m->data_count[t];
+        return s->data_count;
     default:
         return -1;
     }
+}
+
+bool ds_model_copy(ds_model_t *dst, const ds_model_t *src)
+{
+    memset(dst, 0, sizeof(*dst));
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        const ds_slot_t *s = &src->slots[i];
+        if (s->meta == NULL) {
+            continue;
+        }
+        if (!alloc_slot(&dst->slots[i], s->name, s->kind)) {
+            ds_model_deinit(dst);
+            return false;
+        }
+        memcpy(dst->slots[i].meta, s->meta, sizeof(*s->meta));
+        if (s->data != NULL) {
+            memcpy(dst->slots[i].data, s->data, ds_model_data_size(s->kind));
+        }
+        dst->slots[i].data_count = s->data_count;
+    }
+    dst->connected = src->connected;
+    return true;
+}
+
+bool ds_model_equal(const ds_model_t *a, const ds_model_t *b)
+{
+    if (a->connected != b->connected) {
+        return false;
+    }
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        const ds_slot_t *x = &a->slots[i];
+        const ds_slot_t *y = &b->slots[i];
+        if ((x->meta == NULL) != (y->meta == NULL)) {
+            return false;
+        }
+        if (x->meta == NULL) {
+            continue;
+        }
+        if (strcmp(x->name, y->name) != 0 || x->kind != y->kind || x->data_count != y->data_count ||
+            memcmp(x->meta, y->meta, sizeof(*x->meta)) != 0) {
+            return false;
+        }
+        if (x->data != NULL && memcmp(x->data, y->data, ds_model_data_size(x->kind)) != 0) {
+            return false;
+        }
+    }
+    return true;
 }

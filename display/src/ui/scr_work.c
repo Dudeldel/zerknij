@@ -292,10 +292,11 @@ static void on_issue_clicked(lv_event_t *e)
 {
     uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     const ds_model_t *m = ds_ui_model();
-    if (m == NULL || i >= m->jira.n_issues || m->jira.issues[i].key[0] == '\0') {
+    const ds_jira_t *jira = m != NULL ? ds_model_jira(m, "jira") : NULL;
+    if (jira == NULL || i >= jira->n_issues || jira->issues[i].key[0] == '\0') {
         return;
     }
-    open_issue(&m->jira.issues[i]);
+    open_issue(&jira->issues[i]);
 }
 
 static void add_issue_row(lv_obj_t *list, const ds_jira_issue_t *is, uint32_t i)
@@ -318,36 +319,40 @@ static bool status_listed(char (*seen)[DS_STR_NAME], uint32_t n, const char *sta
 static void fill_jira(const ds_model_t *m)
 {
     lv_obj_t *list = s_work.jira.list;
+    const ds_jira_t *jira = ds_model_jira(m, "jira");
+    if (jira == NULL) {
+        return;
+    }
     int32_t scroll_y = ds_scr_list_begin(list);
     /* Group order: as in counts, then statuses outside counts in ticket order. */
     /* Work buffer (about 4 KB) off the stack. */
     static char statuses[2 * DS_MAX_ITEMS][DS_STR_NAME];
     int32_t counts[2 * DS_MAX_ITEMS];
     uint32_t n = 0;
-    for (uint8_t i = 0; i < m->jira.n_counts; i++) {
-        ds_text_copy(statuses[n], DS_STR_NAME, m->jira.counts[i].status);
-        counts[n++] = m->jira.counts[i].n;
+    for (uint8_t i = 0; i < jira->n_counts; i++) {
+        ds_text_copy(statuses[n], DS_STR_NAME, jira->counts[i].status);
+        counts[n++] = jira->counts[i].n;
     }
-    for (uint8_t i = 0; i < m->jira.n_issues; i++) {
-        if (!status_listed(statuses, n, m->jira.issues[i].status)) {
-            ds_text_copy(statuses[n], DS_STR_NAME, m->jira.issues[i].status);
+    for (uint8_t i = 0; i < jira->n_issues; i++) {
+        if (!status_listed(statuses, n, jira->issues[i].status)) {
+            ds_text_copy(statuses[n], DS_STR_NAME, jira->issues[i].status);
             counts[n++] = -1;
         }
     }
     for (uint32_t g = 0; g < n; g++) {
         bool any = false;
-        for (uint8_t i = 0; i < m->jira.n_issues; i++) {
-            if (strcmp(m->jira.issues[i].status, statuses[g]) == 0) {
+        for (uint8_t i = 0; i < jira->n_issues; i++) {
+            if (strcmp(jira->issues[i].status, statuses[g]) == 0) {
                 if (!any) {
                     group_header(list, statuses[g][0] != '\0' ? statuses[g] : "Bez statusu",
                                  counts[g]);
                     any = true;
                 }
-                add_issue_row(list, &m->jira.issues[i], i);
+                add_issue_row(list, &jira->issues[i], i);
             }
         }
     }
-    if (m->jira.n_issues == 0) {
+    if (jira->n_issues == 0) {
         ds_scr_empty(list, DS_ICON_DONE, "Brak ticketów");
     }
     ds_scr_list_end(list, scroll_y);
@@ -360,10 +365,11 @@ static void on_pr_clicked(lv_event_t *e)
     lv_obj_t *row = lv_event_get_current_target(e);
     uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     const ds_model_t *m = ds_ui_model();
-    if (m == NULL || i >= m->bitbucket.n_reviews || m->bitbucket.reviews[i].id[0] == '\0') {
+    const ds_bitbucket_t *bb = m != NULL ? ds_model_bitbucket(m, "bitbucket") : NULL;
+    if (bb == NULL || i >= bb->n_reviews || bb->reviews[i].id[0] == '\0') {
         return;
     }
-    char *params = ds_scr_params1("id", m->bitbucket.reviews[i].id);
+    char *params = ds_scr_params1("id", bb->reviews[i].id);
     ds_scr_action(row, DS_SCR_BUSY_DISABLE, "bitbucket.open", params, NULL);
     cJSON_free(params);
 }
@@ -399,11 +405,15 @@ static void add_pr_row(lv_obj_t *list, const ds_bitbucket_review_t *pr, uint32_t
 static void fill_bitbucket(const ds_model_t *m)
 {
     lv_obj_t *list = s_work.bitbucket.list;
-    int32_t scroll_y = ds_scr_list_begin(list);
-    for (uint8_t i = 0; i < m->bitbucket.n_reviews; i++) {
-        add_pr_row(list, &m->bitbucket.reviews[i], i);
+    const ds_bitbucket_t *bb = ds_model_bitbucket(m, "bitbucket");
+    if (bb == NULL) {
+        return;
     }
-    if (m->bitbucket.n_reviews == 0) {
+    int32_t scroll_y = ds_scr_list_begin(list);
+    for (uint8_t i = 0; i < bb->n_reviews; i++) {
+        add_pr_row(list, &bb->reviews[i], i);
+    }
+    if (bb->n_reviews == 0) {
         ds_scr_empty(list, DS_ICON_DONE, "Brak PR-ów do przeglądu");
     }
     ds_scr_list_end(list, scroll_y);
@@ -463,11 +473,12 @@ static void on_task_clicked(lv_event_t *e)
     uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     const ds_model_t *m = ds_ui_model();
     lv_obj_t *owner = s_work.tasks.list;
-    if (m == NULL || i >= m->tasks.n_tasks || m->tasks.tasks[i].id[0] == '\0' ||
+    const ds_tasks_t *tasks = m != NULL ? ds_model_tasks(m, "tasks") : NULL;
+    if (tasks == NULL || i >= tasks->n_tasks || tasks->tasks[i].id[0] == '\0' ||
         ds_scr_action_pending(owner)) {
         return;
     }
-    const char *id = m->tasks.tasks[i].id;
+    const char *id = tasks->tasks[i].id;
     ds_text_copy(s_work.completing_id, sizeof(s_work.completing_id), id);
     char *params = ds_scr_params1("id", id);
     /* A row in progress: rebuilding the list shows the state (completing_id). */
@@ -512,11 +523,15 @@ static void add_task_row(lv_obj_t *list, const ds_model_t *m, const ds_task_t *t
 static void fill_tasks(const ds_model_t *m)
 {
     lv_obj_t *list = s_work.tasks.list;
+    const ds_tasks_t *tasks = ds_model_tasks(m, "tasks");
+    if (tasks == NULL) {
+        return;
+    }
     int32_t scroll_y = ds_scr_list_begin(list);
     /* The checked-off task disappeared from the list: end of the marking. */
     bool done_listed = false;
-    for (uint8_t i = 0; i < m->tasks.n_tasks; i++) {
-        if (strcmp(m->tasks.tasks[i].id, s_work.done_id) == 0) {
+    for (uint8_t i = 0; i < tasks->n_tasks; i++) {
+        if (strcmp(tasks->tasks[i].id, s_work.done_id) == 0) {
             done_listed = true;
         }
     }
@@ -525,20 +540,20 @@ static void fill_tasks(const ds_model_t *m)
     }
     /* Groups by task list, in order of first appearance. */
     bool used[DS_MAX_ITEMS] = {false};
-    for (uint8_t i = 0; i < m->tasks.n_tasks; i++) {
+    for (uint8_t i = 0; i < tasks->n_tasks; i++) {
         if (used[i]) {
             continue;
         }
-        const char *lt = m->tasks.tasks[i].list_title;
+        const char *lt = tasks->tasks[i].list_title;
         group_header(list, lt[0] != '\0' ? lt : "Zadania", -1);
-        for (uint8_t j = i; j < m->tasks.n_tasks; j++) {
-            if (!used[j] && strcmp(m->tasks.tasks[j].list_title, lt) == 0) {
+        for (uint8_t j = i; j < tasks->n_tasks; j++) {
+            if (!used[j] && strcmp(tasks->tasks[j].list_title, lt) == 0) {
                 used[j] = true;
-                add_task_row(list, m, &m->tasks.tasks[j], j);
+                add_task_row(list, m, &tasks->tasks[j], j);
             }
         }
     }
-    if (m->tasks.n_tasks == 0) {
+    if (tasks->n_tasks == 0) {
         ds_scr_empty(list, DS_ICON_DONE, "Wszystko zrobione");
     }
     ds_scr_list_end(list, scroll_y);
@@ -602,33 +617,35 @@ static void update_column(column_t *c, const ds_model_t *m, int32_t count,
 
 static bool issue_listed(const ds_model_t *m, const char *key)
 {
-    if (!has_data(ds_ui_topic_view(m, DS_T_JIRA))) {
+    const ds_jira_t *jira = ds_model_jira(m, "jira");
+    if (jira == NULL || !has_data(ds_ui_topic_view(m, DS_T_JIRA))) {
         return false;
     }
-    for (uint8_t i = 0; i < m->jira.n_issues; i++) {
-        if (strcmp(m->jira.issues[i].key, key) == 0) {
+    for (uint8_t i = 0; i < jira->n_issues; i++) {
+        if (strcmp(jira->issues[i].key, key) == 0) {
             return true;
         }
     }
     return false;
 }
 
-static void update(const ds_model_t *m, uint32_t changed)
+static void update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     if (s_work.tile == NULL || m == NULL) {
         return;
     }
-    if (changed & DS_TOPIC_BIT(DS_T_JIRA)) {
-        update_column(&s_work.jira, m, ds_model_count(m, DS_T_JIRA), fill_jira);
+    if (changed & ds_model_mask(m, "jira")) {
+        update_column(&s_work.jira, m, ds_model_count(m, "jira"), fill_jira);
         /* The ticket from the window disappeared from the data (lock, error, not in issues): the window is stale. */
         if (s_work.modal.open && !issue_listed(m, s_work.modal.key)) {
             ds_modal_close();
         }
     }
-    if (changed & DS_TOPIC_BIT(DS_T_BITBUCKET)) {
-        update_column(&s_work.bitbucket, m, m->bitbucket.n_reviews, fill_bitbucket);
+    if (changed & ds_model_mask(m, "bitbucket")) {
+        const ds_bitbucket_t *bb = ds_model_bitbucket(m, "bitbucket");
+        update_column(&s_work.bitbucket, m, bb != NULL ? bb->n_reviews : 0, fill_bitbucket);
     }
-    if (changed & DS_TOPIC_BIT(DS_T_TASKS)) {
+    if (changed & ds_model_mask(m, "tasks")) {
         if (!has_data(ds_ui_topic_view(m, DS_T_TASKS))) {
             /* Without data (lock, error): end of checking off and "Cofnij" for old tasks. */
             ds_scr_action_cancel(s_work.tasks.list);
@@ -636,14 +653,17 @@ static void update(const ds_model_t *m, uint32_t changed)
             s_work.done_id[0] = '\0';
             s_work.undo_id[0] = '\0';
         }
-        update_column(&s_work.tasks, m, m->tasks.n_tasks, fill_tasks);
+        const ds_tasks_t *tasks = ds_model_tasks(m, "tasks");
+        update_column(&s_work.tasks, m, tasks != NULL ? tasks->n_tasks : 0, fill_tasks);
     }
 }
+
+static const char *const k_topics[] = {"jira", "bitbucket", "tasks", NULL};
 
 static const ds_screen_ops_t k_ops = {
     create,
     update,
-    DS_TOPIC_BIT(DS_T_JIRA) | DS_TOPIC_BIT(DS_T_BITBUCKET) | DS_TOPIC_BIT(DS_T_TASKS),
+    k_topics,
 };
 
 const ds_screen_ops_t *ds_scr_work_ops(void)

@@ -97,10 +97,11 @@ static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
 }
 
 /* Time from the clock topic: the board has no Wi-Fi or NTP. */
-static void on_model_hook(const ds_model_t *m, uint32_t changed)
+static void on_model_hook(const ds_model_t *m, ds_slot_mask_t changed)
 {
-    if ((changed & DS_TOPIC_BIT(DS_T_CLOCK)) != 0u && m->clock.epoch > 0) {
-        ds_platform_esp_set_time(m->clock.epoch, ds_fmt_offset_s(m));
+    const ds_clock_t *clock = ds_model_clock(m, "clock");
+    if ((changed & ds_model_mask(m, "clock")) != 0u && clock != NULL && clock->epoch > 0) {
+        ds_platform_esp_set_time(clock->epoch, ds_fmt_offset_s(m));
     }
 }
 
@@ -114,6 +115,19 @@ static void *json_malloc(size_t n)
 static void json_free(void *p)
 {
     heap_caps_free(p);
+}
+
+/* Model slots (topic data, up to tens of KB each) in PSRAM; internal memory only as a
+ * fallback for small blocks. */
+#define DS_MODEL_INTERNAL_MAX 1024u
+
+static void *model_malloc(size_t n)
+{
+    void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (p == NULL && n < DS_MODEL_INTERNAL_MAX) {
+        p = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
+    return p;
 }
 
 static lv_display_t *display_create(void)
@@ -151,6 +165,8 @@ static void ui_task(void *arg)
 
     cJSON_Hooks hooks = {.malloc_fn = json_malloc, .free_fn = json_free};
     cJSON_InitHooks(&hooks);
+    /* Before ds_main_start: ds_app_init allocates the model's slots. */
+    ds_model_set_alloc(model_malloc, json_free);
 
     lv_init();
     lv_tick_set_cb(ds_platform_ms);

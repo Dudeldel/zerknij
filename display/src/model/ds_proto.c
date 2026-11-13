@@ -17,8 +17,11 @@
 #include "model/ds_time.h"
 
 /* Topics visible outside active (TopicSpec.lock="visible" in the daemon's catalog.py). */
-#define VISIBLE_MASK (DS_TOPIC_BIT(DS_T_CLOCK) | DS_TOPIC_BIT(DS_T_SESSION) | \
-                      DS_TOPIC_BIT(DS_T_WEATHER) | DS_TOPIC_BIT(DS_T_HEALTH))
+static bool kind_visible(ds_topic_kind_t kind)
+{
+    return kind == DS_TK_CLOCK || kind == DS_TK_SESSION || kind == DS_TK_WEATHER ||
+           kind == DS_TK_HEALTH;
+}
 
 /* Integers exactly representable in a double. */
 #define MAX_SAFE_INT 9007199254740992.0
@@ -684,62 +687,65 @@ static void parse_system(ds_system_t *d, const cJSON *data)
     }
 }
 
-/* Topic data into the model (model zeroed beforehand); returns the gate counter or -1. */
-static int32_t parse_topic_data(ds_model_t *m, ds_topic_t t, const cJSON *data)
+/* Topic data into the slot (zeroed beforehand); returns the gate counter or -1. */
+static int32_t parse_topic_data(ds_slot_t *s, const cJSON *data)
 {
-    switch (t) {
-    case DS_T_SESSION:
-        parse_session(&m->session, data);
+    switch (s->kind) {
+    case DS_TK_SESSION:
+        parse_session(s->data, data);
         return -1;
-    case DS_T_CLOCK:
-        parse_clock(&m->clock, data);
+    case DS_TK_CLOCK:
+        parse_clock(s->data, data);
         return -1;
-    case DS_T_WEATHER:
-        parse_weather(&m->weather, data);
+    case DS_TK_WEATHER:
+        parse_weather(s->data, data);
         return -1;
-    case DS_T_JIRA:
-        return parse_jira(&m->jira, data);
-    case DS_T_BITBUCKET:
-        return parse_bitbucket(&m->bitbucket, data);
-    case DS_T_CALENDAR:
-        return parse_calendar(&m->calendar, data);
-    case DS_T_CHAT:
-        return parse_chat(&m->chat, data);
-    case DS_T_TASKS:
-        return parse_tasks(&m->tasks, data);
-    case DS_T_CLAUDE_SESSIONS:
-        return parse_agent_sessions(&m->claude_sessions, data);
-    case DS_T_CLAUDE_USAGE:
-        parse_agent_usage(&m->claude_usage, data, "session_5h");
-        parse_usage_stats(&m->claude_usage.stats, data);
+    case DS_TK_JIRA:
+        return parse_jira(s->data, data);
+    case DS_TK_BITBUCKET:
+        return parse_bitbucket(s->data, data);
+    case DS_TK_CALENDAR:
+        return parse_calendar(s->data, data);
+    case DS_TK_CHAT:
+        return parse_chat(s->data, data);
+    case DS_TK_TASKS:
+        return parse_tasks(s->data, data);
+    case DS_TK_AGENT_SESSIONS:
+        return parse_agent_sessions(s->data, data);
+    case DS_TK_CLAUDE_USAGE: {
+        ds_agent_usage_t *u = s->data;
+        parse_agent_usage(u, data, "session_5h");
+        parse_usage_stats(&u->stats, data);
         return -1;
-    case DS_T_CODEX_SESSIONS:
-        return parse_agent_sessions(&m->codex_sessions, data);
-    case DS_T_CODEX_USAGE:
-        parse_agent_usage(&m->codex_usage, data, "five_hour");
+    }
+    case DS_TK_CODEX_USAGE:
+        parse_agent_usage(s->data, data, "five_hour");
         return -1;
-    case DS_T_MESSENGERS:
-        return parse_messengers(&m->messengers, data);
-    case DS_T_MAIL:
-        return parse_mail(&m->mail, data);
-    case DS_T_MEDIA:
-        parse_media(&m->media, data);
+    case DS_TK_MESSENGERS:
+        return parse_messengers(s->data, data);
+    case DS_TK_MAIL:
+        return parse_mail(s->data, data);
+    case DS_TK_MEDIA:
+        parse_media(s->data, data);
         return -1;
-    case DS_T_MIC:
-        parse_mic(&m->mic, data);
+    case DS_TK_MIC:
+        parse_mic(s->data, data);
         return -1;
-    case DS_T_MACROS:
-        parse_macros(&m->macros, data);
+    case DS_TK_MACROS:
+        parse_macros(s->data, data);
         return -1;
-    case DS_T_HEALTH:
-        parse_health(&m->health, data);
+    case DS_TK_HEALTH:
+        parse_health(s->data, data);
         return -1;
-    case DS_T_SYSTEM:
-        parse_system(&m->system, data);
+    case DS_TK_SYSTEM:
+        parse_system(s->data, data);
         return -1;
-    case DS_T_DISCORD:
-        return parse_discord(&m->discord, data);
-    case DS_T__COUNT:
+    case DS_TK_DISCORD:
+        return parse_discord(s->data, data);
+    case DS_TK_VIEW_LIST:
+    case DS_TK_VIEW_VALUE:
+    case DS_TK_VIEW_COUNTER:
+    case DS_TK__COUNT:
         break;
     }
     return -1;
@@ -748,23 +754,26 @@ static int32_t parse_topic_data(ds_model_t *m, ds_topic_t t, const cJSON *data)
 /* --- topic state ------------------------------------------------------------ */
 
 /*
- * TopicState into the model. Without a state object or with a status outside the protocol
- * returns false and changes nothing. Outside active a topic outside VISIBLE_MASK
- * is always stored as after the daemon's gate: redacted, without data and without
- * an error message, with the counter only from redacted {count} (fail-closed).
+ * TopicState into the topic's slot. Without a slot, without a state object or with
+ * a status outside the protocol returns false and changes nothing. Outside active a
+ * topic that is not visible is always stored as after the daemon's gate: redacted,
+ * without data and without an error message, with the counter only from redacted
+ * {count} (fail-closed).
  */
-static bool apply_topic(ds_model_t *m, ds_topic_t t, const cJSON *state, uint32_t *changed)
+static bool apply_topic(ds_model_t *m, const char *name, const cJSON *state, ds_slot_mask_t *changed)
 {
-    if (!cJSON_IsObject(state)) {
+    int i = ds_model_slot(m, name);
+    if (i < 0 || !cJSON_IsObject(state)) {
         return false;
     }
     ds_status_t status;
     if (!ds_status_from_name(get_cstr(state, "status"), &status)) {
         return false;
     }
+    ds_slot_t *s = &m->slots[i];
     const cJSON *data = get_obj(state, "data");
     const cJSON *error = get_obj(state, "error");
-    if (!ds_model_active(m) && (VISIBLE_MASK & DS_TOPIC_BIT(t)) == 0) {
+    if (!ds_model_active(m) && !kind_visible(s->kind)) {
         if (status != DS_ST_REDACTED) {
             data = NULL;
         }
@@ -772,28 +781,28 @@ static bool apply_topic(ds_model_t *m, ds_topic_t t, const cJSON *state, uint32_
         error = NULL;
     }
 
-    ds_model_reset_topic(m, t);
-    m->meta[t].status = status;
-    COPY_STR(error, "message", m->meta[t].error);
+    ds_model_reset_topic(m, name);
+    s->meta->status = status;
+    COPY_STR(error, "message", s->meta->error);
     if (status == DS_ST_REDACTED) {
-        m->meta[t].redacted_count = count_value(get(data, "count"));
+        s->meta->redacted_count = count_value(get(data, "count"));
     } else if ((status == DS_ST_OK || status == DS_ST_STALE) && data != NULL) {
-        m->data_count[t] = parse_topic_data(m, t, data);
+        s->data_count = parse_topic_data(s, data);
     }
-    *changed |= DS_TOPIC_BIT(t);
+    *changed |= DS_SLOT_BIT(i);
     return true;
 }
 
 /* Outside active: content outside the model (Review Focus 2). */
-static void clear_if_inactive(ds_model_t *m, uint32_t *changed)
+static void clear_if_inactive(ds_model_t *m, ds_slot_mask_t *changed)
 {
     if (!ds_model_active(m)) {
         ds_model_clear_content(m);
-        *changed |= DS_CONTENT_MASK;
+        *changed |= ds_model_content_mask(m);
     }
 }
 
-static ds_msg_kind_t apply_snapshot(ds_model_t *m, const cJSON *root, uint32_t *changed)
+static ds_msg_kind_t apply_snapshot(ds_model_t *m, const cJSON *root, ds_slot_mask_t *changed)
 {
     const cJSON *topics = get_obj(root, "topics");
     if (topics == NULL) {
@@ -812,33 +821,29 @@ static ds_msg_kind_t apply_snapshot(ds_model_t *m, const cJSON *root, uint32_t *
         }
     }
     if (n_session > 0) {
-        if (n_session > 1 || !apply_topic(m, DS_T_SESSION, get(topics, "session"), changed)) {
-            ds_model_reset_topic(m, DS_T_SESSION);
-            *changed |= DS_TOPIC_BIT(DS_T_SESSION);
+        if (n_session > 1 || !apply_topic(m, "session", get(topics, "session"), changed)) {
+            ds_model_reset_topic(m, "session");
+            *changed |= ds_model_mask(m, "session");
         }
     }
     clear_if_inactive(m, changed);
 
     cJSON_ArrayForEach(it, topics)
     {
-        ds_topic_t t;
-        if (ds_topic_from_name(it->string, &t) && t != DS_T_SESSION) {
-            apply_topic(m, t, it, changed);
+        if (it->string != NULL && strcmp(it->string, "session") != 0) {
+            apply_topic(m, it->string, it, changed);
         }
     }
     return DS_MSG_SNAPSHOT;
 }
 
-static ds_msg_kind_t apply_topic_msg(ds_model_t *m, const cJSON *root, uint32_t *changed)
+static ds_msg_kind_t apply_topic_msg(ds_model_t *m, const cJSON *root, ds_slot_mask_t *changed)
 {
-    ds_topic_t t;
-    if (!ds_topic_from_name(get_cstr(root, "name"), &t)) {
+    const char *name = get_cstr(root, "name");
+    if (!apply_topic(m, name, get(root, "state"), changed)) {
         return DS_MSG_IGNORED;
     }
-    if (!apply_topic(m, t, get(root, "state"), changed)) {
-        return DS_MSG_IGNORED;
-    }
-    if (t == DS_T_SESSION) {
+    if (strcmp(name, "session") == 0) {
         clear_if_inactive(m, changed);
     }
     return DS_MSG_TOPIC;
@@ -861,7 +866,8 @@ static const struct {
     {"codex.needs_input", DS_EV_CODEX_NEEDS_INPUT},
 };
 
-static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, uint32_t *changed, ds_event_t *ev)
+static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, ds_slot_mask_t *changed,
+                                 ds_event_t *ev)
 {
     const char *kind_name = get_cstr(root, "kind");
     if (kind_name == NULL) {
@@ -882,11 +888,13 @@ static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, uint32_t *cha
      */
     if (kind == DS_EV_SESSION_CHANGED) {
         const char *state = get_cstr(data, "state");
-        if (state == NULL || strcmp(state, "active") != 0) {
-            ds_text_copy(m->session.state, sizeof(m->session.state), state);
-            *changed |= DS_TOPIC_BIT(DS_T_SESSION);
+        int session = ds_model_slot(m, "session");
+        if (session >= 0 && (state == NULL || strcmp(state, "active") != 0)) {
+            ds_session_t *d = m->slots[session].data;
+            ds_text_copy(d->state, sizeof(d->state), state);
+            *changed |= DS_SLOT_BIT(session);
             ds_model_clear_content(m);
-            *changed |= DS_CONTENT_MASK;
+            *changed |= ds_model_content_mask(m);
         }
     }
 
@@ -975,10 +983,10 @@ static ds_msg_kind_t apply_action_result(const ds_model_t *m, const cJSON *root,
 
 /* --- input ------------------------------------------------------------------ */
 
-ds_msg_kind_t ds_proto_apply(ds_model_t *m, const char *json, size_t len, uint32_t *changed,
+ds_msg_kind_t ds_proto_apply(ds_model_t *m, const char *json, size_t len, ds_slot_mask_t *changed,
                              ds_event_t *ev, ds_action_result_t *res)
 {
-    uint32_t local_changed = 0;
+    ds_slot_mask_t local_changed = 0;
     if (changed == NULL) {
         changed = &local_changed;
     }

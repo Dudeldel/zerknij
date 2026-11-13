@@ -15,8 +15,8 @@
 typedef enum { DS_CHATS_CHAT, DS_CHATS_DISCORD } ds_chats_source_t;
 
 /*
- * List row: index is the index of a space in m->chat.spaces or of a conversation
- * in m->discord.conversations, at is last.at (0 without last).
+ * List row: index is the index of a space in the chat topic's spaces or of a
+ * conversation in the discord topic's conversations, at is last.at (0 without last).
  */
 typedef struct {
     ds_chats_source_t source;

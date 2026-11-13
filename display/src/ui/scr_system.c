@@ -85,7 +85,7 @@
 #define DS_SYS_IMAGE_CF LV_COLOR_FORMAT_ARGB8888
 #endif
 
-#define DS_SYS_TOPICS (DS_TOPIC_BIT(DS_T_SYSTEM) | DS_TOPIC_BIT(DS_T_SESSION))
+static const char *const k_topics[] = {"system", "session", NULL};
 
 typedef enum { DS_SYS_NONE, DS_SYS_CARDS, DS_SYS_UNAVAILABLE, DS_SYS_EMPTY } ds_sys_mode_t;
 
@@ -722,20 +722,21 @@ static void create(lv_obj_t *tile)
     }
 }
 
-static void update(const ds_model_t *m, uint32_t changed)
+static void update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     (void)changed;
     if (s_sys.root == NULL || m == NULL) {
         return;
     }
     ds_topic_view_t view = ds_ui_topic_view(m, DS_T_SYSTEM);
-    if (view == DS_VIEW_DATA || view == DS_VIEW_STALE) {
+    const ds_system_t *sys = ds_model_system(m, "system");
+    if (sys != NULL && (view == DS_VIEW_DATA || view == DS_VIEW_STALE)) {
         if (s_sys.mode != DS_SYS_CARDS) {
             clear_content();
             build_cards(s_sys.root);
             s_sys.mode = DS_SYS_CARDS;
         }
-        fill(&m->system, view == DS_VIEW_STALE);
+        fill(sys, view == DS_VIEW_STALE);
         return;
     }
     if (view == DS_VIEW_UNAVAILABLE) {
@@ -755,7 +756,7 @@ static void update(const ds_model_t *m, uint32_t changed)
     }
 }
 
-static const ds_screen_ops_t s_ops = {create, update, DS_SYS_TOPICS};
+static const ds_screen_ops_t s_ops = {create, update, k_topics};
 
 const ds_screen_ops_t *ds_scr_system_ops(void)
 {

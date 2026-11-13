@@ -58,13 +58,14 @@ typedef struct {
 
 /*
  * Carousel screen: create once per tile (800×DS_UI_TILE_H), update on a change
- * of the topics from the topics mask (DS_TOPIC_BIT bits). update also receives topics
+ * of the slots of the topics in topics (names, NULL-terminated); changed is the
+ * slot mask (ds_model_mask gives a topic's bit). update also receives topics
  * cleared on lock and disconnect, so it must then remove the content.
  */
 typedef struct {
     void (*create)(lv_obj_t *tile);
-    void (*update)(const ds_model_t *m, uint32_t changed);
-    uint32_t topics;
+    void (*update)(const ds_model_t *m, ds_slot_mask_t changed);
+    const char *const *topics;
 } ds_screen_ops_t;
 
 /*
@@ -85,7 +86,7 @@ typedef struct {
 void ds_ui_init(lv_display_t *disp, const ds_ui_deps_t *deps);
 
 /* Model after a change (pointer remembered: the model outlives the UI). */
-void ds_ui_model_changed(const ds_model_t *m, uint32_t changed);
+void ds_ui_model_changed(const ds_model_t *m, ds_slot_mask_t changed);
 
 /* Daemon event: notification (only in the active state with a connection). */
 void ds_ui_event(const ds_event_t *ev);

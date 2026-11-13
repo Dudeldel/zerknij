@@ -43,7 +43,7 @@
 #define DS_SCR_MACROS_BOARD_ICON 64
 #define DS_SCR_MACROS_BOARD_NAME_LINES 2
 
-#define DS_SCR_MACROS_TOPICS (DS_TOPIC_BIT(DS_T_MACROS) | DS_TOPIC_BIT(DS_T_SESSION))
+static const char *const k_topics[] = {"macros", "session", NULL};
 
 typedef struct {
     char id[DS_STR_MACRO_ID]; /* empty: free */
@@ -158,7 +158,8 @@ static pending_t *find_pending(const char *id)
 static const char *label_of(const char *id)
 {
     const ds_model_t *m = ds_ui_model();
-    const ds_macro_t *mac = m != NULL ? find_macro(&m->macros, id) : NULL;
+    const ds_macros_t *ms = m != NULL ? ds_model_macros(m, "macros") : NULL;
+    const ds_macro_t *mac = ms != NULL ? find_macro(ms, id) : NULL;
     return mac != NULL && mac->label[0] != '\0' ? mac->label : id;
 }
 
@@ -492,8 +493,8 @@ static void build_board(const ds_model_t *m)
         return;
     }
     ds_topic_view_t view = ds_ui_topic_view(m, DS_T_MACROS);
-    bool data = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
-    const ds_macros_t *ms = &m->macros;
+    const ds_macros_t *ms = ds_model_macros(m, "macros");
+    bool data = ms != NULL && (view == DS_VIEW_DATA || view == DS_VIEW_STALE);
     if (data && board_same_layout(ms)) {
         for (uint8_t i = 0; i < s_macros.board.n; i++) {
             s_macros.board.look[i].running = ms->macros[i].running;
@@ -686,8 +687,8 @@ static bool same_layout(const ds_macros_t *ms, const ds_macro_t *const *favs, ui
 static void build(const ds_model_t *m)
 {
     ds_topic_view_t view = ds_ui_topic_view(m, DS_T_MACROS);
-    bool data = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
-    const ds_macros_t *ms = &m->macros;
+    const ds_macros_t *ms = ds_model_macros(m, "macros");
+    bool data = ms != NULL && (view == DS_VIEW_DATA || view == DS_VIEW_STALE);
     int32_t off = ds_fmt_offset_s(m);
     const ds_macro_t *favs[DS_MAX_FAVORITES] = {0};
     uint8_t n = data ? resolve_favorites(ms, favs) : 0;
@@ -782,18 +783,18 @@ static void create(lv_obj_t *tile)
     s_macros.root = root;
 }
 
-static void update(const ds_model_t *m, uint32_t changed)
+static void update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     if (s_macros.root == NULL || m == NULL) {
         return;
     }
-    if ((changed & DS_SCR_MACROS_TOPICS) != 0) {
+    if ((changed & (ds_model_mask(m, "macros") | ds_model_mask(m, "session"))) != 0) {
         build(m);
         build_board(m);
     }
 }
 
-static const ds_screen_ops_t s_ops = {create, update, DS_SCR_MACROS_TOPICS};
+static const ds_screen_ops_t s_ops = {create, update, k_topics};
 
 const ds_screen_ops_t *ds_scr_macros_ops(void)
 {

@@ -13,10 +13,10 @@
 
 /*
  * Platform hook after a model change (e.g. time from the clock topic on ESP).
- * Called after ds_ui_model_changed; changed is a DS_TOPIC_BIT mask, m is the ds_app
+ * Called after ds_ui_model_changed; changed is a slot mask (ds_model.h), m is the ds_app
  * model (valid for the whole lifetime of the program).
  */
-typedef void (*ds_main_model_hook_t)(const ds_model_t *m, uint32_t changed);
+typedef void (*ds_main_model_hook_t)(const ds_model_t *m, ds_slot_mask_t changed);
 
 /*
  * Order (ds_ui.h): ds_theme_init, registration of the seven screens, ds_ui_init

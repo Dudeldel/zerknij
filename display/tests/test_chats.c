@@ -11,6 +11,7 @@
 #include "model/ds_proto.h"
 #include "model/ds_time.h"
 #include "ui/ds_chats_view.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 /* Model and result are hundreds of KB: static only. */
@@ -19,6 +20,7 @@ static ds_chats_t s_out;
 
 void setUp(void)
 {
+    ds_model_deinit(&s_m);
     ds_model_init(&s_m);
     memset(&s_out, 0x5a, sizeof(s_out));
 }
@@ -54,7 +56,7 @@ static void apply_discord(const char *data_json)
                      data_json);
     TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(buf));
     apply_json(buf);
-    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_DISCORD].status);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_tm_meta(&s_m, "discord")->status);
 }
 
 static int64_t iso(const char *s)
@@ -85,12 +87,12 @@ static void expect_sample_rows(void)
     expect_row(4, DS_CHATS_DISCORD, 2, iso("2026-10-06T08:55:40+02:00"));
     expect_row(5, DS_CHATS_CHAT, 2, iso("2026-10-06T08:50:00+02:00"));
     /* Indices point to the right topic entries. */
-    TEST_ASSERT_EQUAL_STRING("Marta Wi\xc5\x9bniewska", s_m.discord.conversations[s_out.rows[0].index].name);
-    TEST_ASSERT_EQUAL_STRING("Pawe\xc5\x82, Ola, Kuba", s_m.discord.conversations[s_out.rows[2].index].name);
-    TEST_ASSERT_EQUAL_STRING("Ekipa z serwera", s_m.discord.conversations[s_out.rows[4].index].name);
+    TEST_ASSERT_EQUAL_STRING("Marta Wi\xc5\x9bniewska", DS_TM_DISCORD(&s_m)->conversations[s_out.rows[0].index].name);
+    TEST_ASSERT_EQUAL_STRING("Pawe\xc5\x82, Ola, Kuba", DS_TM_DISCORD(&s_m)->conversations[s_out.rows[2].index].name);
+    TEST_ASSERT_EQUAL_STRING("Ekipa z serwera", DS_TM_DISCORD(&s_m)->conversations[s_out.rows[4].index].name);
     TEST_ASSERT_EQUAL_STRING("Zesp\xc3\xb3\xc5\x82 p\xc5\x82" "atno\xc5\x9b" "ci",
-                             s_m.chat.spaces[s_out.rows[3].index].name);
-    TEST_ASSERT_EQUAL_STRING("Og\xc5\x82oszenia", s_m.chat.spaces[s_out.rows[5].index].name);
+                             DS_TM_CHAT(&s_m)->spaces[s_out.rows[3].index].name);
+    TEST_ASSERT_EQUAL_STRING("Og\xc5\x82oszenia", DS_TM_CHAT(&s_m)->spaces[s_out.rows[5].index].name);
 }
 
 static void test_build_samples_unread_only(void)
@@ -148,7 +150,7 @@ static void test_build_discord_not_running(void)
     for (int unread_only = 0; unread_only < 2; unread_only++) {
         ds_chats_build(&s_m, unread_only != 0, &s_out);
         TEST_ASSERT_EQUAL_INT(DS_VIEW_DATA, s_out.view);
-        TEST_ASSERT_EQUAL_INT32(s_m.chat.unread_total, s_out.unread);
+        TEST_ASSERT_EQUAL_INT32(DS_TM_CHAT(&s_m)->unread_total, s_out.unread);
         TEST_ASSERT_EQUAL_INT32(6, s_out.unread);
         /* Chat spaces only: 4 total, 3 with unread. */
         TEST_ASSERT_EQUAL_UINT8(unread_only ? 3 : 4, s_out.n_rows);
@@ -161,11 +163,11 @@ static void test_build_discord_not_running(void)
 static void test_build_negative_counts_as_zero(void)
 {
     load_active();
-    s_m.chat.unread_total = -4;
-    s_m.discord.unread = -7;
+    DS_TM_CHAT(&s_m)->unread_total = -4;
+    DS_TM_DISCORD(&s_m)->unread = -7;
     ds_chats_build(&s_m, true, &s_out);
     TEST_ASSERT_EQUAL_INT32(0, s_out.unread);
-    s_m.discord.unread = 5;
+    DS_TM_DISCORD(&s_m)->unread = 5;
     ds_chats_build(&s_m, true, &s_out);
     TEST_ASSERT_EQUAL_INT32(5, s_out.unread);
 }
@@ -173,9 +175,9 @@ static void test_build_negative_counts_as_zero(void)
 static void test_build_unread_only_skips_zero_and_negative(void)
 {
     load_active();
-    s_m.discord.conversations[1].unread = 0;
-    s_m.discord.conversations[2].unread = -1;
-    s_m.chat.spaces[1].unread = -2;
+    DS_TM_DISCORD(&s_m)->conversations[1].unread = 0;
+    DS_TM_DISCORD(&s_m)->conversations[2].unread = -1;
+    DS_TM_CHAT(&s_m)->spaces[1].unread = -2;
     ds_chats_build(&s_m, true, &s_out);
     TEST_ASSERT_EQUAL_UINT8(3, s_out.n_rows);
     expect_row(0, DS_CHATS_DISCORD, 0, iso("2026-10-06T09:38:10+02:00"));
@@ -206,33 +208,33 @@ static void set_state(ds_topic_t t, state_t st)
 {
     switch (st) {
     case S_OK:
-        s_m.meta[t].status = DS_ST_OK;
+        ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status = DS_ST_OK;
         break;
     case S_STALE:
-        s_m.meta[t].status = DS_ST_STALE;
-        strcpy(s_m.meta[t].error, "stary");
+        ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status = DS_ST_STALE;
+        strcpy(ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->error, "stary");
         break;
     case S_ERROR:
-        ds_model_reset_topic(&s_m, t);
-        s_m.meta[t].status = DS_ST_ERROR;
-        strcpy(s_m.meta[t].error, "b\xc5\x82\xc4\x85" "d");
+        ds_model_reset_topic(&s_m, ds_topic_name((ds_topic_t)t));
+        ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status = DS_ST_ERROR;
+        strcpy(ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->error, "b\xc5\x82\xc4\x85" "d");
         break;
     case S_DISABLED:
-        ds_model_reset_topic(&s_m, t);
-        s_m.meta[t].status = DS_ST_DISABLED;
+        ds_model_reset_topic(&s_m, ds_topic_name((ds_topic_t)t));
+        ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status = DS_ST_DISABLED;
         break;
     case S_NONE:
-        ds_model_reset_topic(&s_m, t);
+        ds_model_reset_topic(&s_m, ds_topic_name((ds_topic_t)t));
         break;
     case S_REDACTED:
-        ds_model_reset_topic(&s_m, t);
-        s_m.meta[t].status = DS_ST_REDACTED;
-        s_m.meta[t].redacted_count = t == DS_T_CHAT ? 6 : 5;
+        ds_model_reset_topic(&s_m, ds_topic_name((ds_topic_t)t));
+        ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status = DS_ST_REDACTED;
+        ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->redacted_count = t == DS_T_CHAT ? 6 : 5;
         break;
     case S_OK_CLOSED:
     case S_STALE_CLOSED:
         set_state(t, st == S_OK_CLOSED ? S_OK : S_STALE);
-        s_m.discord.running = false;
+        DS_TM_DISCORD(&s_m)->running = false;
         break;
     }
 }
@@ -280,6 +282,7 @@ static void test_build_state_table(void)
         char what[64];
         snprintf(what, sizeof(what), "chat %s, discord %s", k_state_names[k_table[i].chat],
                  k_state_names[k_table[i].discord]);
+        ds_model_deinit(&s_m);
         ds_model_init(&s_m);
         load_active();
         set_state(DS_T_CHAT, k_table[i].chat);
@@ -330,11 +333,11 @@ static void test_count_discord_not_running(void)
     load_active();
     apply_discord("{\"running\":false,\"unread\":3,\"conversations\":[]}");
     TEST_ASSERT_EQUAL_INT32(6, ds_chats_count(&s_m));
-    s_m.meta[DS_T_DISCORD].status = DS_ST_STALE;
+    ds_tm_meta(&s_m, "discord")->status = DS_ST_STALE;
     TEST_ASSERT_EQUAL_INT32(6, ds_chats_count(&s_m));
     /* Discord alone without running has no data: -1, dimmed icon (decision 2026-10-07). */
     for (int st = 0; st < 2; st++) {
-        s_m.meta[DS_T_DISCORD].status = st == 0 ? DS_ST_OK : DS_ST_STALE;
+        ds_tm_meta(&s_m, "discord")->status = st == 0 ? DS_ST_OK : DS_ST_STALE;
         set_state(DS_T_CHAT, S_ERROR);
         TEST_ASSERT_EQUAL_INT32(-1, ds_chats_count(&s_m));
         set_state(DS_T_CHAT, S_NONE);
@@ -358,18 +361,18 @@ static void test_count_without_data(void)
 static void test_count_older_daemon_without_discord(void)
 {
     load_active();
-    ds_model_reset_topic(&s_m, DS_T_DISCORD);
+    ds_model_reset_topic(&s_m, "discord");
     TEST_ASSERT_EQUAL_INT32(6, ds_chats_count(&s_m));
 }
 
 static void test_count_no_overflow(void)
 {
     load_active();
-    s_m.data_count[DS_T_CHAT] = INT32_MAX;
-    s_m.data_count[DS_T_DISCORD] = INT32_MAX;
+    (*ds_tm_count(&s_m, "chat")) = INT32_MAX;
+    (*ds_tm_count(&s_m, "discord")) = INT32_MAX;
     TEST_ASSERT_EQUAL_INT32(INT32_MAX, ds_chats_count(&s_m));
-    s_m.chat.unread_total = INT32_MAX;
-    s_m.discord.unread = INT32_MAX;
+    DS_TM_CHAT(&s_m)->unread_total = INT32_MAX;
+    DS_TM_DISCORD(&s_m)->unread = INT32_MAX;
     ds_chats_build(&s_m, true, &s_out);
     TEST_ASSERT_EQUAL_INT32(INT32_MAX, s_out.unread);
 }

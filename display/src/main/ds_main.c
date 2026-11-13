@@ -20,7 +20,7 @@ static const ds_ui_deps_t s_deps = {ds_app_action, ds_app_cancel, ds_app_fetch_a
 
 static ds_main_model_hook_t s_hook;
 
-static void on_model(uint32_t changed)
+static void on_model(ds_slot_mask_t changed)
 {
     ds_ui_model_changed(ds_app_model(), changed);
     if (s_hook != NULL) {

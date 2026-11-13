@@ -93,9 +93,10 @@ static const ds_source_t *source_for(const char *topic)
 static const char *macro_name(const char *id)
 {
     const ds_model_t *m = ds_ui_model();
-    if (m != NULL) {
-        for (uint8_t i = 0; i < m->macros.n_macros; i++) {
-            const ds_macro_t *mac = &m->macros.macros[i];
+    const ds_macros_t *macros = m != NULL ? ds_model_macros(m, "macros") : NULL;
+    if (macros != NULL) {
+        for (uint8_t i = 0; i < macros->n_macros; i++) {
+            const ds_macro_t *mac = &macros->macros[i];
             if (strcmp(mac->id, id) == 0 && mac->label[0] != '\0') {
                 return mac->label;
             }
