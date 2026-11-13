@@ -414,6 +414,7 @@ def _service_stop() -> int:
 
 
 def _bundle_uninstall() -> int:
+    from zerknij import service_unit
     from zerknij.bundle_commands import bundle_uninstall
     from zerknij.platform import current_platform
 
@@ -423,7 +424,10 @@ def _bundle_uninstall() -> int:
     if service is None:
         return _missing_service()
     return bundle_uninstall(
-        service=service, client_url=_client_url(), run_command=_module_command_runner()
+        service=service,
+        executable=service_unit.daemon_executable(),
+        client_url=_client_url(),
+        run_command=_module_command_runner(),
     )
 
 

@@ -58,9 +58,13 @@ Type: filesandordirs; Name: "{app}"
 const
   StopFailed = 'Nie udało się zatrzymać daemona Zerknij. Zamknij go i uruchom instalator ponownie.';
   StartFailed = 'Nie udało się uruchomić daemona Zerknij.';
+  UninstallStopFailed = 'Daemon Zerknij dalej działa (może uruchomiony ręcznie), więc nic nie zostało usunięte. Zamknij go i uruchom odinstalowanie ponownie.';
   RemoveExtensions = 'Rozszerzenie w Chrome/Edge i dodatek w Thunderbirdzie usuń ręcznie w ustawieniach przeglądarki i Thunderbirda.';
   Stopping = 'Zatrzymywanie daemona Zerknij…';
   Starting = 'Uruchamianie daemona Zerknij…';
+  { bundle-uninstall's exit code when the daemon still runs and it removed nothing
+    (bundle_commands.DAEMON_RUNNING_EXIT). }
+  DaemonRunningExit = 3;
 
 var
   BundleInstallFailed: Boolean;
@@ -122,13 +126,19 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Ignored: Integer;
 begin
   case CurUninstallStep of
     usUninstall:
-      { The autostart task, the daemon and the hooks; best effort, the result is only logged. }
-      Ignored := RunZerknij('bundle-uninstall');
+      { The daemon, the autostart task and the hooks. A daemon that does not stop holds the
+        program's files, so the uninstall ends here, before anything (the uninstall entry
+        included) is removed: Abort in usUninstall exits the uninstaller. Other failures are
+        best effort, only logged. }
+      if RunZerknij('bundle-uninstall') = DaemonRunningExit then
+      begin
+        if not UninstallSilent then
+          MsgBox(UninstallStopFailed, mbError, MB_OK);
+        Abort;
+      end;
     usPostUninstall:
       begin
         DelTree(ExpandConstant('{userappdata}\zerknij'), True, True, True);

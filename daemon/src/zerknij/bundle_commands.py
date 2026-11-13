@@ -5,7 +5,8 @@ calls (it only copies files). Neutral: everything OS-specific is behind `Service
 hand, which would hold the runtime's files as well. A failure of `bundle-install` goes to stderr
 and to the `--report` file too (plan note 6): Inno cannot read a hidden process's stderr.
 `bundle-install` removes the quit marker first, so that an upgrade after "Zakończ" in the tray
-starts the daemon (tray plan T3).
+starts the daemon (tray plan T3). It names a config or secrets error right away (#101), and
+`bundle-uninstall` removes nothing while the daemon still runs (#102).
 """
 
 import asyncio
@@ -23,10 +24,12 @@ from zerknij.config import ApiConfig, ConfigError, load_config
 from zerknij.config_files import dump_yaml, sync_dir, write_temp
 from zerknij.paths import Bundle
 from zerknij.platform.service import ServiceError, ServiceInstaller
+from zerknij.secrets import SecretsError, load_secrets
 from zerknij.settings.save import NEW_CONFIG_MODE
 
 __all__ = [
     "BUNDLE_ONLY_MESSAGE",
+    "DAEMON_RUNNING_EXIT",
     "bundle_install",
     "bundle_uninstall",
     "minimal_config",
@@ -42,6 +45,10 @@ BUNDLE_ONLY_MESSAGE = "Ta komenda działa tylko w instalacji z instalatora"
 STILL_RUNNING_MESSAGE = (
     "Daemon dalej działa (może uruchomiony ręcznie); zamknij go i spróbuj ponownie"
 )
+
+# `bundle-uninstall`'s exit code when the daemon still runs and nothing was removed; the
+# uninstaller (zerknij.iss) then stops before it deletes anything.
+DAEMON_RUNNING_EXIT = 3
 
 UP_TIMEOUT_S = 20.0
 GONE_TIMEOUT_S = 10.0
@@ -150,6 +157,16 @@ def _client_url() -> str:
         return ApiConfig().client_url
 
 
+def _config_failure(config: Path) -> str | None:
+    """The config or secrets error that would stop `zerknij run`, worded as it prints it;
+    `None` when both load."""
+    try:
+        load_secrets(paths.secrets_file(), load_config(config))
+    except (ConfigError, SecretsError) as exc:
+        return str(exc)
+    return None
+
+
 def _reason(exc: OSError) -> str:
     return exc.strerror or type(exc).__name__
 
@@ -206,7 +223,12 @@ def bundle_install(
     report: Path | None,
 ) -> int:
     """First config (never touching an existing file, valid or not), the autostart, then waits
-    for the daemon's API. Exit code 0 or 1; failures also go to the `report` file."""
+    for the daemon's API. Exit code 0 or 1; failures also go to the `report` file.
+
+    A config or secrets error is reported at once instead of the API timeout (the daemon would
+    only exit with it). The autostart is installed all the same: its repetition starts the
+    daemon by itself once the file is fixed.
+    """
     config = paths.config_file()
     # `lexists`: a dangling link or a directory there is an existing entry too.
     if not os.path.lexists(config):
@@ -214,6 +236,7 @@ def bundle_install(
             _write_minimal_config(config, bundle.share / "ui")
         except OSError as exc:
             return report_failure(f"Nie można zapisać {config}: {_reason(exc)}", report)
+    config_failure = _config_failure(config)
     # An upgrade after "Zakończ" must start the daemon, not a daemon that exits at once.
     failure = remove_quit_marker()
     if failure is not None:
@@ -224,6 +247,8 @@ def bundle_install(
         return report_failure(exc.message, report)
     for line in lines:
         print(line)
+    if config_failure is not None:
+        return report_failure(config_failure, report)
     if not asyncio.run(wait_up(_client_url(), paths.api_token_file(), UP_TIMEOUT_S)):
         return report_failure(up_timeout_message(), report)
     if report is not None:
@@ -255,15 +280,56 @@ def service_stop(
 HOOK_COMMANDS = (["claude-hooks", "uninstall"], ["codex-hooks", "uninstall"])
 
 
+def _stop_daemon(service: ServiceInstaller, client_url: str, wait_gone: WaitGone) -> bool:
+    """Stops the autostart's daemon and waits until the API is gone; false only when a daemon
+    still answers. A check that cannot run counts as gone (reported): a broken check must not
+    block the uninstall for good."""
+    try:
+        for line in service.stop():
+            print(line)
+    except ServiceError as exc:
+        print(exc.message, file=sys.stderr)  # the API decides whether the daemon still runs
+    except Exception as exc:
+        print(f"Nie można zatrzymać autostartu ({type(exc).__name__})", file=sys.stderr)
+    try:
+        gone = asyncio.run(wait_gone(client_url, GONE_TIMEOUT_S))
+    except Exception as exc:
+        print(f"Nie można sprawdzić, czy daemon działa ({type(exc).__name__})", file=sys.stderr)
+        return True
+    if not gone:
+        print(STILL_RUNNING_MESSAGE, file=sys.stderr)
+    return gone
+
+
+def _restore_autostart(service: ServiceInstaller, executable: Path) -> None:
+    """Registers the autostart again after `stop` disabled it, so that a cancelled uninstall
+    leaves it as it was."""
+    try:
+        for line in service.install(executable):
+            print(line)
+    except ServiceError as exc:
+        print(exc.message, file=sys.stderr)
+    except Exception as exc:
+        print(f"Nie można przywrócić autostartu ({type(exc).__name__})", file=sys.stderr)
+
+
 def bundle_uninstall(
     *,
     service: ServiceInstaller,
+    executable: Path,
     client_url: str,
     wait_gone: WaitGone = wait_api_gone,
     run_command: Callable[[list[str]], int],
 ) -> int:
-    """Removes the autostart, waits until the daemon is gone and removes the Claude Code and
-    Codex hooks. Every step runs even when an earlier one failed; exit code 1 if any did."""
+    """Stops the daemon, then removes the autostart and the Claude Code and Codex hooks.
+
+    A daemon that still runs (started by hand) holds the program's files: then nothing is
+    removed, the autostart is registered again and the exit code is `DAEMON_RUNNING_EXIT`.
+    Otherwise every step runs even when an earlier one failed; exit code 1 if any did.
+    """
+    if not _stop_daemon(service, client_url, wait_gone):
+        _restore_autostart(service, executable)
+        return DAEMON_RUNNING_EXIT
     failed = False
 
     def fail(message: str) -> None:
@@ -278,13 +344,6 @@ def bundle_uninstall(
         fail(exc.message)
     except Exception as exc:
         fail(f"Nie można usunąć autostartu ({type(exc).__name__})")
-    try:
-        gone = asyncio.run(wait_gone(client_url, GONE_TIMEOUT_S))
-    except Exception as exc:
-        fail(f"Nie można sprawdzić, czy daemon działa ({type(exc).__name__})")
-    else:
-        if not gone:
-            fail(STILL_RUNNING_MESSAGE)
     for argv in HOOK_COMMANDS:
         name = " ".join(argv)
         try:

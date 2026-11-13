@@ -18,6 +18,7 @@ from pytest_aiohttp import AiohttpServer
 from zerknij import bundle_commands, cli, paths, quit_marker
 from zerknij.api.auth import ensure_api_token
 from zerknij.bundle_commands import (
+    DAEMON_RUNNING_EXIT,
     bundle_install,
     bundle_uninstall,
     minimal_config,
@@ -164,7 +165,7 @@ def test_install_keeps_existing_config(
     dirs.config.mkdir(parents=True)
     dirs.file.write_bytes(content)
     before = dirs.file.stat()
-    assert install(bundle, events) == 0
+    install(bundle, events)  # 1 for a config that does not load (#101), here only the file counts
     assert dirs.file.read_bytes() == content
     assert dirs.file.stat().st_mtime_ns == before.st_mtime_ns
     assert [path.name for path in dirs.config.iterdir()] == ["config.yaml"]
@@ -176,10 +177,56 @@ def test_install_keeps_invalid_config(
     dirs.config.mkdir(parents=True)
     broken = b"version: 2\napi: [not, a, mapping\n"
     dirs.file.write_bytes(broken)
-    assert install(bundle, events) == 0
+    assert install(bundle, events) == 1
     assert dirs.file.read_bytes() == broken
-    # The address to poll then is the default one.
-    assert ("up", URL, paths.api_token_file(), 20.0) in events
+
+
+def test_install_names_the_config_error_without_waiting(
+    dirs: SimpleNamespace,
+    bundle: Bundle,
+    events: list[Any],
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """#101: the error `zerknij run` would exit with, at once instead of the API timeout; the
+    autostart is installed all the same (it starts the daemon once the file is fixed)."""
+    dirs.config.mkdir(parents=True)
+    dirs.file.write_text("version: 2\napi:\n  listen: nie-adres\n", encoding="utf-8")
+    report = tmp_path / "bundle-install.txt"
+    assert install(bundle, events, report=report) == 1
+    assert events == [("install", Path("C:/app/runtime/pythonw.exe"))]  # no wait for the API
+    message = (
+        f"{dirs.file}: błędy konfiguracji:\n"
+        "  - api: api.listen musi mieć postać host:port, jest 'nie-adres'"
+    )
+    out = capsys.readouterr()
+    assert (out.out, out.err) == ("zainstalowano\n", f"{message}\n")
+    assert report.read_text(encoding="utf-8") == f"{message}\n"
+
+
+def test_install_names_the_secrets_error(
+    dirs: SimpleNamespace,
+    bundle: Bundle,
+    events: list[Any],
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    dirs.config.mkdir(parents=True)
+    secrets = dirs.config / "secrets.yaml"
+    secrets.write_bytes(b"version: 2\nweather: [not, a, mapping\n")
+    restrict_secrets(secrets)
+    report = tmp_path / "bundle-install.txt"
+    assert install(bundle, events, report=report) == 1
+    assert [e[0] for e in events] == ["install"]
+    message = report.read_text(encoding="utf-8")
+    assert message.startswith(str(secrets))
+    assert capsys.readouterr().err == message
+
+
+def restrict_secrets(path: Path) -> None:
+    from zerknij.platform import private_files
+
+    private_files.restrict(path)
 
 
 def test_install_registers_service_with_executable(
@@ -510,59 +557,134 @@ def uninstall(
 
     return bundle_uninstall(
         service=service or FakeService(events),  # type: ignore[arg-type]
+        executable=EXECUTABLE,
         client_url=URL,
         wait_gone=waits.gone,
         run_command=run_command,
     )
 
 
+EXECUTABLE = Path("C:/app/runtime/pythonw.exe")
+
+
+class FailingService(FakeService):
+    """A `FakeService` whose `failing` methods raise `error` and the others succeed."""
+
+    def __init__(self, events: list[Any], failing: set[str], error: Exception) -> None:
+        super().__init__(events)
+        self.failing = failing
+        self.exc = error
+
+    def _call(self, name: str, event: Any, lines: list[str]) -> list[str]:
+        self.events.append(event)
+        if name in self.failing:
+            raise self.exc
+        return lines
+
+    def install(self, executable: Path) -> list[str]:
+        return self._call("install", ("install", executable), self.install_lines)
+
+    def stop(self) -> list[str]:
+        return self._call("stop", "stop", self.stop_lines)
+
+    def uninstall(self) -> list[str]:
+        return self._call("uninstall", "uninstall", self.uninstall_lines)
+
+
 def test_uninstall_runs_every_step_in_order(
     events: list[Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    service = FakeService(events, uninstall_lines=["Usunięto zadanie Zerknij"])
+    service = FakeService(
+        events,
+        stop_lines=["Zatrzymano zadanie Zerknij"],
+        uninstall_lines=["Usunięto zadanie Zerknij"],
+    )
     assert uninstall(events, service=service) == 0
+    # The daemon is gone before anything is removed (#102).
     assert events == [
-        "uninstall",
+        "stop",
         ("gone", URL, 10.0),
+        "uninstall",
         ("command", ["claude-hooks", "uninstall"]),
         ("command", ["codex-hooks", "uninstall"]),
     ]
     out = capsys.readouterr()
-    assert (out.out, out.err) == ("Usunięto zadanie Zerknij\n", "")
+    assert (out.out, out.err) == ("Zatrzymano zadanie Zerknij\nUsunięto zadanie Zerknij\n", "")
+
+
+def test_uninstall_removes_nothing_while_the_daemon_runs(
+    events: list[Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#102: a daemon started by hand holds the program's files; the autostart that `stop`
+    disabled is registered again and the uninstaller is told to stop."""
+    code = uninstall(events, waits=Waits(events, result=False))
+    assert code == DAEMON_RUNNING_EXIT == 3
+    assert events == ["stop", ("gone", URL, 10.0), ("install", EXECUTABLE)]
+    out = capsys.readouterr()
+    assert (out.out, out.err) == ("zainstalowano\n", f"{STILL_RUNNING}\n")
+
+
+@pytest.mark.parametrize("error", [ServiceError("Harmonogram zadań: błąd 0x80070005"), OSError()])
+def test_uninstall_daemon_running_restore_failure_is_reported(
+    events: list[Any], capsys: pytest.CaptureFixture[str], error: Exception
+) -> None:
+    service = FailingService(events, {"stop", "install"}, error)
+    code = uninstall(events, service=service, waits=Waits(events, result=False))
+    assert code == DAEMON_RUNNING_EXIT
+    assert events == ["stop", ("gone", URL, 10.0), ("install", EXECUTABLE)]
+    err = capsys.readouterr().err.splitlines()
+    if isinstance(error, ServiceError):
+        assert err == [error.message, STILL_RUNNING, error.message]
+    else:
+        assert err == [
+            "Nie można zatrzymać autostartu (OSError)",
+            STILL_RUNNING,
+            "Nie można przywrócić autostartu (OSError)",
+        ]
+
+
+def test_uninstall_stop_error_does_not_matter_once_the_daemon_is_gone(
+    events: list[Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    error = ServiceError("Harmonogram zadań: błąd 0x80070005")
+    service = FailingService(events, {"stop"}, error)
+    assert uninstall(events, service=service) == 0
+    assert events[:3] == ["stop", ("gone", URL, 10.0), "uninstall"]
+    assert capsys.readouterr().err == f"{error.message}\n"
 
 
 def test_uninstall_continues_after_failures(
     events: list[Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    service = FakeService(events, error=ServiceError("Harmonogram zadań: błąd 0x80070005"))
+    error = ServiceError("Harmonogram zadań: błąd 0x80070005")
     code = uninstall(
         events,
-        service=service,
-        waits=Waits(events, result=False),
+        service=FailingService(events, {"uninstall"}, error),
         codes={"claude-hooks": 1, "codex-hooks": 2},
     )
     assert code == 1
     assert events == [
-        "uninstall",
+        "stop",
         ("gone", URL, 10.0),
+        "uninstall",
         ("command", ["claude-hooks", "uninstall"]),
         ("command", ["codex-hooks", "uninstall"]),
     ]
     assert capsys.readouterr().err.splitlines() == [
         "Harmonogram zadań: błąd 0x80070005",
-        STILL_RUNNING,
         "`claude-hooks uninstall` zakończyło się kodem 1",
         "`codex-hooks uninstall` zakończyło się kodem 2",
     ]
 
 
-@pytest.mark.parametrize("failing", ["uninstall", "gone", "claude-hooks", "codex-hooks"])
+@pytest.mark.parametrize("failing", ["uninstall", "claude-hooks", "codex-hooks"])
 def test_uninstall_one_failing_step_fails_the_command(events: list[Any], failing: str) -> None:
-    service = FakeService(events, error=ServiceError("x")) if failing == "uninstall" else None
-    waits = Waits(events, result=failing != "gone")
+    service = (
+        FailingService(events, {"uninstall"}, ServiceError("x")) if failing == "uninstall" else None
+    )
     codes = {failing: 1} if failing.endswith("hooks") else None
-    assert uninstall(events, service=service, waits=waits, codes=codes) == 1
-    assert len(events) == 4  # the other steps ran
+    assert uninstall(events, service=service, codes=codes) == 1
+    assert len(events) == 5  # the other steps ran
 
 
 def test_uninstall_unexpected_error_in_the_service_step(
@@ -575,8 +697,9 @@ def test_uninstall_unexpected_error_in_the_service_step(
 
     assert uninstall(events, service=Exploding(events)) == 1
     assert [e if isinstance(e, str) else e[0] for e in events] == [
-        "uninstall",
+        "stop",
         "gone",
+        "uninstall",
         "command",
         "command",
     ]
@@ -599,12 +722,14 @@ def test_uninstall_raising_steps_do_not_stop_the_others(
 
     code = bundle_uninstall(
         service=FakeService(events),  # type: ignore[arg-type]
+        executable=EXECUTABLE,
         client_url=URL,
         wait_gone=broken_gone,
         run_command=run_command,
     )
+    # A check that cannot run does not block the uninstall for good.
     assert code == 1
-    assert events == ["uninstall", "gone", "claude-hooks", "codex-hooks"]
+    assert events == ["stop", "gone", "uninstall", "claude-hooks", "codex-hooks"]
     err = capsys.readouterr().err
     assert "secret detail" not in err
     assert len(err.splitlines()) == 3
@@ -645,6 +770,7 @@ def test_uninstall_hooks_not_installed_is_success(
     events: list[Any] = []
     code = bundle_uninstall(
         service=FakeService(events),  # type: ignore[arg-type]
+        executable=EXECUTABLE,
         client_url=URL,
         wait_gone=Waits(events).gone,
         run_command=run,
@@ -667,6 +793,7 @@ def test_uninstall_removes_installed_hooks(
     waits = Waits(events)
     code = bundle_uninstall(
         service=FakeService(events),  # type: ignore[arg-type]
+        executable=EXECUTABLE,
         client_url=URL,
         wait_gone=waits.gone,
         run_command=run,

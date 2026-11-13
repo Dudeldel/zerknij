@@ -13,6 +13,7 @@ import pytest
 from tools.windows_installer import build
 from tools.windows_installer.build import BuildError, Commit, Completed, IdfTools, Layout
 from zerknij import paths
+from zerknij.bundle_commands import DAEMON_RUNNING_EXIT
 
 # The installer is built on Linux only (POSIX paths, Docker, the owner's uid).
 pytestmark = pytest.mark.linux_only
@@ -763,7 +764,14 @@ def test_iss_pins() -> None:
     uninstall_step = text[text.index("usPostUninstall") :]
     assert "DelTree(ExpandConstant('{userappdata}\\zerknij')" in uninstall_step
     assert "DelTree(ExpandConstant('{localappdata}\\zerknij')" in uninstall_step
+    uninstall_run = text[text.index("usUninstall:") : text.index("usPostUninstall")]
+    # #102: a daemon that still runs stops the uninstall before anything is removed.
+    assert "if RunZerknij('bundle-uninstall') = DaemonRunningExit then" in uninstall_run
+    assert "Abort;" in uninstall_run
+    assert f"DaemonRunningExit = {DAEMON_RUNNING_EXIT};" in text
     for message in [
+        "Daemon Zerknij dalej działa (może uruchomiony ręcznie), więc nic nie zostało usunięte. "
+        "Zamknij go i uruchom odinstalowanie ponownie.",
         "Nie udało się zatrzymać daemona Zerknij. Zamknij go i uruchom instalator ponownie.",
         "Nie udało się uruchomić daemona Zerknij.",
         "Rozszerzenie w Chrome/Edge i dodatek w Thunderbirdzie usuń ręcznie w ustawieniach "
