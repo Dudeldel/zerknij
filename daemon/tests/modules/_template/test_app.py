@@ -72,7 +72,15 @@ async def test_topic_counter_while_locked_and_action(
             hello = await ws.receive_json(timeout=3)
             assert "example" in hello["topics"]
             assert hello["topics"] == topic_order(MODULES)
-            active = json.loads(await receive_snapshot(ws, "active"))["topics"]["example"]
+            active_topics = json.loads(await receive_snapshot(ws, "active"))["topics"]
+            active = active_topics["example"]
+            view = active_topics["view.example.list"]
+            assert view["status"] == "ok"
+            assert [entry["title"] for entry in view["data"]["items"]] == [
+                f"{LEAK_MARKER} 1",
+                f"{LEAK_MARKER} 2",
+            ]
+            assert view["data"]["count"] == 2
             assert active["status"] == "ok"
             assert active["data"]["count"] == 2
             assert [entry["id"] for entry in active["data"]["items"]] == ["item-1", "item-2"]
@@ -82,6 +90,8 @@ async def test_topic_counter_while_locked_and_action(
             locked = json.loads(locked_text)["topics"]["example"]
             assert locked["status"] == "redacted"
             assert locked["data"] == {"count": 2}
+            locked_view = json.loads(locked_text)["topics"]["view.example.list"]
+            assert locked_view == {**locked, "updated_at": locked_view["updated_at"]}
             assert LEAK_MARKER not in locked_text
 
             desktop.session.set_locked(False)

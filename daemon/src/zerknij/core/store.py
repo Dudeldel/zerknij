@@ -7,6 +7,7 @@ after a restart.
 
 import asyncio
 import sqlite3
+from collections.abc import Callable
 
 import structlog
 from pydantic import BaseModel
@@ -50,6 +51,7 @@ class StateStore:
         self._states: dict[str, TopicState] = {}
         self._volatile: set[str] = set()
         self._subscriptions: list[Subscription] = []
+        self._listeners: list[Callable[[str, TopicState], None]] = []
 
     def register(
         self, name: str, *, disabled_reason: str | None = None, volatile: bool = False
@@ -112,6 +114,7 @@ class StateStore:
         state = TopicState(status=TopicStatus.OK, updated_at=now, data=dumped)
         if previous.status == TopicStatus.OK and previous.data == dumped:
             self._states[name] = state
+            self._call_listeners(name, state)  # derived topics follow the read time too
         else:
             self._set(name, state)
         if name in self._volatile:
@@ -143,6 +146,30 @@ class StateStore:
         if state != previous:
             self._set(name, state)
 
+    def set_derived(self, name: str, state: TopicState) -> None:
+        """Sets a registered derived topic (a view) to the state as given; never saved.
+
+        Subscribers are notified only on a change; a change of `updated_at` alone is taken
+        silently, as `publish` takes the same data read again. `KeyError` for an unregistered name.
+        """
+        previous = self._states[name]
+        if state == previous:
+            return
+        if previous.model_copy(update={"updated_at": state.updated_at}) == state:
+            self._states[name] = state
+            return
+        self._set(name, state)
+
+    def add_listener(self, listener: Callable[[str, TopicState], None]) -> None:
+        """A synchronous listener for derived topics, called after every state change (and after
+        `publish` of the same data, whose only change is the read time).
+
+        It runs inside the change, so it must be quick and may call `set_derived`: the listener is
+        then called again with the derived topic's change. An exception from it is logged with its
+        class only and does not stop the change or the other listeners.
+        """
+        self._listeners.append(listener)
+
     def get(self, name: str) -> TopicState | None:
         return self._states.get(name)
 
@@ -165,3 +192,11 @@ class StateStore:
         self._states[name] = state
         for subscription in list(self._subscriptions):
             subscription.push(name, state)
+        self._call_listeners(name, state)
+
+    def _call_listeners(self, name: str, state: TopicState) -> None:
+        for listener in list(self._listeners):
+            try:
+                listener(name, state)
+            except Exception as exc:
+                log.error("store_listener_failed", topic=name, error=type(exc).__name__)

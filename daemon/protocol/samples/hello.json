@@ -23,6 +23,7 @@
     "system",
     "discord",
     "macros",
+    "view.weather.value",
     "health"
   ]
 }

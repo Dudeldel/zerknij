@@ -65,9 +65,9 @@ def test_core_topics_are_visible() -> None:
     assert {spec.kind for spec in CORE_EVENTS} == {"session.changed", "new_item"}
 
 
-def test_volatile_topics_are_discord_and_system() -> None:
+def test_volatile_topics_are_discord_system_and_views() -> None:
     volatile = {spec.name for spec in full_catalog().topics.values() if spec.volatile}
-    assert volatile == {"discord", "system"}
+    assert volatile == {"discord", "system", "view.weather.value"}
 
 
 def test_models_match_schema_topic_models() -> None:

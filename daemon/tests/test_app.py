@@ -37,6 +37,7 @@ from zerknij.core.http import make_http_client
 from zerknij.core.modules import Module, ModuleContext, ModuleParts, ServiceKey
 from zerknij.core.privacy import is_active
 from zerknij.core.topics import TopicStatus
+from zerknij.core.views import view_topic
 from zerknij.desktop_shell import DaemonDesktopShell
 from zerknij.hubs.base import ExtensionHub
 from zerknij.modules import BUILTIN_MODULES
@@ -128,9 +129,12 @@ def make_daemon(
 
 def topic_order(modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES) -> list[str]:
     """Topic order of `hello` and snapshots: the core's `session` and `clock`, then each module's
-    topics in registry and manifest order (built or disabled), `health` last.
+    topics in registry and manifest order (built or disabled), then their views in the same order
+    (`view.<topic>.<shape>`), `health` last.
     """
-    return ["session", "clock", *(topic.name for m in modules for topic in m.topics), "health"]
+    topics = [topic for m in modules for topic in m.topics]
+    views = [view_topic(topic.name, shape) for topic in topics for shape in topic.views]
+    return ["session", "clock", *(topic.name for topic in topics), *views, "health"]
 
 
 def private_bus_platform(private_bus: str, **overrides: Any) -> Platform:
@@ -446,10 +450,14 @@ def test_topics_are_registered_in_registry_order_whatever_is_enabled(
     daemon = make_daemon(NO_BUS, tmp_path / "state.db", **sections)
     try:
         names = daemon.store.names()
+        weather, view = daemon.store.get("weather"), daemon.store.get("view.weather.value")
     finally:
         daemon.db.close()
-    module_topics = [topic.name for module in BUILTIN_MODULES for topic in module.topics]
-    assert names == ["session", "clock", *module_topics, "health"]
+    assert names == topic_order()
+    assert "view.weather.value" in names
+    # A view mirrors its source: disabled with the source's reason, or not read yet.
+    assert weather is not None and view is not None
+    assert (view.status, view.error) == (weather.status, weather.error)
 
 
 def test_unusable_state_db_path_is_startup_error(tmp_path: Path) -> None:

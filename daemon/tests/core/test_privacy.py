@@ -7,8 +7,11 @@ import pytest
 from tests.helpers.clock import FakeClock
 from zerknij.catalog import full_catalog
 from zerknij.core.events import Event
+from zerknij.core.modules import Module
 from zerknij.core.privacy import PrivacyGate, PrivacyPolicy, is_active
 from zerknij.core.topics import ErrorKind, TopicError, TopicState, TopicStatus
+from zerknij.core.views import VIEW_PREFIX, view_topic
+from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 
 NOW = FakeClock().now()
 SECRET = "SEKRET-DEMO-40005"
@@ -63,7 +66,8 @@ def test_is_active_requires_fresh_active_state() -> None:
 
 
 def test_visible_topics_spec() -> None:
-    assert POLICY.visible == {"clock", "session", "weather", "health"}
+    # Plus the views of visible topics (`test_pinned_rule_a_view_has_its_sources_lock`).
+    assert POLICY.visible == {"clock", "session", "weather", "health", "view.weather.value"}
 
 
 def test_active_passes_everything_unchanged() -> None:
@@ -481,9 +485,10 @@ SAMPLES = Path(__file__).resolve().parents[2] / "protocol" / "samples"
 def test_pinned_policy_of_full_catalog() -> None:
     catalog = full_catalog()
     policy = catalog.privacy()
-    assert policy.visible == PINNED_VISIBLE
-    assert set(policy.counters) == set(PINNED_COUNTS)
-    assert set(catalog.topics) - policy.visible - set(policy.counters) == PINNED_HIDDEN
+    views = {name for name in catalog.topics if name.startswith(VIEW_PREFIX)}
+    assert policy.visible - views == PINNED_VISIBLE
+    assert set(policy.counters) - views == set(PINNED_COUNTS)
+    assert set(catalog.topics) - views - policy.visible - set(policy.counters) == PINNED_HIDDEN
     assert dict(policy.event_fields) == PINNED_EVENT_FIELDS
     snapshot = json.loads((SAMPLES / "snapshot_active.json").read_text(encoding="utf-8"))
     for name, count in PINNED_COUNTS.items():
@@ -491,6 +496,34 @@ def test_pinned_policy_of_full_catalog() -> None:
     # The snapshot has WhatsApp's `unread` at 0; both parts non-zero pin the sum.
     messengers = {"messenger": {"unread": 2}, "whatsapp": {"unread": 5}}
     assert policy.counters["messengers"](messengers) == 7
+
+
+@pytest.mark.parametrize("modules", [BUILTIN_MODULES, (*BUILTIN_MODULES, TEMPLATE_MODULE)])
+def test_pinned_rule_a_view_has_its_sources_lock(modules: tuple[Module[Any, Any], ...]) -> None:
+    """Views are pinned by a rule, not one by one: every `view.<topic>.<shape>` is a declared view
+    of a declared topic, and passes while locked exactly as its source does (a counter source's
+    view shows the count the publisher copied from the source)."""
+    catalog = full_catalog(modules)
+    policy = catalog.privacy()
+    declared = {
+        view_topic(spec.name, shape): spec
+        for spec in catalog.topics.values()
+        for shape in spec.views
+    }
+    views = {name for name in catalog.topics if name.startswith(VIEW_PREFIX)}
+    assert views == set(declared)
+    assert "view.weather.value" in views
+    for name, source in declared.items():
+        view = catalog.topics[name]
+        assert view.lock == source.lock, name
+        assert view.volatile, name
+        assert view.views == {}, name
+        assert (name in policy.visible) == (source.name in policy.visible), name
+        assert (name in policy.counters) == (source.name in policy.counters), name
+        if name in policy.counters:
+            assert policy.counters[name]({"count": 4, "items": [SECRET]}) == 4
+            with pytest.raises(KeyError):
+                policy.counters[name]({"items": [SECRET]})
 
 
 @pytest.mark.parametrize("unread", [-1, "3", True, None])

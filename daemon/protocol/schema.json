@@ -2323,6 +2323,54 @@
       "title": "TasksData",
       "type": "object"
     },
+    "view.weather.value": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "maxLength": 96,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "label": {
+          "maxLength": 96,
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 96,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value",
+        "detail",
+        "count"
+      ],
+      "title": "ValueView",
+      "type": "object"
+    },
     "weather": {
       "$defs": {
         "WeatherHour": {

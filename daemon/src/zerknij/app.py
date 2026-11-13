@@ -37,6 +37,7 @@ from zerknij.core.privacy import PrivacyGate
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
+from zerknij.core.views import ViewPublisher
 from zerknij.desktop_shell import DaemonDesktopShell, source_labels
 from zerknij.hubs.base import ExtensionHub
 from zerknij.i18n import core_catalog, load_texts
@@ -172,6 +173,9 @@ class Daemon:
         register_settings_actions(
             self.registry, config=config, codes=self.login_codes, launcher=self.platform.launcher
         )
+        # Views of module topics (layouts spec §6): registered after the module topics, before
+        # `health`, and kept in step with their sources from here on (also through `restore`).
+        self.views = ViewPublisher(self.store, self.catalog, self.registry, clock=self.clock)
 
         daemon_info = DaemonHealth(version=__version__, started_at=self.clock.now())
         self.supervisor.add(
