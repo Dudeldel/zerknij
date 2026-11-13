@@ -52,6 +52,16 @@ static void on_box_delete(lv_event_t *e)
     }
 }
 
+/*
+ * LVGL clips an object's children to its coordinates plus its own extra draw size, also with
+ * overflow visible: the box claims the gap around it, so its cards' shadows (at most 11 px:
+ * ds_style_card) are drawn into the margins and gaps as on today's screens.
+ */
+static void on_box_ext_draw_size(lv_event_t *e)
+{
+    lv_event_set_ext_draw_size(e, DS_WIDGET_GAP);
+}
+
 static lv_obj_t *create_box(lv_obj_t *tile, const ds_layout_t *l, const ds_layout_widget_t *cfg)
 {
     lv_area_t a = ds_widget_rect(l->cols, l->rows, cfg->at, cfg->size);
@@ -61,6 +71,9 @@ static lv_obj_t *create_box(lv_obj_t *tile, const ds_layout_t *l, const ds_layou
     lv_obj_set_size(box, lv_area_get_width(&a), lv_area_get_height(&a));
     lv_obj_set_scrollable(box, false);
     lv_obj_set_clickable(box, false);
+    lv_obj_set_overflow_visible(box, true);
+    lv_obj_add_event_cb(box, on_box_ext_draw_size, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
+    lv_obj_refresh_ext_draw_size(box);
     return box;
 }
 
