@@ -10,6 +10,7 @@
 #include "ds_fake_net.h"
 #include "ds_platform.h"
 #include "ds_samples.h"
+#include "cJSON.h"
 #include "ds_test_display.h"
 #include "main/ds_main.h"
 #include "model/ds_model.h"
@@ -23,6 +24,7 @@
 #include "ui/ds_ui.h"
 #include "ui/ds_widget.h"
 #include "ui/ds_widgets.h"
+#include "ui/ds_widgets_all.h"
 #include "ui/scr_layout.h"
 #include "unity.h"
 
@@ -356,6 +358,64 @@ static void test_grid_rects(void)
     assert_rect(571, 241, 669, 303, ds_widget_rect(7, 5, c5, one));
 }
 
+/* --- Sizes in step with the daemon's catalog (protocol/widget_sizes.json) -------------- */
+
+static cJSON *load_sizes(void)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/widget_sizes.json", DS_PROTOCOL_DIR);
+    FILE *f = fopen(path, "rb");
+    TEST_ASSERT_NOT_NULL_MESSAGE(f, path);
+    static char buf[65536];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    cJSON *root = cJSON_Parse(buf);
+    TEST_ASSERT_NOT_NULL(root);
+    return root;
+}
+
+/* First registered type whose minimum differs from the file (or is missing there); NULL: none. */
+static const char *size_mismatch(const cJSON *sizes)
+{
+    for (int i = 0; i < ds_widget_type_count(); i++) {
+        const ds_widget_type_t *t = ds_widget_type_at(i);
+        const cJSON *min = cJSON_GetObjectItemCaseSensitive(
+            cJSON_GetObjectItemCaseSensitive(sizes, t->name), "min");
+        if (!cJSON_IsArray(min) || cJSON_GetArraySize(min) != 2 ||
+            cJSON_GetArrayItem(min, 0)->valueint != t->min_w ||
+            cJSON_GetArrayItem(min, 1)->valueint != t->min_h) {
+            return t->name;
+        }
+    }
+    return NULL;
+}
+
+static void test_registered_min_sizes_match_catalog(void)
+{
+    cJSON *sizes = load_sizes();
+    TEST_ASSERT_TRUE(cJSON_GetArraySize(sizes) > 20);
+    ds_widget_registry_clear();
+    ds_widget_register_all();
+    const char *bad = size_mismatch(sizes);
+    TEST_ASSERT_NULL_MESSAGE(bad, bad);
+
+    /* The check itself: a type off the catalog's minimum, and one the catalog lacks. */
+    static const ds_widget_type_t disk = {"disk", 1, 1, probe_create, NULL, NULL, NULL};
+    ds_widget_registry_clear();
+    ds_widget_register(&disk);
+    TEST_ASSERT_EQUAL_STRING("disk", size_mismatch(sizes));
+    static const ds_widget_type_t disk_ok = {"disk", 2, 1, probe_create, NULL, NULL, NULL};
+    ds_widget_register(&disk_ok);
+    TEST_ASSERT_NULL(size_mismatch(sizes));
+    ds_widget_register(&k_probe);
+    TEST_ASSERT_EQUAL_STRING("probe", size_mismatch(sizes));
+    TEST_ASSERT_EQUAL_INT(2, ds_widget_type_count());
+    TEST_ASSERT_NULL(ds_widget_type_at(2));
+    TEST_ASSERT_NULL(ds_widget_type_at(-1));
+    cJSON_Delete(sizes);
+}
+
 /* --- Layout screens ----------------------------------------------------------- */
 
 static void test_layout_builds_tiles_and_tabs(void)
@@ -414,7 +474,11 @@ static void test_unknown_type_card(void)
                  WOK("big", 2, 0, 1, 2, "'mail'") "," WOK("big", 3, 0, 2, 2, "'mail'") "]}],"
                  "'topics':['mail']}");
     TEST_ASSERT_EQUAL_INT(1, count_labels(ds_scr_layout_box(0, 1), "Nieznany widget"));
-    TEST_ASSERT_EQUAL_INT(1, count_labels(ds_scr_layout_box(0, 2), "Nieznany widget"));
+    /* Below the type's minimum: "Za mały widget" (the type is known, the place too small). */
+    TEST_ASSERT_EQUAL_INT(1, count_labels(ds_scr_layout_box(0, 2), "Za mały widget"));
+    TEST_ASSERT_EQUAL_INT(0, count_labels(ds_scr_layout_box(0, 2), "Nieznany widget"));
+    TEST_ASSERT_EQUAL_STRING("Za mały widget",
+                             ds_widget_unavailable_text(&ds_model_layout(&s_model)->screens[0].widgets[2]));
     /* One column wide: the narrow form, only the wrapped text (the icon and type hidden). */
     lv_obj_t *narrow = lv_obj_get_child(ds_scr_layout_box(0, 2), 0);
     TEST_ASSERT_TRUE(lv_obj_is_hidden(lv_obj_get_child(narrow, 0)));
@@ -759,6 +823,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_register_and_find);
     RUN_TEST(test_grid_rects);
+    RUN_TEST(test_registered_min_sizes_match_catalog);
     RUN_TEST(test_layout_builds_tiles_and_tabs);
     RUN_TEST(test_unknown_type_card);
     RUN_TEST(test_module_off_card);

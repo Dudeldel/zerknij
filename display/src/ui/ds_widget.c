@@ -40,6 +40,16 @@ const ds_widget_type_t *ds_widget_find(const char *name)
     return NULL;
 }
 
+int ds_widget_type_count(void)
+{
+    return s_n_types;
+}
+
+const ds_widget_type_t *ds_widget_type_at(int i)
+{
+    return i >= 0 && i < s_n_types ? s_types[i] : NULL;
+}
+
 void ds_widget_registry_clear(void)
 {
     memset(s_types, 0, sizeof(s_types));
@@ -79,8 +89,11 @@ const char *ds_widget_unavailable_text(const ds_layout_widget_t *cfg)
         return cfg->reason == DS_LAYOUT_REASON_MODULE_OFF ? "Moduł wyłączony" : "Nieznany widget";
     }
     const ds_widget_type_t *t = ds_widget_find(cfg->type);
-    if (t == NULL || t->create == NULL || cfg->size[0] < t->min_w || cfg->size[1] < t->min_h) {
+    if (t == NULL || t->create == NULL) {
         return "Nieznany widget";
+    }
+    if (cfg->size[0] < t->min_w || cfg->size[1] < t->min_h) {
+        return "Za mały widget";
     }
     return NULL;
 }

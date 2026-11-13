@@ -32,7 +32,11 @@
 typedef struct {
     /* The layout's widget type (e.g. "meeting_next"); the registry keeps the pointer. */
     const char *name;
-    /* Smallest size in cells the widget can draw; a smaller one gets "Nieznany widget". */
+    /*
+     * Smallest size in cells the widget can draw, equal to the daemon's catalog
+     * (protocol/widget_sizes.json, checked by test_widget_runtime); a smaller place gets
+     * "Za mały widget".
+     */
     uint8_t min_w, min_h;
     /*
      * Draws the widget into parent (its box, the size of its rect, no padding) and returns
@@ -65,6 +69,11 @@ void ds_widget_register(const ds_widget_type_t *t);
 /* The registered type with that name; NULL for NULL, "" and unknown names. */
 const ds_widget_type_t *ds_widget_find(const char *name);
 
+/* Registered types in registration order (tests check them against widget_sizes.json). */
+int ds_widget_type_count(void);
+/* The i-th registered type; NULL out of range. */
+const ds_widget_type_t *ds_widget_type_at(int i);
+
 /* Forgets every registered type (for tests). */
 void ds_widget_registry_clear(void);
 
@@ -78,7 +87,8 @@ lv_area_t ds_widget_rect(int32_t cols, int32_t rows, const uint8_t at[2], const 
 /*
  * Text of the unavailable card for a widget that the runtime does not draw, or NULL when it
  * does: "Moduł wyłączony" (available false, reason module_off), "Nieznany widget" (any other
- * unavailable reason, a type not registered, a size below the type's minimum).
+ * unavailable reason, a type not registered), "Za mały widget" (a size below the type's
+ * minimum).
  */
 const char *ds_widget_unavailable_text(const ds_layout_widget_t *cfg);
 
