@@ -26,11 +26,12 @@ ds_wg_state_t ds_wg_state(const ds_model_t *m, const char *topic);
 int32_t ds_wg_locked_count(const ds_model_t *m, const char *topic);
 
 /*
- * Grey unavailable card in box (100%×100%): the source part of the view topic as the title
- * ("view.weather.value" gives "Weather"), the error message below it (or "Wyłączone w
- * configu"); in a box narrower than DS_WIDGET_NARROW_W only the title, wrapped.
+ * Grey unavailable card in box (100%×100%): title (the widget type's Polish name, e.g.
+ * "Lista") with the error message below it (or "Wyłączone w configu"); in a box narrower
+ * than DS_WIDGET_NARROW_W only the title, wrapped.
  */
-lv_obj_t *ds_wg_unavailable_create(lv_obj_t *box, const ds_model_t *m, const char *topic);
+lv_obj_t *ds_wg_unavailable_create(lv_obj_t *box, const ds_model_t *m, const char *topic,
+                                   const char *title);
 
 /*
  * The first font of fonts (n entries, largest first) in which text fits max_w px on one line;

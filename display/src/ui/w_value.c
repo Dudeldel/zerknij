@@ -140,7 +140,7 @@ static void rebuild(w_value_t *st, const ds_model_t *m)
     ds_wg_state_t state = ds_wg_state(m, st->topic);
     lv_obj_set_hidden(st->card, state == DS_WG_UNAVAILABLE);
     if (state == DS_WG_UNAVAILABLE) {
-        st->unavailable = ds_wg_unavailable_create(st->box, m, st->topic);
+        st->unavailable = ds_wg_unavailable_create(st->box, m, st->topic, "Wartość");
     } else if (state == DS_WG_DATA || state == DS_WG_STALE) {
         const ds_view_value_t *v = ds_model_view_value(m, st->topic);
         if (v != NULL) {

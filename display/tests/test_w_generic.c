@@ -523,7 +523,7 @@ static void test_list_states(void)
     apply_view("view.example.list", "error", "Google: HTTP 401", "null");
     lv_obj_t *box = widget_box();
     TEST_ASSERT_EQUAL_INT(1, count_labels(box, "Google: HTTP 401"));
-    TEST_ASSERT_EQUAL_INT(1, count_labels(box, "Example"));
+    TEST_ASSERT_EQUAL_INT(1, count_labels(box, "Lista"));
     TEST_ASSERT_TRUE(lv_obj_is_hidden(lv_obj_get_child(box, 0)));
     /* Disabled. */
     apply_view("view.example.list", "disabled", "Brak sekcji example", "null");
@@ -669,13 +669,13 @@ static void test_value_states(void)
 
     /* Error in a wide box: source and message. */
     apply_view("view.weather.value", "error", "Brak klucza API", "null");
-    TEST_ASSERT_EQUAL_INT(1, count_labels(widget_box(), "Weather"));
+    TEST_ASSERT_EQUAL_INT(1, count_labels(widget_box(), "Wartość"));
     TEST_ASSERT_EQUAL_INT(1, count_labels(widget_box(), "Brak klucza API"));
     /* One column: the narrow card, the wrapped title only. */
     apply_layout_with("value", 1, 1, "view.weather.value");
     apply_view("view.weather.value", "error", "Brak klucza API", "null");
     lv_obj_t *box = widget_box();
-    TEST_ASSERT_EQUAL_INT(1, count_labels(box, "Weather"));
+    TEST_ASSERT_EQUAL_INT(1, count_labels(box, "Wartość"));
     TEST_ASSERT_EQUAL_INT(0, count_labels(box, "Brak klucza API"));
     assert_within_box(box);
 
@@ -734,7 +734,7 @@ static void test_counter_states(void)
     TEST_ASSERT_EQUAL_INT(0, count_labels(widget_box(), DS_ICON_HISTORY));
     apply_view("view.example.counter", "error", "Błąd", "null");
     lv_obj_t *box = widget_box();
-    TEST_ASSERT_EQUAL_INT(1, count_labels(box, "Example"));
+    TEST_ASSERT_EQUAL_INT(1, count_labels(box, "Licznik"));
     TEST_ASSERT_EQUAL_INT(0, count_labels(box, "7"));
     assert_within_box(box);
     apply_view("view.example.counter", "ok", NULL, "{'count':9,'label':'Przykład'}");

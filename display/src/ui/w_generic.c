@@ -5,7 +5,6 @@
 #include <string.h>
 
 #include "assets/ds_fonts.h"
-#include "src/misc/lv_text_private.h"
 #include "ui/ds_widget.h"
 #include "ui/ds_widgets.h"
 
@@ -44,26 +43,9 @@ int32_t ds_wg_box_h(lv_obj_t *box)
     return lv_obj_get_style_height(box, LV_PART_MAIN);
 }
 
-lv_obj_t *ds_wg_unavailable_create(lv_obj_t *box, const ds_model_t *m, const char *topic)
+lv_obj_t *ds_wg_unavailable_create(lv_obj_t *box, const ds_model_t *m, const char *topic,
+                                   const char *title)
 {
-    /* "view.<source>.<shape>": the source is the title. */
-    char title[DS_STR_TOPIC] = "";
-    const char *dot = strchr(topic, '.');
-    if (dot != NULL) {
-        const char *end = strchr(dot + 1, '.');
-        size_t n = end != NULL ? (size_t)(end - dot - 1) : strlen(dot + 1);
-        if (n >= sizeof(title)) {
-            n = sizeof(title) - 1;
-        }
-        memcpy(title, dot + 1, n);
-        title[n] = '\0';
-    } else {
-        snprintf(title, sizeof(title), "%s", topic);
-    }
-    if (title[0] >= 'a' && title[0] <= 'z') {
-        title[0] = (char)(title[0] - 'a' + 'A');
-    }
-
     const ds_topic_meta_t *meta = ds_model_meta(m, topic);
     const char *message = "Błąd źródła";
     if (meta != NULL && meta->status == DS_ST_DISABLED) {
@@ -80,9 +62,9 @@ lv_obj_t *ds_wg_unavailable_create(lv_obj_t *box, const ds_model_t *m, const cha
 
 int32_t ds_wg_text_width(const char *text, const lv_font_t *font)
 {
-    lv_text_attributes_t attr;
-    lv_text_attributes_init(&attr);
-    return lv_text_get_width(text, (uint32_t)strlen(text), font, &attr);
+    lv_point_t size;
+    lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return size.x;
 }
 
 /* Digits, space, colon, minus, en dash and degree: what ds_font_72 has. */

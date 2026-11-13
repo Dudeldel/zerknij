@@ -65,7 +65,11 @@ static void on_row_clicked(lv_event_t *e)
         return;
     }
     const char *params = ds_view_item_params(v, i);
-    /* The name and parameters are copied by ds_ui_action's caller chain before any rebuild. */
+    /*
+     * The view's strings live in the model, which a rebuild (or a result delivered
+     * synchronously) may replace, so keep a copy of the name; the params are only read by
+     * ds_scr_action before it returns.
+     */
     char name[DS_VIEW_ACTION_NAME];
     snprintf(name, sizeof(name), "%s", ds_view_item_action(v, i));
     st->pending = i;
@@ -99,9 +103,13 @@ static void add_row(w_list_t *st, const ds_view_list_t *v, int i)
         lv_obj_add_state(row, LV_STATE_DISABLED);
     }
 
+    /* A row without a (known) icon keeps its place, so the titles line up. */
     const char *glyph = ds_macro_icon_glyph(ds_view_item_icon(v, i));
     if (glyph != NULL) {
         ds_scr_label(row, &ds_icons_24, DS_C_ACCENT, glyph);
+    } else {
+        lv_obj_t *sp = ds_scr_box(row);
+        lv_obj_set_size(sp, ds_wg_text_width(DS_ICON_DONE, &ds_icons_24), 1);
     }
     lv_obj_t *col = ds_scr_box(row);
     lv_obj_set_flex_grow(col, 1);
@@ -146,7 +154,7 @@ static void rebuild(w_list_t *st, const ds_model_t *m)
     lv_obj_set_hidden(st->card, state == DS_WG_UNAVAILABLE);
     int32_t scroll_y = ds_scr_list_begin(st->list);
     if (state == DS_WG_UNAVAILABLE) {
-        st->unavailable = ds_wg_unavailable_create(st->box, m, st->topic);
+        st->unavailable = ds_wg_unavailable_create(st->box, m, st->topic, "Lista");
         return;
     }
     const ds_view_list_t *v = (state == DS_WG_DATA || state == DS_WG_STALE)
