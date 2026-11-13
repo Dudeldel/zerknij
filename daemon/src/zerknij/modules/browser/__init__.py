@@ -72,7 +72,7 @@ MODULE: Module[BrowserConfig, SecretsModel] = Module(
         WidgetSpec(
             "messenger",
             fixed_topics("messengers"),
-            (3, 2),
+            (3, 1),
             (6, 4),
             MessengerOptions,
             defaults=(

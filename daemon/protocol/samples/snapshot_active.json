@@ -1390,7 +1390,7 @@
                 ],
                 "size": [
                   3,
-                  2
+                  3
                 ],
                 "options": {},
                 "topics": [
@@ -1407,7 +1407,7 @@
                 ],
                 "size": [
                   3,
-                  2
+                  3
                 ],
                 "options": {},
                 "topics": [
@@ -1421,11 +1421,11 @@
                 "type": "messenger",
                 "at": [
                   0,
-                  2
+                  3
                 ],
                 "size": [
                   3,
-                  2
+                  1
                 ],
                 "options": {
                   "app": "messenger"
@@ -1440,11 +1440,11 @@
                 "type": "messenger",
                 "at": [
                   3,
-                  2
+                  3
                 ],
                 "size": [
                   3,
-                  2
+                  1
                 ],
                 "options": {
                   "app": "whatsapp"

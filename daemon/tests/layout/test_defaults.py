@@ -21,10 +21,10 @@ START: list[Widget] = [
     ("weather_hours", {}, (3, 2), (3, 2)),
 ]
 COMM: list[Widget] = [
-    ("mail", {}, (0, 0), (3, 2)),
-    ("chats", {}, (3, 0), (3, 2)),
-    ("messenger", {"app": "messenger"}, (0, 2), (3, 2)),
-    ("messenger", {"app": "whatsapp"}, (3, 2), (3, 2)),
+    ("mail", {}, (0, 0), (3, 3)),
+    ("chats", {}, (3, 0), (3, 3)),
+    ("messenger", {"app": "messenger"}, (0, 3), (3, 1)),
+    ("messenger", {"app": "whatsapp"}, (3, 3), (3, 1)),
 ]
 WORK: list[Widget] = [
     ("jira", {}, (0, 0), (2, 4)),
@@ -170,14 +170,14 @@ def test_default_falls_back_to_full_arrangement_positions() -> None:
     # 3x3 at least fits neither 2x4 columns nor 3x2 quarters.
     catalog = TopicCatalog.build(
         WidgetSpec(
-            name, fixed_topics(name), (3, 3), (6, 4), defaults=(DefaultPlacement("comm", order),)
+            name, fixed_topics(name), (3, 3), (6, 4), defaults=(DefaultPlacement("start", order),)
         )
         for order, name in enumerate(("w0", "w1", "w2", "w3"))
     )
     layout = default_layout(catalog, enabled_only({"w0", "w1", "w3"}))
-    assert screen(layout, "Komunikacja") == [
+    assert screen(layout, "Start") == [
         ("w0", {}, (0, 0), (3, 2)),
-        ("w1", {}, (3, 0), (3, 2)),
+        ("w1", {}, (0, 2), (3, 2)),
         ("w3", {}, (3, 2), (3, 2)),
     ]
 

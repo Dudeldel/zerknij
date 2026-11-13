@@ -46,7 +46,7 @@ DEFAULT_SCREENS: tuple[DefaultScreen, ...] = (
         "Komunikacja",
         "forum",
         "green",
-        (((0, 0), (3, 2)), ((3, 0), (3, 2)), ((0, 2), (3, 2)), ((3, 2), (3, 2))),
+        (((0, 0), (3, 3)), ((3, 0), (3, 3)), ((0, 3), (3, 1)), ((3, 3), (3, 1))),
     ),
     DefaultScreen(
         "work",
