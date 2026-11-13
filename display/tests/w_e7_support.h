@@ -440,7 +440,7 @@ static inline void snap(lv_obj_t *obj, const char *name)
 
 /* --- setUp and tearDown --------------------------------------------------------------- */
 
-/* Shell in layout mode with the types registered by reg, connected, session active. */
+/* Shell with the types registered by reg, connected, session active. */
 static inline void e7_set_up(void (*reg)(void))
 {
     memset(&s_fake, 0, sizeof(s_fake));
@@ -454,7 +454,7 @@ static inline void e7_set_up(void (*reg)(void))
     ds_theme_init(disp);
     ds_widget_registry_clear();
     reg();
-    ds_ui_init_layout(disp, &s_e7_deps);
+    ds_ui_init(disp, &s_e7_deps);
     s_indev = lv_indev_create();
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_indev, e7_touch_read);

@@ -52,17 +52,8 @@ static const struct {
     [DS_LAYOUT_BAR_BITBUCKET] = {"bitbucket", NULL, DS_ICON_BITBUCKET, DS_C_BITBUCKET},
 };
 
-/* The fixed mode's counters (ds_bar_counter_t order) and their screens. */
-static const ds_layout_bar_t k_fixed[DS_BAR__COUNT] = {
-    [DS_BAR_MAIL] = {DS_LAYOUT_BAR_MAIL, "mail", DS_SCR_COMM},
-    [DS_BAR_CHAT] = {DS_LAYOUT_BAR_CHATS, "chat", DS_SCR_COMM},
-    [DS_BAR_MESSENGERS] = {DS_LAYOUT_BAR_MESSENGERS, "messengers", DS_SCR_COMM},
-    [DS_BAR_JIRA] = {DS_LAYOUT_BAR_JIRA, "jira", DS_SCR_WORK},
-    [DS_BAR_PRS] = {DS_LAYOUT_BAR_BITBUCKET, "bitbucket", DS_SCR_WORK},
-};
-
-/* Counters at most: the layout's bar or the fixed five. */
-#define DS_BAR_MAX_COUNTERS (DS_LAYOUT_MAX_BAR > DS_BAR__COUNT ? DS_LAYOUT_MAX_BAR : DS_BAR__COUNT)
+/* Counters at most: the layout's bar. */
+#define DS_BAR_MAX_COUNTERS DS_LAYOUT_MAX_BAR
 
 /* A counter on the bar: what it counts (a copy of its bar entry) and its objects. */
 typedef struct {
@@ -274,7 +265,7 @@ lv_obj_t *ds_bar_create(lv_obj_t *parent)
     lv_obj_set_flex_align(counters, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(counters, DS_BAR_COUNTER_GAP, 0);
     s_bar.counters_box = counters;
-    build_counters(k_fixed, DS_BAR__COUNT, DS_SCR_MACROS);
+    build_counters(NULL, 0, -1);
 
     divider(bar);
 

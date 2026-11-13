@@ -26,24 +26,7 @@
 /* A change of the display's last activity time by more than this is a touch. */
 #define DS_UI_TOUCH_TOLERANCE_MS 20
 
-static const struct {
-    const char *name;
-    const char *icon;
-    uint32_t color;
-} k_screens[DS_SCR__COUNT] = {
-    [DS_SCR_START] = {"Start", DS_ICON_SCHEDULE, DS_C_ACCENT},
-    [DS_SCR_COMM] = {"Komunikacja", DS_ICON_FORUM, DS_C_CHAT},
-    [DS_SCR_WORK] = {"Praca", DS_ICON_TICKET, DS_C_JIRA},
-    [DS_SCR_AGENTS] = {"Agenci", DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE},
-    [DS_SCR_SYSTEM] = {"Komputer", DS_ICON_CPU, DS_C_SYS_CPU},
-    [DS_SCR_MUSIC] = {"Muzyka", DS_ICON_SPOTIFY, DS_C_SPOTIFY},
-    [DS_SCR_MACROS] = {"Makra", DS_ICON_BOLT, DS_C_MACROS},
-};
-
-/* Screen registry survives ds_ui_init (screens register once). */
-static const ds_screen_ops_t *s_screens[DS_SCR__COUNT];
-
-/* Look of a screen in the carousel: the fixed one's from k_screens or the layout's. */
+/* Look of a layout screen in the carousel. */
 typedef struct {
     char name[DS_LAYOUT_NAME];
     const char *icon; /* a DS_ICON_* literal */
@@ -53,7 +36,6 @@ typedef struct {
 /* The ds_ui singleton. */
 static struct {
     bool alive; /* objects exist (zeroed when the screen is removed, e.g. lv_deinit) */
-    bool layout_mode; /* ds_ui_init_layout: screens from the layout */
     lv_display_t *disp;
     ds_ui_deps_t deps;
     const ds_model_t *model;
@@ -73,75 +55,6 @@ static struct {
     int n_screens;
     ds_ui_screen_look_t screens[DS_UI_MAX_SCREENS];
 } s_ui;
-
-/* --- Screens ----------------------------------------------------------------- */
-
-/* Screen tile without ops: screen icon and name (for tasks 10 and 11). */
-static void create_placeholder(lv_obj_t *tile, ds_screen_t s)
-{
-    lv_obj_t *box = lv_obj_create(tile);
-    lv_obj_remove_style_all(box);
-    lv_obj_set_size(box, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_scrollable(box, false);
-    lv_obj_set_clickable(box, false);
-    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(box, 16, 0);
-    ds_source_icon_create(box, k_screens[s].icon, k_screens[s].color, 72);
-    lv_obj_t *name = lv_label_create(box);
-    lv_obj_add_style(name, &ds_style_title, 0);
-    lv_label_set_text(name, k_screens[s].name);
-}
-
-/* Look of fixed screen s from k_screens. */
-static void set_fixed_look(ds_screen_t s)
-{
-    ds_text_copy(s_ui.screens[s].name, sizeof(s_ui.screens[s].name), k_screens[s].name);
-    s_ui.screens[s].icon = k_screens[s].icon;
-    s_ui.screens[s].color = k_screens[s].color;
-}
-
-static void build_screen(ds_screen_t s)
-{
-    /* A new tile starts from the default look (its screen sets its own in update). */
-    if (s_ui.screens[s].icon != k_screens[s].icon || s_ui.screens[s].color != k_screens[s].color) {
-        set_fixed_look(s);
-        ds_carousel_refresh_tab(s);
-    }
-    lv_obj_t *tile = ds_carousel_tile(s);
-    lv_obj_clean(tile);
-    const ds_screen_ops_t *ops = s_screens[s];
-    if (ops != NULL && ops->create != NULL) {
-        ops->create(tile);
-    } else {
-        create_placeholder(tile, s);
-    }
-}
-
-/* Whether the change covers one of a screen's topics (a full refresh covers all, slot or not). */
-static bool screen_changed(const ds_model_t *m, const ds_screen_ops_t *ops, ds_slot_mask_t changed)
-{
-    for (const char *const *t = ops->topics; t != NULL && *t != NULL; t++) {
-        if (ds_model_changed(m, changed, *t)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static void update_screens(const ds_model_t *m, ds_slot_mask_t changed)
-{
-    if (s_ui.layout_mode) {
-        ds_scr_layout_update(m, changed);
-        return;
-    }
-    for (int s = 0; s < DS_SCR__COUNT; s++) {
-        const ds_screen_ops_t *ops = s_screens[s];
-        if (ops != NULL && ops->update != NULL && screen_changed(m, ops, changed)) {
-            ops->update(m, changed);
-        }
-    }
-}
 
 /* --- Visibility ---------------------------------------------------------------- */
 
@@ -229,7 +142,7 @@ static void on_root_delete(lv_event_t *e)
 
 /* --- API ------------------------------------------------------------------------ */
 
-static void init_shell(lv_display_t *disp, const ds_ui_deps_t *deps, bool layout_mode)
+void ds_ui_init(lv_display_t *disp, const ds_ui_deps_t *deps)
 {
     /* A second call without lv_deinit: first remove the previous shell. */
     if (s_ui.alive) {
@@ -241,7 +154,6 @@ static void init_shell(lv_display_t *disp, const ds_ui_deps_t *deps, bool layout
     /* Widgets of the previous shell are gone with it (or with lv_deinit). */
     ds_scr_layout_clear();
     memset(&s_ui, 0, sizeof(s_ui));
-    s_ui.layout_mode = layout_mode;
     s_ui.disp = disp;
     if (deps != NULL) {
         s_ui.deps = *deps;
@@ -268,36 +180,13 @@ static void init_shell(lv_display_t *disp, const ds_ui_deps_t *deps, bool layout
     ds_locked_create(root);
     s_ui.alive = true;
 
-    if (layout_mode) {
-        ds_bar_set_layout(NULL);
-    } else {
-        s_ui.n_screens = DS_SCR__COUNT;
-        for (int s = 0; s < DS_SCR__COUNT; s++) {
-            set_fixed_look((ds_screen_t)s);
-        }
-        ds_carousel_set_count(DS_SCR__COUNT, 0);
-        for (int s = 0; s < DS_SCR__COUNT; s++) {
-            build_screen((ds_screen_t)s);
-        }
-    }
-
     s_ui.activity_ms = now - lv_display_get_inactive_time(disp);
     s_ui.timer = lv_timer_create(tick_cb, DS_UI_TICK_MS, NULL);
     ds_bar_set_connected(false);
     apply_state();
 }
 
-void ds_ui_init(lv_display_t *disp, const ds_ui_deps_t *deps)
-{
-    init_shell(disp, deps, false);
-}
-
-void ds_ui_init_layout(lv_display_t *disp, const ds_ui_deps_t *deps)
-{
-    init_shell(disp, deps, true);
-}
-
-/* Layout mode: the model's layout, or none while the daemon has no layouts. */
+/* The model's layout, or none while the daemon has no layouts. */
 static void apply_model_layout(void)
 {
     ds_ui_apply_layout(s_ui.model != NULL ? ds_model_layout(s_ui.model) : NULL);
@@ -305,7 +194,7 @@ static void apply_model_layout(void)
 
 void ds_ui_apply_layout(const ds_layout_t *l)
 {
-    if (!s_ui.alive || !s_ui.layout_mode) {
+    if (!s_ui.alive) {
         return;
     }
     if (s_ui.no_layout) {
@@ -346,12 +235,12 @@ void ds_ui_model_changed(const ds_model_t *m, ds_slot_mask_t changed)
     if (!s_ui.alive || m == NULL) {
         return;
     }
-    if (s_ui.layout_mode && ds_model_changed(m, changed, DS_TOPIC_LAYOUT)) {
+    if (ds_model_changed(m, changed, DS_TOPIC_LAYOUT)) {
         /* A new layout: rebuilt with a full refresh of the widgets and the bar. */
         apply_model_layout();
     } else {
         ds_bar_update(m, changed);
-        update_screens(m, changed);
+        ds_scr_layout_update(m, changed);
     }
     ds_locked_mode_t before = s_ui.mode;
     apply_state();
@@ -380,9 +269,9 @@ void ds_ui_connection(bool connected)
     }
     ds_bar_set_connected(connected);
     if (!connected && s_ui.model != NULL) {
-        /* The model is already cleared (ds_app): screens remove content also under the layer. */
+        /* The model is already cleared (ds_app): widgets remove content also under the layer. */
         ds_bar_update(s_ui.model, DS_SLOT_MASK_ALL);
-        update_screens(s_ui.model, DS_SLOT_MASK_ALL);
+        ds_scr_layout_update(s_ui.model, DS_SLOT_MASK_ALL);
     }
     apply_state();
 }
@@ -394,8 +283,8 @@ void ds_ui_set_no_layout(bool no_layout)
     if (!s_ui.alive) {
         return;
     }
-    /* Layout mode: no carousel while the daemon has no layouts, the model's one after. */
-    if (s_ui.layout_mode && was != no_layout) {
+    /* No carousel while the daemon has no layouts, the model's one after. */
+    if (was != no_layout) {
         apply_model_layout();
     }
     apply_state();
@@ -414,21 +303,6 @@ void ds_ui_error(const char *message)
     ds_toast_error(message);
 }
 
-void ds_ui_register_screen(ds_screen_t s, const ds_screen_ops_t *ops)
-{
-    if ((unsigned)s >= (unsigned)DS_SCR__COUNT) {
-        return;
-    }
-    s_screens[s] = ops;
-    if (!s_ui.alive || s_ui.layout_mode) {
-        return;
-    }
-    build_screen(s);
-    if (ops != NULL && ops->update != NULL && s_ui.model != NULL) {
-        ops->update(s_ui.model, DS_SLOT_MASK_ALL);
-    }
-}
-
 void ds_ui_show_screen(int s, bool anim)
 {
     if (!s_ui.alive || s < 0 || s >= s_ui.n_screens) {
@@ -440,7 +314,7 @@ void ds_ui_show_screen(int s, bool anim)
 int ds_ui_current_screen(void)
 {
     if (!s_ui.alive) {
-        return s_ui.layout_mode ? -1 : DS_SCR_START;
+        return -1;
     }
     return ds_carousel_current();
 }
@@ -473,16 +347,6 @@ const char *ds_ui_screen_icon(int s)
 uint32_t ds_ui_screen_color(int s)
 {
     return s >= 0 && s < s_ui.n_screens ? s_ui.screens[s].color : DS_C_MUTED;
-}
-
-void ds_ui_set_screen_look(int s, const char *icon, uint32_t color)
-{
-    if (!s_ui.alive || s < 0 || s >= s_ui.n_screens) {
-        return;
-    }
-    s_ui.screens[s].icon = icon != NULL ? icon : "";
-    s_ui.screens[s].color = color;
-    ds_carousel_refresh_tab(s);
 }
 
 uint32_t ds_ui_action(const char *name, const char *params_json, ds_ui_action_cb_t cb, void *user)

@@ -13,26 +13,15 @@
 #include "model/ds_layout.h"
 #include "model/ds_model.h"
 
-/* Counters of the fixed mode, in their order on the bar (indices for ds_bar_counter). */
-typedef enum {
-    DS_BAR_MAIL,
-    DS_BAR_CHAT,
-    DS_BAR_MESSENGERS,
-    DS_BAR_JIRA,
-    DS_BAR_PRS,
-    DS_BAR__COUNT
-} ds_bar_counter_t;
-
 /*
- * Creates the bar at the top of parent (parent's width, height DS_UI_BAR_H) with the fixed
- * mode's counters (ds_bar_counter_t) and macros button (tap: DS_SCR_COMM, DS_SCR_WORK,
- * DS_SCR_MACROS).
+ * Creates the bar at the top of parent (parent's width, height DS_UI_BAR_H) without
+ * counters and with the macros button hidden (they come from the layout).
  */
 lv_obj_t *ds_bar_create(lv_obj_t *parent);
 
 /*
- * Layout mode: the counters become l->bar's entries in order (kind OTHER skipped): typed
- * kinds count as in the fixed mode (chats: chat and discord), COUNTER reads the view in its
+ * The counters become l->bar's entries in order (kind OTHER skipped): typed kinds count
+ * their topic (chats: chat and discord), COUNTER reads the view in its
  * topic (ds_model_count) with the icon and color of its screen (a neutral dashboard icon
  * without one). A tap shows the entry's screen (nothing for -1); the macros button shows
  * l->macros_screen and is hidden for -1. NULL: no counters, no macros button. The screens'

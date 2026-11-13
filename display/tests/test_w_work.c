@@ -1,6 +1,6 @@
 /*
- * Work widgets (layouts plan E6): jira, bitbucket and tasks. Behaviour ported from the Work
- * screen's tests (test_screens_a.c), plus sizes, several instances and layout changes with a
+ * Work widgets (layouts plan E6): jira, bitbucket and tasks. Behaviour ported from the former Work
+ * screen's tests, plus sizes, several instances and layout changes with a
  * window and a pending action.
  */
 #include <stdbool.h>
@@ -367,7 +367,7 @@ void setUp(void)
     ds_widget_register(ds_w_jira_type());
     ds_widget_register(ds_w_bitbucket_type());
     ds_widget_register(ds_w_tasks_type());
-    ds_ui_init_layout(disp, &s_deps);
+    ds_ui_init(disp, &s_deps);
     s_indev = lv_indev_create();
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_indev, touch_read);

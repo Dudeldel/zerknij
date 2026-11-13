@@ -45,28 +45,13 @@ list(APPEND _ds_core_rel
     src/ui/ds_ui.c src/ui/ds_bar.c src/ui/ds_carousel.c
     src/ui/ds_toast.c src/ui/ds_modal.c src/ui/ds_locked.c)
 
-# Task 10: Start, Communication and Work screens.
+# Shared parts of the widgets: actions, lists, unavailable cards and time (scr_util), cover
+# art, local time, macro look, chart data of the system topic, the chat and discord list.
 list(APPEND _ds_core_rel
-    src/ui/scr_util.c src/ui/scr_start.c src/ui/scr_comm.c src/ui/scr_work.c)
+    src/ui/scr_util.c src/ui/ds_art.c src/ui/ds_fmt.c src/ui/ds_macro_look.c
+    src/ui/ds_system_view.c src/ui/ds_chats_view.c)
 
-# Task 11: Claude, Music and Macros screens (JPG and PNG cover art from memory, local time).
-list(APPEND _ds_core_rel
-    src/ui/ds_art.c src/ui/ds_fmt.c
-    src/ui/scr_agents.c src/ui/scr_music.c src/ui/scr_macros.c)
-
-# Macro board E1: macro icon and color from the names in the topic.
-list(APPEND _ds_core_rel
-    src/ui/ds_macro_look.c)
-
-# Computer statistics: chart data (E1) and the Computer screen (E2).
-list(APPEND _ds_core_rel
-    src/ui/ds_system_view.c src/ui/scr_system.c)
-
-# Discord E1: the shared list of the "Czaty" tile (chat and discord) and the Chat counter on the bar.
-list(APPEND _ds_core_rel
-    src/ui/ds_chats_view.c)
-
-# E4: shared screen startup (joins app and ui).
+# Shared screen startup (joins app and ui).
 list(APPEND _ds_core_rel
     src/main/ds_main.c)
 
@@ -76,50 +61,23 @@ list(APPEND _ds_core_rel
     src/link/ds_link_frame.c
     src/link/ds_link.c)
 
-# Layouts E2: the layout topic and the view topics.
+# Layouts: the layout topic and the view topics.
 list(APPEND _ds_core_rel
     src/model/ds_layout.c
     src/model/ds_views.c)
 
-# Layouts E3: widget runtime (registry, grid, layout screens).
+# Widget runtime (registry, grid, layout screens) and the widget types.
 list(APPEND _ds_core_rel
-    src/ui/ds_widget.c src/ui/scr_layout.c src/ui/ds_widgets_all.c)
-
-# Layouts E4–E9: each task adds its list(APPEND _ds_core_rel src/ui/w_<type>.c …) block
-# right below its own marker line; keep the markers and the blank lines between them.
-# E4 widgets
-list(APPEND _ds_core_rel
+    src/ui/ds_widget.c src/ui/scr_layout.c src/ui/ds_widgets_all.c
     src/ui/w_start_util.c src/ui/w_meeting_next.c src/ui/w_meetings_today.c
-    src/ui/w_weather_now.c src/ui/w_weather_hours.c)
-
-# E5 widgets
-list(APPEND _ds_core_rel
-    src/ui/w_comm_util.c src/ui/w_mail.c src/ui/w_chats.c src/ui/w_messenger.c)
-
-# E6 widgets
-list(APPEND _ds_core_rel
-    src/ui/w_work_util.c src/ui/w_jira.c src/ui/w_bitbucket.c src/ui/w_tasks.c)
-
-# E7 widgets
-list(APPEND _ds_core_rel
-    src/ui/w_agent.c
-    src/ui/w_agent_usage.c
-    src/ui/w_agent_sessions.c
-    src/ui/w_player.c
-    src/ui/w_mic.c
-    src/ui/w_macros.c)
-
-# E8 widgets
-list(APPEND _ds_core_rel
+    src/ui/w_weather_now.c src/ui/w_weather_hours.c
+    src/ui/w_comm_util.c src/ui/w_mail.c src/ui/w_chats.c src/ui/w_messenger.c
+    src/ui/w_work_util.c src/ui/w_jira.c src/ui/w_bitbucket.c src/ui/w_tasks.c
+    src/ui/w_agent.c src/ui/w_agent_usage.c src/ui/w_agent_sessions.c
+    src/ui/w_player.c src/ui/w_mic.c src/ui/w_macros.c
     src/ui/w_sys.c src/ui/w_cpu.c src/ui/w_memory.c src/ui/w_temperature.c
-    src/ui/w_network.c src/ui/w_disk.c src/ui/w_processes.c)
-
-# E9 widgets
-list(APPEND _ds_core_rel
-    src/ui/w_generic.c
-    src/ui/w_list.c
-    src/ui/w_value.c
-    src/ui/w_counter.c)
+    src/ui/w_network.c src/ui/w_disk.c src/ui/w_processes.c
+    src/ui/w_generic.c src/ui/w_list.c src/ui/w_value.c src/ui/w_counter.c)
 
 set(DS_CORE_SOURCES)
 foreach(_f IN LISTS _ds_core_rel)

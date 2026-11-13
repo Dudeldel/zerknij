@@ -1,4 +1,4 @@
-/* Chart data of the Computer screen (description in ds_system_view.h). */
+/* Chart data of the Computer widgets (description in ds_system_view.h). */
 #include "ui/ds_system_view.h"
 
 #include <stddef.h>

@@ -24,8 +24,8 @@
 
 /* ESP firmware (RGB565 panel, 16 bits). LVGL memory from PSRAM through
  * firmware/main/ds_lv_mem_esp.c (heap_caps_* with MALLOC_CAP_SPIRAM); without an operating
- * system in LVGL (a single UI loop task). lv_snapshot draws the Computer screen's charts
- * into images (src/ui/scr_system.c). */
+ * system in LVGL (a single UI loop task). lv_snapshot draws the Computer widgets' charts
+ * into images (src/ui/w_sys.c). */
 #define LV_COLOR_DEPTH 16
 #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
 #define LV_USE_STDLIB_MALLOC  LV_STDLIB_CUSTOM

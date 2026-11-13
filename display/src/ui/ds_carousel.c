@@ -26,16 +26,9 @@ static struct {
     uint32_t last_change_ms;
 } s_car;
 
-/*
- * Icon color of a tab: the screen's color on the current one, muted on the others. The
- * OpenAI mark is always DS_C_CODEX: its guidelines allow no other colour
- * (assets-src/LICENSES.md).
- */
+/* Icon color of a tab: the screen's color on the current one, muted on the others. */
 static uint32_t tab_icon_color(int s, bool active)
 {
-    if (strcmp(ds_ui_screen_icon(s), DS_ICON_OPENAI) == 0) {
-        return DS_C_CODEX;
-    }
     return active ? ds_ui_screen_color(s) : DS_C_MUTED;
 }
 
@@ -196,16 +189,6 @@ lv_obj_t *ds_carousel_tile(int s)
 lv_obj_t *ds_carousel_tab(int s)
 {
     return s >= 0 && s < s_car.count ? s_car.tabs[s] : NULL;
-}
-
-void ds_carousel_refresh_tab(int s)
-{
-    if (s < 0 || s >= s_car.count || s_car.icons[s] == NULL) {
-        return;
-    }
-    lv_obj_set_style_bg_color(s_car.pills[s], lv_color_hex(ds_ui_screen_color(s)), 0);
-    lv_label_set_text(s_car.icons[s], ds_ui_screen_icon(s));
-    update_tabs();
 }
 
 lv_obj_t *ds_carousel_view(void)

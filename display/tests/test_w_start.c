@@ -1,6 +1,6 @@
 /*
  * Start widgets (layouts plan E4): meeting_next, meetings_today, weather_now and
- * weather_hours, ported from the Start screen tests (test_screens_a.c).
+ * weather_hours, ported from the former Start screen's tests.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -397,7 +397,7 @@ void setUp(void)
     ds_widget_register(ds_w_meetings_today_type());
     ds_widget_register(ds_w_weather_now_type());
     ds_widget_register(ds_w_weather_hours_type());
-    ds_ui_init_layout(disp, &s_deps);
+    ds_ui_init(disp, &s_deps);
     s_indev = lv_indev_create();
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_indev, touch_read);

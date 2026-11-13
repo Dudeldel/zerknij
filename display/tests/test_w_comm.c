@@ -1,6 +1,6 @@
 /*
  * Communication widgets (layouts plan E5): mail, chats and messenger in layout screens.
- * Behaviour ported from the Communication screen's tests (test_screens_a.c).
+ * Behaviour ported from the former Communication screen's tests.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -374,7 +374,7 @@ void setUp(void)
     ds_widget_register(ds_w_mail_type());
     ds_widget_register(ds_w_chats_type());
     ds_widget_register(ds_w_messenger_type());
-    ds_ui_init_layout(disp, &s_deps);
+    ds_ui_init(disp, &s_deps);
     s_indev = lv_indev_create();
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_indev, touch_read);
@@ -1089,7 +1089,7 @@ static void test_widget_destroyed_while_window_open_does_not_call_back(void)
     tap(center_of(must_find(box(0), "Poczta", true)));
     TEST_ASSERT_TRUE(ds_modal_is_open());
     /* The shell restarts with the window open (lv_deinit path of the next test too). */
-    ds_ui_init_layout(lv_display_get_default(), &s_deps);
+    ds_ui_init(lv_display_get_default(), &s_deps);
     ds_test_render();
     TEST_ASSERT_FALSE(ds_modal_is_open());
 }

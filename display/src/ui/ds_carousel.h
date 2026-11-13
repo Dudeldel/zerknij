@@ -1,7 +1,7 @@
 /*
  * Screen carousel (part of the ds_ui singleton): an lv_tileview with one horizontal tile
  * per screen (at most DS_UI_MAX_SCREENS), a screen strip with icons (a tap scrolls to the
- * screen) and automatic advance. Screens are indices (a ds_screen_t in the fixed mode).
+ * screen) and automatic advance. Screens are indices of the layout's screens.
  */
 #ifndef DS_CAROUSEL_H
 #define DS_CAROUSEL_H
@@ -30,9 +30,6 @@ lv_obj_t *ds_carousel_tile(int s);
 
 /* Screen strip tile for screen s (the current one has LV_STATE_CHECKED); NULL when out of range. */
 lv_obj_t *ds_carousel_tab(int s);
-
-/* Redraws the tab of screen s with the current ds_ui_screen_icon and ds_ui_screen_color. */
-void ds_carousel_refresh_tab(int s);
 
 /* Tileview (for tests and finger swiping); a new one after ds_carousel_set_count. */
 lv_obj_t *ds_carousel_view(void);

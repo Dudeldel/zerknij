@@ -333,7 +333,7 @@ void setUp(void)
     ds_widget_register(ds_w_list_type());
     ds_widget_register(ds_w_value_type());
     ds_widget_register(ds_w_counter_type());
-    ds_ui_init_layout(disp, &s_deps);
+    ds_ui_init(disp, &s_deps);
     s_indev = lv_indev_create();
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_indev, touch_read);

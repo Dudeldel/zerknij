@@ -61,9 +61,6 @@ void setUp(void)
     s_no_layout_last = false;
     s_disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(s_disp);
-    for (int s = 0; s < DS_SCR__COUNT; s++) {
-        ds_ui_register_screen((ds_screen_t)s, NULL);
-    }
 }
 
 void tearDown(void)
@@ -261,9 +258,9 @@ static void test_no_layout_layer(void)
 }
 
 /*
- * Reconnect to a daemon with another layout: the slots are replaced and the UI gets a full
- * refresh, so the bar resets a counter whose topic lost its slot (E1 review: a missing slot
- * counts as changed to none). ASan checks that nothing reads a freed slot.
+ * Reconnect to a daemon with another layout: the slots are replaced and the UI is rebuilt
+ * from the new layout (the bar's counters too), with a full refresh. ASan checks that
+ * nothing reads a freed slot or a deleted counter.
  */
 static void test_layout_change_refreshes_ui(void)
 {
@@ -273,7 +270,8 @@ static void test_layout_change_refreshes_ui(void)
     send_sample("hello.json");
     send_sample("snapshot_active.json");
     ds_test_render();
-    lv_obj_t *mail = ds_bar_counter_badge(DS_BAR_MAIL);
+    TEST_ASSERT_EQUAL_INT(7, ds_ui_screen_count());
+    lv_obj_t *mail = ds_bar_counter_badge(0);
     TEST_ASSERT_FALSE(lv_obj_is_hidden(mail));
     TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(mail));
 
@@ -286,13 +284,19 @@ static void test_layout_change_refreshes_ui(void)
     send_sample("topic_layout_unavailable.json");
     ds_test_render();
     TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(ds_app_model(), "mail"));
-    TEST_ASSERT_TRUE(lv_obj_is_hidden(mail));
     TEST_ASSERT_EQUAL_INT(DS_LOCKED_HIDDEN, ds_locked_mode());
+    /* The unavailable sample's layout: one screen, one counter (bitbucket, "4"). */
+    TEST_ASSERT_EQUAL_INT(1, ds_ui_screen_count());
+    TEST_ASSERT_EQUAL_INT(1, ds_bar_counter_count());
+    TEST_ASSERT_EQUAL_STRING("4", lv_label_get_text(ds_bar_counter_badge(0)));
 
     /* Back to the default layout: the slot returns and fills from the next snapshot. */
     send_sample("snapshot_active.json");
     ds_test_render();
+    TEST_ASSERT_EQUAL_INT(7, ds_ui_screen_count());
+    mail = ds_bar_counter_badge(0);
     TEST_ASSERT_FALSE(lv_obj_is_hidden(mail));
+    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(mail));
 }
 
 /* ds_ui_set_no_layout directly: shown only with a connection and an active session. */

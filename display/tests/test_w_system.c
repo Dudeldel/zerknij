@@ -1,6 +1,6 @@
 /*
  * Computer widgets (layouts plan E8): cpu, memory, temperature, network, disk, processes,
- * all on the system topic. Ported from test_scr_system.c: texts, charts drawn into images
+ * all on the system topic. Ported from the former Computer screen's tests: texts, charts drawn into images
  * only while their tile can be seen, in-place updates, states, lock and disconnect.
  */
 #include <stdbool.h>
@@ -386,7 +386,7 @@ void setUp(void)
     ds_widget_register(ds_w_network_type());
     ds_widget_register(ds_w_disk_type());
     ds_widget_register(ds_w_processes_type());
-    ds_ui_init_layout(disp, NULL);
+    ds_ui_init(disp, NULL);
     ds_ui_connection(true);
     apply_session("active");
 }

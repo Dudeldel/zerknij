@@ -263,7 +263,7 @@ void setUp(void)
     ds_widget_registry_clear();
     ds_widget_register(&k_probe);
     ds_widget_register(&k_big);
-    ds_ui_init_layout(disp, NULL);
+    ds_ui_init(disp, NULL);
     ds_ui_connection(true);
     apply_session("active");
 }
@@ -720,9 +720,9 @@ static void test_macros_button_hidden_without_screen(void)
     TEST_ASSERT_EQUAL_INT(1, ds_ui_current_screen());
 }
 
-/* --- Shell behaviour in layout mode ----------------------------------------------- */
+/* --- Shell behaviour with a layout ----------------------------------------------- */
 
-static void test_lock_layer_and_modal_in_layout_mode(void)
+static void test_lock_layer_and_modal_with_layout(void)
 {
     apply_layout(k_layout_main);
     lv_obj_t *content = ds_modal_open("Okno");
@@ -740,23 +740,10 @@ static void test_lock_layer_and_modal_in_layout_mode(void)
     TEST_ASSERT_TRUE(visible(ds_carousel_tile(0)));
 }
 
-static void test_apply_layout_ignored_in_fixed_mode(void)
-{
-    /* The fixed shell keeps its seven screens; ds_ui_apply_layout does nothing there. */
-    ds_ui_init(lv_display_get_default(), NULL);
-    ds_ui_connection(true);
-    TEST_ASSERT_EQUAL_INT(7, ds_ui_screen_count());
-    apply_layout(k_layout_main);
-    TEST_ASSERT_EQUAL_INT(7, ds_carousel_count());
-    TEST_ASSERT_EQUAL_INT(0, s_probe.created);
-    TEST_ASSERT_EQUAL_INT(5, ds_bar_counter_count());
-    TEST_ASSERT_TRUE(visible(ds_bar_macros_button()));
-}
-
 static void test_reinit_destroys_widgets(void)
 {
     apply_layout(k_layout_main);
-    ds_ui_init_layout(lv_display_get_default(), NULL);
+    ds_ui_init(lv_display_get_default(), NULL);
     TEST_ASSERT_EQUAL_INT(4, s_probe.destroyed);
     TEST_ASSERT_EQUAL_INT(0, ds_carousel_count());
 }
@@ -785,7 +772,7 @@ static void start_app_with_layout(void)
 {
     ds_platform_host_set_token(NULL);
     ds_fake_net_reset();
-    ds_main_start_layout(lv_display_get_default(), NULL);
+    ds_main_start(lv_display_get_default(), NULL);
     ds_fake_net_open();
     send_sample("hello.json");
     send_sample("topic_session_ok.json");
@@ -839,8 +826,7 @@ int main(void)
     RUN_TEST(test_bar_counters_from_layout);
     RUN_TEST(test_counter_tap_targets);
     RUN_TEST(test_macros_button_hidden_without_screen);
-    RUN_TEST(test_lock_layer_and_modal_in_layout_mode);
-    RUN_TEST(test_apply_layout_ignored_in_fixed_mode);
+    RUN_TEST(test_lock_layer_and_modal_with_layout);
     RUN_TEST(test_reinit_destroys_widgets);
     RUN_TEST(test_destroy_reads_layout_across_layout_change);
     RUN_TEST(test_destroy_reads_layout_across_hello_without_layout);

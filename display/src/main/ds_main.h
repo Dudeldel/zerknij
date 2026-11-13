@@ -19,19 +19,14 @@
 typedef void (*ds_main_model_hook_t)(const ds_model_t *m, ds_slot_mask_t changed);
 
 /*
- * Order (ds_ui.h): ds_theme_init, registration of the seven screens, ds_ui_init
- * with dependencies from ds_app, the "Brak tokenu…" label when the network requires a token
- * (ds_net_needs_token) and the token is empty, the ds_app
- * listener, ds_app_init. disp is the platform's display, with an active screen.
- * hook may be NULL; remembered until the next ds_main_start.
+ * Order (ds_ui.h): ds_theme_init, ds_widget_register_all (the widget types of
+ * ds_widgets_all.c), ds_ui_init with dependencies from ds_app, the "Brak tokenu…" label
+ * when the network requires a token (ds_net_needs_token) and the token is empty, the
+ * ds_app listener, ds_app_init. The screens come from the daemon's layout; before the
+ * first one the carousel is empty under the offline or "Brak układu" layer. disp is the
+ * platform's display, with an active screen. hook may be NULL; remembered until the next
+ * ds_main_start.
  */
 void ds_main_start(lv_display_t *disp, ds_main_model_hook_t hook);
-
-/*
- * Like ds_main_start, but the screens come from the layout (layouts plan E3; the fixed start
- * stays until E10): ds_widget_register_all instead of the seven screens and
- * ds_ui_init_layout instead of ds_ui_init.
- */
-void ds_main_start_layout(lv_display_t *disp, ds_main_model_hook_t hook);
 
 #endif /* DS_MAIN_H */

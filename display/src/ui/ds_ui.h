@@ -29,28 +29,12 @@
 #define DS_UI_NAV_H 40
 #define DS_UI_TILE_H (DS_UI_SCREEN_H - DS_UI_BAR_H - DS_UI_NAV_H)
 
-/* Layout mode: at most this many screens (tiles and tabs). */
+/* At most this many screens (tiles and tabs). */
 #define DS_UI_MAX_SCREENS DS_LAYOUT_MAX_SCREENS
 
 /* Carousel: advance every 15 s, a touch pauses scrolling for 60 s. */
 #define DS_UI_AUTO_ADVANCE_MS 15000u
 #define DS_UI_TOUCH_PAUSE_MS 60000u
-
-/*
- * The seven fixed screens of the fixed mode (ds_ui_init, removed with it in layouts plan
- * E10). Screens are identified by their index (int): in the fixed mode a ds_screen_t, in
- * layout mode the index of the layout's screen.
- */
-typedef enum {
-    DS_SCR_START,
-    DS_SCR_COMM,
-    DS_SCR_WORK,
-    DS_SCR_AGENTS,
-    DS_SCR_SYSTEM,
-    DS_SCR_MUSIC,
-    DS_SCR_MACROS,
-    DS_SCR__COUNT
-} ds_screen_t;
 
 /* Compatible with ds_action_cb and ds_http_cb from the app layer (task 8). */
 typedef void (*ds_ui_action_cb_t)(void *user, const ds_action_result_t *res);
@@ -66,47 +50,27 @@ typedef struct {
 } ds_ui_deps_t;
 
 /*
- * Carousel screen: create once per tile (800×DS_UI_TILE_H), update on a change
- * of the slots of the topics in topics (names, NULL-terminated); changed is the
- * slot mask (ds_model_changed tells whether it covers a topic: DS_SLOT_MASK_ALL is a
- * full refresh, also of topics without a slot). update also receives topics
- * cleared on lock and disconnect, so it must then remove the content.
- */
-typedef struct {
-    void (*create)(lv_obj_t *tile);
-    void (*update)(const ds_model_t *m, ds_slot_mask_t changed);
-    const char *const *topics;
-} ds_screen_ops_t;
-
-/*
  * Creates the shell on the display's active screen disp (one container over the whole
- * screen). Requires a prior ds_theme_init(disp). deps copied; NULL
- * or empty fields: actions end immediately with an unavailable error. Starts
- * without a connection ("Brak połączenia z daemonem" layer). A second call
- * without lv_deinit removes the previous shell.
+ * screen). Requires a prior ds_theme_init(disp). deps copied; NULL or empty fields: actions
+ * end immediately with an unavailable error. Starts without a connection ("Brak połączenia
+ * z daemonem" layer), with an empty carousel, no counters and no macros button: screens,
+ * their tabs and the bar's counters come from the layout (layouts spec §8,
+ * ds_ui_apply_layout). ds_ui_model_changed applies ds_model_layout(m) on every change mask
+ * with the layout's bit (DS_SLOT_MASK_ALL counts), never while ds_ui_set_no_layout(true)
+ * holds (then the carousel is empty). A second call without lv_deinit removes the previous
+ * shell and its widgets.
  *
- * Order in the program (task 12): ds_theme_init, ds_ui_init,
- * ds_app_set_listener, ds_app_init. The ds_app listener survives ds_app_init,
- * so the order of ds_app_set_listener and ds_app_init is arbitrary, but
- * ds_ui_init comes before them: the first reports (on_connection(false) on a
- * failed attempt) then reach a ready shell. The listener calls
- * ds_ui_model_changed(ds_app_model(), changed), ds_ui_event
- * and ds_ui_connection.
+ * Order in the program (ds_main_start): ds_theme_init, ds_widget_register_all, ds_ui_init,
+ * ds_app_set_listener, ds_app_init. The ds_app listener survives ds_app_init, so the order
+ * of ds_app_set_listener and ds_app_init is arbitrary, but ds_ui_init comes before them:
+ * the first reports (on_connection(false) on a failed attempt) then reach a ready shell.
+ * The listener calls ds_ui_model_changed(ds_app_model(), changed), ds_ui_event and
+ * ds_ui_connection.
  */
 void ds_ui_init(lv_display_t *disp, const ds_ui_deps_t *deps);
 
 /*
- * Like ds_ui_init, but in layout mode (layouts spec §8): the carousel, its tabs and the
- * bar's counters come from the layout (ds_ui_apply_layout), not from the fixed screens
- * (ds_ui_register_screen has no effect). Starts with an empty carousel, no counters and no
- * macros button. ds_ui_model_changed applies ds_model_layout(m) on every change mask with
- * the layout's bit (DS_SLOT_MASK_ALL counts), never while ds_ui_set_no_layout(true) holds
- * (then the carousel is empty).
- */
-void ds_ui_init_layout(lv_display_t *disp, const ds_ui_deps_t *deps);
-
-/*
- * Layout mode: rebuilds the carousel with one tile and tab per screen of l (name, icon and
+ * Rebuilds the carousel with one tile and tab per screen of l (name, icon and
  * color from the macro vocabulary, ds_macro_look's fallbacks), the widgets on them
  * (scr_layout.h) and the bar's counters from l->bar (kind OTHER skipped) and its macros
  * button (l->macros_screen, hidden when -1). The window is closed first (its content may
@@ -114,11 +78,11 @@ void ds_ui_init_layout(lv_display_t *disp, const ds_ui_deps_t *deps);
  * first. NULL, zero screens or ds_ui_set_no_layout(true): an empty carousel without tabs.
  * With a model the widgets and counters then get a full refresh. l must stay valid until
  * the next call (the model's layout does, see ds_layout.h and ds_model_release_retired).
- * Nothing in the fixed mode or without a shell.
+ * Nothing without a shell.
  */
 void ds_ui_apply_layout(const ds_layout_t *l);
 
-/* Number of screens in the carousel (7 in the fixed mode). */
+/* Number of screens in the carousel (the layout's). */
 int ds_ui_screen_count(void);
 
 /* Model after a change (pointer remembered: the model outlives the UI). */
@@ -148,13 +112,6 @@ void ds_ui_set_offline_text(const char *text);
 /* Error to show (red tile), e.g. an action error. */
 void ds_ui_error(const char *message);
 
-/*
- * Screen registry: ops (caller's static memory) or NULL (a tile
- * with the screen name). Registration before or after ds_ui_init (the tile
- * is then created anew). The registry survives ds_ui_init.
- */
-void ds_ui_register_screen(ds_screen_t s, const ds_screen_ops_t *ops);
-
 /* Scrolls the carousel to screen s (an index; nothing when out of range). */
 void ds_ui_show_screen(int s, bool anim);
 
@@ -167,22 +124,14 @@ bool ds_ui_alive(void);
 /* Last model from ds_ui_model_changed (NULL before the first). */
 const ds_model_t *ds_ui_model(void);
 
-/* Name of the screen (Start, Komunikacja, …; in layout mode the layout's); "" out of range. */
+/* Name of the layout's screen s; "" out of range. */
 const char *ds_ui_screen_name(int s);
 
 /* Screen icon (DS_ICON_*, a ds_icons_24/32 character) and its color (DS_C_*). */
 const char *ds_ui_screen_icon(int s);
 uint32_t ds_ui_screen_color(int s);
 
-/*
- * Changes the icon and color of screen s (what ds_ui_screen_icon and ds_ui_screen_color
- * return) and redraws its bar tab, e.g. the Agents screen after a layout change; icon
- * must outlive the shell (a DS_ICON_* literal). Back to the defaults on ds_ui_init and
- * when the screen's tile is created anew (ds_ui_register_screen). Nothing without a shell.
- */
-void ds_ui_set_screen_look(int s, const char *icon, uint32_t color);
-
-/* --- For screens: actions through dependencies --------------------------- */
+/* --- For widgets: actions through dependencies --------------------------- */
 
 /* Like ds_app_action: 0 and an immediate cb with an unavailable error when it cannot be sent. */
 uint32_t ds_ui_action(const char *name, const char *params_json, ds_ui_action_cb_t cb, void *user);
@@ -195,7 +144,7 @@ bool ds_ui_fetch_art(ds_ui_http_cb_t cb, void *user);
  */
 const char *ds_ui_action_error_text(const ds_action_result_t *res);
 
-/* --- For screens: unavailable topic ---------------------------------------- */
+/* --- For widgets: unavailable topic ---------------------------------------- */
 
 typedef enum {
     DS_VIEW_DATA,        /* ok: normal data */

@@ -1,4 +1,7 @@
-/* Screen shell: bar, carousel, notifications, windows, lock and shell_* snapshots. */
+/*
+ * Screen shell: bar, carousel, notifications, windows, lock and shell_* snapshots, with the
+ * default layout (from snapshot_active.json) and every widget type.
+ */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -20,14 +23,18 @@
 #include "ui/ds_theme.h"
 #include "ui/ds_toast.h"
 #include "ui/ds_ui.h"
-#include "ui/scr_agents.h"
+#include "ui/ds_widgets_all.h"
 #include "ds_test_model.h"
 #include "unity.h"
 
 #define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
 
-/* The model is about 270 KB: static only. */
 static ds_model_t s_model;
+
+/* Screens of the default layout (topic_layout_ok.json, in snapshot_active.json). */
+enum { SCR_START, SCR_COMM, SCR_WORK, SCR_AGENTS, SCR_SYSTEM, SCR_MUSIC, SCR_MACROS, SCR_COUNT };
+/* Its bar's counters in order. */
+enum { BAR_MAIL, BAR_CHAT, BAR_MESSENGERS, BAR_JIRA, BAR_PRS, BAR_COUNT };
 
 /* --- Dependency fakes ------------------------------------------------------ */
 
@@ -66,50 +73,6 @@ static bool fake_fetch_art(ds_ui_http_cb_t cb, void *user)
 
 static const ds_ui_deps_t s_deps = {fake_action, fake_cancel, fake_fetch_art};
 
-/* Music screen fake: update call counter and model content in a label. */
-static int s_music_updates;
-static lv_obj_t *s_music_label;
-
-static void music_create(lv_obj_t *tile)
-{
-    s_music_label = lv_label_create(tile);
-    lv_label_set_text(s_music_label, "");
-}
-
-static void music_update(const ds_model_t *m, ds_slot_mask_t changed)
-{
-    (void)changed;
-    s_music_updates++;
-    lv_label_set_text(s_music_label, DS_TM_MEDIA(m)->title);
-}
-
-static const char *const k_music_topics[] = {"media", "session", NULL};
-static const ds_screen_ops_t s_music_ops = {music_create, music_update, k_music_topics};
-
-/* Communication screen fake with mail and chat content (privacy test). */
-static lv_obj_t *s_comm_labels[3];
-
-static void comm_create(lv_obj_t *tile)
-{
-    lv_obj_set_flex_flow(tile, LV_FLEX_FLOW_COLUMN);
-    for (size_t i = 0; i < 3; i++) {
-        s_comm_labels[i] = lv_label_create(tile);
-        lv_label_set_text(s_comm_labels[i], "");
-    }
-}
-
-static void comm_update(const ds_model_t *m, ds_slot_mask_t changed)
-{
-    (void)changed;
-    bool has_mail = DS_TM_MAIL(m)->n_messages > 0;
-    lv_label_set_text(s_comm_labels[0], has_mail ? DS_TM_MAIL(m)->messages[0].from : "");
-    lv_label_set_text(s_comm_labels[1], has_mail ? DS_TM_MAIL(m)->messages[0].subject : "");
-    lv_label_set_text(s_comm_labels[2], DS_TM_CHAT(m)->n_spaces > 0 ? DS_TM_CHAT(m)->spaces[0].name : "");
-}
-
-static const char *const k_comm_topics[] = {"mail", "chat", NULL};
-static const ds_screen_ops_t s_comm_ops = {comm_create, comm_update, k_comm_topics};
-
 /* --- Helpers ----------------------------------------------------------------- */
 
 static void at_ms(uint32_t ms)
@@ -135,6 +98,8 @@ static void apply_json(const char *json)
     if (kind == DS_MSG_EVENT) {
         ds_ui_event(&ev);
     }
+    /* As ds_app: a replaced layout block lives until the listener has run. */
+    ds_model_release_retired(&s_model);
 }
 
 static void apply_sample(const char *name)
@@ -154,6 +119,16 @@ static ds_event_t load_event(const char *name)
     TEST_ASSERT_EQUAL(DS_MSG_EVENT, ds_proto_apply(&s_model, json, strlen(json), NULL, &ev, NULL));
     free(json);
     return ev;
+}
+
+/*
+ * A new shell comes with a new model in the program (ds_main_start: ds_app_init frees it),
+ * so its layout arrives as a change again.
+ */
+static void reset_model(void)
+{
+    ds_model_deinit(&s_model);
+    ds_tm_model_init_all(&s_model);
 }
 
 static void start_active(void)
@@ -229,7 +204,6 @@ static int count_visible_labels(lv_obj_t *root, const char *needle, bool exact)
 void setUp(void)
 {
     memset(&s_fake, 0, sizeof(s_fake));
-    s_music_updates = 0;
     ds_platform_host_set_ms(0);
     ds_platform_host_set_epoch(EPOCH_0941);
     ds_model_deinit(&s_model);
@@ -237,9 +211,7 @@ void setUp(void)
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
     ds_theme_init(disp);
-    ds_ui_register_screen(DS_SCR_MUSIC, NULL);
-    ds_ui_register_screen(DS_SCR_COMM, NULL);
-    ds_ui_register_screen(DS_SCR_AGENTS, NULL);
+    ds_widget_register_all();
     ds_ui_init(disp, &s_deps);
     s_indev = lv_indev_create();
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
@@ -410,47 +382,47 @@ static void test_snapshot_modal(void)
 static void test_carousel_auto_advance_every_15s(void)
 {
     start_active();
-    TEST_ASSERT_EQUAL(DS_SCR_START, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_START, ds_ui_current_screen());
     at_ms(14000);
-    TEST_ASSERT_EQUAL(DS_SCR_START, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_START, ds_ui_current_screen());
     at_ms(15000);
-    TEST_ASSERT_EQUAL(DS_SCR_COMM, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_COMM, ds_ui_current_screen());
     at_ms(30000);
-    TEST_ASSERT_EQUAL(DS_SCR_WORK, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_WORK, ds_ui_current_screen());
 }
 
 static void test_carousel_system_between_agents_and_music(void)
 {
     start_active();
-    ds_ui_show_screen(DS_SCR_AGENTS, false);
+    ds_ui_show_screen(SCR_AGENTS, false);
     at_ms(15000);
-    TEST_ASSERT_EQUAL(DS_SCR_SYSTEM, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_SYSTEM, ds_ui_current_screen());
     at_ms(30000);
-    TEST_ASSERT_EQUAL(DS_SCR_MUSIC, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_MUSIC, ds_ui_current_screen());
 }
 
 static void test_carousel_wraps_to_start(void)
 {
     start_active();
-    ds_ui_show_screen(DS_SCR_MACROS, false);
+    ds_ui_show_screen(SCR_MACROS, false);
     at_ms(15000);
-    TEST_ASSERT_EQUAL(DS_SCR_START, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_START, ds_ui_current_screen());
 }
 
 static void test_touch_pauses_carousel_for_60s(void)
 {
     start_active();
     at_ms(15000);
-    TEST_ASSERT_EQUAL(DS_SCR_COMM, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_COMM, ds_ui_current_screen());
     ds_platform_host_set_ms(20000);
     tap((lv_point_t){400, 300});
     at_ms(20050);
     at_ms(30000);
-    TEST_ASSERT_EQUAL(DS_SCR_COMM, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_COMM, ds_ui_current_screen());
     at_ms(79900);
-    TEST_ASSERT_EQUAL(DS_SCR_COMM, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_COMM, ds_ui_current_screen());
     at_ms(80000);
-    TEST_ASSERT_EQUAL(DS_SCR_WORK, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_WORK, ds_ui_current_screen());
 }
 
 static void test_carousel_swipe_always_enabled(void)
@@ -473,38 +445,38 @@ static void test_nav_tabs_span_full_width_with_screen_icons(void)
     start_active();
     lv_area_t first;
     lv_area_t last;
-    lv_obj_get_coords(ds_carousel_tab(DS_SCR_START), &first);
-    lv_obj_get_coords(ds_carousel_tab(DS_SCR_MACROS), &last);
+    lv_obj_get_coords(ds_carousel_tab(SCR_START), &first);
+    lv_obj_get_coords(ds_carousel_tab(SCR_MACROS), &last);
     TEST_ASSERT_EQUAL_INT32(0, first.x1);
     TEST_ASSERT_EQUAL_INT32(DS_UI_SCREEN_W - 1, last.x2);
     int32_t prev_x2 = -1;
-    for (int i = 0; i < DS_SCR__COUNT; i++) {
-        lv_obj_t *tab = ds_carousel_tab((ds_screen_t)i);
+    for (int i = 0; i < SCR_COUNT; i++) {
+        lv_obj_t *tab = ds_carousel_tab(i);
         TEST_ASSERT_NOT_NULL(tab);
         lv_area_t a;
         lv_obj_get_coords(tab, &a);
         /* Strip tiles next to each other, of equal width (±1 px from rounding). */
         TEST_ASSERT_EQUAL_INT32(prev_x2 + 1, a.x1);
-        TEST_ASSERT_INT32_WITHIN(1, DS_UI_SCREEN_W / DS_SCR__COUNT, lv_area_get_width(&a));
+        TEST_ASSERT_INT32_WITHIN(1, DS_UI_SCREEN_W / SCR_COUNT, lv_area_get_width(&a));
         TEST_ASSERT_EQUAL_INT32(DS_UI_SCREEN_H - DS_UI_NAV_H, a.y1);
         TEST_ASSERT_EQUAL_INT32(DS_UI_SCREEN_H - 1, a.y2);
-        TEST_ASSERT_EQUAL(1, count_visible_labels(tab, ds_ui_screen_icon((ds_screen_t)i), true));
+        TEST_ASSERT_EQUAL(1, count_visible_labels(tab, ds_ui_screen_icon(i), true));
         prev_x2 = a.x2;
     }
-    TEST_ASSERT_NULL(ds_carousel_tab(DS_SCR__COUNT));
+    TEST_ASSERT_NULL(ds_carousel_tab(SCR_COUNT));
 }
 
 static void test_nav_marks_only_current_screen(void)
 {
     start_active();
-    for (int i = 0; i < DS_SCR__COUNT; i++) {
-        TEST_ASSERT_EQUAL(i == DS_SCR_START,
-                          lv_obj_has_state(ds_carousel_tab((ds_screen_t)i), LV_STATE_CHECKED));
+    for (int i = 0; i < SCR_COUNT; i++) {
+        TEST_ASSERT_EQUAL(i == SCR_START,
+                          lv_obj_has_state(ds_carousel_tab(i), LV_STATE_CHECKED));
     }
     at_ms(15000);
-    TEST_ASSERT_EQUAL(DS_SCR_COMM, ds_ui_current_screen());
-    TEST_ASSERT_FALSE(lv_obj_has_state(ds_carousel_tab(DS_SCR_START), LV_STATE_CHECKED));
-    TEST_ASSERT_TRUE(lv_obj_has_state(ds_carousel_tab(DS_SCR_COMM), LV_STATE_CHECKED));
+    TEST_ASSERT_EQUAL(SCR_COMM, ds_ui_current_screen());
+    TEST_ASSERT_FALSE(lv_obj_has_state(ds_carousel_tab(SCR_START), LV_STATE_CHECKED));
+    TEST_ASSERT_TRUE(lv_obj_has_state(ds_carousel_tab(SCR_COMM), LV_STATE_CHECKED));
 }
 
 static void test_tap_nav_tab_scrolls_to_screen(void)
@@ -513,51 +485,57 @@ static void test_tap_nav_tab_scrolls_to_screen(void)
     uint32_t t = 100;
     at_ms(t);
     /* From last to first, so every tap changes the screen. */
-    for (int i = DS_SCR__COUNT - 1; i >= 0; i--) {
-        tap(center_of(ds_carousel_tab((ds_screen_t)i)));
+    for (int i = SCR_COUNT - 1; i >= 0; i--) {
+        tap(center_of(ds_carousel_tab(i)));
         t += 1000;
         at_ms(t);
         TEST_ASSERT_EQUAL(i, ds_ui_current_screen());
-        TEST_ASSERT_TRUE(lv_obj_has_state(ds_carousel_tab((ds_screen_t)i), LV_STATE_CHECKED));
+        TEST_ASSERT_TRUE(lv_obj_has_state(ds_carousel_tab(i), LV_STATE_CHECKED));
     }
     /* Scroll with animation: right after the tap the tile is still on its way, then in place. */
     lv_obj_t *tv = ds_carousel_view();
-    tap(center_of(ds_carousel_tab(DS_SCR_MUSIC)));
+    tap(center_of(ds_carousel_tab(SCR_MUSIC)));
     t += 50;
     at_ms(t);
-    TEST_ASSERT_TRUE(lv_obj_get_scroll_x(tv) < DS_SCR_MUSIC * DS_UI_SCREEN_W);
+    TEST_ASSERT_TRUE(lv_obj_get_scroll_x(tv) < SCR_MUSIC * DS_UI_SCREEN_W);
     t += 1000;
     at_ms(t);
-    TEST_ASSERT_EQUAL_INT32(DS_SCR_MUSIC * DS_UI_SCREEN_W, lv_obj_get_scroll_x(tv));
-    TEST_ASSERT_EQUAL(DS_SCR_MUSIC, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL_INT32(SCR_MUSIC * DS_UI_SCREEN_W, lv_obj_get_scroll_x(tv));
+    TEST_ASSERT_EQUAL(SCR_MUSIC, ds_ui_current_screen());
 }
 
 static void test_tap_nav_tab_pauses_carousel(void)
 {
     start_active();
     ds_platform_host_set_ms(20000);
-    tap(center_of(ds_carousel_tab(DS_SCR_AGENTS)));
+    tap(center_of(ds_carousel_tab(SCR_AGENTS)));
     at_ms(20050);
     at_ms(21000);
-    TEST_ASSERT_EQUAL(DS_SCR_AGENTS, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_AGENTS, ds_ui_current_screen());
     at_ms(79900);
-    TEST_ASSERT_EQUAL(DS_SCR_AGENTS, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_AGENTS, ds_ui_current_screen());
 }
 
-static void test_placeholder_tiles_show_screen_names(void)
+static void test_screens_from_layout(void)
 {
+    /* Before the layout: no screens. */
+    TEST_ASSERT_EQUAL(0, ds_ui_screen_count());
+    TEST_ASSERT_NULL(ds_carousel_tile(0));
     start_active();
-    TEST_ASSERT_EQUAL(1, count_visible_labels(ds_carousel_tile(DS_SCR_START), "Start", true));
-    TEST_ASSERT_EQUAL_STRING("Makra", ds_ui_screen_name(DS_SCR_MACROS));
-    TEST_ASSERT_EQUAL(1, count_visible_labels(ds_carousel_tile(DS_SCR_MACROS), "Makra", true));
-    TEST_ASSERT_EQUAL_STRING("Komputer", ds_ui_screen_name(DS_SCR_SYSTEM));
-    TEST_ASSERT_EQUAL_STRING("Agenci", ds_ui_screen_name(DS_SCR_AGENTS));
-    TEST_ASSERT_EQUAL(1, count_visible_labels(ds_carousel_tile(DS_SCR_AGENTS), "Agenci", true));
-    TEST_ASSERT_EQUAL(1, count_visible_labels(ds_carousel_tile(DS_SCR_SYSTEM), "Komputer", true));
+    TEST_ASSERT_EQUAL(SCR_COUNT, ds_ui_screen_count());
+    static const char *const names[SCR_COUNT] = {"Start", "Komunikacja", "Praca", "Agenci",
+                                                 "Komputer", "Muzyka", "Makra"};
+    for (int i = 0; i < SCR_COUNT; i++) {
+        TEST_ASSERT_EQUAL_STRING(names[i], ds_ui_screen_name(i));
+        /* Widgets, not a placeholder with the screen's name. */
+        TEST_ASSERT_EQUAL_MESSAGE(0, count_visible_labels(ds_carousel_tile(i), names[i], true),
+                                  names[i]);
+    }
+    TEST_ASSERT_EQUAL_STRING("", ds_ui_screen_name(SCR_COUNT));
 }
 
 /* Icon label of a bar tab and its text color. */
-static lv_obj_t *tab_icon(ds_screen_t s)
+static lv_obj_t *tab_icon(int s)
 {
     lv_obj_t *tab = ds_carousel_tab(s);
     TEST_ASSERT_NOT_NULL(tab);
@@ -575,10 +553,10 @@ static uint32_t text_color(lv_obj_t *obj)
 
 static void assert_agents_look(const char *icon, uint32_t color)
 {
-    TEST_ASSERT_EQUAL_STRING(icon, ds_ui_screen_icon(DS_SCR_AGENTS));
-    TEST_ASSERT_EQUAL_HEX32(color, ds_ui_screen_color(DS_SCR_AGENTS));
-    TEST_ASSERT_EQUAL_STRING(icon, lv_label_get_text(tab_icon(DS_SCR_AGENTS)));
-    lv_obj_t *pill = lv_obj_get_parent(tab_icon(DS_SCR_AGENTS));
+    TEST_ASSERT_EQUAL_STRING(icon, ds_ui_screen_icon(SCR_AGENTS));
+    TEST_ASSERT_EQUAL_HEX32(color, ds_ui_screen_color(SCR_AGENTS));
+    TEST_ASSERT_EQUAL_STRING(icon, lv_label_get_text(tab_icon(SCR_AGENTS)));
+    lv_obj_t *pill = lv_obj_get_parent(tab_icon(SCR_AGENTS));
     TEST_ASSERT_EQUAL_HEX32(color, lv_color_to_u32(lv_obj_get_style_bg_color(pill, LV_PART_MAIN)) &
                                        0xffffff);
 }
@@ -593,58 +571,34 @@ static void apply_disabled(const char *topic)
     apply_json(json);
 }
 
+/*
+ * Tab looks come from the layout (macro vocabulary): Agenci is smart_toy in orange whatever
+ * the agents' topics say (no switch to an agent's logo any more), also while locked.
+ */
 static void test_bar_look_follows_layout(void)
 {
-    /* Defaults from the screen table. */
-    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
-    ds_ui_register_screen(DS_SCR_AGENTS, ds_scr_agents_ops());
-    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
     start_active();
-    /* Grid: smart_toy in Claude's color. */
-    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
-    assert_agents_look(DS_ICON_CLAUDE, DS_C_CLAUDE);
-    ds_ui_show_screen(DS_SCR_AGENTS, false);
+    assert_agents_look(DS_ICON_CLAUDE, DS_C_ACCENT);
+    TEST_ASSERT_EQUAL_STRING(DS_ICON_MUSIC, ds_ui_screen_icon(SCR_MUSIC));
+    TEST_ASSERT_EQUAL_STRING(DS_ICON_CPU, ds_ui_screen_icon(SCR_SYSTEM));
+    ds_ui_show_screen(SCR_AGENTS, false);
     at_ms(100);
-    TEST_ASSERT_EQUAL_HEX32(DS_C_CLAUDE, text_color(tab_icon(DS_SCR_AGENTS)));
-    /* Codex off: Claude's logo. */
+    TEST_ASSERT_EQUAL_HEX32(DS_C_ACCENT, text_color(tab_icon(SCR_AGENTS)));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_MUTED, text_color(tab_icon(SCR_COMM)));
     apply_disabled("codex_usage");
-    TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
-    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
-    TEST_ASSERT_EQUAL_HEX32(DS_C_CLAUDE, text_color(tab_icon(DS_SCR_AGENTS)));
-    /* Only Codex: the OpenAI mark, always in DS_C_CODEX (never muted or tinted). */
-    apply_sample("topic_codex_usage_ok.json");
     apply_disabled("claude_sessions");
-    TEST_ASSERT_EQUAL(DS_AGENTS_CODEX, ds_scr_agents_layout());
-    assert_agents_look(DS_ICON_OPENAI, DS_C_CODEX);
-    TEST_ASSERT_EQUAL_HEX32(DS_C_CODEX, text_color(tab_icon(DS_SCR_AGENTS)));
-    ds_ui_show_screen(DS_SCR_START, false);
+    assert_agents_look(DS_ICON_CLAUDE, DS_C_ACCENT);
+    ds_ui_show_screen(SCR_START, false);
     at_ms(200);
-    TEST_ASSERT_FALSE(lv_obj_has_state(ds_carousel_tab(DS_SCR_AGENTS), LV_STATE_CHECKED));
-    TEST_ASSERT_EQUAL_HEX32(DS_C_CODEX, text_color(tab_icon(DS_SCR_AGENTS)));
-    TEST_ASSERT_EQUAL_HEX32(DS_C_MUTED, text_color(tab_icon(DS_SCR_COMM)));
+    TEST_ASSERT_FALSE(lv_obj_has_state(ds_carousel_tab(SCR_AGENTS), LV_STATE_CHECKED));
+    TEST_ASSERT_EQUAL_HEX32(DS_C_MUTED, text_color(tab_icon(SCR_AGENTS)));
     /* Lock keeps the layout and its look. */
     apply_sample("snapshot_locked.json");
-    assert_agents_look(DS_ICON_OPENAI, DS_C_CODEX);
-
-    /* Any screen's look can be set; ds_ui_init restores the defaults. */
-    ds_ui_set_screen_look(DS_SCR_START, DS_ICON_BOLT, DS_C_MACROS);
-    TEST_ASSERT_EQUAL_STRING(DS_ICON_BOLT, ds_ui_screen_icon(DS_SCR_START));
-    TEST_ASSERT_EQUAL_HEX32(DS_C_MACROS, ds_ui_screen_color(DS_SCR_START));
-    TEST_ASSERT_EQUAL_STRING(DS_ICON_BOLT, lv_label_get_text(tab_icon(DS_SCR_START)));
-    TEST_ASSERT_EQUAL_HEX32(DS_C_MACROS, text_color(tab_icon(DS_SCR_START)));
-    ds_ui_set_screen_look(DS_SCR__COUNT, DS_ICON_BOLT, DS_C_MACROS);
+    assert_agents_look(DS_ICON_CLAUDE, DS_C_ACCENT);
+    /* A new shell starts without screens until the next layout. */
     ds_ui_init(lv_display_get_default(), &s_deps);
-    TEST_ASSERT_EQUAL_STRING(DS_ICON_SCHEDULE, ds_ui_screen_icon(DS_SCR_START));
-    TEST_ASSERT_EQUAL_HEX32(DS_C_ACCENT, ds_ui_screen_color(DS_SCR_START));
-    TEST_ASSERT_EQUAL_STRING(DS_ICON_SCHEDULE, lv_label_get_text(tab_icon(DS_SCR_START)));
-    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
-    /* A re-registered tile starts from the default look too. */
-    ds_ui_connection(true);
-    apply_sample("hello.json");
-    apply_sample("snapshot_active.json");
-    assert_agents_look(DS_ICON_CLAUDE, DS_C_CLAUDE);
-    ds_ui_register_screen(DS_SCR_AGENTS, NULL);
-    assert_agents_look(DS_ICON_CLAUDE_LOGO, DS_C_CLAUDE);
+    TEST_ASSERT_EQUAL(0, ds_ui_screen_count());
+    TEST_ASSERT_NULL(ds_carousel_tab(0));
 }
 
 /* --- Bar ----------------------------------------------------------------- */
@@ -652,17 +606,17 @@ static void test_bar_look_follows_layout(void)
 static void test_bar_counts_from_model(void)
 {
     start_active();
-    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MAIL)));
+    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(ds_bar_counter_badge(BAR_MAIL)));
     /* Chat and Discord together: 6 + 5. */
-    TEST_ASSERT_EQUAL_STRING("11", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
-    TEST_ASSERT_EQUAL_STRING("3", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MESSENGERS)));
-    TEST_ASSERT_FALSE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_MAIL)));
+    TEST_ASSERT_EQUAL_STRING("11", lv_label_get_text(ds_bar_counter_badge(BAR_CHAT)));
+    TEST_ASSERT_EQUAL_STRING("3", lv_label_get_text(ds_bar_counter_badge(BAR_MESSENGERS)));
+    TEST_ASSERT_FALSE(lv_obj_is_hidden(ds_bar_counter_badge(BAR_MAIL)));
     TEST_ASSERT_EQUAL(1, count_visible_labels(lv_screen_active(), "09:41", false));
 }
 
 static lv_opa_t chat_icon_opa(void)
 {
-    return lv_obj_get_style_opa(lv_obj_get_child(ds_bar_counter(DS_BAR_CHAT), 0), LV_PART_MAIN);
+    return lv_obj_get_style_opa(lv_obj_get_child(ds_bar_counter(BAR_CHAT), 0), LV_PART_MAIN);
 }
 
 #define DISCORD_UNREAD_7                                                                         \
@@ -676,8 +630,8 @@ static void test_bar_chat_counter_with_chat_error_shows_discord(void)
 {
     start_active();
     apply_sample("topic_chat_error.json");
-    TEST_ASSERT_EQUAL_STRING("5", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
-    TEST_ASSERT_FALSE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_EQUAL_STRING("5", lv_label_get_text(ds_bar_counter_badge(BAR_CHAT)));
+    TEST_ASSERT_FALSE(lv_obj_is_hidden(ds_bar_counter_badge(BAR_CHAT)));
     TEST_ASSERT_EQUAL_UINT8(LV_OPA_COVER, chat_icon_opa());
 }
 
@@ -686,10 +640,10 @@ static void test_bar_chat_counter_follows_discord_alone(void)
     start_active();
     /* Changing the discord topic alone refreshes the Chat counter. */
     apply_json(DISCORD_UNREAD_7);
-    TEST_ASSERT_EQUAL_STRING("13", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_EQUAL_STRING("13", lv_label_get_text(ds_bar_counter_badge(BAR_CHAT)));
     /* Other counters unchanged. */
-    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MAIL)));
-    TEST_ASSERT_EQUAL_STRING("3", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MESSENGERS)));
+    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(ds_bar_counter_badge(BAR_MAIL)));
+    TEST_ASSERT_EQUAL_STRING("3", lv_label_get_text(ds_bar_counter_badge(BAR_MESSENGERS)));
 }
 
 static void test_bar_chat_counter_dimmed_when_both_fail(void)
@@ -698,8 +652,8 @@ static void test_bar_chat_counter_dimmed_when_both_fail(void)
     apply_sample("topic_chat_error.json");
     apply_json(DISCORD_ERROR);
     TEST_ASSERT_EQUAL_INT(DS_ST_ERROR, ds_tm_meta(&s_model, "discord")->status);
-    TEST_ASSERT_TRUE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_CHAT)));
-    TEST_ASSERT_EQUAL_STRING("", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_TRUE(lv_obj_is_hidden(ds_bar_counter_badge(BAR_CHAT)));
+    TEST_ASSERT_EQUAL_STRING("", lv_label_get_text(ds_bar_counter_badge(BAR_CHAT)));
     TEST_ASSERT_EQUAL_UINT8(LV_OPA_40, chat_icon_opa());
 }
 
@@ -714,11 +668,11 @@ static void test_bar_chat_counter_dimmed_with_chat_error_and_discord_closed(void
     apply_sample("topic_chat_error.json");
     apply_json(DISCORD_NOT_RUNNING);
     TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_tm_meta(&s_model, "discord")->status);
-    TEST_ASSERT_TRUE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_TRUE(lv_obj_is_hidden(ds_bar_counter_badge(BAR_CHAT)));
     TEST_ASSERT_EQUAL_UINT8(LV_OPA_40, chat_icon_opa());
     /* Discord works again: full icon, number from Discord. */
     apply_json(DISCORD_UNREAD_7);
-    TEST_ASSERT_EQUAL_STRING("7", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
+    TEST_ASSERT_EQUAL_STRING("7", lv_label_get_text(ds_bar_counter_badge(BAR_CHAT)));
     TEST_ASSERT_EQUAL_UINT8(LV_OPA_COVER, chat_icon_opa());
 }
 
@@ -726,12 +680,12 @@ static void test_tap_mail_counter_scrolls_to_comm(void)
 {
     start_active();
     at_ms(100);
-    tap(center_of(ds_bar_counter(DS_BAR_MAIL)));
+    tap(center_of(ds_bar_counter(BAR_MAIL)));
     at_ms(200);
-    TEST_ASSERT_EQUAL(DS_SCR_COMM, ds_ui_current_screen());
-    tap(center_of(ds_bar_counter(DS_BAR_PRS)));
+    TEST_ASSERT_EQUAL(SCR_COMM, ds_ui_current_screen());
+    tap(center_of(ds_bar_counter(BAR_PRS)));
     at_ms(300);
-    TEST_ASSERT_EQUAL(DS_SCR_WORK, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_WORK, ds_ui_current_screen());
 }
 
 static void test_tap_macros_icon_scrolls_to_macros(void)
@@ -745,7 +699,7 @@ static void test_tap_macros_icon_scrolls_to_macros(void)
     at_ms(100);
     tap(center_of(macros));
     at_ms(200);
-    TEST_ASSERT_EQUAL(DS_SCR_MACROS, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_MACROS, ds_ui_current_screen());
 }
 
 static void test_tap_mic_calls_toggle_mute_and_is_busy_until_result(void)
@@ -806,6 +760,7 @@ static void test_mic_not_busy_when_action_fails_immediately(void)
     ds_theme_init(disp);
     ds_ui_deps_t deps = {unavailable_action, fake_cancel, fake_fetch_art};
     ds_ui_init(disp, &deps);
+    reset_model();
     s_indev = lv_indev_create();
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_indev, touch_read);
@@ -823,34 +778,6 @@ static void test_mic_muted_uses_danger_color(void)
     ds_ui_model_changed(&s_model, DS_TM_BIT(&s_model, DS_T_MIC));
     lv_color_t bg = lv_obj_get_style_bg_color(ds_bar_mic_button(), LV_PART_MAIN);
     TEST_ASSERT_EQUAL_HEX32(DS_C_DANGER, lv_color_to_u32(bg) & 0xffffff);
-}
-
-/* --- Screen updates ---------------------------------------------------------- */
-
-static void test_update_only_screens_with_matching_topics(void)
-{
-    ds_ui_register_screen(DS_SCR_MUSIC, &s_music_ops);
-    start_active();
-    int after_snapshot = s_music_updates;
-    TEST_ASSERT_GREATER_THAN(0, after_snapshot);
-    TEST_ASSERT_EQUAL(1, count_visible_labels(ds_carousel_tile(DS_SCR_MUSIC), "Pod wiatr", true));
-
-    apply_sample("topic_mail_ok.json");
-    TEST_ASSERT_EQUAL(after_snapshot, s_music_updates);
-
-    apply_sample("topic_media_ok.json");
-    TEST_ASSERT_EQUAL(after_snapshot + 1, s_music_updates);
-    ds_ui_register_screen(DS_SCR_MUSIC, NULL);
-}
-
-static void test_register_after_init_creates_and_updates_screen(void)
-{
-    start_active();
-    ds_ui_register_screen(DS_SCR_MUSIC, &s_music_ops);
-    TEST_ASSERT_EQUAL(1, s_music_updates);
-    TEST_ASSERT_EQUAL(1, count_visible_labels(ds_carousel_tile(DS_SCR_MUSIC), "Pod wiatr", true));
-    TEST_ASSERT_EQUAL(0, count_visible_labels(ds_carousel_tile(DS_SCR_MUSIC), "Muzyka", true));
-    ds_ui_register_screen(DS_SCR_MUSIC, NULL);
 }
 
 /* --- Lock and privacy ---------------------------------------------------------- */
@@ -885,21 +812,46 @@ static void assert_no_private_content_visible(void)
 
 static void open_everything(void)
 {
-    ds_ui_register_screen(DS_SCR_MUSIC, &s_music_ops);
-    ds_ui_register_screen(DS_SCR_COMM, &s_comm_ops);
     start_active();
     at_ms(100);
     apply_sample("event_new_item.json");
     apply_sample("event_new_item_count.json");
     TEST_ASSERT_NOT_NULL(ds_modal_open("Standup"));
     at_ms(400);
-    /* Checking the fakes: content is visible before the lock. */
+    /* Content is visible before the lock (the widgets draw the samples). */
     lv_obj_t *scr = lv_screen_active();
     TEST_ASSERT_GREATER_THAN(0, count_visible_labels(scr, "Nowy błąd w eksporcie faktur", false));
     TEST_ASSERT_GREATER_THAN(0, count_visible_labels(scr, "27", true));
-    ds_ui_show_screen(DS_SCR_COMM, false);
+    ds_ui_show_screen(SCR_COMM, false);
     at_ms(500);
     TEST_ASSERT_GREATER_THAN(0, count_visible_labels(scr, "Zofia Żółkiewska", false));
+    TEST_ASSERT_GREATER_THAN(0, count_visible_labels(scr, "Faktura do akceptacji", false));
+    ds_ui_show_screen(SCR_MUSIC, false);
+    at_ms(600);
+    TEST_ASSERT_GREATER_THAN(0, count_visible_labels(scr, "Pod wiatr", false));
+}
+
+/* Labels under root containing needle, visible or not. */
+static int count_any_labels(lv_obj_t *root, const char *needle)
+{
+    int n = 0;
+    if (lv_obj_check_type(root, &lv_label_class) && strstr(lv_label_get_text(root), needle) != NULL) {
+        n++;
+    }
+    uint32_t cnt = lv_obj_get_child_count(root);
+    for (uint32_t i = 0; i < cnt; i++) {
+        n += count_any_labels(lv_obj_get_child(root, (int32_t)i), needle);
+    }
+    return n;
+}
+
+/* The widgets removed their content also under the layer (not just hidden). */
+static void assert_carousel_cleared(void)
+{
+    for (size_t i = 0; i < sizeof(k_private_text) / sizeof(k_private_text[0]); i++) {
+        TEST_ASSERT_EQUAL_MESSAGE(0, count_any_labels(ds_carousel_view(), k_private_text[i]),
+                                  k_private_text[i]);
+    }
 }
 
 static void test_locked_hides_and_clears_everything(void)
@@ -914,8 +866,7 @@ static void test_locked_hides_and_clears_everything(void)
     /* On the lock layer only the clock and date. */
     TEST_ASSERT_EQUAL(1, count_visible_labels(lv_screen_active(), "09:41", true));
     TEST_ASSERT_EQUAL(1, count_visible_labels(lv_screen_active(), "wtorek, 6 października", true));
-    ds_ui_register_screen(DS_SCR_MUSIC, NULL);
-    ds_ui_register_screen(DS_SCR_COMM, NULL);
+    assert_carousel_cleared();
 }
 
 static void test_session_changed_event_then_topic_locks(void)
@@ -926,8 +877,6 @@ static void test_session_changed_event_then_topic_locks(void)
     at_ms(600);
     TEST_ASSERT_EQUAL(DS_LOCKED_SESSION, ds_locked_mode());
     assert_no_private_content_visible();
-    ds_ui_register_screen(DS_SCR_MUSIC, NULL);
-    ds_ui_register_screen(DS_SCR_COMM, NULL);
 }
 
 static void test_disconnect_hides_and_clears_everything(void)
@@ -941,11 +890,8 @@ static void test_disconnect_hides_and_clears_everything(void)
     TEST_ASSERT_EQUAL(0, ds_toast_queue_len());
     assert_no_private_content_visible();
     TEST_ASSERT_EQUAL(1, count_visible_labels(lv_screen_active(), "Brak połączenia z daemonem", true));
-    /* Carousel cleared also under the layer: screens got update. */
-    TEST_ASSERT_EQUAL_STRING("", lv_label_get_text(s_music_label));
-    TEST_ASSERT_EQUAL_STRING("", lv_label_get_text(s_comm_labels[0]));
-    ds_ui_register_screen(DS_SCR_MUSIC, NULL);
-    ds_ui_register_screen(DS_SCR_COMM, NULL);
+    /* Carousel cleared also under the layer: the widgets got a full refresh. */
+    assert_carousel_cleared();
 }
 
 static void test_unlock_removes_layer(void)
@@ -955,7 +901,8 @@ static void test_unlock_removes_layer(void)
     TEST_ASSERT_EQUAL(DS_LOCKED_SESSION, ds_locked_mode());
     apply_sample("snapshot_active.json");
     TEST_ASSERT_EQUAL(DS_LOCKED_HIDDEN, ds_locked_mode());
-    TEST_ASSERT_EQUAL(1, count_visible_labels(lv_screen_active(), "27", true));
+    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(ds_bar_counter_badge(BAR_MAIL)));
+    TEST_ASSERT_FALSE(lv_obj_is_hidden(ds_bar_counter_badge(BAR_MAIL)));
 }
 
 static void test_starts_disconnected(void)
@@ -1240,7 +1187,7 @@ static void test_topic_view_and_unavailable_card(void)
     apply_sample("topic_tasks_disabled.json");
     TEST_ASSERT_EQUAL(DS_VIEW_UNAVAILABLE, ds_ui_topic_view(&s_model, DS_T_TASKS));
 
-    lv_obj_t *tile = ds_carousel_tile(DS_SCR_WORK);
+    lv_obj_t *tile = ds_carousel_tile(SCR_WORK);
     TEST_ASSERT_NULL(ds_ui_unavailable_card(tile, &s_model, DS_T_MAIL, "Poczta"));
     lv_obj_t *chat = ds_ui_unavailable_card(tile, &s_model, DS_T_CHAT, "Chat");
     TEST_ASSERT_NOT_NULL(chat);
@@ -1317,14 +1264,14 @@ static void test_bar_big_counts_keep_gap(void)
     start_active();
     set_counts(150, 120, 99, 100, 5);
     at_ms(1000);
-    TEST_ASSERT_EQUAL_STRING("99+", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MAIL)));
-    TEST_ASSERT_EQUAL_STRING("99", lv_label_get_text(ds_bar_counter_badge(DS_BAR_MESSENGERS)));
+    TEST_ASSERT_EQUAL_STRING("99+", lv_label_get_text(ds_bar_counter_badge(BAR_MAIL)));
+    TEST_ASSERT_EQUAL_STRING("99", lv_label_get_text(ds_bar_counter_badge(BAR_MESSENGERS)));
     /* The badge ends at least 8 px before the next counter's icon. */
-    for (int c = 0; c + 1 < DS_BAR__COUNT; c++) {
+    for (int c = 0; c + 1 < BAR_COUNT; c++) {
         lv_area_t badge;
         lv_area_t next;
-        lv_obj_get_coords(ds_bar_counter_badge((ds_bar_counter_t)c), &badge);
-        lv_obj_get_coords(lv_obj_get_child(ds_bar_counter((ds_bar_counter_t)(c + 1)), 0), &next);
+        lv_obj_get_coords(ds_bar_counter_badge(c), &badge);
+        lv_obj_get_coords(lv_obj_get_child(ds_bar_counter((c + 1)), 0), &next);
         TEST_ASSERT_GREATER_OR_EQUAL_INT32(8, next.x1 - badge.x2 - 1);
     }
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "shell_bar_big_counts"));
@@ -1339,7 +1286,7 @@ static void test_bar_fits_with_macros_icon(void)
     lv_area_t macros;
     lv_area_t mic;
     lv_area_t last;
-    lv_obj_get_coords(ds_bar_counter_badge(DS_BAR_PRS), &badge);
+    lv_obj_get_coords(ds_bar_counter_badge(BAR_PRS), &badge);
     lv_obj_get_coords(lv_obj_get_child(ds_bar_macros_button(), 0), &macros);
     lv_obj_get_coords(ds_bar_mic_button(), &mic);
     /* The macros icon after the last counter's badge with spacing like between counters. */
@@ -1560,12 +1507,14 @@ static void test_init_twice_does_not_duplicate(void)
     TEST_ASSERT_EQUAL(1, children);
     TEST_ASSERT_NOT_NULL(ds_modal_open("Standup"));
     ds_ui_init(lv_display_get_default(), &s_deps);
+    reset_model();
     TEST_ASSERT_EQUAL(children, lv_obj_get_child_count(scr));
     TEST_ASSERT_FALSE(ds_modal_is_open());
     start_active();
     at_ms(100);
     TEST_ASSERT_EQUAL(DS_LOCKED_HIDDEN, ds_locked_mode());
-    TEST_ASSERT_EQUAL(1, count_visible_labels(scr, "27", true));
+    TEST_ASSERT_EQUAL(SCR_COUNT, ds_ui_screen_count());
+    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(ds_bar_counter_badge(BAR_MAIL)));
     TEST_ASSERT_EQUAL(1, count_visible_labels(scr, "09:41", false));
 }
 
@@ -1582,9 +1531,9 @@ static void test_touch_while_locked_does_not_pause(void)
     apply_sample("snapshot_active.json");
     at_ms(6100);
     at_ms(20900);
-    TEST_ASSERT_EQUAL(DS_SCR_START, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_START, ds_ui_current_screen());
     at_ms(21000);
-    TEST_ASSERT_EQUAL(DS_SCR_COMM, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL(SCR_COMM, ds_ui_current_screen());
 }
 
 static void test_disconnected_clock_refreshes_every_second(void)
@@ -1645,6 +1594,25 @@ static void test_undo_returns_after_error(void)
     TEST_ASSERT_NULL(ds_toast_current());
 }
 
+/* A short notice after a tap does not drop "Cofnij": it returns with the rest of its time. */
+static void test_info_does_not_drop_undo(void)
+{
+    s_undos = 0;
+    start_active();
+    at_ms(1000);
+    ds_toast_undo("Odhaczono", count_undo, NULL);
+    at_ms(1500);
+    ds_toast_info("bitbucket", "Odświeżanie…");
+    at_ms(1700);
+    assert_toast_has("Odświeżanie…");
+    /* After the notice (3 s) "Cofnij" returns with the rest of its time (up to 6000 ms). */
+    at_ms(1500 + DS_TOAST_INFO_MS + 50);
+    at_ms(1500 + DS_TOAST_INFO_MS + 300);
+    assert_toast_has("Cofnij");
+    tap(center_of(find_label_parent(ds_toast_current(), "Cofnij")));
+    TEST_ASSERT_EQUAL(1, s_undos);
+}
+
 static void test_undo_expired_during_error_is_dropped(void)
 {
     s_undos = 0;
@@ -1696,6 +1664,7 @@ static void test_public_api_safe_after_deinit(void)
     lv_display_t *disp = ds_test_display_create();
     ds_theme_init(disp);
     ds_ui_init(disp, &s_deps);
+    reset_model();
     s_indev = lv_indev_create();
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_indev, touch_read);
@@ -1742,8 +1711,6 @@ static void test_pixels_lock_after_everything_open(void)
     apply_sample("snapshot_locked.json");
     at_ms(1000);
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "shell_locked"));
-    ds_ui_register_screen(DS_SCR_MUSIC, NULL);
-    ds_ui_register_screen(DS_SCR_COMM, NULL);
 }
 
 static void test_pixels_lock_during_toast_anim(void)
@@ -1766,8 +1733,6 @@ static void test_pixels_disconnect_after_everything_open(void)
     ds_ui_connection(false);
     at_ms(1000);
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "shell_disconnected"));
-    ds_ui_register_screen(DS_SCR_MUSIC, NULL);
-    ds_ui_register_screen(DS_SCR_COMM, NULL);
 }
 
 static void test_pixels_session_changed_event(void)
@@ -1776,8 +1741,6 @@ static void test_pixels_session_changed_event(void)
     apply_sample("event_session_changed.json");
     at_ms(1000);
     TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "shell_locked"));
-    ds_ui_register_screen(DS_SCR_MUSIC, NULL);
-    ds_ui_register_screen(DS_SCR_COMM, NULL);
 }
 
 int main(void)
@@ -1801,7 +1764,7 @@ int main(void)
     RUN_TEST(test_nav_marks_only_current_screen);
     RUN_TEST(test_tap_nav_tab_scrolls_to_screen);
     RUN_TEST(test_tap_nav_tab_pauses_carousel);
-    RUN_TEST(test_placeholder_tiles_show_screen_names);
+    RUN_TEST(test_screens_from_layout);
     RUN_TEST(test_bar_look_follows_layout);
     RUN_TEST(test_bar_counts_from_model);
     RUN_TEST(test_bar_chat_counter_with_chat_error_shows_discord);
@@ -1814,8 +1777,6 @@ int main(void)
     RUN_TEST(test_mic_error_result_shows_error_toast);
     RUN_TEST(test_mic_not_busy_when_action_fails_immediately);
     RUN_TEST(test_mic_muted_uses_danger_color);
-    RUN_TEST(test_update_only_screens_with_matching_topics);
-    RUN_TEST(test_register_after_init_creates_and_updates_screen);
     RUN_TEST(test_locked_hides_and_clears_everything);
     RUN_TEST(test_session_changed_event_then_topic_locks);
     RUN_TEST(test_disconnect_hides_and_clears_everything);
@@ -1847,6 +1808,7 @@ int main(void)
     RUN_TEST(test_full_queue_drops_displaced_event);
     RUN_TEST(test_undo_returns_after_error);
     RUN_TEST(test_undo_expired_during_error_is_dropped);
+    RUN_TEST(test_info_does_not_drop_undo);
     RUN_TEST(test_public_api_safe_after_deinit);
     RUN_TEST(test_lock_during_toast_anim_and_unlock_without_old_toasts);
     RUN_TEST(test_pixels_lock_after_everything_open);

@@ -1,4 +1,4 @@
-/* Shared display start (ds_main_start): seven screens, bar counter, model hook. */
+/* Shared display start (ds_main_start): screens from the layout, bar counters, model hook. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -15,7 +15,7 @@
 #include "ui/ds_carousel.h"
 #include "ui/ds_theme.h"
 #include "ui/ds_ui.h"
-#include "ui/scr_agents.h"
+#include "ui/ds_widget.h"
 #include "ui/scr_layout.h"
 #include "ds_test_model.h"
 #include "unity.h"
@@ -52,10 +52,8 @@ void setUp(void)
     ds_fake_net_reset();
     s_disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(s_disp);
-    /* The screen registry survives lv_deinit: without it the test cannot tell this registration from the previous one. */
-    for (int s = 0; s < DS_SCR__COUNT; s++) {
-        ds_ui_register_screen((ds_screen_t)s, NULL);
-    }
+    /* The widget registry survives lv_deinit: cleared, so each start must register. */
+    ds_widget_registry_clear();
 }
 
 void tearDown(void)
@@ -114,51 +112,30 @@ static int count_labels(lv_obj_t *obj, const char *text)
     return n;
 }
 
-/* A tile with a placeholder tile has a label with the screen name; a registered screen has its own content. */
-static int registered_screens(void)
-{
-    int n = 0;
-    for (int s = 0; s < DS_SCR__COUNT; s++) {
-        if (count_labels(ds_carousel_tile((ds_screen_t)s), ds_ui_screen_name((ds_screen_t)s)) == 0) {
-            n++;
-        }
-    }
-    return n;
-}
-
-static void test_registers_seven_screens(void)
+/* Before the first layout: an empty carousel under the offline layer, every type registered. */
+static void test_starts_empty_with_widget_types(void)
 {
     ds_main_start(s_disp, NULL);
     ds_test_render();
     TEST_ASSERT_TRUE(ds_ui_alive());
-    TEST_ASSERT_EQUAL_INT(7, registered_screens());
+    TEST_ASSERT_EQUAL_INT(0, ds_ui_screen_count());
+    TEST_ASSERT_EQUAL_INT(-1, ds_ui_current_screen());
+    TEST_ASSERT_EQUAL_INT(0, ds_bar_counter_count());
+    TEST_ASSERT_EQUAL_INT(1, count_labels(lv_screen_active(), "Brak połączenia z daemonem"));
+    TEST_ASSERT_TRUE(ds_widget_type_count() >= 24);
+    TEST_ASSERT_NOT_NULL(ds_widget_find("mail"));
+    TEST_ASSERT_NOT_NULL(ds_widget_find("counter"));
 }
 
-/* The Agents screen is the agents' ops: both agents from the snapshot give the grid. */
-static void test_agents_screen_registered(void)
+/* The Agents screen's widgets draw both agents from the snapshot. */
+static void test_agents_widgets_drawn(void)
 {
     ds_main_start(s_disp, NULL);
     open_active();
-    TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());
-    lv_obj_t *t = ds_carousel_tile(DS_SCR_AGENTS);
+    lv_obj_t *t = ds_carousel_tile(3);
+    TEST_ASSERT_EQUAL_STRING("Agenci", ds_ui_screen_name(3));
     TEST_ASSERT_EQUAL_INT(1, count_labels(t, "Limity Claude"));
     TEST_ASSERT_EQUAL_INT(1, count_labels(t, "Sesje Codex"));
-    TEST_ASSERT_NOT_NULL(ds_scr_agents_arc(DS_AGENT_CODEX, DS_SCR_AGENTS_WEEKLY));
-}
-
-static void test_bar_counters_after_hello_and_snapshot(void)
-{
-    ds_main_start(s_disp, NULL);
-    TEST_ASSERT_EQUAL_INT(1, ds_fake_net_connect_count());
-    open_active();
-    TEST_ASSERT_TRUE(ds_model_active(ds_app_model()));
-    /* Counters as in the shell_start_tile snapshot: 27, 11 (Chat 6 and Discord 5), 3, 9, 4. */
-    static const char *const expected[DS_BAR__COUNT] = {"27", "11", "3", "9", "4"};
-    for (int c = 0; c < DS_BAR__COUNT; c++) {
-        const char *text = first_label_text(ds_bar_counter_badge((ds_bar_counter_t)c));
-        TEST_ASSERT_NOT_NULL(text);
-        TEST_ASSERT_EQUAL_STRING(expected[c], text);
-    }
 }
 
 static void test_hook_gets_clock_bit(void)
@@ -207,10 +184,10 @@ static void test_usb_without_token_no_hint(void)
     TEST_ASSERT_EQUAL_INT(0, count_labels(lv_screen_active(), "Brak tokenu: otwórz przez zerknij ui"));
 }
 
-/* Layout mode (layouts plan E3): screens, tabs, widget boxes and counters from the layout. */
-static void test_start_layout_builds_from_snapshot(void)
+/* Screens, tabs, widget boxes and counters from the layout (layouts plan E3). */
+static void test_start_builds_from_snapshot(void)
 {
-    ds_main_start_layout(s_disp, hook);
+    ds_main_start(s_disp, hook);
     ds_test_render();
     TEST_ASSERT_TRUE(ds_ui_alive());
     TEST_ASSERT_EQUAL_INT(0, ds_ui_screen_count());
@@ -229,10 +206,11 @@ static void test_start_layout_builds_from_snapshot(void)
             TEST_ASSERT_NOT_NULL(ds_scr_layout_box(s, w));
         }
     }
-    /* The bar from layout.bar: the same five counters as the fixed start. */
-    static const char *const expected[DS_BAR__COUNT] = {"27", "11", "3", "9", "4"};
-    TEST_ASSERT_EQUAL_INT(DS_BAR__COUNT, ds_bar_counter_count());
-    for (int c = 0; c < DS_BAR__COUNT; c++) {
+    /* The bar from layout.bar: mail 27, chats 11 (Chat 6 and Discord 5), messengers 3, Jira 9,
+     * Bitbucket 4. */
+    static const char *const expected[] = {"27", "11", "3", "9", "4"};
+    TEST_ASSERT_EQUAL_INT(5, ds_bar_counter_count());
+    for (int c = 0; c < 5; c++) {
         TEST_ASSERT_EQUAL_STRING(expected[c], first_label_text(ds_bar_counter_badge(c)));
     }
     /* A counter tap shows its screen (mail: Komunikacja). */
@@ -246,13 +224,12 @@ static void test_start_layout_builds_from_snapshot(void)
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_registers_seven_screens);
-    RUN_TEST(test_agents_screen_registered);
-    RUN_TEST(test_bar_counters_after_hello_and_snapshot);
+    RUN_TEST(test_starts_empty_with_widget_types);
+    RUN_TEST(test_agents_widgets_drawn);
     RUN_TEST(test_hook_gets_clock_bit);
     RUN_TEST(test_null_hook_works);
     RUN_TEST(test_empty_token_shows_hint);
     RUN_TEST(test_usb_without_token_no_hint);
-    RUN_TEST(test_start_layout_builds_from_snapshot);
+    RUN_TEST(test_start_builds_from_snapshot);
     return UNITY_END();
 }

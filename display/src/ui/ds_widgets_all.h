@@ -1,4 +1,4 @@
-/* Registration of every widget type of this display (layouts plan E3–E9). */
+/* Registration of every widget type of this display (layouts spec §8). */
 #ifndef DS_WIDGETS_ALL_H
 #define DS_WIDGETS_ALL_H
 

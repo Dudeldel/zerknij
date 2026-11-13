@@ -155,12 +155,9 @@ if(DS_PLATFORM STREQUAL "host")
     # Task 9: screen shell.
     ds_add_test(test_ui_shell)
 
-    # Task 10: Start, Communication and Work screens.
-    ds_add_test(test_screens_a)
-
-    # Task 11: Claude, Music and Macros screens.
-    ds_add_test(test_screens_b)
-    target_compile_definitions(test_screens_b PRIVATE
+    # Shared parts of the widgets: scr_util time and texts, ds_fmt, cover art decoding.
+    ds_add_test(test_ui_util)
+    target_compile_definitions(test_ui_util PRIVATE
         DS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
 
     # Macro board E1: macro icon and color names from protocol/macro_icons.json.
@@ -171,9 +168,6 @@ if(DS_PLATFORM STREQUAL "host")
 
     # E1 (computer statistics): icons, formats and chart points of the system topic.
     ds_add_test(test_system)
-
-    # E2 (computer statistics): the Computer screen.
-    ds_add_test(test_scr_system)
 
     # Discord E1: joining the chat and discord lists, the Chat counter on the bar.
     ds_add_test(test_chats)
@@ -203,27 +197,16 @@ if(DS_PLATFORM STREQUAL "host")
     # Layouts E3: widget runtime (registry, grid, screens and bar from the layout).
     ds_add_test(test_widget_runtime)
 
-    # Layouts E4–E9: each task adds its ds_add_test(test_w_<group>) right below its own
-    # marker line; keep the markers and the blank lines between them.
-    # E4 widgets
+    # Layouts E4–E9: widget types by group.
     ds_add_test(test_w_start)
-
-    # E5 widgets
     ds_add_test(test_w_comm)
-
-    # E6 widgets
     ds_add_test(test_w_work)
-
-    # E7 widgets
-    foreach(_e7_test test_w_agents test_w_music test_w_macros)
-        ds_add_test(${_e7_test})
-        target_compile_definitions(${_e7_test} PRIVATE
+    foreach(_w_test test_w_agents test_w_music test_w_macros)
+        ds_add_test(${_w_test})
+        target_compile_definitions(${_w_test} PRIVATE
             DS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
     endforeach()
-
-    # E8 widgets
     ds_add_test(test_w_system)
-
-    # E9 widgets
     ds_add_test(test_w_generic)
+
 endif()

@@ -1,6 +1,6 @@
 /*
- * Computer screen: chart data independent of drawing (E1), so that it can be
- * tested without a screen. The screen (scr_system.c) uses these functions.
+ * Chart data of the Computer widgets independent of drawing, so that it can be tested
+ * without a screen. The widgets (w_sys.c) use these functions.
  */
 #ifndef DS_SYSTEM_VIEW_H
 #define DS_SYSTEM_VIEW_H
