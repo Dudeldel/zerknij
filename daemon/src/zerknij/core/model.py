@@ -50,12 +50,13 @@ def custom_error(code: str, message: str, **params: str | int | Joined) -> Pydan
 
 
 def located_error(
-    model: str, *errors: tuple[tuple[str, ...], PydanticCustomError]
+    model: str, *errors: tuple[tuple[str | int, ...], PydanticCustomError]
 ) -> ValidationError:
     """A validation error of `model` with each error at its `loc` inside the model.
 
     For model validators, which have no location of their own: each error is placed at the
-    field it is about (e.g. `macros.board.favorites` in the config error).
+    field it is about (e.g. `macros.board.favorites` in the config error); a `loc` item may be a
+    list index (`layout.screens.0.widgets.2`).
     """
     return ValidationError.from_exception_data(
         model, [InitErrorDetails(type=error, loc=loc, input=None) for loc, error in errors]
