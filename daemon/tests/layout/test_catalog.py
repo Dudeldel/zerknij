@@ -22,7 +22,7 @@ TABLE: dict[str, tuple[tuple[int, int], tuple[int, int], tuple[str, ...]]] = {
     "weather_hours": ((3, 2), (6, 2), ()),
     "mail": ((3, 2), (6, 4), ()),
     "chats": ((3, 2), (6, 4), ()),
-    "messenger": ((3, 2), (6, 4), ("app",)),
+    "messenger": ((3, 1), (6, 4), ("app",)),
     "jira": ((2, 3), (6, 4), ()),
     "bitbucket": ((2, 3), (6, 4), ()),
     "tasks": ((2, 3), (6, 4), ()),
@@ -180,6 +180,7 @@ WIDGET_AT = ("layout", "screens", 0, "widgets", 0)
 
 def test_known_types_pass_with_valid_size_and_options() -> None:
     assert errors_of(widget("messenger", (3, 2), app="whatsapp")) == []
+    assert errors_of(widget("messenger", (3, 1), app="messenger")) == []
     assert errors_of(widget("list", (2, 2), topic="jira")) == []
     assert errors_of(widget("cpu", (2, 2))) == []
     assert errors_of(widget("unknown_type", (1, 1), anything=1)) == []

@@ -43,7 +43,7 @@ def test_manifest_widgets() -> None:
     (widget,) = MODULE.widgets
     assert widget.type == "messenger"
     assert widget.topics({"app": "whatsapp"}) == ("messengers",)
-    assert (widget.min_size, widget.max_size) == ((3, 2), (6, 4))
+    assert (widget.min_size, widget.max_size) == ((3, 1), (6, 4))
     assert widget.options is MessengerOptions
     assert widget.defaults == (
         DefaultPlacement("comm", 2, {"app": "messenger"}),

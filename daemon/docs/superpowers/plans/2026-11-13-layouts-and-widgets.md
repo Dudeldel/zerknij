@@ -37,6 +37,7 @@
 9. **The settings panel keeps `layout` as it is** on save and shows no form for it until the editor (#64).
 10. **Default templates respect minimum sizes.** When a template slot is smaller than a widget's `min_size`, the next larger template (up to 4 slots) is used with its extra slots left empty, and when even the 4-slot template does not fit the widgets keep their full-arrangement positions (e.g. Komunikacja with three widgets gets three 3×2 quarters).
 11. **Per-widget tolerance on the display.** Only structure and count bounds reject a whole layout; a widget whose type or options exceed the display's bounds is drawn as unavailable ("Nieznany widget"). `list` views keep their texts in a 6 KiB arena per view.
+12. **Komunikacja default reproduces today's look.** `mail` and `chats` are 3×3 and the two `messenger`s 3×1 (today's bottom row of 84 px); `messenger` has minimum 3×1 (E5 follow-up).
 
 ## Widget catalog (binding for D2, D3 and the E tasks)
 
@@ -50,7 +51,7 @@ Sizes are `[columns, rows]`. They come from today's cards; a task that finds a m
 | `weather_hours` | weather | `weather` | — | 3×2 | 6×2 |
 | `mail` | mail | `mail` | — | 3×2 | 6×4 |
 | `chats` | core | `chat`, `discord` | — | 3×2 | 6×4 |
-| `messenger` | browser | `messengers` | `app`: `messenger`, `whatsapp` | 3×2 | 6×4 |
+| `messenger` | browser | `messengers` | `app`: `messenger`, `whatsapp` | 3×1 | 6×4 |
 | `jira` | atlassian | `jira` | — | 2×3 | 6×4 |
 | `bitbucket` | atlassian | `bitbucket` | — | 2×3 | 6×4 |
 | `tasks` | google | `tasks` | — | 2×3 | 6×4 |
@@ -69,7 +70,7 @@ Sizes are `[columns, rows]`. They come from today's cards; a task that finds a m
 **Default screens and full arrangements** (`at` → `size`):
 
 - Start (`schedule`): `meeting_next` 0,0 → 3×2; `meetings_today` 0,2 → 3×2; `weather_now` 3,0 → 3×2; `weather_hours` 3,2 → 3×2.
-- Komunikacja (`forum`): `mail` 0,0 → 3×2; `chats` 3,0 → 3×2; `messenger` (`app: messenger`) 0,2 → 3×2; `messenger` (`app: whatsapp`) 3,2 → 3×2.
+- Komunikacja (`forum`): `mail` 0,0 → 3×3; `chats` 3,0 → 3×3; `messenger` (`app: messenger`) 0,3 → 3×1; `messenger` (`app: whatsapp`) 3,3 → 3×1.
 - Praca (`confirmation_number`): `jira` 0,0 → 2×4; `bitbucket` 2,0 → 2×4; `tasks` 4,0 → 2×4.
 - Agenci (`smart_toy`): `agent_usage` claude 0,0 → 3×2; `agent_sessions` claude 3,0 → 3×2; `agent_usage` codex 0,2 → 3×2; `agent_sessions` codex 3,2 → 3×2.
 - Komputer (`memory`): `cpu` 0,0 → 2×2; `memory` 2,0 → 2×2; `temperature` 0,2 → 2×2; `network` 2,2 → 2×2; `disk` 4,0 → 2×1; `processes` 4,1 → 2×3.

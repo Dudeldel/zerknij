@@ -470,8 +470,8 @@ static void test_widget_over_bounds_unavailable(void)
     TEST_ASSERT_NOT_NULL(l);
     assert_over_bounds(&l->screens[0].widgets[0], 0, 0);
     TEST_ASSERT_EQUAL_STRING("", l->screens[0].widgets[0].type);
-    assert_over_bounds(&l->screens[1].widgets[2], 0, 2);
-    assert_over_bounds(&l->screens[1].widgets[3], 3, 2);
+    assert_over_bounds(&l->screens[1].widgets[2], 0, 3);
+    assert_over_bounds(&l->screens[1].widgets[3], 3, 3);
     assert_over_bounds(&l->screens[1].widgets[1], 3, 0);
     assert_over_bounds(&l->screens[3].widgets[0], 0, 0);
     assert_over_bounds(&l->screens[3].widgets[1], 3, 0);
