@@ -323,7 +323,7 @@ def test_invalid_stale_source_data_is_view_error(tmp_path: Path) -> None:
 
 
 def test_view_texts_and_params_limits() -> None:
-    ListItem(title="t" * 96, subtitle="s" * 96, badge="b" * 16)
+    ListItem(title="t" * 96, subtitle="s" * 96, icon="i" * 32, badge="b" * 16)
     ListView(header="h" * 48, items=[ListItem(title="t")] * 20)
     ValueView(label="l" * 96, value="v" * 96, detail="d" * 96)
     CounterView(count=0, label="l" * 96)
@@ -332,6 +332,7 @@ def test_view_texts_and_params_limits() -> None:
         lambda: ListItem(title="t" * 97),
         lambda: ListItem(title="t", subtitle="s" * 97),
         lambda: ListItem(title="t", badge="b" * 17),
+        lambda: ListItem(title="t", icon="i" * 33),
         lambda: ListView(header="h" * 49, items=[]),
         lambda: ListView(header="h", items=[ListItem(title="t")] * 21),
         lambda: ValueView(label="l" * 97, value="v"),
@@ -474,7 +475,18 @@ def weather(temp_c: float) -> WeatherData:
 
 
 @pytest.mark.parametrize(
-    ("temp_c", "shown"), [(13.2, "13°"), (12.6, "13°"), (-0.4, "0°"), (-3.6, "-4°"), (0.0, "0°")]
+    ("temp_c", "shown"),
+    [
+        (13.2, "13°"),
+        (12.6, "13°"),
+        (-0.4, "0°"),
+        (-3.6, "-4°"),
+        (0.0, "0°"),
+        # Halves away from zero, as the display's bar (`round_temp` in `display/src/ui/ds_bar.c`).
+        (12.5, "13°"),
+        (-2.5, "-3°"),
+        (0.5, "1°"),
+    ],
 )
 def test_weather_value_view(temp_c: float, shown: str) -> None:
     (topic,) = WEATHER_MODULE.topics

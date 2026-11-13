@@ -36,6 +36,7 @@ VIEW_PREFIX = "view."
 TEXT_CHARS = 96  # title, subtitle, label, value, detail
 HEADER_CHARS = 48
 BADGE_CHARS = 16
+ICON_CHARS = 32
 MAX_ITEMS = 20
 PARAMS_BYTES = 128  # action params as compact UTF-8 JSON
 # The ErrorKind of a source that failed unexpectedly (`Supervisor`).
@@ -73,7 +74,8 @@ class ListItem(BaseModel):
 
     title: str = Field(max_length=TEXT_CHARS)
     subtitle: str | None = Field(default=None, max_length=TEXT_CHARS)
-    icon: str | None = None  # a macro icon name (`protocol/macro_icons.json`)
+    # A macro icon name (`protocol/macro_icons.json`).
+    icon: str | None = Field(default=None, max_length=ICON_CHARS)
     badge: str | None = Field(default=None, max_length=BADGE_CHARS)
     action: ViewAction | None = None
 
@@ -152,6 +154,12 @@ class ViewPublisher:
     views in the same step, so clients get the source and its views in one batch, and a snapshot
     never pairs a source with a view of other data. `restore` notifies the listener too, so the
     views of restored sources are computed from them once.
+
+    A `counter` source's views carry the source's count (its `count` function on the source data),
+    which the gate shows while locked. When that function fails or gives an invalid value, the
+    `list` and `value` views keep working with `count: null`, but the `counter` view, whose count
+    is required, is `error` (`Widok: ValidationError`) also while unlocked: fail-closed, it never
+    falls back to a count of its own.
     """
 
     def __init__(

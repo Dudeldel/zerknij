@@ -18,8 +18,16 @@ __all__ = ["MODULE", "WEATHER_SECTION"]
 def weather_value(data: WeatherData) -> ValueView:
     """The `value` view: the current temperature, rounded, with the description."""
     return ValueView(
-        label="Pogoda", value=f"{round(data.temp_c)}°", detail=preview(data.description, TEXT_CHARS)
+        label="Pogoda",
+        value=f"{_round_temp(data.temp_c)}°",
+        detail=preview(data.description, TEXT_CHARS),
     )
+
+
+def _round_temp(temp_c: float) -> int:
+    """Halves away from zero, as the display's bar (`round_temp` in `display/src/ui/ds_bar.c`);
+    `round` would round them to even."""
+    return int(temp_c + 0.5) if temp_c >= 0 else int(temp_c - 0.5)
 
 
 def _build(ctx: ModuleContext[WeatherConfig, SecretsModel]) -> ModuleParts:
