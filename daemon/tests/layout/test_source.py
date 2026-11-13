@@ -1,7 +1,7 @@
 """The `layout` topic in the assembled daemon (layouts spec §7)."""
 
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from structlog.testing import capture_logs
@@ -12,7 +12,7 @@ from zerknij.app import Daemon
 from zerknij.core.topics import TopicStatus
 from zerknij.layout.config import BAR_COUNTERS
 from zerknij.layout.defaults import BAR_TOPICS, DEFAULT_SCREENS
-from zerknij.layout.model import LayoutData
+from zerknij.layout.model import BarKind, LayoutData
 
 pytestmark = pytest.mark.linux_only
 
@@ -162,3 +162,4 @@ async def test_resolve_failure_publishes_nothing(
 
 def test_bar_topics_match_bar_counters() -> None:
     assert tuple(BAR_TOPICS) == BAR_COUNTERS
+    assert set(get_args(BarKind)) == {*BAR_COUNTERS, "counter"}

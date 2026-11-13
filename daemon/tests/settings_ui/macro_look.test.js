@@ -22,7 +22,7 @@ test("parseIconSvg reads the view box and the path of a generated icon", () => {
 test("every served icon parses", () => {
   const dir = new URL("../../src/zerknij/settings_ui/icons/", import.meta.url);
   const names = readdirSync(dir).filter((name) => name.endsWith(".svg"));
-  assert.equal(names.length, 53);
+  assert.equal(names.length, 54);
   for (const name of names) assert.notEqual(parseIconSvg(icon(name.slice(0, -4))), null, name);
 });
 
