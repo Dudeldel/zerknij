@@ -161,13 +161,13 @@ static void apply_layout(const char *data)
 #define SCREEN_HEAD "'screens':[{'name':'Komunikacja','icon':'forum','color':'green','widgets':["
 #define ALL_TOPICS "'topics':['chat','discord','mail','messengers']}"
 
-/* Today's Communication screen: four 3×2 cards. */
+/* The daemon's default Communication screen (today's look): 3×3 lists over two 3×1 tiles. */
 static void layout_default(void)
 {
-    apply_layout(LAYOUT_HEAD SCREEN_HEAD W("mail", 0, 0, 3, 2, "", "'mail'") ","
-                 W("chats", 3, 0, 3, 2, "", "'chat','discord'") ","
-                 W("messenger", 0, 2, 3, 2, "'app':'messenger'", "'messengers'") ","
-                 W("messenger", 3, 2, 3, 2, "'app':'whatsapp'", "'messengers'") "]}]," ALL_TOPICS);
+    apply_layout(LAYOUT_HEAD SCREEN_HEAD W("mail", 0, 0, 3, 3, "", "'mail'") ","
+                 W("chats", 3, 0, 3, 3, "", "'chat','discord'") ","
+                 W("messenger", 0, 3, 3, 1, "'app':'messenger'", "'messengers'") ","
+                 W("messenger", 3, 3, 3, 1, "'app':'whatsapp'", "'messengers'") "]}]," ALL_TOPICS);
 }
 
 /* One widget at the origin, w×h cells. */
@@ -398,10 +398,11 @@ static void test_types(void)
 {
     const ds_widget_type_t *t[] = {ds_w_mail_type(), ds_w_chats_type(), ds_w_messenger_type()};
     static const char *const names[] = {"mail", "chats", "messenger"};
+    static const uint8_t min_h[] = {2, 2, 1};
     for (int i = 0; i < 3; i++) {
         TEST_ASSERT_EQUAL_STRING(names[i], t[i]->name);
         TEST_ASSERT_EQUAL_UINT8(3, t[i]->min_w);
-        TEST_ASSERT_EQUAL_UINT8(2, t[i]->min_h);
+        TEST_ASSERT_EQUAL_UINT8(min_h[i], t[i]->min_h);
         TEST_ASSERT_EQUAL_PTR(t[i], ds_widget_find(names[i]));
         TEST_ASSERT_NOT_NULL(t[i]->create);
         TEST_ASSERT_NOT_NULL(t[i]->update);
@@ -419,6 +420,17 @@ static void test_mail_min_snapshot(void)
     TEST_ASSERT_NOT_NULL(find_label(box(0), "Faktura do akceptacji", true));
     TEST_ASSERT_NOT_NULL(find_label(box(0), "27", true));
     TEST_ASSERT_TRUE(ds_test_snapshot_check(box(0), "w_mail_min"));
+}
+
+static void test_mail_default_snapshot(void)
+{
+    LAYOUT_ONE("mail", "", "'mail'", 3, 3);
+    load_topics();
+    at_ms(1000);
+    /* Today's four rows. */
+    TEST_ASSERT_EQUAL_UINT32(
+        4, lv_obj_get_child_count(lv_obj_get_parent(row_of(box(0), "Faktura do akceptacji"))));
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(box(0), "w_mail_default"));
 }
 
 static void test_mail_max_snapshot(void)
@@ -631,6 +643,16 @@ static void test_chats_min_snapshot(void)
     at_ms(1000);
     TEST_ASSERT_NOT_NULL(find_label(box(0), "11", true));
     TEST_ASSERT_TRUE(ds_test_snapshot_check(box(0), "w_chats_min"));
+}
+
+static void test_chats_default_snapshot(void)
+{
+    LAYOUT_ONE("chats", "", "'chat','discord'", 3, 3);
+    load_topics();
+    at_ms(1000);
+    TEST_ASSERT_EQUAL_UINT32(
+        4, lv_obj_get_child_count(lv_obj_get_parent(row_of(box(0), "Marta Wiśniewska"))));
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(box(0), "w_chats_default"));
 }
 
 static void test_chats_max_snapshot(void)
@@ -932,7 +954,7 @@ static void test_chats_with_discord_topic_off(void)
 
 static void test_messenger_min_snapshots(void)
 {
-    LAYOUT_ONE("messenger", "'app':'messenger'", "'messengers'", 3, 2);
+    LAYOUT_ONE("messenger", "'app':'messenger'", "'messengers'", 3, 1);
     load_topics();
     at_ms(1000);
     TEST_ASSERT_NOT_NULL(find_label(box(0), DS_ICON_MESSENGER, true));
@@ -941,13 +963,23 @@ static void test_messenger_min_snapshots(void)
     TEST_ASSERT_NOT_NULL(find_label(box(0), "otwarty", true));
     TEST_ASSERT_TRUE(ds_test_snapshot_check(box(0), "w_messenger_min"));
 
-    LAYOUT_ONE("messenger", "'app':'whatsapp'", "'messengers'", 3, 2);
+    LAYOUT_ONE("messenger", "'app':'whatsapp'", "'messengers'", 3, 1);
     load_topics();
     at_ms(1000);
     TEST_ASSERT_NOT_NULL(find_label(box(0), DS_ICON_WHATSAPP, true));
     TEST_ASSERT_NULL(find_label(box(0), DS_ICON_MESSENGER, true));
     TEST_ASSERT_NOT_NULL(find_label(box(0), "zamknięty", true));
     TEST_ASSERT_TRUE(ds_test_snapshot_check(box(0), "w_messenger_whatsapp_min"));
+}
+
+/* From two rows the card draws a larger icon and text. */
+static void test_messenger_two_rows_snapshot(void)
+{
+    LAYOUT_ONE("messenger", "'app':'messenger'", "'messengers'", 3, 2);
+    load_topics();
+    at_ms(1000);
+    TEST_ASSERT_NOT_NULL(find_label(box(0), "3", true));
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(box(0), "w_messenger_3x2"));
 }
 
 static void test_messenger_max_snapshot(void)
@@ -1067,6 +1099,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_types);
     RUN_TEST(test_mail_min_snapshot);
+    RUN_TEST(test_mail_default_snapshot);
     RUN_TEST(test_mail_max_snapshot);
     RUN_TEST(test_mail_stale_snapshot);
     RUN_TEST(test_mail_rows_follow_height);
@@ -1082,6 +1115,7 @@ int main(void)
     RUN_TEST(test_mail_lock_clears_and_unlock_restores);
     RUN_TEST(test_two_mail_widgets_are_independent);
     RUN_TEST(test_chats_min_snapshot);
+    RUN_TEST(test_chats_default_snapshot);
     RUN_TEST(test_chats_max_snapshot);
     RUN_TEST(test_chats_card_from_samples);
     RUN_TEST(test_chat_row_opens_space);
@@ -1100,6 +1134,7 @@ int main(void)
     RUN_TEST(test_chats_with_chat_topic_off);
     RUN_TEST(test_chats_with_discord_topic_off);
     RUN_TEST(test_messenger_min_snapshots);
+    RUN_TEST(test_messenger_two_rows_snapshot);
     RUN_TEST(test_messenger_max_snapshot);
     RUN_TEST(test_messenger_opens_app);
     RUN_TEST(test_messenger_stale_and_unavailable);

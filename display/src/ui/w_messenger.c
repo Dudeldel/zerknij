@@ -28,9 +28,12 @@ static void on_clicked(lv_event_t *e)
     cJSON_free(params);
 }
 
+/* From this box height (two rows) the card draws a larger icon and text. */
+#define BIG_FROM_H 170
+
 static void *create(lv_obj_t *parent, const ds_layout_t *l, const ds_layout_widget_t *cfg)
 {
-    (void)l;
+    bool big = ds_wc_box_height(l, cfg) >= BIG_FROM_H;
     msgr_t *w = calloc(1, sizeof(*w));
     if (w == NULL) {
         return NULL;
@@ -49,7 +52,7 @@ static void *create(lv_obj_t *parent, const ds_layout_t *l, const ds_layout_widg
     lv_obj_add_event_cb(card, on_clicked, LV_EVENT_SHORT_CLICKED, w);
 
     lv_obj_t *icon = ds_source_icon_create(card, w->whatsapp ? DS_ICON_WHATSAPP : DS_ICON_MESSENGER,
-                                           w->whatsapp ? DS_C_WHATSAPP : DS_C_MESSENGER, 48);
+                                           w->whatsapp ? DS_C_WHATSAPP : DS_C_MESSENGER, big ? 64 : 48);
     w->badge = ds_badge_create(icon);
     lv_obj_align(w->badge, LV_ALIGN_TOP_RIGHT, 12, -10);
 
@@ -61,7 +64,7 @@ static void *create(lv_obj_t *parent, const ds_layout_t *l, const ds_layout_widg
     lv_obj_set_flex_flow(title, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(title, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(title, 8, 0);
-    ds_scr_label(title, &ds_font_20, DS_C_TEXT, name);
+    ds_scr_label(title, big ? &ds_font_28 : &ds_font_20, DS_C_TEXT, name);
     w->stale = ds_stale_mark_create(title);
     lv_obj_set_hidden(w->stale, true);
     lv_obj_t *st = ds_scr_box(col);
@@ -69,12 +72,12 @@ static void *create(lv_obj_t *parent, const ds_layout_t *l, const ds_layout_widg
     lv_obj_set_flex_align(st, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(st, 6, 0);
     w->dot = ds_scr_box(st);
-    lv_obj_set_size(w->dot, 8, 8);
+    lv_obj_set_size(w->dot, big ? 10 : 8, big ? 10 : 8);
     lv_obj_set_style_radius(w->dot, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(w->dot, LV_OPA_COVER, 0);
-    w->status = ds_scr_label(st, &ds_font_16, DS_C_MUTED, "");
+    w->status = ds_scr_label(st, big ? &ds_font_20 : &ds_font_16, DS_C_MUTED, "");
 
-    ds_scr_label(card, &ds_icons_24, DS_C_MUTED, DS_ICON_OPEN);
+    ds_scr_label(card, big ? &ds_icons_32 : &ds_icons_24, DS_C_MUTED, DS_ICON_OPEN);
     return w;
 }
 
@@ -106,7 +109,7 @@ static void destroy(void *state)
     free(state);
 }
 
-static const ds_widget_type_t k_type = {"messenger", 3, 2, create, update, destroy, NULL};
+static const ds_widget_type_t k_type = {"messenger", 3, 1, create, update, destroy, NULL};
 
 const ds_widget_type_t *ds_w_messenger_type(void)
 {
