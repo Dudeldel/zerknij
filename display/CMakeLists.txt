@@ -209,4 +209,8 @@ if(DS_PLATFORM STREQUAL "host")
     ds_add_test(test_w_system)
     ds_add_test(test_w_generic)
 
+    # Layouts E10: the default layout's screens through the app.
+    ds_add_test(test_default_layout)
+    target_compile_definitions(test_default_layout PRIVATE
+        DS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
 endif()

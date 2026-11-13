@@ -520,6 +520,21 @@ static void test_snapshots_player(void)
     snap(widget_box(), "w_player_not_playing");
 }
 
+/*
+ * The media topic in error: the grey card takes the buttons' place (the former Music screen
+ * showed the card above disabled buttons; a deliberate change, layouts plan E7).
+ */
+static void test_snapshot_player_unavailable(void)
+{
+    start_active();
+    deliver_fixture_art();
+    apply_error("media", "Spotify nie odpowiada");
+    show(E7_SCR_MUSIC);
+    TEST_ASSERT_EQUAL(1, count_labels(player_box(), "Spotify nie odpowiada", true));
+    TEST_ASSERT_FALSE(has_art());
+    snap(player_box(), "w_player_unavailable");
+}
+
 static void test_snapshots_mic(void)
 {
     start_active();
@@ -558,6 +573,7 @@ int main(void)
     RUN_TEST(test_layout_change_cancels_pending);
     RUN_TEST(test_within_box_at_every_size);
     RUN_TEST(test_snapshots_player);
+    RUN_TEST(test_snapshot_player_unavailable);
     RUN_TEST(test_snapshots_mic);
     RUN_TEST(test_snapshot_music_screen);
     return UNITY_END();

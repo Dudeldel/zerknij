@@ -392,6 +392,44 @@ static const char *size_mismatch(const cJSON *sizes)
     return NULL;
 }
 
+/* First type of the file that is not registered or has another minimum; NULL: none. */
+static const char *catalog_missing(const cJSON *sizes)
+{
+    const cJSON *entry;
+    cJSON_ArrayForEach(entry, sizes)
+    {
+        const ds_widget_type_t *t = ds_widget_find(entry->string);
+        const cJSON *min = cJSON_GetObjectItemCaseSensitive(entry, "min");
+        if (t == NULL || !cJSON_IsArray(min) || cJSON_GetArraySize(min) != 2 ||
+            cJSON_GetArrayItem(min, 0)->valueint != t->min_w ||
+            cJSON_GetArrayItem(min, 1)->valueint != t->min_h) {
+            return entry->string;
+        }
+    }
+    return NULL;
+}
+
+/* The display knows every type of the daemon's catalog, and no other (layouts plan E10). */
+static void test_catalog_types_all_registered(void)
+{
+    cJSON *sizes = load_sizes();
+    ds_widget_registry_clear();
+    ds_widget_register_all();
+    const char *missing = catalog_missing(sizes);
+    TEST_ASSERT_NULL_MESSAGE(missing, missing);
+    const char *extra = size_mismatch(sizes);
+    TEST_ASSERT_NULL_MESSAGE(extra, extra);
+    TEST_ASSERT_EQUAL_INT(cJSON_GetArraySize(sizes), ds_widget_type_count());
+
+    /* The check itself: a catalog type that is not registered. */
+    static const ds_widget_type_t disk = {"disk", 2, 1, probe_create, NULL, NULL, NULL};
+    ds_widget_registry_clear();
+    ds_widget_register(&disk);
+    TEST_ASSERT_NOT_NULL(catalog_missing(sizes));
+    TEST_ASSERT_NULL(size_mismatch(sizes));
+    cJSON_Delete(sizes);
+}
+
 static void test_registered_min_sizes_match_catalog(void)
 {
     cJSON *sizes = load_sizes();
@@ -815,6 +853,7 @@ int main(void)
     RUN_TEST(test_register_and_find);
     RUN_TEST(test_grid_rects);
     RUN_TEST(test_registered_min_sizes_match_catalog);
+    RUN_TEST(test_catalog_types_all_registered);
     RUN_TEST(test_layout_builds_tiles_and_tabs);
     RUN_TEST(test_unknown_type_card);
     RUN_TEST(test_module_off_card);
