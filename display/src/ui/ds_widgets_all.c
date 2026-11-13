@@ -12,6 +12,9 @@
 /* E4 Start */
 
 /* E5 Komunikacja */
+#include "ui/w_chats.h"
+#include "ui/w_mail.h"
+#include "ui/w_messenger.h"
 
 /* E6 Praca */
 
@@ -26,6 +29,9 @@ void ds_widget_register_all(void)
     /* E4 Start */
 
     /* E5 Komunikacja */
+    ds_widget_register(ds_w_mail_type());
+    ds_widget_register(ds_w_chats_type());
+    ds_widget_register(ds_w_messenger_type());
 
     /* E6 Praca */
 

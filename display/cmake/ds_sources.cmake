@@ -90,6 +90,8 @@ list(APPEND _ds_core_rel
 # E4 widgets
 
 # E5 widgets
+list(APPEND _ds_core_rel
+    src/ui/w_comm_util.c src/ui/w_mail.c src/ui/w_chats.c src/ui/w_messenger.c)
 
 # E6 widgets
 
