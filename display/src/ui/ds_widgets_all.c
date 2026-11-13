@@ -16,6 +16,11 @@
 /* E6 Praca */
 
 /* E7 Agenci, Muzyka, Makra */
+#include "ui/w_agent_sessions.h"
+#include "ui/w_agent_usage.h"
+#include "ui/w_macros.h"
+#include "ui/w_mic.h"
+#include "ui/w_player.h"
 
 /* E8 Komputer */
 
@@ -33,6 +38,11 @@ void ds_widget_register_all(void)
     /* E6 Praca */
 
     /* E7 Agenci, Muzyka, Makra */
+    ds_widget_register(ds_w_agent_usage_type());
+    ds_widget_register(ds_w_agent_sessions_type());
+    ds_widget_register(ds_w_player_type());
+    ds_widget_register(ds_w_mic_type());
+    ds_widget_register(ds_w_macros_type());
 
     /* E8 Komputer */
 

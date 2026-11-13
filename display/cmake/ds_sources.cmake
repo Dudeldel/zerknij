@@ -94,6 +94,13 @@ list(APPEND _ds_core_rel
 # E6 widgets
 
 # E7 widgets
+list(APPEND _ds_core_rel
+    src/ui/w_agent.c
+    src/ui/w_agent_usage.c
+    src/ui/w_agent_sessions.c
+    src/ui/w_player.c
+    src/ui/w_mic.c
+    src/ui/w_macros.c)
 
 # E8 widgets
 

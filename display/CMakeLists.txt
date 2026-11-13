@@ -212,6 +212,11 @@ if(DS_PLATFORM STREQUAL "host")
     # E6 widgets
 
     # E7 widgets
+    foreach(_e7_test test_w_agents test_w_music test_w_macros)
+        ds_add_test(${_e7_test})
+        target_compile_definitions(${_e7_test} PRIVATE
+            DS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
+    endforeach()
 
     # E8 widgets
 
