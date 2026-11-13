@@ -199,4 +199,7 @@ if(DS_PLATFORM STREQUAL "host")
     # Layouts E2: the layout and view topics, slots that follow the layout, subscription.
     ds_add_test(test_layout_proto)
     ds_add_test(test_subscribe)
+
+    # Layouts E3: widget runtime (registry, grid, screens and bar from the layout).
+    ds_add_test(test_widget_runtime)
 endif()

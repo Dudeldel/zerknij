@@ -16,6 +16,7 @@
 #include "ui/ds_theme.h"
 #include "ui/ds_ui.h"
 #include "ui/scr_agents.h"
+#include "ui/scr_layout.h"
 #include "ds_test_model.h"
 #include "unity.h"
 
@@ -206,6 +207,42 @@ static void test_usb_without_token_no_hint(void)
     TEST_ASSERT_EQUAL_INT(0, count_labels(lv_screen_active(), "Brak tokenu: otwórz przez zerknij ui"));
 }
 
+/* Layout mode (layouts plan E3): screens, tabs, widget boxes and counters from the layout. */
+static void test_start_layout_builds_from_snapshot(void)
+{
+    ds_main_start_layout(s_disp, hook);
+    ds_test_render();
+    TEST_ASSERT_TRUE(ds_ui_alive());
+    TEST_ASSERT_EQUAL_INT(0, ds_ui_screen_count());
+    TEST_ASSERT_EQUAL_INT(1, ds_fake_net_connect_count());
+    open_active();
+    TEST_ASSERT_NOT_NULL(ds_model_layout(ds_app_model()));
+    TEST_ASSERT_EQUAL_INT(7, ds_ui_screen_count());
+    TEST_ASSERT_EQUAL_STRING("Start", ds_ui_screen_name(0));
+    TEST_ASSERT_EQUAL_STRING("Makra", ds_ui_screen_name(6));
+    TEST_ASSERT_NOT_NULL(ds_carousel_tab(6));
+    TEST_ASSERT_NULL(ds_carousel_tab(7));
+    /* Every widget of the default layout has its box (drawn or as an unavailable card). */
+    const ds_layout_t *l = ds_model_layout(ds_app_model());
+    for (int s = 0; s < l->n_screens; s++) {
+        for (int w = 0; w < l->screens[s].n_widgets; w++) {
+            TEST_ASSERT_NOT_NULL(ds_scr_layout_box(s, w));
+        }
+    }
+    /* The bar from layout.bar: the same five counters as the fixed start. */
+    static const char *const expected[DS_BAR__COUNT] = {"27", "11", "3", "9", "4"};
+    TEST_ASSERT_EQUAL_INT(DS_BAR__COUNT, ds_bar_counter_count());
+    for (int c = 0; c < DS_BAR__COUNT; c++) {
+        TEST_ASSERT_EQUAL_STRING(expected[c], first_label_text(ds_bar_counter_badge(c)));
+    }
+    /* A counter tap shows its screen (mail: Komunikacja). */
+    lv_obj_send_event(ds_bar_counter(0), LV_EVENT_CLICKED, NULL);
+    TEST_ASSERT_EQUAL_INT(1, ds_ui_current_screen());
+    TEST_ASSERT_TRUE(s_hook_calls > 0);
+    TEST_ASSERT_TRUE((s_hook_mask & ds_model_mask(ds_app_model(), "layout")) != 0);
+    TEST_ASSERT_EQUAL_INT(0, s_hook_before_ui);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -216,5 +253,6 @@ int main(void)
     RUN_TEST(test_null_hook_works);
     RUN_TEST(test_empty_token_shows_hint);
     RUN_TEST(test_usb_without_token_no_hint);
+    RUN_TEST(test_start_layout_builds_from_snapshot);
     return UNITY_END();
 }

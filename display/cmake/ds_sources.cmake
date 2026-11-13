@@ -81,6 +81,11 @@ list(APPEND _ds_core_rel
     src/model/ds_layout.c
     src/model/ds_views.c)
 
+# Layouts E3: widget runtime (registry, grid, layout screens). E4–E9 append their
+# src/ui/w_<type>.c files in their own blocks below.
+list(APPEND _ds_core_rel
+    src/ui/ds_widget.c src/ui/scr_layout.c src/ui/ds_widgets_all.c)
+
 set(DS_CORE_SOURCES)
 foreach(_f IN LISTS _ds_core_rel)
     list(APPEND DS_CORE_SOURCES "${DS_REPO_ROOT}/${_f}")

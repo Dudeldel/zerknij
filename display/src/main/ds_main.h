@@ -27,4 +27,11 @@ typedef void (*ds_main_model_hook_t)(const ds_model_t *m, ds_slot_mask_t changed
  */
 void ds_main_start(lv_display_t *disp, ds_main_model_hook_t hook);
 
+/*
+ * Like ds_main_start, but the screens come from the layout (layouts plan E3; the fixed start
+ * stays until E10): ds_widget_register_all instead of the seven screens and
+ * ds_ui_init_layout instead of ds_ui_init.
+ */
+void ds_main_start_layout(lv_display_t *disp, ds_main_model_hook_t hook);
+
 #endif /* DS_MAIN_H */

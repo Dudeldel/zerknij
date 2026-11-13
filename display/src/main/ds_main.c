@@ -7,6 +7,7 @@
 #include "ds_platform.h"
 #include "ui/ds_theme.h"
 #include "ui/ds_ui.h"
+#include "ui/ds_widgets_all.h"
 #include "ui/scr_agents.h"
 #include "ui/scr_comm.h"
 #include "ui/scr_macros.h"
@@ -31,6 +32,20 @@ static void on_model(ds_slot_mask_t changed)
 static const ds_app_listener_t s_listener = {on_model, ds_ui_event, ds_ui_connection,
                                              ds_ui_set_no_layout};
 
+/* Shared tail of both starts: the token hint, the ds_app listener and ds_app_init. */
+static void start_app(void)
+{
+    /* Without a token ds_app does not connect at all: a no-connection layer with a hint.
+     * USB (ds_net_needs_token false) connects without a token. */
+    const char *token = ds_platform_token();
+    if (ds_net_needs_token() && (token == NULL || token[0] == '\0')) {
+        ds_ui_set_offline_text("Brak tokenu: otwórz przez zerknij ui");
+    }
+
+    ds_app_set_listener(&s_listener);
+    ds_app_init();
+}
+
 void ds_main_start(lv_display_t *disp, ds_main_model_hook_t hook)
 {
     s_hook = hook;
@@ -44,14 +59,15 @@ void ds_main_start(lv_display_t *disp, ds_main_model_hook_t hook)
     ds_ui_register_screen(DS_SCR_MUSIC, ds_scr_music_ops());
     ds_ui_register_screen(DS_SCR_MACROS, ds_scr_macros_ops());
     ds_ui_init(disp, &s_deps);
+    start_app();
+}
 
-    /* Without a token ds_app does not connect at all: a no-connection layer with a hint.
-     * USB (ds_net_needs_token false) connects without a token. */
-    const char *token = ds_platform_token();
-    if (ds_net_needs_token() && (token == NULL || token[0] == '\0')) {
-        ds_ui_set_offline_text("Brak tokenu: otwórz przez zerknij ui");
-    }
+void ds_main_start_layout(lv_display_t *disp, ds_main_model_hook_t hook)
+{
+    s_hook = hook;
 
-    ds_app_set_listener(&s_listener);
-    ds_app_init();
+    ds_theme_init(disp);
+    ds_widget_register_all();
+    ds_ui_init_layout(disp, &s_deps);
+    start_app();
 }
