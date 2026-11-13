@@ -4,7 +4,10 @@ Which widgets go on a default screen, and in which order, comes from the catalog
 `DefaultPlacement`s; this file holds the screens (id, name, icon, color) and their full
 arrangements. A screen with every default widget present uses its full arrangement; otherwise
 the present widgets, in order, follow a template by their count, with a size above the
-widget's maximum clamped (anchored top-left). A screen with no widgets is dropped.
+widget's maximum clamped (anchored top-left). A template whose slot is smaller than a widget's
+minimum gives way to the next larger one (its extra slots stay empty); when even the 4-slot
+template does not fit, the widgets keep their full-arrangement places. A screen with no
+widgets is dropped.
 """
 
 from collections.abc import Callable, Mapping
@@ -100,6 +103,7 @@ class _Instance:
     type: str
     order: int
     options: dict[str, Any]
+    min_size: Cell
     max_size: Cell
 
 
@@ -115,7 +119,7 @@ def default_layout(catalog: TopicCatalog, enabled: Callable[[str], bool]) -> Lay
             options = dict(placement.options)
             if placement.screen in instances and any(map(enabled, spec.topics(options))):
                 instances[placement.screen].append(
-                    _Instance(spec.type, placement.order, options, spec.max_size)
+                    _Instance(spec.type, placement.order, options, spec.min_size, spec.max_size)
                 )
     screens = [
         _screen(default, sorted(instances[default.id], key=lambda item: item.order))
@@ -129,12 +133,7 @@ def default_layout(catalog: TopicCatalog, enabled: Callable[[str], bool]) -> Lay
 
 
 def _screen(default: DefaultScreen, present: list[_Instance]) -> ScreenConfig:
-    if [item.order for item in present] == list(range(len(default.arrangement))):
-        places = default.arrangement
-    elif len(present) in TEMPLATES:
-        places = TEMPLATES[len(present)]
-    else:
-        raise ValueError(f"default screen {default.id!r}: no template for {len(present)} widgets")
+    places = _places(default, present)
     widgets = [
         WidgetConfig.model_construct(
             type=item.type,
@@ -147,3 +146,18 @@ def _screen(default: DefaultScreen, present: list[_Instance]) -> ScreenConfig:
     return ScreenConfig.model_construct(
         name=default.name, icon=default.icon, color=default.color, widgets=widgets
     )
+
+
+def _places(default: DefaultScreen, present: list[_Instance]) -> tuple[Place, ...]:
+    """The places of the present widgets: the full arrangement, the smallest template whose
+    slots fit every widget's minimum, or else their places in the full arrangement."""
+    if [item.order for item in present] == list(range(len(default.arrangement))):
+        return default.arrangement
+    for count in range(len(present), max(TEMPLATES) + 1):
+        slots = TEMPLATES[count][: len(present)]
+        if all(
+            item.min_size[0] <= size[0] and item.min_size[1] <= size[1]
+            for item, (_, size) in zip(present, slots, strict=True)
+        ):
+            return slots
+    return tuple(default.arrangement[item.order] for item in present)

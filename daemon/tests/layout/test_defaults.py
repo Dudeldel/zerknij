@@ -1,12 +1,14 @@
 """The default layout: today's screens composed from the enabled topics (spec §5)."""
 
 import dataclasses
+import itertools
 from collections.abc import Callable, Iterable
 from typing import Any
 
 import pytest
 
-from zerknij.catalog import full_catalog
+from zerknij.catalog import TopicCatalog, full_catalog
+from zerknij.core.modules import DefaultPlacement, WidgetSpec, fixed_topics
 from zerknij.layout import config as layout_config
 from zerknij.layout.config import BarCounter, LayoutConfig
 from zerknij.layout.defaults import DEFAULT_SCREENS, default_layout
@@ -159,12 +161,29 @@ def test_default_drops_empty_screens() -> None:
     assert default_layout(CATALOG, enabled_only(())).screens == []
 
 
-def test_default_three_widgets_template() -> None:
+def test_default_template_respects_minimum_sizes() -> None:
+    # Three 2x4 columns are narrower than the 3x2 minimum: the 4-slot template, last slot empty.
     layout = default_layout(CATALOG, everything_but("mail"))
     assert screen(layout, "Komunikacja") == [
-        ("chats", {}, (0, 0), (2, 4)),
-        ("messenger", {"app": "messenger"}, (2, 0), (2, 4)),
-        ("messenger", {"app": "whatsapp"}, (4, 0), (2, 4)),
+        ("chats", {}, (0, 0), (3, 2)),
+        ("messenger", {"app": "messenger"}, (3, 0), (3, 2)),
+        ("messenger", {"app": "whatsapp"}, (0, 2), (3, 2)),
+    ]
+
+
+def test_default_falls_back_to_full_arrangement_positions() -> None:
+    # 3x3 at least fits neither 2x4 columns nor 3x2 quarters.
+    catalog = TopicCatalog.build(
+        WidgetSpec(
+            name, fixed_topics(name), (3, 3), (6, 4), defaults=(DefaultPlacement("comm", order),)
+        )
+        for order, name in enumerate(("w0", "w1", "w2", "w3"))
+    )
+    layout = default_layout(catalog, enabled_only({"w0", "w1", "w3"}))
+    assert screen(layout, "Komunikacja") == [
+        ("w0", {}, (0, 0), (3, 2)),
+        ("w1", {}, (3, 0), (3, 2)),
+        ("w3", {}, (3, 2), (3, 2)),
     ]
 
 
@@ -191,15 +210,42 @@ def test_default_placement_options_are_valid() -> None:
                 spec.options.model_validate(dict(placement.options))
 
 
-def test_default_arrangements_pass_validation(monkeypatch: pytest.MonkeyPatch) -> None:
-    # `memory` (the Komputer tab) joins the icon vocabulary with the protocol contract (D6).
+@pytest.fixture
+def memory_icon(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`memory` (the Komputer tab) joins the icon vocabulary with the protocol contract (D6)."""
     assert {icon for _, icon, _, _ in TODAY} - set(MACRO_LOOK.icons) <= {"memory"}
     if "memory" not in MACRO_LOOK.icons:
         look = dataclasses.replace(MACRO_LOOK, icons=(*MACRO_LOOK.icons, "memory"))
         monkeypatch.setattr(layout_config, "MACRO_LOOK", look)
+
+
+@pytest.mark.usefixtures("memory_icon")
+def test_default_arrangements_pass_validation() -> None:
     layout = default_layout(CATALOG, enabled_only(ALL_TOPICS))
     validated = LayoutConfig.model_validate(layout.model_dump())
     assert screens(validated) == TODAY
+
+
+@pytest.mark.usefixtures("memory_icon")
+def test_every_composed_default_passes_validation() -> None:
+    # Every topic used by a default widget alone, and everything but any one or two of them.
+    used = sorted(
+        {
+            topic
+            for spec in CATALOG.widgets.values()
+            for placement in spec.defaults
+            for topic in spec.topics(dict(placement.options))
+        }
+    )
+    subsets = [{topic} for topic in used] + [
+        ALL_TOPICS - set(off) for off in itertools.combinations(used, 2)
+    ]
+    subsets += [ALL_TOPICS - {topic} for topic in used]
+    for subset in subsets:
+        layout = default_layout(CATALOG, enabled_only(subset))
+        if not layout.screens:
+            continue
+        LayoutConfig.model_validate(layout.model_dump())
 
 
 def test_widget_topics_exist_in_the_catalog() -> None:

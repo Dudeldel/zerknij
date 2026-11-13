@@ -35,6 +35,7 @@
 7. **Layout errors have codes** `core.error.layout_outside`, `layout_overlap`, `layout_size`, `layout_screens`, `layout_bar`, `layout_icon`, `layout_color` with texts in the core i18n catalogs (`pl`, `en`), placed at the offending widget, screen or bar entry.
 8. **Views are volatile** (recomputed from their source, never saved) and their status mirrors the source (`ok`, `stale`, `error`, `disabled`).
 9. **The settings panel keeps `layout` as it is** on save and shows no form for it until the editor (#64).
+10. **Default templates respect minimum sizes.** When a template slot is smaller than a widget's `min_size`, the next larger template (up to 4 slots) is used with its extra slots left empty, and when even the 4-slot template does not fit the widgets keep their full-arrangement positions (e.g. Komunikacja with three widgets gets three 3×2 quarters).
 
 ## Widget catalog (binding for D2, D3 and the E tasks)
 
