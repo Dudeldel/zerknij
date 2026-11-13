@@ -82,7 +82,7 @@ async def test_board_connects_and_daemon_stop_ends_session(
             assert board.frames.index(texts[-1]) == len(board.frames) - 2
             assert all(
                 state["status"] in ("redacted", "disabled", "unavailable")
-                or name in ("clock", "weather", "health", "session")
+                or name in ("clock", "weather", "health", "session", "layout")
                 for name, state in last["topics"].items()
             )
     finally:

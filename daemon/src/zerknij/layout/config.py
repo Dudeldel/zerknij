@@ -19,6 +19,7 @@ from pydantic_core import PydanticCustomError
 
 from zerknij.catalog import full_catalog
 from zerknij.core.model import Joined, Strict, custom_error, located_error
+from zerknij.layout.grid import GRID_COLS, GRID_ROWS
 from zerknij.modules.macros import MACRO_LOOK
 
 __all__ = [
@@ -34,8 +35,6 @@ __all__ = [
     "WidgetConfig",
 ]
 
-GRID_COLS = 6
-GRID_ROWS = 4
 MAX_SCREENS = 8  # the bottom bar holds eight tabs
 MAX_BAR = 6
 MAX_NAME = 24

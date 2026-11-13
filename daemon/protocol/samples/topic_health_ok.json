@@ -129,6 +129,11 @@
           "status": "ok",
           "last_ok_at": "2026-10-06T09:39:00+02:00",
           "error": null
+        },
+        "layout": {
+          "status": "ok",
+          "last_ok_at": "2026-10-06T09:41:00+02:00",
+          "error": null
         }
       }
     }

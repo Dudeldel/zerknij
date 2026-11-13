@@ -67,7 +67,14 @@ def test_is_active_requires_fresh_active_state() -> None:
 
 def test_visible_topics_spec() -> None:
     # Plus the views of visible topics (`test_pinned_rule_a_view_has_its_sources_lock`).
-    assert POLICY.visible == {"clock", "session", "weather", "health", "view.weather.value"}
+    assert POLICY.visible == {
+        "clock",
+        "session",
+        "weather",
+        "health",
+        "layout",
+        "view.weather.value",
+    }
 
 
 def test_active_passes_everything_unchanged() -> None:
@@ -458,7 +465,7 @@ def test_discord_shows_only_unread_when_locked() -> None:
 
 # Pinned lock policy of the whole catalog. A change here changes what leaves the daemon while the
 # session is not `active`, so it must be deliberate.
-PINNED_VISIBLE = {"clock", "session", "weather", "health"}
+PINNED_VISIBLE = {"clock", "session", "weather", "health", "layout"}
 # Counter topic -> its count on the topic's data in `protocol/samples/snapshot_active.json`.
 PINNED_COUNTS = {
     "jira": 9,

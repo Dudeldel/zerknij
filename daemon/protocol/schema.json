@@ -1551,6 +1551,233 @@
       "title": "JiraData",
       "type": "object"
     },
+    "layout": {
+      "$defs": {
+        "GridSize": {
+          "properties": {
+            "cols": {
+              "default": 6,
+              "title": "Cols",
+              "type": "integer"
+            },
+            "rows": {
+              "default": 4,
+              "title": "Rows",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cols",
+            "rows"
+          ],
+          "title": "GridSize",
+          "type": "object"
+        },
+        "LayoutBarEntry": {
+          "description": "A counter of the top bar: a typed counter name or `counter` (a module's counter view).\n\n`topic` is the topic the counter reads; `screen` the index of the first screen with an\navailable widget bound to it (what a tap shows), or None.",
+          "properties": {
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "screen": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Screen"
+            },
+            "topic": {
+              "title": "Topic",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "topic",
+            "screen"
+          ],
+          "title": "LayoutBarEntry",
+          "type": "object"
+        },
+        "LayoutScreen": {
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Color"
+            },
+            "icon": {
+              "title": "Icon",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "widgets": {
+              "items": {
+                "$ref": "#/$defs/LayoutWidget"
+              },
+              "title": "Widgets",
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "icon",
+            "color",
+            "widgets"
+          ],
+          "title": "LayoutScreen",
+          "type": "object"
+        },
+        "LayoutWidget": {
+          "description": "A widget of a screen with the topics it reads and whether the display can show it.\n\n`reason` says why it cannot: `unknown_type` (no such widget type; `topics` is empty) or\n`module_off` (none of its topics is registered and enabled).",
+          "properties": {
+            "at": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "title": "At",
+              "type": "array"
+            },
+            "available": {
+              "title": "Available",
+              "type": "boolean"
+            },
+            "options": {
+              "additionalProperties": true,
+              "title": "Options",
+              "type": "object"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "unknown_type",
+                    "module_off"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Reason"
+            },
+            "size": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "title": "Size",
+              "type": "array"
+            },
+            "topics": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Topics",
+              "type": "array"
+            },
+            "type": {
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "size",
+            "options",
+            "topics",
+            "available",
+            "reason"
+          ],
+          "title": "LayoutWidget",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "bar": {
+          "items": {
+            "$ref": "#/$defs/LayoutBarEntry"
+          },
+          "title": "Bar",
+          "type": "array"
+        },
+        "grid": {
+          "$ref": "#/$defs/GridSize"
+        },
+        "macros_screen": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Macros Screen"
+        },
+        "screens": {
+          "items": {
+            "$ref": "#/$defs/LayoutScreen"
+          },
+          "title": "Screens",
+          "type": "array"
+        },
+        "topics": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Topics",
+          "type": "array"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "grid",
+        "bar",
+        "screens",
+        "macros_screen",
+        "topics"
+      ],
+      "title": "LayoutData",
+      "type": "object"
+    },
     "macros": {
       "$defs": {
         "ErrorBody": {

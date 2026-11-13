@@ -1,0 +1,536 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "layout",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:41:00+02:00",
+    "error": null,
+    "data": {
+      "version": 1,
+      "grid": {
+        "cols": 6,
+        "rows": 4
+      },
+      "bar": [
+        {
+          "kind": "mail",
+          "topic": "mail",
+          "screen": 1
+        },
+        {
+          "kind": "chats",
+          "topic": "chat",
+          "screen": 1
+        },
+        {
+          "kind": "messengers",
+          "topic": "messengers",
+          "screen": 1
+        },
+        {
+          "kind": "jira",
+          "topic": "jira",
+          "screen": 2
+        },
+        {
+          "kind": "bitbucket",
+          "topic": "bitbucket",
+          "screen": 2
+        }
+      ],
+      "screens": [
+        {
+          "name": "Start",
+          "icon": "schedule",
+          "color": "orange",
+          "widgets": [
+            {
+              "type": "meeting_next",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "calendar"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "meetings_today",
+              "at": [
+                0,
+                2
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "calendar"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "weather_now",
+              "at": [
+                3,
+                0
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "weather"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "weather_hours",
+              "at": [
+                3,
+                2
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "weather"
+              ],
+              "available": true,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Komunikacja",
+          "icon": "forum",
+          "color": "green",
+          "widgets": [
+            {
+              "type": "mail",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "mail"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "chats",
+              "at": [
+                3,
+                0
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "chat",
+                "discord"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "messenger",
+              "at": [
+                0,
+                2
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {
+                "app": "messenger"
+              },
+              "topics": [
+                "messengers"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "messenger",
+              "at": [
+                3,
+                2
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {
+                "app": "whatsapp"
+              },
+              "topics": [
+                "messengers"
+              ],
+              "available": true,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Praca",
+          "icon": "confirmation_number",
+          "color": "blue",
+          "widgets": [
+            {
+              "type": "jira",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                2,
+                4
+              ],
+              "options": {},
+              "topics": [
+                "jira"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "bitbucket",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                2,
+                4
+              ],
+              "options": {},
+              "topics": [
+                "bitbucket"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "tasks",
+              "at": [
+                4,
+                0
+              ],
+              "size": [
+                2,
+                4
+              ],
+              "options": {},
+              "topics": [
+                "tasks"
+              ],
+              "available": true,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Agenci",
+          "icon": "smart_toy",
+          "color": "orange",
+          "widgets": [
+            {
+              "type": "agent_usage",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {
+                "agent": "claude"
+              },
+              "topics": [
+                "claude_usage"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "agent_sessions",
+              "at": [
+                3,
+                0
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {
+                "agent": "claude"
+              },
+              "topics": [
+                "claude_sessions"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "agent_usage",
+              "at": [
+                0,
+                2
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {
+                "agent": "codex"
+              },
+              "topics": [
+                "codex_usage"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "agent_sessions",
+              "at": [
+                3,
+                2
+              ],
+              "size": [
+                3,
+                2
+              ],
+              "options": {
+                "agent": "codex"
+              },
+              "topics": [
+                "codex_sessions"
+              ],
+              "available": true,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Komputer",
+          "icon": "memory",
+          "color": "blue",
+          "widgets": [
+            {
+              "type": "cpu",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                2,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "system"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "memory",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                2,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "system"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "temperature",
+              "at": [
+                0,
+                2
+              ],
+              "size": [
+                2,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "system"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "network",
+              "at": [
+                2,
+                2
+              ],
+              "size": [
+                2,
+                2
+              ],
+              "options": {},
+              "topics": [
+                "system"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "disk",
+              "at": [
+                4,
+                0
+              ],
+              "size": [
+                2,
+                1
+              ],
+              "options": {},
+              "topics": [
+                "system"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "processes",
+              "at": [
+                4,
+                1
+              ],
+              "size": [
+                2,
+                3
+              ],
+              "options": {},
+              "topics": [
+                "system"
+              ],
+              "available": true,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Muzyka",
+          "icon": "music_note",
+          "color": "green",
+          "widgets": [
+            {
+              "type": "player",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                6,
+                3
+              ],
+              "options": {},
+              "topics": [
+                "media"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "mic",
+              "at": [
+                0,
+                3
+              ],
+              "size": [
+                6,
+                1
+              ],
+              "options": {},
+              "topics": [
+                "mic"
+              ],
+              "available": true,
+              "reason": null
+            }
+          ]
+        },
+        {
+          "name": "Makra",
+          "icon": "bolt",
+          "color": "pink",
+          "widgets": [
+            {
+              "type": "macros",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                6,
+                4
+              ],
+              "options": {},
+              "topics": [
+                "macros"
+              ],
+              "available": true,
+              "reason": null
+            }
+          ]
+        }
+      ],
+      "macros_screen": 6,
+      "topics": [
+        "bitbucket",
+        "calendar",
+        "chat",
+        "claude_sessions",
+        "claude_usage",
+        "codex_sessions",
+        "codex_usage",
+        "discord",
+        "jira",
+        "macros",
+        "mail",
+        "media",
+        "messengers",
+        "mic",
+        "system",
+        "tasks",
+        "weather"
+      ]
+    }
+  }
+}

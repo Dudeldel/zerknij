@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from zerknij.layout.config import GRID_COLS, GRID_ROWS
+from zerknij.layout.grid import GRID_COLS, GRID_ROWS
 
 __all__ = [
     "GridSize",

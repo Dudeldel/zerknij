@@ -41,6 +41,7 @@ from zerknij.core.views import ViewPublisher
 from zerknij.desktop_shell import DaemonDesktopShell, source_labels
 from zerknij.hubs.base import ExtensionHub
 from zerknij.i18n import core_catalog, load_texts
+from zerknij.layout.source import LayoutSource
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.platform import Capability, Platform, current_platform, processes
 from zerknij.secrets import Secrets
@@ -176,6 +177,8 @@ class Daemon:
         # Views of module topics (layouts spec §6): registered after the module topics, before
         # `health`, and kept in step with their sources from here on (also through `restore`).
         self.views = ViewPublisher(self.store, self.catalog, self.registry, clock=self.clock)
+        # The layout reads the registered topics, views included: after both, before `health`.
+        self.supervisor.add(LayoutSource(config.layout, self.catalog, self.store))
 
         daemon_info = DaemonHealth(version=__version__, started_at=self.clock.now())
         self.supervisor.add(

@@ -24,6 +24,7 @@
     "discord",
     "macros",
     "view.weather.value",
+    "layout",
     "health"
   ]
 }

@@ -130,11 +130,11 @@ def make_daemon(
 def topic_order(modules: Sequence[Module[Any, Any]] = BUILTIN_MODULES) -> list[str]:
     """Topic order of `hello` and snapshots: the core's `session` and `clock`, then each module's
     topics in registry and manifest order (built or disabled), then their views in the same order
-    (`view.<topic>.<shape>`), `health` last.
+    (`view.<topic>.<shape>`), `layout`, `health` last.
     """
     topics = [topic for m in modules for topic in m.topics]
     views = [view_topic(topic.name, shape) for topic in topics for shape in topic.views]
-    return ["session", "clock", *(topic.name for topic in topics), *views, "health"]
+    return ["session", "clock", *(topic.name for topic in topics), *views, "layout", "health"]
 
 
 def private_bus_platform(private_bus: str, **overrides: Any) -> Platform:
