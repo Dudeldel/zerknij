@@ -9,7 +9,7 @@ from zerknij.config import validate_config_raw
 from zerknij.core.model import FieldError
 from zerknij.core.modules import DefaultPlacement, WidgetSpec
 from zerknij.layout.config import GRID_COLS, GRID_ROWS
-from zerknij.layout.core_widgets import CORE_WIDGETS
+from zerknij.layout.core_widgets import CORE_WIDGETS, TOPIC_MAX
 from zerknij.modules.macros import MACRO_LOOK
 
 ICON = MACRO_LOOK.icons[0]
@@ -233,6 +233,7 @@ def test_size_at_the_limits_passes() -> None:
         ("agent_usage", {"agent": "gpt"}, ("options", "agent"), "literal_error"),
         ("agent_sessions", {}, ("options", "agent"), "missing"),
         ("list", {"topic": ""}, ("options", "topic"), "string_too_short"),
+        ("list", {"topic": "t" * 41}, ("options", "topic"), "string_too_long"),
         ("list", {"topic": 3}, ("options", "topic"), "string_type"),
         ("list", {}, ("options", "topic"), "missing"),
         ("value", {"topic": "a", "x": 1}, ("options", "x"), "extra_forbidden"),
@@ -244,6 +245,14 @@ def test_bad_option_value(
     size = TABLE[type_][0]
     errors = errors_of(widget(type_, size, **options))
     assert [(error.path, error.code) for error in errors] == [((*WIDGET_AT, *path), code)]
+
+
+def test_topic_option_fits_the_display() -> None:
+    """The display keeps topic names in 64-byte slots: `view.<topic>.counter` must fit."""
+    topic = "t" * TOPIC_MAX
+    assert errors_of(widget("counter", (1, 1), topic=topic)) == []
+    longest = full_catalog().widgets["counter"].topics({"topic": topic})[0]
+    assert len(longest.encode()) <= 56
 
 
 def test_option_on_type_without_options() -> None:

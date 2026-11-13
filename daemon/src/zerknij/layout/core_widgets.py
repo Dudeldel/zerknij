@@ -13,7 +13,11 @@ from pydantic import Field
 from zerknij.core.model import Strict
 from zerknij.core.modules import DefaultPlacement, WidgetSpec, WidgetTopics, fixed_topics
 
-__all__ = ["CORE_WIDGETS", "AgentOptions", "TopicOptions"]
+__all__ = ["CORE_WIDGETS", "TOPIC_MAX", "AgentOptions", "TopicOptions"]
+
+# The longest source topic of a generic widget: its view `view.<topic>.counter` (at most 56
+# bytes for an ASCII name) fits the display's 64-byte topic names.
+TOPIC_MAX = 40
 
 
 class AgentOptions(Strict):
@@ -21,7 +25,7 @@ class AgentOptions(Strict):
 
 
 class TopicOptions(Strict):
-    topic: str = Field(min_length=1)
+    topic: str = Field(min_length=1, max_length=TOPIC_MAX)
 
 
 def _agent_topic(suffix: str) -> WidgetTopics:
