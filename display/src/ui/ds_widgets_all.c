@@ -14,6 +14,9 @@
 /* E5 Komunikacja */
 
 /* E6 Praca */
+#include "ui/w_bitbucket.h"
+#include "ui/w_jira.h"
+#include "ui/w_tasks.h"
 
 /* E7 Agenci, Muzyka, Makra */
 
@@ -28,6 +31,9 @@ void ds_widget_register_all(void)
     /* E5 Komunikacja */
 
     /* E6 Praca */
+    ds_widget_register(ds_w_jira_type());
+    ds_widget_register(ds_w_bitbucket_type());
+    ds_widget_register(ds_w_tasks_type());
 
     /* E7 Agenci, Muzyka, Makra */
 

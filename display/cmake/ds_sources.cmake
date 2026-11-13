@@ -92,6 +92,8 @@ list(APPEND _ds_core_rel
 # E5 widgets
 
 # E6 widgets
+list(APPEND _ds_core_rel
+    src/ui/w_work_util.c src/ui/w_jira.c src/ui/w_bitbucket.c src/ui/w_tasks.c)
 
 # E7 widgets
 
