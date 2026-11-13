@@ -44,13 +44,18 @@ static void meetings_count(char *out, size_t cap, int n)
     snprintf(out, cap, "%d %s", n, word);
 }
 
-/* Row with Meet: meet.join with this meeting's id (the topic of this type is calendar). */
+/*
+ * Row with Meet: meet.join with this meeting's id. The widget's state is reached through the
+ * row's parent, the list (its user data); rows and list are deleted before the state.
+ */
 static void on_row_clicked(lv_event_t *e)
 {
     lv_obj_t *row = lv_event_get_current_target(e);
     uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    const today_t *st = lv_obj_get_user_data(lv_obj_get_parent(row));
     const ds_model_t *m = ds_ui_model();
-    const ds_calendar_t *cal = m != NULL ? ds_model_calendar(m, "calendar") : NULL;
+    const ds_calendar_t *cal =
+        m != NULL && st != NULL && st->topic != NULL ? ds_model_calendar(m, st->topic) : NULL;
     if (cal == NULL || i >= cal->n_events || cal->events[i].id[0] == '\0') {
         return;
     }
@@ -92,6 +97,7 @@ static void *create(lv_obj_t *parent, const ds_layout_t *l, const ds_layout_widg
     st->count = ds_scr_label(head, &ds_font_16, DS_C_MUTED, "");
 
     st->list = ds_scr_list(card);
+    lv_obj_set_user_data(st->list, st);
     lv_obj_set_event_bubble(st->list, true);
     lv_obj_set_style_pad_row(st->list, 0, 0);
     return st;

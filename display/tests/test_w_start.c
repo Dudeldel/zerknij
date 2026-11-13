@@ -73,6 +73,8 @@ static void fake_cancel(uint32_t id)
 {
     (void)id;
     s_fake.cancels++;
+    /* As ds_app: a cancelled action never delivers its result. */
+    s_fake.cb = NULL;
 }
 
 static bool fake_fetch_art(ds_ui_http_cb_t cb, void *user)
@@ -161,11 +163,20 @@ static void apply_layout(const char *data)
 /* One widget entry written to out (the topic follows from the type). */
 static void widget_json(char *out, size_t cap, const char *type, int x, int y, int w, int h)
 {
-    const char *topic = strncmp(type, "weather", 7) == 0 ? "weather" : "calendar";
+    const char *topic = strncmp(type, "weather", 7) == 0 ? "'weather'" : "'calendar'";
     snprintf(out, cap,
-             "{'type':'%s','at':[%d,%d],'size':[%d,%d],'options':{},'topics':['%s'],"
+             "{'type':'%s','at':[%d,%d],'size':[%d,%d],'options':{},'topics':[%s],"
              "'available':true,'reason':null}",
              type, x, y, w, h, topic);
+}
+
+/* The same without its topic: the layout lists none for the widget (the topic is off). */
+static void widget_json_off(char *out, size_t cap, const char *type, int x, int y, int w, int h)
+{
+    snprintf(out, cap,
+             "{'type':'%s','at':[%d,%d],'size':[%d,%d],'options':{},'topics':[],"
+             "'available':true,'reason':null}",
+             type, x, y, w, h);
 }
 
 /* A layout of one screen with the given widgets (comma-separated entries). */
@@ -578,13 +589,34 @@ static void assert_inside(lv_obj_t *obj, const lv_area_t *area, const char *what
     TEST_ASSERT_TRUE_MESSAGE(a.x1 >= area->x1 && a.y1 >= area->y1 && a.x2 <= area->x2 &&
                                  a.y2 <= area->y2,
                              msg);
-    if (lv_obj_get_scroll_dir(obj) != LV_DIR_NONE) {
+    if (lv_obj_is_scrollable(obj)) {
         return;
     }
     uint32_t cnt = lv_obj_get_child_count(obj);
     for (uint32_t i = 0; i < cnt; i++) {
         assert_inside(lv_obj_get_child(obj, (int32_t)i), area, what);
     }
+}
+
+/* Fills the longest titles and descriptions the model takes (every text at its limit). */
+static void make_texts_long(void)
+{
+    char longtext[DS_STR_NAME];
+    for (size_t i = 0; i + 1 < sizeof(longtext); i++) {
+        longtext[i] = (i % 8 == 7) ? ' ' : (char)('W');
+    }
+    longtext[sizeof(longtext) - 1] = '\0';
+    ds_calendar_t *cal = DS_TM_CALENDAR(&s_model);
+    for (uint8_t i = 0; i < cal->n_events; i++) {
+        ds_text_copy(cal->events[i].title, sizeof(cal->events[i].title), longtext);
+    }
+    ds_text_copy(DS_TM_WEATHER(&s_model)->description, sizeof(DS_TM_WEATHER(&s_model)->description),
+                 longtext);
+    DS_TM_WEATHER(&s_model)->temp_c = -12.4;
+    DS_TM_WEATHER(&s_model)->apparent_c = -19.6;
+    DS_TM_WEATHER(&s_model)->wind_kmh = 123.0;
+    model_changed("calendar");
+    model_changed("weather");
 }
 
 static void test_every_size_draws_inside_the_box(void)
@@ -596,25 +628,32 @@ static void test_every_size_draws_inside_the_box(void)
                    {"meetings_today", 6, 4},
                    {"weather_now", 6, 4},
                    {"weather_hours", 6, 2}};
+    /* The calendar slot exists once a layout lists it: layout first, then the data. */
+    apply_default_start();
     load_data();
-    /* Sunny and long texts too: the longest title and description the model takes. */
-    for (size_t t = 0; t < sizeof(k_types) / sizeof(k_types[0]); t++) {
-        for (int w = 3; w <= k_types[t].max_w; w++) {
-            for (int h = 2; h <= k_types[t].max_h; h++) {
-                char what[64];
-                snprintf(what, sizeof(what), "%s %dx%d", k_types[t].type, w, h);
-                apply_one(k_types[t].type, w, h);
-                at_ms(1000 + (uint32_t)(t * 100 + w * 10 + h));
-                lv_obj_update_layout(lv_screen_active());
-                lv_area_t area;
-                lv_obj_get_coords(box(0), &area);
-                int32_t cell_w = 118 * w + 12 * (w - 1);
-                int32_t cell_h = 82 * h + 12 * (h - 1);
-                TEST_ASSERT_EQUAL_INT32_MESSAGE(cell_w, lv_area_get_width(&area), what);
-                TEST_ASSERT_EQUAL_INT32_MESSAGE(cell_h, lv_area_get_height(&area), what);
-                lv_obj_t *card = lv_obj_get_child(box(0), 0);
-                TEST_ASSERT_NOT_NULL_MESSAGE(card, what);
-                assert_inside(box(0), &area, what);
+    /* Twice: the samples, then the longest texts (titles, description, wide numbers). */
+    for (int variant = 0; variant < 2; variant++) {
+        if (variant == 1) {
+            make_texts_long();
+        }
+        for (size_t t = 0; t < sizeof(k_types) / sizeof(k_types[0]); t++) {
+            for (int w = 3; w <= k_types[t].max_w; w++) {
+                for (int h = 2; h <= k_types[t].max_h; h++) {
+                    char what[64];
+                    snprintf(what, sizeof(what), "%s %dx%d%s", k_types[t].type, w, h,
+                             variant == 1 ? " long" : "");
+                    apply_one(k_types[t].type, w, h);
+                    at_ms(1000 + (uint32_t)(variant * 1000 + t * 100 + w * 10 + h));
+                    lv_obj_update_layout(lv_screen_active());
+                    lv_area_t area;
+                    lv_obj_get_coords(box(0), &area);
+                    int32_t cell_w = 118 * w + 12 * (w - 1);
+                    int32_t cell_h = 82 * h + 12 * (h - 1);
+                    TEST_ASSERT_EQUAL_INT32_MESSAGE(cell_w, lv_area_get_width(&area), what);
+                    TEST_ASSERT_EQUAL_INT32_MESSAGE(cell_h, lv_area_get_height(&area), what);
+                    TEST_ASSERT_NOT_NULL_MESSAGE(lv_obj_get_child(box(0), 0), what);
+                    assert_inside(box(0), &area, what);
+                }
             }
         }
     }
@@ -1027,13 +1066,14 @@ static void test_layout_change_with_modal_and_pending_action(void)
     TEST_ASSERT_EQUAL(1, s_fake.calls);
     lv_obj_t *content = ds_modal_open("Okno");
     TEST_ASSERT_NOT_NULL(content);
-    lv_obj_t *old_box = box(NEXT);
     apply_one("weather_now", 6, 4);
     TEST_ASSERT_FALSE(ds_modal_is_open());
-    /* The widget is gone and its action cancelled; a late result changes nothing. */
+    /* The widget is gone and its action cancelled: ds_app then never delivers the result
+     * (the fake dropped the callback on cancel), so no toast can come for the dead widget. */
     TEST_ASSERT_EQUAL(1, s_fake.cancels);
-    TEST_ASSERT_NOT_NULL(old_box);
+    TEST_ASSERT_NULL(s_fake.cb);
     at_ms(1500);
+    TEST_ASSERT_NULL(ds_toast_current());
     TEST_ASSERT_NOT_NULL(find_label(box(0), "Pochmurno", true));
     /* And again, back to the default layout, then a lock and an unlock. */
     apply_default_start();
@@ -1043,6 +1083,55 @@ static void test_layout_change_with_modal_and_pending_action(void)
     apply_sample("topic_calendar_ok.json");
     at_ms(2000);
     TEST_ASSERT_NOT_NULL(find_label(box(WX_NOW), "Pochmurno", true));
+}
+
+/* --- A topic that is off, and unrelated changes ---------------------------------------------- */
+
+static void test_topic_off_draws_an_empty_card(void)
+{
+    static const char *const k_types[] = {"meeting_next", "meetings_today", "weather_now",
+                                          "weather_hours"};
+    for (size_t i = 0; i < sizeof(k_types) / sizeof(k_types[0]); i++) {
+        char e[512];
+        widget_json_off(e, sizeof(e), k_types[i], 0, 0, 3, 2);
+        apply_widgets(e);
+        load_data();
+        at_ms(1000 + (uint32_t)i * 10);
+        const ds_layout_t *l = ds_model_layout(&s_model);
+        TEST_ASSERT_NULL(ds_layout_widget_topic(l, &l->screens[0].widgets[0], 0));
+        /* The widget is drawn (a card), without any data. */
+        TEST_ASSERT_NOT_NULL_MESSAGE(lv_obj_get_child(box(0), 0), k_types[i]);
+        assert_no_meetings(box(0));
+        TEST_ASSERT_EQUAL_MESSAGE(0, count_labels_any(box(0), "Pochmurno"), k_types[i]);
+        TEST_ASSERT_NULL_MESSAGE(find_label(box(0), "Dołącz", true), k_types[i]);
+        TEST_ASSERT_NULL_MESSAGE(find_label(box(0), "10:00", true), k_types[i]);
+        /* Changes of the topics it does not read, a clock tick, a lock: no crash. */
+        model_changed("calendar");
+        model_changed("weather");
+        model_changed("clock");
+        apply_sample("snapshot_locked.json");
+        apply_session("active");
+        TEST_ASSERT_NULL_MESSAGE(find_label(box(0), "Przegląd architektury", true), k_types[i]);
+    }
+}
+
+static void test_weather_change_does_not_rebuild_calendar_widgets(void)
+{
+    default_screen();
+    lv_obj_t *today_row = lv_obj_get_parent(must_find(box(TODAY), "Daily zespołu", true));
+    lv_obj_t *title = must_find(box(NEXT), "Przegląd architektury", true);
+    lv_obj_t *hour = lv_obj_get_parent(must_find(box(WX_HOURS), "10:00", true));
+    apply_sample("topic_weather_ok.json");
+    TEST_ASSERT_EQUAL_PTR(today_row, lv_obj_get_parent(must_find(box(TODAY), "Daily zespołu", true)));
+    TEST_ASSERT_EQUAL_PTR(title, must_find(box(NEXT), "Przegląd architektury", true));
+    /* The weather strip was rebuilt (it does follow the weather). */
+    TEST_ASSERT_NOT_EQUAL(hour, lv_obj_get_parent(must_find(box(WX_HOURS), "10:00", true)));
+    /* And the other way round: a calendar change leaves the weather widgets alone. */
+    hour = lv_obj_get_parent(must_find(box(WX_HOURS), "10:00", true));
+    lv_obj_t *temp = must_find(box(WX_NOW), "13°", true);
+    apply_sample("topic_calendar_ok.json");
+    TEST_ASSERT_EQUAL_PTR(hour, lv_obj_get_parent(must_find(box(WX_HOURS), "10:00", true)));
+    TEST_ASSERT_EQUAL_PTR(temp, must_find(box(WX_NOW), "13°", true));
 }
 
 int main(void)
@@ -1090,5 +1179,7 @@ int main(void)
     RUN_TEST(test_unlock_without_new_data_shows_nothing);
     RUN_TEST(test_two_instances_of_a_type);
     RUN_TEST(test_layout_change_with_modal_and_pending_action);
+    RUN_TEST(test_topic_off_draws_an_empty_card);
+    RUN_TEST(test_weather_change_does_not_rebuild_calendar_widgets);
     return UNITY_END();
 }
