@@ -18,6 +18,12 @@
 /* E7 Agenci, Muzyka, Makra */
 
 /* E8 Komputer */
+#include "ui/w_cpu.h"
+#include "ui/w_disk.h"
+#include "ui/w_memory.h"
+#include "ui/w_network.h"
+#include "ui/w_processes.h"
+#include "ui/w_temperature.h"
 
 /* E9 Generic */
 
@@ -32,6 +38,12 @@ void ds_widget_register_all(void)
     /* E7 Agenci, Muzyka, Makra */
 
     /* E8 Komputer */
+    ds_widget_register(ds_w_cpu_type());
+    ds_widget_register(ds_w_memory_type());
+    ds_widget_register(ds_w_temperature_type());
+    ds_widget_register(ds_w_network_type());
+    ds_widget_register(ds_w_disk_type());
+    ds_widget_register(ds_w_processes_type());
 
     /* E9 Generic */
 }

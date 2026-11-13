@@ -214,6 +214,7 @@ if(DS_PLATFORM STREQUAL "host")
     # E7 widgets
 
     # E8 widgets
+    ds_add_test(test_w_system)
 
     # E9 widgets
 endif()

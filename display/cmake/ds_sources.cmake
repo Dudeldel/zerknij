@@ -96,6 +96,9 @@ list(APPEND _ds_core_rel
 # E7 widgets
 
 # E8 widgets
+list(APPEND _ds_core_rel
+    src/ui/w_sys.c src/ui/w_cpu.c src/ui/w_memory.c src/ui/w_temperature.c
+    src/ui/w_network.c src/ui/w_disk.c src/ui/w_processes.c)
 
 # E9 widgets
 
