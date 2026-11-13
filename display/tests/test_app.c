@@ -211,10 +211,9 @@ static void test_hello_and_snapshot_give_model_mask(void)
     TEST_ASSERT_EQUAL_HEX64(DS_SLOT_MASK_ALL, s_model_last);
     TEST_ASSERT_TRUE(model_contains("DEMO-412"));
 
-    /* The next snapshot (same layout): the topics' slots and the layout's. */
+    /* The next snapshot (same layout): the topics' slots, not the layout's. */
     send_sample("snapshot_active.json");
-    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(ds_app_model()) | ds_model_mask(ds_app_model(), "layout"),
-                            s_model_last);
+    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(ds_app_model()), s_model_last);
 }
 
 static void test_close_4001_clears_and_fails_pending(void)

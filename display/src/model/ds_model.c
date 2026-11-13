@@ -216,6 +216,16 @@ ds_layout_result_t ds_model_set_layout(ds_model_t *m, ds_status_t status, const 
         s_free(block);
         return DS_LAYOUT_REJECTED;
     }
+    /* The same layout again (snapshots after subscribe, unlock): keep the old block, so
+     * pointers into it stay valid. Both blocks were zeroed before parsing (padding too). */
+    ds_status_t old_status = s->meta->status;
+    if ((old_status == DS_ST_OK || old_status == DS_ST_STALE) &&
+        memcmp(s->data, block + DATA_OFFSET, sizeof(ds_layout_t)) == 0) {
+        s_wipe(block, 0, size);
+        s_free(block);
+        s->meta->status = status;
+        return old_status == status ? DS_LAYOUT_UNCHANGED : DS_LAYOUT_OK;
+    }
     /* Swap the blocks: the slot keeps its name, kind and index. */
     s_wipe(s->meta, 0, size);
     s_free(s->meta);

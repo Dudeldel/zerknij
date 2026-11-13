@@ -366,7 +366,8 @@ static void test_snapshot_locked_after_active(void)
 {
     load_active();
     TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
-    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(&s_m) | ds_model_mask(&s_m, "layout"), s_changed);
+    /* The same layout as before: not changed (layouts N1). */
+    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(&s_m), s_changed);
     check_locked_model();
 
     /* Unlock: the snapshot with content returns in full. */

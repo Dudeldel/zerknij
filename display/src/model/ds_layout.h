@@ -116,6 +116,13 @@ typedef struct {
 } ds_layout_t;
 
 /*
+ * Lifetime: a `const ds_layout_t *` from ds_model_layout and pointers into it stay valid
+ * until the next change mask with the layout's bit (a different layout; DS_SLOT_MASK_ALL
+ * counts) or a disconnect or forget (ds_model_forget_layout, a hello without layout). The
+ * same layout re-sent (snapshots after subscribe, on unlock) keeps the block and sets no bit.
+ */
+
+/*
  * Parses the topic's data into *out. False when the data breaks a structure or count
  * bound (see above): *out is then zeroed and the caller keeps its previous layout.
  */

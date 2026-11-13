@@ -89,6 +89,7 @@ void ds_model_remove_slot(ds_model_t *m, const char *name);
 
 typedef enum {
     DS_LAYOUT_OK,
+    DS_LAYOUT_UNCHANGED,   /* the same layout and status: the old block is kept */
     DS_LAYOUT_NO_SLOT,     /* no layout slot (failed allocation at init) */
     DS_LAYOUT_UNAVAILABLE, /* a status other than ok or stale, or no data */
     DS_LAYOUT_NO_MEMORY,
@@ -97,8 +98,10 @@ typedef enum {
 
 /*
  * Parses a layout into a new block from the allocator hook and swaps it in for the
- * layout slot's block (status, data); on any failure the slot stays as it was. The
- * slots do not follow yet (ds_model_follow_layout).
+ * layout slot's block (status, data); on any failure the slot stays as it was. A layout
+ * equal to the current one keeps the current block (DS_LAYOUT_UNCHANGED, or DS_LAYOUT_OK
+ * with the same block when only ok/stale changed). The slots do not follow yet
+ * (ds_model_follow_layout).
  */
 ds_layout_result_t ds_model_set_layout(ds_model_t *m, ds_status_t status, const struct cJSON *data);
 

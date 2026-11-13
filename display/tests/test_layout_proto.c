@@ -617,9 +617,9 @@ static void test_slots_follow_layout(void)
     TEST_ASSERT_EQUAL_INT(6 + 17 - 2, slot_count()); /* weather and mic were there */
     TEST_ASSERT_NOT_NULL(ds_model_mail(&s_m, "mail"));
 
-    /* The same layout again: only the layout's own bit. */
+    /* The same layout again: nothing changed. */
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_ok.json", &changed));
-    TEST_ASSERT_EQUAL_UINT64(ds_model_mask(&s_m, "layout"), changed);
+    TEST_ASSERT_EQUAL_UINT64(0, changed);
 
     /* A smaller layout frees the slots it no longer lists, never the fixed ones. */
     int bitbucket = ds_model_slot(&s_m, "bitbucket");
@@ -646,6 +646,40 @@ static void test_slots_follow_layout(void)
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_ok.json", NULL));
     TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(&s_m, "view.example.list"));
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_mail_ok.json", NULL));
+}
+
+/* N1: the same layout keeps its block (stable pointers, no layout bit); another one replaces it. */
+static void test_same_layout_keeps_block(void)
+{
+    ds_slot_mask_t changed = 0;
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_ok.json", &changed));
+    const ds_layout_t *first = ds_model_layout(&s_m);
+    TEST_ASSERT_NOT_NULL(first);
+    const ds_layout_screen_t *screen = &first->screens[0];
+
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_ok.json", &changed));
+    TEST_ASSERT_EQUAL_PTR(first, ds_model_layout(&s_m));
+    TEST_ASSERT_EQUAL_UINT64(0, changed & ds_model_mask(&s_m, "layout"));
+    TEST_ASSERT_EQUAL_STRING("Start", screen->name);
+
+    /* In a snapshot too (the answer to subscribe): no layout bit, the topics still change. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_active.json", &changed));
+    TEST_ASSERT_EQUAL_PTR(first, ds_model_layout(&s_m));
+    TEST_ASSERT_EQUAL_UINT64(0, changed & ds_model_mask(&s_m, "layout"));
+    TEST_ASSERT_TRUE((changed & ds_model_mask(&s_m, "mail")) != 0);
+
+    /* A different layout: a new block and the bit. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_unavailable.json", &changed));
+    const ds_layout_t *second = ds_model_layout(&s_m);
+    TEST_ASSERT_NOT_NULL(second);
+    TEST_ASSERT_TRUE(second != first);
+    TEST_ASSERT_TRUE((changed & ds_model_mask(&s_m, "layout")) != 0);
+    TEST_ASSERT_EQUAL_INT(1, second->n_screens);
+
+    /* The same small layout again: kept, nothing changed. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_unavailable.json", &changed));
+    TEST_ASSERT_EQUAL_PTR(second, ds_model_layout(&s_m));
+    TEST_ASSERT_EQUAL_UINT64(0, changed);
 }
 
 /* Snapshot: the layout is applied before the other topics, so they find their slots. */
@@ -699,6 +733,7 @@ int main(void)
     RUN_TEST(test_lock_keeps_layout_clears_views);
     RUN_TEST(test_slots_follow_layout);
     RUN_TEST(test_snapshot_layout_first);
+    RUN_TEST(test_same_layout_keeps_block);
     RUN_TEST(test_fixed_slots_never_removed);
     RUN_TEST(test_full_refresh_covers_missing_slots);
     return UNITY_END();

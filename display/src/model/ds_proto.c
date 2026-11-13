@@ -767,14 +767,19 @@ static int32_t parse_topic_data(ds_slot_t *s, const cJSON *data)
 /*
  * The layout into its slot, all or nothing (ds_model_set_layout): the previous layout stays
  * on any failure, logged as layout_unavailable (status other than ok or stale, no data),
- * layout_rejected (over a bound) or layout_no_memory. Then the slots follow the layout;
- * when their set changed, *changed is every slot.
+ * layout_rejected (over a bound) or layout_no_memory. The same layout again leaves the
+ * layout bit out of *changed (the block is kept). Then the slots follow the layout; when
+ * their set changed, *changed is every slot.
  */
 static bool apply_layout(ds_model_t *m, int i, ds_status_t status, const cJSON *data,
                          ds_slot_mask_t *changed)
 {
     switch (ds_model_set_layout(m, status, data)) {
     case DS_LAYOUT_OK:
+        *changed |= DS_SLOT_BIT(i);
+        break;
+    case DS_LAYOUT_UNCHANGED:
+        /* No layout bit: the UI rebuilds only on a real change. */
         break;
     case DS_LAYOUT_UNAVAILABLE:
         printf("ds: layout_unavailable\n");
@@ -789,7 +794,6 @@ static bool apply_layout(ds_model_t *m, int i, ds_status_t status, const cJSON *
     default:
         return false;
     }
-    *changed |= DS_SLOT_BIT(i);
     if (ds_model_follow_layout(m)) {
         *changed = DS_SLOT_MASK_ALL;
     }
