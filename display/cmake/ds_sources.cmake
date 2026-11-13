@@ -88,6 +88,9 @@ list(APPEND _ds_core_rel
 # Layouts E4–E9: each task adds its list(APPEND _ds_core_rel src/ui/w_<type>.c …) block
 # right below its own marker line; keep the markers and the blank lines between them.
 # E4 widgets
+list(APPEND _ds_core_rel
+    src/ui/w_start_util.c src/ui/w_meeting_next.c src/ui/w_meetings_today.c
+    src/ui/w_weather_now.c src/ui/w_weather_hours.c)
 
 # E5 widgets
 

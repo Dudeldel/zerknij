@@ -206,6 +206,7 @@ if(DS_PLATFORM STREQUAL "host")
     # Layouts E4–E9: each task adds its ds_add_test(test_w_<group>) right below its own
     # marker line; keep the markers and the blank lines between them.
     # E4 widgets
+    ds_add_test(test_w_start)
 
     # E5 widgets
 

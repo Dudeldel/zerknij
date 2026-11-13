@@ -10,6 +10,10 @@
  */
 
 /* E4 Start */
+#include "ui/w_meeting_next.h"
+#include "ui/w_meetings_today.h"
+#include "ui/w_weather_hours.h"
+#include "ui/w_weather_now.h"
 
 /* E5 Komunikacja */
 
@@ -24,6 +28,10 @@
 void ds_widget_register_all(void)
 {
     /* E4 Start */
+    ds_widget_register(ds_w_meeting_next_type());
+    ds_widget_register(ds_w_meetings_today_type());
+    ds_widget_register(ds_w_weather_now_type());
+    ds_widget_register(ds_w_weather_hours_type());
 
     /* E5 Komunikacja */
 
