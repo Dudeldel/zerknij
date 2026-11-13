@@ -10,6 +10,10 @@
  */
 
 /* E4 Start */
+#include "ui/w_meeting_next.h"
+#include "ui/w_meetings_today.h"
+#include "ui/w_weather_hours.h"
+#include "ui/w_weather_now.h"
 
 /* E5 Komunikacja */
 
@@ -21,12 +25,25 @@
 /* E7 Agenci, Muzyka, Makra */
 
 /* E8 Komputer */
+#include "ui/w_cpu.h"
+#include "ui/w_disk.h"
+#include "ui/w_memory.h"
+#include "ui/w_network.h"
+#include "ui/w_processes.h"
+#include "ui/w_temperature.h"
 
 /* E9 Generic */
+#include "ui/w_counter.h"
+#include "ui/w_list.h"
+#include "ui/w_value.h"
 
 void ds_widget_register_all(void)
 {
     /* E4 Start */
+    ds_widget_register(ds_w_meeting_next_type());
+    ds_widget_register(ds_w_meetings_today_type());
+    ds_widget_register(ds_w_weather_now_type());
+    ds_widget_register(ds_w_weather_hours_type());
 
     /* E5 Komunikacja */
 
@@ -38,6 +55,15 @@ void ds_widget_register_all(void)
     /* E7 Agenci, Muzyka, Makra */
 
     /* E8 Komputer */
+    ds_widget_register(ds_w_cpu_type());
+    ds_widget_register(ds_w_memory_type());
+    ds_widget_register(ds_w_temperature_type());
+    ds_widget_register(ds_w_network_type());
+    ds_widget_register(ds_w_disk_type());
+    ds_widget_register(ds_w_processes_type());
 
     /* E9 Generic */
+    ds_widget_register(ds_w_list_type());
+    ds_widget_register(ds_w_value_type());
+    ds_widget_register(ds_w_counter_type());
 }
