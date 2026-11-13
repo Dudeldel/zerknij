@@ -152,6 +152,71 @@ static void test_subscribe_again_after_reconnect(void)
     TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(ds_app_model(), "mail"));
 }
 
+/*
+ * I1: a layout kept from the previous connection while the new connection's layout is
+ * rejected: this connection still subscribes to the kept layout's topics after its snapshot.
+ */
+static void test_subscribe_after_rejected_layout_on_reconnect(void)
+{
+    start_app();
+    ds_fake_net_open();
+    send_sample("hello.json");
+    send_sample("snapshot_active.json");
+    TEST_ASSERT_EQUAL_INT(2, ds_fake_net_sent_count());
+
+    ds_fake_net_closed(1006);
+    ds_platform_host_set_ms(1000);
+    ds_app_tick();
+    ds_fake_net_open();
+    send_sample("hello.json");
+    TEST_ASSERT_EQUAL_INT(3, ds_fake_net_sent_count());
+    /* The snapshot's layout has a version this display does not know: rejected. */
+    char *json = ds_samples_load("snapshot_active.json");
+    TEST_ASSERT_NOT_NULL(json);
+    cJSON *root = cJSON_Parse(json);
+    free(json);
+    cJSON *layout = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(root, "topics"), "layout");
+    cJSON_ReplaceItemInObjectCaseSensitive(cJSON_GetObjectItemCaseSensitive(layout, "data"), "version",
+                                           cJSON_CreateNumber(2));
+    char *text = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    ds_fake_net_message(text);
+    cJSON_free(text);
+    TEST_ASSERT_NOT_NULL(ds_model_layout(ds_app_model()));
+    TEST_ASSERT_EQUAL_INT(4, ds_fake_net_sent_count());
+    TEST_ASSERT_EQUAL_STRING(FULL_SUBSCRIBE, ds_fake_net_sent(3));
+    /* The answer to it: nothing more. */
+    send_sample("snapshot_active.json");
+    TEST_ASSERT_EQUAL_INT(4, ds_fake_net_sent_count());
+}
+
+/* Probe 6: a hello without layout resets the layout and the slots to the fixed six. */
+static void test_old_hello_resets_layout(void)
+{
+    start_app();
+    ds_fake_net_open();
+    send_sample("hello.json");
+    send_sample("snapshot_active.json");
+    TEST_ASSERT_TRUE(ds_model_slot(ds_app_model(), "mail") >= 0);
+
+    ds_fake_net_closed(1006);
+    ds_platform_host_set_ms(1000);
+    ds_app_tick();
+    ds_fake_net_open();
+    ds_fake_net_message(OLD_HELLO);
+    const ds_model_t *m = ds_app_model();
+    TEST_ASSERT_NULL(ds_model_layout(m));
+    int slots = 0;
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        slots += m->slots[i].meta != NULL;
+    }
+    TEST_ASSERT_EQUAL_INT(6, slots);
+    TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(m, "mail"));
+    TEST_ASSERT_TRUE(ds_model_slot(m, "weather") >= 0);
+    TEST_ASSERT_TRUE(ds_model_slot(m, "mic") >= 0);
+    TEST_ASSERT_TRUE(s_no_layout_last);
+}
+
 static void test_no_subscribe_without_layout_topic(void)
 {
     start_app();
@@ -246,6 +311,8 @@ int main(void)
     RUN_TEST(test_subscribe_after_hello);
     RUN_TEST(test_subscribe_after_layout);
     RUN_TEST(test_subscribe_again_after_reconnect);
+    RUN_TEST(test_subscribe_after_rejected_layout_on_reconnect);
+    RUN_TEST(test_old_hello_resets_layout);
     RUN_TEST(test_no_subscribe_without_layout_topic);
     RUN_TEST(test_no_layout_layer);
     RUN_TEST(test_no_layout_layer_direct);

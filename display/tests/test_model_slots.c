@@ -244,6 +244,10 @@ static void test_add_remove_slot(void)
     ds_model_remove_slot(&s_m, "clock");
     ds_model_remove_slot(&s_m, "health");
     ds_model_remove_slot(&s_m, "layout");
+    ds_model_remove_slot(&s_m, "weather");
+    ds_model_remove_slot(&s_m, "mic");
+    TEST_ASSERT_TRUE(ds_model_slot(&s_m, "weather") >= 0);
+    TEST_ASSERT_TRUE(ds_model_slot(&s_m, "mic") >= 0);
     TEST_ASSERT_TRUE(ds_model_slot(&s_m, "session") >= 0);
     TEST_ASSERT_TRUE(ds_model_slot(&s_m, "clock") >= 0);
     TEST_ASSERT_TRUE(ds_model_slot(&s_m, "health") >= 0);
@@ -255,7 +259,7 @@ static void test_add_remove_slot(void)
         for (int t = 0; t < DS_T__COUNT; t++) {
             ds_model_remove_slot(&s_m, ds_topic_name((ds_topic_t)t));
         }
-        TEST_ASSERT_EQUAL_INT(4, slot_count());
+        TEST_ASSERT_EQUAL_INT(6, slot_count()); /* the fixed six */
         for (int t = 0; t < DS_T__COUNT; t++) {
             TEST_ASSERT_TRUE(ds_model_add_slot(&s_m, ds_topic_name((ds_topic_t)t)));
         }
@@ -497,6 +501,127 @@ static void test_model_struct_small(void)
     TEST_ASSERT_EQUAL_size_t(sizeof(ds_agent_usage_t), ds_model_data_size(DS_TK_CODEX_USAGE));
 }
 
+/* A layout topic message with the given topics (no screens), for slot and memory tests. */
+static char *layout_json(const char *const *topics, int n)
+{
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddNumberToObject(root, "v", 1);
+    cJSON_AddStringToObject(root, "type", "topic");
+    cJSON_AddStringToObject(root, "name", "layout");
+    cJSON *state = cJSON_AddObjectToObject(root, "state");
+    cJSON_AddStringToObject(state, "status", "ok");
+    cJSON *data = cJSON_AddObjectToObject(state, "data");
+    cJSON_AddNumberToObject(data, "version", 1);
+    cJSON *grid = cJSON_AddObjectToObject(data, "grid");
+    cJSON_AddNumberToObject(grid, "cols", 6);
+    cJSON_AddNumberToObject(grid, "rows", 4);
+    cJSON_AddArrayToObject(data, "bar");
+    cJSON_AddArrayToObject(data, "screens");
+    cJSON_AddNullToObject(data, "macros_screen");
+    cJSON *arr = cJSON_AddArrayToObject(data, "topics");
+    for (int i = 0; i < n; i++) {
+        cJSON_AddItemToArray(arr, cJSON_CreateString(topics[i]));
+    }
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    return json;
+}
+
+static void apply_json(char *json, ds_msg_kind_t want)
+{
+    TEST_ASSERT_NOT_NULL(json);
+    TEST_ASSERT_EQUAL_INT(want, ds_proto_apply(&s_m, json, strlen(json), NULL, NULL, NULL));
+    cJSON_free(json);
+}
+
+/* 40 layout topics (weather and mic among them) plus the core four: every one gets a slot (M1). */
+static void test_forty_layout_topics_get_slots(void)
+{
+    ds_model_deinit(&s_m);
+    ds_model_init(&s_m);
+    static char names[DS_LAYOUT_MAX_TOPICS][DS_STR_TOPIC];
+    const char *topics[DS_LAYOUT_MAX_TOPICS];
+    int n = 0;
+    for (int t = 0; t < DS_T__COUNT; t++) {
+        const char *name = ds_topic_name((ds_topic_t)t);
+        if (strcmp(name, "session") != 0 && strcmp(name, "clock") != 0 && strcmp(name, "health") != 0) {
+            topics[n++] = name;
+        }
+    }
+    for (int i = 0; n < DS_LAYOUT_MAX_TOPICS; i++) {
+        snprintf(names[n], sizeof(names[n]), "view.t%d.counter", i);
+        topics[n] = names[n];
+        n++;
+    }
+    apply_json(layout_json(topics, n), DS_MSG_TOPIC);
+    for (int i = 0; i < n; i++) {
+        TEST_ASSERT_TRUE_MESSAGE(ds_model_slot(&s_m, topics[i]) >= 0, topics[i]);
+    }
+    TEST_ASSERT_EQUAL_INT(DS_MAX_SLOTS, slot_count());
+    TEST_ASSERT_TRUE(DS_MAX_SLOTS <= 64);
+}
+
+/*
+ * Memory budget (layouts spec §9): every typed topic plus 16 list views, each list full,
+ * resident and peak (a layout swap holds two layout blocks) within 512 KiB.
+ */
+static void test_worst_case_memory(void)
+{
+    ds_model_deinit(&s_m);
+    s_alloc.peak_bytes = s_alloc.live_bytes;
+    ds_model_init(&s_m);
+    static char names[16][DS_STR_TOPIC];
+    const char *topics[DS_LAYOUT_MAX_TOPICS];
+    int n = 0;
+    for (int t = 0; t < DS_T__COUNT; t++) {
+        const char *name = ds_topic_name((ds_topic_t)t);
+        if (strcmp(name, "session") != 0 && strcmp(name, "clock") != 0 && strcmp(name, "health") != 0) {
+            topics[n++] = name;
+        }
+    }
+    for (int i = 0; i < 16; i++) {
+        snprintf(names[i], sizeof(names[i]), "view.l%d.list", i);
+        topics[n++] = names[i];
+    }
+    apply_json(layout_json(topics, n), DS_MSG_TOPIC);
+    apply_sample("snapshot_active.json", DS_MSG_SNAPSHOT, NULL);
+    /* The snapshot's layout dropped the lists: back to the worst case, then fill them. */
+    apply_json(layout_json(topics, n), DS_MSG_TOPIC);
+    char text[400] = "";
+    for (int i = 0; i < 96; i++) {
+        strcat(text, "\xf0\x9f\x98\x80");
+    }
+    for (int v = 0; v < 16; v++) {
+        cJSON *root = cJSON_CreateObject();
+        cJSON_AddNumberToObject(root, "v", 1);
+        cJSON_AddStringToObject(root, "type", "topic");
+        cJSON_AddStringToObject(root, "name", names[v]);
+        cJSON *state = cJSON_AddObjectToObject(root, "state");
+        cJSON_AddStringToObject(state, "status", "ok");
+        cJSON *data = cJSON_AddObjectToObject(state, "data");
+        cJSON_AddStringToObject(data, "header", text);
+        cJSON *items = cJSON_AddArrayToObject(data, "items");
+        for (int i = 0; i < DS_VIEW_MAX_ITEMS; i++) {
+            cJSON *it = cJSON_CreateObject();
+            cJSON_AddStringToObject(it, "title", text);
+            cJSON_AddStringToObject(it, "subtitle", text);
+            cJSON_AddItemToArray(items, it);
+        }
+        apply_json(cJSON_PrintUnformatted(root), DS_MSG_TOPIC);
+        cJSON_Delete(root);
+        TEST_ASSERT_TRUE(ds_model_view_list(&s_m, names[v])->used <= DS_VIEW_LIST_ARENA);
+    }
+    /* A layout swap at full size. */
+    apply_json(layout_json(topics, n), DS_MSG_TOPIC);
+    char msg[160];
+    snprintf(msg, sizeof(msg), "slots %d, resident %zu B, peak %zu B (layout %zu B, list %zu B)",
+             slot_count(), s_alloc.live_bytes, s_alloc.peak_bytes, sizeof(ds_layout_t),
+             sizeof(ds_view_list_t));
+    TEST_MESSAGE(msg);
+    TEST_ASSERT_EQUAL_INT(4 + n, slot_count());
+    TEST_ASSERT_TRUE_MESSAGE(s_alloc.peak_bytes <= 512u * 1024u, msg);
+}
+
 /* Copy and comparison (used by the parser tests in place of struct copies). */
 static void test_copy_and_equal(void)
 {
@@ -527,6 +652,8 @@ int main(void)
     RUN_TEST(test_slots_for_known_topics_by_default);
     RUN_TEST(test_add_remove_slot);
     RUN_TEST(test_slot_limit);
+    RUN_TEST(test_forty_layout_topics_get_slots);
+    RUN_TEST(test_worst_case_memory);
     RUN_TEST(test_unknown_topic_skipped);
     RUN_TEST(test_wrong_kind_accessor_is_null);
     RUN_TEST(test_clear_content_keeps_kept_topics);

@@ -169,26 +169,42 @@ static void reset_subscription(void)
     s_app.subscribed = NULL;
 }
 
-/* subscribe frame with the core topics plus the layout's (l may be NULL); NULL without memory. */
+/* Adds a string to an array; false when out of memory. */
+static bool add_topic(cJSON *topics, const char *name)
+{
+    cJSON *item = cJSON_CreateString(name);
+    if (item == NULL) {
+        return false;
+    }
+    if (!cJSON_AddItemToArray(topics, item)) {
+        cJSON_Delete(item);
+        return false;
+    }
+    return true;
+}
+
+/*
+ * subscribe frame with the core topics plus the layout's (l may be NULL); NULL when any
+ * part cannot be built (out of memory): then nothing is sent, never a partial list.
+ */
 static char *build_subscribe(const ds_layout_t *l)
 {
     cJSON *root = cJSON_CreateObject();
-    cJSON *topics = cJSON_CreateArray();
-    if (root == NULL || topics == NULL) {
-        cJSON_Delete(root);
-        cJSON_Delete(topics);
+    if (root == NULL) {
         return NULL;
     }
-    cJSON_AddItemToObject(root, "v", cJSON_CreateNumber(1));
-    cJSON_AddItemToObject(root, "type", cJSON_CreateString("subscribe"));
-    cJSON_AddItemToObject(root, "topics", topics);
-    for (size_t i = 0; i < sizeof(k_core_topics) / sizeof(k_core_topics[0]); i++) {
-        cJSON_AddItemToArray(topics, cJSON_CreateString(k_core_topics[i]));
+    /* Key order of the frame: v, type, topics. */
+    bool ok = cJSON_AddNumberToObject(root, "v", 1) != NULL &&
+              cJSON_AddStringToObject(root, "type", "subscribe") != NULL;
+    cJSON *topics = ok ? cJSON_AddArrayToObject(root, "topics") : NULL;
+    ok = topics != NULL;
+    for (size_t i = 0; ok && i < sizeof(k_core_topics) / sizeof(k_core_topics[0]); i++) {
+        ok = add_topic(topics, k_core_topics[i]);
     }
-    for (int32_t i = 0; l != NULL && i < l->n_topics; i++) {
-        cJSON_AddItemToArray(topics, cJSON_CreateString(l->topics[i]));
+    for (int32_t i = 0; ok && l != NULL && i < l->n_topics; i++) {
+        ok = add_topic(topics, l->topics[i]);
     }
-    char *text = cJSON_PrintUnformatted(root);
+    char *text = ok ? cJSON_PrintUnformatted(root) : NULL;
     cJSON_Delete(root);
     if (text == NULL) {
         return NULL;
@@ -288,15 +304,24 @@ static void net_on_message(void *user, const char *text, size_t len)
 
     if (kind == DS_MSG_HELLO) {
         s_app.hello_layout = ds_proto_hello_lists(text, len, DS_TOPIC_LAYOUT);
+        if (!s_app.hello_layout && ds_model_forget_layout(&s_app.model)) {
+            /* A daemon without layouts: a clean model (fixed slots) behind the layer. */
+            notify_model(DS_SLOT_MASK_ALL);
+        }
         if (s_app.listener.on_no_layout != NULL) {
             s_app.listener.on_no_layout(!s_app.hello_layout);
         }
-        if (s_app.hello_layout) {
+        if (s_app.hello_layout && s_app.state == CONN_OPEN) {
             subscribe(NULL);
         }
     } else if (s_app.hello_layout && s_app.state == CONN_OPEN &&
-               ds_model_changed(&s_app.model, changed, DS_TOPIC_LAYOUT)) {
-        /* The listener may have closed the connection (state checked above). */
+               (kind == DS_MSG_SNAPSHOT || ds_model_changed(&s_app.model, changed, DS_TOPIC_LAYOUT))) {
+        /*
+         * After every snapshot too: a layout kept from the previous connection (the new one's
+         * was rejected) still needs this connection's subscription. subscribe() sends only a
+         * frame that differs from the last one. The listener may have closed the connection
+         * (state checked above).
+         */
         const ds_layout_t *l = ds_model_layout(&s_app.model);
         if (l != NULL) {
             subscribe(l);

@@ -23,7 +23,8 @@
 #include "model/ds_views.h"
 
 /* Slots in the table (at most 64: bits of ds_slot_mask_t). */
-#define DS_MAX_SLOTS 40
+/* 44: the four core topics plus the layout's 40 (weather and mic among them when on). */
+#define DS_MAX_SLOTS 44
 
 /* Changed slots: bit i is the slot with index i. */
 typedef uint64_t ds_slot_mask_t;
@@ -81,9 +82,31 @@ bool ds_model_add_slot(ds_model_t *m, const char *name);
 
 /*
  * Removes the topic's slot: its data is zeroed and freed, the other slots keep
- * their indices. The core topics session, clock, health and layout are never removed.
+ * their indices. The fixed topics (session, clock, health, layout, weather, mic) are
+ * never removed.
  */
 void ds_model_remove_slot(ds_model_t *m, const char *name);
+
+typedef enum {
+    DS_LAYOUT_OK,
+    DS_LAYOUT_NO_SLOT,     /* no layout slot (failed allocation at init) */
+    DS_LAYOUT_UNAVAILABLE, /* a status other than ok or stale, or no data */
+    DS_LAYOUT_NO_MEMORY,
+    DS_LAYOUT_REJECTED /* over a structure or count bound (ds_layout_parse) */
+} ds_layout_result_t;
+
+/*
+ * Parses a layout into a new block from the allocator hook and swaps it in for the
+ * layout slot's block (status, data); on any failure the slot stays as it was. The
+ * slots do not follow yet (ds_model_follow_layout).
+ */
+ds_layout_result_t ds_model_set_layout(ds_model_t *m, ds_status_t status, const struct cJSON *data);
+
+/*
+ * No layout (a daemon without layouts): the layout topic back to no state and every slot
+ * but the fixed six freed. True when anything changed.
+ */
+bool ds_model_forget_layout(ds_model_t *m);
 
 /* Bit of the topic's slot; 0 without a slot. */
 ds_slot_mask_t ds_model_mask(const ds_model_t *m, const char *name);

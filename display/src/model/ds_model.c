@@ -190,9 +190,55 @@ bool ds_model_add_slot(ds_model_t *m, const char *name)
 void ds_model_remove_slot(ds_model_t *m, const char *name)
 {
     int i = ds_model_slot(m, name);
-    if (i >= 0 && !kind_core(m->slots[i].kind)) {
+    if (i >= 0 && !kind_core(m->slots[i].kind) && !topic_fixed(m->slots[i].name)) {
         free_slot(&m->slots[i]);
     }
+}
+
+ds_layout_result_t ds_model_set_layout(ds_model_t *m, ds_status_t status, const struct cJSON *data)
+{
+    int i = ds_model_slot(m, DS_TOPIC_LAYOUT);
+    if (i < 0) {
+        return DS_LAYOUT_NO_SLOT;
+    }
+    if ((status != DS_ST_OK && status != DS_ST_STALE) || data == NULL) {
+        return DS_LAYOUT_UNAVAILABLE;
+    }
+    ds_slot_t *s = &m->slots[i];
+    size_t size = block_size(DS_TK_LAYOUT);
+    unsigned char *block = s_alloc(size);
+    if (block == NULL) {
+        return DS_LAYOUT_NO_MEMORY;
+    }
+    memset(block, 0, size);
+    if (!ds_layout_parse((ds_layout_t *)(void *)(block + DATA_OFFSET), data)) {
+        s_wipe(block, 0, size);
+        s_free(block);
+        return DS_LAYOUT_REJECTED;
+    }
+    /* Swap the blocks: the slot keeps its name, kind and index. */
+    s_wipe(s->meta, 0, size);
+    s_free(s->meta);
+    s->meta = (ds_topic_meta_t *)(void *)block;
+    s->data = block + DATA_OFFSET;
+    s->meta->status = status;
+    s->meta->redacted_count = -1;
+    s->data_count = -1;
+    return DS_LAYOUT_OK;
+}
+
+bool ds_model_forget_layout(ds_model_t *m)
+{
+    bool changed = ds_model_status(m, DS_TOPIC_LAYOUT) != DS_ST_NONE;
+    ds_model_reset_topic(m, DS_TOPIC_LAYOUT);
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        ds_slot_t *s = &m->slots[i];
+        if (s->meta != NULL && !topic_fixed(s->name)) {
+            free_slot(s);
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 ds_slot_mask_t ds_model_mask(const ds_model_t *m, const char *name)

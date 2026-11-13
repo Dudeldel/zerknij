@@ -3,9 +3,12 @@
  * screens with their widgets, the top bar's counters, the macros screen and the topics
  * the display subscribes to besides the four it always has.
  *
- * Static bounds: a layout over any of them (too many screens, widgets, bar entries or
- * topics, a name longer than its limit, a position outside the grid) is rejected as a
- * whole, never trimmed. Topic names and option values must pass unchanged.
+ * Only structure and count bounds reject a layout as a whole (too many screens, widgets,
+ * bar entries or topics, a version or grid this display does not know, a widget outside
+ * the grid, a screen index out of range, a screen name over 24 characters). A single
+ * widget whose type or options exceed the display's bounds (a type too long, an unknown
+ * agent or app, more than four topics, a topic name too long) is kept with its place as
+ * unavailable (reason OTHER). Texts that must match (types, topic names) are never trimmed.
  */
 #ifndef DS_LAYOUT_H
 #define DS_LAYOUT_H
@@ -29,11 +32,12 @@ struct cJSON;
 /* Screen name: at most 24 characters (MAX_NAME in the daemon), four bytes each with NUL. */
 #define DS_LAYOUT_NAME_CHARS 24
 #define DS_LAYOUT_NAME (DS_LAYOUT_NAME_CHARS * 4 + 1)
-#define DS_LAYOUT_ICON 24
+#define DS_LAYOUT_ICON 24 /* a macro icon name; one that does not fit is empty */
 #define DS_LAYOUT_COLOR 12
 #define DS_LAYOUT_TYPE 24
-#define DS_LAYOUT_OPTION 16       /* options agent and app */
-#define DS_LAYOUT_OPTION_TOPIC 48 /* option topic (source topic of a generic widget) */
+
+/* A widget topic index that names no topic of layout.topics (a topic that is off). */
+#define DS_LAYOUT_NO_TOPIC 0xFFu
 
 /* Topic `layout`: a core topic, visible while locked, never removed from the model. */
 #define DS_TOPIC_LAYOUT "layout"
@@ -42,13 +46,20 @@ typedef enum {
     DS_LAYOUT_REASON_NONE, /* available, or no reason given */
     DS_LAYOUT_REASON_UNKNOWN_TYPE,
     DS_LAYOUT_REASON_MODULE_OFF,
-    DS_LAYOUT_REASON_OTHER /* a reason this display does not know (newer daemon) */
+    /* A reason this display does not know (newer daemon), or a widget over its bounds. */
+    DS_LAYOUT_REASON_OTHER
 } ds_layout_reason_t;
+
+/* Option agent of agent_usage and agent_sessions. */
+typedef enum { DS_LAYOUT_AGENT_NONE, DS_LAYOUT_AGENT_CLAUDE, DS_LAYOUT_AGENT_CODEX } ds_layout_agent_t;
+
+/* Option app of messenger. */
+typedef enum { DS_LAYOUT_APP_NONE, DS_LAYOUT_APP_MESSENGER, DS_LAYOUT_APP_WHATSAPP } ds_layout_app_t;
 
 /*
  * Kind of a top bar entry. CHATS counts chat and discord together (its topic is always
  * chat); COUNTER is a module's counter view (view.<topic>.counter in topic); OTHER is a
- * kind this display does not know (newer daemon).
+ * kind this display does not know (newer daemon) or an entry whose topic does not fit.
  */
 typedef enum {
     DS_LAYOUT_BAR_MAIL,
@@ -61,18 +72,20 @@ typedef enum {
 } ds_layout_bar_kind_t;
 
 typedef struct {
-    char type[DS_LAYOUT_TYPE];
-    uint8_t at[2];   /* column, row of the top-left cell */
-    uint8_t size[2]; /* columns, rows */
-    /* Options (empty when absent). */
-    char agent[DS_LAYOUT_OPTION];
-    char app[DS_LAYOUT_OPTION];
-    char topic[DS_LAYOUT_OPTION_TOPIC];
-    /* Topics the widget reads. */
-    char topics[DS_LAYOUT_WIDGET_TOPICS][DS_STR_TOPIC];
-    int32_t n_topics;
+    char type[DS_LAYOUT_TYPE]; /* empty when it does not fit (then reason OTHER) */
+    uint8_t at[2];             /* column, row of the top-left cell */
+    uint8_t size[2];           /* columns, rows */
+    uint8_t agent;             /* ds_layout_agent_t */
+    uint8_t app;               /* ds_layout_app_t */
+    /*
+     * Topics the widget reads, as indices into layout.topics (ds_layout_widget_topic);
+     * DS_LAYOUT_NO_TOPIC for a topic the layout does not list (off). A generic widget
+     * (list, value, counter) reads its view topic view.<topic>.<shape> this way.
+     */
+    uint8_t topics[DS_LAYOUT_WIDGET_TOPICS];
+    uint8_t n_topics;
     bool available;
-    ds_layout_reason_t reason;
+    uint8_t reason; /* ds_layout_reason_t */
 } ds_layout_widget_t;
 
 typedef struct {
@@ -95,20 +108,23 @@ typedef struct {
     ds_layout_bar_t bar[DS_LAYOUT_MAX_BAR];
     int32_t n_bar;
     ds_layout_screen_t screens[DS_LAYOUT_MAX_SCREENS];
-    int32_t n_screens; /* may be 0: nothing enabled */
+    int32_t n_screens;     /* may be 0: nothing enabled */
     int32_t macros_screen; /* -1: no macros widget */
+    /* Topics to subscribe to; a name that does not fit a slot's name is left out. */
     char topics[DS_LAYOUT_MAX_TOPICS][DS_STR_TOPIC];
     int32_t n_topics;
 } ds_layout_t;
 
 /*
- * Parses the topic's data into *out. False when the data breaks a bound or the
- * structure (version other than 1, a missing list, a screen index out of range):
- * *out is then zeroed and the caller keeps its previous layout.
+ * Parses the topic's data into *out. False when the data breaks a structure or count
+ * bound (see above): *out is then zeroed and the caller keeps its previous layout.
  */
 bool ds_layout_parse(ds_layout_t *out, const struct cJSON *data);
 
 /* The topic is in layout.topics. */
 bool ds_layout_lists(const ds_layout_t *l, const char *topic);
+
+/* Name of the i-th topic of a widget; NULL for DS_LAYOUT_NO_TOPIC or i out of range. */
+const char *ds_layout_widget_topic(const ds_layout_t *l, const ds_layout_widget_t *w, int i);
 
 #endif /* DS_LAYOUT_H */

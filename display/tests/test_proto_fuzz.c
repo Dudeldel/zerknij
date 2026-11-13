@@ -297,6 +297,10 @@ static void check_layout_views(const char *what)
                 TEST_ASSERT_TRUE_MESSAGE(x->at[0] + x->size[0] <= l->cols, what);
                 TEST_ASSERT_TRUE_MESSAGE(x->at[1] + x->size[1] <= l->rows, what);
                 TEST_ASSERT_TRUE_MESSAGE(x->n_topics <= DS_LAYOUT_WIDGET_TOPICS, what);
+                for (int t = 0; t < x->n_topics; t++) {
+                    TEST_ASSERT_TRUE_MESSAGE(x->topics[t] == DS_LAYOUT_NO_TOPIC || x->topics[t] < l->n_topics,
+                                             what);
+                }
             }
         }
         for (int b = 0; b < l->n_bar; b++) {
@@ -306,9 +310,16 @@ static void check_layout_views(const char *what)
     const ds_view_list_t *list = ds_model_view_list(&s_m, "view.example.list");
     if (list != NULL) {
         TEST_ASSERT_TRUE_MESSAGE(list->n_items >= 0 && list->n_items <= DS_VIEW_MAX_ITEMS, what);
-        for (int i = 0; i < DS_VIEW_MAX_ITEMS; i++) {
-            TEST_ASSERT_TRUE_MESSAGE(nul_terminated(list->items[i].title, DS_VIEW_ITEM_TEXT), what);
-            TEST_ASSERT_TRUE_MESSAGE(nul_terminated(list->items[i].params, DS_VIEW_PARAMS), what);
+        /* used 0: never parsed (no state, redacted), then without items. */
+        TEST_ASSERT_TRUE_MESSAGE(list->used <= DS_VIEW_LIST_ARENA, what);
+        TEST_ASSERT_TRUE_MESSAGE(list->used > 0 || list->n_items == 0, what);
+        TEST_ASSERT_TRUE_MESSAGE(list->used == 0 || list->arena[list->used - 1] == '\0', what);
+        for (int i = 0; i < list->n_items; i++) {
+            const ds_view_item_t *x = &list->items[i];
+            const uint16_t offs[] = {x->title, x->subtitle, x->icon, x->badge, x->action, x->params};
+            for (size_t k = 0; k < sizeof(offs) / sizeof(offs[0]); k++) {
+                TEST_ASSERT_TRUE_MESSAGE(offs[k] < list->used, what);
+            }
         }
     }
     if (!ds_model_active(&s_m)) {

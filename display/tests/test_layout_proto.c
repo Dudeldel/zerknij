@@ -100,12 +100,13 @@ static void test_parse_layout_sample(void)
     TEST_ASSERT_EQUAL_UINT8(3, w->size[0]);
     TEST_ASSERT_EQUAL_UINT8(2, w->size[1]);
     TEST_ASSERT_EQUAL_INT(1, w->n_topics);
-    TEST_ASSERT_EQUAL_STRING("calendar", w->topics[0]);
+    TEST_ASSERT_EQUAL_STRING("calendar", ds_layout_widget_topic(l, w, 0));
+    TEST_ASSERT_EQUAL_UINT8(1, w->topics[0]); /* index in layout.topics */
+    TEST_ASSERT_NULL(ds_layout_widget_topic(l, w, 1));
     TEST_ASSERT_TRUE(w->available);
     TEST_ASSERT_EQUAL_INT(DS_LAYOUT_REASON_NONE, w->reason);
-    TEST_ASSERT_EQUAL_STRING("", w->agent);
-    TEST_ASSERT_EQUAL_STRING("", w->app);
-    TEST_ASSERT_EQUAL_STRING("", w->topic);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_AGENT_NONE, w->agent);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_APP_NONE, w->app);
     TEST_ASSERT_EQUAL_UINT8(3, l->screens[0].widgets[3].at[0]);
     TEST_ASSERT_EQUAL_UINT8(2, l->screens[0].widgets[3].at[1]);
 
@@ -114,12 +115,14 @@ static void test_parse_layout_sample(void)
     TEST_ASSERT_EQUAL_STRING("Komunikacja", comm->name);
     TEST_ASSERT_EQUAL_STRING("chats", comm->widgets[1].type);
     TEST_ASSERT_EQUAL_INT(2, comm->widgets[1].n_topics);
-    TEST_ASSERT_EQUAL_STRING("discord", comm->widgets[1].topics[1]);
-    TEST_ASSERT_EQUAL_STRING("messenger", comm->widgets[2].app);
-    TEST_ASSERT_EQUAL_STRING("whatsapp", comm->widgets[3].app);
+    TEST_ASSERT_EQUAL_STRING("chat", ds_layout_widget_topic(l, &comm->widgets[1], 0));
+    TEST_ASSERT_EQUAL_STRING("discord", ds_layout_widget_topic(l, &comm->widgets[1], 1));
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_APP_MESSENGER, comm->widgets[2].app);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_APP_WHATSAPP, comm->widgets[3].app);
     /* Agenci: agent option. */
-    TEST_ASSERT_EQUAL_STRING("claude", l->screens[3].widgets[0].agent);
-    TEST_ASSERT_EQUAL_STRING("codex", l->screens[3].widgets[2].agent);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_AGENT_CLAUDE, l->screens[3].widgets[0].agent);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_AGENT_CODEX, l->screens[3].widgets[2].agent);
+    TEST_ASSERT_EQUAL_STRING("codex_usage", ds_layout_widget_topic(l, &l->screens[3].widgets[2], 0));
     TEST_ASSERT_EQUAL_INT(6, l->screens[4].n_widgets);
     TEST_ASSERT_EQUAL_STRING("Makra", l->screens[6].name);
 
@@ -152,7 +155,11 @@ static void test_parse_layout_unavailable_sample(void)
     const ds_layout_widget_t *jira = &l->screens[0].widgets[0];
     TEST_ASSERT_FALSE(jira->available);
     TEST_ASSERT_EQUAL_INT(DS_LAYOUT_REASON_MODULE_OFF, jira->reason);
-    TEST_ASSERT_EQUAL_STRING("jira", jira->topics[0]);
+    /* jira is off: not in layout.topics, so its index names nothing. */
+    TEST_ASSERT_EQUAL_INT(1, jira->n_topics);
+    TEST_ASSERT_EQUAL_UINT8(DS_LAYOUT_NO_TOPIC, jira->topics[0]);
+    TEST_ASSERT_NULL(ds_layout_widget_topic(l, jira, 0));
+    TEST_ASSERT_EQUAL_STRING("bitbucket", ds_layout_widget_topic(l, &l->screens[0].widgets[1], 0));
     const ds_layout_widget_t *holo = &l->screens[0].widgets[2];
     TEST_ASSERT_EQUAL_STRING("hologram", holo->type);
     TEST_ASSERT_FALSE(holo->available);
@@ -228,24 +235,6 @@ static void break_topics(cJSON *data)
     }
 }
 
-static void break_long_topic(cJSON *data)
-{
-    char name[DS_STR_TOPIC + 8];
-    memset(name, 'x', sizeof(name) - 1);
-    name[sizeof(name) - 1] = '\0';
-    cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(data, "topics"), cJSON_CreateString(name));
-}
-
-static void break_widget_topics(cJSON *data)
-{
-    cJSON *screen = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(data, "screens"), 0);
-    cJSON *topics =
-        cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(screen, "widgets"), 0), "topics");
-    while (cJSON_GetArraySize(topics) <= DS_LAYOUT_WIDGET_TOPICS) {
-        cJSON_AddItemToArray(topics, cJSON_CreateString("calendar"));
-    }
-}
-
 static void break_outside_grid(cJSON *data)
 {
     cJSON *screen = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(data, "screens"), 0);
@@ -270,7 +259,7 @@ static void test_layout_bounds_reject(void)
 {
     static const breaker_t k_breakers[] = {
         break_screens,       break_name,         break_widgets,      break_bar,
-        break_topics,        break_long_topic,   break_widget_topics, break_outside_grid,
+        break_topics,        break_outside_grid,
         break_screen_index,  break_version,
     };
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_unavailable.json", NULL));
@@ -336,21 +325,24 @@ static void test_view_samples_parse(void)
     const ds_view_list_t *list = ds_model_view_list(&s_m, "view.example.list");
     TEST_ASSERT_NOT_NULL(list);
     TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_model_status(&s_m, "view.example.list"));
-    TEST_ASSERT_EQUAL_STRING("Przykład", list->header);
+    TEST_ASSERT_EQUAL_STRING("Przykład", ds_view_list_header(list));
     TEST_ASSERT_EQUAL_INT(3, list->n_items);
-    TEST_ASSERT_EQUAL_STRING("Zaktualizować dokumentację", list->items[0].title);
-    TEST_ASSERT_EQUAL_STRING("Dziś", list->items[0].subtitle);
-    TEST_ASSERT_EQUAL_STRING("description", list->items[0].icon);
-    TEST_ASSERT_EQUAL_STRING("2", list->items[0].badge);
-    TEST_ASSERT_TRUE(list->items[0].has_action);
-    TEST_ASSERT_EQUAL_STRING("example.open", list->items[0].action);
-    TEST_ASSERT_EQUAL_STRING("{\"id\":\"item-1\"}", list->items[0].params);
-    TEST_ASSERT_EQUAL_STRING("", list->items[1].subtitle);
-    TEST_ASSERT_EQUAL_STRING("", list->items[1].icon);
-    TEST_ASSERT_EQUAL_STRING("", list->items[1].badge);
-    TEST_ASSERT_TRUE(list->items[1].has_action);
-    TEST_ASSERT_FALSE(list->items[2].has_action);
-    TEST_ASSERT_EQUAL_STRING("star", list->items[2].icon);
+    TEST_ASSERT_EQUAL_STRING("Zaktualizować dokumentację", ds_view_item_title(list, 0));
+    TEST_ASSERT_EQUAL_STRING("Dziś", ds_view_item_subtitle(list, 0));
+    TEST_ASSERT_EQUAL_STRING("description", ds_view_item_icon(list, 0));
+    TEST_ASSERT_EQUAL_STRING("2", ds_view_item_badge(list, 0));
+    TEST_ASSERT_TRUE(ds_view_item_has_action(list, 0));
+    TEST_ASSERT_EQUAL_STRING("example.open", ds_view_item_action(list, 0));
+    TEST_ASSERT_EQUAL_STRING("{\"id\":\"item-1\"}", ds_view_item_params(list, 0));
+    TEST_ASSERT_EQUAL_STRING("", ds_view_item_subtitle(list, 1));
+    TEST_ASSERT_EQUAL_STRING("", ds_view_item_icon(list, 1));
+    TEST_ASSERT_EQUAL_STRING("", ds_view_item_badge(list, 1));
+    TEST_ASSERT_TRUE(ds_view_item_has_action(list, 1));
+    TEST_ASSERT_FALSE(ds_view_item_has_action(list, 2));
+    TEST_ASSERT_EQUAL_STRING("", ds_view_item_action(list, 2));
+    TEST_ASSERT_EQUAL_STRING("star", ds_view_item_icon(list, 2));
+    TEST_ASSERT_EQUAL_STRING("", ds_view_item_title(list, 3));
+    TEST_ASSERT_EQUAL_STRING("", ds_view_item_title(NULL, 0));
     TEST_ASSERT_TRUE(list->has_count);
     TEST_ASSERT_EQUAL_INT(3, list->count);
     TEST_ASSERT_EQUAL_INT(3, ds_model_count(&s_m, "view.example.list"));
@@ -416,6 +408,175 @@ static void test_lock_keeps_layout_clears_views(void)
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_view_list_ok.json", NULL));
     TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, ds_model_status(&s_m, "view.example.list"));
     TEST_ASSERT_FALSE(ds_tm_contains(&s_m, "dokumentację"));
+}
+
+/* --- per-widget tolerance (I2) --------------------------------------------------- */
+
+static cJSON *widget_of(cJSON *data, int screen, int widget)
+{
+    cJSON *sc = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(data, "screens"), screen);
+    return cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(sc, "widgets"), widget);
+}
+
+static void set_option(cJSON *w, const char *key, const char *value)
+{
+    cJSON *options = cJSON_GetObjectItemCaseSensitive(w, "options");
+    cJSON_DeleteItemFromObjectCaseSensitive(options, key);
+    cJSON_AddItemToObject(options, key, cJSON_CreateString(value));
+}
+
+static void assert_over_bounds(const ds_layout_widget_t *w, uint8_t col, uint8_t row)
+{
+    TEST_ASSERT_FALSE(w->available);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_REASON_OTHER, w->reason);
+    TEST_ASSERT_EQUAL_UINT8(col, w->at[0]);
+    TEST_ASSERT_EQUAL_UINT8(row, w->at[1]);
+    TEST_ASSERT_EQUAL_INT(0, w->n_topics);
+}
+
+/*
+ * A widget over the display's bounds stays in the layout as unavailable (reason OTHER,
+ * "Nieznany widget"); so do layout topics and bar topics that do not fit: no whole-layout reject.
+ */
+static void test_widget_over_bounds_unavailable(void)
+{
+    cJSON *data;
+    cJSON *root = load_tree("topic_layout_ok.json", &data);
+    char long_name[DS_STR_TOPIC + 8];
+    memset(long_name, 'x', sizeof(long_name) - 1);
+    long_name[sizeof(long_name) - 1] = '\0';
+    /* Start: a type too long for the buffer. */
+    cJSON_ReplaceItemInObjectCaseSensitive(widget_of(data, 0, 0), "type",
+                                           cJSON_CreateString("a_widget_type_from_the_future"));
+    /* Komunikacja: an unknown app, an app too long, five topics. */
+    set_option(widget_of(data, 1, 2), "app", "telegram");
+    set_option(widget_of(data, 1, 3), "app", "whatsapp_business_edition");
+    cJSON *topics = cJSON_GetObjectItemCaseSensitive(widget_of(data, 1, 1), "topics");
+    while (cJSON_GetArraySize(topics) <= DS_LAYOUT_WIDGET_TOPICS) {
+        cJSON_AddItemToArray(topics, cJSON_CreateString("chat"));
+    }
+    /* Agenci: an unknown agent; a topic name too long for a slot. */
+    set_option(widget_of(data, 3, 0), "agent", "gemini");
+    cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(widget_of(data, 3, 1), "topics"),
+                         cJSON_CreateString(long_name));
+    /* A layout topic and a bar topic too long. */
+    cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(data, "topics"), cJSON_CreateString(long_name));
+    cJSON_ReplaceItemInObjectCaseSensitive(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(data, "bar"), 4),
+                                           "topic", cJSON_CreateString(long_name));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_tree(root, NULL));
+    cJSON_Delete(root);
+
+    const ds_layout_t *l = ds_model_layout(&s_m);
+    TEST_ASSERT_NOT_NULL(l);
+    assert_over_bounds(&l->screens[0].widgets[0], 0, 0);
+    TEST_ASSERT_EQUAL_STRING("", l->screens[0].widgets[0].type);
+    assert_over_bounds(&l->screens[1].widgets[2], 0, 2);
+    assert_over_bounds(&l->screens[1].widgets[3], 3, 2);
+    assert_over_bounds(&l->screens[1].widgets[1], 3, 0);
+    assert_over_bounds(&l->screens[3].widgets[0], 0, 0);
+    assert_over_bounds(&l->screens[3].widgets[1], 3, 0);
+    /* Their neighbours are untouched. */
+    TEST_ASSERT_TRUE(l->screens[0].widgets[1].available);
+    TEST_ASSERT_TRUE(l->screens[1].widgets[0].available);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_AGENT_CODEX, l->screens[3].widgets[2].agent);
+    TEST_ASSERT_EQUAL_INT(2, l->screens[3].widgets[1].size[1]);
+    /* The long layout topic is left out, the long bar topic gives an OTHER entry. */
+    TEST_ASSERT_EQUAL_INT(17, l->n_topics);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_BAR_OTHER, l->bar[4].kind);
+    TEST_ASSERT_EQUAL_STRING("", l->bar[4].topic);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_BAR_JIRA, l->bar[3].kind);
+
+    /* An unknown type keeps its own reason. */
+    root = load_tree("topic_layout_unavailable.json", &data);
+    set_option(widget_of(data, 0, 2), "agent", "gemini");
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_tree(root, NULL));
+    cJSON_Delete(root);
+    TEST_ASSERT_EQUAL_INT(DS_LAYOUT_REASON_UNKNOWN_TYPE, ds_model_layout(&s_m)->screens[0].widgets[2].reason);
+}
+
+/* A layout with a status other than ok or stale is skipped; the previous one stays. */
+static void test_layout_unavailable_status_ignored(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_unavailable.json", NULL));
+    const char *json = "{\"v\":1,\"type\":\"topic\",\"name\":\"layout\",\"state\":{\"status\":\"error\","
+                       "\"updated_at\":null,\"error\":{\"kind\":\"internal\",\"message\":\"x\"},\"data\":null}}";
+    ds_slot_mask_t changed = 1;
+    TEST_ASSERT_EQUAL_INT(DS_MSG_IGNORED, apply_text(json, &changed));
+    TEST_ASSERT_EQUAL_UINT64(0, changed);
+    TEST_ASSERT_EQUAL_INT(1, ds_model_layout(&s_m)->n_screens);
+}
+
+/* --- list arena (R4') ---------------------------------------------------------------- */
+
+/* A list topic with n items whose title and subtitle repeat ch (a UTF-8 character) k times. */
+static char *big_list(int n, const char *ch, int k)
+{
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddNumberToObject(root, "v", 1);
+    cJSON_AddStringToObject(root, "type", "topic");
+    cJSON_AddStringToObject(root, "name", "view.example.list");
+    cJSON *state = cJSON_AddObjectToObject(root, "state");
+    cJSON_AddStringToObject(state, "status", "ok");
+    cJSON *data = cJSON_AddObjectToObject(state, "data");
+    cJSON_AddStringToObject(data, "header", "Nagłówek");
+    cJSON *items = cJSON_AddArrayToObject(data, "items");
+    char text[400] = "";
+    for (int i = 0; i < k; i++) {
+        strcat(text, ch);
+    }
+    for (int i = 0; i < n; i++) {
+        cJSON *it = cJSON_CreateObject();
+        cJSON_AddStringToObject(it, "title", text);
+        cJSON_AddStringToObject(it, "subtitle", text);
+        cJSON_AddStringToObject(it, "icon", "star");
+        cJSON_AddStringToObject(it, "badge", "9");
+        cJSON *action = cJSON_AddObjectToObject(it, "action");
+        cJSON_AddStringToObject(action, "name", "example.open");
+        cJSON_AddObjectToObject(action, "params");
+        cJSON_AddItemToArray(items, it);
+    }
+    cJSON_AddNumberToObject(data, "count", n);
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    return json;
+}
+
+static void test_list_arena(void)
+{
+    apply_active_session();
+    apply_view_layout();
+
+    /* Fits: 20 items of 60 two-byte characters (2 × 121 B each): nothing trimmed. */
+    char *json = big_list(20, "\xc5\x82", 60);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_text(json, NULL));
+    cJSON_free(json);
+    const ds_view_list_t *list = ds_model_view_list(&s_m, "view.example.list");
+    TEST_ASSERT_EQUAL_INT(20, list->n_items);
+    TEST_ASSERT_EQUAL_size_t(120, strlen(ds_view_item_title(list, 19)));
+    TEST_ASSERT_TRUE(list->used <= DS_VIEW_LIST_ARENA);
+
+    /* Too much: 20 items of 96 four-byte characters (15 KB of text): every text trimmed
+     * evenly with "…", the exact fields and the header intact, all inside the arena. */
+    json = big_list(20, "\xf0\x9f\x98\x80", 96);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_text(json, NULL));
+    cJSON_free(json);
+    list = ds_model_view_list(&s_m, "view.example.list");
+    TEST_ASSERT_EQUAL_INT(20, list->n_items);
+    TEST_ASSERT_TRUE(list->used <= DS_VIEW_LIST_ARENA);
+    TEST_ASSERT_EQUAL_STRING("Nagłówek", ds_view_list_header(list));
+    for (int i = 0; i < 20; i++) {
+        const char *title = ds_view_item_title(list, i);
+        size_t n = strlen(title);
+        TEST_ASSERT_TRUE(n > 40);
+        TEST_ASSERT_EQUAL_STRING("\xe2\x80\xa6", title + n - 3);
+        TEST_ASSERT_EQUAL_STRING(title, ds_view_item_subtitle(list, i));
+        TEST_ASSERT_EQUAL_STRING("star", ds_view_item_icon(list, i));
+        TEST_ASSERT_EQUAL_STRING("9", ds_view_item_badge(list, i));
+        TEST_ASSERT_EQUAL_STRING("example.open", ds_view_item_action(list, i));
+        TEST_ASSERT_EQUAL_STRING("{}", ds_view_item_params(list, i));
+        /* Valid UTF-8: the cut is at a character boundary (4-byte emoji, then "…"). */
+        TEST_ASSERT_EQUAL_INT(0, (int)((n - 3) % 4));
+    }
 }
 
 /* --- slots ------------------------------------------------------------------- */
@@ -530,6 +691,9 @@ int main(void)
     RUN_TEST(test_parse_layout_unavailable_sample);
     RUN_TEST(test_parse_layout_zero_screens);
     RUN_TEST(test_layout_bounds_reject);
+    RUN_TEST(test_widget_over_bounds_unavailable);
+    RUN_TEST(test_layout_unavailable_status_ignored);
+    RUN_TEST(test_list_arena);
     RUN_TEST(test_view_samples_parse);
     RUN_TEST(test_view_before_slot_ignored);
     RUN_TEST(test_lock_keeps_layout_clears_views);

@@ -19,8 +19,10 @@
 
 /*
  * Topics visible outside active (TopicSpec.lock="visible" in the daemon's catalog.py).
- * Views are not, whatever their source: outside active a view is kept only as redacted
- * with its count, like any content.
+ * Views are not, whatever their source, deliberately: outside active a view is stored only
+ * as redacted with its count, even when its source is visible (e.g. view.weather.value).
+ * Fail-closed, since the display does not know a view's source policy; the daemon sends a
+ * snapshot on unlock, which fills the views again.
  */
 static bool kind_visible(ds_topic_kind_t kind)
 {
@@ -763,27 +765,30 @@ static int32_t parse_topic_data(ds_slot_t *s, const cJSON *data)
 /* --- topic state ------------------------------------------------------------ */
 
 /*
- * The layout into its slot, all or nothing: a status other than ok or stale, missing data
- * or a layout over the bounds leaves the previous one (logged layout_rejected). Then the
- * slots follow the layout; when their set changed, *changed is every slot.
+ * The layout into its slot, all or nothing (ds_model_set_layout): the previous layout stays
+ * on any failure, logged as layout_unavailable (status other than ok or stale, no data),
+ * layout_rejected (over a bound) or layout_no_memory. Then the slots follow the layout;
+ * when their set changed, *changed is every slot.
  */
 static bool apply_layout(ds_model_t *m, int i, ds_status_t status, const cJSON *data,
                          ds_slot_mask_t *changed)
 {
-    ds_layout_t *parsed = NULL;
-    if ((status == DS_ST_OK || status == DS_ST_STALE) && data != NULL) {
-        parsed = malloc(sizeof(*parsed));
-    }
-    if (parsed == NULL || !ds_layout_parse(parsed, data)) {
+    switch (ds_model_set_layout(m, status, data)) {
+    case DS_LAYOUT_OK:
+        break;
+    case DS_LAYOUT_UNAVAILABLE:
+        printf("ds: layout_unavailable\n");
+        return false;
+    case DS_LAYOUT_NO_MEMORY:
+        printf("ds: layout_no_memory\n");
+        return false;
+    case DS_LAYOUT_REJECTED:
         printf("ds: layout_rejected\n");
-        free(parsed);
+        return false;
+    case DS_LAYOUT_NO_SLOT:
+    default:
         return false;
     }
-    ds_slot_t *s = &m->slots[i];
-    ds_model_reset_topic(m, s->name);
-    s->meta->status = status;
-    memcpy(s->data, parsed, sizeof(*parsed));
-    free(parsed);
     *changed |= DS_SLOT_BIT(i);
     if (ds_model_follow_layout(m)) {
         *changed = DS_SLOT_MASK_ALL;
