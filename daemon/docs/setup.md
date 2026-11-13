@@ -404,7 +404,7 @@ The station's display is the `display/` directory of this repo (C on LVGL, in th
    ```
    A Chrome window in app mode, 800×480. The token reaches Chrome through the file `~/.local/state/zerknij/ui-start.html` (0600) with a redirect, not through process arguments. After every rebuild of the display it is enough to reload the window (Ctrl+R); no service restart needed.
 
-The display scrolls every 15 s (Start, Communication, Work, Claude, Music, Macros), a touch pauses scrolling for 60 s. While the computer is locked it shows only a dimmed clock.
+The display scrolls through the layout's screens every 15 s (the default layout's, see "Layout"), a touch pauses scrolling for 60 s. While the computer is locked it shows only a dimmed clock.
 
 ### Troubleshooting (display)
 
@@ -433,7 +433,7 @@ layout:
 
 - **Grid and placement.** `at: [column, row]` is the top-left cell (columns 0 to 5, rows 0 to 3), `size: [columns, rows]` the cells the widget covers; it must fit inside the 6×4 grid, and widgets of one screen must not overlap (touching is fine). Every widget has its `type`, `at` and `size`; `options` only where the table says so. A screen has `name`, `icon` and `widgets` (an empty list is allowed), and `color` is optional; `bar` and `screens` are both required.
 - **Colors** are `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan` and `orange`; **icons** are the names in `protocol/macro_icons.json`, the same as for macros.
-- **Bar counters.** A bar entry is one of `mail`, `chats` (Google Chat and Discord together), `messengers`, `jira`, `bitbucket`, or `{counter: <topic>}` for the `counter` view of a module's topic (`view.<topic>.counter`, "Declaring widgets and views" in `docs/modules.md`). An entry whose topic is off (or has no such view) is left out of the bar. The layout gives each counter the first screen with an available widget of its topic (what a tap on the counter shows), if any. Weather and the microphone are the bar's fixed part and not in `bar`.
+- **Bar counters.** A bar entry is one of `mail`, `chats` (Google Chat and Discord together), `messengers`, `jira`, `bitbucket`, or `{counter: <topic>}` for the `counter` view of a module's topic (`view.<topic>.counter`, "Views and widgets" in `docs/modules.md`). An entry whose topic is off (or has no such view) is left out of the bar. The layout gives each counter the first screen with an available widget of its topic (what a tap on the counter shows), if any. Weather and the microphone are the bar's fixed part and not in `bar`.
 - **A widget whose module is off** or whose `type` is unknown is not an error: the layout marks it unavailable (`module_off`, `unknown_type`). A `type: list`, `value` or `counter` with a `topic` that has no such view is likewise unavailable, not a config error.
 
 Widget types, sizes `columns×rows` (minimum and maximum) and options:
@@ -462,7 +462,7 @@ Widget types, sizes `columns×rows` (minimum and maximum) and options:
 | `value` | core | `view.<topic>.value` | `topic` (required) | 1×1 | 3×2 |
 | `counter` | core | `view.<topic>.counter` | `topic` (required) | 1×1 | 2×2 |
 
-The generic `list`, `value` and `counter` show a view a module declares for its topic. Today the weather module has a `value` view (`options: {topic: weather}`); the module template shows how a module declares one ("Declaring widgets and views" in `docs/modules.md`).
+The generic `list`, `value` and `counter` show a view a module declares for its topic. Today the weather module has a `value` view (`options: {topic: weather}`); the module template shows how a module declares one ("Views and widgets" in `docs/modules.md`).
 
 **Errors.** A mistake in `layout` stops `run` and shows in `doctor` as a config error with the place (`layout.screens.0.widgets.1`) and its text; an unknown key, a wrong type or a wrong option are reported like any other config error. The layout's own codes:
 
@@ -488,7 +488,7 @@ The generic `list`, `value` and `counter` show a view a module declares for its 
 | "Muzyka" (`music_note`) | `player`, `mic` |
 | "Makra" (`bolt`) | `macros` |
 
-With every widget of a screen present, each has its place from the screen's full arrangement (for "Start": four 3×2 quarters). With some missing, the remaining ones share the screen: one fills it (6×4), two are 3×4 each, three are 2×4 each, four are 3×2 each, in the screen's order; a widget is clamped to its maximum size, and when a share would be smaller than a widget's minimum the next larger arrangement is used with its extra places left empty. The topic `layout` of `uv run zerknij state layout` shows the result with every widget's topics and availability.
+With every widget of a screen present, each has its place from the screen's full arrangement (for "Start": four 3×2 quarters). With some missing, the remaining ones share the screen: one fills it (6×4), two are 3×4 each, three are 2×4 each, four are 3×2 each, in the screen's order; a widget is clamped to its maximum size, and when a share would be smaller than a widget's minimum the next larger arrangement is used with its extra places left empty, and when even the four-widget arrangement does not fit the minimums, the widgets keep their places from the screen's full arrangement. The topic `layout` of `uv run zerknij state layout` shows the result with every widget's topics and availability.
 
 Writing a `layout` key replaces the default: the screens, their order and the bar are then exactly what the key says, including widgets of modules that are off (unavailable, see above).
 
