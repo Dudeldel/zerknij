@@ -44,12 +44,14 @@ PL = load_texts("pl", MODULES)
 EN = load_texts("en", MODULES)
 VALIDATOR_FILES = [
     SRC / "config.py",
+    SRC / "layout" / "config.py",
     *sorted(SRC.glob("modules/*/config.py")),
     *sorted(SRC.glob("modules/*/secrets.py")),
     SRC / "modules" / "browser" / "watch.py",
 ]
 
 HTTPS = "https://example.com"
+LAYOUT_SCREEN = {"name": "A", "icon": "home", "widgets": []}
 ACCOUNT = {"email": "a@example.com"}
 MAIL = {"email": "a@example.com", "label": "A", "webmail": "gmail"}
 STANDUP = {"repos": ["/tmp"], "author_email": "a@example.com"}
@@ -81,6 +83,44 @@ CONFIG_CASES: dict[str, dict[str, Any]] = {
     "core.error.listen_not_local": {"api": {"listen": "10.0.0.5:8765"}},
     "core.error.ui_dir_absolute": {"ui": {"dir": "relative/dir"}},
     "core.error.unknown_key": {"nope": 1},
+    "core.error.layout_outside": {
+        "layout": {
+            "bar": [],
+            "screens": [
+                {**LAYOUT_SCREEN, "widgets": [{"type": "x", "at": [5, 0], "size": [2, 1]}]}
+            ],
+        }
+    },
+    "core.error.layout_overlap": {
+        "layout": {
+            "bar": [],
+            "screens": [
+                {
+                    **LAYOUT_SCREEN,
+                    "widgets": [
+                        {"type": "x", "at": [0, 0], "size": [1, 1]},
+                        {"type": "x", "at": [0, 0], "size": [1, 1]},
+                    ],
+                }
+            ],
+        }
+    },
+    "core.error.layout_screens": {"layout": {"bar": [], "screens": []}},
+    "core.error.layout_bar": {"layout": {"bar": ["nope"], "screens": [LAYOUT_SCREEN]}},
+    "core.error.layout_icon": {
+        "layout": {"bar": [], "screens": [{**LAYOUT_SCREEN, "icon": "nope"}]}
+    },
+    "core.error.layout_color": {
+        "layout": {"bar": [], "screens": [{**LAYOUT_SCREEN, "color": "nope"}]}
+    },
+    "core.error.layout_size": {
+        "layout": {
+            "bar": [],
+            "screens": [
+                {**LAYOUT_SCREEN, "widgets": [{"type": "cpu", "at": [0, 0], "size": [1, 1]}]}
+            ],
+        }
+    },
     "core.error.config_version": {"version": 3},
     "core.error.config_version_type": {"version": "2"},
     "atlassian.error.https_base_url": _jira(site="http://example.com"),

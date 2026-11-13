@@ -5,37 +5,39 @@
 #include "ds_samples.h"
 #include "model/ds_model.h"
 #include "model/ds_proto.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 static ds_model_t s_m;
-static ds_model_t s_zero;
 
 void setUp(void)
 {
-    memset(&s_zero, 0, sizeof(s_zero));
     memset(&s_m, 0x5a, sizeof(s_m));
     ds_model_init(&s_m);
 }
 
-void tearDown(void) {}
+void tearDown(void)
+{
+    ds_model_deinit(&s_m);
+}
 
 static void set_session(ds_status_t st, const char *state)
 {
-    s_m.meta[DS_T_SESSION].status = st;
-    strcpy(s_m.session.state, state);
+    ds_tm_meta(&s_m, "session")->status = st;
+    strcpy(DS_TM_SESSION(&s_m)->state, state);
 }
 
 static void test_init_is_empty(void)
 {
     for (int t = 0; t < DS_T__COUNT; t++) {
-        TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[t].status);
-        TEST_ASSERT_EQUAL_STRING("", s_m.meta[t].error);
-        TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[t].redacted_count);
-        TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[t]);
-        TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, (ds_topic_t)t));
+        TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status);
+        TEST_ASSERT_EQUAL_STRING("", ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->error);
+        TEST_ASSERT_EQUAL_INT32(-1, ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->redacted_count);
+        TEST_ASSERT_EQUAL_INT32(-1, (*ds_tm_count(&s_m, ds_topic_name((ds_topic_t)t))));
+        TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, ds_topic_name((ds_topic_t)t)));
     }
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.mail, &s_m.mail, sizeof(s_m.mail));
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.health, &s_m.health, sizeof(s_m.health));
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "mail"), "mail");
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "health"), "health");
     TEST_ASSERT_FALSE(s_m.connected);
     TEST_ASSERT_FALSE(ds_model_active(&s_m));
 }
@@ -59,44 +61,44 @@ static void test_active_needs_ok_and_active_state(void)
 static void test_clear_content_keeps_clock_session_weather(void)
 {
     set_session(DS_ST_OK, "active");
-    s_m.meta[DS_T_CLOCK].status = DS_ST_OK;
-    strcpy(s_m.clock.time, "09:41");
-    s_m.meta[DS_T_WEATHER].status = DS_ST_STALE;
-    strcpy(s_m.meta[DS_T_WEATHER].error, "Open-Meteo: HTTP 500");
-    s_m.weather.temp_c = 13.4;
-    s_m.meta[DS_T_MAIL].status = DS_ST_OK;
-    strcpy(s_m.meta[DS_T_MAIL].error, "x");
-    s_m.data_count[DS_T_MAIL] = 27;
-    s_m.mail.unread_total = 27;
-    strcpy(s_m.mail.messages[0].subject, "Faktura");
-    s_m.mail.n_messages = 1;
-    s_m.meta[DS_T_JIRA].status = DS_ST_REDACTED;
-    s_m.meta[DS_T_JIRA].redacted_count = 9;
-    s_m.meta[DS_T_HEALTH].status = DS_ST_OK;
-    strcpy(s_m.health.daemon.version, "0.1.0");
+    ds_tm_meta(&s_m, "clock")->status = DS_ST_OK;
+    strcpy(DS_TM_CLOCK(&s_m)->time, "09:41");
+    ds_tm_meta(&s_m, "weather")->status = DS_ST_STALE;
+    strcpy(ds_tm_meta(&s_m, "weather")->error, "Open-Meteo: HTTP 500");
+    DS_TM_WEATHER(&s_m)->temp_c = 13.4;
+    ds_tm_meta(&s_m, "mail")->status = DS_ST_OK;
+    strcpy(ds_tm_meta(&s_m, "mail")->error, "x");
+    (*ds_tm_count(&s_m, "mail")) = 27;
+    DS_TM_MAIL(&s_m)->unread_total = 27;
+    strcpy(DS_TM_MAIL(&s_m)->messages[0].subject, "Faktura");
+    DS_TM_MAIL(&s_m)->n_messages = 1;
+    ds_tm_meta(&s_m, "jira")->status = DS_ST_REDACTED;
+    ds_tm_meta(&s_m, "jira")->redacted_count = 9;
+    ds_tm_meta(&s_m, "health")->status = DS_ST_OK;
+    strcpy(DS_TM_HEALTH(&s_m)->daemon.version, "0.1.0");
     s_m.connected = true;
 
     ds_model_clear_content(&s_m);
 
     TEST_ASSERT_TRUE(ds_model_active(&s_m));
-    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_CLOCK].status);
-    TEST_ASSERT_EQUAL_STRING("09:41", s_m.clock.time);
-    TEST_ASSERT_EQUAL_INT(DS_ST_STALE, s_m.meta[DS_T_WEATHER].status);
-    TEST_ASSERT_EQUAL_STRING("Open-Meteo: HTTP 500", s_m.meta[DS_T_WEATHER].error);
-    TEST_ASSERT_TRUE(s_m.weather.temp_c == 13.4);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_tm_meta(&s_m, "clock")->status);
+    TEST_ASSERT_EQUAL_STRING("09:41", DS_TM_CLOCK(&s_m)->time);
+    TEST_ASSERT_EQUAL_INT(DS_ST_STALE, ds_tm_meta(&s_m, "weather")->status);
+    TEST_ASSERT_EQUAL_STRING("Open-Meteo: HTTP 500", ds_tm_meta(&s_m, "weather")->error);
+    TEST_ASSERT_TRUE(DS_TM_WEATHER(&s_m)->temp_c == 13.4);
     TEST_ASSERT_TRUE(s_m.connected);
 
     for (int t = 0; t < DS_T__COUNT; t++) {
         if (t == DS_T_CLOCK || t == DS_T_SESSION || t == DS_T_WEATHER) {
             continue;
         }
-        TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[t].status);
-        TEST_ASSERT_EQUAL_STRING("", s_m.meta[t].error);
-        TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[t].redacted_count);
-        TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, (ds_topic_t)t));
+        TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status);
+        TEST_ASSERT_EQUAL_STRING("", ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->error);
+        TEST_ASSERT_EQUAL_INT32(-1, ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->redacted_count);
+        TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, ds_topic_name((ds_topic_t)t)));
     }
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.mail, &s_m.mail, sizeof(s_m.mail));
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.health, &s_m.health, sizeof(s_m.health));
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "mail"), "mail");
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "health"), "health");
 }
 
 static void test_system_topic(void)
@@ -108,31 +110,31 @@ static void test_system_topic(void)
     TEST_ASSERT_EQUAL_INT(DS_T_HEALTH + 1, DS_T_SYSTEM);
 
     /* Content topic: cleared together with the others, the counter is always -1. */
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_SYSTEM]);
+    TEST_ASSERT_EQUAL_INT32(-1, (*ds_tm_count(&s_m, "system")));
     set_session(DS_ST_OK, "active");
-    s_m.meta[DS_T_SYSTEM].status = DS_ST_OK;
-    s_m.system.cpu_pct = 23;
-    s_m.system.cpu_history.n = 2;
-    s_m.system.cpu_history.v[1] = 23;
-    s_m.system.temp_present = true;
-    s_m.system.disk_present = true;
-    strcpy(s_m.system.disk_path, "/");
-    strcpy(s_m.system.top_cpu[0].name, "chrome");
-    s_m.system.n_top_cpu = 1;
-    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_SYSTEM));
+    ds_tm_meta(&s_m, "system")->status = DS_ST_OK;
+    DS_TM_SYSTEM(&s_m)->cpu_pct = 23;
+    DS_TM_SYSTEM(&s_m)->cpu_history.n = 2;
+    DS_TM_SYSTEM(&s_m)->cpu_history.v[1] = 23;
+    DS_TM_SYSTEM(&s_m)->temp_present = true;
+    DS_TM_SYSTEM(&s_m)->disk_present = true;
+    strcpy(DS_TM_SYSTEM(&s_m)->disk_path, "/");
+    strcpy(DS_TM_SYSTEM(&s_m)->top_cpu[0].name, "chrome");
+    DS_TM_SYSTEM(&s_m)->n_top_cpu = 1;
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, "system"));
 
     ds_model_clear_content(&s_m);
-    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_SYSTEM].status);
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_SYSTEM].redacted_count);
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_SYSTEM]);
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.system, &s_m.system, sizeof(s_m.system));
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_tm_meta(&s_m, "system")->status);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_tm_meta(&s_m, "system")->redacted_count);
+    TEST_ASSERT_EQUAL_INT32(-1, (*ds_tm_count(&s_m, "system")));
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "system"), "system");
 
     /* Resetting a single topic does not touch its neighbors. */
-    s_m.mic.muted = true;
-    s_m.system.cpu_pct = 5;
-    ds_model_reset_topic(&s_m, DS_T_SYSTEM);
-    TEST_ASSERT_TRUE(s_m.mic.muted);
-    TEST_ASSERT_EQUAL_INT32(0, s_m.system.cpu_pct);
+    DS_TM_MIC(&s_m)->muted = true;
+    DS_TM_SYSTEM(&s_m)->cpu_pct = 5;
+    ds_model_reset_topic(&s_m, "system");
+    TEST_ASSERT_TRUE(DS_TM_MIC(&s_m)->muted);
+    TEST_ASSERT_EQUAL_INT32(0, DS_TM_SYSTEM(&s_m)->cpu_pct);
 }
 
 /* Daemon samples: the system topic is redacted on lock, and health knows it. */
@@ -143,17 +145,17 @@ static void test_system_in_samples(void)
     TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, ds_proto_apply(&s_m, json, strlen(json), NULL, NULL, NULL));
     free(json);
     TEST_ASSERT_FALSE(ds_model_active(&s_m));
-    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_SYSTEM].status);
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_SYSTEM].redacted_count);
-    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_SYSTEM));
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.system, &s_m.system, sizeof(s_m.system));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, ds_tm_meta(&s_m, "system")->status);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_tm_meta(&s_m, "system")->redacted_count);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, "system"));
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "system"), "system");
 
     json = ds_samples_load("topic_health_ok.json");
     TEST_ASSERT_NOT_NULL(json);
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, ds_proto_apply(&s_m, json, strlen(json), NULL, NULL, NULL));
     free(json);
-    TEST_ASSERT_TRUE(s_m.health.sources[DS_T_SYSTEM].present);
-    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.health.sources[DS_T_SYSTEM].status);
+    TEST_ASSERT_TRUE(DS_TM_HEALTH(&s_m)->sources[DS_T_SYSTEM].present);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, DS_TM_HEALTH(&s_m)->sources[DS_T_SYSTEM].status);
 }
 
 static void test_discord_topic(void)
@@ -164,26 +166,26 @@ static void test_discord_topic(void)
     TEST_ASSERT_EQUAL_INT(DS_T_DISCORD, t);
     TEST_ASSERT_EQUAL_INT(DS_T_SYSTEM + 1, DS_T_DISCORD);
     TEST_ASSERT_EQUAL_INT(DS_T_DISCORD + 1, DS_T_CODEX_SESSIONS);
-    TEST_ASSERT_TRUE((DS_CONTENT_MASK & DS_TOPIC_BIT(DS_T_DISCORD)) != 0);
+    TEST_ASSERT_TRUE((ds_model_content_mask(&s_m) & DS_TM_BIT(&s_m, DS_T_DISCORD)) != 0);
 
     /* Content topic: cleared together with the others. */
     set_session(DS_ST_OK, "active");
-    s_m.meta[DS_T_DISCORD].status = DS_ST_OK;
-    s_m.data_count[DS_T_DISCORD] = 5;
-    s_m.discord.running = true;
-    s_m.discord.unread = 5;
-    strcpy(s_m.discord.conversations[0].name, "Rozmowa");
-    strcpy(s_m.discord.conversations[0].last.text, "tekst");
-    s_m.discord.conversations[0].last.present = true;
-    s_m.discord.n_conversations = 1;
-    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, DS_T_DISCORD));
+    ds_tm_meta(&s_m, "discord")->status = DS_ST_OK;
+    (*ds_tm_count(&s_m, "discord")) = 5;
+    DS_TM_DISCORD(&s_m)->running = true;
+    DS_TM_DISCORD(&s_m)->unread = 5;
+    strcpy(DS_TM_DISCORD(&s_m)->conversations[0].name, "Rozmowa");
+    strcpy(DS_TM_DISCORD(&s_m)->conversations[0].last.text, "tekst");
+    DS_TM_DISCORD(&s_m)->conversations[0].last.present = true;
+    DS_TM_DISCORD(&s_m)->n_conversations = 1;
+    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, "discord"));
 
     ds_model_clear_content(&s_m);
-    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_DISCORD].status);
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_DISCORD].redacted_count);
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_DISCORD]);
-    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_DISCORD));
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.discord, &s_m.discord, sizeof(s_m.discord));
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_tm_meta(&s_m, "discord")->status);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_tm_meta(&s_m, "discord")->redacted_count);
+    TEST_ASSERT_EQUAL_INT32(-1, (*ds_tm_count(&s_m, "discord")));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, "discord"));
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "discord"), "discord");
 }
 
 /* Daemon samples: discord redacted with a counter on lock, and health knows it. */
@@ -194,17 +196,17 @@ static void test_discord_in_samples(void)
     TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, ds_proto_apply(&s_m, json, strlen(json), NULL, NULL, NULL));
     free(json);
     TEST_ASSERT_FALSE(ds_model_active(&s_m));
-    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, s_m.meta[DS_T_DISCORD].status);
-    TEST_ASSERT_EQUAL_INT32(5, s_m.meta[DS_T_DISCORD].redacted_count);
-    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, DS_T_DISCORD));
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.discord, &s_m.discord, sizeof(s_m.discord));
+    TEST_ASSERT_EQUAL_INT(DS_ST_REDACTED, ds_tm_meta(&s_m, "discord")->status);
+    TEST_ASSERT_EQUAL_INT32(5, ds_tm_meta(&s_m, "discord")->redacted_count);
+    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, "discord"));
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "discord"), "discord");
 
     json = ds_samples_load("topic_health_ok.json");
     TEST_ASSERT_NOT_NULL(json);
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, ds_proto_apply(&s_m, json, strlen(json), NULL, NULL, NULL));
     free(json);
-    TEST_ASSERT_TRUE(s_m.health.sources[DS_T_DISCORD].present);
-    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.health.sources[DS_T_DISCORD].status);
+    TEST_ASSERT_TRUE(DS_TM_HEALTH(&s_m)->sources[DS_T_DISCORD].present);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, DS_TM_HEALTH(&s_m)->sources[DS_T_DISCORD].status);
 }
 
 /* Codex topics: bits 18 and 19, the last ones before DS_T__COUNT (20). */
@@ -214,7 +216,7 @@ static void test_codex_topics(void)
     TEST_ASSERT_EQUAL_INT(19, DS_T_CODEX_USAGE);
     TEST_ASSERT_EQUAL_INT(20, DS_T__COUNT);
     TEST_ASSERT_EQUAL_INT(DS_T_CODEX_USAGE + 1, DS_T__COUNT);
-    TEST_ASSERT_EQUAL_HEX32(0xFFFFFu, DS_ALL_MASK);
+    TEST_ASSERT_EQUAL_HEX64(0xFFFFFu, ds_tm_known_mask(&s_m));
     TEST_ASSERT_EQUAL_STRING("codex_sessions", ds_topic_name(DS_T_CODEX_SESSIONS));
     TEST_ASSERT_EQUAL_STRING("codex_usage", ds_topic_name(DS_T_CODEX_USAGE));
     ds_topic_t t = DS_T_MAIL;
@@ -222,95 +224,95 @@ static void test_codex_topics(void)
     TEST_ASSERT_EQUAL_INT(DS_T_CODEX_SESSIONS, t);
     TEST_ASSERT_TRUE(ds_topic_from_name("codex_usage", &t));
     TEST_ASSERT_EQUAL_INT(DS_T_CODEX_USAGE, t);
-    TEST_ASSERT_TRUE((DS_CONTENT_MASK & DS_TOPIC_BIT(DS_T_CODEX_SESSIONS)) != 0);
-    TEST_ASSERT_TRUE((DS_CONTENT_MASK & DS_TOPIC_BIT(DS_T_CODEX_USAGE)) != 0);
+    TEST_ASSERT_TRUE((ds_model_content_mask(&s_m) & DS_TM_BIT(&s_m, DS_T_CODEX_SESSIONS)) != 0);
+    TEST_ASSERT_TRUE((ds_model_content_mask(&s_m) & DS_TM_BIT(&s_m, DS_T_CODEX_USAGE)) != 0);
 }
 
 static void fill_codex(void)
 {
-    s_m.meta[DS_T_CODEX_SESSIONS].status = DS_ST_OK;
-    s_m.data_count[DS_T_CODEX_SESSIONS] = 2;
-    strcpy(s_m.codex_sessions.sessions[0].id, "s1");
-    strcpy(s_m.codex_sessions.sessions[0].project, "demo-cli");
-    s_m.codex_sessions.n_sessions = 2;
-    s_m.meta[DS_T_CODEX_USAGE].status = DS_ST_STALE;
-    s_m.codex_usage.five_hour.present = true;
-    s_m.codex_usage.five_hour.used_pct = 12.0;
-    s_m.codex_usage.weekly.resets_at = 1791500000;
-    s_m.meta[DS_T_CLAUDE_USAGE].status = DS_ST_OK;
-    s_m.claude_usage.five_hour.present = true;
+    ds_tm_meta(&s_m, "codex_sessions")->status = DS_ST_OK;
+    (*ds_tm_count(&s_m, "codex_sessions")) = 2;
+    strcpy(DS_TM_CODEX_SESSIONS(&s_m)->sessions[0].id, "s1");
+    strcpy(DS_TM_CODEX_SESSIONS(&s_m)->sessions[0].project, "demo-cli");
+    DS_TM_CODEX_SESSIONS(&s_m)->n_sessions = 2;
+    ds_tm_meta(&s_m, "codex_usage")->status = DS_ST_STALE;
+    DS_TM_CODEX_USAGE(&s_m)->five_hour.present = true;
+    DS_TM_CODEX_USAGE(&s_m)->five_hour.used_pct = 12.0;
+    DS_TM_CODEX_USAGE(&s_m)->weekly.resets_at = 1791500000;
+    ds_tm_meta(&s_m, "claude_usage")->status = DS_ST_OK;
+    DS_TM_CLAUDE_USAGE(&s_m)->five_hour.present = true;
 }
 
 static void test_codex_reset_and_clear(void)
 {
     set_session(DS_ST_OK, "active");
     fill_codex();
-    TEST_ASSERT_EQUAL_INT32(2, ds_model_count(&s_m, DS_T_CODEX_SESSIONS));
-    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CODEX_USAGE));
+    TEST_ASSERT_EQUAL_INT32(2, ds_model_count(&s_m, "codex_sessions"));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, "codex_usage"));
 
     /* Reset of one topic leaves the other agent's data. */
-    ds_model_reset_topic(&s_m, DS_T_CODEX_SESSIONS);
-    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_CODEX_SESSIONS].status);
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_CODEX_SESSIONS]);
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_sessions, &s_m.codex_sessions, sizeof(s_m.codex_sessions));
-    TEST_ASSERT_EQUAL_INT(DS_ST_STALE, s_m.meta[DS_T_CODEX_USAGE].status);
-    TEST_ASSERT_TRUE(s_m.codex_usage.five_hour.present);
+    ds_model_reset_topic(&s_m, "codex_sessions");
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_tm_meta(&s_m, "codex_sessions")->status);
+    TEST_ASSERT_EQUAL_INT32(-1, (*ds_tm_count(&s_m, "codex_sessions")));
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "codex_sessions"), "codex_sessions");
+    TEST_ASSERT_EQUAL_INT(DS_ST_STALE, ds_tm_meta(&s_m, "codex_usage")->status);
+    TEST_ASSERT_TRUE(DS_TM_CODEX_USAGE(&s_m)->five_hour.present);
 
-    ds_model_reset_topic(&s_m, DS_T_CODEX_USAGE);
-    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_CODEX_USAGE].status);
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage));
-    TEST_ASSERT_TRUE(s_m.claude_usage.five_hour.present);
+    ds_model_reset_topic(&s_m, "codex_usage");
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_tm_meta(&s_m, "codex_usage")->status);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "codex_usage"), "codex_usage");
+    TEST_ASSERT_TRUE(DS_TM_CLAUDE_USAGE(&s_m)->five_hour.present);
 
     /* Clear of the content zeroes both Codex topics. */
     fill_codex();
     ds_model_clear_content(&s_m);
-    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_CODEX_SESSIONS].status);
-    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_CODEX_USAGE].status);
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.meta[DS_T_CODEX_SESSIONS].redacted_count);
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_CODEX_SESSIONS]);
-    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_CODEX_SESSIONS));
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_sessions, &s_m.codex_sessions, sizeof(s_m.codex_sessions));
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage));
-    TEST_ASSERT_EQUAL_MEMORY(&s_zero.claude_usage, &s_m.claude_usage, sizeof(s_m.claude_usage));
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_tm_meta(&s_m, "codex_sessions")->status);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_tm_meta(&s_m, "codex_usage")->status);
+    TEST_ASSERT_EQUAL_INT32(-1, ds_tm_meta(&s_m, "codex_sessions")->redacted_count);
+    TEST_ASSERT_EQUAL_INT32(-1, (*ds_tm_count(&s_m, "codex_sessions")));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, "codex_sessions"));
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "codex_sessions"), "codex_sessions");
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "codex_usage"), "codex_usage");
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "claude_usage"), "claude_usage");
 }
 
 static void test_reset_topic_only_that_topic(void)
 {
-    s_m.meta[DS_T_CHAT].status = DS_ST_OK;
-    s_m.chat.unread_total = 6;
-    s_m.data_count[DS_T_CHAT] = 6;
-    s_m.meta[DS_T_MAIL].status = DS_ST_OK;
-    s_m.mail.unread_total = 3;
+    ds_tm_meta(&s_m, "chat")->status = DS_ST_OK;
+    DS_TM_CHAT(&s_m)->unread_total = 6;
+    (*ds_tm_count(&s_m, "chat")) = 6;
+    ds_tm_meta(&s_m, "mail")->status = DS_ST_OK;
+    DS_TM_MAIL(&s_m)->unread_total = 3;
 
-    ds_model_reset_topic(&s_m, DS_T_CHAT);
+    ds_model_reset_topic(&s_m, "chat");
 
-    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, s_m.meta[DS_T_CHAT].status);
-    TEST_ASSERT_EQUAL_INT32(0, s_m.chat.unread_total);
-    TEST_ASSERT_EQUAL_INT32(-1, s_m.data_count[DS_T_CHAT]);
-    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_MAIL].status);
-    TEST_ASSERT_EQUAL_INT32(3, s_m.mail.unread_total);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_tm_meta(&s_m, "chat")->status);
+    TEST_ASSERT_EQUAL_INT32(0, DS_TM_CHAT(&s_m)->unread_total);
+    TEST_ASSERT_EQUAL_INT32(-1, (*ds_tm_count(&s_m, "chat")));
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_tm_meta(&s_m, "mail")->status);
+    TEST_ASSERT_EQUAL_INT32(3, DS_TM_MAIL(&s_m)->unread_total);
 
     /* A topic outside the range changes nothing. */
-    ds_model_reset_topic(&s_m, DS_T__COUNT);
-    TEST_ASSERT_EQUAL_INT32(3, s_m.mail.unread_total);
+    ds_model_reset_topic(&s_m, ds_topic_name((ds_topic_t)(DS_T__COUNT)));
+    TEST_ASSERT_EQUAL_INT32(3, DS_TM_MAIL(&s_m)->unread_total);
 }
 
 static void test_count_by_status(void)
 {
-    s_m.data_count[DS_T_MAIL] = 27;
-    s_m.meta[DS_T_MAIL].redacted_count = 5;
+    (*ds_tm_count(&s_m, "mail")) = 27;
+    ds_tm_meta(&s_m, "mail")->redacted_count = 5;
 
-    s_m.meta[DS_T_MAIL].status = DS_ST_OK;
-    TEST_ASSERT_EQUAL_INT32(27, ds_model_count(&s_m, DS_T_MAIL));
-    s_m.meta[DS_T_MAIL].status = DS_ST_STALE;
-    TEST_ASSERT_EQUAL_INT32(27, ds_model_count(&s_m, DS_T_MAIL));
-    s_m.meta[DS_T_MAIL].status = DS_ST_REDACTED;
-    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, DS_T_MAIL));
-    s_m.meta[DS_T_MAIL].status = DS_ST_ERROR;
-    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_MAIL));
-    s_m.meta[DS_T_MAIL].status = DS_ST_DISABLED;
-    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T_MAIL));
-    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, DS_T__COUNT));
+    ds_tm_meta(&s_m, "mail")->status = DS_ST_OK;
+    TEST_ASSERT_EQUAL_INT32(27, ds_model_count(&s_m, "mail"));
+    ds_tm_meta(&s_m, "mail")->status = DS_ST_STALE;
+    TEST_ASSERT_EQUAL_INT32(27, ds_model_count(&s_m, "mail"));
+    ds_tm_meta(&s_m, "mail")->status = DS_ST_REDACTED;
+    TEST_ASSERT_EQUAL_INT32(5, ds_model_count(&s_m, "mail"));
+    ds_tm_meta(&s_m, "mail")->status = DS_ST_ERROR;
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, "mail"));
+    ds_tm_meta(&s_m, "mail")->status = DS_ST_DISABLED;
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, "mail"));
+    TEST_ASSERT_EQUAL_INT32(-1, ds_model_count(&s_m, ds_topic_name((ds_topic_t)(DS_T__COUNT))));
 }
 
 static void test_topic_names_round_trip(void)

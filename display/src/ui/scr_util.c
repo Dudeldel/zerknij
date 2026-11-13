@@ -199,8 +199,9 @@ void ds_scr_refresh(lv_obj_t *owner, ds_topic_t t)
 
 int64_t ds_scr_now(const ds_model_t *m)
 {
-    if (m != NULL && m->clock.epoch > 0) {
-        return m->clock.epoch;
+    const ds_clock_t *clock = m != NULL ? ds_model_clock(m, "clock") : NULL;
+    if (clock != NULL && clock->epoch > 0) {
+        return clock->epoch;
     }
     return ds_platform_epoch();
 }
@@ -265,7 +266,8 @@ int32_t ds_scr_local_day(const ds_model_t *m, int64_t epoch)
 int32_t ds_scr_today(const ds_model_t *m)
 {
     int32_t d = 0;
-    if (m != NULL && ds_scr_date_days(m->clock.date, &d)) {
+    const ds_clock_t *clock = m != NULL ? ds_model_clock(m, "clock") : NULL;
+    if (clock != NULL && ds_scr_date_days(clock->date, &d)) {
         return d;
     }
     return ds_scr_local_day(m, ds_scr_now(m));

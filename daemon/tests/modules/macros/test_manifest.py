@@ -2,7 +2,7 @@
 
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.contracts.browser import BROWSER_TABS
-from zerknij.core.modules import EventSpec, TopicSpec
+from zerknij.core.modules import DefaultPlacement, EventSpec, TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.macros import MODULE
 from zerknij.modules.macros.config import MACROS_SECTION, MacrosSection
@@ -33,3 +33,12 @@ def test_manifest() -> None:
 def test_registered() -> None:
     # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
     assert MODULE in BUILTIN_MODULES
+
+
+def test_manifest_widgets() -> None:
+    assert [
+        (w.type, w.topics({}), w.min_size, w.max_size, w.options, w.defaults)
+        for w in MODULE.widgets
+    ] == [
+        ("macros", ("macros",), (2, 2), (6, 4), None, (DefaultPlacement("macros", 0),)),
+    ]

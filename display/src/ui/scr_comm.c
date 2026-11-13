@@ -99,9 +99,10 @@ static void sender_name(char *out, size_t cap, const char *from)
 
 static const char *account_label(const ds_model_t *m, const char *account_id)
 {
-    for (uint8_t i = 0; i < m->mail.n_accounts; i++) {
-        if (strcmp(m->mail.accounts[i].id, account_id) == 0) {
-            return m->mail.accounts[i].label;
+    const ds_mail_t *mail = ds_model_mail(m, "mail");
+    for (uint8_t i = 0; mail != NULL && i < mail->n_accounts; i++) {
+        if (strcmp(mail->accounts[i].id, account_id) == 0) {
+            return mail->accounts[i].label;
         }
     }
     return "";
@@ -161,10 +162,11 @@ static void on_mail_row(lv_event_t *e)
     lv_obj_t *row = lv_event_get_current_target(e);
     uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     const ds_model_t *m = ds_ui_model();
-    if (m == NULL || i >= m->mail.n_messages || m->mail.messages[i].id[0] == '\0') {
+    const ds_mail_t *mail = m != NULL ? ds_model_mail(m, "mail") : NULL;
+    if (mail == NULL || i >= mail->n_messages || mail->messages[i].id[0] == '\0') {
         return;
     }
-    char *params = ds_scr_params1("id", m->mail.messages[i].id);
+    char *params = ds_scr_params1("id", mail->messages[i].id);
     ds_scr_action(row, DS_SCR_BUSY_DISABLE, "mail.open", params, done_for(row));
     cJSON_free(params);
 }
@@ -174,10 +176,11 @@ static void on_chat_row(lv_event_t *e)
     lv_obj_t *row = lv_event_get_current_target(e);
     uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     const ds_model_t *m = ds_ui_model();
-    if (m == NULL || i >= m->chat.n_spaces || m->chat.spaces[i].id[0] == '\0') {
+    const ds_chat_t *chat = m != NULL ? ds_model_chat(m, "chat") : NULL;
+    if (chat == NULL || i >= chat->n_spaces || chat->spaces[i].id[0] == '\0') {
         return;
     }
-    char *params = ds_scr_params1("id", m->chat.spaces[i].id);
+    char *params = ds_scr_params1("id", chat->spaces[i].id);
     ds_scr_action(row, DS_SCR_BUSY_DISABLE, "chat.open", params, done_for(row));
     cJSON_free(params);
 }
@@ -187,8 +190,9 @@ static void on_discord_row(lv_event_t *e)
     lv_obj_t *row = lv_event_get_current_target(e);
     uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     const ds_model_t *m = ds_ui_model();
+    const ds_discord_t *discord = m != NULL ? ds_model_discord(m, "discord") : NULL;
     /* The conversation is gone or Discord disappeared from the bus: nothing to bring up. */
-    if (m == NULL || !m->discord.running || i >= m->discord.n_conversations) {
+    if (discord == NULL || !discord->running || i >= discord->n_conversations) {
         return;
     }
     ds_scr_action(row, DS_SCR_BUSY_DISABLE, "discord.open", "{}", done_for(row));
@@ -198,7 +202,8 @@ static void on_discord_row(lv_event_t *e)
 
 static void add_mail_row(lv_obj_t *list, const ds_model_t *m, uint32_t i, bool with_account)
 {
-    const ds_mail_message_t *msg = &m->mail.messages[i];
+    /* Called for an existing message only (fill_mail). */
+    const ds_mail_message_t *msg = &ds_model_mail(m, "mail")->messages[i];
     lv_obj_t *row = ds_scr_action_row(list, msg->id[0] != '\0', on_mail_row, i);
     char name[DS_STR_TEXT];
     sender_name(name, sizeof(name), msg->from);
@@ -246,14 +251,15 @@ static void fill_conversation_row(lv_obj_t *row, const char *icon, uint32_t colo
 
 static void add_chat_row(lv_obj_t *list, const ds_model_t *m, uint32_t i)
 {
-    const ds_chat_space_t *sp = &m->chat.spaces[i];
+    /* Rows from ds_chats_build: only for a topic with data. */
+    const ds_chat_space_t *sp = &ds_model_chat(m, "chat")->spaces[i];
     lv_obj_t *row = ds_scr_action_row(list, sp->id[0] != '\0', on_chat_row, i);
     fill_conversation_row(row, DS_ICON_CHAT, DS_C_CHAT, sp->name, sp->unread, &sp->last);
 }
 
 static void add_discord_row(lv_obj_t *list, const ds_model_t *m, uint32_t i)
 {
-    const ds_discord_conversation_t *c = &m->discord.conversations[i];
+    const ds_discord_conversation_t *c = &ds_model_discord(m, "discord")->conversations[i];
     lv_obj_t *row = ds_scr_action_row(list, true, on_discord_row, i);
     fill_conversation_row(row, DS_ICON_DISCORD, DS_C_DISCORD, c->name, c->unread, &c->last);
 }
@@ -261,7 +267,8 @@ static void add_discord_row(lv_obj_t *list, const ds_model_t *m, uint32_t i)
 static void fill_mail(lv_obj_t *list, const ds_model_t *m, uint32_t max, bool with_account)
 {
     int32_t y = ds_scr_list_begin(list);
-    uint32_t n = m->mail.n_messages < max ? m->mail.n_messages : max;
+    const ds_mail_t *mail = ds_model_mail(m, "mail");
+    uint32_t n = mail == NULL ? 0 : mail->n_messages < max ? mail->n_messages : max;
     for (uint32_t i = 0; i < n; i++) {
         add_mail_row(list, m, i, with_account);
     }
@@ -323,7 +330,8 @@ static void fill_modal(const ds_model_t *m)
     bool stale = view == DS_VIEW_STALE;
     lv_obj_set_hidden(s_comm.modal_note, !stale);
     if (stale) {
-        const char *msg = m->meta[t].error[0] != '\0' ? m->meta[t].error : "Brak szczegółów";
+        const ds_topic_meta_t *meta = ds_model_meta(m, ds_topic_name(t));
+        const char *msg = meta->error[0] != '\0' ? meta->error : "Brak szczegółów";
         ds_scr_note(s_comm.modal_note, DS_ICON_HISTORY, "Dane nieaktualne", msg);
     }
     if (s_comm.modal == MODAL_MAIL) {
@@ -428,7 +436,7 @@ static void create_msgr(msgr_t *x, lv_obj_t *parent, const char *name, const cha
 static void update_msgr(msgr_t *x, const ds_model_t *m, const ds_messenger_app_t *a)
 {
     ds_topic_view_t view = ds_scr_panel_update(&x->panel, m);
-    bool data = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
+    bool data = a != NULL && (view == DS_VIEW_DATA || view == DS_VIEW_STALE);
     lv_obj_set_hidden(x->stale, view != DS_VIEW_STALE);
     ds_badge_set(x->badge, data ? a->unread : 0);
     if (!data) {
@@ -502,7 +510,8 @@ static void create(lv_obj_t *tile)
 static void update_mail(const ds_model_t *m)
 {
     ds_topic_view_t view = ds_scr_panel_update(&s_comm.mail, m);
-    ds_scr_header_set(&s_comm.mail_head, view, m->mail.unread_total);
+    const ds_mail_t *mail = ds_model_mail(m, "mail");
+    ds_scr_header_set(&s_comm.mail_head, view, mail != NULL ? mail->unread_total : 0);
     bool data = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
     if (data) {
         fill_mail(s_comm.mail_list, m, TILE_ROWS, false);
@@ -539,28 +548,30 @@ static void update_chats(const ds_model_t *m)
     }
 }
 
-static void update(const ds_model_t *m, uint32_t changed)
+static void update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     if (s_comm.tile == NULL || m == NULL) {
         return;
     }
-    if (changed & DS_TOPIC_BIT(DS_T_MAIL)) {
+    if (changed & ds_model_mask(m, "mail")) {
         update_mail(m);
     }
-    if (changed & (DS_TOPIC_BIT(DS_T_CHAT) | DS_TOPIC_BIT(DS_T_DISCORD))) {
+    if (changed & (ds_model_mask(m, "chat") | ds_model_mask(m, "discord"))) {
         update_chats(m);
     }
-    if (changed & DS_TOPIC_BIT(DS_T_MESSENGERS)) {
-        update_msgr(&s_comm.msgr[0], m, &m->messengers.messenger);
-        update_msgr(&s_comm.msgr[1], m, &m->messengers.whatsapp);
+    if (changed & ds_model_mask(m, "messengers")) {
+        const ds_messengers_t *ms = ds_model_messengers(m, "messengers");
+        update_msgr(&s_comm.msgr[0], m, ms != NULL ? &ms->messenger : NULL);
+        update_msgr(&s_comm.msgr[1], m, ms != NULL ? &ms->whatsapp : NULL);
     }
 }
+
+static const char *const k_topics[] = {"mail", "chat", "discord", "messengers", NULL};
 
 static const ds_screen_ops_t k_ops = {
     create,
     update,
-    DS_TOPIC_BIT(DS_T_MAIL) | DS_TOPIC_BIT(DS_T_CHAT) | DS_TOPIC_BIT(DS_T_DISCORD) |
-        DS_TOPIC_BIT(DS_T_MESSENGERS),
+    k_topics,
 };
 
 const ds_screen_ops_t *ds_scr_comm_ops(void)

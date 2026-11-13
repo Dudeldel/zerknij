@@ -8,11 +8,14 @@ from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.contracts.browser import URL_OPENER
 from zerknij.core.checks import Check
 from zerknij.core.modules import (
+    DefaultPlacement,
     Module,
     ModuleConfigError,
     ModuleContext,
     ModuleParts,
     TopicSpec,
+    WidgetSpec,
+    fixed_topics,
 )
 from zerknij.core.supervisor import PollingSource
 from zerknij.modules.atlassian.bitbucket import (
@@ -149,6 +152,22 @@ MODULE: Module[AtlassianSection, AtlassianSecrets] = Module(
     topics=(
         TopicSpec("jira", JiraData, lock="counter", count=_jira_count),
         TopicSpec("bitbucket", BitbucketData, lock="counter", count=_bitbucket_count),
+    ),
+    widgets=(
+        WidgetSpec(
+            "jira",
+            fixed_topics("jira"),
+            (2, 3),
+            (6, 4),
+            defaults=(DefaultPlacement("work", 0),),
+        ),
+        WidgetSpec(
+            "bitbucket",
+            fixed_topics("bitbucket"),
+            (2, 3),
+            (6, 4),
+            defaults=(DefaultPlacement("work", 1),),
+        ),
     ),
     requires=(URL_OPENER,),
     provides=(JIRA_SEARCH, BRANCH_INFO),

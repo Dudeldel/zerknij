@@ -12,6 +12,7 @@
 #include "cJSON.h"
 #include "ds_samples.h"
 #include "model/ds_proto.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 #define ROUNDS_PER_FILE 250
@@ -20,7 +21,6 @@
 static ds_model_t s_active;
 static ds_model_t s_locked;
 static ds_model_t s_m;
-static ds_model_t s_zero;
 static uint32_t s_seed = 777u;
 
 void setUp(void) {}
@@ -120,28 +120,28 @@ static bool nul_terminated(const char *s, size_t cap)
 static void check_invariants(const char *what)
 {
     /* Texts always NUL-terminated. */
-    TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.session.state, sizeof(s_m.session.state)), what);
-    TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.clock.time, sizeof(s_m.clock.time)), what);
+    TEST_ASSERT_TRUE_MESSAGE(nul_terminated(DS_TM_SESSION(&s_m)->state, sizeof(DS_TM_SESSION(&s_m)->state)), what);
+    TEST_ASSERT_TRUE_MESSAGE(nul_terminated(DS_TM_CLOCK(&s_m)->time, sizeof(DS_TM_CLOCK(&s_m)->time)), what);
     for (int i = 0; i < DS_MAX_ITEMS; i++) {
-        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.mail.messages[i].subject, DS_STR_TEXT), what);
-        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.jira.issues[i].key, DS_STR_ID), what);
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(DS_TM_MAIL(&s_m)->messages[i].subject, DS_STR_TEXT), what);
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(DS_TM_JIRA(&s_m)->issues[i].key, DS_STR_ID), what);
     }
-    TEST_ASSERT_TRUE_MESSAGE(s_m.mail.n_messages <= DS_MAX_ITEMS, what);
-    TEST_ASSERT_TRUE_MESSAGE(s_m.weather.n_hours <= DS_MAX_HOURS, what);
-    TEST_ASSERT_TRUE_MESSAGE(s_m.macros.n_macros <= DS_MAX_MACROS, what);
-    TEST_ASSERT_TRUE_MESSAGE(s_m.macros.n_favorites <= DS_MAX_FAVORITES, what);
+    TEST_ASSERT_TRUE_MESSAGE(DS_TM_MAIL(&s_m)->n_messages <= DS_MAX_ITEMS, what);
+    TEST_ASSERT_TRUE_MESSAGE(DS_TM_WEATHER(&s_m)->n_hours <= DS_MAX_HOURS, what);
+    TEST_ASSERT_TRUE_MESSAGE(DS_TM_MACROS(&s_m)->n_macros <= DS_MAX_MACROS, what);
+    TEST_ASSERT_TRUE_MESSAGE(DS_TM_MACROS(&s_m)->n_favorites <= DS_MAX_FAVORITES, what);
     for (int i = 0; i < DS_MAX_MACROS; i++) {
-        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.macros.macros[i].icon, DS_STR_MACRO_LOOK), what);
-        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.macros.macros[i].color, DS_STR_MACRO_LOOK), what);
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(DS_TM_MACROS(&s_m)->macros[i].icon, DS_STR_MACRO_LOOK), what);
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(DS_TM_MACROS(&s_m)->macros[i].color, DS_STR_MACRO_LOOK), what);
     }
     for (int i = 0; i < DS_MAX_FAVORITES; i++) {
-        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(s_m.macros.favorites[i], DS_STR_MACRO_ID), what);
+        TEST_ASSERT_TRUE_MESSAGE(nul_terminated(DS_TM_MACROS(&s_m)->favorites[i], DS_STR_MACRO_ID), what);
     }
-    TEST_ASSERT_TRUE_MESSAGE(s_m.mail.n_accounts <= DS_MAX_ACCOUNTS, what);
-    TEST_ASSERT_TRUE_MESSAGE(s_m.discord.n_conversations <= DS_MAX_ITEMS, what);
-    TEST_ASSERT_TRUE_MESSAGE(s_m.claude_sessions.n_sessions <= DS_MAX_ITEMS, what);
-    TEST_ASSERT_TRUE_MESSAGE(s_m.codex_sessions.n_sessions <= DS_MAX_ITEMS, what);
-    const ds_agent_sessions_t *agents[] = {&s_m.claude_sessions, &s_m.codex_sessions};
+    TEST_ASSERT_TRUE_MESSAGE(DS_TM_MAIL(&s_m)->n_accounts <= DS_MAX_ACCOUNTS, what);
+    TEST_ASSERT_TRUE_MESSAGE(DS_TM_DISCORD(&s_m)->n_conversations <= DS_MAX_ITEMS, what);
+    TEST_ASSERT_TRUE_MESSAGE(DS_TM_CLAUDE_SESSIONS(&s_m)->n_sessions <= DS_MAX_ITEMS, what);
+    TEST_ASSERT_TRUE_MESSAGE(DS_TM_CODEX_SESSIONS(&s_m)->n_sessions <= DS_MAX_ITEMS, what);
+    const ds_agent_sessions_t *agents[] = {&(*DS_TM_CLAUDE_SESSIONS(&s_m)), &(*DS_TM_CODEX_SESSIONS(&s_m))};
     for (size_t a = 0; a < sizeof(agents) / sizeof(agents[0]); a++) {
         for (int i = 0; i < DS_MAX_ITEMS; i++) {
             const ds_agent_session_t *x = &agents[a]->sessions[i];
@@ -152,7 +152,7 @@ static void check_invariants(const char *what)
         }
     }
     for (int i = 0; i < DS_MAX_ITEMS; i++) {
-        const ds_discord_conversation_t *c = &s_m.discord.conversations[i];
+        const ds_discord_conversation_t *c = &DS_TM_DISCORD(&s_m)->conversations[i];
         TEST_ASSERT_TRUE_MESSAGE(nul_terminated(c->name, DS_STR_NAME), what);
         TEST_ASSERT_TRUE_MESSAGE(nul_terminated(c->last.text, DS_STR_TEXT), what);
     }
@@ -162,41 +162,38 @@ static void check_invariants(const char *what)
     }
     /* Outside active: topics with content are only redacted or empty, without data and messages. */
     for (int t = 0; t < DS_T__COUNT; t++) {
-        if ((DS_CONTENT_MASK & DS_TOPIC_BIT(t)) == 0 || t == DS_T_HEALTH) {
+        if ((ds_model_content_mask(&s_m) & DS_TM_BIT(&s_m, t)) == 0 || t == DS_T_HEALTH) {
             continue;
         }
-        TEST_ASSERT_TRUE_MESSAGE(s_m.meta[t].status == DS_ST_NONE || s_m.meta[t].status == DS_ST_REDACTED,
+        TEST_ASSERT_TRUE_MESSAGE(ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status == DS_ST_NONE || ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status == DS_ST_REDACTED,
                                  what);
-        TEST_ASSERT_EQUAL_STRING_MESSAGE("", s_m.meta[t].error, what);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("", ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->error, what);
     }
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.jira, &s_m.jira, sizeof(s_m.jira), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.bitbucket, &s_m.bitbucket, sizeof(s_m.bitbucket), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.calendar, &s_m.calendar, sizeof(s_m.calendar), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.chat, &s_m.chat, sizeof(s_m.chat), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.tasks, &s_m.tasks, sizeof(s_m.tasks), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.claude_sessions, &s_m.claude_sessions,
-                                     sizeof(s_m.claude_sessions), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.claude_usage, &s_m.claude_usage, sizeof(s_m.claude_usage),
-                                     what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.messengers, &s_m.messengers, sizeof(s_m.messengers), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.mail, &s_m.mail, sizeof(s_m.mail), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.media, &s_m.media, sizeof(s_m.media), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.mic, &s_m.mic, sizeof(s_m.mic), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.macros, &s_m.macros, sizeof(s_m.macros), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.discord, &s_m.discord, sizeof(s_m.discord), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.codex_sessions, &s_m.codex_sessions,
-                                     sizeof(s_m.codex_sessions), what);
-    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&s_zero.codex_usage, &s_m.codex_usage, sizeof(s_m.codex_usage),
-                                     what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "jira"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "bitbucket"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "calendar"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "chat"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "tasks"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "claude_sessions"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "claude_usage"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "messengers"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "mail"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "media"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "mic"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "macros"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "discord"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "codex_sessions"), what);
+    TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, "codex_usage"), what);
 }
 
 /* Frame to the base starting model; action result outside active without result_json. */
 static void apply_frame(const ds_model_t *base, const char *frame, size_t len, const char *what)
 {
-    uint32_t changed;
+    ds_slot_mask_t changed;
     ds_event_t ev;
     ds_action_result_t res;
-    memcpy(&s_m, base, sizeof(s_m));
+    ds_model_deinit(&s_m);
+    TEST_ASSERT_TRUE_MESSAGE(ds_model_copy(&s_m, base), what);
     ds_msg_kind_t kind = ds_proto_apply(&s_m, frame, len, &changed, &ev, &res);
     if (kind == DS_MSG_ACTION_RESULT) {
         if (!ds_model_active(&s_m)) {
@@ -206,7 +203,7 @@ static void apply_frame(const ds_model_t *base, const char *frame, size_t len, c
         free(res.result_json);
     }
     if (kind == DS_MSG_IGNORED) {
-        TEST_ASSERT_EQUAL_HEX32_MESSAGE(0, changed, what);
+        TEST_ASSERT_EQUAL_HEX64_MESSAGE(0, changed, what);
     }
     check_invariants(what);
 }
@@ -215,6 +212,7 @@ static void load_base(ds_model_t *m, const char *name)
 {
     char *json = ds_samples_load(name);
     TEST_ASSERT_NOT_NULL_MESSAGE(json, name);
+    ds_model_deinit(m);
     ds_model_init(m);
     TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, ds_proto_apply(m, json, strlen(json), NULL, NULL, NULL));
     free(json);

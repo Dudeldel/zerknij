@@ -17,6 +17,7 @@
 #include "ui/ds_theme.h"
 #include "ui/ds_ui.h"
 #include "ui/scr_system.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 #define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
@@ -34,7 +35,7 @@ static void at_ms(uint32_t ms)
 
 static void apply_json(const char *json)
 {
-    uint32_t changed = 0;
+    ds_slot_mask_t changed = 0;
     ds_event_t ev;
     ds_action_result_t res;
     ds_msg_kind_t kind = ds_proto_apply(&s_model, json, strlen(json), &changed, &ev, &res);
@@ -316,6 +317,7 @@ void setUp(void)
 {
     ds_platform_host_set_ms(0);
     ds_platform_host_set_epoch(EPOCH_0941);
+    ds_model_deinit(&s_model);
     ds_model_init(&s_model);
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
@@ -440,7 +442,7 @@ static void test_charts_from_sample(void)
         TEST_ASSERT_EQUAL_INT32(64, lv_obj_get_height(img));
     }
     assert_images_current();
-    const ds_system_t *s = &s_model.system;
+    const ds_system_t *s = &(*DS_TM_SYSTEM(&s_model));
     assert_series(DS_SCR_SYSTEM_CPU, &s->cpu_history, 0, 100);
     assert_series(DS_SCR_SYSTEM_RAM, &s->mem_history, 0, 100);
     assert_series(DS_SCR_SYSTEM_TEMP, &s->temp_history, 20, 100);
@@ -479,8 +481,8 @@ static void assert_cpu_texts(int32_t cpu_pct)
     char buf[16];
     snprintf(buf, sizeof(buf), "%d%%", (int)cpu_pct);
     TEST_ASSERT_EQUAL_MESSAGE(1, count_visible(tile(), buf), buf);
-    assert_series(DS_SCR_SYSTEM_CPU, &s_model.system.cpu_history, 0, 100);
-    assert_series(DS_SCR_SYSTEM_RAM, &s_model.system.mem_history, 0, 100);
+    assert_series(DS_SCR_SYSTEM_CPU, &DS_TM_SYSTEM(&s_model)->cpu_history, 0, 100);
+    assert_series(DS_SCR_SYSTEM_RAM, &DS_TM_SYSTEM(&s_model)->mem_history, 0, 100);
     assert_images_current();
 }
 
@@ -620,7 +622,7 @@ static void test_images_drawn_when_screen_scrolls_in(void)
     at_ms(2000);
     uint32_t shown = image_hash(DS_SCR_SYSTEM_CPU);
     apply_variant("ok", 64, 3, 12, 2048, 1);
-    assert_series(DS_SCR_SYSTEM_CPU, &s_model.system.cpu_history, 0, 100);
+    assert_series(DS_SCR_SYSTEM_CPU, &DS_TM_SYSTEM(&s_model)->cpu_history, 0, 100);
     TEST_ASSERT_EQUAL_UINT32(shown, image_hash(DS_SCR_SYSTEM_CPU));
 
     /* A finger halfway between Music and Computer: drawn before any of it shows. */
@@ -717,7 +719,7 @@ static void test_error_then_data(void)
     assert_all_charts();
     TEST_ASSERT_EQUAL(0, count_visible(tile(), "Brak odczytu /proc/stat"));
     TEST_ASSERT_EQUAL(1, count_visible(tile(), "23%"));
-    assert_series(DS_SCR_SYSTEM_CPU, &s_model.system.cpu_history, 0, 100);
+    assert_series(DS_SCR_SYSTEM_CPU, &DS_TM_SYSTEM(&s_model)->cpu_history, 0, 100);
 }
 
 static void test_older_daemon_without_topic(void)
@@ -762,8 +764,9 @@ static void test_disconnect_clears_and_reconnect_restores(void)
     show_system();
     assert_all_charts();
     /* Like ds_app: model cleared before the disconnect is reported. */
+    ds_model_deinit(&s_model);
     ds_model_init(&s_model);
-    ds_ui_model_changed(&s_model, DS_ALL_MASK);
+    ds_ui_model_changed(&s_model, ds_tm_known_mask(&s_model));
     ds_ui_connection(false);
     ds_test_render();
     assert_no_charts();

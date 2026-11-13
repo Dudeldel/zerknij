@@ -25,6 +25,7 @@
 #include "ui/scr_agents.h"
 #include "ui/scr_macros.h"
 #include "ui/scr_music.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 #define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
@@ -103,7 +104,7 @@ static void step(void)
 
 static void apply_json(const char *json)
 {
-    uint32_t changed = 0;
+    ds_slot_mask_t changed = 0;
     ds_event_t ev;
     ds_action_result_t res;
     ds_msg_kind_t kind = ds_proto_apply(&s_model, json, strlen(json), &changed, &ev, &res);
@@ -315,6 +316,7 @@ void setUp(void)
     s_step_ms = 0;
     ds_platform_host_set_ms(0);
     ds_platform_host_set_epoch(EPOCH_0941);
+    ds_model_deinit(&s_model);
     ds_model_init(&s_model);
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
@@ -565,11 +567,12 @@ static void test_agents_layout_rules(void)
         {RE, N, N, RE, DS_AGENTS_CLAUDE, DS_AGENTS_CLAUDE},
     };
     for (size_t i = 0; i < sizeof(k_cases) / sizeof(k_cases[0]); i++) {
+        ds_model_deinit(&s_model);
         ds_model_init(&s_model);
-        s_model.meta[DS_T_CLAUDE_USAGE].status = (ds_status_t)k_cases[i].claude_usage;
-        s_model.meta[DS_T_CLAUDE_SESSIONS].status = (ds_status_t)k_cases[i].claude_sessions;
-        s_model.meta[DS_T_CODEX_USAGE].status = (ds_status_t)k_cases[i].codex_usage;
-        s_model.meta[DS_T_CODEX_SESSIONS].status = (ds_status_t)k_cases[i].codex_sessions;
+        ds_tm_meta(&s_model, "claude_usage")->status = (ds_status_t)k_cases[i].claude_usage;
+        ds_tm_meta(&s_model, "claude_sessions")->status = (ds_status_t)k_cases[i].claude_sessions;
+        ds_tm_meta(&s_model, "codex_usage")->status = (ds_status_t)k_cases[i].codex_usage;
+        ds_tm_meta(&s_model, "codex_sessions")->status = (ds_status_t)k_cases[i].codex_sessions;
         char msg[32];
         snprintf(msg, sizeof(msg), "case %u", (unsigned)i);
         TEST_ASSERT_EQUAL_MESSAGE(k_cases[i].expected,
@@ -578,6 +581,7 @@ static void test_agents_layout_rules(void)
     TEST_ASSERT_EQUAL(DS_AGENTS_CODEX, ds_agents_layout_for(NULL, DS_AGENTS_CODEX));
 
     /* On the screen: lock, unlock and disconnect keep the layout. */
+    ds_model_deinit(&s_model);
     ds_model_init(&s_model);
     TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
     start_active();
@@ -678,11 +682,11 @@ static void test_agents_no_window_shows_two_dashes(void)
 
 static void set_5h(ds_agent_t agent, bool has, double pct)
 {
-    ds_agent_usage_t *u = agent == DS_AGENT_CLAUDE ? &s_model.claude_usage : &s_model.codex_usage;
+    ds_agent_usage_t *u = agent == DS_AGENT_CLAUDE ? &(*DS_TM_CLAUDE_USAGE(&s_model)) : &(*DS_TM_CODEX_USAGE(&s_model));
     u->five_hour.present = true;
     u->five_hour.has_used_pct = has;
     u->five_hour.used_pct = pct;
-    ds_ui_model_changed(&s_model, DS_TOPIC_BIT(agent == DS_AGENT_CLAUDE ? DS_T_CLAUDE_USAGE
+    ds_ui_model_changed(&s_model, DS_TM_BIT(&s_model, agent == DS_AGENT_CLAUDE ? DS_T_CLAUDE_USAGE
                                                                        : DS_T_CODEX_USAGE));
 }
 
@@ -747,7 +751,7 @@ static void test_agents_claude_texts_from_samples(void)
     TEST_ASSERT_EQUAL(1, count_labels(t, "reset dziś 13:20", true));
     TEST_ASSERT_EQUAL(1, count_labels(t, "reset pt 10:00", true));
     /* The cost from the daemon (stats) is not shown. */
-    TEST_ASSERT_TRUE(s_model.claude_usage.stats.present);
+    TEST_ASSERT_TRUE(DS_TM_CLAUDE_USAGE(&s_model)->stats.present);
     TEST_ASSERT_EQUAL(0, count_labels(t, "Koszt", true));
     TEST_ASSERT_EQUAL(0, count_labels(t, "USD", false));
     TEST_ASSERT_EQUAL(0, count_labels(t, "tokenów", false));
@@ -1408,7 +1412,7 @@ static void test_fmt_plural(void)
 
 static int32_t offset_of(const char *iso)
 {
-    snprintf(s_model.clock.iso, sizeof(s_model.clock.iso), "%s", iso);
+    snprintf(DS_TM_CLOCK(&s_model)->iso, sizeof(DS_TM_CLOCK(&s_model)->iso), "%s", iso);
     return ds_fmt_offset_s(&s_model);
 }
 

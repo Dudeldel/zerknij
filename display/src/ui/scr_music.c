@@ -32,8 +32,7 @@
 /* Background of the small buttons (like the window buttons). */
 #define DS_SCR_MUSIC_C_BUTTON 0xf1e8dd
 
-#define DS_SCR_MUSIC_TOPICS                                                                      \
-    (DS_TOPIC_BIT(DS_T_MEDIA) | DS_TOPIC_BIT(DS_T_MIC) | DS_TOPIC_BIT(DS_T_SESSION))
+static const char *const k_topics[] = {"media", "mic", "session", NULL};
 
 /* Action slots: three buttons and the microphone toggle. */
 enum { SLOT_PREV, SLOT_PLAY, SLOT_NEXT, SLOT_MIC, SLOT__COUNT };
@@ -155,8 +154,9 @@ static void on_art(void *user, int status, const uint8_t *data, size_t len,
 
 static void update_art(const ds_model_t *m, bool media_data)
 {
-    const char *url = m->media.art_url;
-    if (!ds_model_active(m) || !media_data || !m->media.available || url[0] == '\0') {
+    const ds_media_t *md = ds_model_media(m, "media");
+    const char *url = md != NULL ? md->art_url : "";
+    if (!ds_model_active(m) || !media_data || md == NULL || !md->available || url[0] == '\0') {
         forget_art();
         return;
     }
@@ -477,8 +477,8 @@ static void build_info(lv_obj_t *root)
 static void update_media(const ds_model_t *m)
 {
     ds_topic_view_t view = ds_ui_topic_view(m, DS_T_MEDIA);
-    bool data = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
-    const ds_media_t *md = &m->media;
+    const ds_media_t *md = ds_model_media(m, "media");
+    bool data = md != NULL && (view == DS_VIEW_DATA || view == DS_VIEW_STALE);
 
     lv_obj_clean(s_music.notice);
     lv_obj_set_hidden(s_music.notice, true);
@@ -517,10 +517,11 @@ static void update_media(const ds_model_t *m)
 static void update_mic(const ds_model_t *m)
 {
     ds_topic_view_t view = ds_ui_topic_view(m, DS_T_MIC);
-    s_music.mic_ok = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
+    const ds_mic_t *mic = ds_model_mic(m, "mic");
+    s_music.mic_ok = mic != NULL && (view == DS_VIEW_DATA || view == DS_VIEW_STALE);
     /* While an action is in progress its result sets the position, not the topic. */
     if (!s_music.pending[SLOT_MIC].busy) {
-        set_mic_checked(s_music.mic_ok && !m->mic.muted);
+        set_mic_checked(s_music.mic_ok && !mic->muted);
     }
     refresh_mic_text();
 }
@@ -557,22 +558,22 @@ static void create(lv_obj_t *tile)
     refresh_controls();
 }
 
-static void update(const ds_model_t *m, uint32_t changed)
+static void update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     if (s_music.root == NULL || m == NULL) {
         return;
     }
-    bool session = (changed & DS_TOPIC_BIT(DS_T_SESSION)) != 0;
-    if (session || (changed & DS_TOPIC_BIT(DS_T_MEDIA)) != 0) {
+    bool session = (changed & ds_model_mask(m, "session")) != 0;
+    if (session || (changed & ds_model_mask(m, "media")) != 0) {
         update_media(m);
     }
-    if (session || (changed & DS_TOPIC_BIT(DS_T_MIC)) != 0) {
+    if (session || (changed & ds_model_mask(m, "mic")) != 0) {
         update_mic(m);
     }
     refresh_controls();
 }
 
-static const ds_screen_ops_t s_ops = {create, update, DS_SCR_MUSIC_TOPICS};
+static const ds_screen_ops_t s_ops = {create, update, k_topics};
 
 const ds_screen_ops_t *ds_scr_music_ops(void)
 {

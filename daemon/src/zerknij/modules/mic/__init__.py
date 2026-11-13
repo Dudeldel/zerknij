@@ -1,6 +1,14 @@
 """Microphone: the `mic` topic (mute state of the default source) and the `mic.*` actions."""
 
-from zerknij.core.modules import Module, ModuleContext, ModuleParts, TopicSpec
+from zerknij.core.modules import (
+    DefaultPlacement,
+    Module,
+    ModuleContext,
+    ModuleParts,
+    TopicSpec,
+    WidgetSpec,
+    fixed_topics,
+)
 from zerknij.core.sections import SecretsModel
 from zerknij.modules.mic.actions import register_mic_actions
 from zerknij.modules.mic.checks import mic_checks
@@ -27,5 +35,14 @@ MODULE: Module[MicConfig, SecretsModel] = Module(
     build=_build,
     # M7: hidden while locked.
     topics=(TopicSpec("mic", MicData),),
+    widgets=(
+        WidgetSpec(
+            "mic",
+            fixed_topics("mic"),
+            (2, 1),
+            (6, 1),
+            defaults=(DefaultPlacement("music", 1),),
+        ),
+    ),
     requires_platform=frozenset({Capability.Microphone}),
 )

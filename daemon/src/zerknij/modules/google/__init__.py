@@ -12,7 +12,16 @@ from typing import Any
 
 from zerknij import paths
 from zerknij.contracts.browser import MEET_JOIN, URL_OPENER
-from zerknij.core.modules import EventSpec, Module, ModuleContext, ModuleParts, TopicSpec
+from zerknij.core.modules import (
+    DefaultPlacement,
+    EventSpec,
+    Module,
+    ModuleContext,
+    ModuleParts,
+    TopicSpec,
+    WidgetSpec,
+    fixed_topics,
+)
 from zerknij.core.sections import SecretsModel
 from zerknij.core.supervisor import PollingSource
 from zerknij.modules.google.account import GoogleAccount
@@ -144,6 +153,29 @@ MODULE: Module[GoogleSection, SecretsModel] = Module(
         TopicSpec("tasks", TasksData, lock="counter", count=_tasks_count),
     ),
     events=(EventSpec("meeting.soon", frozenset({"starts_in_s"})),),
+    widgets=(
+        WidgetSpec(
+            "meeting_next",
+            fixed_topics("calendar"),
+            (3, 2),
+            (6, 2),
+            defaults=(DefaultPlacement("start", 0),),
+        ),
+        WidgetSpec(
+            "meetings_today",
+            fixed_topics("calendar"),
+            (3, 2),
+            (6, 4),
+            defaults=(DefaultPlacement("start", 1),),
+        ),
+        WidgetSpec(
+            "tasks",
+            fixed_topics("tasks"),
+            (2, 3),
+            (6, 4),
+            defaults=(DefaultPlacement("work", 2),),
+        ),
+    ),
     requires=(URL_OPENER,),
     optional_requires=(MEET_JOIN,),
     commands=(AUTH_GOOGLE_COMMAND,),

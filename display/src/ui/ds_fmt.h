@@ -15,7 +15,7 @@
 #include "model/ds_model.h"
 
 /*
- * Local time offset from UTC in seconds from m->clock.iso
+ * Local time offset from UTC in seconds from the clock topic's iso
  * (the "Z" suffix or "±HH:MM", up to ±18 h). No model, empty or invalid
  * clock.iso: 0 (UTC).
  */

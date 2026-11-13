@@ -5,7 +5,16 @@ from typing import Any
 
 from zerknij.contracts.atlassian import BRANCH_INFO, JIRA_SEARCH
 from zerknij.contracts.browser import BROWSER_TABS
-from zerknij.core.modules import EventSpec, Module, ModuleContext, ModuleParts, TopicSpec
+from zerknij.core.modules import (
+    DefaultPlacement,
+    EventSpec,
+    Module,
+    ModuleContext,
+    ModuleParts,
+    TopicSpec,
+    WidgetSpec,
+    fixed_topics,
+)
 from zerknij.core.privacy import is_active
 from zerknij.core.sections import SecretsModel
 from zerknij.core.store import StateStore
@@ -114,6 +123,15 @@ MODULE: Module[MacrosSection, SecretsModel] = Module(
     section=MACROS_SECTION,
     build=_build,
     topics=(TopicSpec(TOPIC, MacrosData),),
+    widgets=(
+        WidgetSpec(
+            "macros",
+            fixed_topics("macros"),
+            (2, 2),
+            (6, 4),
+            defaults=(DefaultPlacement("macros", 0),),
+        ),
+    ),
     events=(EventSpec("macro.finished", frozenset({"id", "ok"})),),
     optional_platform=frozenset({Capability.AppLauncher, Capability.Terminal}),
     optional_requires=(BROWSER_TABS, BRANCH_INFO, JIRA_SEARCH),

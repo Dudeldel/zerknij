@@ -109,10 +109,11 @@ void ds_locked_set(ds_locked_mode_t mode, const ds_model_t *m)
 
     /* From the model only the time and date (clock); without a connection the time from the platform. */
     char date[96] = "";
-    if (!offline && m != NULL && m->clock.time[0] != '\0') {
+    const ds_clock_t *clock = m != NULL ? ds_model_clock(m, "clock") : NULL;
+    if (!offline && clock != NULL && clock->time[0] != '\0') {
         s_locked.platform_clock = false;
-        lv_label_set_text(s_locked.clock, m->clock.time);
-        ds_ui_format_date(date, sizeof(date), &m->clock);
+        lv_label_set_text(s_locked.clock, clock->time);
+        ds_ui_format_date(date, sizeof(date), clock);
     } else {
         s_locked.platform_clock = true;
         set_platform_clock();

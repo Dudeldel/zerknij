@@ -1,6 +1,6 @@
 """Manifest of the weather module, asserted field by field."""
 
-from zerknij.core.modules import TopicSpec
+from zerknij.core.modules import DefaultPlacement, TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.weather import MODULE, weather_value
 from zerknij.modules.weather.config import WEATHER_SECTION, WeatherConfig
@@ -32,3 +32,13 @@ def test_manifest() -> None:
 def test_registered() -> None:
     # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
     assert MODULE in BUILTIN_MODULES
+
+
+def test_manifest_widgets() -> None:
+    assert [
+        (w.type, w.topics({}), w.min_size, w.max_size, w.options, w.defaults)
+        for w in MODULE.widgets
+    ] == [
+        ("weather_now", ("weather",), (3, 2), (6, 4), None, (DefaultPlacement("start", 2),)),
+        ("weather_hours", ("weather",), (3, 2), (6, 2), None, (DefaultPlacement("start", 3),)),
+    ]

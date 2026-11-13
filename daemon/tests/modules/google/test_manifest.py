@@ -4,7 +4,7 @@ import argparse
 import typing
 
 from zerknij.contracts.browser import MEET_JOIN, URL_OPENER
-from zerknij.core.modules import EventSpec, TopicSpec
+from zerknij.core.modules import DefaultPlacement, EventSpec, TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.google import (
     GOOGLE_SECTION,
@@ -65,3 +65,14 @@ def test_counters() -> None:
 def test_registered() -> None:
     # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
     assert MODULE in BUILTIN_MODULES
+
+
+def test_manifest_widgets() -> None:
+    assert [
+        (w.type, w.topics({}), w.min_size, w.max_size, w.options, w.defaults)
+        for w in MODULE.widgets
+    ] == [
+        ("meeting_next", ("calendar",), (3, 2), (6, 2), None, (DefaultPlacement("start", 0),)),
+        ("meetings_today", ("calendar",), (3, 2), (6, 4), None, (DefaultPlacement("start", 1),)),
+        ("tasks", ("tasks",), (2, 3), (6, 4), None, (DefaultPlacement("work", 2),)),
+    ]

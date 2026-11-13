@@ -14,6 +14,7 @@
 #include "ds_fake_net.h"
 #include "ds_platform.h"
 #include "ds_samples.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 #define WS_URL "ws://127.0.0.1:8765/api/v1/ws?token=test"
@@ -23,13 +24,13 @@
 
 static int s_model_calls;
 static uint32_t s_model_masks; /* OR of bits from all calls */
-static uint32_t s_model_last;
+static ds_slot_mask_t s_model_last;
 static int s_event_calls;
 static ds_event_t s_event;
 static int s_conn_calls;
 static bool s_conn_last;
 
-static void on_model(uint32_t changed)
+static void on_model(ds_slot_mask_t changed)
 {
     s_model_calls++;
     s_model_masks |= changed;
@@ -167,15 +168,7 @@ static void open_active(void)
 
 static bool model_contains(const char *needle)
 {
-    const ds_model_t *m = ds_app_model();
-    const char *hay = (const char *)m;
-    size_t n = strlen(needle);
-    for (size_t i = 0; i + n <= sizeof(*m); i++) {
-        if (memcmp(hay + i, needle, n) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return ds_tm_contains(ds_app_model(), needle);
 }
 
 static char s_id_buf[DS_ACTION_ID_CAP];
@@ -211,7 +204,7 @@ static void test_hello_and_snapshot_give_model_mask(void)
     TEST_ASSERT_EQUAL_INT(20, DS_T__COUNT);
     TEST_ASSERT_EQUAL_INT(DS_T_CODEX_USAGE + 1, DS_T__COUNT);
     TEST_ASSERT_EQUAL_INT(1, s_model_calls);
-    TEST_ASSERT_EQUAL_HEX32(0xFFFFFu, s_model_last);
+    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(ds_app_model()), s_model_last);
     TEST_ASSERT_TRUE(model_contains("DEMO-412"));
 }
 
@@ -231,9 +224,9 @@ static void test_close_4001_clears_and_fails_pending(void)
     TEST_ASSERT_FALSE(model_contains("DEMO-412"));
     TEST_ASSERT_FALSE(model_contains("Faktura do akceptacji"));
     TEST_ASSERT_FALSE(model_contains("Pod wiatr"));
-    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_app_model()->meta[DS_T_JIRA].status);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_model_status(ds_app_model(), "jira"));
     TEST_ASSERT_EQUAL_INT(1, s_model_calls);
-    TEST_ASSERT_EQUAL_HEX32(DS_CONTENT_MASK | DS_TOPIC_BIT(DS_T_SESSION), s_model_last);
+    TEST_ASSERT_EQUAL_HEX64(ds_model_content_mask(ds_app_model()) | DS_TM_BIT(ds_app_model(), DS_T_SESSION), s_model_last);
     /* A pending action gets unavailable. */
     TEST_ASSERT_EQUAL_INT(1, s_rec[0].calls);
     TEST_ASSERT_FALSE(s_rec[0].ok);
@@ -242,7 +235,7 @@ static void test_close_4001_clears_and_fails_pending(void)
 
     /* Fail-closed: session unknown until the snapshot of the new connection. */
     TEST_ASSERT_FALSE(ds_model_active(ds_app_model()));
-    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_app_model()->meta[DS_T_SESSION].status);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_model_status(ds_app_model(), "session"));
     at(1000);
     ds_fake_net_open();
     TEST_ASSERT_TRUE(ds_app_connected());
@@ -444,7 +437,7 @@ static void test_topic_message_gives_mask(void)
     s_model_calls = 0;
     send_sample("topic_mail_ok.json");
     TEST_ASSERT_EQUAL_INT(1, s_model_calls);
-    TEST_ASSERT_EQUAL_HEX32(DS_TOPIC_BIT(DS_T_MAIL), s_model_last);
+    TEST_ASSERT_EQUAL_HEX64(DS_TM_BIT(ds_app_model(), DS_T_MAIL), s_model_last);
 }
 
 static void test_error_and_garbage_ignored(void)
@@ -827,7 +820,7 @@ static void test_usb_close_clears_content_and_session(void)
         TEST_ASSERT_FALSE(model_contains("DEMO-412"));
         TEST_ASSERT_FALSE(model_contains("Faktura do akceptacji"));
         TEST_ASSERT_FALSE(ds_model_active(ds_app_model()));
-        TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_app_model()->meta[DS_T_SESSION].status);
+        TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_model_status(ds_app_model(), "session"));
     }
 }
 

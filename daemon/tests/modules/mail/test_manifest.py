@@ -1,7 +1,7 @@
 """Manifest of the mail module, asserted field by field."""
 
 from zerknij.contracts.browser import URL_OPENER
-from zerknij.core.modules import TopicSpec
+from zerknij.core.modules import DefaultPlacement, TopicSpec
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.mail import MODULE
 from zerknij.modules.mail.config import MAIL_SECTION, MailConfig
@@ -35,3 +35,12 @@ def test_counter() -> None:
 def test_registered() -> None:
     # The registry order is pinned once, in `tests/test_module_contract.py` (`FINAL_ORDER`).
     assert MODULE in BUILTIN_MODULES
+
+
+def test_manifest_widgets() -> None:
+    assert [
+        (w.type, w.topics({}), w.min_size, w.max_size, w.options, w.defaults)
+        for w in MODULE.widgets
+    ] == [
+        ("mail", ("mail",), (3, 2), (6, 4), None, (DefaultPlacement("comm", 0),)),
+    ]

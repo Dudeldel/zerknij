@@ -1,6 +1,14 @@
 """Media: the `media` topic from an MPRIS player and the `media.*` actions."""
 
-from zerknij.core.modules import Module, ModuleContext, ModuleParts, TopicSpec
+from zerknij.core.modules import (
+    DefaultPlacement,
+    Module,
+    ModuleContext,
+    ModuleParts,
+    TopicSpec,
+    WidgetSpec,
+    fixed_topics,
+)
 from zerknij.core.sections import SecretsModel
 from zerknij.modules.media.actions import register_media_actions
 from zerknij.modules.media.checks import media_checks
@@ -27,5 +35,14 @@ MODULE: Module[MediaConfig, SecretsModel] = Module(
     build=_build,
     # M7: hidden while locked (titles are content).
     topics=(TopicSpec("media", MediaData),),
+    widgets=(
+        WidgetSpec(
+            "player",
+            fixed_topics("media"),
+            (4, 3),
+            (6, 4),
+            defaults=(DefaultPlacement("music", 0),),
+        ),
+    ),
     requires_platform=frozenset({Capability.MediaControl}),
 )

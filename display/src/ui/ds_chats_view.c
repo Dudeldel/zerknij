@@ -16,13 +16,14 @@ static bool has_data(const ds_model_t *m, ds_topic_t t)
  */
 static bool discord_has_data(const ds_model_t *m)
 {
-    return has_data(m, DS_T_DISCORD) && m->discord.running;
+    const ds_discord_t *d = ds_model_discord(m, "discord");
+    return has_data(m, DS_T_DISCORD) && d != NULL && d->running;
 }
 
 /* Topic with a message alongside another source's data: stale or error. */
 static bool is_flagged(const ds_model_t *m, ds_topic_t t)
 {
-    ds_status_t st = m->meta[t].status;
+    ds_status_t st = ds_model_status(m, ds_topic_name(t));
     return st == DS_ST_STALE || st == DS_ST_ERROR;
 }
 
@@ -72,16 +73,18 @@ void ds_chats_build(const ds_model_t *m, bool unread_only, ds_chats_t *out)
         return;
     }
 
-    bool chat = has_data(m, DS_T_CHAT);
+    const ds_chat_t *chat_data = ds_model_chat(m, "chat");
+    const ds_discord_t *discord_data = ds_model_discord(m, "discord");
+    bool chat = has_data(m, DS_T_CHAT) && chat_data != NULL;
     bool discord = discord_has_data(m);
 
     if (!chat && !discord) {
-        if (m->meta[DS_T_CHAT].status == DS_ST_ERROR) {
+        if (ds_model_status(m, "chat") == DS_ST_ERROR) {
             out->view = DS_VIEW_UNAVAILABLE;
-        } else if (m->meta[DS_T_DISCORD].status == DS_ST_ERROR) {
+        } else if (ds_model_status(m, "discord") == DS_ST_ERROR) {
             out->view = DS_VIEW_UNAVAILABLE;
             out->card_topic = DS_T_DISCORD;
-        } else if (m->meta[DS_T_CHAT].status == DS_ST_DISABLED) {
+        } else if (ds_model_status(m, "chat") == DS_ST_DISABLED) {
             out->view = DS_VIEW_UNAVAILABLE;
         }
         return;
@@ -97,21 +100,21 @@ void ds_chats_build(const ds_model_t *m, bool unread_only, ds_chats_t *out)
 
     int64_t unread = 0;
     if (chat) {
-        unread = sum_clamped(unread, m->chat.unread_total);
-        uint8_t n = m->chat.n_spaces > DS_MAX_ITEMS ? DS_MAX_ITEMS : m->chat.n_spaces;
+        unread = sum_clamped(unread, chat_data->unread_total);
+        uint8_t n = chat_data->n_spaces > DS_MAX_ITEMS ? DS_MAX_ITEMS : chat_data->n_spaces;
         for (uint8_t i = 0; i < n; i++) {
-            const ds_chat_space_t *s = &m->chat.spaces[i];
+            const ds_chat_space_t *s = &chat_data->spaces[i];
             if (!unread_only || s->unread > 0) {
                 add_row(out, DS_CHATS_CHAT, i, s->last.present ? s->last.at : 0);
             }
         }
     }
     if (discord) {
-        unread = sum_clamped(unread, m->discord.unread);
-        uint8_t n = m->discord.n_conversations > DS_MAX_ITEMS ? DS_MAX_ITEMS
-                                                               : m->discord.n_conversations;
+        unread = sum_clamped(unread, discord_data->unread);
+        uint8_t n = discord_data->n_conversations > DS_MAX_ITEMS ? DS_MAX_ITEMS
+                                                                 : discord_data->n_conversations;
         for (uint8_t i = 0; i < n; i++) {
-            const ds_discord_conversation_t *c = &m->discord.conversations[i];
+            const ds_discord_conversation_t *c = &discord_data->conversations[i];
             if (!unread_only || c->unread > 0) {
                 add_row(out, DS_CHATS_DISCORD, i, c->last.present ? c->last.at : 0);
             }
@@ -126,11 +129,12 @@ int32_t ds_chats_count(const ds_model_t *m)
     if (m == NULL) {
         return -1;
     }
-    int32_t chat = ds_model_count(m, DS_T_CHAT);
-    int32_t discord = ds_model_count(m, DS_T_DISCORD);
+    int32_t chat = ds_model_count(m, "chat");
+    int32_t discord = ds_model_count(m, "discord");
     /* Discord with data but without running: like no data (-1). */
-    ds_status_t st = m->meta[DS_T_DISCORD].status;
-    if ((st == DS_ST_OK || st == DS_ST_STALE) && !m->discord.running) {
+    ds_status_t st = ds_model_status(m, "discord");
+    const ds_discord_t *d = ds_model_discord(m, "discord");
+    if ((st == DS_ST_OK || st == DS_ST_STALE) && (d == NULL || !d->running)) {
         discord = -1;
     }
     if (chat < 0 && discord < 0) {

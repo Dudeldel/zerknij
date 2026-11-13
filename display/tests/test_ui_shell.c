@@ -21,6 +21,7 @@
 #include "ui/ds_toast.h"
 #include "ui/ds_ui.h"
 #include "ui/scr_agents.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 #define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
@@ -75,15 +76,15 @@ static void music_create(lv_obj_t *tile)
     lv_label_set_text(s_music_label, "");
 }
 
-static void music_update(const ds_model_t *m, uint32_t changed)
+static void music_update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     (void)changed;
     s_music_updates++;
-    lv_label_set_text(s_music_label, m->media.title);
+    lv_label_set_text(s_music_label, DS_TM_MEDIA(m)->title);
 }
 
-static const ds_screen_ops_t s_music_ops = {
-    music_create, music_update, DS_TOPIC_BIT(DS_T_MEDIA) | DS_TOPIC_BIT(DS_T_SESSION)};
+static const char *const k_music_topics[] = {"media", "session", NULL};
+static const ds_screen_ops_t s_music_ops = {music_create, music_update, k_music_topics};
 
 /* Communication screen fake with mail and chat content (privacy test). */
 static lv_obj_t *s_comm_labels[3];
@@ -97,17 +98,17 @@ static void comm_create(lv_obj_t *tile)
     }
 }
 
-static void comm_update(const ds_model_t *m, uint32_t changed)
+static void comm_update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     (void)changed;
-    bool has_mail = m->mail.n_messages > 0;
-    lv_label_set_text(s_comm_labels[0], has_mail ? m->mail.messages[0].from : "");
-    lv_label_set_text(s_comm_labels[1], has_mail ? m->mail.messages[0].subject : "");
-    lv_label_set_text(s_comm_labels[2], m->chat.n_spaces > 0 ? m->chat.spaces[0].name : "");
+    bool has_mail = DS_TM_MAIL(m)->n_messages > 0;
+    lv_label_set_text(s_comm_labels[0], has_mail ? DS_TM_MAIL(m)->messages[0].from : "");
+    lv_label_set_text(s_comm_labels[1], has_mail ? DS_TM_MAIL(m)->messages[0].subject : "");
+    lv_label_set_text(s_comm_labels[2], DS_TM_CHAT(m)->n_spaces > 0 ? DS_TM_CHAT(m)->spaces[0].name : "");
 }
 
-static const ds_screen_ops_t s_comm_ops = {
-    comm_create, comm_update, DS_TOPIC_BIT(DS_T_MAIL) | DS_TOPIC_BIT(DS_T_CHAT)};
+static const char *const k_comm_topics[] = {"mail", "chat", NULL};
+static const ds_screen_ops_t s_comm_ops = {comm_create, comm_update, k_comm_topics};
 
 /* --- Helpers ----------------------------------------------------------------- */
 
@@ -120,7 +121,7 @@ static void at_ms(uint32_t ms)
 /* A message for the test model and the shell, as in ds_app. */
 static void apply_json(const char *json)
 {
-    uint32_t changed = 0;
+    ds_slot_mask_t changed = 0;
     ds_event_t ev;
     ds_action_result_t res;
     ds_msg_kind_t kind = ds_proto_apply(&s_model, json, strlen(json), &changed, &ev, &res);
@@ -231,6 +232,7 @@ void setUp(void)
     s_music_updates = 0;
     ds_platform_host_set_ms(0);
     ds_platform_host_set_epoch(EPOCH_0941);
+    ds_model_deinit(&s_model);
     ds_model_init(&s_model);
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
@@ -695,7 +697,7 @@ static void test_bar_chat_counter_dimmed_when_both_fail(void)
     start_active();
     apply_sample("topic_chat_error.json");
     apply_json(DISCORD_ERROR);
-    TEST_ASSERT_EQUAL_INT(DS_ST_ERROR, s_model.meta[DS_T_DISCORD].status);
+    TEST_ASSERT_EQUAL_INT(DS_ST_ERROR, ds_tm_meta(&s_model, "discord")->status);
     TEST_ASSERT_TRUE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_CHAT)));
     TEST_ASSERT_EQUAL_STRING("", lv_label_get_text(ds_bar_counter_badge(DS_BAR_CHAT)));
     TEST_ASSERT_EQUAL_UINT8(LV_OPA_40, chat_icon_opa());
@@ -711,7 +713,7 @@ static void test_bar_chat_counter_dimmed_with_chat_error_and_discord_closed(void
     start_active();
     apply_sample("topic_chat_error.json");
     apply_json(DISCORD_NOT_RUNNING);
-    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_model.meta[DS_T_DISCORD].status);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_tm_meta(&s_model, "discord")->status);
     TEST_ASSERT_TRUE(lv_obj_is_hidden(ds_bar_counter_badge(DS_BAR_CHAT)));
     TEST_ASSERT_EQUAL_UINT8(LV_OPA_40, chat_icon_opa());
     /* Discord works again: full icon, number from Discord. */
@@ -817,8 +819,8 @@ static void test_mic_not_busy_when_action_fails_immediately(void)
 static void test_mic_muted_uses_danger_color(void)
 {
     start_active();
-    s_model.mic.muted = true;
-    ds_ui_model_changed(&s_model, DS_TOPIC_BIT(DS_T_MIC));
+    DS_TM_MIC(&s_model)->muted = true;
+    ds_ui_model_changed(&s_model, DS_TM_BIT(&s_model, DS_T_MIC));
     lv_color_t bg = lv_obj_get_style_bg_color(ds_bar_mic_button(), LV_PART_MAIN);
     TEST_ASSERT_EQUAL_HEX32(DS_C_DANGER, lv_color_to_u32(bg) & 0xffffff);
 }
@@ -1251,6 +1253,7 @@ static void test_topic_view_and_unavailable_card(void)
     TEST_ASSERT_NOT_NULL(empty);
     ds_model_init(empty);
     TEST_ASSERT_EQUAL(DS_VIEW_EMPTY, ds_ui_topic_view(empty, DS_T_MAIL));
+    ds_model_deinit(empty);
     free(empty);
 }
 
@@ -1299,14 +1302,14 @@ static void test_app_deps_match(void)
 
 static void set_counts(int32_t mail, int32_t chat, int32_t messengers, int32_t jira, int32_t prs)
 {
-    s_model.data_count[DS_T_MAIL] = mail;
-    s_model.data_count[DS_T_CHAT] = chat;
-    s_model.data_count[DS_T_MESSENGERS] = messengers;
-    s_model.data_count[DS_T_JIRA] = jira;
-    s_model.data_count[DS_T_BITBUCKET] = prs;
-    ds_ui_model_changed(&s_model, DS_TOPIC_BIT(DS_T_MAIL) | DS_TOPIC_BIT(DS_T_CHAT) |
-                                      DS_TOPIC_BIT(DS_T_MESSENGERS) | DS_TOPIC_BIT(DS_T_JIRA) |
-                                      DS_TOPIC_BIT(DS_T_BITBUCKET));
+    (*ds_tm_count(&s_model, "mail")) = mail;
+    (*ds_tm_count(&s_model, "chat")) = chat;
+    (*ds_tm_count(&s_model, "messengers")) = messengers;
+    (*ds_tm_count(&s_model, "jira")) = jira;
+    (*ds_tm_count(&s_model, "bitbucket")) = prs;
+    ds_ui_model_changed(&s_model, DS_TM_BIT(&s_model, DS_T_MAIL) | DS_TM_BIT(&s_model, DS_T_CHAT) |
+                                      DS_TM_BIT(&s_model, DS_T_MESSENGERS) | DS_TM_BIT(&s_model, DS_T_JIRA) |
+                                      DS_TM_BIT(&s_model, DS_T_BITBUCKET));
 }
 
 static void test_bar_big_counts_keep_gap(void)
@@ -1684,7 +1687,7 @@ static void test_public_api_safe_after_deinit(void)
     TEST_ASSERT_EQUAL(0, ds_toast_queue_len());
     ds_action_result_t res = {.ok = false};
     s_fake.cb(s_fake.user, &res);
-    ds_ui_model_changed(&s_model, DS_ALL_MASK);
+    ds_ui_model_changed(&s_model, ds_tm_known_mask(&s_model));
     ds_ui_connection(false);
     ds_ui_error("x");
     TEST_ASSERT_EQUAL(0, s_closed);

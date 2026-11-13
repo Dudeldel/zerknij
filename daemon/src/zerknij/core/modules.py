@@ -50,6 +50,49 @@ class TopicSpec:
 
 
 @dataclass(frozen=True)
+class DefaultPlacement:
+    """A widget instance of the default layout: its screen and its position in the screen's list."""
+
+    screen: str  # start, comm, work, agents, system, music or macros
+    order: int
+    options: Mapping[str, Any] = field(default_factory=dict)
+
+
+# Maps a widget's validated options to the topics it reads.
+WidgetTopics = Callable[[Mapping[str, Any]], tuple[str, ...]]
+# `WidgetSpec` has a field named `type`, which hides the builtin inside its body.
+OptionsModel = type[BaseModel]
+
+
+def fixed_topics(*names: str) -> WidgetTopics:
+    """`WidgetSpec.topics` of a widget that reads the same topics whatever its options."""
+    return lambda options: names
+
+
+@dataclass(frozen=True)
+class WidgetSpec:
+    """A widget type a display screen can hold.
+
+    `topics` maps the widget's validated options (`options` as a dict) to the topics it reads;
+    sizes are `(columns, rows)` on the layout grid.
+    """
+
+    type: str
+    topics: WidgetTopics
+    min_size: tuple[int, int]
+    max_size: tuple[int, int]
+    # The widget's options as a strict model; None: the widget takes no options.
+    options: OptionsModel | None = None
+    defaults: tuple[DefaultPlacement, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not (
+            1 <= self.min_size[0] <= self.max_size[0] and 1 <= self.min_size[1] <= self.max_size[1]
+        ):
+            raise ValueError(f"widget {self.type!r}: min_size must fit within max_size")
+
+
+@dataclass(frozen=True)
 class EventSpec:
     kind: str
     locked_fields: frozenset[str] = frozenset()
@@ -168,6 +211,7 @@ class Module(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shared with
     build: Callable[[ModuleContext[C, S]], ModuleParts]
     topics: tuple[TopicSpec, ...] = ()
     events: tuple[EventSpec, ...] = ()
+    widgets: tuple[WidgetSpec, ...] = ()
     requires_platform: frozenset[Capability] = frozenset()
     optional_platform: frozenset[Capability] = frozenset()
     provides: tuple[ServiceKey[Any], ...] = ()
@@ -189,6 +233,9 @@ class Module(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shared with
         kinds = [e.kind for e in self.events]
         if len(set(kinds)) != len(kinds):
             fail("duplicate event kinds")
+        types = [w.type for w in self.widgets]
+        if len(set(types)) != len(types):
+            fail("duplicate widget types")
         for topic in self.topics:
             if topic.name.startswith("view."):  # `zerknij.core.views.VIEW_PREFIX`
                 fail(f"topic {topic.name!r}: the 'view.' prefix is for derived views")
