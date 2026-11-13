@@ -665,3 +665,32 @@ async def test_secret_marker_never_in_responses_or_logs(
     assert MARKER in local.secrets.read_text(encoding="utf-8")
     for path in (local.config, local.backup(local.config), local.backup(local.secrets)):
         assert MARKER not in path.read_text(encoding="utf-8")
+
+
+# --- the layout key -------------------------------------------------------------------------------
+
+LAYOUT = {
+    "bar": ["mail", {"counter": "tasks"}],
+    "screens": [
+        {
+            "name": "Main",
+            "icon": "home",
+            "color": "blue",
+            "widgets": [
+                {"type": "mail", "at": [0, 0], "size": [3, 2]},
+                {"type": "list", "at": [3, 0], "size": [3, 4], "options": {"topic": "tasks"}},
+            ],
+        }
+    ],
+}
+
+
+def test_panel_save_keeps_layout(files: Files) -> None:
+    from zerknij.settings.api import core_model
+    from zerknij.settings.schema_export import section_schema
+
+    files.write(config=yaml.safe_dump({**weather(), "layout": LAYOUT}))
+    # The panel shows no form for the layout; its save sends the key as it read it.
+    assert "layout" not in section_schema(core_model())["properties"]
+    assert files.save({**weather(10.0), "layout": LAYOUT}) == Saved(changed=True)
+    assert files.loaded(files.config) == {**weather(10.0), "layout": LAYOUT}
