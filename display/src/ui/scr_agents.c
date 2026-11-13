@@ -45,10 +45,8 @@
 #define DS_SCR_AGENTS_WARN_PCT 70
 #define DS_SCR_AGENTS_DANGER_PCT 90
 
-#define DS_SCR_AGENTS_TOPICS                                                                   \
-    (DS_TOPIC_BIT(DS_T_CLAUDE_USAGE) | DS_TOPIC_BIT(DS_T_CLAUDE_SESSIONS) |                  \
-     DS_TOPIC_BIT(DS_T_CODEX_USAGE) | DS_TOPIC_BIT(DS_T_CODEX_SESSIONS) |                    \
-     DS_TOPIC_BIT(DS_T_SESSION))
+static const char *const k_topics[] = {"claude_usage", "claude_sessions", "codex_usage",
+                                       "codex_sessions", "session", NULL};
 
 typedef struct {
     ds_topic_t usage;
@@ -104,8 +102,8 @@ typedef enum { DS_AGENT_ST_UNKNOWN, DS_AGENT_ST_OFF, DS_AGENT_ST_ON } ds_agent_s
 
 static ds_agent_state_t agent_state(const ds_model_t *m, ds_agent_t a)
 {
-    ds_status_t usage = m->meta[k_agents[a].usage].status;
-    ds_status_t sessions = m->meta[k_agents[a].sessions].status;
+    ds_status_t usage = ds_model_status(m, ds_topic_name(k_agents[a].usage));
+    ds_status_t sessions = ds_model_status(m, ds_topic_name(k_agents[a].sessions));
     if (usage == DS_ST_DISABLED || sessions == DS_ST_DISABLED) {
         return DS_AGENT_ST_OFF;
     }
@@ -212,12 +210,12 @@ static lv_obj_t *column_card(lv_obj_t *parent)
 
 static const ds_agent_usage_t *usage_of(const ds_model_t *m, ds_agent_t a)
 {
-    return a == DS_AGENT_CODEX ? &m->codex_usage : &m->claude_usage;
+    return ds_model_agent_usage(m, ds_topic_name(k_agents[a].usage));
 }
 
 static const ds_agent_sessions_t *sessions_of(const ds_model_t *m, ds_agent_t a)
 {
-    return a == DS_AGENT_CODEX ? &m->codex_sessions : &m->claude_sessions;
+    return ds_model_agent_sessions(m, ds_topic_name(k_agents[a].sessions));
 }
 
 /* --- Limits (claude_usage, codex_usage) --------------------------------------------- */
@@ -306,6 +304,9 @@ static void build_usage(const ds_model_t *m, ds_agent_t a)
         return;
     }
     const ds_agent_usage_t *u = usage_of(m, a);
+    if (u == NULL) {
+        return;
+    }
 
     lv_obj_t *card = column_card(box);
     lv_obj_set_flex_grow(card, 1);
@@ -397,7 +398,8 @@ static void build_sessions(const ds_model_t *m, ds_agent_t a)
         ds_ui_unavailable_card(box, m, topic, k_agents[a].sessions_title);
         return;
     }
-    if (view != DS_VIEW_DATA && view != DS_VIEW_STALE) {
+    const ds_agent_sessions_t *cs = sessions_of(m, a);
+    if (cs == NULL || (view != DS_VIEW_DATA && view != DS_VIEW_STALE)) {
         return;
     }
     lv_obj_t *card = column_card(box);
@@ -414,7 +416,6 @@ static void build_sessions(const ds_model_t *m, ds_agent_t a)
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
 
-    const ds_agent_sessions_t *cs = sessions_of(m, a);
     if (cs->n_sessions == 0) {
         label(list, &ds_font_16, DS_C_MUTED, "Brak sesji");
         return;
@@ -506,7 +507,7 @@ static void create(lv_obj_t *tile)
     build_frame(DS_AGENTS_CLAUDE);
 }
 
-static void update(const ds_model_t *m, uint32_t changed)
+static void update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     if (s_agents.root == NULL || m == NULL) {
         return;
@@ -515,23 +516,24 @@ static void update(const ds_model_t *m, uint32_t changed)
     if (layout != s_agents.layout) {
         build_frame(layout);
         apply_look(layout);
-        changed = DS_SCR_AGENTS_TOPICS;
+        changed = DS_SLOT_MASK_ALL;
     }
-    bool session = (changed & DS_TOPIC_BIT(DS_T_SESSION)) != 0;
+    bool session = (changed & ds_model_mask(m, "session")) != 0;
     for (int i = 0; i < DS_AGENT__COUNT; i++) {
         ds_agent_t a = (ds_agent_t)i;
         if (s_agents.usage[a] != NULL &&
-            (session || (changed & DS_TOPIC_BIT(k_agents[a].usage)) != 0)) {
+            (session || (changed & ds_model_mask(m, ds_topic_name(k_agents[a].usage))) != 0)) {
             build_usage(m, a);
         }
         if (s_agents.sessions[a] != NULL &&
-            (session || (changed & DS_TOPIC_BIT(k_agents[a].sessions)) != 0)) {
+            (session ||
+             (changed & ds_model_mask(m, ds_topic_name(k_agents[a].sessions))) != 0)) {
             build_sessions(m, a);
         }
     }
 }
 
-static const ds_screen_ops_t s_ops = {create, update, DS_SCR_AGENTS_TOPICS};
+static const ds_screen_ops_t s_ops = {create, update, k_topics};
 
 const ds_screen_ops_t *ds_scr_agents_ops(void)
 {

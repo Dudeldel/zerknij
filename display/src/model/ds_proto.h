@@ -78,8 +78,10 @@ typedef struct {
 /*
  * Applies a message to the model.
  *
- * - hello, snapshot, topic change the model; *changed is a mask of the bits
- *   DS_TOPIC_BIT(ds_topic_t) of the changed topics (0 for the others).
+ * - hello, snapshot, topic change the model; *changed is a mask of the slots
+ *   (DS_SLOT_BIT of the slot index) of the changed topics (0 for the others).
+ *   A topic without a slot in the model is skipped (a topic message for it is
+ *   DS_MSG_IGNORED).
  * - event fills *ev, action_result fills *res. After DS_MSG_ACTION_RESULT
  *   the caller frees res->result_json with free(). Outside active the action result
  *   carries only id, ok and error_code (without result_json and error_message).
@@ -92,7 +94,7 @@ typedef struct {
  * changed, ev and res may be NULL; if they are not, they are always zeroed at
  * the start of the call.
  */
-ds_msg_kind_t ds_proto_apply(ds_model_t *m, const char *json, size_t len, uint32_t *changed,
+ds_msg_kind_t ds_proto_apply(ds_model_t *m, const char *json, size_t len, ds_slot_mask_t *changed,
                              ds_event_t *ev, ds_action_result_t *res);
 
 #endif /* DS_PROTO_H */

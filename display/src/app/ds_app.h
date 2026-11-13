@@ -25,8 +25,8 @@
 #define DS_ART_MAX_BYTES (2u * 1024u * 1024u)
 
 typedef struct {
-    /* Changed topics (DS_TOPIC_BIT mask), also after the content was cleared. */
-    void (*on_model)(uint32_t changed);
+    /* Changed topics (slot mask, ds_model.h), also after the content was cleared. */
+    void (*on_model)(ds_slot_mask_t changed);
     /* Transient event; ev is valid only during the call. */
     void (*on_event)(const ds_event_t *ev);
     /*

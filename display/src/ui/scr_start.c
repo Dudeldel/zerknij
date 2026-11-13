@@ -69,12 +69,13 @@ static struct {
 
 static const ds_calendar_event_t *find_event(const ds_model_t *m, const char *id)
 {
-    if (id[0] == '\0') {
+    const ds_calendar_t *cal = ds_model_calendar(m, "calendar");
+    if (cal == NULL || id[0] == '\0') {
         return NULL;
     }
-    for (uint8_t i = 0; i < m->calendar.n_events; i++) {
-        if (strcmp(m->calendar.events[i].id, id) == 0) {
-            return &m->calendar.events[i];
+    for (uint8_t i = 0; i < cal->n_events; i++) {
+        if (strcmp(cal->events[i].id, id) == 0) {
+            return &cal->events[i];
         }
     }
     return NULL;
@@ -148,10 +149,11 @@ static void on_today_row_clicked(lv_event_t *e)
     lv_obj_t *row = lv_event_get_current_target(e);
     uint32_t i = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     const ds_model_t *m = ds_ui_model();
-    if (m == NULL || i >= m->calendar.n_events || m->calendar.events[i].id[0] == '\0') {
+    const ds_calendar_t *cal = m != NULL ? ds_model_calendar(m, "calendar") : NULL;
+    if (cal == NULL || i >= cal->n_events || cal->events[i].id[0] == '\0') {
         return;
     }
-    char *params = ds_scr_params1("event_id", m->calendar.events[i].id);
+    char *params = ds_scr_params1("event_id", cal->events[i].id);
     ds_scr_action(row, DS_SCR_BUSY_DISABLE, "meet.join", params, on_join_done);
     cJSON_free(params);
 }
@@ -380,8 +382,9 @@ static bool is_today(const ds_model_t *m, const ds_calendar_event_t *ev, int64_t
 static int count_today(const ds_model_t *m, int64_t now, int32_t today)
 {
     int n = 0;
-    for (uint8_t i = 0; i < m->calendar.n_events; i++) {
-        if (is_today(m, &m->calendar.events[i], now, today)) {
+    const ds_calendar_t *cal = ds_model_calendar(m, "calendar");
+    for (uint8_t i = 0; cal != NULL && i < cal->n_events; i++) {
+        if (is_today(m, &cal->events[i], now, today)) {
             n++;
         }
     }
@@ -392,7 +395,8 @@ static void update_next(const ds_model_t *m, ds_topic_view_t view, int64_t now, 
                         int n_today)
 {
     bool data = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
-    const ds_calendar_event_t *ev = data ? find_event(m, m->calendar.next_id) : NULL;
+    const ds_calendar_t *cal = ds_model_calendar(m, "calendar");
+    const ds_calendar_event_t *ev = data && cal != NULL ? find_event(m, cal->next_id) : NULL;
     lv_obj_set_hidden(s_start.next_stale, view != DS_VIEW_STALE);
 
     lv_obj_set_hidden(s_start.next_body, ev == NULL);
@@ -465,7 +469,9 @@ static void style_today_row(lv_obj_t *row, const ds_calendar_event_t *ev, int64_
 
 static void add_today_row(const ds_model_t *m, uint8_t index, int64_t now)
 {
-    const ds_calendar_event_t *ev = &m->calendar.events[index];
+    /* Called for an existing event only (fill_today). */
+    const ds_calendar_t *cal = ds_model_calendar(m, "calendar");
+    const ds_calendar_event_t *ev = &cal->events[index];
     /* Meeting with Meet and an id: a tap joins; other rows without an action. */
     bool joinable = ev->has_meet && ev->id[0] != '\0';
     lv_obj_t *row;
@@ -500,7 +506,7 @@ static void add_today_row(const ds_model_t *m, uint8_t index, int64_t now)
 
     ds_scr_pill(row, "trwa", DS_C_OK, DS_C_WHITE);
     ds_scr_label(row, &ds_icons_24, DS_C_MUTED, DS_ICON_MEET);
-    style_today_row(row, ev, now, strcmp(ev->id, m->calendar.next_id) == 0);
+    style_today_row(row, ev, now, strcmp(ev->id, cal->next_id) == 0);
 }
 
 static void fill_today(const ds_model_t *m, ds_topic_view_t view, int64_t now, int32_t today,
@@ -516,8 +522,9 @@ static void fill_today(const ds_model_t *m, ds_topic_view_t view, int64_t now, i
     meetings_count(buf, sizeof(buf), n_today);
     /* Without meetings the counter is redundant: the list says "Brak spotkań dziś". */
     lv_label_set_text(s_start.today_count, n_today > 0 ? buf : "");
-    for (uint8_t i = 0; i < m->calendar.n_events; i++) {
-        if (is_today(m, &m->calendar.events[i], now, today)) {
+    const ds_calendar_t *cal = ds_model_calendar(m, "calendar");
+    for (uint8_t i = 0; cal != NULL && i < cal->n_events; i++) {
+        if (is_today(m, &cal->events[i], now, today)) {
             add_today_row(m, i, now);
         }
     }
@@ -530,21 +537,22 @@ static void fill_today(const ds_model_t *m, ds_topic_view_t view, int64_t now, i
 /* Clock change only: just the row states (without a rebuild and losing the scroll position). */
 static void restyle_today(const ds_model_t *m, int64_t now)
 {
-    uint32_t n = lv_obj_get_child_count(s_start.today_list);
+    const ds_calendar_t *cal = ds_model_calendar(m, "calendar");
+    uint32_t n = cal != NULL ? lv_obj_get_child_count(s_start.today_list) : 0;
     for (uint32_t i = 0; i < n; i++) {
         lv_obj_t *row = lv_obj_get_child(s_start.today_list, (int32_t)i);
         if (lv_obj_get_child_count(row) <= ROW_MEET) {
             continue; /* the "Brak spotkań dziś" label */
         }
         uint32_t idx = (uint32_t)(uintptr_t)lv_obj_get_user_data(row);
-        if (idx < m->calendar.n_events) {
-            const ds_calendar_event_t *ev = &m->calendar.events[idx];
-            style_today_row(row, ev, now, strcmp(ev->id, m->calendar.next_id) == 0);
+        if (idx < cal->n_events) {
+            const ds_calendar_event_t *ev = &cal->events[idx];
+            style_today_row(row, ev, now, strcmp(ev->id, cal->next_id) == 0);
         }
     }
 }
 
-static void update_calendar(const ds_model_t *m, uint32_t changed)
+static void update_calendar(const ds_model_t *m, ds_slot_mask_t changed)
 {
     ds_topic_view_t view = ds_ui_topic_view(m, DS_T_CALENDAR);
     if (s_start.left_unavailable != NULL) {
@@ -569,7 +577,7 @@ static void update_calendar(const ds_model_t *m, uint32_t changed)
     int n_today = count_today(m, now, today);
     update_next(m, view, now, today, n_today);
     /* New data or a new day: the list from scratch; clock alone: row states. */
-    if ((changed & DS_TOPIC_BIT(DS_T_CALENDAR)) != 0 || today != s_start.today_day ||
+    if ((changed & ds_model_mask(m, "calendar")) != 0 || today != s_start.today_day ||
         n_today != s_start.today_rows) {
         fill_today(m, view, now, today, n_today);
         s_start.today_day = today;
@@ -592,7 +600,7 @@ static bool is_day_at(const ds_weather_t *w, int64_t t)
     return t >= rise && t < rise + (w->today.sunset - w->today.sunrise);
 }
 
-static void add_hour(const ds_model_t *m, const ds_weather_hour_t *h)
+static void add_hour(const ds_model_t *m, const ds_weather_t *w, const ds_weather_hour_t *h)
 {
     lv_obj_t *item = ds_scr_box(s_start.wx_hours);
     lv_obj_set_width(item, HOUR_W);
@@ -604,7 +612,7 @@ static void add_hour(const ds_model_t *m, const ds_weather_hour_t *h)
     ds_scr_hhmm(m, h->time, hhmm);
     ds_scr_label(item, &ds_font_16, DS_C_MUTED, hhmm);
     lv_obj_t *img = lv_image_create(item);
-    lv_image_set_src(img, ds_weather_icon(h->weather_code, is_day_at(&m->weather, h->time), false));
+    lv_image_set_src(img, ds_weather_icon(h->weather_code, is_day_at(w, h->time), false));
     lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CENTER);
     lv_image_set_scale(img, HOUR_ICON_SCALE);
     lv_obj_set_size(img, HOUR_ICON + 4, HOUR_ICON + 4);
@@ -620,10 +628,10 @@ static void update_weather(const ds_model_t *m)
     bool data = view == DS_VIEW_DATA || view == DS_VIEW_STALE;
     lv_obj_set_hidden(s_start.wx_body, !data);
     lv_obj_set_hidden(s_start.wx_stale, view != DS_VIEW_STALE);
-    if (!data) {
+    const ds_weather_t *w = ds_model_weather(m, "weather");
+    if (!data || w == NULL) {
         return;
     }
-    const ds_weather_t *w = &m->weather;
     char a[16];
     char b[16];
     lv_image_set_src(s_start.wx_icon, ds_weather_icon(w->weather_code, w->is_day, true));
@@ -643,29 +651,31 @@ static void update_weather(const ds_model_t *m)
     }
     lv_label_set_text_fmt(s_start.wx_wind, "%d km/h", (int)ds_scr_round(w->wind_kmh, 0, 999));
     for (uint8_t i = 0; i < w->n_hours; i++) {
-        add_hour(m, &w->hours[i]);
+        add_hour(m, w, &w->hours[i]);
     }
 }
 
-static void update(const ds_model_t *m, uint32_t changed)
+static void update(const ds_model_t *m, ds_slot_mask_t changed)
 {
     if (s_start.tile == NULL || m == NULL) {
         return;
     }
     /* The countdown and the past part of the list also depend on the clock. */
-    if (changed & (DS_TOPIC_BIT(DS_T_CALENDAR) | DS_TOPIC_BIT(DS_T_CLOCK))) {
+    if (changed & (ds_model_mask(m, "calendar") | ds_model_mask(m, "clock"))) {
         update_calendar(m, changed);
     }
     /* Weather hours only on a weather change (a scrolled list stays). */
-    if (changed & DS_TOPIC_BIT(DS_T_WEATHER)) {
+    if (changed & ds_model_mask(m, "weather")) {
         update_weather(m);
     }
 }
 
+static const char *const k_topics[] = {"calendar", "weather", "clock", NULL};
+
 static const ds_screen_ops_t k_ops = {
     create,
     update,
-    DS_TOPIC_BIT(DS_T_CALENDAR) | DS_TOPIC_BIT(DS_T_WEATHER) | DS_TOPIC_BIT(DS_T_CLOCK),
+    k_topics,
 };
 
 const ds_screen_ops_t *ds_scr_start_ops(void)

@@ -38,7 +38,7 @@ typedef struct {
 } art_req_t;
 
 /*
- * The only application state. Static, because the model is about 270 KB (never on the stack).
+ * The only application state. Static; the model's topic data is in its slots (heap).
  * epoch grows on every connection close and on leaving active.
  */
 static struct {
@@ -59,7 +59,7 @@ static struct {
 
 /* --- helpers ----------------------------------------------------------------- */
 
-static void notify_model(uint32_t changed)
+static void notify_model(ds_slot_mask_t changed)
 {
     if (changed != 0 && s_app.listener.on_model != NULL) {
         s_app.listener.on_model(changed);
@@ -160,7 +160,7 @@ static void forget_content(void)
 {
     s_app.epoch++;
     ds_model_clear_content(&s_app.model);
-    ds_model_reset_topic(&s_app.model, DS_T_SESSION);
+    ds_model_reset_topic(&s_app.model, "session");
     s_app.model.connected = false;
 }
 
@@ -177,7 +177,7 @@ static void connection_lost(bool was_open)
     schedule_retry();
     notify_connection(false);
     if (was_open) {
-        notify_model(DS_CONTENT_MASK | DS_TOPIC_BIT(DS_T_SESSION));
+        notify_model(ds_model_content_mask(&s_app.model) | ds_model_mask(&s_app.model, "session"));
     }
     ds_pending_fail_all(&s_app.pending, "unavailable", DS_MSG_UNAVAILABLE);
 }
@@ -204,7 +204,7 @@ static void net_on_message(void *user, const char *text, size_t len)
         return;
     }
     bool was_active = ds_model_active(&s_app.model);
-    uint32_t changed = 0;
+    ds_slot_mask_t changed = 0;
     ds_msg_kind_t kind =
         ds_proto_apply(&s_app.model, text, len, &changed, &s_app.ev, &s_app.res);
     if (was_active && !ds_model_active(&s_app.model)) {
@@ -301,6 +301,9 @@ void ds_app_init(void)
      * from the very start. */
     uint32_t epoch = s_app.epoch + 1;
     ds_app_listener_t listener = s_app.listener;
+    if (s_app.inited) {
+        ds_model_deinit(&s_app.model);
+    }
     memset(&s_app, 0, sizeof(s_app));
     s_app.epoch = epoch;
     s_app.listener = listener;

@@ -136,10 +136,11 @@ if(DS_PLATFORM STREQUAL "host")
     ds_add_test(test_smoke)
 
     # Model and protocol parser (task 4).
-    target_sources(ds_test_support PRIVATE tests/support/ds_samples.c)
+    target_sources(ds_test_support PRIVATE tests/support/ds_samples.c tests/support/ds_test_model.c)
     ds_add_test(test_text)
     ds_add_test(test_time)
     ds_add_test(test_model)
+    ds_add_test(test_model_slots)
     ds_add_test(test_proto)
     ds_add_test(test_proto_fuzz)
 

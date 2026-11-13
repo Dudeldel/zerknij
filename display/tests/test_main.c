@@ -16,6 +16,7 @@
 #include "ui/ds_theme.h"
 #include "ui/ds_ui.h"
 #include "ui/scr_agents.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 #define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
@@ -23,11 +24,11 @@
 static lv_display_t *s_disp;
 
 static int s_hook_calls;
-static uint32_t s_hook_mask;
+static ds_slot_mask_t s_hook_mask;
 static const ds_model_t *s_hook_model;
 static int s_hook_before_ui; /* hook calls when the shell did not yet have this model */
 
-static void hook(const ds_model_t *m, uint32_t changed)
+static void hook(const ds_model_t *m, ds_slot_mask_t changed)
 {
     s_hook_calls++;
     s_hook_mask |= changed;
@@ -165,7 +166,7 @@ static void test_hook_gets_clock_bit(void)
     TEST_ASSERT_EQUAL_INT(0, s_hook_calls);
     open_active();
     TEST_ASSERT_TRUE(s_hook_calls > 0);
-    TEST_ASSERT_TRUE((s_hook_mask & DS_TOPIC_BIT(DS_T_CLOCK)) != 0);
+    TEST_ASSERT_TRUE((s_hook_mask & DS_TM_BIT(ds_app_model(), DS_T_CLOCK)) != 0);
     TEST_ASSERT_EQUAL_PTR(ds_app_model(), s_hook_model);
     TEST_ASSERT_EQUAL_INT(0, s_hook_before_ui);
 }

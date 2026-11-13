@@ -28,10 +28,11 @@ static bool two_digits(const char *p, int *out)
 
 int32_t ds_fmt_offset_s(const ds_model_t *m)
 {
-    if (m == NULL) {
+    const ds_clock_t *clock = m != NULL ? ds_model_clock(m, "clock") : NULL;
+    if (clock == NULL) {
         return 0;
     }
-    const char *iso = m->clock.iso;
+    const char *iso = clock->iso;
     int64_t epoch = 0;
     /* First the whole string must be a valid ISO 8601 time with a zone. */
     if (!ds_iso8601_to_epoch(iso, &epoch)) {

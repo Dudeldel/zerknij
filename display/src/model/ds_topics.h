@@ -71,7 +71,7 @@ typedef enum {
     DS_T_DISCORD, /* volatile like system; on lock redacted with a counter */
     DS_T_CODEX_SESSIONS,
     DS_T_CODEX_USAGE,
-    DS_T__COUNT /* at most 31: topics are bits of a 32-bit mask (DS_ALL_MASK) */
+    DS_T__COUNT
 } ds_topic_t;
 
 /* Topic name in the protocol; NULL when out of range. */
@@ -79,6 +79,48 @@ const char *ds_topic_name(ds_topic_t t);
 
 /* Topic by protocol name; false for an unknown name and NULL. */
 bool ds_topic_from_name(const char *name, ds_topic_t *out);
+
+/*
+ * Kind of a topic's data: which struct a model slot holds and which parser fills it.
+ * Topics with the same struct and parser share a kind (claude_sessions and
+ * codex_sessions); the two usage topics differ in the parser. The view kinds
+ * (view.<topic>.<shape>) carry no data yet.
+ */
+typedef enum {
+    DS_TK_SESSION,
+    DS_TK_CLOCK,
+    DS_TK_WEATHER,
+    DS_TK_JIRA,
+    DS_TK_BITBUCKET,
+    DS_TK_CALENDAR,
+    DS_TK_CHAT,
+    DS_TK_TASKS,
+    DS_TK_AGENT_SESSIONS, /* claude_sessions, codex_sessions */
+    DS_TK_CLAUDE_USAGE,   /* ds_agent_usage_t, 5-hour window from session_5h, stats */
+    DS_TK_CODEX_USAGE,    /* ds_agent_usage_t, 5-hour window from five_hour */
+    DS_TK_MESSENGERS,
+    DS_TK_MAIL,
+    DS_TK_MEDIA,
+    DS_TK_MIC,
+    DS_TK_MACROS,
+    DS_TK_HEALTH,
+    DS_TK_SYSTEM,
+    DS_TK_DISCORD,
+    DS_TK_VIEW_LIST,
+    DS_TK_VIEW_VALUE,
+    DS_TK_VIEW_COUNTER,
+    DS_TK__COUNT
+} ds_topic_kind_t;
+
+/* Longest topic name in bytes, including NUL. */
+#define DS_STR_TOPIC 64
+
+/*
+ * Kind by protocol name: the known topics, and view.<topic>.<shape> with the shape
+ * list, value or counter. False for any other name, NULL and names of
+ * DS_STR_TOPIC bytes or more.
+ */
+bool ds_topic_kind_of(const char *name, ds_topic_kind_t *out);
 
 typedef enum {
     DS_ST_NONE, /* no state yet or cleared */

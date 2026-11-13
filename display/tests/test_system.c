@@ -14,6 +14,7 @@
 #include "model/ds_proto.h"
 #include "ui/ds_fmt.h"
 #include "ui/ds_system_view.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 #define MIB 1048576
@@ -23,6 +24,7 @@ static ds_model_t s_m;
 void setUp(void)
 {
     TEST_ASSERT_NOT_NULL(ds_test_display_create());
+    ds_model_deinit(&s_m);
     ds_model_init(&s_m);
 }
 
@@ -155,13 +157,13 @@ static void apply_system_sample(void)
                                                        NULL, NULL));
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, ds_proto_apply(&s_m, json, strlen(json), NULL, NULL, NULL));
     free(json);
-    TEST_ASSERT_EQUAL_INT(DS_ST_OK, s_m.meta[DS_T_SYSTEM].status);
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_tm_meta(&s_m, "system")->status);
 }
 
 static void test_net_scale(void)
 {
     apply_system_sample();
-    TEST_ASSERT_EQUAL_INT32(5 * MIB, ds_system_net_scale(&s_m.system));
+    TEST_ASSERT_EQUAL_INT32(5 * MIB, ds_system_net_scale(&(*DS_TM_SYSTEM(&s_m))));
 
     ds_system_t empty;
     memset(&empty, 0, sizeof(empty));

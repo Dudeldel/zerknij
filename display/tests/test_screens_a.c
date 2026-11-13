@@ -23,6 +23,7 @@
 #include "ui/scr_start.h"
 #include "ui/scr_util.h"
 #include "ui/scr_work.h"
+#include "ds_test_model.h"
 #include "unity.h"
 
 #define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
@@ -134,7 +135,7 @@ static void at_ms(uint32_t ms)
 /* A JSON message through the parser and change reporting (as in ds_app). */
 static void apply_json(const char *json)
 {
-    uint32_t changed = 0;
+    ds_slot_mask_t changed = 0;
     ds_event_t ev;
     ds_action_result_t res;
     ds_msg_kind_t kind = ds_proto_apply(&s_model, json, strlen(json), &changed, &ev, &res);
@@ -168,7 +169,7 @@ static void start_active(void)
 /* A model change in the test (e.g. an empty list) reported as from ds_app. */
 static void model_changed(ds_topic_t t)
 {
-    ds_ui_model_changed(&s_model, DS_TOPIC_BIT(t));
+    ds_ui_model_changed(&s_model, DS_TM_BIT(&s_model, t));
 }
 
 static void show(ds_screen_t s)
@@ -299,6 +300,7 @@ void setUp(void)
     memset(&s_fake, 0, sizeof(s_fake));
     ds_platform_host_set_ms(0);
     ds_platform_host_set_epoch(EPOCH_0941);
+    ds_model_deinit(&s_model);
     ds_model_init(&s_model);
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
@@ -335,8 +337,8 @@ static void test_snapshot_start(void)
 static void test_snapshot_start_no_meetings(void)
 {
     start_active();
-    s_model.calendar.n_events = 0;
-    s_model.calendar.next_id[0] = '\0';
+    DS_TM_CALENDAR(&s_model)->n_events = 0;
+    DS_TM_CALENDAR(&s_model)->next_id[0] = '\0';
     model_changed(DS_T_CALENDAR);
     at_ms(1000);
     TEST_ASSERT_NOT_NULL(find_label(tile(DS_SCR_START), "Brak spotkań dziś", true));
@@ -435,8 +437,8 @@ static void test_join_survives_clock_update(void)
     lv_obj_t *btn = clickable_of(must_find(tile(DS_SCR_START), "Dołącz", true));
     tap(center_of(btn));
     /* The clock does not interrupt the button's action every minute. */
-    s_model.clock.epoch += 60;
-    ds_text_copy(s_model.clock.time, sizeof(s_model.clock.time), "09:42");
+    DS_TM_CLOCK(&s_model)->epoch += 60;
+    ds_text_copy(DS_TM_CLOCK(&s_model)->time, sizeof(DS_TM_CLOCK(&s_model)->time), "09:42");
     model_changed(DS_T_CLOCK);
     TEST_ASSERT_EQUAL(0, s_fake.cancels);
     TEST_ASSERT_NOT_NULL(find_label(tile(DS_SCR_START), "za 1 h 18 min", true));
@@ -454,7 +456,7 @@ static void test_today_row_joins_meeting(void)
     TEST_ASSERT_EQUAL_STRING("{\"event_id\":\"ev-001\"}", s_fake.params);
     TEST_ASSERT_TRUE(lv_obj_has_state(row, LV_STATE_DISABLED));
     /* The clock refreshes only the row states: the action continues. */
-    s_model.clock.epoch += 60;
+    DS_TM_CLOCK(&s_model)->epoch += 60;
     model_changed(DS_T_CLOCK);
     TEST_ASSERT_EQUAL(0, s_fake.cancels);
     TEST_ASSERT_EQUAL_PTR(row, clickable_of(must_find(tile(DS_SCR_START), "Daily zespołu", true)));
@@ -478,8 +480,8 @@ static void test_today_row_join_error_toast(void)
 static void test_today_row_without_meet_does_nothing(void)
 {
     start_active();
-    s_model.calendar.events[2].has_meet = false;
-    s_model.calendar.events[3].id[0] = '\0';
+    DS_TM_CALENDAR(&s_model)->events[2].has_meet = false;
+    DS_TM_CALENDAR(&s_model)->events[3].id[0] = '\0';
     model_changed(DS_T_CALENDAR);
     tap(center_of(must_find(tile(DS_SCR_START), "Rozmowa 1:1", true)));
     tap(center_of(must_find(tile(DS_SCR_START), "Retrospektywa sprintu", true)));
@@ -499,11 +501,11 @@ static void test_next_meeting_countdown_variants(void)
 {
     start_active();
     /* In 25 min. */
-    s_model.clock.epoch = s_model.calendar.events[1].start - 25 * 60;
+    DS_TM_CLOCK(&s_model)->epoch = DS_TM_CALENDAR(&s_model)->events[1].start - 25 * 60;
     model_changed(DS_T_CLOCK);
     TEST_ASSERT_NOT_NULL(find_label(tile(DS_SCR_START), "za 25 min", true));
     /* In progress. */
-    s_model.clock.epoch = s_model.calendar.events[1].start + 60;
+    DS_TM_CLOCK(&s_model)->epoch = DS_TM_CALENDAR(&s_model)->events[1].start + 60;
     model_changed(DS_T_CLOCK);
     TEST_ASSERT_NOT_NULL(find_label(tile(DS_SCR_START), "trwa", true));
 }
@@ -527,7 +529,7 @@ static void test_mail_row_opens_mail(void)
 static void test_mail_row_without_id_is_inactive(void)
 {
     start_active();
-    s_model.mail.messages[0].id[0] = '\0';
+    DS_TM_MAIL(&s_model)->messages[0].id[0] = '\0';
     model_changed(DS_T_MAIL);
     show(DS_SCR_COMM);
     lv_obj_t *row = clickable_of(must_find(tile(DS_SCR_COMM), "Faktura do akceptacji", true));
@@ -802,7 +804,7 @@ static void test_disconnect_clears_everything(void)
     TEST_ASSERT_TRUE(ds_modal_is_open());
     /* Like ds_app on disconnect: model cleared, then the report. */
     ds_model_clear_content(&s_model);
-    ds_model_reset_topic(&s_model, DS_T_SESSION);
+    ds_model_reset_topic(&s_model, "session");
     ds_ui_connection(false);
     at_ms(500);
     TEST_ASSERT_FALSE(ds_modal_is_open());
@@ -824,9 +826,9 @@ static void test_unlock_without_new_data_shows_nothing(void)
 /* Shifts a calendar event by days. */
 static void shift_event(uint8_t i, int days)
 {
-    s_model.calendar.events[i].start += (int64_t)days * 86400;
-    s_model.calendar.events[i].end += (int64_t)days * 86400;
-    s_model.calendar.events[i].ongoing = false;
+    DS_TM_CALENDAR(&s_model)->events[i].start += (int64_t)days * 86400;
+    DS_TM_CALENDAR(&s_model)->events[i].end += (int64_t)days * 86400;
+    DS_TM_CALENDAR(&s_model)->events[i].ongoing = false;
 }
 
 static void test_today_lists_only_todays_meetings(void)
@@ -845,10 +847,10 @@ static void test_today_lists_only_todays_meetings(void)
 static void test_snapshot_start_tomorrow(void)
 {
     start_active();
-    for (uint8_t i = 0; i < s_model.calendar.n_events; i++) {
+    for (uint8_t i = 0; i < DS_TM_CALENDAR(&s_model)->n_events; i++) {
         shift_event(i, 1);
     }
-    ds_text_copy(s_model.calendar.next_id, sizeof(s_model.calendar.next_id), "ev-001");
+    ds_text_copy(DS_TM_CALENDAR(&s_model)->next_id, sizeof(DS_TM_CALENDAR(&s_model)->next_id), "ev-001");
     model_changed(DS_T_CALENDAR);
     at_ms(1000);
     TEST_ASSERT_NOT_NULL(find_label(tile(DS_SCR_START), "jutro", true));
@@ -877,12 +879,12 @@ static void test_stale_marks_weather_and_messengers(void)
     start_active();
     TEST_ASSERT_EQUAL(0, count_visible_exact(tile(DS_SCR_START), DS_ICON_HISTORY));
     TEST_ASSERT_EQUAL(0, count_visible_exact(tile(DS_SCR_COMM), DS_ICON_HISTORY));
-    s_model.meta[DS_T_WEATHER].status = DS_ST_STALE;
-    s_model.meta[DS_T_MESSENGERS].status = DS_ST_STALE;
-    ds_ui_model_changed(&s_model, DS_TOPIC_BIT(DS_T_WEATHER) | DS_TOPIC_BIT(DS_T_MESSENGERS));
+    ds_tm_meta(&s_model, "weather")->status = DS_ST_STALE;
+    ds_tm_meta(&s_model, "messengers")->status = DS_ST_STALE;
+    ds_ui_model_changed(&s_model, DS_TM_BIT(&s_model, DS_T_WEATHER) | DS_TM_BIT(&s_model, DS_T_MESSENGERS));
     TEST_ASSERT_EQUAL(1, count_visible_exact(tile(DS_SCR_START), DS_ICON_HISTORY));
     TEST_ASSERT_EQUAL(2, count_visible_exact(tile(DS_SCR_COMM), DS_ICON_HISTORY));
-    s_model.meta[DS_T_WEATHER].status = DS_ST_OK;
+    ds_tm_meta(&s_model, "weather")->status = DS_ST_OK;
     model_changed(DS_T_WEATHER);
     TEST_ASSERT_EQUAL(0, count_visible_exact(tile(DS_SCR_START), DS_ICON_HISTORY));
 }
@@ -921,8 +923,8 @@ static void test_clock_only_restyles_today_rows(void)
     lv_obj_t *row = lv_obj_get_parent(daily);
     TEST_ASSERT_EQUAL(1, count_visible_exact(tile(DS_SCR_START), "trwa"));
     /* 10:05: Daily (09:30-10:00) past, without "trwa"; rows are the same objects. */
-    s_model.clock.epoch += 24 * 60;
-    ds_text_copy(s_model.clock.time, sizeof(s_model.clock.time), "10:05");
+    DS_TM_CLOCK(&s_model)->epoch += 24 * 60;
+    ds_text_copy(DS_TM_CLOCK(&s_model)->time, sizeof(DS_TM_CLOCK(&s_model)->time), "10:05");
     model_changed(DS_T_CLOCK);
     TEST_ASSERT_EQUAL_PTR(row, lv_obj_get_parent(must_find(tile(DS_SCR_START), "Daily zespołu", true)));
     TEST_ASSERT_EQUAL(0, count_visible_exact(tile(DS_SCR_START), "trwa"));
@@ -977,13 +979,13 @@ static void test_ticket_modal_closes_when_issue_gone(void)
     tap(center_of(clickable_of(must_find(tile(DS_SCR_WORK), "Błąd zaokrąglenia", false))));
     TEST_ASSERT_TRUE(ds_modal_is_open());
     /* Another ticket disappeared: the window stays. */
-    s_model.jira.n_issues--;
+    DS_TM_JIRA(&s_model)->n_issues--;
     model_changed(DS_T_JIRA);
     TEST_ASSERT_TRUE(ds_modal_is_open());
     /* DEMO-412 (the first) disappeared from issues: the window closes. */
-    memmove(&s_model.jira.issues[0], &s_model.jira.issues[1],
-            sizeof(s_model.jira.issues[0]) * (size_t)(s_model.jira.n_issues - 1));
-    s_model.jira.n_issues--;
+    memmove(&DS_TM_JIRA(&s_model)->issues[0], &DS_TM_JIRA(&s_model)->issues[1],
+            sizeof(DS_TM_JIRA(&s_model)->issues[0]) * (size_t)(DS_TM_JIRA(&s_model)->n_issues - 1));
+    DS_TM_JIRA(&s_model)->n_issues--;
     model_changed(DS_T_JIRA);
     TEST_ASSERT_FALSE(ds_modal_is_open());
 }
@@ -1181,11 +1183,11 @@ static void test_discord_row_without_conversation_does_nothing(void)
     show(DS_SCR_COMM);
     lv_obj_t *row = row_of(chats_card(), "Paweł, Ola, Kuba");
     /* Model changed without a report (the row still old). */
-    s_model.discord.running = false;
+    DS_TM_DISCORD(&s_model)->running = false;
     tap(center_of(row));
     TEST_ASSERT_EQUAL(0, s_fake.calls);
-    s_model.discord.running = true;
-    s_model.discord.n_conversations = 0;
+    DS_TM_DISCORD(&s_model)->running = true;
+    DS_TM_DISCORD(&s_model)->n_conversations = 0;
     tap(center_of(row));
     TEST_ASSERT_EQUAL(0, s_fake.calls);
 }
@@ -1241,8 +1243,8 @@ static void test_chats_modal_follows_discord(void)
     tap(center_of(must_find(tile(DS_SCR_COMM), "Czaty", true)));
     TEST_ASSERT_TRUE(ds_modal_is_open());
     lv_obj_t *list = lv_obj_get_parent(row_of(lv_screen_active(), "Kawa i śniadania"));
-    ds_text_copy(s_model.discord.conversations[2].name,
-                 sizeof(s_model.discord.conversations[2].name), "Nowa nazwa serwera");
+    ds_text_copy(DS_TM_DISCORD(&s_model)->conversations[2].name,
+                 sizeof(DS_TM_DISCORD(&s_model)->conversations[2].name), "Nowa nazwa serwera");
     model_changed(DS_T_DISCORD);
     TEST_ASSERT_TRUE(ds_modal_is_open());
     TEST_ASSERT_NOT_NULL(find_label(list, "Nowa nazwa serwera", true));
@@ -1343,7 +1345,7 @@ static void test_chats_without_discord_topic(void)
 {
     start_active();
     /* Older daemon: there is no discord topic. */
-    ds_model_reset_topic(&s_model, DS_T_DISCORD);
+    ds_model_reset_topic(&s_model, "discord");
     model_changed(DS_T_DISCORD);
     show(DS_SCR_COMM);
     lv_obj_t *t = chats_card();
@@ -1358,7 +1360,7 @@ static void test_chats_newer_discord_message_goes_first(void)
     start_active();
     show(DS_SCR_COMM);
     /* "Ekipa z serwera" gets a message at 09:40 (discord topic only). */
-    s_model.discord.conversations[2].last.at = EPOCH_0941 - 60;
+    DS_TM_DISCORD(&s_model)->conversations[2].last.at = EPOCH_0941 - 60;
     model_changed(DS_T_DISCORD);
     lv_obj_t *t = chats_card();
     static const char *const order[] = {"Ekipa z serwera", "Marta Wiśniewska",
@@ -1396,8 +1398,8 @@ static void test_chats_lock_hides_content(void)
 
 static void set_clock(const char *iso, const char *date)
 {
-    ds_text_copy(s_model.clock.iso, sizeof(s_model.clock.iso), iso);
-    ds_text_copy(s_model.clock.date, sizeof(s_model.clock.date), date);
+    ds_text_copy(DS_TM_CLOCK(&s_model)->iso, sizeof(DS_TM_CLOCK(&s_model)->iso), iso);
+    ds_text_copy(DS_TM_CLOCK(&s_model)->date, sizeof(DS_TM_CLOCK(&s_model)->date), date);
 }
 
 static void test_scr_hhmm_zones_and_midnight(void)
@@ -1495,7 +1497,7 @@ static void test_scr_temp_and_round_clamp(void)
 
 /* --- Real ds_app with a network fake ---------------------------------------------- */
 
-static void real_on_model(uint32_t c)
+static void real_on_model(ds_slot_mask_t c)
 {
     ds_ui_model_changed(ds_app_model(), c);
 }

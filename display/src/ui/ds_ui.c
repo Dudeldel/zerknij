@@ -100,11 +100,21 @@ static void build_screen(ds_screen_t s)
     }
 }
 
-static void update_screens(const ds_model_t *m, uint32_t changed)
+/* Slots of a screen's topics. */
+static ds_slot_mask_t screen_mask(const ds_model_t *m, const ds_screen_ops_t *ops)
+{
+    ds_slot_mask_t mask = 0;
+    for (const char *const *t = ops->topics; t != NULL && *t != NULL; t++) {
+        mask |= ds_model_mask(m, *t);
+    }
+    return mask;
+}
+
+static void update_screens(const ds_model_t *m, ds_slot_mask_t changed)
 {
     for (int s = 0; s < DS_SCR__COUNT; s++) {
         const ds_screen_ops_t *ops = s_screens[s];
-        if (ops != NULL && ops->update != NULL && (ops->topics & changed) != 0) {
+        if (ops != NULL && ops->update != NULL && (screen_mask(m, ops) & changed) != 0) {
             ops->update(m, changed);
         }
     }
@@ -242,21 +252,19 @@ void ds_ui_init(lv_display_t *disp, const ds_ui_deps_t *deps)
     apply_state();
 }
 
-void ds_ui_model_changed(const ds_model_t *m, uint32_t changed)
+void ds_ui_model_changed(const ds_model_t *m, ds_slot_mask_t changed)
 {
     s_ui.model = m;
     if (!s_ui.alive || m == NULL) {
         return;
     }
-    if ((changed & DS_BAR_TOPICS) != 0) {
-        ds_bar_update(m, changed);
-    }
+    ds_bar_update(m, changed);
     update_screens(m, changed);
     ds_locked_mode_t before = s_ui.mode;
     apply_state();
     /* In lock mode the time and date only on a clock change (a mode change refreshes by itself). */
     if (before == s_ui.mode && s_ui.mode == DS_LOCKED_SESSION &&
-        (changed & DS_TOPIC_BIT(DS_T_CLOCK)) != 0) {
+        (changed & ds_model_mask(m, "clock")) != 0) {
         ds_locked_set(s_ui.mode, m);
     }
 }
@@ -279,8 +287,8 @@ void ds_ui_connection(bool connected)
     ds_bar_set_connected(connected);
     if (!connected && s_ui.model != NULL) {
         /* The model is already cleared (ds_app): screens remove content also under the layer. */
-        ds_bar_update(s_ui.model, DS_ALL_MASK);
-        update_screens(s_ui.model, DS_ALL_MASK);
+        ds_bar_update(s_ui.model, DS_SLOT_MASK_ALL);
+        update_screens(s_ui.model, DS_SLOT_MASK_ALL);
     }
     apply_state();
 }
@@ -309,7 +317,7 @@ void ds_ui_register_screen(ds_screen_t s, const ds_screen_ops_t *ops)
     }
     build_screen(s);
     if (ops != NULL && ops->update != NULL && s_ui.model != NULL) {
-        ops->update(s_ui.model, DS_ALL_MASK);
+        ops->update(s_ui.model, DS_SLOT_MASK_ALL);
     }
 }
 
@@ -407,10 +415,10 @@ const char *ds_ui_action_error_text(const ds_action_result_t *res)
 
 ds_topic_view_t ds_ui_topic_view(const ds_model_t *m, ds_topic_t t)
 {
-    if (m == NULL || (unsigned)t >= (unsigned)DS_T__COUNT) {
+    if (m == NULL) {
         return DS_VIEW_EMPTY;
     }
-    switch (m->meta[t].status) {
+    switch (ds_model_status(m, ds_topic_name(t))) {
     case DS_ST_OK:
         return DS_VIEW_DATA;
     case DS_ST_STALE:
@@ -429,11 +437,12 @@ lv_obj_t *ds_ui_unavailable_card(lv_obj_t *parent, const ds_model_t *m, ds_topic
     if (ds_ui_topic_view(m, t) != DS_VIEW_UNAVAILABLE) {
         return NULL;
     }
+    const ds_topic_meta_t *meta = ds_model_meta(m, ds_topic_name(t));
     const char *message;
-    if (m->meta[t].status == DS_ST_DISABLED) {
+    if (meta->status == DS_ST_DISABLED) {
         message = "Wyłączone w configu";
     } else {
-        message = m->meta[t].error[0] != '\0' ? m->meta[t].error : "Błąd źródła";
+        message = meta->error[0] != '\0' ? meta->error : "Błąd źródła";
     }
     return ds_unavailable_card_create(parent, title, message);
 }
