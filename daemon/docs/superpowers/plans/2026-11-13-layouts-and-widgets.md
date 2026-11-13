@@ -36,6 +36,7 @@
 8. **Views are volatile** (recomputed from their source, never saved) and their status mirrors the source (`ok`, `stale`, `error`, `disabled`).
 9. **The settings panel keeps `layout` as it is** on save and shows no form for it until the editor (#64).
 10. **Default templates respect minimum sizes.** When a template slot is smaller than a widget's `min_size`, the next larger template (up to 4 slots) is used with its extra slots left empty, and when even the 4-slot template does not fit the widgets keep their full-arrangement positions (e.g. Komunikacja with three widgets gets three 3×2 quarters).
+11. **Per-widget tolerance on the display.** Only structure and count bounds reject a whole layout; a widget whose type or options exceed the display's bounds is drawn as unavailable ("Nieznany widget"). `list` views keep their texts in a 6 KiB arena per view.
 
 ## Widget catalog (binding for D2, D3 and the E tasks)
 
