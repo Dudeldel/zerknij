@@ -20,6 +20,9 @@
 /* E8 Komputer */
 
 /* E9 Generic */
+#include "ui/w_counter.h"
+#include "ui/w_list.h"
+#include "ui/w_value.h"
 
 void ds_widget_register_all(void)
 {
@@ -34,4 +37,7 @@ void ds_widget_register_all(void)
     /* E8 Komputer */
 
     /* E9 Generic */
+    ds_widget_register(ds_w_list_type());
+    ds_widget_register(ds_w_value_type());
+    ds_widget_register(ds_w_counter_type());
 }

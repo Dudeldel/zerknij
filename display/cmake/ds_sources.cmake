@@ -98,6 +98,11 @@ list(APPEND _ds_core_rel
 # E8 widgets
 
 # E9 widgets
+list(APPEND _ds_core_rel
+    src/ui/w_generic.c
+    src/ui/w_list.c
+    src/ui/w_value.c
+    src/ui/w_counter.c)
 
 set(DS_CORE_SOURCES)
 foreach(_f IN LISTS _ds_core_rel)
