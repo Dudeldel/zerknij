@@ -213,7 +213,7 @@ static void load_base(ds_model_t *m, const char *name)
     char *json = ds_samples_load(name);
     TEST_ASSERT_NOT_NULL_MESSAGE(json, name);
     ds_model_deinit(m);
-    ds_model_init(m);
+    ds_tm_model_init_all(m);
     TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, ds_proto_apply(m, json, strlen(json), NULL, NULL, NULL));
     free(json);
 }
@@ -244,6 +244,10 @@ static void test_structural_fuzz(void)
         cJSON *orig = cJSON_Parse(src);
         free(src);
         TEST_ASSERT_NOT_NULL_MESSAGE(orig, k_files[f]);
+        /* Without the layout: a mutated one would take slots away from the invariants
+         * below (the layout has its own fuzz, test_layout_view_fuzz). */
+        cJSON_DeleteItemFromObjectCaseSensitive(cJSON_GetObjectItemCaseSensitive(orig, "topics"),
+                                                "layout");
 
         for (int r = 0; r < ROUNDS_PER_FILE; r++) {
             char what[128];
@@ -270,9 +274,112 @@ static void test_structural_fuzz(void)
     }
 }
 
+/* --- layout and views ------------------------------------------------------------ */
+
+static const char *const k_view_topics[] = {"view.weather.value", "view.example.list",
+                                            "view.example.counter"};
+
+/* Bounds and NUL terminators of the layout and the views; outside active no view data. */
+static void check_layout_views(const char *what)
+{
+    const ds_layout_t *l = ds_model_layout(&s_m);
+    if (l != NULL) {
+        TEST_ASSERT_TRUE_MESSAGE(l->n_screens >= 0 && l->n_screens <= DS_LAYOUT_MAX_SCREENS, what);
+        TEST_ASSERT_TRUE_MESSAGE(l->n_bar >= 0 && l->n_bar <= DS_LAYOUT_MAX_BAR, what);
+        TEST_ASSERT_TRUE_MESSAGE(l->n_topics >= 0 && l->n_topics <= DS_LAYOUT_MAX_TOPICS, what);
+        TEST_ASSERT_TRUE_MESSAGE(l->macros_screen >= -1 && l->macros_screen < l->n_screens, what);
+        for (int s = 0; s < l->n_screens; s++) {
+            const ds_layout_screen_t *sc = &l->screens[s];
+            TEST_ASSERT_TRUE_MESSAGE(nul_terminated(sc->name, sizeof(sc->name)), what);
+            TEST_ASSERT_TRUE_MESSAGE(sc->n_widgets >= 0 && sc->n_widgets <= DS_LAYOUT_MAX_WIDGETS, what);
+            for (int w = 0; w < sc->n_widgets; w++) {
+                const ds_layout_widget_t *x = &sc->widgets[w];
+                TEST_ASSERT_TRUE_MESSAGE(x->at[0] + x->size[0] <= l->cols, what);
+                TEST_ASSERT_TRUE_MESSAGE(x->at[1] + x->size[1] <= l->rows, what);
+                TEST_ASSERT_TRUE_MESSAGE(x->n_topics <= DS_LAYOUT_WIDGET_TOPICS, what);
+            }
+        }
+        for (int b = 0; b < l->n_bar; b++) {
+            TEST_ASSERT_TRUE_MESSAGE(l->bar[b].screen >= -1 && l->bar[b].screen < l->n_screens, what);
+        }
+    }
+    const ds_view_list_t *list = ds_model_view_list(&s_m, "view.example.list");
+    if (list != NULL) {
+        TEST_ASSERT_TRUE_MESSAGE(list->n_items >= 0 && list->n_items <= DS_VIEW_MAX_ITEMS, what);
+        for (int i = 0; i < DS_VIEW_MAX_ITEMS; i++) {
+            TEST_ASSERT_TRUE_MESSAGE(nul_terminated(list->items[i].title, DS_VIEW_ITEM_TEXT), what);
+            TEST_ASSERT_TRUE_MESSAGE(nul_terminated(list->items[i].params, DS_VIEW_PARAMS), what);
+        }
+    }
+    if (!ds_model_active(&s_m)) {
+        for (size_t v = 0; v < sizeof(k_view_topics) / sizeof(k_view_topics[0]); v++) {
+            if (ds_model_slot(&s_m, k_view_topics[v]) >= 0) {
+                TEST_ASSERT_TRUE_MESSAGE(ds_tm_is_zero(&s_m, k_view_topics[v]), what);
+            }
+        }
+    }
+}
+
+static void apply_layout_frame(const ds_model_t *base, const char *frame, size_t len,
+                               const char *what)
+{
+    ds_slot_mask_t changed;
+    ds_model_deinit(&s_m);
+    TEST_ASSERT_TRUE_MESSAGE(ds_model_copy(&s_m, base), what);
+    if (ds_proto_apply(&s_m, frame, len, &changed, NULL, NULL) == DS_MSG_IGNORED) {
+        TEST_ASSERT_EQUAL_HEX64_MESSAGE(0, changed, what);
+    }
+    check_layout_views(what);
+}
+
+static void test_layout_view_fuzz(void)
+{
+    static const char *k_files[] = {
+        "topic_layout_ok.json",      "topic_layout_unavailable.json",
+        "topic_view_list_ok.json",   "topic_view.weather.value_ok.json",
+        "topic_view_counter_ok.json", "topic_view_list_locked.json",
+    };
+    load_base(&s_active, "snapshot_active.json");
+    load_base(&s_locked, "snapshot_locked.json");
+    for (size_t v = 0; v < sizeof(k_view_topics) / sizeof(k_view_topics[0]); v++) {
+        TEST_ASSERT_TRUE(ds_model_add_slot(&s_active, k_view_topics[v]));
+        TEST_ASSERT_TRUE(ds_model_add_slot(&s_locked, k_view_topics[v]));
+    }
+    for (size_t f = 0; f < sizeof(k_files) / sizeof(k_files[0]); f++) {
+        char *src = ds_samples_load(k_files[f]);
+        TEST_ASSERT_NOT_NULL_MESSAGE(src, k_files[f]);
+        cJSON *orig = cJSON_Parse(src);
+        free(src);
+        TEST_ASSERT_NOT_NULL_MESSAGE(orig, k_files[f]);
+        for (int r = 0; r < ROUNDS_PER_FILE; r++) {
+            char what[128];
+            snprintf(what, sizeof(what), "%s, round %d", k_files[f], r);
+            cJSON *doc = cJSON_Duplicate(orig, 1);
+            TEST_ASSERT_NOT_NULL(doc);
+            mutate(doc);
+            char *printed = cJSON_PrintUnformatted(doc);
+            cJSON_Delete(doc);
+            TEST_ASSERT_NOT_NULL(printed);
+            size_t n = strlen(printed);
+            char *frame = malloc(n == 0 ? 1 : n);
+            TEST_ASSERT_NOT_NULL(frame);
+            memcpy(frame, printed, n);
+            free(printed);
+            apply_layout_frame(&s_active, frame, n, what);
+            apply_layout_frame(&s_locked, frame, n, what);
+            free(frame);
+        }
+        cJSON_Delete(orig);
+    }
+    ds_model_deinit(&s_m);
+    ds_model_deinit(&s_active);
+    ds_model_deinit(&s_locked);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_structural_fuzz);
+    RUN_TEST(test_layout_view_fuzz);
     return UNITY_END();
 }

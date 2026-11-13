@@ -49,7 +49,7 @@ static void on_connection(bool connected)
     s_conn_last = connected;
 }
 
-static const ds_app_listener_t s_listener = {on_model, on_event, on_connection};
+static const ds_app_listener_t s_listener = {on_model, on_event, on_connection, NULL};
 
 /* --- action results -------------------------------------------------------- */
 
@@ -158,12 +158,15 @@ static void send_result_sample(const char *name, const char *id)
     cJSON_free(text);
 }
 
+/* Connection with an active session; the subscriptions it sent are forgotten (test_subscribe). */
 static void open_active(void)
 {
     ds_fake_net_open();
     send_sample("hello.json");
     send_sample("snapshot_active.json");
     TEST_ASSERT_TRUE(ds_model_active(ds_app_model()));
+    TEST_ASSERT_EQUAL_INT(2, ds_fake_net_sent_count());
+    ds_fake_net_clear_sent();
 }
 
 static bool model_contains(const char *needle)
@@ -204,8 +207,14 @@ static void test_hello_and_snapshot_give_model_mask(void)
     TEST_ASSERT_EQUAL_INT(20, DS_T__COUNT);
     TEST_ASSERT_EQUAL_INT(DS_T_CODEX_USAGE + 1, DS_T__COUNT);
     TEST_ASSERT_EQUAL_INT(1, s_model_calls);
-    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(ds_app_model()), s_model_last);
+    /* The first layout brought the topics' slots: a full refresh. */
+    TEST_ASSERT_EQUAL_HEX64(DS_SLOT_MASK_ALL, s_model_last);
     TEST_ASSERT_TRUE(model_contains("DEMO-412"));
+
+    /* The next snapshot (same layout): the topics' slots and the layout's. */
+    send_sample("snapshot_active.json");
+    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(ds_app_model()) | ds_model_mask(ds_app_model(), "layout"),
+                            s_model_last);
 }
 
 static void test_close_4001_clears_and_fails_pending(void)

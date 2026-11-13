@@ -23,6 +23,13 @@ bool ds_tm_is_zero(const ds_model_t *m, const char *name);
 /* The text occurs in the state or data of any slot. */
 bool ds_tm_contains(const ds_model_t *m, const char *needle);
 
+/*
+ * A model as before layouts (task E2): a slot for every known topic in ds_topic_t order
+ * (the same indices as before), then `layout`. For tests of screens and parsers that feed
+ * topics without a layout message; the previous content of *m is not read.
+ */
+void ds_tm_model_init_all(ds_model_t *m);
+
 /* Mask of the slots of every known topic (ds_topic_t). */
 ds_slot_mask_t ds_tm_known_mask(const ds_model_t *m);
 

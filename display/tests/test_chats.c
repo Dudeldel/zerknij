@@ -21,7 +21,7 @@ static ds_chats_t s_out;
 void setUp(void)
 {
     ds_model_deinit(&s_m);
-    ds_model_init(&s_m);
+    ds_tm_model_init_all(&s_m);
     memset(&s_out, 0x5a, sizeof(s_out));
 }
 
@@ -283,7 +283,7 @@ static void test_build_state_table(void)
         snprintf(what, sizeof(what), "chat %s, discord %s", k_state_names[k_table[i].chat],
                  k_state_names[k_table[i].discord]);
         ds_model_deinit(&s_m);
-        ds_model_init(&s_m);
+        ds_tm_model_init_all(&s_m);
         load_active();
         set_state(DS_T_CHAT, k_table[i].chat);
         set_state(DS_T_DISCORD, k_table[i].discord);

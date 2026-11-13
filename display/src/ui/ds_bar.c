@@ -312,22 +312,19 @@ void ds_bar_update(const ds_model_t *m, ds_slot_mask_t changed)
     if (m == NULL) {
         return;
     }
-    if (changed & ds_model_mask(m, "clock")) {
+    if (ds_model_changed(m, changed, "clock")) {
         update_clock(m);
     }
-    if (changed & ds_model_mask(m, "weather")) {
+    if (ds_model_changed(m, changed, "weather")) {
         update_weather(m);
     }
     for (int c = 0; c < DS_BAR__COUNT; c++) {
-        ds_slot_mask_t topics = ds_model_mask(m, k_counters[c].topic);
-        if (k_counters[c].also != NULL) {
-            topics |= ds_model_mask(m, k_counters[c].also);
-        }
-        if (changed & topics) {
+        if (ds_model_changed(m, changed, k_counters[c].topic) ||
+            (k_counters[c].also != NULL && ds_model_changed(m, changed, k_counters[c].also))) {
             update_counter(m, (ds_bar_counter_t)c);
         }
     }
-    if (changed & ds_model_mask(m, "mic")) {
+    if (ds_model_changed(m, changed, "mic")) {
         update_mic(m);
     }
 }

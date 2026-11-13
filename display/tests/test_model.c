@@ -13,7 +13,7 @@ static ds_model_t s_m;
 void setUp(void)
 {
     memset(&s_m, 0x5a, sizeof(s_m));
-    ds_model_init(&s_m);
+    ds_tm_model_init_all(&s_m);
 }
 
 void tearDown(void)

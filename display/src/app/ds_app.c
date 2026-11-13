@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cJSON.h"
 #include "ds_platform.h"
 
 #define DS_APP_URL_CAP 1024
@@ -52,6 +53,9 @@ static struct {
     uint32_t retry_at_ms;
     uint32_t next_action;
     uint32_t epoch;
+    /* This connection's hello listed `layout`, and its last subscribe frame (malloc). */
+    bool hello_layout;
+    char *subscribed;
     /* Buffers for the parser output (large, so not on the stack). */
     ds_event_t ev;
     ds_action_result_t res;
@@ -152,6 +156,74 @@ static void schedule_retry(void)
     }
 }
 
+/* --- subscription ------------------------------------------------------------- */
+
+/* Topics every subscribe lists (the daemon's ALWAYS_SUBSCRIBED plus layout). */
+static const char *const k_core_topics[] = {"session", "clock", "health", DS_TOPIC_LAYOUT};
+
+/* Forgets the connection's subscription (close, new connection). */
+static void reset_subscription(void)
+{
+    s_app.hello_layout = false;
+    free(s_app.subscribed);
+    s_app.subscribed = NULL;
+}
+
+/* subscribe frame with the core topics plus the layout's (l may be NULL); NULL without memory. */
+static char *build_subscribe(const ds_layout_t *l)
+{
+    cJSON *root = cJSON_CreateObject();
+    cJSON *topics = cJSON_CreateArray();
+    if (root == NULL || topics == NULL) {
+        cJSON_Delete(root);
+        cJSON_Delete(topics);
+        return NULL;
+    }
+    cJSON_AddItemToObject(root, "v", cJSON_CreateNumber(1));
+    cJSON_AddItemToObject(root, "type", cJSON_CreateString("subscribe"));
+    cJSON_AddItemToObject(root, "topics", topics);
+    for (size_t i = 0; i < sizeof(k_core_topics) / sizeof(k_core_topics[0]); i++) {
+        cJSON_AddItemToArray(topics, cJSON_CreateString(k_core_topics[i]));
+    }
+    for (int32_t i = 0; l != NULL && i < l->n_topics; i++) {
+        cJSON_AddItemToArray(topics, cJSON_CreateString(l->topics[i]));
+    }
+    char *text = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (text == NULL) {
+        return NULL;
+    }
+    /* A copy with malloc: cJSON's hooks may use another allocator (PSRAM on ESP). */
+    size_t len = strlen(text);
+    char *frame = malloc(len + 1);
+    if (frame != NULL) {
+        memcpy(frame, text, len + 1);
+    }
+    cJSON_free(text);
+    return frame;
+}
+
+/* Sends subscribe for the layout (NULL: the core topics) unless it equals the last one. */
+static void subscribe(const ds_layout_t *l)
+{
+    char *frame = build_subscribe(l);
+    if (frame == NULL) {
+        printf("ds: subscribe bez pamięci\n");
+        return;
+    }
+    if (s_app.subscribed != NULL && strcmp(s_app.subscribed, frame) == 0) {
+        free(frame);
+        return;
+    }
+    if (!ds_net_send(frame, strlen(frame))) {
+        /* The connection is closing: the next one subscribes again. */
+        free(frame);
+        return;
+    }
+    free(s_app.subscribed);
+    s_app.subscribed = frame;
+}
+
 /*
  * The model content disappears immediately and the session returns to "unknown" (fail-closed:
  * ds_model_active stays false until the first snapshot of the new connection).
@@ -173,6 +245,7 @@ static void forget_content(void)
 static void connection_lost(bool was_open)
 {
     s_app.state = CONN_WAIT;
+    reset_subscription();
     forget_content();
     schedule_retry();
     notify_connection(false);
@@ -192,6 +265,7 @@ static void net_on_open(void *user)
     }
     s_app.state = CONN_OPEN;
     s_app.retry_step = 0;
+    reset_subscription();
     s_app.model.connected = true;
     printf("ds: połączono z daemonem\n");
     notify_connection(true);
@@ -211,6 +285,23 @@ static void net_on_message(void *user, const char *text, size_t len)
         s_app.epoch++; /* cover art fetched before the lock no longer reaches the UI */
     }
     notify_model(changed);
+
+    if (kind == DS_MSG_HELLO) {
+        s_app.hello_layout = ds_proto_hello_lists(text, len, DS_TOPIC_LAYOUT);
+        if (s_app.listener.on_no_layout != NULL) {
+            s_app.listener.on_no_layout(!s_app.hello_layout);
+        }
+        if (s_app.hello_layout) {
+            subscribe(NULL);
+        }
+    } else if (s_app.hello_layout && s_app.state == CONN_OPEN &&
+               ds_model_changed(&s_app.model, changed, DS_TOPIC_LAYOUT)) {
+        /* The listener may have closed the connection (state checked above). */
+        const ds_layout_t *l = ds_model_layout(&s_app.model);
+        if (l != NULL) {
+            subscribe(l);
+        }
+    }
 
     switch (kind) {
     case DS_MSG_EVENT:
@@ -304,6 +395,7 @@ void ds_app_init(void)
     if (s_app.inited) {
         ds_model_deinit(&s_app.model);
     }
+    free(s_app.subscribed);
     memset(&s_app, 0, sizeof(s_app));
     s_app.epoch = epoch;
     s_app.listener = listener;

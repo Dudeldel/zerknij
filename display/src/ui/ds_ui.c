@@ -48,6 +48,7 @@ static struct {
     ds_ui_deps_t deps;
     const ds_model_t *model;
     bool connected;
+    bool no_layout; /* the daemon has no layout (ds_ui_set_no_layout) */
     bool shell_shown;
     bool mode_set;          /* mode set (the first apply_state always applies) */
     ds_locked_mode_t mode;  /* current lock layer mode */
@@ -100,21 +101,22 @@ static void build_screen(ds_screen_t s)
     }
 }
 
-/* Slots of a screen's topics. */
-static ds_slot_mask_t screen_mask(const ds_model_t *m, const ds_screen_ops_t *ops)
+/* Whether the change covers one of a screen's topics (a full refresh covers all, slot or not). */
+static bool screen_changed(const ds_model_t *m, const ds_screen_ops_t *ops, ds_slot_mask_t changed)
 {
-    ds_slot_mask_t mask = 0;
     for (const char *const *t = ops->topics; t != NULL && *t != NULL; t++) {
-        mask |= ds_model_mask(m, *t);
+        if (ds_model_changed(m, changed, *t)) {
+            return true;
+        }
     }
-    return mask;
+    return false;
 }
 
 static void update_screens(const ds_model_t *m, ds_slot_mask_t changed)
 {
     for (int s = 0; s < DS_SCR__COUNT; s++) {
         const ds_screen_ops_t *ops = s_screens[s];
-        if (ops != NULL && ops->update != NULL && (screen_mask(m, ops) & changed) != 0) {
+        if (ops != NULL && ops->update != NULL && screen_changed(m, ops, changed)) {
             ops->update(m, changed);
         }
     }
@@ -128,7 +130,7 @@ static ds_locked_mode_t current_mode(void)
         return DS_LOCKED_DISCONNECTED;
     }
     if (s_ui.model != NULL && ds_model_active(s_ui.model)) {
-        return DS_LOCKED_HIDDEN;
+        return s_ui.no_layout ? DS_LOCKED_NO_LAYOUT : DS_LOCKED_HIDDEN;
     }
     return DS_LOCKED_SESSION;
 }
@@ -263,8 +265,9 @@ void ds_ui_model_changed(const ds_model_t *m, ds_slot_mask_t changed)
     ds_locked_mode_t before = s_ui.mode;
     apply_state();
     /* In lock mode the time and date only on a clock change (a mode change refreshes by itself). */
-    if (before == s_ui.mode && s_ui.mode == DS_LOCKED_SESSION &&
-        (changed & ds_model_mask(m, "clock")) != 0) {
+    if (before == s_ui.mode &&
+        (s_ui.mode == DS_LOCKED_SESSION || s_ui.mode == DS_LOCKED_NO_LAYOUT) &&
+        ds_model_changed(m, changed, "clock")) {
         ds_locked_set(s_ui.mode, m);
     }
 }
@@ -291,6 +294,14 @@ void ds_ui_connection(bool connected)
         update_screens(s_ui.model, DS_SLOT_MASK_ALL);
     }
     apply_state();
+}
+
+void ds_ui_set_no_layout(bool no_layout)
+{
+    s_ui.no_layout = no_layout;
+    if (s_ui.alive) {
+        apply_state();
+    }
 }
 
 void ds_ui_set_offline_text(const char *text)

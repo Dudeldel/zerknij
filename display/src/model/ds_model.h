@@ -18,7 +18,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "model/ds_layout.h"
 #include "model/ds_topics.h"
+#include "model/ds_views.h"
 
 /* Slots in the table (at most 64: bits of ds_slot_mask_t). */
 #define DS_MAX_SLOTS 40
@@ -54,8 +56,10 @@ void ds_model_set_alloc(void *(*alloc)(size_t), void (*free_fn)(void *));
 /*
  * Model from scratch (the previous content of *m is not read, so a model with slots
  * goes through ds_model_deinit first): no connection, and a slot in state
- * DS_ST_NONE (redacted_count -1, counter -1, zeroed data) for every known topic in
- * ds_topic_t order. A slot whose block cannot be allocated is left out.
+ * DS_ST_NONE (redacted_count -1, counter -1, zeroed data) for each fixed topic: the
+ * core four (session, clock, health, layout) plus weather and mic (the fixed bar).
+ * Slots of the other topics come from the layout (ds_model_follow_layout). A slot
+ * whose block cannot be allocated is left out.
  */
 void ds_model_init(ds_model_t *m);
 
@@ -77,14 +81,29 @@ bool ds_model_add_slot(ds_model_t *m, const char *name);
 
 /*
  * Removes the topic's slot: its data is zeroed and freed, the other slots keep
- * their indices. The core topics session, clock and health are never removed.
+ * their indices. The core topics session, clock, health and layout are never removed.
  */
 void ds_model_remove_slot(ds_model_t *m, const char *name);
 
 /* Bit of the topic's slot; 0 without a slot. */
 ds_slot_mask_t ds_model_mask(const ds_model_t *m, const char *name);
 
-/* Slots cleared by ds_model_clear_content (all except clock, session and weather). */
+/*
+ * Whether a change mask covers the topic: its slot's bit, or a full refresh
+ * (DS_SLOT_MASK_ALL), which also covers a topic without a slot (changed to none, e.g.
+ * after the layout removed it).
+ */
+bool ds_model_changed(const ds_model_t *m, ds_slot_mask_t changed, const char *name);
+
+/*
+ * Slots follow the received layout: a slot for every topic in layout.topics that
+ * the display knows (kind by name), and the slots of topics it no longer lists are
+ * freed, except the fixed ones (see ds_model_init). True when the slot set changed
+ * (a caller then refreshes everything: indices may be reused). Nothing without a layout.
+ */
+bool ds_model_follow_layout(ds_model_t *m);
+
+/* Slots cleared by ds_model_clear_content (all except clock, session, weather and layout). */
 ds_slot_mask_t ds_model_content_mask(const ds_model_t *m);
 
 /* State of the topic; NULL without a slot. */
@@ -113,11 +132,17 @@ const ds_macros_t *ds_model_macros(const ds_model_t *m, const char *name);
 const ds_health_t *ds_model_health(const ds_model_t *m, const char *name);
 const ds_system_t *ds_model_system(const ds_model_t *m, const char *name);
 const ds_discord_t *ds_model_discord(const ds_model_t *m, const char *name);
+const ds_view_list_t *ds_model_view_list(const ds_model_t *m, const char *name);
+const ds_view_value_t *ds_model_view_value(const ds_model_t *m, const char *name);
+const ds_view_counter_t *ds_model_view_counter(const ds_model_t *m, const char *name);
+
+/* The received layout (status ok or stale); NULL until one arrives. Kept on lock and disconnect. */
+const ds_layout_t *ds_model_layout(const ds_model_t *m);
 
 /* Zeroes the data and state (meta) of one topic; nothing without a slot. */
 void ds_model_reset_topic(ds_model_t *m, const char *name);
 
-/* Zeroes the data and states of all slots except clock, session and weather. */
+/* Zeroes the data and states of all slots except clock, session, weather and layout. */
 void ds_model_clear_content(ds_model_t *m);
 
 /* The session has status ok and state "active" (like is_active in the daemon's gate). */

@@ -553,13 +553,13 @@ static void update(const ds_model_t *m, ds_slot_mask_t changed)
     if (s_comm.tile == NULL || m == NULL) {
         return;
     }
-    if (changed & ds_model_mask(m, "mail")) {
+    if (ds_model_changed(m, changed, "mail")) {
         update_mail(m);
     }
-    if (changed & (ds_model_mask(m, "chat") | ds_model_mask(m, "discord"))) {
+    if (ds_model_changed(m, changed, "chat") || ds_model_changed(m, changed, "discord")) {
         update_chats(m);
     }
-    if (changed & ds_model_mask(m, "messengers")) {
+    if (ds_model_changed(m, changed, "messengers")) {
         const ds_messengers_t *ms = ds_model_messengers(m, "messengers");
         update_msgr(&s_comm.msgr[0], m, ms != NULL ? &ms->messenger : NULL);
         update_msgr(&s_comm.msgr[1], m, ms != NULL ? &ms->whatsapp : NULL);

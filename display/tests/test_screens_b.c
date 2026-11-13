@@ -317,7 +317,7 @@ void setUp(void)
     ds_platform_host_set_ms(0);
     ds_platform_host_set_epoch(EPOCH_0941);
     ds_model_deinit(&s_model);
-    ds_model_init(&s_model);
+    ds_tm_model_init_all(&s_model);
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
     ds_theme_init(disp);
@@ -568,7 +568,7 @@ static void test_agents_layout_rules(void)
     };
     for (size_t i = 0; i < sizeof(k_cases) / sizeof(k_cases[0]); i++) {
         ds_model_deinit(&s_model);
-        ds_model_init(&s_model);
+        ds_tm_model_init_all(&s_model);
         ds_tm_meta(&s_model, "claude_usage")->status = (ds_status_t)k_cases[i].claude_usage;
         ds_tm_meta(&s_model, "claude_sessions")->status = (ds_status_t)k_cases[i].claude_sessions;
         ds_tm_meta(&s_model, "codex_usage")->status = (ds_status_t)k_cases[i].codex_usage;
@@ -582,7 +582,7 @@ static void test_agents_layout_rules(void)
 
     /* On the screen: lock, unlock and disconnect keep the layout. */
     ds_model_deinit(&s_model);
-    ds_model_init(&s_model);
+    ds_tm_model_init_all(&s_model);
     TEST_ASSERT_EQUAL(DS_AGENTS_CLAUDE, ds_scr_agents_layout());
     start_active();
     TEST_ASSERT_EQUAL(DS_AGENTS_GRID, ds_scr_agents_layout());

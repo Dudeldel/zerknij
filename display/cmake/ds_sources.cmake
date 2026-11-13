@@ -76,6 +76,11 @@ list(APPEND _ds_core_rel
     src/link/ds_link_frame.c
     src/link/ds_link.c)
 
+# Layouts E2: the layout topic and the view topics.
+list(APPEND _ds_core_rel
+    src/model/ds_layout.c
+    src/model/ds_views.c)
+
 set(DS_CORE_SOURCES)
 foreach(_f IN LISTS _ds_core_rel)
     list(APPEND DS_CORE_SOURCES "${DS_REPO_ROOT}/${_f}")

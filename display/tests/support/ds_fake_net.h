@@ -43,6 +43,9 @@ void ds_fake_net_set_needs_token(bool needs);
 /* Number of ds_net_poll calls. */
 int ds_fake_net_poll_count(void);
 
+/* Forgets the sent frames (e.g. the subscriptions after hello), the connection stays. */
+void ds_fake_net_clear_sent(void);
+
 /* Sent frames (NUL-terminated copies), oldest first. */
 int ds_fake_net_sent_count(void);
 const char *ds_fake_net_sent(int i);

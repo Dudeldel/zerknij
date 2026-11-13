@@ -8,7 +8,8 @@
  *
  * Privacy: outside the active state and without a connection only the lock
  * layer (clock) is visible; the bar and carousel are hidden, the window closed and the
- * notification queue cleared.
+ * notification queue cleared. Connected to a daemon without layouts (ds_ui_set_no_layout)
+ * the same layer shows the clock and "Brak układu: zaktualizuj daemona" in the active state.
  */
 #ifndef DS_UI_H
 #define DS_UI_H
@@ -59,7 +60,8 @@ typedef struct {
 /*
  * Carousel screen: create once per tile (800×DS_UI_TILE_H), update on a change
  * of the slots of the topics in topics (names, NULL-terminated); changed is the
- * slot mask (ds_model_mask gives a topic's bit). update also receives topics
+ * slot mask (ds_model_changed tells whether it covers a topic: DS_SLOT_MASK_ALL is a
+ * full refresh, also of topics without a slot). update also receives topics
  * cleared on lock and disconnect, so it must then remove the content.
  */
 typedef struct {
@@ -93,6 +95,14 @@ void ds_ui_event(const ds_event_t *ev);
 
 /* Connection state to the daemon; false shows the "Brak połączenia z daemonem" layer. */
 void ds_ui_connection(bool connected);
+
+/*
+ * The daemon has no layout (its hello lacks the layout topic): with a connection and an
+ * active session the shell shows the "Brak układu: zaktualizuj daemona" layer instead of
+ * the bar and carousel. false (the next connection with a layout) hides it. Back to false
+ * on ds_ui_init.
+ */
+void ds_ui_set_no_layout(bool no_layout);
 
 /*
  * Text of the no-connection layer instead of "Brak połączenia z daemonem"

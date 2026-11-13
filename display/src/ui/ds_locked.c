@@ -9,6 +9,7 @@
 #include "ui/ds_ui.h"
 
 #define DS_LOCKED_OFFLINE_TEXT "Brak połączenia z daemonem"
+#define DS_LOCKED_NO_LAYOUT_TEXT "Brak układu: zaktualizuj daemona"
 
 /* Part of the ds_ui singleton. */
 static struct {
@@ -17,6 +18,7 @@ static struct {
     lv_obj_t *date;
     lv_obj_t *offline;
     lv_obj_t *offline_msg;
+    lv_obj_t *no_layout;
     ds_locked_mode_t mode;
     bool platform_clock; /* time from the platform, refreshed in ds_locked_tick */
     uint32_t clock_refresh_ms; /* last refresh of the time from the platform */
@@ -29,6 +31,32 @@ static lv_obj_t *plain_box(lv_obj_t *parent)
     lv_obj_set_scrollable(o, false);
     lv_obj_set_clickable(o, false);
     return o;
+}
+
+/* A row with an icon and a message under the clock (hidden). */
+static lv_obj_t *notice_create(lv_obj_t *parent, const char *icon_text, const char *text,
+                               lv_obj_t **msg_out)
+{
+    lv_color_t color = lv_color_hex(DS_C_LOCKED_TEXT);
+    lv_obj_t *row = plain_box(parent);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 10, 0);
+    lv_obj_set_style_pad_top(row, 10, 0);
+    lv_obj_t *icon = lv_label_create(row);
+    lv_obj_set_style_text_font(icon, &ds_icons_32, 0);
+    lv_obj_set_style_text_color(icon, color, 0);
+    lv_label_set_text(icon, icon_text);
+    lv_obj_t *msg = lv_label_create(row);
+    lv_obj_set_style_text_font(msg, &ds_font_20, 0);
+    lv_obj_set_style_text_color(msg, color, 0);
+    lv_label_set_text(msg, text);
+    if (msg_out != NULL) {
+        *msg_out = msg;
+    }
+    lv_obj_set_hidden(row, true);
+    return row;
 }
 
 lv_obj_t *ds_locked_create(lv_obj_t *parent)
@@ -60,22 +88,9 @@ lv_obj_t *ds_locked_create(lv_obj_t *parent)
     lv_obj_set_style_text_opa(s_locked.date, LV_OPA_80, 0);
     lv_label_set_text(s_locked.date, "");
 
-    s_locked.offline = plain_box(layer);
-    lv_obj_set_size(s_locked.offline, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(s_locked.offline, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(s_locked.offline, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(s_locked.offline, 10, 0);
-    lv_obj_set_style_pad_top(s_locked.offline, 10, 0);
-    lv_obj_t *icon = lv_label_create(s_locked.offline);
-    lv_obj_set_style_text_font(icon, &ds_icons_32, 0);
-    lv_obj_set_style_text_color(icon, lv_color_hex(DS_C_LOCKED_TEXT), 0);
-    lv_label_set_text(icon, DS_ICON_CLOUD_OFF);
-    lv_obj_t *msg = lv_label_create(s_locked.offline);
-    lv_obj_set_style_text_font(msg, &ds_font_20, 0);
-    lv_obj_set_style_text_color(msg, text, 0);
-    lv_label_set_text(msg, DS_LOCKED_OFFLINE_TEXT);
-    s_locked.offline_msg = msg;
+    s_locked.offline =
+        notice_create(layer, DS_ICON_CLOUD_OFF, DS_LOCKED_OFFLINE_TEXT, &s_locked.offline_msg);
+    s_locked.no_layout = notice_create(layer, DS_ICON_DASHBOARD, DS_LOCKED_NO_LAYOUT_TEXT, NULL);
 
     lv_obj_set_hidden(layer, true);
     s_locked.mode = DS_LOCKED_HIDDEN;
@@ -106,6 +121,7 @@ void ds_locked_set(ds_locked_mode_t mode, const ds_model_t *m)
 
     bool offline = mode == DS_LOCKED_DISCONNECTED;
     lv_obj_set_hidden(s_locked.offline, !offline);
+    lv_obj_set_hidden(s_locked.no_layout, mode != DS_LOCKED_NO_LAYOUT);
 
     /* From the model only the time and date (clock); without a connection the time from the platform. */
     char date[96] = "";

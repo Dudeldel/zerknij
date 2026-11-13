@@ -6,7 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Data struct of each kind; the view kinds have none yet. */
+#include "model/ds_layout.h"
+#include "model/ds_views.h"
+
+/* Data struct of each kind. */
 static const size_t k_kind_size[DS_TK__COUNT] = {
     [DS_TK_SESSION] = sizeof(ds_session_t),
     [DS_TK_CLOCK] = sizeof(ds_clock_t),
@@ -27,6 +30,10 @@ static const size_t k_kind_size[DS_TK__COUNT] = {
     [DS_TK_HEALTH] = sizeof(ds_health_t),
     [DS_TK_SYSTEM] = sizeof(ds_system_t),
     [DS_TK_DISCORD] = sizeof(ds_discord_t),
+    [DS_TK_VIEW_LIST] = sizeof(ds_view_list_t),
+    [DS_TK_VIEW_VALUE] = sizeof(ds_view_value_t),
+    [DS_TK_VIEW_COUNTER] = sizeof(ds_view_counter_t),
+    [DS_TK_LAYOUT] = sizeof(ds_layout_t),
 };
 
 /* Block of a slot: the meta, then the data at an offset aligned for any type. */
@@ -106,23 +113,39 @@ static const ds_slot_t *find(const ds_model_t *m, const char *name)
     return i < 0 ? NULL : &m->slots[i];
 }
 
-/* Kinds that keep their content outside active (topics clock, session, weather). */
+/* Kinds that keep their content outside active (topics clock, session, weather, layout). */
 static bool kind_kept(ds_topic_kind_t kind)
 {
-    return kind == DS_TK_CLOCK || kind == DS_TK_SESSION || kind == DS_TK_WEATHER;
+    return kind == DS_TK_CLOCK || kind == DS_TK_SESSION || kind == DS_TK_WEATHER ||
+           kind == DS_TK_LAYOUT;
 }
 
 /* Core topics: never removed. */
 static bool kind_core(ds_topic_kind_t kind)
 {
-    return kind == DS_TK_SESSION || kind == DS_TK_CLOCK || kind == DS_TK_HEALTH;
+    return kind == DS_TK_SESSION || kind == DS_TK_CLOCK || kind == DS_TK_HEALTH ||
+           kind == DS_TK_LAYOUT;
+}
+
+/* Slots the model always has: the core four, and weather and mic for the fixed bar. */
+static const char *const k_fixed_topics[] = {"session", "clock", "weather", "mic", "health",
+                                             DS_TOPIC_LAYOUT};
+
+static bool topic_fixed(const char *name)
+{
+    for (size_t i = 0; i < sizeof(k_fixed_topics) / sizeof(k_fixed_topics[0]); i++) {
+        if (strcmp(name, k_fixed_topics[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void ds_model_init(ds_model_t *m)
 {
     memset(m, 0, sizeof(*m));
-    for (int t = 0; t < DS_T__COUNT; t++) {
-        ds_model_add_slot(m, ds_topic_name((ds_topic_t)t));
+    for (size_t i = 0; i < sizeof(k_fixed_topics) / sizeof(k_fixed_topics[0]); i++) {
+        ds_model_add_slot(m, k_fixed_topics[i]);
     }
 }
 
@@ -176,6 +199,37 @@ ds_slot_mask_t ds_model_mask(const ds_model_t *m, const char *name)
 {
     int i = ds_model_slot(m, name);
     return i < 0 ? 0u : DS_SLOT_BIT(i);
+}
+
+bool ds_model_changed(const ds_model_t *m, ds_slot_mask_t changed, const char *name)
+{
+    return changed == DS_SLOT_MASK_ALL || (changed & ds_model_mask(m, name)) != 0;
+}
+
+bool ds_model_follow_layout(ds_model_t *m)
+{
+    const ds_layout_t *l = ds_model_layout(m);
+    if (l == NULL) {
+        return false;
+    }
+    bool changed = false;
+    for (int i = 0; i < DS_MAX_SLOTS; i++) {
+        ds_slot_t *s = &m->slots[i];
+        if (s->meta != NULL && !topic_fixed(s->name) && !ds_layout_lists(l, s->name)) {
+            free_slot(s);
+            changed = true;
+        }
+    }
+    for (int32_t t = 0; t < l->n_topics; t++) {
+        if (ds_model_slot(m, l->topics[t]) >= 0) {
+            continue;
+        }
+        /* A topic this display does not know, a full table or no memory: no slot. */
+        if (ds_model_add_slot(m, l->topics[t])) {
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 ds_slot_mask_t ds_model_content_mask(const ds_model_t *m)
@@ -234,6 +288,18 @@ DS_ACCESSOR(ds_model_macros, ds_macros_t, DS_TK_MACROS)
 DS_ACCESSOR(ds_model_health, ds_health_t, DS_TK_HEALTH)
 DS_ACCESSOR(ds_model_system, ds_system_t, DS_TK_SYSTEM)
 DS_ACCESSOR(ds_model_discord, ds_discord_t, DS_TK_DISCORD)
+DS_ACCESSOR(ds_model_view_list, ds_view_list_t, DS_TK_VIEW_LIST)
+DS_ACCESSOR(ds_model_view_value, ds_view_value_t, DS_TK_VIEW_VALUE)
+DS_ACCESSOR(ds_model_view_counter, ds_view_counter_t, DS_TK_VIEW_COUNTER)
+
+const ds_layout_t *ds_model_layout(const ds_model_t *m)
+{
+    ds_status_t st = ds_model_status(m, DS_TOPIC_LAYOUT);
+    if (st != DS_ST_OK && st != DS_ST_STALE) {
+        return NULL;
+    }
+    return data_of(m, DS_TOPIC_LAYOUT, DS_TK_LAYOUT, DS_TK_LAYOUT);
+}
 
 const ds_agent_usage_t *ds_model_agent_usage(const ds_model_t *m, const char *name)
 {

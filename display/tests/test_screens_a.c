@@ -301,7 +301,7 @@ void setUp(void)
     ds_platform_host_set_ms(0);
     ds_platform_host_set_epoch(EPOCH_0941);
     ds_model_deinit(&s_model);
-    ds_model_init(&s_model);
+    ds_tm_model_init_all(&s_model);
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
     ds_theme_init(disp);
@@ -1512,7 +1512,8 @@ static void real_on_connection(bool c)
     ds_ui_connection(c);
 }
 
-static const ds_app_listener_t k_real_listener = {real_on_model, real_on_event, real_on_connection};
+static const ds_app_listener_t k_real_listener = {real_on_model, real_on_event,
+                                                  real_on_connection, NULL};
 
 static bool real_fetch_art(ds_ui_http_cb_t cb, void *user)
 {

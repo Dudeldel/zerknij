@@ -318,7 +318,7 @@ void setUp(void)
     ds_platform_host_set_ms(0);
     ds_platform_host_set_epoch(EPOCH_0941);
     ds_model_deinit(&s_model);
-    ds_model_init(&s_model);
+    ds_tm_model_init_all(&s_model);
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
     ds_theme_init(disp);
@@ -765,7 +765,7 @@ static void test_disconnect_clears_and_reconnect_restores(void)
     assert_all_charts();
     /* Like ds_app: model cleared before the disconnect is reported. */
     ds_model_deinit(&s_model);
-    ds_model_init(&s_model);
+    ds_tm_model_init_all(&s_model);
     ds_ui_model_changed(&s_model, ds_tm_known_mask(&s_model));
     ds_ui_connection(false);
     ds_test_render();

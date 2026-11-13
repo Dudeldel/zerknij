@@ -9,6 +9,7 @@
 #include "model/ds_proto.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,11 +17,15 @@
 #include "model/ds_text.h"
 #include "model/ds_time.h"
 
-/* Topics visible outside active (TopicSpec.lock="visible" in the daemon's catalog.py). */
+/*
+ * Topics visible outside active (TopicSpec.lock="visible" in the daemon's catalog.py).
+ * Views are not, whatever their source: outside active a view is kept only as redacted
+ * with its count, like any content.
+ */
 static bool kind_visible(ds_topic_kind_t kind)
 {
     return kind == DS_TK_CLOCK || kind == DS_TK_SESSION || kind == DS_TK_WEATHER ||
-           kind == DS_TK_HEALTH;
+           kind == DS_TK_HEALTH || kind == DS_TK_LAYOUT;
 }
 
 /* Integers exactly representable in a double. */
@@ -743,8 +748,12 @@ static int32_t parse_topic_data(ds_slot_t *s, const cJSON *data)
     case DS_TK_DISCORD:
         return parse_discord(s->data, data);
     case DS_TK_VIEW_LIST:
+        return ds_view_parse_list(s->data, data);
     case DS_TK_VIEW_VALUE:
+        return ds_view_parse_value(s->data, data);
     case DS_TK_VIEW_COUNTER:
+        return ds_view_parse_counter(s->data, data);
+    case DS_TK_LAYOUT: /* apply_layout */
     case DS_TK__COUNT:
         break;
     }
@@ -752,6 +761,35 @@ static int32_t parse_topic_data(ds_slot_t *s, const cJSON *data)
 }
 
 /* --- topic state ------------------------------------------------------------ */
+
+/*
+ * The layout into its slot, all or nothing: a status other than ok or stale, missing data
+ * or a layout over the bounds leaves the previous one (logged layout_rejected). Then the
+ * slots follow the layout; when their set changed, *changed is every slot.
+ */
+static bool apply_layout(ds_model_t *m, int i, ds_status_t status, const cJSON *data,
+                         ds_slot_mask_t *changed)
+{
+    ds_layout_t *parsed = NULL;
+    if ((status == DS_ST_OK || status == DS_ST_STALE) && data != NULL) {
+        parsed = malloc(sizeof(*parsed));
+    }
+    if (parsed == NULL || !ds_layout_parse(parsed, data)) {
+        printf("ds: layout_rejected\n");
+        free(parsed);
+        return false;
+    }
+    ds_slot_t *s = &m->slots[i];
+    ds_model_reset_topic(m, s->name);
+    s->meta->status = status;
+    memcpy(s->data, parsed, sizeof(*parsed));
+    free(parsed);
+    *changed |= DS_SLOT_BIT(i);
+    if (ds_model_follow_layout(m)) {
+        *changed = DS_SLOT_MASK_ALL;
+    }
+    return true;
+}
 
 /*
  * TopicState into the topic's slot. Without a slot, without a state object or with
@@ -773,6 +811,9 @@ static bool apply_topic(ds_model_t *m, const char *name, const cJSON *state, ds_
     ds_slot_t *s = &m->slots[i];
     const cJSON *data = get_obj(state, "data");
     const cJSON *error = get_obj(state, "error");
+    if (s->kind == DS_TK_LAYOUT) {
+        return apply_layout(m, i, status, data, changed);
+    }
     if (!ds_model_active(m) && !kind_visible(s->kind)) {
         if (status != DS_ST_REDACTED) {
             data = NULL;
@@ -828,9 +869,17 @@ static ds_msg_kind_t apply_snapshot(ds_model_t *m, const cJSON *root, ds_slot_ma
     }
     clear_if_inactive(m, changed);
 
+    /* Then the layout: the other topics need the slots it brings. */
     cJSON_ArrayForEach(it, topics)
     {
-        if (it->string != NULL && strcmp(it->string, "session") != 0) {
+        if (it->string != NULL && strcmp(it->string, DS_TOPIC_LAYOUT) == 0) {
+            apply_topic(m, DS_TOPIC_LAYOUT, it, changed);
+        }
+    }
+    cJSON_ArrayForEach(it, topics)
+    {
+        if (it->string != NULL && strcmp(it->string, "session") != 0 &&
+            strcmp(it->string, DS_TOPIC_LAYOUT) != 0) {
             apply_topic(m, it->string, it, changed);
         }
     }
@@ -985,6 +1034,28 @@ static ds_msg_kind_t apply_action_result(const ds_model_t *m, const cJSON *root,
 }
 
 /* --- input ------------------------------------------------------------------ */
+
+bool ds_proto_hello_lists(const char *json, size_t len, const char *topic)
+{
+    if (json == NULL || len == 0 || len > DS_PROTO_MAX_FRAME || topic == NULL) {
+        return false;
+    }
+    cJSON *root = cJSON_ParseWithLength(json, len);
+    bool found = false;
+    const char *type = get_cstr(root, "type");
+    if (type != NULL && strcmp(type, "hello") == 0) {
+        const cJSON *it;
+        cJSON_ArrayForEach(it, get_arr(root, "topics"))
+        {
+            if (cJSON_IsString(it) && strcmp(it->valuestring, topic) == 0) {
+                found = true;
+                break;
+            }
+        }
+    }
+    cJSON_Delete(root);
+    return found;
+}
 
 ds_msg_kind_t ds_proto_apply(ds_model_t *m, const char *json, size_t len, ds_slot_mask_t *changed,
                              ds_event_t *ev, ds_action_result_t *res)

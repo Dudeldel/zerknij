@@ -518,16 +518,16 @@ static void update(const ds_model_t *m, ds_slot_mask_t changed)
         apply_look(layout);
         changed = DS_SLOT_MASK_ALL;
     }
-    bool session = (changed & ds_model_mask(m, "session")) != 0;
+    bool session = ds_model_changed(m, changed, "session");
     for (int i = 0; i < DS_AGENT__COUNT; i++) {
         ds_agent_t a = (ds_agent_t)i;
         if (s_agents.usage[a] != NULL &&
-            (session || (changed & ds_model_mask(m, ds_topic_name(k_agents[a].usage))) != 0)) {
+            (session || ds_model_changed(m, changed, ds_topic_name(k_agents[a].usage)))) {
             build_usage(m, a);
         }
         if (s_agents.sessions[a] != NULL &&
             (session ||
-             (changed & ds_model_mask(m, ds_topic_name(k_agents[a].sessions))) != 0)) {
+             ds_model_changed(m, changed, ds_topic_name(k_agents[a].sessions)))) {
             build_sessions(m, a);
         }
     }

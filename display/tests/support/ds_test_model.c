@@ -72,6 +72,15 @@ bool ds_tm_contains(const ds_model_t *m, const char *needle)
     return false;
 }
 
+void ds_tm_model_init_all(ds_model_t *m)
+{
+    memset(m, 0, sizeof(*m));
+    for (int t = 0; t < DS_T__COUNT; t++) {
+        TEST_ASSERT_TRUE(ds_model_add_slot(m, ds_topic_name((ds_topic_t)t)));
+    }
+    TEST_ASSERT_TRUE(ds_model_add_slot(m, DS_TOPIC_LAYOUT));
+}
+
 ds_slot_mask_t ds_tm_known_mask(const ds_model_t *m)
 {
     ds_slot_mask_t mask = 0;

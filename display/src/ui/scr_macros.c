@@ -788,7 +788,7 @@ static void update(const ds_model_t *m, ds_slot_mask_t changed)
     if (s_macros.root == NULL || m == NULL) {
         return;
     }
-    if ((changed & (ds_model_mask(m, "macros") | ds_model_mask(m, "session"))) != 0) {
+    if (ds_model_changed(m, changed, "macros") || ds_model_changed(m, changed, "session")) {
         build(m);
         build_board(m);
     }

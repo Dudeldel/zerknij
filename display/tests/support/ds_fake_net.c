@@ -190,6 +190,15 @@ void ds_fake_net_raw_close(int code)
     }
 }
 
+void ds_fake_net_clear_sent(void)
+{
+    for (int i = 0; i < s_fake.sent_count; i++) {
+        free(s_fake.sent[i]);
+        s_fake.sent[i] = NULL;
+    }
+    s_fake.sent_count = 0;
+}
+
 int ds_fake_net_sent_count(void)
 {
     return s_fake.sent_count;

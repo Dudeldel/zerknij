@@ -90,11 +90,20 @@ typedef struct {
  * - Ids too long for the buffer are empty, never trimmed.
  * - A session state other than active (from snapshot, topic or session.changed)
  *   clears the content from the model (ds_model_clear_content).
+ * - The layout topic (kept outside active) is parsed all or nothing: one over its
+ *   bounds is skipped (DS_MSG_IGNORED for a topic message), the previous layout stays.
+ *   Slots then follow the layout (ds_model_follow_layout); when their set changed,
+ *   *changed is DS_SLOT_MASK_ALL. In a snapshot the layout is applied right after the
+ *   session, before the topics whose slots it brings. View topics outside active are
+ *   kept as redacted with their count only.
  *
  * changed, ev and res may be NULL; if they are not, they are always zeroed at
  * the start of the call.
  */
 ds_msg_kind_t ds_proto_apply(ds_model_t *m, const char *json, size_t len, ds_slot_mask_t *changed,
                              ds_event_t *ev, ds_action_result_t *res);
+
+/* The message is a hello whose topics list the topic (e.g. "layout": a daemon with layouts). */
+bool ds_proto_hello_lists(const char *json, size_t len, const char *topic);
 
 #endif /* DS_PROTO_H */

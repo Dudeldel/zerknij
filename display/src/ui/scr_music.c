@@ -563,11 +563,11 @@ static void update(const ds_model_t *m, ds_slot_mask_t changed)
     if (s_music.root == NULL || m == NULL) {
         return;
     }
-    bool session = (changed & ds_model_mask(m, "session")) != 0;
-    if (session || (changed & ds_model_mask(m, "media")) != 0) {
+    bool session = ds_model_changed(m, changed, "session");
+    if (session || ds_model_changed(m, changed, "media")) {
         update_media(m);
     }
-    if (session || (changed & ds_model_mask(m, "mic")) != 0) {
+    if (session || ds_model_changed(m, changed, "mic")) {
         update_mic(m);
     }
     refresh_controls();

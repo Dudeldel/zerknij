@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cJSON.h"
 #include "ds_samples.h"
 #include "ds_test_model.h"
 #include "model/ds_model.h"
@@ -70,7 +71,7 @@ void setUp(void)
     s_alloc.fail_after = -1;
     ds_model_set_alloc(test_alloc, test_free);
     memset(&s_m, 0x5a, sizeof(s_m));
-    ds_model_init(&s_m);
+    ds_tm_model_init_all(&s_m);
 }
 
 void tearDown(void)
@@ -103,11 +104,45 @@ static int slot_count(void)
     return n;
 }
 
+/* Slots of the test model (ds_tm_model_init_all): every known topic and layout. */
+#define N_ALL (DS_T__COUNT + 1)
+
+/* A snapshot sample without its layout (which would bring back removed slots). */
+static void apply_snapshot_without_layout(const char *name, ds_slot_mask_t *changed)
+{
+    char *json = ds_samples_load(name);
+    TEST_ASSERT_NOT_NULL_MESSAGE(json, name);
+    cJSON *root = cJSON_Parse(json);
+    free(json);
+    TEST_ASSERT_NOT_NULL(root);
+    cJSON_DeleteItemFromObjectCaseSensitive(cJSON_GetObjectItemCaseSensitive(root, "topics"), "layout");
+    char *text = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    TEST_ASSERT_NOT_NULL(text);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, ds_proto_apply(&s_m, text, strlen(text), changed, NULL, NULL));
+    cJSON_free(text);
+}
+
 /* --- acceptance tests --------------------------------------------------------------------- */
+
+/* ds_model_init (layouts E2): only the fixed topics; the others come with the layout. */
+static void test_init_has_fixed_slots(void)
+{
+    ds_model_deinit(&s_m);
+    ds_model_init(&s_m);
+    static const char *const k_fixed[] = {"session", "clock", "weather", "mic", "health", "layout"};
+    TEST_ASSERT_EQUAL_INT(6, slot_count());
+    for (size_t i = 0; i < sizeof(k_fixed) / sizeof(k_fixed[0]); i++) {
+        TEST_ASSERT_EQUAL_INT_MESSAGE((int)i, ds_model_slot(&s_m, k_fixed[i]), k_fixed[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(DS_ST_NONE, ds_model_status(&s_m, k_fixed[i]), k_fixed[i]);
+    }
+    TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(&s_m, "mail"));
+    TEST_ASSERT_NULL(ds_model_layout(&s_m));
+}
 
 static void test_slots_for_known_topics_by_default(void)
 {
-    TEST_ASSERT_EQUAL_INT(DS_T__COUNT, slot_count());
+    TEST_ASSERT_EQUAL_INT(N_ALL, slot_count());
     ds_slot_mask_t seen = 0;
     for (int t = 0; t < DS_T__COUNT; t++) {
         const char *name = ds_topic_name((ds_topic_t)t);
@@ -178,13 +213,13 @@ static void test_add_remove_slot(void)
     /* Neighbours keep their index and data. */
     TEST_ASSERT_EQUAL_INT(chat, ds_model_slot(&s_m, "chat"));
     TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_model_status(&s_m, "chat"));
-    TEST_ASSERT_EQUAL_INT(DS_T__COUNT - 1, slot_count());
+    TEST_ASSERT_EQUAL_INT(N_ALL - 1, slot_count());
 
     /* Removing again or an unknown name changes nothing. */
     ds_model_remove_slot(&s_m, "mail");
     ds_model_remove_slot(&s_m, "nope");
     ds_model_remove_slot(&s_m, NULL);
-    TEST_ASSERT_EQUAL_INT(DS_T__COUNT - 1, slot_count());
+    TEST_ASSERT_EQUAL_INT(N_ALL - 1, slot_count());
 
     /* Re-added: empty, in the freed index. */
     TEST_ASSERT_TRUE(ds_model_add_slot(&s_m, "mail"));
@@ -202,15 +237,17 @@ static void test_add_remove_slot(void)
     TEST_ASSERT_FALSE(ds_model_add_slot(&s_m, ""));
     TEST_ASSERT_FALSE(ds_model_add_slot(&s_m, NULL));
     TEST_ASSERT_FALSE(ds_model_add_slot(&s_m, "view..list"));
-    TEST_ASSERT_EQUAL_INT(DS_T__COUNT, slot_count());
+    TEST_ASSERT_EQUAL_INT(N_ALL, slot_count());
 
     /* The core topics stay. */
     ds_model_remove_slot(&s_m, "session");
     ds_model_remove_slot(&s_m, "clock");
     ds_model_remove_slot(&s_m, "health");
+    ds_model_remove_slot(&s_m, "layout");
     TEST_ASSERT_TRUE(ds_model_slot(&s_m, "session") >= 0);
     TEST_ASSERT_TRUE(ds_model_slot(&s_m, "clock") >= 0);
     TEST_ASSERT_TRUE(ds_model_slot(&s_m, "health") >= 0);
+    TEST_ASSERT_TRUE(ds_model_slot(&s_m, "layout") >= 0);
     TEST_ASSERT_TRUE(ds_model_active(&s_m));
 
     /* Remove and re-add many times (ASan: no use after free, no leak). */
@@ -218,18 +255,18 @@ static void test_add_remove_slot(void)
         for (int t = 0; t < DS_T__COUNT; t++) {
             ds_model_remove_slot(&s_m, ds_topic_name((ds_topic_t)t));
         }
-        TEST_ASSERT_EQUAL_INT(3, slot_count());
+        TEST_ASSERT_EQUAL_INT(4, slot_count());
         for (int t = 0; t < DS_T__COUNT; t++) {
             TEST_ASSERT_TRUE(ds_model_add_slot(&s_m, ds_topic_name((ds_topic_t)t)));
         }
-        TEST_ASSERT_EQUAL_INT(DS_T__COUNT, slot_count());
+        TEST_ASSERT_EQUAL_INT(N_ALL, slot_count());
     }
 }
 
 static void test_slot_limit(void)
 {
     char name[DS_STR_TOPIC];
-    int added = DS_T__COUNT;
+    int added = N_ALL;
     for (int i = 0; added < DS_MAX_SLOTS; i++, added++) {
         snprintf(name, sizeof(name), "view.t%d.list", i);
         TEST_ASSERT_TRUE_MESSAGE(ds_model_add_slot(&s_m, name), name);
@@ -271,7 +308,7 @@ static void test_unknown_topic_skipped(void)
     TEST_ASSERT_EQUAL_INT(allocs, s_alloc.allocs);
 
     /* A snapshot loads the slots it has and skips the others. */
-    apply_sample("snapshot_active.json", DS_MSG_SNAPSHOT, &changed);
+    apply_snapshot_without_layout("snapshot_active.json", &changed);
     TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(&s_m, "mail"));
     TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(&s_m, "chat"));
     TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(&s_m), changed);
@@ -288,7 +325,7 @@ static void test_unknown_topic_skipped(void)
     TEST_ASSERT_EQUAL_INT(DS_MSG_IGNORED, ds_proto_apply(&s_m, other, strlen(other), &changed, NULL, NULL));
     TEST_ASSERT_EQUAL_HEX64(0, changed);
 
-    /* A view slot (no parser yet) gets the state without data. */
+    /* A view slot gets the state (its data empty here). */
     TEST_ASSERT_TRUE(ds_model_add_slot(&s_m, "view.mail.list"));
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, ds_proto_apply(&s_m, view, strlen(view), &changed, NULL, NULL));
     TEST_ASSERT_EQUAL_HEX64(ds_model_mask(&s_m, "view.mail.list"), changed);
@@ -316,18 +353,19 @@ static void test_wrong_kind_accessor_is_null(void)
     TEST_ASSERT_NOT_NULL(ds_model_meta(&s_m, "view.mail.counter"));
 }
 
-/* Lock with slots of every kind: only clock, session and weather keep their content. */
+/* Lock with slots of every kind: only clock, session, weather and layout keep their content. */
 static void test_clear_content_keeps_kept_topics(void)
 {
     TEST_ASSERT_TRUE(ds_model_add_slot(&s_m, "view.mail.list"));
     TEST_ASSERT_TRUE(ds_model_add_slot(&s_m, "view.weather.value"));
     TEST_ASSERT_TRUE(ds_model_add_slot(&s_m, "view.chat.counter"));
-    apply_sample("snapshot_active.json", DS_MSG_SNAPSHOT, NULL);
+    /* Without the snapshots' layout, which does not list these views. */
+    apply_snapshot_without_layout("snapshot_active.json", NULL);
     TEST_ASSERT_TRUE(ds_tm_contains(&s_m, "Faktura do akceptacji"));
 
     ds_slot_mask_t content = ds_model_content_mask(&s_m);
     ds_slot_mask_t kept = ds_model_mask(&s_m, "clock") | ds_model_mask(&s_m, "session") |
-                          ds_model_mask(&s_m, "weather");
+                          ds_model_mask(&s_m, "weather") | ds_model_mask(&s_m, "layout");
     TEST_ASSERT_EQUAL_HEX64(0, content & kept);
     for (int i = 0; i < DS_MAX_SLOTS; i++) {
         bool used = s_m.slots[i].meta != NULL;
@@ -335,7 +373,7 @@ static void test_clear_content_keeps_kept_topics(void)
     }
 
     ds_slot_mask_t changed = 0;
-    apply_sample("snapshot_locked.json", DS_MSG_SNAPSHOT, &changed);
+    apply_snapshot_without_layout("snapshot_locked.json", &changed);
     TEST_ASSERT_BITS_HIGH(content, changed);
     TEST_ASSERT_FALSE(ds_model_active(&s_m));
     TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_model_status(&s_m, "clock"));
@@ -374,7 +412,7 @@ static void test_alloc_failure_leaves_model_consistent(void)
     TEST_ASSERT_FALSE(ds_model_add_slot(&s_m, "mail"));
     TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(&s_m, "mail"));
     TEST_ASSERT_EQUAL_INT(live, s_alloc.live_blocks);
-    TEST_ASSERT_EQUAL_INT(DS_T__COUNT - 1, slot_count());
+    TEST_ASSERT_EQUAL_INT(N_ALL - 1, slot_count());
     for (int i = 0; i < DS_MAX_SLOTS; i++) {
         const ds_slot_t *s = &s_m.slots[i];
         TEST_ASSERT_EQUAL(s->meta == NULL, s->name[0] == '\0');
@@ -445,12 +483,10 @@ static void test_model_struct_small(void)
 {
     TEST_ASSERT_TRUE(sizeof(ds_model_t) < 8192u);
     /* All topic data lives in the hook's blocks: one per slot. */
-    TEST_ASSERT_EQUAL_INT(DS_T__COUNT, s_alloc.live_blocks);
+    TEST_ASSERT_EQUAL_INT(N_ALL, s_alloc.live_blocks);
     size_t data = 0;
     for (int k = 0; k < DS_TK__COUNT; k++) {
-        if (k >= DS_TK_VIEW_LIST) {
-            TEST_ASSERT_EQUAL_size_t(0, ds_model_data_size((ds_topic_kind_t)k));
-        }
+        TEST_ASSERT_TRUE(ds_model_data_size((ds_topic_kind_t)k) > 0);
     }
     for (int t = 0; t < DS_T__COUNT; t++) {
         const ds_slot_t *s = &s_m.slots[ds_model_slot(&s_m, ds_topic_name((ds_topic_t)t))];
@@ -487,6 +523,7 @@ static void test_copy_and_equal(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_init_has_fixed_slots);
     RUN_TEST(test_slots_for_known_topics_by_default);
     RUN_TEST(test_add_remove_slot);
     RUN_TEST(test_slot_limit);

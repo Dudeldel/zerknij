@@ -84,7 +84,8 @@ bool ds_topic_from_name(const char *name, ds_topic_t *out);
  * Kind of a topic's data: which struct a model slot holds and which parser fills it.
  * Topics with the same struct and parser share a kind (claude_sessions and
  * codex_sessions); the two usage topics differ in the parser. The view kinds
- * (view.<topic>.<shape>) carry no data yet.
+ * (view.<topic>.<shape>) hold the structs of ds_views.h, the layout kind (topic
+ * `layout`) ds_layout_t.
  */
 typedef enum {
     DS_TK_SESSION,
@@ -109,6 +110,7 @@ typedef enum {
     DS_TK_VIEW_LIST,
     DS_TK_VIEW_VALUE,
     DS_TK_VIEW_COUNTER,
+    DS_TK_LAYOUT,
     DS_TK__COUNT
 } ds_topic_kind_t;
 
@@ -116,8 +118,8 @@ typedef enum {
 #define DS_STR_TOPIC 64
 
 /*
- * Kind by protocol name: the known topics, and view.<topic>.<shape> with the shape
- * list, value or counter. False for any other name, NULL and names of
+ * Kind by protocol name: the known topics, `layout`, and view.<topic>.<shape> with the
+ * shape list, value or counter. False for any other name, NULL and names of
  * DS_STR_TOPIC bytes or more.
  */
 bool ds_topic_kind_of(const char *name, ds_topic_kind_t *out);

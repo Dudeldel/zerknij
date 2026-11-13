@@ -26,7 +26,7 @@ static ds_action_result_t s_res;
 void setUp(void)
 {
     ds_model_deinit(&s_m);
-    ds_model_init(&s_m);
+    ds_tm_model_init_all(&s_m);
     s_changed = 0xdeadbeef;
     memset(&s_ev, 0x5a, sizeof(s_ev));
     memset(&s_res, 0, sizeof(s_res));
@@ -113,7 +113,7 @@ static void assert_content_cleared(void)
 static void test_snapshot_active_all_topics_ok(void)
 {
     load_active();
-    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(&s_m), s_changed);
+    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(&s_m) | ds_model_mask(&s_m, "layout"), s_changed);
     for (int t = 0; t < DS_T__COUNT; t++) {
         TEST_ASSERT_EQUAL_INT_MESSAGE(DS_ST_OK, ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->status, ds_topic_name((ds_topic_t)t));
         TEST_ASSERT_EQUAL_STRING("", ds_tm_meta(&s_m, ds_topic_name((ds_topic_t)t))->error);
@@ -366,7 +366,7 @@ static void test_snapshot_locked_after_active(void)
 {
     load_active();
     TEST_ASSERT_EQUAL_INT(DS_MSG_SNAPSHOT, apply_sample("snapshot_locked.json"));
-    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(&s_m), s_changed);
+    TEST_ASSERT_EQUAL_HEX64(ds_tm_known_mask(&s_m) | ds_model_mask(&s_m, "layout"), s_changed);
     check_locked_model();
 
     /* Unlock: the snapshot with content returns in full. */
@@ -1425,7 +1425,7 @@ static void test_system_sample_in_snapshot_and_topic(void)
 
     ds_model_deinit(&s_m);
 
-    ds_model_init(&s_m);
+    ds_tm_model_init_all(&s_m);
     load_active();
     memset(&(*DS_TM_SYSTEM(&s_m)), 0x5a, sizeof((*DS_TM_SYSTEM(&s_m))));
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_system_ok.json"));
@@ -1670,7 +1670,7 @@ static void test_discord_sample_in_snapshot_and_topic(void)
 
     ds_model_deinit(&s_m);
 
-    ds_model_init(&s_m);
+    ds_tm_model_init_all(&s_m);
     load_active();
     memset(&(*DS_TM_DISCORD(&s_m)), 0x5a, sizeof((*DS_TM_DISCORD(&s_m))));
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_discord_ok.json"));
@@ -1832,7 +1832,7 @@ static void test_codex_sessions_sample(void)
 
     ds_model_deinit(&s_m);
 
-    ds_model_init(&s_m);
+    ds_tm_model_init_all(&s_m);
     load_active();
     memset(&(*DS_TM_CODEX_SESSIONS(&s_m)), 0x5a, sizeof((*DS_TM_CODEX_SESSIONS(&s_m))));
     TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_codex_sessions_ok.json"));

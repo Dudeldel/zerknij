@@ -634,18 +634,18 @@ static void update(const ds_model_t *m, ds_slot_mask_t changed)
     if (s_work.tile == NULL || m == NULL) {
         return;
     }
-    if (changed & ds_model_mask(m, "jira")) {
+    if (ds_model_changed(m, changed, "jira")) {
         update_column(&s_work.jira, m, ds_model_count(m, "jira"), fill_jira);
         /* The ticket from the window disappeared from the data (lock, error, not in issues): the window is stale. */
         if (s_work.modal.open && !issue_listed(m, s_work.modal.key)) {
             ds_modal_close();
         }
     }
-    if (changed & ds_model_mask(m, "bitbucket")) {
+    if (ds_model_changed(m, changed, "bitbucket")) {
         const ds_bitbucket_t *bb = ds_model_bitbucket(m, "bitbucket");
         update_column(&s_work.bitbucket, m, bb != NULL ? bb->n_reviews : 0, fill_bitbucket);
     }
-    if (changed & ds_model_mask(m, "tasks")) {
+    if (ds_model_changed(m, changed, "tasks")) {
         if (!has_data(ds_ui_topic_view(m, DS_T_TASKS))) {
             /* Without data (lock, error): end of checking off and "Cofnij" for old tasks. */
             ds_scr_action_cancel(s_work.tasks.list);

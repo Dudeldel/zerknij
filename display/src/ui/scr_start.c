@@ -577,7 +577,7 @@ static void update_calendar(const ds_model_t *m, ds_slot_mask_t changed)
     int n_today = count_today(m, now, today);
     update_next(m, view, now, today, n_today);
     /* New data or a new day: the list from scratch; clock alone: row states. */
-    if ((changed & ds_model_mask(m, "calendar")) != 0 || today != s_start.today_day ||
+    if (ds_model_changed(m, changed, "calendar") || today != s_start.today_day ||
         n_today != s_start.today_rows) {
         fill_today(m, view, now, today, n_today);
         s_start.today_day = today;
@@ -661,11 +661,11 @@ static void update(const ds_model_t *m, ds_slot_mask_t changed)
         return;
     }
     /* The countdown and the past part of the list also depend on the clock. */
-    if (changed & (ds_model_mask(m, "calendar") | ds_model_mask(m, "clock"))) {
+    if (ds_model_changed(m, changed, "calendar") || ds_model_changed(m, changed, "clock")) {
         update_calendar(m, changed);
     }
     /* Weather hours only on a weather change (a scrolled list stays). */
-    if (changed & ds_model_mask(m, "weather")) {
+    if (ds_model_changed(m, changed, "weather")) {
         update_weather(m);
     }
 }

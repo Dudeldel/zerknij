@@ -5,6 +5,12 @@
  * Privacy (Review Focus 2): every connection close (including 4001)
  * and failed open immediately clears the model content and the session, so
  * ds_model_active stays false until the first snapshot of the new connection.
+ *
+ * Subscription (layouts spec §7): after a hello that lists `layout` the app sends
+ * subscribe with session, clock, health and layout; after a layout whose topic set
+ * differs from the last subscribe of this connection, subscribe with those four plus
+ * layout.topics. The daemon answers each with a snapshot. A hello without `layout`
+ * (older daemon): no subscribe, on_no_layout(true).
  */
 #ifndef DS_APP_H
 #define DS_APP_H
@@ -35,6 +41,11 @@ typedef struct {
      * retries do not.
      */
     void (*on_connection)(bool connected);
+    /*
+     * After every hello: true when the daemon has no `layout` topic (an older daemon:
+     * no subscription, the UI explains with the "Brak układu" layer), false otherwise.
+     */
+    void (*on_no_layout)(bool no_layout);
 } ds_app_listener_t;
 
 /*

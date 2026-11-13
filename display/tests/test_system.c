@@ -25,7 +25,7 @@ void setUp(void)
 {
     TEST_ASSERT_NOT_NULL(ds_test_display_create());
     ds_model_deinit(&s_m);
-    ds_model_init(&s_m);
+    ds_tm_model_init_all(&s_m);
 }
 
 void tearDown(void)

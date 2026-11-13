@@ -195,4 +195,8 @@ if(DS_PLATFORM STREQUAL "host")
     target_sources(ds_test_support PRIVATE tests/support/ds_fake_port.c)
     ds_add_test(test_link)
     target_sources(test_link PRIVATE src/link/ds_net_usb.c)
+
+    # Layouts E2: the layout and view topics, slots that follow the layout, subscription.
+    ds_add_test(test_layout_proto)
+    ds_add_test(test_subscribe)
 endif()

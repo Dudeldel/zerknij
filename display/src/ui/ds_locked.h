@@ -1,7 +1,9 @@
 /*
  * Lock layer (part of the ds_ui singleton): a full screen with a dimmed
  * clock. On lock the time and date from the clock topic, without a connection
- * the time from ds_platform_local_hhmm, an icon and "Brak połączenia z daemonem".
+ * the time from ds_platform_local_hhmm, an icon and "Brak połączenia z daemonem";
+ * connected to a daemon without layouts the time and date, an icon and
+ * "Brak układu: zaktualizuj daemona".
  * Apart from the clock no topic content.
  */
 #ifndef DS_LOCKED_H
@@ -15,7 +17,13 @@
 #define DS_C_LOCKED_BG 0x1a1714
 #define DS_C_LOCKED_TEXT 0x8a8178
 
-typedef enum { DS_LOCKED_HIDDEN, DS_LOCKED_SESSION, DS_LOCKED_DISCONNECTED } ds_locked_mode_t;
+/* NO_LAYOUT: connected and active, but the daemon has no layout (the clock and a hint). */
+typedef enum {
+    DS_LOCKED_HIDDEN,
+    DS_LOCKED_SESSION,
+    DS_LOCKED_DISCONNECTED,
+    DS_LOCKED_NO_LAYOUT
+} ds_locked_mode_t;
 
 /* Layer on parent (on top, hidden). */
 lv_obj_t *ds_locked_create(lv_obj_t *parent);

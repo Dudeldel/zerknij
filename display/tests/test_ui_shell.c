@@ -233,7 +233,7 @@ void setUp(void)
     ds_platform_host_set_ms(0);
     ds_platform_host_set_epoch(EPOCH_0941);
     ds_model_deinit(&s_model);
-    ds_model_init(&s_model);
+    ds_tm_model_init_all(&s_model);
     lv_display_t *disp = ds_test_display_create();
     TEST_ASSERT_NOT_NULL(disp);
     ds_theme_init(disp);
@@ -1251,7 +1251,7 @@ static void test_topic_view_and_unavailable_card(void)
 
     ds_model_t *empty = calloc(1, sizeof(*empty));
     TEST_ASSERT_NOT_NULL(empty);
-    ds_model_init(empty);
+    ds_tm_model_init_all(empty);
     TEST_ASSERT_EQUAL(DS_VIEW_EMPTY, ds_ui_topic_view(empty, DS_T_MAIL));
     ds_model_deinit(empty);
     free(empty);

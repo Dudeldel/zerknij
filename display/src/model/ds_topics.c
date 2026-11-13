@@ -96,6 +96,10 @@ bool ds_topic_kind_of(const char *name, ds_topic_kind_t *out)
         *out = k_topic_kinds[t];
         return true;
     }
+    if (strcmp(name, "layout") == 0) {
+        *out = DS_TK_LAYOUT;
+        return true;
+    }
     size_t prefix = strlen(VIEW_PREFIX);
     if (strncmp(name, VIEW_PREFIX, prefix) != 0) {
         return false;

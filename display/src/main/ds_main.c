@@ -28,7 +28,8 @@ static void on_model(ds_slot_mask_t changed)
     }
 }
 
-static const ds_app_listener_t s_listener = {on_model, ds_ui_event, ds_ui_connection};
+static const ds_app_listener_t s_listener = {on_model, ds_ui_event, ds_ui_connection,
+                                             ds_ui_set_no_layout};
 
 void ds_main_start(lv_display_t *disp, ds_main_model_hook_t hook)
 {
