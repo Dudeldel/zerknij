@@ -10,6 +10,7 @@
  * codes are logged by the shared code (ds_app, ds_link) through printf. Console on UART0.
  */
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "cJSON.h"
@@ -118,14 +119,16 @@ static void json_free(void *p)
 }
 
 /* Model slots (topic data, up to tens of KB each) in PSRAM; internal memory only as a
- * fallback for small blocks. */
+ * fallback for small blocks. Aligned for max_align_t (the hook's contract in ds_model.h);
+ * heap_caps_aligned_alloc blocks are freed with heap_caps_free (ESP-IDF v6.1). */
 #define DS_MODEL_INTERNAL_MAX 1024u
+#define DS_MODEL_ALIGN _Alignof(max_align_t)
 
 static void *model_malloc(size_t n)
 {
-    void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    void *p = heap_caps_aligned_alloc(DS_MODEL_ALIGN, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (p == NULL && n < DS_MODEL_INTERNAL_MAX) {
-        p = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        p = heap_caps_aligned_alloc(DS_MODEL_ALIGN, n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     }
     return p;
 }

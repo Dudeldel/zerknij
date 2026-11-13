@@ -888,11 +888,14 @@ static ds_msg_kind_t apply_event(ds_model_t *m, const cJSON *root, ds_slot_mask_
      */
     if (kind == DS_EV_SESSION_CHANGED) {
         const char *state = get_cstr(data, "state");
-        int session = ds_model_slot(m, "session");
-        if (session >= 0 && (state == NULL || strcmp(state, "active") != 0)) {
-            ds_session_t *d = m->slots[session].data;
-            ds_text_copy(d->state, sizeof(d->state), state);
-            *changed |= DS_SLOT_BIT(session);
+        if (state == NULL || strcmp(state, "active") != 0) {
+            /* Without a session slot (failed allocation) the content is cleared all the same. */
+            int session = ds_model_slot(m, "session");
+            if (session >= 0) {
+                ds_session_t *d = m->slots[session].data;
+                ds_text_copy(d->state, sizeof(d->state), state);
+                *changed |= DS_SLOT_BIT(session);
+            }
             ds_model_clear_content(m);
             *changed |= ds_model_content_mask(m);
         }

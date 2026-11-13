@@ -45,7 +45,8 @@ typedef struct ds_model {
 
 /*
  * Allocator of slot blocks (default malloc and free; NULL for either restores
- * both defaults). Set it while no model has slots, e.g. before the first
+ * both defaults). alloc must return blocks aligned for max_align_t (like malloc):
+ * a block holds the meta and the topic struct at an offset aligned for it. Set it while no model has slots, e.g. before the first
  * ds_model_init: a block is freed with the hook that is set at that time.
  */
 void ds_model_set_alloc(void *(*alloc)(size_t), void (*free_fn)(void *));

@@ -414,6 +414,33 @@ static void test_alloc_failure_leaves_model_consistent(void)
     s_alloc.fail_after = -1;
 }
 
+/* session.changed to an inactive state clears the content even without a session slot. */
+static void test_session_changed_clears_without_session_slot(void)
+{
+    ds_model_deinit(&s_m);
+    s_alloc.fail_after = s_alloc.allocs;
+    ds_model_init(&s_m);
+    s_alloc.fail_after = -1;
+    for (int t = 0; t < DS_T__COUNT; t++) {
+        if (t != DS_T_SESSION) {
+            TEST_ASSERT_TRUE(ds_model_add_slot(&s_m, ds_topic_name((ds_topic_t)t)));
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(&s_m, "session"));
+    ds_tm_meta(&s_m, "mail")->status = DS_ST_OK;
+    strcpy(DS_TM_MAIL(&s_m)->messages[0].subject, "Tajne");
+    DS_TM_MAIL(&s_m)->n_messages = 1;
+
+    const char *ev = "{\"v\":1,\"type\":\"event\",\"kind\":\"session.changed\","
+                     "\"data\":{\"state\":\"locked\"}}";
+    ds_slot_mask_t changed = 0;
+    TEST_ASSERT_EQUAL_INT(DS_MSG_EVENT, ds_proto_apply(&s_m, ev, strlen(ev), &changed, NULL, NULL));
+    TEST_ASSERT_EQUAL_HEX64(ds_model_content_mask(&s_m), changed);
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_model_status(&s_m, "mail"));
+    TEST_ASSERT_TRUE(ds_tm_is_zero(&s_m, "mail"));
+    TEST_ASSERT_FALSE(ds_tm_contains(&s_m, "Tajne"));
+}
+
 static void test_model_struct_small(void)
 {
     TEST_ASSERT_TRUE(sizeof(ds_model_t) < 8192u);
@@ -467,6 +494,7 @@ int main(void)
     RUN_TEST(test_wrong_kind_accessor_is_null);
     RUN_TEST(test_clear_content_keeps_kept_topics);
     RUN_TEST(test_alloc_failure_leaves_model_consistent);
+    RUN_TEST(test_session_changed_clears_without_session_slot);
     RUN_TEST(test_model_struct_small);
     RUN_TEST(test_copy_and_equal);
     return UNITY_END();
