@@ -8,11 +8,15 @@ import pytest
 from tests.helpers.clock import FakeClock
 from tests.helpers.sources import Value
 from tests.helpers.wait import wait_until
+from zerknij.catalog import TopicCatalog
+from zerknij.core.actions import ActionRegistry
 from zerknij.core.db import Database
 from zerknij.core.events import EventBus
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
-from zerknij.core.topics import ErrorKind, TopicStatus
+from zerknij.core.topics import ErrorKind, TopicError, TopicState, TopicStatus
+from zerknij.core.views import ViewPublisher
+from zerknij.modules.weather import MODULE as WEATHER_MODULE
 from zerknij.sources import health as health_module
 from zerknij.sources.health import DaemonHealth, HealthData, HealthSource, build_health
 
@@ -38,6 +42,32 @@ def test_build_health_lists_other_sources() -> None:
     assert health.sources["clock"].last_ok_at is None
     assert health.session_detection == DETECTION
     assert health.extensions == {}
+
+
+def store_with_weather_view(clock: FakeClock) -> StateStore:
+    """A store with `weather` and its `view.weather.value`, kept in step by the publisher."""
+    store = StateStore(Database(None), clock)
+    store.register("weather")
+    catalog = TopicCatalog.build(WEATHER_MODULE.topics)
+    ViewPublisher(store, catalog, ActionRegistry(), clock=clock)
+    assert "view.weather.value" in store.names()
+    return store
+
+
+def test_build_health_leaves_out_views() -> None:
+    """A view mirrors its source's error: a failing source is listed once, its views never."""
+    clock = FakeClock()
+    store = store_with_weather_view(clock)
+    store.register("health")
+    store.fail("weather", ErrorKind.NETWORK, "Open-Meteo: HTTP 503")
+    view = store.get("view.weather.value")
+    assert view is not None and view.status == TopicStatus.ERROR
+    daemon = DaemonHealth(version="0.1.0", started_at=clock.now())
+    health = build_health(store, lambda: DETECTION, daemon)
+    assert list(health.sources) == ["weather"]
+    assert not [name for name in health.sources if name.startswith("view.")]
+    weather = health.sources["weather"]
+    assert weather.error is not None and weather.error.message == "Open-Meteo: HTTP 503"
 
 
 @pytest.fixture
@@ -244,3 +274,26 @@ async def test_regular_topic_change_rebuilds_with_current_volatile_last_ok_at(
     assert system_last_ok() == first  # a data-only change of a volatile topic: no rebuild
     store.publish("weather", Value(n=1))
     await wait_until(lambda: system_last_ok() == clock.now())
+
+
+async def test_view_change_alone_does_not_rebuild_health(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    builds = count_builds(monkeypatch)
+    clock = FakeClock()
+    store = store_with_weather_view(clock)
+    supervisor = Supervisor(store, EventBus(clock), clock)
+    daemon = DaemonHealth(version="0.1.0", started_at=clock.now())
+    health = HealthSource(store, lambda: DETECTION, daemon, debounce_s=0.01, period_s=3600)
+    supervisor.add(health)
+    try:
+        supervisor.start()
+        await wait_until(lambda: builds[0] == 1)
+        error = TopicError(
+            kind=ErrorKind.INTERNAL, message="Widok: RuntimeError", since=clock.now()
+        )
+        store.set_derived("view.weather.value", TopicState(status=TopicStatus.ERROR, error=error))
+        await asyncio.sleep(0.2)
+        assert builds[0] == 1
+    finally:
+        await supervisor.stop()

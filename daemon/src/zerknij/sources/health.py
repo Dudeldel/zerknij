@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from zerknij.core.store import StateStore, Subscription
 from zerknij.core.supervisor import EventSource, SourceContext
 from zerknij.core.topics import TopicError, TopicStatus
+from zerknij.core.views import is_view_topic
 
 DEBOUNCE_S = 1.0
 PERIOD_S = 30.0
@@ -63,7 +64,9 @@ def build_health(
 ) -> HealthData:
     sources: dict[str, SourceHealth] = {}
     for name, state in store.snapshot().items():
-        if name == "health":
+        # A view is not a source: it mirrors its source's error (a failure of its own is logged
+        # as `view_failed`), so listing it would count one failure twice.
+        if name == "health" or is_view_topic(name):
             continue
         has_data = state.status in (TopicStatus.OK, TopicStatus.STALE)
         # `error` passes through unchanged (spec §5.4), also for topics that the gate hides while
@@ -111,7 +114,7 @@ class HealthSource(EventSource):
         self._volatile_seen = {
             name: (state.status, state.error)
             for name, state in self._store.snapshot().items()
-            if self._store.is_volatile(name)
+            if self._store.is_volatile(name) and not is_view_topic(name)
         }
 
     async def run(self, ctx: SourceContext) -> None:
@@ -169,7 +172,7 @@ class HealthSource(EventSource):
             batch = await subscription.next_batch()
             relevant = False
             for name, state in batch.items():
-                if name == "health":
+                if name == "health" or is_view_topic(name):  # views are not listed in `health`
                     continue
                 if not self._store.is_volatile(name):
                     relevant = True

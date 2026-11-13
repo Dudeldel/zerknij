@@ -1,5 +1,6 @@
 """Topic views for the generic widgets (layouts spec §6, plan task D5)."""
 
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -549,3 +550,9 @@ def test_set_derived_notifies_only_on_change() -> None:
     assert subscription._pending == {}
     with pytest.raises(KeyError):
         store.set_derived("view.unknown.value", state)
+
+
+def test_declared_topic_may_not_use_the_view_prefix() -> None:
+    """`health` leaves `view.*` topics out, so a declared topic must not look like a view."""
+    with pytest.raises(ValueError, match=r"'view\.' prefix"):
+        dataclasses.replace(WEATHER_MODULE, topics=(TopicSpec("view.mine", Things),))

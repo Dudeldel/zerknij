@@ -46,6 +46,11 @@ def view_topic(topic: str, shape: ViewShape) -> str:
     return f"{VIEW_PREFIX}{topic}.{shape}"
 
 
+def is_view_topic(name: str) -> bool:
+    """Whether the topic is a derived view (`Module` rejects declared topics with the prefix)."""
+    return name.startswith(VIEW_PREFIX)
+
+
 class ViewAction(BaseModel):
     """An action a tap on a list item runs: a name registered in `ActionRegistry`."""
 

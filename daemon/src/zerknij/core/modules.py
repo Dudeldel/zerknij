@@ -190,6 +190,8 @@ class Module(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shared with
         if len(set(kinds)) != len(kinds):
             fail("duplicate event kinds")
         for topic in self.topics:
+            if topic.name.startswith("view."):  # `zerknij.core.views.VIEW_PREFIX`
+                fail(f"topic {topic.name!r}: the 'view.' prefix is for derived views")
             if topic.lock == "counter" and topic.count is None:
                 fail(f"counter topic {topic.name!r} has no count")
             if topic.lock != "counter" and topic.count is not None:
