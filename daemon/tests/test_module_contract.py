@@ -20,6 +20,7 @@ from tests.helpers.sample_modules import sample_module
 from zerknij import config as config_module
 from zerknij.catalog import full_catalog
 from zerknij.core.modules import EventSpec, Module, ServiceKey, TopicSpec
+from zerknij.core.views import view_topic
 from zerknij.core_topics import CORE_TOPICS
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 
@@ -72,7 +73,7 @@ def test_the_template_follows_the_privacy_rules() -> None:
     builtin = full_catalog().privacy()
     policy = full_catalog((*BUILTIN_MODULES, TEMPLATE_MODULE)).privacy()
     assert policy.visible == builtin.visible
-    assert set(policy.counters) - set(builtin.counters) == {"example"}
+    assert set(policy.counters) - set(builtin.counters) == {"example", "view.example.list"}
     assert dict(policy.event_fields) == dict(builtin.event_fields)
 
 
@@ -515,10 +516,11 @@ def test_builtin_modules_are_in_the_final_order() -> None:
 
 def test_every_schema_topic_is_declared_once_by_a_module_or_the_core() -> None:
     schema = json.loads((SRC_ROOT.parent / "protocol" / "schema.json").read_text(encoding="utf-8"))
-    declared = [spec.name for spec in CORE_TOPICS] + [
-        topic.name for module in BUILTIN_MODULES for topic in module.topics
-    ]
-    assert sorted(declared) == sorted(schema["topics"])
+    topics = [*CORE_TOPICS, *(topic for module in BUILTIN_MODULES for topic in module.topics)]
+    declared = [spec.name for spec in topics]
+    # Plus the views the catalog derives from them (`view.<topic>.<shape>`).
+    views = [view_topic(spec.name, shape) for spec in topics for shape in spec.views]
+    assert sorted(declared + views) == sorted(schema["topics"])
 
 
 def test_the_transition_is_gone() -> None:

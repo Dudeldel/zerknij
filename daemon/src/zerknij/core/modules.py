@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from zerknij.core.setup import SetupSpec
     from zerknij.core.store import StateStore
     from zerknij.core.supervisor import EventSource, PollingSource, Supervisor
+    from zerknij.core.views import ViewShape
     from zerknij.hubs.base import ExtensionHub
     from zerknij.platform.base import Capability, Platform
 
@@ -39,6 +41,12 @@ class TopicSpec:
     lock: LockPolicy = "hidden"
     count: Callable[[dict[str, Any]], int] | None = None  # required iff lock == "counter"
     volatile: bool = False
+    # Views for the generic widgets (`zerknij.core.views`): shape -> a function from the validated
+    # topic model to that shape's model. The catalog derives a topic `view.<topic>.<shape>` from
+    # each, with this topic's lock policy. `Any`: a function typed for the module's own model.
+    views: Mapping[ViewShape, Callable[[Any], BaseModel]] = field(
+        default_factory=lambda: MappingProxyType({}), hash=False
+    )
 
 
 @dataclass(frozen=True)
@@ -229,10 +237,14 @@ class Module(Generic[C, S]):  # noqa: UP046 - keeps the C/S TypeVars shared with
         if len(set(types)) != len(types):
             fail("duplicate widget types")
         for topic in self.topics:
+            if topic.name.startswith("view."):  # `zerknij.core.views.VIEW_PREFIX`
+                fail(f"topic {topic.name!r}: the 'view.' prefix is for derived views")
             if topic.lock == "counter" and topic.count is None:
                 fail(f"counter topic {topic.name!r} has no count")
             if topic.lock != "counter" and topic.count is not None:
                 fail(f"topic {topic.name!r} has count but is not a counter")
+            if unknown := set(topic.views) - {"list", "value", "counter"}:
+                fail(f"topic {topic.name!r} has unknown view shapes {sorted(unknown)}")
         if set(self.provides) & (set(self.requires) | set(self.optional_requires)):
             fail("a service is both provided and required")
         if self.requires_platform & self.optional_platform:

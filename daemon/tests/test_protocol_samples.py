@@ -76,7 +76,7 @@ def topic_data(model: type[BaseModel], data: dict[str, Any]) -> None:
 
 
 def test_samples_exist() -> None:
-    assert len(FILES) == 46
+    assert len(FILES) == 47
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda path: path.name)
@@ -102,7 +102,7 @@ def test_hello_lists_all_topics_in_daemon_order(tmp_path: Path) -> None:
     assert hello["daemon"] == __version__
     assert hello["topics"] == order
     assert set(hello["topics"]) == set(TOPIC_MODELS)
-    assert len(hello["topics"]) == 20
+    assert len(hello["topics"]) == 21
 
 
 def test_snapshot_active_has_every_topic_ok() -> None:

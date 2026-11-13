@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from zerknij.core.modules import EventSpec, Module, TopicSpec, WidgetSpec
 from zerknij.core.privacy import PrivacyPolicy
+from zerknij.core.views import view_specs
 from zerknij.core_topics import CORE_EVENTS, CORE_TOPICS
 from zerknij.layout.core_widgets import CORE_WIDGETS
 from zerknij.modules import BUILTIN_MODULES
@@ -24,6 +25,9 @@ class TopicCatalog:
     def build(cls, *groups: Iterable[TopicSpec | EventSpec | WidgetSpec]) -> "TopicCatalog":
         """Merges the groups; a topic name, event kind or widget type declared twice is a
         `ValueError`.
+
+        Each topic with views is followed by its derived view topics (`view_specs`), which take
+        part in the same check.
         """
         topics: dict[str, TopicSpec] = {}
         events: dict[str, EventSpec] = {}
@@ -36,9 +40,10 @@ class TopicCatalog:
                     widgets[spec.type] = spec
                     continue
                 if isinstance(spec, TopicSpec):
-                    if spec.name in topics:
-                        raise ValueError(f"topic {spec.name!r} declared twice")
-                    topics[spec.name] = spec
+                    for topic in (spec, *view_specs(spec)):
+                        if topic.name in topics:
+                            raise ValueError(f"topic {topic.name!r} declared twice")
+                        topics[topic.name] = topic
                 else:
                     if spec.kind in events:
                         raise ValueError(f"event {spec.kind!r} declared twice")
