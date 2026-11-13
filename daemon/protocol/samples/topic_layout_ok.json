@@ -87,24 +87,7 @@
               ],
               "size": [
                 3,
-                2
-              ],
-              "options": {},
-              "topics": [
-                "weather"
-              ],
-              "available": true,
-              "reason": null
-            },
-            {
-              "type": "weather_hours",
-              "at": [
-                3,
-                2
-              ],
-              "size": [
-                3,
-                2
+                4
               ],
               "options": {},
               "topics": [

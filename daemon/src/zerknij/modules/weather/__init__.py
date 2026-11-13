@@ -66,7 +66,6 @@ MODULE: Module[WeatherConfig, SecretsModel] = Module(
             fixed_topics("weather"),
             (3, 2),
             (6, 2),
-            defaults=(DefaultPlacement("start", 3),),
         ),
     ),
     setup=SETUP,

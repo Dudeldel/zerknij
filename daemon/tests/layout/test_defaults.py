@@ -17,8 +17,7 @@ Widget = tuple[str, dict[str, Any], tuple[int, int], tuple[int, int]]
 START: list[Widget] = [
     ("meeting_next", {}, (0, 0), (3, 2)),
     ("meetings_today", {}, (0, 2), (3, 2)),
-    ("weather_now", {}, (3, 0), (3, 2)),
-    ("weather_hours", {}, (3, 2), (3, 2)),
+    ("weather_now", {}, (3, 0), (3, 4)),
 ]
 COMM: list[Widget] = [
     ("mail", {}, (0, 0), (3, 3)),
@@ -99,11 +98,8 @@ def test_default_everything_on_is_todays_screens() -> None:
 
 def test_default_without_google() -> None:
     layout = default_layout(CATALOG, everything_but("calendar", "tasks", "chat"))
-    # Start keeps the two weather widgets: template 2, weather_hours clamped to its 2 rows.
-    assert screen(layout, "Start") == [
-        ("weather_now", {}, (0, 0), (3, 4)),
-        ("weather_hours", {}, (3, 0), (3, 2)),
-    ]
+    # Start keeps the weather: template 1, the whole screen.
+    assert screen(layout, "Start") == [("weather_now", {}, (0, 0), (6, 4))]
     # Discord still feeds `chats`, so Komunikacja is whole.
     assert screen(layout, "Komunikacja") == COMM
     assert screen(layout, "Praca") == [
@@ -167,17 +163,17 @@ def test_default_template_respects_minimum_sizes() -> None:
 
 
 def test_default_falls_back_to_full_arrangement_positions() -> None:
-    # 3x3 at least fits neither 2x4 columns nor 3x2 quarters.
+    # 3x3 at least fits neither 2x4 columns nor 3x2 quarters (the four places of Agenci).
     catalog = TopicCatalog.build(
         WidgetSpec(
-            name, fixed_topics(name), (3, 3), (6, 4), defaults=(DefaultPlacement("start", order),)
+            name, fixed_topics(name), (3, 3), (6, 4), defaults=(DefaultPlacement("agents", order),)
         )
         for order, name in enumerate(("w0", "w1", "w2", "w3"))
     )
     layout = default_layout(catalog, enabled_only({"w0", "w1", "w3"}))
-    assert screen(layout, "Start") == [
+    assert screen(layout, "Agenci") == [
         ("w0", {}, (0, 0), (3, 2)),
-        ("w1", {}, (0, 2), (3, 2)),
+        ("w1", {}, (3, 0), (3, 2)),
         ("w3", {}, (3, 2), (3, 2)),
     ]
 

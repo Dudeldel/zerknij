@@ -40,5 +40,5 @@ def test_manifest_widgets() -> None:
         for w in MODULE.widgets
     ] == [
         ("weather_now", ("weather",), (3, 2), (6, 4), None, (DefaultPlacement("start", 2),)),
-        ("weather_hours", ("weather",), (3, 2), (6, 2), None, (DefaultPlacement("start", 3),)),
+        ("weather_hours", ("weather",), (3, 2), (6, 2), None, ()),
     ]

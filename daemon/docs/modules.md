@@ -224,11 +224,11 @@ The derived topic is `view.weather.value`; a layout shows it with `{type: value,
 from zerknij.core.modules import DefaultPlacement, WidgetSpec, fixed_topics
 
 WidgetSpec(
-    "weather_hours",
+    "weather_now",
     fixed_topics("weather"),
     (3, 2),
-    (6, 2),
-    defaults=(DefaultPlacement("start", 3),),
+    (6, 4),
+    defaults=(DefaultPlacement("start", 2),),
 )
 ```
 

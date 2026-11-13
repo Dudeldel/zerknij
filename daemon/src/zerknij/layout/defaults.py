@@ -39,7 +39,8 @@ DEFAULT_SCREENS: tuple[DefaultScreen, ...] = (
         "Start",
         "schedule",
         "orange",
-        (((0, 0), (3, 2)), ((0, 2), (3, 2)), ((3, 0), (3, 2)), ((3, 2), (3, 2))),
+        # Today's tall weather card: weather_now at 3x4 shows the hours too.
+        (((0, 0), (3, 2)), ((0, 2), (3, 2)), ((3, 0), (3, 4))),
     ),
     DefaultScreen(
         "comm",

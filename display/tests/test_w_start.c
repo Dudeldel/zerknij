@@ -198,8 +198,11 @@ static void apply_one(const char *type, int w, int h)
     apply_widgets(e);
 }
 
-/* The default layout's Start screen: today's two columns of two 3×2 widgets. */
-static void apply_default_start(void)
+/*
+ * The four Start widgets in 3×2 quarters, weather_hours included (the default layout has
+ * weather_now 3×4 with the hours instead: layout_default_start in test_default_layout).
+ */
+static void apply_start_quarters(void)
 {
     char all[2048];
     char e[512];
@@ -423,9 +426,9 @@ static void shift_event(uint8_t i, int days)
     DS_TM_CALENDAR(&s_model)->events[i].ongoing = false;
 }
 
-static void default_screen(void)
+static void quarters_screen(void)
 {
-    apply_default_start();
+    apply_start_quarters();
     load_data();
     at_ms(1000);
 }
@@ -461,15 +464,15 @@ static void test_registered_types(void)
 
 /* --- Snapshots ------------------------------------------------------------------------ */
 
-static void test_snapshot_default_screen(void)
+static void test_snapshot_quarters_screen(void)
 {
-    default_screen();
+    quarters_screen();
     TEST_ASSERT_NOT_NULL(find_label(box(NEXT), "Przegląd architektury", true));
     TEST_ASSERT_NOT_NULL(find_label(box(NEXT), "za 1 h 19 min", true));
     TEST_ASSERT_NOT_NULL(find_label(box(TODAY), "5 spotkań", true));
     TEST_ASSERT_NOT_NULL(find_label(box(WX_NOW), "Pochmurno", true));
     TEST_ASSERT_NOT_NULL(find_label(box(WX_HOURS), "Najbliższe godziny", true));
-    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "w_start_default"));
+    TEST_ASSERT_TRUE(ds_test_snapshot_check(lv_screen_active(), "w_start_quarters"));
 }
 
 static void snapshot_one(const char *type, int w, int h, const char *name)
@@ -629,7 +632,7 @@ static void test_every_size_draws_inside_the_box(void)
                    {"weather_now", 6, 4},
                    {"weather_hours", 6, 2}};
     /* The calendar slot exists once a layout lists it: layout first, then the data. */
-    apply_default_start();
+    apply_start_quarters();
     load_data();
     /* Twice: the samples, then the longest texts (titles, description, wide numbers). */
     for (int variant = 0; variant < 2; variant++) {
@@ -663,7 +666,7 @@ static void test_every_size_draws_inside_the_box(void)
 
 static void test_join_button_runs_meet_join(void)
 {
-    default_screen();
+    quarters_screen();
     lv_obj_t *btn = clickable_of(must_find(box(NEXT), "Dołącz", true));
     tap(center_of(btn));
     TEST_ASSERT_EQUAL(1, s_fake.calls);
@@ -683,7 +686,7 @@ static void test_join_button_runs_meet_join(void)
 
 static void test_join_autojoin_true_without_toast(void)
 {
-    default_screen();
+    quarters_screen();
     lv_obj_t *btn = clickable_of(must_find(box(NEXT), "Dołącz", true));
     tap(center_of(btn));
     deliver(true, "{\"autojoin\":true}", NULL);
@@ -694,7 +697,7 @@ static void test_join_autojoin_true_without_toast(void)
 
 static void test_join_sync_error_shows_toast_and_unblocks(void)
 {
-    default_screen();
+    quarters_screen();
     s_fake.sync_error = true;
     lv_obj_t *btn = clickable_of(must_find(box(NEXT), "Dołącz", true));
     tap(center_of(btn));
@@ -706,7 +709,7 @@ static void test_join_sync_error_shows_toast_and_unblocks(void)
 
 static void test_join_survives_clock_update(void)
 {
-    default_screen();
+    quarters_screen();
     lv_obj_t *btn = clickable_of(must_find(box(NEXT), "Dołącz", true));
     tap(center_of(btn));
     /* The clock does not interrupt the button's action every minute. */
@@ -721,7 +724,7 @@ static void test_join_survives_clock_update(void)
 
 static void test_join_hidden_without_meet_link(void)
 {
-    default_screen();
+    quarters_screen();
     DS_TM_CALENDAR(&s_model)->events[1].has_meet = false;
     model_changed("calendar");
     TEST_ASSERT_NULL(find_label(box(NEXT), "Dołącz", true));
@@ -734,7 +737,7 @@ static void test_join_hidden_without_meet_link(void)
 
 static void test_today_row_joins_meeting(void)
 {
-    default_screen();
+    quarters_screen();
     lv_obj_t *row = clickable_of(must_find(box(TODAY), "Daily zespołu", true));
     tap(center_of(row));
     TEST_ASSERT_EQUAL(1, s_fake.calls);
@@ -755,7 +758,7 @@ static void test_today_row_joins_meeting(void)
 
 static void test_today_row_join_error_toast(void)
 {
-    default_screen();
+    quarters_screen();
     /* 1:1 is below the visible rows of a 3×2 widget: scroll to it. */
     lv_obj_t *label = must_find(box(TODAY), "Rozmowa 1:1", true);
     lv_obj_scroll_to_view(label, LV_ANIM_OFF);
@@ -769,7 +772,7 @@ static void test_today_row_join_error_toast(void)
 
 static void test_today_row_without_meet_does_nothing(void)
 {
-    default_screen();
+    quarters_screen();
     DS_TM_CALENDAR(&s_model)->events[0].has_meet = false;
     DS_TM_CALENDAR(&s_model)->events[1].id[0] = '\0';
     model_changed("calendar");
@@ -780,7 +783,7 @@ static void test_today_row_without_meet_does_nothing(void)
 
 static void test_long_press_today_row_refreshes_calendar(void)
 {
-    default_screen();
+    quarters_screen();
     long_press(center_of(must_find(box(TODAY), "Daily zespołu", true)));
     TEST_ASSERT_EQUAL(1, s_fake.calls);
     TEST_ASSERT_EQUAL_STRING("source.refresh", s_fake.name);
@@ -789,7 +792,7 @@ static void test_long_press_today_row_refreshes_calendar(void)
 
 static void test_today_lists_only_todays_meetings(void)
 {
-    default_screen();
+    quarters_screen();
     /* The daemon's calendar reaches 24 h ahead: the last two are tomorrow. */
     shift_event(3, 1);
     shift_event(4, 1);
@@ -802,7 +805,7 @@ static void test_today_lists_only_todays_meetings(void)
 
 static void test_clock_only_restyles_today_rows(void)
 {
-    default_screen();
+    quarters_screen();
     lv_obj_t *row = lv_obj_get_parent(must_find(box(TODAY), "Daily zespołu", true));
     TEST_ASSERT_EQUAL(1, count_visible_exact(box(TODAY), "trwa"));
     /* 10:05: Daily (09:30-10:00) past, without "trwa"; rows are the same objects. */
@@ -816,7 +819,7 @@ static void test_clock_only_restyles_today_rows(void)
 
 static void test_rebuild_keeps_scroll_position(void)
 {
-    default_screen();
+    quarters_screen();
     lv_obj_t *list = lv_obj_get_parent(clickable_of(must_find(box(TODAY), "Daily zespołu", true)));
     lv_obj_scroll_to_y(list, 20, LV_ANIM_OFF);
     TEST_ASSERT_EQUAL(20, lv_obj_get_scroll_y(list));
@@ -829,7 +832,7 @@ static void test_rebuild_keeps_scroll_position(void)
 
 static void test_next_meeting_countdown_variants(void)
 {
-    default_screen();
+    quarters_screen();
     /* In 25 min. */
     DS_TM_CLOCK(&s_model)->epoch = DS_TM_CALENDAR(&s_model)->events[1].start - 25 * 60;
     model_changed("clock");
@@ -846,7 +849,7 @@ static void test_next_meeting_countdown_variants(void)
 
 static void test_no_next_meeting_but_more_today(void)
 {
-    default_screen();
+    quarters_screen();
     DS_TM_CALENDAR(&s_model)->next_id[0] = '\0';
     model_changed("calendar");
     TEST_ASSERT_NOT_NULL(find_label(box(NEXT), "Brak kolejnych spotkań dziś", true));
@@ -857,7 +860,7 @@ static void test_no_next_meeting_but_more_today(void)
 
 static void test_weather_now_content(void)
 {
-    default_screen();
+    quarters_screen();
     TEST_ASSERT_NOT_NULL(find_label(box(WX_NOW), "13°", true));
     TEST_ASSERT_NOT_NULL(find_label(box(WX_NOW), "Pochmurno", true));
     TEST_ASSERT_NOT_NULL(find_label(box(WX_NOW), "Odczuwalna 12°", true));
@@ -872,7 +875,7 @@ static void test_weather_now_content(void)
 
 static void test_weather_now_unknown_precipitation(void)
 {
-    default_screen();
+    quarters_screen();
     DS_TM_WEATHER(&s_model)->today.has_precip_prob_pct = false;
     model_changed("weather");
     TEST_ASSERT_NOT_NULL(find_label(box(WX_NOW), "–", true));
@@ -895,7 +898,7 @@ static void test_weather_now_hours_only_when_tall(void)
 
 static void test_stale_marks_weather_and_calendar(void)
 {
-    default_screen();
+    quarters_screen();
     TEST_ASSERT_EQUAL(0, count_visible_exact(box(WX_NOW), DS_ICON_HISTORY));
     TEST_ASSERT_EQUAL(0, count_visible_exact(box(WX_HOURS), DS_ICON_HISTORY));
     ds_tm_meta(&s_model, "weather")->status = DS_ST_STALE;
@@ -916,7 +919,7 @@ static void test_stale_marks_weather_and_calendar(void)
 
 static void test_long_press_weather_refreshes_weather(void)
 {
-    default_screen();
+    quarters_screen();
     long_press(center_of(must_find(box(WX_NOW), "Pochmurno", true)));
     TEST_ASSERT_EQUAL(1, s_fake.calls);
     TEST_ASSERT_EQUAL_STRING("source.refresh", s_fake.name);
@@ -931,7 +934,7 @@ static void test_long_press_weather_refreshes_weather(void)
 
 static void test_calendar_unavailable_shows_grey_card(void)
 {
-    default_screen();
+    quarters_screen();
     ds_topic_meta_t *meta = ds_tm_meta(&s_model, "calendar");
     meta->status = DS_ST_ERROR;
     ds_text_copy(meta->error, sizeof(meta->error), "Brak dostępu do kalendarza");
@@ -956,7 +959,7 @@ static void test_calendar_unavailable_shows_grey_card(void)
 
 static void test_weather_unavailable_shows_grey_card(void)
 {
-    default_screen();
+    quarters_screen();
     ds_topic_meta_t *meta = ds_tm_meta(&s_model, "weather");
     meta->status = DS_ST_ERROR;
     ds_text_copy(meta->error, sizeof(meta->error), "Open-Meteo nie odpowiada");
@@ -987,7 +990,7 @@ static void assert_no_meetings(lv_obj_t *root)
 
 static void test_lock_clears_calendar_widgets(void)
 {
-    default_screen();
+    quarters_screen();
     apply_sample("snapshot_locked.json");
     ds_test_render();
     assert_no_meetings(box(NEXT));
@@ -1003,7 +1006,7 @@ static void test_lock_clears_calendar_widgets(void)
 
 static void test_disconnect_clears_calendar_widgets(void)
 {
-    default_screen();
+    quarters_screen();
     /* Like ds_app on disconnect: model cleared, then the report. */
     ds_model_clear_content(&s_model);
     ds_model_reset_topic(&s_model, "session");
@@ -1016,7 +1019,7 @@ static void test_disconnect_clears_calendar_widgets(void)
 
 static void test_unlock_without_new_data_shows_nothing(void)
 {
-    default_screen();
+    quarters_screen();
     apply_sample("snapshot_locked.json");
     apply_session("active");
     at_ms(1500);
@@ -1060,7 +1063,7 @@ static void test_two_instances_of_a_type(void)
 
 static void test_layout_change_with_modal_and_pending_action(void)
 {
-    default_screen();
+    quarters_screen();
     /* A pending join and an open window while the layout changes. */
     tap(center_of(clickable_of(must_find(box(NEXT), "Dołącz", true))));
     TEST_ASSERT_EQUAL(1, s_fake.calls);
@@ -1076,9 +1079,9 @@ static void test_layout_change_with_modal_and_pending_action(void)
     TEST_ASSERT_NULL(ds_toast_current());
     TEST_ASSERT_NOT_NULL(find_label(box(0), "Pochmurno", true));
     /* And again, back to the default layout, then a lock and an unlock. */
-    apply_default_start();
+    apply_start_quarters();
     apply_sample("snapshot_locked.json");
-    apply_default_start();
+    apply_start_quarters();
     apply_session("active");
     apply_sample("topic_calendar_ok.json");
     at_ms(2000);
@@ -1117,7 +1120,7 @@ static void test_topic_off_draws_an_empty_card(void)
 
 static void test_weather_change_does_not_rebuild_calendar_widgets(void)
 {
-    default_screen();
+    quarters_screen();
     lv_obj_t *today_row = lv_obj_get_parent(must_find(box(TODAY), "Daily zespołu", true));
     lv_obj_t *title = must_find(box(NEXT), "Przegląd architektury", true);
     lv_obj_t *hour = lv_obj_get_parent(must_find(box(WX_HOURS), "10:00", true));
@@ -1138,7 +1141,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_registered_types);
-    RUN_TEST(test_snapshot_default_screen);
+    RUN_TEST(test_snapshot_quarters_screen);
     RUN_TEST(test_snapshot_meeting_next);
     RUN_TEST(test_snapshot_meeting_next_max);
     RUN_TEST(test_snapshot_meeting_next_none);

@@ -92,7 +92,7 @@ static void test_parse_layout_sample(void)
     TEST_ASSERT_EQUAL_STRING("Start", l->screens[0].name);
     TEST_ASSERT_EQUAL_STRING("schedule", l->screens[0].icon);
     TEST_ASSERT_EQUAL_STRING("orange", l->screens[0].color);
-    TEST_ASSERT_EQUAL_INT(4, l->screens[0].n_widgets);
+    TEST_ASSERT_EQUAL_INT(3, l->screens[0].n_widgets);
     const ds_layout_widget_t *w = &l->screens[0].widgets[0];
     TEST_ASSERT_EQUAL_STRING("meeting_next", w->type);
     TEST_ASSERT_EQUAL_UINT8(0, w->at[0]);
@@ -107,8 +107,13 @@ static void test_parse_layout_sample(void)
     TEST_ASSERT_EQUAL_INT(DS_LAYOUT_REASON_NONE, w->reason);
     TEST_ASSERT_EQUAL_INT(DS_LAYOUT_AGENT_NONE, w->agent);
     TEST_ASSERT_EQUAL_INT(DS_LAYOUT_APP_NONE, w->app);
-    TEST_ASSERT_EQUAL_UINT8(3, l->screens[0].widgets[3].at[0]);
-    TEST_ASSERT_EQUAL_UINT8(2, l->screens[0].widgets[3].at[1]);
+    /* weather_now: today's tall card, 3×4 beside the meetings. */
+    const ds_layout_widget_t *wx = &l->screens[0].widgets[2];
+    TEST_ASSERT_EQUAL_STRING("weather_now", wx->type);
+    TEST_ASSERT_EQUAL_UINT8(3, wx->at[0]);
+    TEST_ASSERT_EQUAL_UINT8(0, wx->at[1]);
+    TEST_ASSERT_EQUAL_UINT8(3, wx->size[0]);
+    TEST_ASSERT_EQUAL_UINT8(4, wx->size[1]);
 
     /* Komunikacja: chats reads two topics, messenger has the app option. */
     const ds_layout_screen_t *comm = &l->screens[1];

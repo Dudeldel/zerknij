@@ -47,7 +47,6 @@ DEFAULTS: dict[str, list[tuple[str, dict[str, Any]]]] = {
         ("meeting_next", {}),
         ("meetings_today", {}),
         ("weather_now", {}),
-        ("weather_hours", {}),
     ],
     "comm": [
         ("mail", {}),

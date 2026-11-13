@@ -480,7 +480,7 @@ The generic `list`, `value` and `counter` show a view a module declares for its 
 
 | Screen (icon) | Widgets |
 |---|---|
-| "Start" (`schedule`) | `meeting_next`, `meetings_today`, `weather_now`, `weather_hours` |
+| "Start" (`schedule`) | `meeting_next`, `meetings_today`, `weather_now` (`weather_hours` is not in the default layout; at 3×4 `weather_now` shows the hours itself) |
 | "Komunikacja" (`forum`) | `mail`, `chats`, `messenger` (`messenger`), `messenger` (`whatsapp`) |
 | "Praca" (`confirmation_number`) | `jira`, `bitbucket`, `tasks` |
 | "Agenci" (`smart_toy`) | `agent_usage` and `agent_sessions` of Claude, then of Codex |
@@ -488,7 +488,7 @@ The generic `list`, `value` and `counter` show a view a module declares for its 
 | "Muzyka" (`music_note`) | `player`, `mic` |
 | "Makra" (`bolt`) | `macros` |
 
-With every widget of a screen present, each has its place from the screen's full arrangement (for "Start": four 3×2 quarters; for "Komunikacja": `mail` and `chats` 3×3 above the two `messenger`s, 3×1 each). With some missing, the remaining ones share the screen: one fills it (6×4), two are 3×4 each, three are 2×4 each, four are 3×2 each, in the screen's order; a widget is clamped to its maximum size, and when a share would be smaller than a widget's minimum the next larger arrangement is used with its extra places left empty, and when even the four-widget arrangement does not fit the minimums, the widgets keep their places from the screen's full arrangement. The topic `layout` of `uv run zerknij state layout` shows the result with every widget's topics and availability.
+With every widget of a screen present, each has its place from the screen's full arrangement (for "Start": `meeting_next` and `meetings_today` 3×2 one above the other, `weather_now` 3×4 beside them; for "Komunikacja": `mail` and `chats` 3×3 above the two `messenger`s, 3×1 each). With some missing, the remaining ones share the screen: one fills it (6×4), two are 3×4 each, three are 2×4 each, four are 3×2 each, in the screen's order; a widget is clamped to its maximum size, and when a share would be smaller than a widget's minimum the next larger arrangement is used with its extra places left empty, and when even the four-widget arrangement does not fit the minimums, the widgets keep their places from the screen's full arrangement. The topic `layout` of `uv run zerknij state layout` shows the result with every widget's topics and availability.
 
 Writing a `layout` key replaces the default: the screens, their order and the bar are then exactly what the key says, including widgets of modules that are off (unavailable, see above).
 
