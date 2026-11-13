@@ -19,7 +19,7 @@ quality 75, baseline JPEG. The script reproduces all the files byte for byte.
 
 Note: only with Pillow 11.3.0. A different version (a different libjpeg) will change the bytes of the files,
 including art_baseline.jpg, and then also the CRC-32 sums in tests/test_art.c and the
-Music screen snapshots (scr_music*) in tests/snapshots.
+player snapshots (w_player*, w_screen_music, layout_default_music) in tests/snapshots.
 """
 
 from __future__ import annotations

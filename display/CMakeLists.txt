@@ -209,8 +209,10 @@ if(DS_PLATFORM STREQUAL "host")
     ds_add_test(test_w_system)
     ds_add_test(test_w_generic)
 
-    # Layouts E10: the default layout's screens through the app.
+    # Layouts E10: the default layout's screens through the app, the memory budget and the
+    # bounds of the full UI.
     ds_add_test(test_default_layout)
     target_compile_definitions(test_default_layout PRIVATE
         DS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
+    ds_add_test(test_memory_budget)
 endif()
