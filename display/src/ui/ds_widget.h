@@ -55,7 +55,8 @@ typedef struct {
     void (*destroy)(void *state);
     /*
      * Fixed topics the widget also reads, besides its layout topics (e.g. "clock" for local
-     * time, "session"), NULL-terminated; NULL for none.
+     * time, "session"), NULL-terminated; NULL for none. Only topics with a slot reach it:
+     * the fixed six (session, clock, health, layout, weather, mic) or one in layout.topics.
      */
     const char *const *extra_topics;
 } ds_widget_type_t;

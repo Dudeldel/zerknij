@@ -100,17 +100,9 @@ const char *ds_widget_unavailable_text(const ds_layout_widget_t *cfg)
 
 lv_obj_t *ds_widget_unavailable_create(lv_obj_t *parent, const char *text, const char *type)
 {
-    lv_obj_t *card = ds_unavailable_card_create(parent, text, type != NULL ? type : "");
+    lv_obj_t *card = lv_obj_get_style_width(parent, LV_PART_MAIN) < DS_WIDGET_NARROW_W
+                         ? ds_unavailable_card_create_narrow(parent, text)
+                         : ds_unavailable_card_create(parent, text, type != NULL ? type : "");
     lv_obj_set_size(card, LV_PCT(100), LV_PCT(100));
-    if (lv_obj_get_style_width(parent, LV_PART_MAIN) < DS_WIDGET_NARROW_W) {
-        /* One column: only the text, wrapped (the icon and the type line do not fit). */
-        lv_obj_set_style_pad_all(card, 10, 0);
-        lv_obj_set_hidden(lv_obj_get_child(card, 0), true);
-        lv_obj_t *col = lv_obj_get_child(card, 1);
-        lv_obj_t *head = lv_obj_get_child(col, 0);
-        lv_obj_set_width(head, LV_PCT(100));
-        lv_label_set_long_mode(head, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_set_hidden(lv_obj_get_child(col, 1), true);
-    }
     return card;
 }

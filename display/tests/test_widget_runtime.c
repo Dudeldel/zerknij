@@ -304,7 +304,8 @@ static void test_register_and_find(void)
         many[i] = (ds_widget_type_t){names[i], 1, 1, probe_create, NULL, NULL, NULL};
         ds_widget_register(&many[i]);
     }
-    TEST_ASSERT_EQUAL_PTR(&many[DS_WIDGET_MAX_TYPES - 1], ds_widget_find(names[DS_WIDGET_MAX_TYPES - 1]));
+    TEST_ASSERT_EQUAL_PTR(&many[DS_WIDGET_MAX_TYPES - 1],
+                          ds_widget_find(names[DS_WIDGET_MAX_TYPES - 1]));
     TEST_ASSERT_NULL(ds_widget_find(names[DS_WIDGET_MAX_TYPES]));
     ds_widget_registry_clear();
     TEST_ASSERT_NULL(ds_widget_find("t0"));
@@ -469,23 +470,24 @@ static void test_unknown_type_card(void)
 
     /* Reason OTHER (over the display's bounds) and a size below the type's minimum. */
     apply_layout("{'version':1,'grid':{'cols':6,'rows':4},'bar':[],'macros_screen':null,"
-                 "'screens':[{'name':'A','icon':'home','widgets':[" WOK("probe", 0, 0, 1, 1, "'mail'") ","
-                 W("x", 1, 0, 1, 1, "", "false", "'from_the_future'") ","
+                 "'screens':[{'name':'A','icon':'home','widgets':["
+                 WOK("probe", 0, 0, 1, 1, "'mail'") "," W("x", 1, 0, 1, 1, "", "false", "'from_the_future'") ","
                  WOK("big", 2, 0, 1, 2, "'mail'") "," WOK("big", 3, 0, 2, 2, "'mail'") "]}],"
                  "'topics':['mail']}");
     TEST_ASSERT_EQUAL_INT(1, count_labels(ds_scr_layout_box(0, 1), "Nieznany widget"));
     /* Below the type's minimum: "Za mały widget" (the type is known, the place too small). */
     TEST_ASSERT_EQUAL_INT(1, count_labels(ds_scr_layout_box(0, 2), "Za mały widget"));
     TEST_ASSERT_EQUAL_INT(0, count_labels(ds_scr_layout_box(0, 2), "Nieznany widget"));
-    TEST_ASSERT_EQUAL_STRING("Za mały widget",
-                             ds_widget_unavailable_text(&ds_model_layout(&s_model)->screens[0].widgets[2]));
-    /* One column wide: the narrow form, only the wrapped text (the icon and type hidden). */
+    const ds_layout_t *l = ds_model_layout(&s_model);
+    TEST_ASSERT_EQUAL_STRING("Za mały widget", ds_widget_unavailable_text(&l->screens[0].widgets[2]));
+    /* One column wide: the narrow form, only the wrapped text (no icon, no type). */
     lv_obj_t *narrow = lv_obj_get_child(ds_scr_layout_box(0, 2), 0);
-    TEST_ASSERT_TRUE(lv_obj_is_hidden(lv_obj_get_child(narrow, 0)));
-    TEST_ASSERT_TRUE(lv_obj_is_hidden(lv_obj_get_child(lv_obj_get_child(narrow, 1), 1)));
+    TEST_ASSERT_EQUAL_UINT32(1, lv_obj_get_child_count(narrow));
+    TEST_ASSERT_EQUAL_UINT32(1, lv_obj_get_child_count(lv_obj_get_child(narrow, 0)));
+    TEST_ASSERT_EQUAL_INT(0, count_labels(narrow, "big"));
     TEST_ASSERT_EQUAL_INT(0, count_labels(ds_scr_layout_box(0, 3), "Nieznany widget"));
-    TEST_ASSERT_EQUAL_STRING("Nieznany widget", ds_widget_unavailable_text(&ds_model_layout(&s_model)->screens[0].widgets[1]));
-    TEST_ASSERT_NULL(ds_widget_unavailable_text(&ds_model_layout(&s_model)->screens[0].widgets[0]));
+    TEST_ASSERT_EQUAL_STRING("Nieznany widget", ds_widget_unavailable_text(&l->screens[0].widgets[1]));
+    TEST_ASSERT_NULL(ds_widget_unavailable_text(&l->screens[0].widgets[0]));
 }
 
 static void test_module_off_card(void)
@@ -497,8 +499,9 @@ static void test_module_off_card(void)
     TEST_ASSERT_EQUAL_INT(1, count_labels(box, "probe"));
     TEST_ASSERT_EQUAL_INT(0, count_labels(box, "probe: mail"));
     const ds_layout_t *l = ds_model_layout(&s_model);
-    TEST_ASSERT_EQUAL_STRING("Moduł wyłączony", ds_widget_unavailable_text(&l->screens[0].widgets[3]));
-    TEST_ASSERT_EQUAL_STRING("Nieznany widget", ds_widget_unavailable_text(&l->screens[0].widgets[4]));
+    const ds_layout_widget_t *w = l->screens[0].widgets;
+    TEST_ASSERT_EQUAL_STRING("Moduł wyłączony", ds_widget_unavailable_text(&w[3]));
+    TEST_ASSERT_EQUAL_STRING("Nieznany widget", ds_widget_unavailable_text(&w[4]));
 }
 
 static void test_zero_screens(void)
@@ -635,7 +638,8 @@ static void test_update_only_for_widget_topics(void)
 static void test_extra_topics_reach_widget(void)
 {
     apply_layout("{'version':1,'grid':{'cols':6,'rows':4},'bar':[],'macros_screen':null,"
-                 "'screens':[{'name':'A','icon':'home','widgets':[" WOK("big", 0, 0, 2, 2, "'mail'") ","
+                 "'screens':[{'name':'A','icon':'home','widgets':["
+                 WOK("big", 0, 0, 2, 2, "'mail'") ","
                  WOK("probe", 2, 0, 2, 2, "'mail'") "]}],'topics':['mail']}");
     memset(s_probe.calls, 0, sizeof(s_probe.calls));
     apply_sample("topic_clock_ok.json");

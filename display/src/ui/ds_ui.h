@@ -111,9 +111,10 @@ void ds_ui_init_layout(lv_display_t *disp, const ds_ui_deps_t *deps);
  * (scr_layout.h) and the bar's counters from l->bar (kind OTHER skipped) and its macros
  * button (l->macros_screen, hidden when -1). The window is closed first (its content may
  * belong to a widget). The current screen is kept when it still exists, otherwise the
- * first. NULL, zero screens or ds_ui_set_no_layout(true): an empty carousel without tabs. With a model the widgets
- * and counters then get a full refresh. l must stay valid until the next call (the model's
- * layout does: see ds_layout.h). Nothing in the fixed mode or without a shell.
+ * first. NULL, zero screens or ds_ui_set_no_layout(true): an empty carousel without tabs.
+ * With a model the widgets and counters then get a full refresh. l must stay valid until
+ * the next call (the model's layout does, see ds_layout.h and ds_model_release_retired).
+ * Nothing in the fixed mode or without a shell.
  */
 void ds_ui_apply_layout(const ds_layout_t *l);
 

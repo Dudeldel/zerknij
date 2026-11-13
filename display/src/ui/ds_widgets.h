@@ -37,4 +37,7 @@ lv_obj_t *ds_stale_mark_create(lv_obj_t *parent);
  */
 lv_obj_t *ds_unavailable_card_create(lv_obj_t *parent, const char *title, const char *message);
 
+/* Its narrow form (one grid column): only the title, wrapped; no icon, no message. */
+lv_obj_t *ds_unavailable_card_create_narrow(lv_obj_t *parent, const char *title);
+
 #endif /* DS_WIDGETS_H */

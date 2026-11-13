@@ -181,7 +181,12 @@ lv_obj_t *ds_stale_mark_create(lv_obj_t *parent)
     return mark;
 }
 
-lv_obj_t *ds_unavailable_card_create(lv_obj_t *parent, const char *title, const char *message)
+/*
+ * The grey card; narrow: only the title, wrapped, with a smaller padding (no icon, no
+ * message: they do not fit one grid column).
+ */
+static lv_obj_t *unavailable_card(lv_obj_t *parent, const char *title, const char *message,
+                                  bool narrow)
 {
     lv_obj_t *card = ds_card_create(parent);
     lv_obj_set_width(card, LV_PCT(100));
@@ -190,11 +195,14 @@ lv_obj_t *ds_unavailable_card_create(lv_obj_t *parent, const char *title, const 
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(card, 12, 0);
-
-    lv_obj_t *icon = lv_label_create(card);
-    lv_obj_set_style_text_font(icon, &ds_icons_32, 0);
-    lv_obj_set_style_text_color(icon, lv_color_hex(DS_C_MUTED), 0);
-    lv_label_set_text(icon, DS_ICON_CLOUD_OFF);
+    if (narrow) {
+        lv_obj_set_style_pad_all(card, 10, 0);
+    } else {
+        lv_obj_t *icon = lv_label_create(card);
+        lv_obj_set_style_text_font(icon, &ds_icons_32, 0);
+        lv_obj_set_style_text_color(icon, lv_color_hex(DS_C_MUTED), 0);
+        lv_label_set_text(icon, DS_ICON_CLOUD_OFF);
+    }
 
     lv_obj_t *col = lv_obj_create(card);
     lv_obj_remove_style_all(col);
@@ -207,6 +215,11 @@ lv_obj_t *ds_unavailable_card_create(lv_obj_t *parent, const char *title, const 
     lv_obj_set_style_text_font(head, &ds_font_20, 0);
     lv_obj_set_style_text_color(head, lv_color_hex(DS_C_MUTED), 0);
     lv_label_set_text(head, title != NULL ? title : "");
+    if (narrow) {
+        lv_obj_set_width(head, LV_PCT(100));
+        lv_label_set_long_mode(head, LV_LABEL_LONG_MODE_WRAP);
+        return card;
+    }
 
     lv_obj_t *body = lv_label_create(col);
     lv_obj_add_style(body, &ds_style_muted, 0);
@@ -214,4 +227,14 @@ lv_obj_t *ds_unavailable_card_create(lv_obj_t *parent, const char *title, const 
     lv_label_set_long_mode(body, LV_LABEL_LONG_MODE_WRAP);
     lv_label_set_text(body, message != NULL ? message : "");
     return card;
+}
+
+lv_obj_t *ds_unavailable_card_create(lv_obj_t *parent, const char *title, const char *message)
+{
+    return unavailable_card(parent, title, message, false);
+}
+
+lv_obj_t *ds_unavailable_card_create_narrow(lv_obj_t *parent, const char *title)
+{
+    return unavailable_card(parent, title, NULL, true);
 }
