@@ -682,6 +682,43 @@ static void test_same_layout_keeps_block(void)
     TEST_ASSERT_EQUAL_UINT64(0, changed);
 }
 
+/*
+ * A replaced or forgotten layout block stays readable (content intact) until
+ * ds_model_release_retired: the UI destroys the widgets that point into it in between.
+ */
+static void test_retired_layout_until_release(void)
+{
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_ok.json", NULL));
+    const ds_layout_t *first = ds_model_layout(&s_m);
+    const ds_layout_widget_t *w = &first->screens[0].widgets[0];
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_unavailable.json", NULL));
+    TEST_ASSERT_TRUE(ds_model_layout(&s_m) != first);
+    TEST_ASSERT_NOT_NULL(s_m.retired);
+    TEST_ASSERT_EQUAL_STRING("meeting_next", w->type);
+    TEST_ASSERT_EQUAL_INT(7, first->n_screens);
+    ds_model_release_retired(&s_m);
+    TEST_ASSERT_NULL(s_m.retired);
+    ds_model_release_retired(&s_m); /* nothing retired: no effect */
+
+    /* Forget: the layout is gone from the model, the old block still readable. */
+    const ds_layout_t *second = ds_model_layout(&s_m);
+    TEST_ASSERT_TRUE(ds_model_forget_layout(&s_m));
+    TEST_ASSERT_NULL(ds_model_layout(&s_m));
+    TEST_ASSERT_EQUAL_INT(DS_ST_NONE, ds_model_status(&s_m, "layout"));
+    TEST_ASSERT_TRUE(ds_tm_is_zero(&s_m, "layout"));
+    TEST_ASSERT_EQUAL_INT(1, second->n_screens);
+    TEST_ASSERT_EQUAL_STRING("Praca", second->screens[0].name);
+    ds_model_release_retired(&s_m);
+
+    /* Two changes without a release: the older retired block goes, the last one stays. */
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_ok.json", NULL));
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_unavailable.json", NULL));
+    const ds_layout_t *third = ds_model_layout(&s_m);
+    TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_sample("topic_layout_ok.json", NULL));
+    TEST_ASSERT_EQUAL_INT(1, third->n_screens);
+    /* deinit (tearDown) frees a block still retired. */
+}
+
 /* Snapshot: the layout is applied before the other topics, so they find their slots. */
 static void test_snapshot_layout_first(void)
 {
@@ -734,6 +771,7 @@ int main(void)
     RUN_TEST(test_slots_follow_layout);
     RUN_TEST(test_snapshot_layout_first);
     RUN_TEST(test_same_layout_keeps_block);
+    RUN_TEST(test_retired_layout_until_release);
     RUN_TEST(test_fixed_slots_never_removed);
     RUN_TEST(test_full_refresh_covers_missing_slots);
     return UNITY_END();

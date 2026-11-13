@@ -154,6 +154,7 @@ void ds_model_deinit(ds_model_t *m)
     for (int i = 0; i < DS_MAX_SLOTS; i++) {
         free_slot(&m->slots[i]);
     }
+    ds_model_release_retired(m);
     m->connected = false;
 }
 
@@ -206,6 +207,8 @@ ds_layout_result_t ds_model_set_layout(ds_model_t *m, ds_status_t status, const 
     }
     ds_slot_t *s = &m->slots[i];
     size_t size = block_size(DS_TK_LAYOUT);
+    /* At most two layout blocks at a time: one retired earlier and not released goes now. */
+    ds_model_release_retired(m);
     unsigned char *block = s_alloc(size);
     if (block == NULL) {
         return DS_LAYOUT_NO_MEMORY;
@@ -226,9 +229,8 @@ ds_layout_result_t ds_model_set_layout(ds_model_t *m, ds_status_t status, const 
         s->meta->status = status;
         return old_status == status ? DS_LAYOUT_UNCHANGED : DS_LAYOUT_OK;
     }
-    /* Swap the blocks: the slot keeps its name, kind and index. */
-    s_wipe(s->meta, 0, size);
-    s_free(s->meta);
+    /* Swap the blocks (the slot keeps its name, kind and index); the old one is retired. */
+    m->retired = s->meta;
     s->meta = (ds_topic_meta_t *)(void *)block;
     s->data = block + DATA_OFFSET;
     s->meta->status = status;
@@ -240,6 +242,20 @@ ds_layout_result_t ds_model_set_layout(ds_model_t *m, ds_status_t status, const 
 bool ds_model_forget_layout(ds_model_t *m)
 {
     bool changed = ds_model_status(m, DS_TOPIC_LAYOUT) != DS_ST_NONE;
+    int li = ds_model_slot(m, DS_TOPIC_LAYOUT);
+    if (changed && li >= 0) {
+        /* Retire the block (widgets still point into it), the slot gets an empty one. */
+        ds_model_release_retired(m);
+        size_t size = block_size(DS_TK_LAYOUT);
+        unsigned char *block = s_alloc(size);
+        if (block != NULL) {
+            memset(block, 0, size);
+            ds_slot_t *s = &m->slots[li];
+            m->retired = s->meta;
+            s->meta = (ds_topic_meta_t *)(void *)block;
+            s->data = block + DATA_OFFSET;
+        }
+    }
     ds_model_reset_topic(m, DS_TOPIC_LAYOUT);
     for (int i = 0; i < DS_MAX_SLOTS; i++) {
         ds_slot_t *s = &m->slots[i];
@@ -249,6 +265,15 @@ bool ds_model_forget_layout(ds_model_t *m)
         }
     }
     return changed;
+}
+
+void ds_model_release_retired(ds_model_t *m)
+{
+    if (m != NULL && m->retired != NULL) {
+        s_wipe(m->retired, 0, block_size(DS_TK_LAYOUT));
+        s_free(m->retired);
+        m->retired = NULL;
+    }
 }
 
 ds_slot_mask_t ds_model_mask(const ds_model_t *m, const char *name)

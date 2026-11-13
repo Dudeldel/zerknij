@@ -5,10 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "app/ds_app.h"
 #include "assets/ds_icons.h"
+#include "ds_fake_net.h"
 #include "ds_platform.h"
 #include "ds_samples.h"
 #include "ds_test_display.h"
+#include "main/ds_main.h"
 #include "model/ds_model.h"
 #include "model/ds_proto.h"
 #include "ui/ds_bar.h"
@@ -40,11 +43,25 @@ static struct {
     int calls[PROBES];
     ds_slot_mask_t masks[PROBES];
     char topic[PROBES][DS_STR_TOPIC];
+    /* What a child's LV_EVENT_DELETE and destroy read from cfg and the layout. */
+    char deleted_type[PROBES][DS_LAYOUT_TYPE];
+    char destroyed_type[PROBES][DS_LAYOUT_TYPE];
+    int32_t destroyed_screens[PROBES];
 } s_probe;
 
 typedef struct {
     int id;
+    const ds_layout_t *l;
+    const ds_layout_widget_t *cfg;
 } probe_state_t;
+
+/* A child's delete handler reads cfg and the layout (they must still be valid). */
+static void on_probe_card_delete(lv_event_t *e)
+{
+    probe_state_t *st = lv_event_get_user_data(e);
+    snprintf(s_probe.deleted_type[st->id], DS_LAYOUT_TYPE, "%s", st->cfg->type);
+    TEST_ASSERT_TRUE(st->l->n_screens >= 0);
+}
 
 static void *probe_create(lv_obj_t *parent, const ds_layout_t *l, const ds_layout_widget_t *cfg)
 {
@@ -52,6 +69,8 @@ static void *probe_create(lv_obj_t *parent, const ds_layout_t *l, const ds_layou
     TEST_ASSERT_NOT_NULL(st);
     TEST_ASSERT_TRUE(s_probe.created < PROBES);
     st->id = s_probe.created++;
+    st->l = l;
+    st->cfg = cfg;
     s_probe.alive[st->id] = true;
     const char *topic = ds_layout_widget_topic(l, cfg, 0);
     snprintf(s_probe.topic[st->id], DS_STR_TOPIC, "%s", topic != NULL ? topic : "");
@@ -61,6 +80,7 @@ static void *probe_create(lv_obj_t *parent, const ds_layout_t *l, const ds_layou
     lv_obj_t *label = lv_label_create(card);
     lv_obj_add_style(label, &ds_style_title, 0);
     lv_label_set_text_fmt(label, "%s: %s", cfg->type, s_probe.topic[st->id]);
+    lv_obj_add_event_cb(card, on_probe_card_delete, LV_EVENT_DELETE, st);
     return st;
 }
 
@@ -77,6 +97,8 @@ static void probe_update(void *state, const ds_model_t *m, ds_slot_mask_t change
 static void probe_destroy(void *state)
 {
     probe_state_t *st = state;
+    snprintf(s_probe.destroyed_type[st->id], DS_LAYOUT_TYPE, "%s", st->cfg->type);
+    s_probe.destroyed_screens[st->id] = st->l->n_screens;
     s_probe.destroyed++;
     s_probe.alive[st->id] = false;
     free(st);
@@ -104,6 +126,8 @@ static void apply_json(const char *json)
     if (changed != 0) {
         ds_ui_model_changed(&s_model, changed);
     }
+    /* As ds_app: a replaced layout block lives until the listener has run. */
+    ds_model_release_retired(&s_model);
 }
 
 static void apply_sample(const char *name)
@@ -114,8 +138,8 @@ static void apply_sample(const char *name)
     free(json);
 }
 
-/* A layout topic message with data written with ' for " (readability). */
-static void apply_layout(const char *data)
+/* A layout topic message with data written with ' for " (readability); static buffer. */
+static const char *layout_message(const char *data)
 {
     static char buf[16384];
     int n = snprintf(buf, sizeof(buf),
@@ -128,7 +152,12 @@ static void apply_layout(const char *data)
             *p = '"';
         }
     }
-    apply_json(buf);
+    return buf;
+}
+
+static void apply_layout(const char *data)
+{
+    apply_json(layout_message(data));
 }
 
 static void apply_session(const char *state)
@@ -664,6 +693,67 @@ static void test_reinit_destroys_widgets(void)
     TEST_ASSERT_EQUAL_INT(0, ds_carousel_count());
 }
 
+/* --- Lifetime of the layout through ds_app (the model frees a replaced block) ------- */
+
+#define OLD_HELLO                                                                                  \
+    "{\"v\":1,\"type\":\"hello\",\"protocol\":1,\"daemon\":\"0.0.9\",\"topics\":[\"session\","      \
+    "\"clock\",\"weather\",\"mail\",\"health\"]}"
+
+static const char *const k_layout_two =
+    "{'version':1,'grid':{'cols':6,'rows':4},'bar':[],'macros_screen':null,"
+    "'screens':[{'name':'A','icon':'home','widgets':[" WOK("probe", 0, 0, 3, 4, "'mail'") ","
+    WOK("probe", 3, 0, 3, 4, "'jira'") "]}],'topics':['jira','mail']}";
+
+static void send_sample(const char *name)
+{
+    char *json = ds_samples_load(name);
+    TEST_ASSERT_NOT_NULL_MESSAGE(json, name);
+    ds_fake_net_message(json);
+    free(json);
+}
+
+/* The layout start with ds_app (fake network): hello, session and the main layout. */
+static void start_app_with_layout(void)
+{
+    ds_platform_host_set_token(NULL);
+    ds_fake_net_reset();
+    ds_main_start_layout(lv_display_get_default(), NULL);
+    ds_fake_net_open();
+    send_sample("hello.json");
+    send_sample("topic_session_ok.json");
+    ds_fake_net_message(layout_message(k_layout_main));
+    TEST_ASSERT_EQUAL_INT(4, s_probe.created);
+}
+
+static void assert_destroyed_saw_layout(int from, int to)
+{
+    for (int i = from; i < to; i++) {
+        TEST_ASSERT_FALSE(s_probe.alive[i]);
+        TEST_ASSERT_EQUAL_STRING("probe", s_probe.deleted_type[i]);
+        TEST_ASSERT_EQUAL_STRING("probe", s_probe.destroyed_type[i]);
+        TEST_ASSERT_EQUAL_INT32(3, s_probe.destroyed_screens[i]);
+    }
+}
+
+static void test_destroy_reads_layout_across_layout_change(void)
+{
+    start_app_with_layout();
+    ds_fake_net_message(layout_message(k_layout_two));
+    TEST_ASSERT_EQUAL_INT(4, s_probe.destroyed);
+    assert_destroyed_saw_layout(0, 4);
+    TEST_ASSERT_EQUAL_INT(6, s_probe.created);
+}
+
+static void test_destroy_reads_layout_across_hello_without_layout(void)
+{
+    start_app_with_layout();
+    ds_fake_net_message(OLD_HELLO);
+    TEST_ASSERT_NULL(ds_model_layout(ds_app_model()));
+    TEST_ASSERT_EQUAL_INT(0, ds_carousel_count());
+    TEST_ASSERT_EQUAL_INT(4, s_probe.destroyed);
+    assert_destroyed_saw_layout(0, 4);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -683,5 +773,7 @@ int main(void)
     RUN_TEST(test_lock_layer_and_modal_in_layout_mode);
     RUN_TEST(test_apply_layout_ignored_in_fixed_mode);
     RUN_TEST(test_reinit_destroys_widgets);
+    RUN_TEST(test_destroy_reads_layout_across_layout_change);
+    RUN_TEST(test_destroy_reads_layout_across_hello_without_layout);
     return UNITY_END();
 }

@@ -68,6 +68,8 @@ static void notify_model(ds_slot_mask_t changed)
     if (changed != 0 && s_app.listener.on_model != NULL) {
         s_app.listener.on_model(changed);
     }
+    /* A replaced layout lived until the listener had destroyed what pointed into it. */
+    ds_model_release_retired(&s_app.model);
 }
 
 /* Reports only a change relative to the last report (the first one always). */

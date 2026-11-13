@@ -613,6 +613,7 @@ static void test_worst_case_memory(void)
     }
     /* A layout swap at full size. */
     apply_json(layout_json(topics, n), DS_MSG_TOPIC);
+    ds_model_release_retired(&s_m); /* as ds_app after its listener */
     char msg[160];
     snprintf(msg, sizeof(msg), "slots %d, resident %zu B, peak %zu B (layout %zu B, list %zu B)",
              slot_count(), s_alloc.live_bytes, s_alloc.peak_bytes, sizeof(ds_layout_t),

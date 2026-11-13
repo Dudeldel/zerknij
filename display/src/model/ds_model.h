@@ -44,6 +44,12 @@ typedef struct {
 typedef struct ds_model {
     ds_slot_t slots[DS_MAX_SLOTS];
     bool connected;
+    /*
+     * The layout block replaced or forgotten by the last change, kept (with its content)
+     * until ds_model_release_retired: the UI destroys widgets that point into it only when
+     * it is told about the change. NULL: none.
+     */
+    void *retired;
 } ds_model_t;
 
 /*
@@ -64,7 +70,7 @@ void ds_model_set_alloc(void *(*alloc)(size_t), void (*free_fn)(void *));
  */
 void ds_model_init(ds_model_t *m);
 
-/* Frees every slot (its data zeroed first); the table stays empty. */
+/* Frees every slot and a retired layout block (data zeroed first); the table stays empty. */
 void ds_model_deinit(ds_model_t *m);
 
 /* Size of a kind's data struct in bytes (0 for kinds without data). */
@@ -100,16 +106,26 @@ typedef enum {
  * Parses a layout into a new block from the allocator hook and swaps it in for the
  * layout slot's block (status, data); on any failure the slot stays as it was. A layout
  * equal to the current one keeps the current block (DS_LAYOUT_UNCHANGED, or DS_LAYOUT_OK
- * with the same block when only ok/stale changed). The slots do not follow yet
- * (ds_model_follow_layout).
+ * with the same block when only ok/stale changed). The replaced block is retired
+ * (ds_model_release_retired); a block still retired from an earlier change is freed
+ * first. The slots do not follow yet (ds_model_follow_layout).
  */
 ds_layout_result_t ds_model_set_layout(ds_model_t *m, ds_status_t status, const struct cJSON *data);
 
 /*
  * No layout (a daemon without layouts): the layout topic back to no state and every slot
- * but the fixed six freed. True when anything changed.
+ * but the fixed six freed. True when anything changed. The layout's block is retired and
+ * the slot gets a new empty one (without memory for it, the block is zeroed in place).
  */
 bool ds_model_forget_layout(ds_model_t *m);
+
+/*
+ * Frees (zeroed first) the layout block retired by ds_model_set_layout or
+ * ds_model_forget_layout. ds_app calls it right after its model listener has run, so a
+ * `const ds_layout_t *` from before a change stays valid while the UI handles that change
+ * (widgets read it until destroy). Code that applies messages itself does the same.
+ */
+void ds_model_release_retired(ds_model_t *m);
 
 /* Bit of the topic's slot; 0 without a slot. */
 ds_slot_mask_t ds_model_mask(const ds_model_t *m, const char *name);
