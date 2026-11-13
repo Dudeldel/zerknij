@@ -6,11 +6,13 @@ the screen a tap shows, and the list of topics to subscribe to.
 """
 
 from collections.abc import Callable, Iterable
+from typing import cast
 
 from zerknij.catalog import TopicCatalog
 from zerknij.layout.config import BarCounter, LayoutConfig, WidgetConfig
 from zerknij.layout.defaults import BAR_TOPICS, default_layout
 from zerknij.layout.model import (
+    BarKind,
     LayoutBarEntry,
     LayoutData,
     LayoutScreen,
@@ -58,12 +60,14 @@ def resolve(
 
     bar: list[LayoutBarEntry] = []
     for entry in config.bar:
+        kind: BarKind
         if isinstance(entry, BarCounter):
             kind, topic = "counter", f"{_VIEW_PREFIX}{entry.counter}.counter"
             topics: tuple[str, ...] = (topic,)
             bound = _bound_to_source(entry.counter)
         else:
-            kind, topics = entry, BAR_TOPICS[entry]
+            # `LayoutConfig` accepts only the typed names (`BAR_COUNTERS`) as strings.
+            kind, topics = cast(BarKind, entry), BAR_TOPICS[entry]
             topic = topics[0]
             bound = _bound_to(topics)
         on = usable(topics)

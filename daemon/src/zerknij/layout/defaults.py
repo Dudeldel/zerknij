@@ -110,10 +110,8 @@ class _Instance:
 def default_layout(catalog: TopicCatalog, enabled: Callable[[str], bool]) -> LayoutConfig:
     """The layout used while the config has none, from the topics `enabled` says are on.
 
-    Built without validation (`model_construct`) for two reasons: the Komputer tab's icon
-    `memory` joins the icon vocabulary only with the protocol contract (until then
-    `LayoutConfig` would reject it), and a default with nothing enabled has `screens == []`,
-    which `LayoutConfig` rejects too. The result is the daemon's own, not user input.
+    Built without validation (`model_construct`): a default with nothing enabled has
+    `screens == []`, which `LayoutConfig` rejects. The result is the daemon's own, not user input.
     """
     instances: dict[str, list[_Instance]] = {screen.id: [] for screen in DEFAULT_SCREENS}
     for spec in catalog.widgets.values():

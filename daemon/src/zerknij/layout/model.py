@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from zerknij.layout.grid import GRID_COLS, GRID_ROWS
 
 __all__ = [
+    "BarKind",
     "GridSize",
     "LayoutBarEntry",
     "LayoutData",
@@ -17,6 +18,8 @@ __all__ = [
 
 # Why a widget is not available (`LayoutWidget.reason`).
 UnavailableReason = Literal["unknown_type", "module_off"]
+# The kinds of a top bar entry: a typed counter or `counter` (a module's counter view).
+BarKind = Literal["mail", "chats", "messengers", "jira", "bitbucket", "counter"]
 
 
 class GridSize(BaseModel):
@@ -51,10 +54,11 @@ class LayoutBarEntry(BaseModel):
     """A counter of the top bar: a typed counter name or `counter` (a module's counter view).
 
     `topic` is the topic the counter reads; `screen` the index of the first screen with an
-    available widget bound to it (what a tap shows), or None.
+    available widget bound to it (what a tap shows), or None. A `chats` entry counts chat and
+    discord together (its `topic` is always `chat`).
     """
 
-    kind: str
+    kind: BarKind
     topic: str
     screen: int | None
 

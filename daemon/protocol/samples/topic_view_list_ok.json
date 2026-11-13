@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "view.example.list",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:40:30+02:00",
+    "error": null,
+    "data": {
+      "header": "Przykład",
+      "items": [
+        {
+          "title": "Zaktualizować dokumentację",
+          "subtitle": "Dziś",
+          "icon": "description",
+          "badge": "2",
+          "action": {
+            "name": "example.open",
+            "params": {
+              "id": "item-1"
+            }
+          }
+        },
+        {
+          "title": "Przejrzeć zgłoszenia",
+          "subtitle": null,
+          "icon": null,
+          "badge": null,
+          "action": {
+            "name": "example.open",
+            "params": {
+              "id": "item-2"
+            }
+          }
+        },
+        {
+          "title": "Notatka bez akcji",
+          "subtitle": "Tylko do odczytu",
+          "icon": "star",
+          "badge": null,
+          "action": null
+        }
+      ],
+      "count": 3
+    }
+  }
+}

@@ -1574,9 +1574,17 @@
           "type": "object"
         },
         "LayoutBarEntry": {
-          "description": "A counter of the top bar: a typed counter name or `counter` (a module's counter view).\n\n`topic` is the topic the counter reads; `screen` the index of the first screen with an\navailable widget bound to it (what a tap shows), or None.",
+          "description": "A counter of the top bar: a typed counter name or `counter` (a module's counter view).\n\n`topic` is the topic the counter reads; `screen` the index of the first screen with an\navailable widget bound to it (what a tap shows), or None. A `chats` entry counts chat and\ndiscord together (its `topic` is always `chat`).",
           "properties": {
             "kind": {
+              "enum": [
+                "mail",
+                "chats",
+                "messengers",
+                "jira",
+                "bitbucket",
+                "counter"
+              ],
               "title": "Kind",
               "type": "string"
             },

@@ -1,18 +1,13 @@
 """The default layout: today's screens composed from the enabled topics (spec §5)."""
 
-import dataclasses
 import itertools
 from collections.abc import Callable, Iterable
 from typing import Any
 
-import pytest
-
 from zerknij.catalog import TopicCatalog, full_catalog
 from zerknij.core.modules import DefaultPlacement, WidgetSpec, fixed_topics
-from zerknij.layout import config as layout_config
 from zerknij.layout.config import BarCounter, LayoutConfig
 from zerknij.layout.defaults import DEFAULT_SCREENS, default_layout
-from zerknij.modules.macros import MACRO_LOOK
 
 CATALOG = full_catalog()
 ALL_TOPICS = frozenset(CATALOG.topics)
@@ -210,23 +205,12 @@ def test_default_placement_options_are_valid() -> None:
                 spec.options.model_validate(dict(placement.options))
 
 
-@pytest.fixture
-def memory_icon(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`memory` (the Komputer tab) joins the icon vocabulary with the protocol contract (D6)."""
-    assert {icon for _, icon, _, _ in TODAY} - set(MACRO_LOOK.icons) <= {"memory"}
-    if "memory" not in MACRO_LOOK.icons:
-        look = dataclasses.replace(MACRO_LOOK, icons=(*MACRO_LOOK.icons, "memory"))
-        monkeypatch.setattr(layout_config, "MACRO_LOOK", look)
-
-
-@pytest.mark.usefixtures("memory_icon")
 def test_default_arrangements_pass_validation() -> None:
     layout = default_layout(CATALOG, enabled_only(ALL_TOPICS))
     validated = LayoutConfig.model_validate(layout.model_dump())
     assert screens(validated) == TODAY
 
 
-@pytest.mark.usefixtures("memory_icon")
 def test_every_composed_default_passes_validation() -> None:
     # Every topic used by a default widget alone, and everything but any one or two of them.
     used = sorted(

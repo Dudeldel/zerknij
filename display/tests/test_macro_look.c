@@ -63,7 +63,7 @@ static void test_every_icon_has_glyph(void)
         }
         count++;
     }
-    TEST_ASSERT_EQUAL_INT(53, count);
+    TEST_ASSERT_EQUAL_INT(54, count);
 }
 
 static void test_icon_glyphs_are_distinct(void)

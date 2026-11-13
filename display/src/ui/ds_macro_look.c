@@ -64,6 +64,7 @@ static const struct {
     {"monitoring", DS_ICON_MONITORING},
     {"dashboard", DS_ICON_DASHBOARD},
     {"map", DS_ICON_MAP},
+    {"memory", DS_ICON_CPU},
 };
 
 static const struct {

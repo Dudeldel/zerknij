@@ -18,6 +18,11 @@ from zerknij.core.events import Event
 from zerknij.core.preview import preview
 from zerknij.core.privacy import PrivacyGate
 from zerknij.core.topics import TopicState
+from zerknij.core.views import CounterView, ListView
+from zerknij.layout.config import LayoutConfig, ScreenConfig, WidgetConfig
+from zerknij.layout.model import LayoutData
+from zerknij.layout.resolve import resolve
+from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 from zerknij.modules.macros.look import MACRO_COLORS, MACRO_ICONS
 from zerknij.modules.macros.standup import (
     StandupCommit,
@@ -76,7 +81,7 @@ def topic_data(model: type[BaseModel], data: dict[str, Any]) -> None:
 
 
 def test_samples_exist() -> None:
-    assert len(FILES) == 48
+    assert len(FILES) == 52
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda path: path.name)
@@ -517,3 +522,95 @@ def test_discord_redacted_sample_matches_privacy_gate() -> None:
     )
     assert redacted["state"] == projected.model_dump(mode="json")
     assert redacted["state"]["data"] == {"count": 5}
+
+
+def everything(_topic: str) -> bool:
+    return True
+
+
+def test_layout_sample_is_resolved_default() -> None:
+    """`topic_layout_ok.json` is the default layout of a daemon with every module on."""
+    message = load("topic_layout_ok.json")
+    assert (message["name"], message["state"]["status"]) == ("layout", "ok")
+    expected = resolve(None, full_catalog(), everything, everything)
+    assert message["state"]["data"] == expected.model_dump(mode="json")
+    # What the display subscribes to: every topic but the four it always has.
+    assert set(message["state"]["data"]["topics"]) <= set(load("hello.json")["topics"])
+    assert not {"session", "clock", "health", "layout"} & set(message["state"]["data"]["topics"])
+
+
+def test_layout_unavailable_sample_has_each_reason() -> None:
+    """One widget per reason: an unknown type, and a type whose module is off (no `jira`)."""
+    message = load("topic_layout_unavailable.json")
+    assert (message["name"], message["state"]["status"]) == ("layout", "ok")
+    data = message["state"]["data"]
+    topic_data(TOPIC_MODELS["layout"], data)
+    widgets = [widget for screen in data["screens"] for widget in screen["widgets"]]
+    assert {w["reason"] for w in widgets if not w["available"]} == {"unknown_type", "module_off"}
+    assert all((w["reason"] is None) == w["available"] for w in widgets)
+    config = LayoutConfig.model_construct(
+        bar=["jira", "bitbucket"],
+        screens=[
+            ScreenConfig.model_construct(
+                name="Praca",
+                icon="confirmation_number",
+                color="blue",
+                widgets=[
+                    WidgetConfig.model_construct(type=type_, at=at, size=(2, 4), options={})
+                    for type_, at in (("jira", (0, 0)), ("bitbucket", (2, 0)), ("hologram", (4, 0)))
+                ],
+            )
+        ],
+    )
+
+    def jira_off(topic: str) -> bool:
+        return topic != "jira"
+
+    expected = resolve(config, full_catalog(), jira_off, everything)
+    assert LayoutData.model_validate(data) == expected
+    # A bar entry whose topics are all off is dropped, so is a missing macros button.
+    assert [entry["kind"] for entry in data["bar"]] == ["bitbucket"]
+    assert data["macros_screen"] is None
+    assert "jira" not in data["topics"]
+
+
+def test_view_list_and_counter_samples() -> None:
+    """The list and counter views have no built-in source: checked against the shapes."""
+    listing = load("topic_view_list_ok.json")
+    assert (listing["name"], listing["state"]["status"]) == ("view.example.list", "ok")
+    topic_data(ListView, listing["state"]["data"])
+    items = listing["state"]["data"]["items"]
+    assert items and any(item["action"] for item in items)
+    assert any(item["action"] is None for item in items)
+    assert listing["state"]["data"]["count"] == 3
+
+    counter = load("topic_view_counter_ok.json")
+    assert (counter["name"], counter["state"]["status"]) == ("view.example.counter", "ok")
+    topic_data(CounterView, counter["state"]["data"])
+
+
+def test_view_list_locked_sample_matches_privacy_gate() -> None:
+    """A `counter` source's list view while locked: only its count (spec §7)."""
+    full = load("topic_view_list_ok.json")
+    locked = load("topic_view_list_locked.json")
+    assert {key: locked[key] for key in ("v", "type", "name")} == {
+        "v": 1,
+        "type": "topic",
+        "name": full["name"],
+    }
+    # The template module declares a `list` view on a counter topic; the gate treats its view
+    # like any other topic of the catalog.
+    policy = full_catalog((*BUILTIN_MODULES, TEMPLATE_MODULE)).privacy()
+    projected = PrivacyGate(show_counts=True, policy=policy).project_topic(
+        full["name"], TopicState.model_validate(full["state"]), active=False
+    )
+    assert locked["state"] == projected.model_dump(mode="json")
+    assert locked["state"]["status"] == "redacted"
+    assert locked["state"]["data"] == {"count": 3}
+
+
+def test_view_topics_of_samples_are_declared_views() -> None:
+    """The weather view is a built-in topic, the example's list a template module's."""
+    assert "view.weather.value" in TOPIC_MODELS
+    template = full_catalog((*BUILTIN_MODULES, TEMPLATE_MODULE)).topics
+    assert template["view.example.list"].model is ListView

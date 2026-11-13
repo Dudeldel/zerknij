@@ -64,6 +64,7 @@ MACRO_ICONS: tuple[str, ...] = (
     "monitoring",
     "dashboard",
     "map",
+    "memory",
 )
 
 MACRO_COLORS: tuple[str, ...] = TAB_GROUP_COLORS

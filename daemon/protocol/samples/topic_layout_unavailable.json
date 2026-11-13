@@ -1,0 +1,88 @@
+{
+  "v": 1,
+  "type": "topic",
+  "name": "layout",
+  "state": {
+    "status": "ok",
+    "updated_at": "2026-10-06T09:41:00+02:00",
+    "error": null,
+    "data": {
+      "version": 1,
+      "grid": {
+        "cols": 6,
+        "rows": 4
+      },
+      "bar": [
+        {
+          "kind": "bitbucket",
+          "topic": "bitbucket",
+          "screen": 0
+        }
+      ],
+      "screens": [
+        {
+          "name": "Praca",
+          "icon": "confirmation_number",
+          "color": "blue",
+          "widgets": [
+            {
+              "type": "jira",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                2,
+                4
+              ],
+              "options": {},
+              "topics": [
+                "jira"
+              ],
+              "available": false,
+              "reason": "module_off"
+            },
+            {
+              "type": "bitbucket",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                2,
+                4
+              ],
+              "options": {},
+              "topics": [
+                "bitbucket"
+              ],
+              "available": true,
+              "reason": null
+            },
+            {
+              "type": "hologram",
+              "at": [
+                4,
+                0
+              ],
+              "size": [
+                2,
+                4
+              ],
+              "options": {},
+              "topics": [],
+              "available": false,
+              "reason": "unknown_type"
+            }
+          ]
+        }
+      ],
+      "macros_screen": null,
+      "topics": [
+        "bitbucket",
+        "mic",
+        "weather"
+      ]
+    }
+  }
+}

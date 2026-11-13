@@ -215,7 +215,8 @@
       "photo_camera",
       "monitoring",
       "dashboard",
-      "map"
+      "map",
+      "memory"
     ],
     "id_pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
     "step_kinds": [

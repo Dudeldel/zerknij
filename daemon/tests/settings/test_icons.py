@@ -28,7 +28,7 @@ def macro_icons() -> list[str]:
 
 def test_one_svg_per_macro_icon() -> None:
     names = macro_icons()
-    assert len(names) == 53
+    assert len(names) == 54
     assert sorted(path.name for path in ICONS_DIR.iterdir()) == sorted(f"{n}.svg" for n in names)
 
 
