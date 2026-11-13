@@ -4,7 +4,7 @@
  * A layout screen is a carousel tile with its widgets (scr_layout.c); each widget gets a
  * container (box) placed on the tile from the grid (ds_widget_rect) and draws into it with
  * its type's create. Types are registered once at startup (ds_widget_register_all in
- * ds_widgets_all.c) and survive ds_ui_init and lv_deinit, like the screen registry.
+ * ds_widgets_all.c) and survive ds_ui_init and lv_deinit.
  *
  * Lifetime of a widget: create(box, layout, cfg) when the carousel is built from a layout;
  * update(state, model, changed) after create (a full refresh, DS_SLOT_MASK_ALL) and on every

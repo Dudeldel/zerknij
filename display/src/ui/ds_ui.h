@@ -58,7 +58,9 @@ typedef struct {
  * ds_ui_apply_layout). ds_ui_model_changed applies ds_model_layout(m) on every change mask
  * with the layout's bit (DS_SLOT_MASK_ALL counts), never while ds_ui_set_no_layout(true)
  * holds (then the carousel is empty). A second call without lv_deinit removes the previous
- * shell and its widgets.
+ * shell and its widgets; the new shell builds screens only from the next layout change, so it
+ * needs a new model too (ds_main_start: ds_app_init frees the old one), not a model whose
+ * unchanged layout is merely re-sent.
  *
  * Order in the program (ds_main_start): ds_theme_init, ds_widget_register_all, ds_ui_init,
  * ds_app_set_listener, ds_app_init. The ds_app listener survives ds_app_init, so the order

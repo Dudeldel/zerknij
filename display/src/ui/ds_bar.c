@@ -208,7 +208,7 @@ static void build_counters(const ds_layout_bar_t *entries, int n, int macros_scr
             add_counter(s_bar.counters_box, &entries[i]);
         }
     }
-    /* Macros: no counter and badge, in the macros color from the Macros screen. */
+    /* Macros: no counter and badge, in the macros color (the macros vocabulary's pink). */
     s_bar.macros_screen = macros_screen;
     s_bar.macros = create_icon_box(s_bar.counters_box, DS_BAR_MACROS_W, DS_ICON_BOLT, DS_C_MACROS,
                                    on_macros_clicked, NULL);

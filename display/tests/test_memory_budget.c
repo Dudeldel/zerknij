@@ -26,7 +26,8 @@
 
 #define EPOCH_0941 1791272460 /* 2026-10-06 09:41 in Warsaw */
 #define BUDGET (512u * 1024u)
-#define LISTS 16
+/* The full topic limit: 17 typed topics and the largest view (list) in the other 23. */
+#define LISTS (DS_LAYOUT_MAX_TOPICS - 17)
 
 /* --- Counting allocator for the model's blocks (installed once, before any model) ---------- */
 
@@ -179,8 +180,9 @@ static void add_widget(cJSON *widgets, const char *type, int x, int y, int w, in
 static char s_lists[LISTS][DS_STR_TOPIC];
 
 /*
- * Every typed topic (one widget each, on four screens) plus 16 list views (list widgets on
- * three more screens); name0 names the first screen (a different name is a new layout).
+ * Every typed topic (one widget each, on four screens) plus LISTS list views (list widgets,
+ * six per screen, on four more); name0 names the first screen (a different name is a new
+ * layout).
  */
 static cJSON *worst_layout(const char *name0)
 {
@@ -303,8 +305,9 @@ static void test_memory_budget_worst_case(void)
     send_snapshot_with(worst_layout("Start"));
     send_full_lists();
     ds_test_render();
-    TEST_ASSERT_EQUAL_INT(7, ds_ui_screen_count());
-    TEST_ASSERT_NOT_NULL(ds_scr_layout_box(6, 3));
+    TEST_ASSERT_EQUAL_INT(8, ds_ui_screen_count());
+    TEST_ASSERT_NOT_NULL(ds_scr_layout_box(7, 4));
+    TEST_ASSERT_EQUAL_INT(DS_MAX_SLOTS, slot_count());
     TEST_ASSERT_EQUAL_INT(4 + 17 + LISTS, slot_count());
     /* Every typed topic has data from the snapshot. */
     for (int t = 0; t < DS_T__COUNT; t++) {

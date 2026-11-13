@@ -15,10 +15,6 @@
 #include "model/ds_proto.h"
 #include "ui/ds_ui.h"
 
-/* Tile margin and gap between cards. */
-#define DS_SCR_PAD 14
-#define DS_SCR_GAP 12
-
 /* --- Actions attached to an object ----------------------------------------- */
 
 /* Look of an object during an action. */
