@@ -376,6 +376,6 @@ The service and the board run `feat/layouts` (service from a worktree, as the tr
 
 ### Task F1: Merge and issues
 
-- [ ] Full check (both), CPython 3.12.3 run, firmware build
-- [ ] `feat/layouts` merged into `main` (fast-forward or merge commit), pushed after the user says so; the service back on the main checkout (`uv sync`, `install-service`); worktrees removed
-- [ ] Project "Road to public": #61, #62, #63, #65 Done and closed; epic #60 stays open (In Progress) for #64
+- [x] Full check (both), CPython 3.12.3 run, firmware build
+- [x] `feat/layouts` merged into `main` (fast-forward or merge commit), pushed after the user says so; the service back on the main checkout (`uv sync`, `install-service`); worktrees removed
+- [x] Project "Road to public": #61, #62, #63, #65 Done and closed; epic #60 stays open (In Progress) for #64
