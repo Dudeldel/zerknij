@@ -107,5 +107,8 @@
   "google.setup.project.link": "Create a project",
   "google.setup.project.title": "Google Cloud project",
   "google.setup.save.body": "Writes the account and features to config.yaml and restarts the daemon; then the tiles show data.",
-  "google.setup.save.title": "Save"
+  "google.setup.save.title": "Save",
+  "google.widget.meeting_next": "Next meeting",
+  "google.widget.meetings_today": "Today's meetings",
+  "google.widget.tasks": "Tasks"
 }

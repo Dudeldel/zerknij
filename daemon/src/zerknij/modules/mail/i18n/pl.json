@@ -30,5 +30,6 @@
   "mail.setup.save.body": "Zapis wpisuje konta do config.yaml i uruchamia daemona ponownie.",
   "mail.setup.save.title": "Zapisz",
   "mail.setup.token.body": "W menedżerze „Dodatki i motywy” → Zerknij → opcje wklej oba poniższe pola: adres w „Adres daemona” i token w „Token API”, potem „Zapisz”. Token pokazuje się tylko tutaj i nigdzie nie jest zapisywany.",
-  "mail.setup.token.title": "Token API"
+  "mail.setup.token.title": "Token API",
+  "mail.widget.mail": "Poczta"
 }

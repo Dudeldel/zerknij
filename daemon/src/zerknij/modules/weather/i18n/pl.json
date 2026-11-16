@@ -12,5 +12,7 @@
   "weather.setup.place.not_chosen": "wybierz miejsce z listy wyników",
   "weather.setup.place.title": "Miejsce prognozy",
   "weather.setup.save.body": "Zapisuje współrzędne w config.yaml; po ponownym uruchomieniu daemona kafelek pogody pokaże prognozę dla tego miejsca.",
-  "weather.setup.save.title": "Zapis"
+  "weather.setup.save.title": "Zapis",
+  "weather.widget.weather_hours": "Pogoda na godziny",
+  "weather.widget.weather_now": "Pogoda teraz"
 }

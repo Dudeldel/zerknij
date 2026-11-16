@@ -15,6 +15,9 @@
   layout was handed to the layout source and nothing restarts (in `manual` mode too). A stale
   revision is 409 `config_changed`, validation errors 400 `{ok: false, errors}`, a failed write
   500 `write_failed` (constant texts).
+- `GET /api/v1/settings/layout` (layout editor spec §6): the layout editor's catalog
+  (`layout_editor.py`: the composed default layout, the widget types and the bar entries), built
+  per request from the store; the `layout` key itself the panel reads from `/config`.
 - `GET /api/v1/settings/status` (S14): the last status report (`status.py`), or
   `{checked_at: null}` before the first run; `POST` runs the checks (or joins the run in progress)
   and returns the new report.
@@ -53,6 +56,7 @@ from aiohttp.web_request import BaseRequest
 from pydantic import BaseModel, ValidationError, create_model
 
 from zerknij.api.server import error_response
+from zerknij.catalog import TopicCatalog
 from zerknij.config import Config
 from zerknij.core.actions import ActionRegistry
 from zerknij.core.i18n import LANGUAGES, Texts
@@ -60,6 +64,7 @@ from zerknij.core.loader import Resolution
 from zerknij.core.model import FieldError, Strict
 from zerknij.core.modules import Module
 from zerknij.core.sections import SectionSpec
+from zerknij.core.topics import TopicStatus
 from zerknij.i18n import load_texts
 from zerknij.layout.config import LayoutConfig
 from zerknij.modules.macros import MACRO_LOOK
@@ -72,6 +77,7 @@ from zerknij.settings.files import (
     read_raw_files,
     read_raw_secrets,
 )
+from zerknij.settings.layout_editor import editor_payload
 from zerknij.settings.payload import MASK, mask_text, strict_loads
 from zerknij.settings.restart import Restarter, layout_only
 from zerknij.settings.save import (
@@ -94,6 +100,7 @@ from zerknij.settings.wizard import WizardEngine, WizardEnv, WizardOwner
 __all__ = [
     "CONFIG_PATH",
     "CORE_KEYS",
+    "LAYOUT_PATH",
     "MASK",
     "READONLY_KEYS",
     "SCHEMA_PATH",
@@ -109,6 +116,7 @@ SCHEMA_PATH = "/api/v1/settings/schema"
 CONFIG_PATH = "/api/v1/settings/config"
 VALIDATE_PATH = "/api/v1/settings/validate"
 STATUS_PATH = "/api/v1/settings/status"
+LAYOUT_PATH = "/api/v1/settings/layout"
 
 # The core keys of `config.yaml` the panel's "Rdzeń" card edits (plan, note 18).
 CORE_KEYS: tuple[str, ...] = ("api", "privacy", "logging", "ui", "display_usb")
@@ -189,6 +197,8 @@ class SettingsApi:
         self,
         *,
         modules: Sequence[Module[Any, Any]],
+        catalog: TopicCatalog,
+        topic_state: Callable[[str], TopicStatus | None],
         config: Config,
         resolution: Resolution,
         built: Sequence[str],
@@ -204,10 +214,14 @@ class SettingsApi:
         firmware: bool = False,
         reload_layout: Callable[[LayoutConfig | None], None] | None = None,
     ) -> None:
-        """`firmware`: the daemon can flash the installer's firmware (the board wizard's firmware
+        """`catalog`: the daemon's topic and widget catalog; `topic_state`: a registered topic's
+        status in the store (None: not registered), for the layout editor's availability.
+        `firmware`: the daemon can flash the installer's firmware (the board wizard's firmware
         steps). `reload_layout`: hands a new `layout` key to the running layout source (a
         layout-only save then answers `reloaded`; without it every written save restarts)."""
         self._modules = tuple(modules)
+        self._catalog = catalog
+        self._topic_state = topic_state
         self._config = config
         self._resolution = resolution
         self._built = frozenset(built)
@@ -241,6 +255,7 @@ class SettingsApi:
             web.get(CONFIG_PATH, protect(self.config)),
             web.post(VALIDATE_PATH, protect(self.validate)),
             web.put(CONFIG_PATH, protect(self.save)),
+            web.get(LAYOUT_PATH, protect(self.layout)),
             web.get(STATUS_PATH, protect(self.status_report)),
             web.post(STATUS_PATH, protect(self.check_status)),
             *self.wizard.routes(protect),
@@ -458,6 +473,12 @@ class SettingsApi:
         hidden = [change.value for change in changes if change.value]
         payload = [_masked(error, hidden).to_json() for error in errors]
         return web.json_response({"ok": not payload, "errors": payload})
+
+    # --- layout editor --------------------------------------------------------------------------
+
+    async def layout(self, _request: web.Request) -> web.StreamResponse:
+        payload = editor_payload(self._catalog, self._modules, self._topic_state)
+        return web.json_response(payload.model_dump(mode="json"))
 
     # --- status ---------------------------------------------------------------------------------
 

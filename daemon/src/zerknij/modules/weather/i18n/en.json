@@ -12,5 +12,7 @@
   "weather.setup.place.not_chosen": "choose a place from the search results",
   "weather.setup.place.title": "Forecast location",
   "weather.setup.save.body": "Saves the coordinates to config.yaml; after the daemon restarts, the weather tile shows the forecast for this place.",
-  "weather.setup.save.title": "Save"
+  "weather.setup.save.title": "Save",
+  "weather.widget.weather_hours": "Hourly weather",
+  "weather.widget.weather_now": "Weather now"
 }

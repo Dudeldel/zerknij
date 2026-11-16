@@ -160,6 +160,7 @@ MODULE: Module[GoogleSection, SecretsModel] = Module(
             (3, 2),
             (6, 2),
             defaults=(DefaultPlacement("start", 0),),
+            icon="event",
         ),
         WidgetSpec(
             "meetings_today",
@@ -167,6 +168,7 @@ MODULE: Module[GoogleSection, SecretsModel] = Module(
             (3, 2),
             (6, 4),
             defaults=(DefaultPlacement("start", 1),),
+            icon="calendar_month",
         ),
         WidgetSpec(
             "tasks",
@@ -174,6 +176,7 @@ MODULE: Module[GoogleSection, SecretsModel] = Module(
             (2, 3),
             (6, 4),
             defaults=(DefaultPlacement("work", 2),),
+            icon="task_alt",
         ),
     ),
     requires=(URL_OPENER,),

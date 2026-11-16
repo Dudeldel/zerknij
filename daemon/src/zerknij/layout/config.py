@@ -33,6 +33,7 @@ __all__ = [
     "LayoutConfig",
     "ScreenConfig",
     "WidgetConfig",
+    "layout_to_raw",
 ]
 
 MAX_SCREENS = 8  # the bottom bar holds eight tabs
@@ -184,3 +185,33 @@ class LayoutConfig(Strict):
         if errors:
             raise located_error(type(self).__name__, *errors)
         return self
+
+
+def layout_to_raw(config: LayoutConfig) -> dict[str, Any]:
+    """The key's YAML shape of `config`: `color` only when set, `options` only when non-empty,
+    `at` and `size` as two-element lists, a module counter as `{counter: <topic>}`.
+
+    `LayoutConfig.model_validate(layout_to_raw(config)) == config` for a valid config.
+    """
+    return {
+        "bar": [
+            {"counter": entry.counter} if isinstance(entry, BarCounter) else entry
+            for entry in config.bar
+        ],
+        "screens": [_screen_to_raw(screen) for screen in config.screens],
+    }
+
+
+def _screen_to_raw(screen: ScreenConfig) -> dict[str, Any]:
+    raw: dict[str, Any] = {"name": screen.name, "icon": screen.icon}
+    if screen.color is not None:
+        raw["color"] = screen.color
+    raw["widgets"] = [_widget_to_raw(widget) for widget in screen.widgets]
+    return raw
+
+
+def _widget_to_raw(widget: WidgetConfig) -> dict[str, Any]:
+    raw: dict[str, Any] = {"type": widget.type, "at": list(widget.at), "size": list(widget.size)}
+    if widget.options:
+        raw["options"] = dict(widget.options)
+    return raw

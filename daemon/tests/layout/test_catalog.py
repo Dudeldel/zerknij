@@ -1,16 +1,17 @@
 """The widget catalog: the table of widget types and what the layout config checks against it."""
 
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
 from zerknij.catalog import TopicCatalog, full_catalog
 from zerknij.config import validate_config_raw
-from zerknij.core.model import FieldError
+from zerknij.core.model import FieldError, Strict
 from zerknij.core.modules import DefaultPlacement, WidgetSpec
 from zerknij.layout.config import GRID_COLS, GRID_ROWS
 from zerknij.layout.core_widgets import CORE_WIDGETS, TOPIC_MAX
 from zerknij.modules.macros import MACRO_LOOK
+from zerknij.settings.layout_editor import OptionChoices, widget_options
 
 ICON = MACRO_LOOK.icons[0]
 
@@ -270,3 +271,79 @@ def test_wrong_size_and_bad_options_are_both_reported() -> None:
 def test_a_default_placement_is_data() -> None:
     placement = DefaultPlacement("start", 0)
     assert placement.options == {}
+
+
+# type -> icon (layout editor plan, "Widget icons and names")
+ICONS: dict[str, str] = {
+    "meeting_next": "event",
+    "meetings_today": "calendar_month",
+    "tasks": "task_alt",
+    "weather_now": "cloud",
+    "weather_hours": "schedule",
+    "mail": "mail",
+    "chats": "forum",
+    "messenger": "chat",
+    "jira": "confirmation_number",
+    "bitbucket": "merge",
+    "agent_usage": "monitoring",
+    "agent_sessions": "smart_toy",
+    "cpu": "memory",
+    "memory": "database",
+    "temperature": "monitoring",
+    "network": "language",
+    "disk": "folder",
+    "processes": "terminal",
+    "player": "music_note",
+    "mic": "mic",
+    "macros": "bolt",
+    "list": "description",
+    "value": "star",
+    "counter": "receipt_long",
+}
+
+
+def test_widget_icons_are_macro_icons() -> None:
+    widgets = full_catalog().widgets
+    assert {type_: widget.icon for type_, widget in widgets.items()} == ICONS
+    assert all(widget.icon in MACRO_LOOK.icons for widget in widgets.values())
+    # The default for a widget that names none (the module template's case).
+    assert spec().icon == "dashboard"
+    assert "dashboard" in MACRO_LOOK.icons
+
+
+class _CountOptions(Strict):
+    count: int
+
+
+class _TopicOptions(Strict):
+    topic: str
+
+
+class _MixedOptions(Strict):
+    mode: Literal["a", 1]
+
+
+def test_every_widget_option_is_enumerable() -> None:
+    """The editor lists every option's values: a `Literal` of strings, or the generic widgets'
+    `topic` (the topics with that view); any other option is a build error."""
+    found = {
+        type_: widget_options(widget)
+        for type_, widget in full_catalog().widgets.items()
+        if widget.options is not None
+    }
+    assert found == {
+        "messenger": (OptionChoices("app", ("messenger", "whatsapp")),),
+        "agent_usage": (OptionChoices("agent", ("claude", "codex")),),
+        "agent_sessions": (OptionChoices("agent", ("claude", "codex")),),
+        "list": (OptionChoices("topic", None),),
+        "value": (OptionChoices("topic", None),),
+        "counter": (OptionChoices("topic", None),),
+    }
+    assert widget_options(spec("cpu_like")) == ()
+    for type_, options in (
+        ("x", _CountOptions),
+        ("x", _MixedOptions),
+        ("x", _TopicOptions),  # `topic` lists topics only for list, value and counter
+    ):
+        with pytest.raises(ValueError, match="cannot be listed"):
+            widget_options(spec(type_, options=options))

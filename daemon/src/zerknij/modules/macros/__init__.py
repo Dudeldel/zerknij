@@ -130,6 +130,7 @@ MODULE: Module[MacrosSection, SecretsModel] = Module(
             (2, 2),
             (6, 4),
             defaults=(DefaultPlacement("macros", 0),),
+            icon="bolt",
         ),
     ),
     events=(EventSpec("macro.finished", frozenset({"id", "ok"})),),

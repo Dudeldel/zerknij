@@ -3,5 +3,6 @@
   "mic.check.no": "no",
   "mic.check.yes": "yes",
   "mic.check_name": "mic",
-  "mic.name": "Microphone"
+  "mic.name": "Microphone",
+  "mic.widget.mic": "Microphone"
 }

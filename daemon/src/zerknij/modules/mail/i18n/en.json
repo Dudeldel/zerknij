@@ -30,5 +30,6 @@
   "mail.setup.save.body": "The save writes the accounts to config.yaml and restarts the daemon.",
   "mail.setup.save.title": "Save",
   "mail.setup.token.body": "In \"Add-ons and Themes\" → Zerknij → options paste both values below: the address into \"Adres daemona\" and the token into \"Token API\", then \"Zapisz\". The token is shown here only and stored nowhere.",
-  "mail.setup.token.title": "API token"
+  "mail.setup.token.title": "API token",
+  "mail.widget.mail": "Mail"
 }

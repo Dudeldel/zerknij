@@ -37,6 +37,7 @@ from zerknij.core.privacy import PrivacyGate
 from zerknij.core.seen import SeenStore
 from zerknij.core.store import StateStore
 from zerknij.core.supervisor import Supervisor
+from zerknij.core.topics import TopicStatus
 from zerknij.core.views import ViewPublisher
 from zerknij.desktop_shell import DaemonDesktopShell, source_labels
 from zerknij.hubs.base import ExtensionHub
@@ -219,6 +220,8 @@ class Daemon:
             )
         self.settings_api = SettingsApi(
             modules=modules,
+            catalog=self.catalog,
+            topic_state=self._topic_status,
             config=config,
             resolution=self.resolution,
             built=[built.module.id for built in self.built],
@@ -365,6 +368,11 @@ class Daemon:
             return self.module(owner).setup_state
         except KeyError:
             return None
+
+    def _topic_status(self, topic: str) -> TopicStatus | None:
+        """A registered topic's status in the store, or None when it is not registered."""
+        state = self.store.get(topic)
+        return None if state is None else state.status
 
     def _disabled_reason(self, module_id: str) -> Message | None:
         """Why a module does not run (the loader's reason), or None when it is built."""

@@ -159,5 +159,6 @@
   "macros.field.standup.workdays.value.thu": "Thu",
   "macros.field.standup.workdays.value.tue": "Tue",
   "macros.field.standup.workdays.value.wed": "Wed",
-  "macros.name": "Macros"
+  "macros.name": "Macros",
+  "macros.widget.macros": "Macros"
 }

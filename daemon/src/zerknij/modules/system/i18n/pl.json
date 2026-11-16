@@ -1,4 +1,10 @@
 {
   "system.check_name": "statystyki komputera",
-  "system.name": "Komputer"
+  "system.name": "Komputer",
+  "system.widget.cpu": "Procesor",
+  "system.widget.disk": "Dysk",
+  "system.widget.memory": "Pamięć",
+  "system.widget.network": "Sieć",
+  "system.widget.processes": "Procesy",
+  "system.widget.temperature": "Temperatura"
 }

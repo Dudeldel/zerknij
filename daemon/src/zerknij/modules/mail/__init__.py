@@ -45,6 +45,7 @@ MODULE: Module[MailConfig, SecretsModel] = Module(
             (3, 2),
             (6, 4),
             defaults=(DefaultPlacement("comm", 0),),
+            icon="mail",
         ),
     ),
     requires=(URL_OPENER,),

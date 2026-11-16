@@ -74,7 +74,8 @@ class WidgetSpec:
     """A widget type a display screen can hold.
 
     `topics` maps the widget's validated options (`options` as a dict) to the topics it reads;
-    sizes are `(columns, rows)` on the layout grid.
+    sizes are `(columns, rows)` on the layout grid. `icon` is a macro icon name
+    (`protocol/macro_icons.json`) the settings panel's layout editor shows for the type.
     """
 
     type: str
@@ -84,6 +85,7 @@ class WidgetSpec:
     # The widget's options as a strict model; None: the widget takes no options.
     options: OptionsModel | None = None
     defaults: tuple[DefaultPlacement, ...] = ()
+    icon: str = field(default="dashboard", kw_only=True)
 
     def __post_init__(self) -> None:
         if not (

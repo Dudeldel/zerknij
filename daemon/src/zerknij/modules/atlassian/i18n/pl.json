@@ -91,5 +91,7 @@
   "atlassian.setup.skipped": "pominięto",
   "atlassian.setup.statuses.body": "Zgłoszenia przypisane do Ciebie w zaznaczonych statusach trafią na ekran.",
   "atlassian.setup.statuses.none_chosen": "zaznacz co najmniej jeden status",
-  "atlassian.setup.statuses.title": "Statusy zgłoszeń"
+  "atlassian.setup.statuses.title": "Statusy zgłoszeń",
+  "atlassian.widget.bitbucket": "Bitbucket",
+  "atlassian.widget.jira": "Jira"
 }

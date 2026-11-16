@@ -39,6 +39,7 @@ MODULE: Module[SystemConfig, SecretsModel] = Module(
             (2, 2),
             (6, 4),
             defaults=(DefaultPlacement("system", 0),),
+            icon="memory",
         ),
         WidgetSpec(
             "memory",
@@ -46,6 +47,7 @@ MODULE: Module[SystemConfig, SecretsModel] = Module(
             (2, 2),
             (6, 4),
             defaults=(DefaultPlacement("system", 1),),
+            icon="database",
         ),
         WidgetSpec(
             "temperature",
@@ -53,6 +55,7 @@ MODULE: Module[SystemConfig, SecretsModel] = Module(
             (2, 2),
             (6, 4),
             defaults=(DefaultPlacement("system", 2),),
+            icon="monitoring",
         ),
         WidgetSpec(
             "network",
@@ -60,6 +63,7 @@ MODULE: Module[SystemConfig, SecretsModel] = Module(
             (2, 2),
             (6, 4),
             defaults=(DefaultPlacement("system", 3),),
+            icon="language",
         ),
         WidgetSpec(
             "disk",
@@ -67,6 +71,7 @@ MODULE: Module[SystemConfig, SecretsModel] = Module(
             (2, 1),
             (6, 1),
             defaults=(DefaultPlacement("system", 4),),
+            icon="folder",
         ),
         WidgetSpec(
             "processes",
@@ -74,6 +79,7 @@ MODULE: Module[SystemConfig, SecretsModel] = Module(
             (2, 3),
             (3, 4),
             defaults=(DefaultPlacement("system", 5),),
+            icon="terminal",
         ),
     ),
     requires_platform=frozenset({Capability.SystemStats}),

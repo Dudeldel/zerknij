@@ -91,5 +91,7 @@
   "atlassian.setup.skipped": "skipped",
   "atlassian.setup.statuses.body": "Tickets assigned to you in the checked statuses go to the screen.",
   "atlassian.setup.statuses.none_chosen": "check at least one status",
-  "atlassian.setup.statuses.title": "Ticket statuses"
+  "atlassian.setup.statuses.title": "Ticket statuses",
+  "atlassian.widget.bitbucket": "Bitbucket",
+  "atlassian.widget.jira": "Jira"
 }

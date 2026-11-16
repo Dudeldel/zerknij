@@ -27,5 +27,6 @@
   "browser.setup.load.path": "Katalog rozszerzenia",
   "browser.setup.load.title": "Wczytaj rozszerzenie",
   "browser.setup.token.body": "W szczegółach rozszerzenia Zerknij otwórz „Opcje rozszerzenia”, wklej oba poniższe pola: token w „Token daemona” i adres w „Adres daemona”, potem „Zapisz”. Token pokazuje się tylko tutaj i nigdzie nie jest zapisywany.",
-  "browser.setup.token.title": "Token API"
+  "browser.setup.token.title": "Token API",
+  "browser.widget.messenger": "Komunikator"
 }

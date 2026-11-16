@@ -42,6 +42,7 @@ MODULE: Module[MediaConfig, SecretsModel] = Module(
             (4, 3),
             (6, 4),
             defaults=(DefaultPlacement("music", 0),),
+            icon="music_note",
         ),
     ),
     requires_platform=frozenset({Capability.MediaControl}),

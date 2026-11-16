@@ -49,6 +49,7 @@ CORE_WIDGETS: tuple[WidgetSpec, ...] = (
         (3, 2),
         (6, 4),
         defaults=(DefaultPlacement("comm", 1),),
+        icon="forum",
     ),
     WidgetSpec(
         "agent_usage",
@@ -60,6 +61,7 @@ CORE_WIDGETS: tuple[WidgetSpec, ...] = (
             DefaultPlacement("agents", 0, {"agent": "claude"}),
             DefaultPlacement("agents", 2, {"agent": "codex"}),
         ),
+        icon="monitoring",
     ),
     WidgetSpec(
         "agent_sessions",
@@ -71,8 +73,11 @@ CORE_WIDGETS: tuple[WidgetSpec, ...] = (
             DefaultPlacement("agents", 1, {"agent": "claude"}),
             DefaultPlacement("agents", 3, {"agent": "codex"}),
         ),
+        icon="smart_toy",
     ),
-    WidgetSpec("list", _view_topic("list"), (2, 2), (6, 4), TopicOptions),
-    WidgetSpec("value", _view_topic("value"), (1, 1), (3, 2), TopicOptions),
-    WidgetSpec("counter", _view_topic("counter"), (1, 1), (2, 2), TopicOptions),
+    WidgetSpec("list", _view_topic("list"), (2, 2), (6, 4), TopicOptions, icon="description"),
+    WidgetSpec("value", _view_topic("value"), (1, 1), (3, 2), TopicOptions, icon="star"),
+    WidgetSpec(
+        "counter", _view_topic("counter"), (1, 1), (2, 2), TopicOptions, icon="receipt_long"
+    ),
 )

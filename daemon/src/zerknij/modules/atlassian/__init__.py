@@ -160,6 +160,7 @@ MODULE: Module[AtlassianSection, AtlassianSecrets] = Module(
             (2, 3),
             (6, 4),
             defaults=(DefaultPlacement("work", 0),),
+            icon="confirmation_number",
         ),
         WidgetSpec(
             "bitbucket",
@@ -167,6 +168,7 @@ MODULE: Module[AtlassianSection, AtlassianSecrets] = Module(
             (2, 3),
             (6, 4),
             defaults=(DefaultPlacement("work", 1),),
+            icon="merge",
         ),
     ),
     requires=(URL_OPENER,),

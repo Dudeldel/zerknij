@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from zerknij.catalog import full_catalog
 from zerknij.config import validate_config_raw
 from zerknij.core.model import FieldError
 from zerknij.i18n import load_texts
@@ -14,7 +15,9 @@ from zerknij.layout.config import (
     MAX_NAME,
     MAX_SCREENS,
     LayoutConfig,
+    layout_to_raw,
 )
+from zerknij.layout.defaults import default_layout
 from zerknij.modules import BUILTIN_MODULES
 from zerknij.modules.macros import MACRO_LOOK
 
@@ -200,3 +203,23 @@ def test_layout_error_codes_have_texts() -> None:
     for language in ("pl", "en"):
         texts = load_texts(language, BUILTIN_MODULES)  # type: ignore[arg-type]
         assert all(texts.has(code) for code in used), language
+
+
+def test_layout_to_raw_round_trip() -> None:
+    raw = {
+        "bar": ["mail", {"counter": "tasks"}],
+        "screens": [
+            screen(
+                widget("mail", (0, 0), (3, 2)),
+                widget("list", (3, 0), (3, 4), topic="tasks"),
+                color=COLOR,
+            ),
+            screen(widget("cpu", (0, 0), (2, 2)), name="Second"),
+        ],
+    }
+    config = LayoutConfig.model_validate(raw)
+    # The key's YAML shape: `color` only when set, `options` only when non-empty.
+    assert layout_to_raw(config) == raw
+    assert LayoutConfig.model_validate(layout_to_raw(config)) == config
+    default = default_layout(full_catalog(), lambda topic: True)
+    assert LayoutConfig.model_validate(layout_to_raw(default)) == default

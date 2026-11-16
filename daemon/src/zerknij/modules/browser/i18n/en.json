@@ -27,5 +27,6 @@
   "browser.setup.load.path": "Extension directory",
   "browser.setup.load.title": "Load the extension",
   "browser.setup.token.body": "In the Zerknij extension's details open \"Extension options\" and paste both values below: the token into \"Token daemona\" and the address into \"Adres daemona\", then \"Zapisz\". The token is shown here only and stored nowhere.",
-  "browser.setup.token.title": "API token"
+  "browser.setup.token.title": "API token",
+  "browser.widget.messenger": "Messenger"
 }

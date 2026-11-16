@@ -79,6 +79,7 @@ MODULE: Module[BrowserConfig, SecretsModel] = Module(
                 DefaultPlacement("comm", 2, {"app": "messenger"}),
                 DefaultPlacement("comm", 3, {"app": "whatsapp"}),
             ),
+            icon="chat",
         ),
     ),
     # No locked fields: stripped while locked.

@@ -42,6 +42,7 @@ MODULE: Module[MicConfig, SecretsModel] = Module(
             (2, 1),
             (6, 1),
             defaults=(DefaultPlacement("music", 1),),
+            icon="mic",
         ),
     ),
     requires_platform=frozenset({Capability.Microphone}),

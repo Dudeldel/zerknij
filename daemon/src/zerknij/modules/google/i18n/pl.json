@@ -107,5 +107,8 @@
   "google.setup.project.link": "Utwórz projekt",
   "google.setup.project.title": "Projekt Google Cloud",
   "google.setup.save.body": "Zapisuje konto i funkcje w config.yaml i uruchamia daemona ponownie; potem kafelki pokażą dane.",
-  "google.setup.save.title": "Zapis"
+  "google.setup.save.title": "Zapis",
+  "google.widget.meeting_next": "Najbliższe spotkanie",
+  "google.widget.meetings_today": "Spotkania dziś",
+  "google.widget.tasks": "Zadania"
 }

@@ -8,13 +8,16 @@ from typing import Any
 import pytest
 
 from tests.helpers.sample_modules import wizard_module
+from zerknij.catalog import full_catalog
 from zerknij.core.i18n import CORE_KEY_PREFIXES, LANGUAGES, Language, TextsError
 from zerknij.core.modules import Module
 from zerknij.core.setup import ActionStep, SetupSpec, required_text_keys
+from zerknij.core.topics import TopicStatus
 from zerknij.i18n import _read, core_catalog, load_texts, module_catalog
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 from zerknij.settings.api import core_model
 from zerknij.settings.core_setup import CORE_SETUPS, core_setups
+from zerknij.settings.layout_editor import LayoutEditorPayload, editor_payload
 from zerknij.settings.schema_export import TAG_KEY, resolve_ref, section_schema
 from zerknij.settings.shapes import Shape, shape_of
 
@@ -232,3 +235,88 @@ def test_every_action_button_has_its_text(language: Language) -> None:
         if not {**core, **catalogs[language]}.get(step.button, "").strip()
     ]
     assert missing == []
+
+
+# type -> its Polish name (layout editor plan, "Widget icons and names")
+WIDGET_NAMES: dict[str, str] = {
+    "meeting_next": "Najbliższe spotkanie",
+    "meetings_today": "Spotkania dziś",
+    "tasks": "Zadania",
+    "weather_now": "Pogoda teraz",
+    "weather_hours": "Pogoda na godziny",
+    "mail": "Poczta",
+    "chats": "Czaty",
+    "messenger": "Komunikator",
+    "jira": "Jira",
+    "bitbucket": "Bitbucket",
+    "agent_usage": "Zużycie agenta",
+    "agent_sessions": "Sesje agenta",
+    "cpu": "Procesor",
+    "memory": "Pamięć",
+    "temperature": "Temperatura",
+    "network": "Sieć",
+    "disk": "Dysk",
+    "processes": "Procesy",
+    "player": "Odtwarzacz",
+    "mic": "Mikrofon",
+    "macros": "Makra",
+    "list": "Lista",
+    "value": "Wartość",
+    "counter": "Licznik",
+}
+LAYOUT_TEXTS: dict[str, str] = {
+    "panel.layout.option.app": "Aplikacja",
+    "panel.layout.option.agent": "Agent",
+    "panel.layout.option.topic": "Temat",
+    "panel.layout.value.messenger": "Messenger",
+    "panel.layout.value.whatsapp": "WhatsApp",
+    "panel.layout.value.claude": "Claude",
+    "panel.layout.value.codex": "Codex",
+    "panel.layout.bar.mail": "Poczta",
+    "panel.layout.bar.chats": "Czaty",
+    "panel.layout.bar.messengers": "Komunikatory",
+    "panel.layout.bar.jira": "Jira",
+    "panel.layout.bar.bitbucket": "Bitbucket",
+    "panel.layout.bar.counter": "Licznik: {topic}",
+}
+
+
+def _editor_payload() -> LayoutEditorPayload:
+    """The editor's catalog with every topic on (so every option value and bar entry is in)."""
+    return editor_payload(full_catalog(), BUILTIN_MODULES, lambda topic: TopicStatus.OK)
+
+
+def test_every_widget_has_a_name() -> None:
+    """A core widget's name is in the core catalogs, a module widget's in its module's."""
+    widgets = _editor_payload().widgets
+    assert {widget.type for widget in widgets} == set(WIDGET_NAMES)
+    for widget in widgets:
+        if widget.module is None:
+            assert widget.text_key == f"panel.layout.widget.{widget.type}"
+            catalogs = {language: core_catalog(language) for language in LANGUAGES}
+        else:
+            assert widget.text_key == f"{widget.module}.widget.{widget.type}"
+            module = next(m for m in BUILTIN_MODULES if m.id == widget.module)
+            catalogs = {language: module_catalog(module, language) for language in LANGUAGES}
+        assert catalogs["pl"].get(widget.text_key) == WIDGET_NAMES[widget.type]
+        assert catalogs["en"].get(widget.text_key, "").strip(), widget.text_key
+
+
+def test_layout_option_and_bar_texts() -> None:
+    payload = _editor_payload()
+    keys = {option.text_key for widget in payload.widgets for option in widget.options}
+    keys |= {
+        value.text_key
+        for widget in payload.widgets
+        for option in widget.options
+        for value in option.values
+        if value.text_key is not None
+    }
+    keys |= {entry.text_key for entry in payload.bar}
+    keys.add("panel.layout.bar.counter")  # no built-in module has a counter view
+    assert keys == set(LAYOUT_TEXTS)
+    polish, english = core_catalog("pl"), core_catalog("en")
+    assert {key: polish.get(key) for key in keys} == LAYOUT_TEXTS
+    for key in keys:
+        assert english.get(key, "").strip(), key
+    assert "{topic}" in english["panel.layout.bar.counter"]
