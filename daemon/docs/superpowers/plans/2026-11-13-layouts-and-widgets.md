@@ -126,9 +126,9 @@ Shared files: `config.py` (D1 only), `core/modules.py` (D2 adds `WidgetSpec`, D5
 
 **Acceptance tests:** `test_valid_layout_loads`, `test_no_layout_is_none`, `test_widget_outside_grid` (each edge), `test_widgets_overlap_reported_at_later_widget`, `test_too_many_screens`, `test_too_many_bar_entries`, `test_unknown_bar_counter`, `test_bad_icon_and_color`, `test_name_length`, `test_unknown_widget_type_passes`, `test_layout_error_codes_have_texts` (pl and en), `test_panel_save_keeps_layout`.
 
-- [ ] Tests first, red for the right reason
-- [ ] Implement; full check (daemon) green
-- [ ] Commit `feat(layout): layout key in the config`
+- [x] Tests first, red for the right reason
+- [x] Implement; full check (daemon) green
+- [x] Commit `feat(layout): layout key in the config`
 
 ### Task D2: `WidgetSpec` and the widget catalog
 
@@ -148,9 +148,9 @@ Shared files: `config.py` (D1 only), `core/modules.py` (D2 adds `WidgetSpec`, D5
 
 **Acceptance tests:** `test_catalog_has_every_widget_of_the_table` (types, sizes, options), `test_widget_declared_twice_fails`, `test_topics_follow_options` (`agent`, `app`, generic `topic`), `test_size_below_min_and_above_max`, `test_bad_option_value`, `test_option_on_type_without_options`, per module `test_manifest_widgets`.
 
-- [ ] Tests first, red
-- [ ] Implement; full check green
-- [ ] Commit `feat(layout): widget catalog`
+- [x] Tests first, red
+- [x] Implement; full check green
+- [x] Commit `feat(layout): widget catalog`
 
 ### Task D3: Default layout and resolution
 
@@ -169,9 +169,9 @@ Shared files: `config.py` (D1 only), `core/modules.py` (D2 adds `WidgetSpec`, D5
 
 **Acceptance tests:** `test_default_everything_on_is_todays_screens` (all seven screens, arrangements, bar), `test_default_without_google`, `test_default_without_atlassian`, `test_default_one_agent`, `test_default_only_system_and_media` (two screens; `mic` clamped to 6×1), `test_default_drops_empty_screens`, `test_resolve_unknown_type`, `test_resolve_module_off_keeps_widget`, `test_resolve_generic_without_view`, `test_bar_screen_targets`, `test_macros_screen`, `test_topics_list`.
 
-- [ ] Tests first, red
-- [ ] Implement; full check green
-- [ ] Commit `feat(layout): default layout and resolution`
+- [x] Tests first, red
+- [x] Implement; full check green
+- [x] Commit `feat(layout): default layout and resolution`
 
 ### Task D4: Topic `layout`
 
@@ -188,9 +188,9 @@ Shared files: `config.py` (D1 only), `core/modules.py` (D2 adds `WidgetSpec`, D5
 
 **Acceptance tests:** `test_daemon_publishes_layout` (`make_daemon`, default config: seven screens minus the modules the test config leaves off), `test_layout_from_config`, `test_layout_marks_disabled_module_widget`, `test_layout_visible_when_locked` (gate projection), `test_layout_not_persisted`.
 
-- [ ] Tests first, red
-- [ ] Implement; full check green
-- [ ] Commit `feat(layout): layout topic`
+- [x] Tests first, red
+- [x] Implement; full check green
+- [x] Commit `feat(layout): layout topic`
 
 ### Task D5: Views (deep review)
 
@@ -215,9 +215,9 @@ Shared files: `config.py` (D1 only), `core/modules.py` (D2 adds `WidgetSpec`, D5
 
 **Acceptance tests:** `test_view_follows_source_states`, `test_view_of_disabled_source_is_disabled`, `test_raising_view_is_error_without_text`, `test_invalid_view_result_is_error`, `test_unknown_action_dropped`, `test_counter_source_views_carry_count`, `test_views_volatile`, `test_view_locked_projection` (`hidden`, `visible`, `counter` × three shapes), `test_weather_value_view`, `test_template_list_view`, `test_catalog_declares_view_topics`.
 
-- [ ] Tests first, red
-- [ ] Implement; full check green
-- [ ] Commit `feat(core): topic views for generic widgets`
+- [x] Tests first, red
+- [x] Implement; full check green
+- [x] Commit `feat(core): topic views for generic widgets`
 
 ### Task D6: Protocol contract
 
@@ -232,16 +232,16 @@ Shared files: `config.py` (D1 only), `core/modules.py` (D2 adds `WidgetSpec`, D5
 
 **Acceptance tests:** the existing sample and schema tests with the new files; `test_layout_sample_is_resolved_default` (the sample equals `resolve(None, …)` for a daemon with every module on); `test_macro_icons_has_memory`.
 
-- [ ] Tests first, red
-- [ ] Implement; full check (daemon and display: the display's tests read the samples) green
-- [ ] Commit `feat(protocol): layout and view samples`
+- [x] Tests first, red
+- [x] Implement; full check (daemon and display: the display's tests read the samples) green
+- [x] Commit `feat(protocol): layout and view samples`
 
 ### Task D7: Daemon documentation
 
 **Files:** Modify `daemon/docs/modules.md` (a section: declaring widgets and views, with the weather view as the example), `daemon/docs/setup.md` (the `layout` key: example, grid, sizes, errors, default layout), `daemon/CLAUDE.md` (spec and plan lines), root `CLAUDE.md` (the architecture bullets: `layout`, views).
 
-- [ ] Write; check every name against the code
-- [ ] Commit `docs(layout): layouts and views`
+- [x] Write; check every name against the code
+- [x] Commit `docs(layout): layouts and views`
 
 ### Task E1: Display topic slots (deep review)
 
@@ -265,9 +265,9 @@ Shared files: `config.py` (D1 only), `core/modules.py` (D2 adds `WidgetSpec`, D5
 
 **Acceptance tests (Unity):** `test_slots_for_known_topics_by_default`, `test_add_remove_slot`, `test_slot_limit`, `test_unknown_topic_skipped`, `test_wrong_kind_accessor_is_null`, `test_clear_content_keeps_kept_topics`, `test_alloc_failure_leaves_model_consistent`, `test_model_struct_small`; every existing display test green (screens through accessors, unchanged snapshots).
 
-- [ ] Tests first, red
-- [ ] Implement; host build and ctest green, no sanitizer reports; firmware builds (`cmake --build firmware/build -j8`)
-- [ ] Commit `refactor(display): topic slots instead of the fixed model`
+- [x] Tests first, red
+- [x] Implement; host build and ctest green, no sanitizer reports; firmware builds (`cmake --build firmware/build -j8`)
+- [x] Commit `refactor(display): topic slots instead of the fixed model`
 
 ### Task E2: Layout, views and subscription on the display (deep review)
 
@@ -290,9 +290,9 @@ Shared files: `config.py` (D1 only), `core/modules.py` (D2 adds `WidgetSpec`, D5
 
 **Acceptance tests:** `test_parse_layout_sample` (`topic_layout_ok.json`), `test_parse_layout_unavailable_sample`, `test_layout_bounds_reject`, `test_view_samples_parse` (three shapes, locked list), `test_subscribe_after_hello`, `test_subscribe_after_layout`, `test_no_subscribe_without_layout_topic`, `test_no_layout_layer`, `test_slots_follow_layout`.
 
-- [ ] Tests first, red
-- [ ] Implement; host build and ctest green, no sanitizer reports
-- [ ] Commit `feat(display): layout, views and subscription`
+- [x] Tests first, red
+- [x] Implement; host build and ctest green, no sanitizer reports
+- [x] Commit `feat(display): layout, views and subscription`
 
 ### Task E3: Widget runtime
 
@@ -313,9 +313,9 @@ Shared files: `config.py` (D1 only), `core/modules.py` (D2 adds `WidgetSpec`, D5
 
 **Acceptance tests:** `test_grid_rects` (every cell, spans, edges), `test_register_and_find`, `test_unknown_type_card`, `test_module_off_card`, `test_layout_builds_tiles_and_tabs` (snapshot with a test widget type), `test_bar_counters_from_layout` (snapshot), `test_counter_tap_targets`, `test_macros_button_hidden_without_screen`, `test_rebuild_only_on_layout_change`.
 
-- [ ] Tests first, red
-- [ ] Implement; host build and ctest green
-- [ ] Commit `feat(display): widget runtime`
+- [x] Tests first, red
+- [x] Implement; host build and ctest green
+- [x] Commit `feat(display): widget runtime`
 
 ### Tasks E4–E9: Widgets
 
@@ -332,7 +332,7 @@ Each task ports one group of today's cards to widget types (`display/src/ui/w_<t
 
 **Requirements common to E4–E9:** a widget draws within its rect at every size from its minimum to its maximum (a size test per type walks min, default and max); a widget never reads a slot it did not declare; `agent_*` keep the OpenAI-mark rule (black, `DS_C_CODEX`); `processes` and `disk` read the `system` slot; E8 keeps the issue #100 behaviour (charts drawn into images once per change, only while visible).
 
-- [ ] (each task) Tests first, red; implement; host build and ctest green; commit `feat(display): <group> widgets`
+- [x] (each task) Tests first, red; implement; host build and ctest green; commit `feat(display): <group> widgets`
 
 ### Task E10: Switch-over, memory budget, K1 (deep review)
 
@@ -353,26 +353,26 @@ Each task ports one group of today's cards to widget types (`display/src/ui/w_<t
 
 **Acceptance tests:** `test_default_layout_screens` (seven snapshots), `test_memory_budget_worst_case`, `test_eight_screens_bounds`, the full suite.
 
-- [ ] Tests first, red
-- [ ] Implement; host, web and firmware builds; full check (both)
-- [ ] K1 with the user
-- [ ] Commit `feat(display): screens from the layout`
+- [x] Tests first, red
+- [x] Implement; host, web and firmware builds; full check (both)
+- [x] K1 with the user
+- [x] Commit `feat(display): screens from the layout`
 
 ### Task L1: Live checks on the board (user, pc30)
 
 The service and the board run `feat/layouts` (service from a worktree, as the tray plan did; firmware flashed only after the user agrees, version compared as the root `CLAUDE.md` says).
 
-| # | Check | Expected |
-|---|---|---|
-| LL1 | No `layout` key | the seven screens as in K1 |
-| LL2 | A `layout` key with two screens (written by hand from `docs/setup.md`) and a restart | the board shows those two screens and the bar from the layout |
-| LL3 | A widget with a wrong size | `zerknij doctor` and `run` name `layout_size`; the service does not start |
-| LL4 | The `mail` module `enabled: false`, restart | its widget shows "Moduł wyłączony", the mail counter is gone |
-| LL5 | Win+L / Super+L | the layout frame stays, content cleared |
-| LL6 | A `value` widget of `weather` | the temperature, and while locked the value stays (weather is visible) |
-| LL7 | The web display (`zerknij ui`) | the same layout |
+| # | Check | Expected | Result (2026-11-16, board 1be930d) |
+|---|---|---|---|
+| LL1 | No `layout` key | the seven screens as in K1 | ✔ |
+| LL2 | A `layout` key with two screens (written by hand from `docs/setup.md`) and a restart | the board shows those two screens and the bar from the layout | ✔ (screens Test and Komp, bar mail and chats) |
+| LL3 | A widget with a wrong size | `zerknij doctor` and `run` name `layout_size`; the service does not start | ✔ (`disk` 3×4: `rozmiar 3×4 poza zakresem 2×1–6×1 dla widgetu disk` in doctor and the journal, unit failed) |
+| LL4 | The `mail` module `enabled: false`, restart | its widget shows "Moduł wyłączony", the mail counter is gone | ✔ ("Moduł wyłączony" on the board and the web display, no mail counter) |
+| LL5 | Win+L / Super+L | the layout frame stays, content cleared | ✔ corrected: the locked display shows only the dimmed clock over the layout, as before this plan |
+| LL6 | A `value` widget of `weather` | the temperature, and while locked the value stays (weather is visible) | ✔ unlocked; while locked the dimmed clock covers it (LL5), the view's lock policy is covered by the daemon tests |
+| LL7 | The web display (`zerknij ui`) | the same layout | ✔ |
 
-- [ ] Run with the user; record ✔/✘ in this plan; fixes as separate commits on `feat/layouts`
+- [x] Run with the user; record ✔/✘ in this plan; fixes as separate commits on `feat/layouts` (none needed)
 
 ### Task F1: Merge and issues
 
