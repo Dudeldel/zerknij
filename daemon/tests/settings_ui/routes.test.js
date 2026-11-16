@@ -59,3 +59,23 @@ test("a wizard's route", () => {
   assert.deepEqual(parseRoute("#/setup/Bad"), { page: "modules" });
   assert.equal(routeHash({ page: "setup", id: "weather" }), "#/setup/weather");
 });
+
+test("the layout route and its errors", () => {
+  assert.deepEqual(parseRoute("#/layout"), { page: "layout" });
+  assert.equal(routeHash({ page: "layout" }), "#/layout");
+  for (const hash of ["#/layout/", "#/layouts", "#/layout/0"]) {
+    assert.deepEqual(parseRoute(hash), { page: "modules" }, hash);
+  }
+  const layoutPages = { core: new Set(["api", "ui", "layout"]), sections: new Set(["weather"]) };
+  const layout = { page: "layout" };
+  for (const path of [["layout"], ["layout", "bar", 1], ["layout", "screens", 0, "widgets", 2, "size"]]) {
+    assert.deepEqual(errorRoute(err(path), layoutPages), layout, path.join("."));
+  }
+  assert.deepEqual(errorRoute(err(["ui", "language"]), layoutPages), { page: "core" });
+  assert.deepEqual(errorRoute(err(["weather", "latitude"]), layoutPages), {
+    page: "module",
+    id: "weather",
+  });
+  assert.deepEqual(routePath(err(["layout", "screens", 0, "name"]), layout), ["screens", 0, "name"]);
+  assert.deepEqual(routePath(err(["layout"]), layout), []);
+});

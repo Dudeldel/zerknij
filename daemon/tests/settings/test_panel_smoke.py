@@ -71,6 +71,20 @@ def test_every_panel_import_is_served(panel: PanelFiles) -> None:
     assert checked > 10
 
 
+def test_gridstack_loads_before_the_panel(panel: PanelFiles) -> None:
+    # The UMD bundle is a classic script (it defines `window.GridStack`), run before the module
+    # script; its stylesheet comes before the panel's, which may override it.
+    html = panel.files[INDEX].body.decode("utf-8")
+    script = '<script src="./vendor/gridstack-all.js"></script>'
+    stylesheet = '<link rel="stylesheet" href="./vendor/gridstack.min.css">'
+    assert script in html and stylesheet in html
+    assert html.index(script) < html.index('<script type="module" src="./app.js"></script>')
+    assert html.index(stylesheet) < html.index('<link rel="stylesheet" href="./style.css">')
+    assert panel.files["vendor/gridstack-all.js"].content_type == "text/javascript"
+    assert panel.files["vendor/gridstack.min.css"].content_type == "text/css"
+    assert "vendor/gridstack-all.js.LICENSE.txt" not in panel.files
+
+
 def test_index_declares_its_own_icon(panel: PanelFiles) -> None:
     # Without it the browser asks the daemon for `/favicon.ico`, which the API guard answers 401.
     html = panel.files[INDEX].body.decode("utf-8")
