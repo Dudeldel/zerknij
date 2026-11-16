@@ -1,7 +1,8 @@
 """The `layout` topic in the assembled daemon (layouts spec §7)."""
 
+import asyncio
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 import pytest
 from pydantic import BaseModel
@@ -10,6 +11,7 @@ from structlog.testing import capture_logs
 from tests.helpers.wait import wait_until
 from tests.test_app import NO_BUS, WEATHER, make_daemon
 from zerknij.app import Daemon
+from zerknij.core import supervisor as supervisor_module
 from zerknij.core.topics import TopicStatus
 from zerknij.layout.config import BAR_COUNTERS, LayoutConfig
 from zerknij.layout.defaults import BAR_TOPICS, DEFAULT_SCREENS
@@ -300,3 +302,37 @@ async def test_reload_failure_keeps_last_layout(
     assert len(failed) == 1
     assert failed[0]["error"] == "RuntimeError"
     assert "secret detail" not in str(logs)
+
+
+class FailingOnce(asyncio.Event):
+    """An event whose first `wait` fails: the source's `run` crashes once after publishing."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.failed = False
+
+    async def wait(self) -> Literal[True]:
+        if not self.failed:
+            self.failed = True
+            raise RuntimeError("crash")
+        return await super().wait()
+
+
+async def test_restarted_run_publishes_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(supervisor_module, "EVENT_RESTART_MIN_S", 0.01)
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER)
+    reloaded = FailingOnce()
+    monkeypatch.setattr(daemon.layout_source, "_reloaded", reloaded)
+    try:
+        daemon.supervisor.start()
+        try:
+            await wait_until(lambda: reloaded.failed)
+            # The supervisor marked the crash; the restarted run publishes the same layout again.
+            await wait_until(lambda: screen_names(daemon) is not None)
+        finally:
+            await daemon.supervisor.stop()
+    finally:
+        daemon.db.close()
+    assert (screen_names(daemon) or [""])[0] == "Start"

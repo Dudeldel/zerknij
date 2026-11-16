@@ -15,6 +15,7 @@ from tests.settings.conftest import Api, OpenApi
 from tests.test_app import NO_BUS, WEATHER, private_bus_platform
 from zerknij.app import Daemon
 from zerknij.core.topics import TopicStatus
+from zerknij.layout.config import LayoutConfig
 from zerknij.layout.model import LayoutData
 from zerknij.settings import restart as restart_module
 from zerknij.settings.api import CONFIG_PATH
@@ -112,7 +113,8 @@ async def test_layout_only_save_reloads(open_api: OpenApi, config_dir: Path) -> 
     await wait_until(lambda: screen_names(api.daemon) == ["Moje"])
     await settled()
     assert service.restarts == 0
-    # The API runs with the new layout: the next layout-only save is compared with it.
+    # The API's copy of the running config follows the reload.
+    assert api.daemon.settings_api._config.layout == LayoutConfig.model_validate(LAYOUT)
     assert await put(api, running_config(layout=OTHER_LAYOUT)) == {
         "ok": True,
         "restart": "reloaded",
@@ -162,6 +164,22 @@ async def test_pending_change_restarts(open_api: OpenApi, config_dir: Path) -> N
     assert await put(api, other) == {"ok": True, "restart": "manual"}
     # Only `layout` differs from the file, but the weather change still waits for a restart.
     assert await put(api, {**other, "layout": LAYOUT}) == {"ok": True, "restart": "manual"}
+    await settled()
+    assert (screen_names(api.daemon) or [""])[0] == "Start"
+
+
+async def test_pending_secret_change_restarts(open_api: OpenApi, config_dir: Path) -> None:
+    api, _service = await start(open_api, config_dir, mode="manual")
+    secret = {
+        "section": "atlassian",
+        "path": ["jira", "api_token"],
+        "op": "set",
+        "value": "new-token",
+    }
+    assert await put(api, running_config(), [secret]) == {"ok": True, "restart": "manual"}
+    # The config differs from the running one only in `layout`, but the daemon still runs the old
+    # secret: the save waits for a restart too.
+    assert await put(api, running_config(layout=LAYOUT)) == {"ok": True, "restart": "manual"}
     await settled()
     assert (screen_names(api.daemon) or [""])[0] == "Start"
 

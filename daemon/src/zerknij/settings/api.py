@@ -10,11 +10,11 @@
   `{ok: true, restart: "restarting" | "reloaded" | "manual" | "none"}`; the restart (`restart.py`)
   is scheduled only after the response is written. `restarting` also carries the answering
   daemon's `instance`, so the panel waits for another one (not for one that differs from what it
-  read at load). `reloaded` (layout editor spec §6): the secrets were not replaced and the saved
-  config differs from the one the daemon runs with only in `layout`, so the new layout was handed
-  to the layout source and nothing restarts (in `manual` mode too). A stale revision is 409
-  `config_changed`, validation errors 400 `{ok: false, errors}`, a failed write 500
-  `write_failed` (constant texts).
+  read at load). `reloaded` (layout editor spec §6): no save replaced the secrets since the start
+  and the saved config differs from the one the daemon runs with only in `layout`, so the new
+  layout was handed to the layout source and nothing restarts (in `manual` mode too). A stale
+  revision is 409 `config_changed`, validation errors 400 `{ok: false, errors}`, a failed write
+  500 `write_failed` (constant texts).
 - `GET /api/v1/settings/status` (S14): the last status report (`status.py`), or
   `{checked_at: null}` before the first run; `POST` runs the checks (or joins the run in progress)
   and returns the new report.
@@ -219,6 +219,9 @@ class SettingsApi:
         self._request_stop = request_stop
         self._request_restart = request_restart
         self._reload_layout = reload_layout
+        # A written save replaced `secrets.yaml` since the start: the daemon runs older secrets, so
+        # no later save is layout-only either (it waits for the restart, plan note 9).
+        self._secrets_pending = False
         self.status = status
         self._writer = SettingsWriter(
             config_path, secrets_path, sections=[module.section for module in self._modules]
@@ -515,15 +518,16 @@ class SettingsApi:
             return web.json_response({"ok": False, "errors": payload}, status=400)
         if not result.changed:
             return web.json_response({"ok": True, "restart": "none"})
+        self._secrets_pending |= result.secrets_changed
         saved = result.config
         if (
             self._reload_layout is not None
             and saved is not None
-            and not result.secrets_changed
+            and not self._secrets_pending
             and layout_only(self._config, saved)
         ):
             self._reload_layout(saved.layout)
-            # The running config from now on: the next save is compared with this layout.
+            # Keeps the API's copy of the running config accurate.
             self._config = self._config.model_copy(update={"layout": saved.layout})
             log.info("settings_layout_reloaded")
             return web.json_response({"ok": True, "restart": "reloaded"})
