@@ -178,7 +178,9 @@ class Daemon:
         # `health`, and kept in step with their sources from here on (also through `restore`).
         self.views = ViewPublisher(self.store, self.catalog, self.registry, clock=self.clock)
         # The layout reads the registered topics, views included: after both, before `health`.
-        self.supervisor.add(LayoutSource(config.layout, self.catalog, self.store))
+        # A layout-only save of the settings panel reloads it (`reload_layout` below).
+        self.layout_source = LayoutSource(config.layout, self.catalog, self.store)
+        self.supervisor.add(self.layout_source)
 
         daemon_info = DaemonHealth(version=__version__, started_at=self.clock.now())
         self.supervisor.add(
@@ -251,6 +253,7 @@ class Daemon:
                 disabled=self._disabled_reason,
             ),
             firmware=self.flasher is not None,
+            reload_layout=self.layout_source.reload,
         )
         self.server = ApiServer(
             self.hub,

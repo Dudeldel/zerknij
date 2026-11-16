@@ -7,11 +7,14 @@
 - `POST /api/v1/settings/validate`: the posted config and the secrets file with the posted changes
   applied in memory, checked as the daemon checks them at start (only `secrets.yaml` is read).
 - `PUT /api/v1/settings/config` (S11): the same check, then both files written (`save.py`) and
-  `{ok: true, restart: "restarting" | "manual" | "none"}`; the restart (`restart.py`) is scheduled
-  only after the response is written. `restarting` also carries the answering daemon's `instance`,
-  so the panel waits for another one (not for one that differs from what it read at load). A
-  stale revision is 409 `config_changed`, validation errors 400 `{ok: false, errors}`, a failed
-  write 500 `write_failed` (constant texts).
+  `{ok: true, restart: "restarting" | "reloaded" | "manual" | "none"}`; the restart (`restart.py`)
+  is scheduled only after the response is written. `restarting` also carries the answering
+  daemon's `instance`, so the panel waits for another one (not for one that differs from what it
+  read at load). `reloaded` (layout editor spec §6): no save replaced the secrets since the start
+  and the saved config differs from the one the daemon runs with only in `layout`, so the new
+  layout was handed to the layout source and nothing restarts (in `manual` mode too). A stale
+  revision is 409 `config_changed`, validation errors 400 `{ok: false, errors}`, a failed write
+  500 `write_failed` (constant texts).
 - `GET /api/v1/settings/status` (S14): the last status report (`status.py`), or
   `{checked_at: null}` before the first run; `POST` runs the checks (or joins the run in progress)
   and returns the new report.
@@ -58,6 +61,7 @@ from zerknij.core.model import FieldError, Strict
 from zerknij.core.modules import Module
 from zerknij.core.sections import SectionSpec
 from zerknij.i18n import load_texts
+from zerknij.layout.config import LayoutConfig
 from zerknij.modules.macros import MACRO_LOOK
 from zerknij.platform.service import ServiceInstaller
 from zerknij.settings.core_setup import core_setups
@@ -69,7 +73,7 @@ from zerknij.settings.files import (
     read_raw_secrets,
 )
 from zerknij.settings.payload import MASK, mask_text, strict_loads
-from zerknij.settings.restart import Restarter
+from zerknij.settings.restart import Restarter, layout_only
 from zerknij.settings.save import (
     CONFIG_CHANGED_MESSAGE,
     WRITE_FAILED_MESSAGE,
@@ -198,9 +202,11 @@ class SettingsApi:
         request_restart: Callable[[], None] | None = None,
         wizard_env: WizardEnv,
         firmware: bool = False,
+        reload_layout: Callable[[LayoutConfig | None], None] | None = None,
     ) -> None:
         """`firmware`: the daemon can flash the installer's firmware (the board wizard's firmware
-        steps)."""
+        steps). `reload_layout`: hands a new `layout` key to the running layout source (a
+        layout-only save then answers `reloaded`; without it every written save restarts)."""
         self._modules = tuple(modules)
         self._config = config
         self._resolution = resolution
@@ -212,6 +218,10 @@ class SettingsApi:
         self.instance = instance
         self._request_stop = request_stop
         self._request_restart = request_restart
+        self._reload_layout = reload_layout
+        # A written save replaced `secrets.yaml` since the start: the daemon runs older secrets, so
+        # no later save is layout-only either (it waits for the restart, plan note 9).
+        self._secrets_pending = False
         self.status = status
         self._writer = SettingsWriter(
             config_path, secrets_path, sections=[module.section for module in self._modules]
@@ -508,6 +518,19 @@ class SettingsApi:
             return web.json_response({"ok": False, "errors": payload}, status=400)
         if not result.changed:
             return web.json_response({"ok": True, "restart": "none"})
+        self._secrets_pending |= result.secrets_changed
+        saved = result.config
+        if (
+            self._reload_layout is not None
+            and saved is not None
+            and not self._secrets_pending
+            and layout_only(self._config, saved)
+        ):
+            self._reload_layout(saved.layout)
+            # Keeps the API's copy of the running config accurate.
+            self._config = self._config.model_copy(update={"layout": saved.layout})
+            log.info("settings_layout_reloaded")
+            return web.json_response({"ok": True, "restart": "reloaded"})
         restarter = await self._get_restarter()
         if restarter.mode() == "manual":
             return web.json_response({"ok": True, "restart": "manual"})

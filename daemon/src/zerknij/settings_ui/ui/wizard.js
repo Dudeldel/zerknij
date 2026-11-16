@@ -46,7 +46,7 @@ import { Field, SecretFieldAt } from "./fields.js";
 import { html } from "./html.js";
 
 const OK = { ok: true, lines: [], draft: {}, values: [] };
-const SAVED = new Set(["restarting", "manual", "none"]);
+const SAVED = new Set(["restarting", "reloaded", "manual", "none"]);
 const NO_PATHS = new Set();
 
 const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);

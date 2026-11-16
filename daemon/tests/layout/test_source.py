@@ -1,18 +1,22 @@
 """The `layout` topic in the assembled daemon (layouts spec §7)."""
 
+import asyncio
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 import pytest
+from pydantic import BaseModel
 from structlog.testing import capture_logs
 
 from tests.helpers.wait import wait_until
 from tests.test_app import NO_BUS, WEATHER, make_daemon
 from zerknij.app import Daemon
+from zerknij.core import supervisor as supervisor_module
 from zerknij.core.topics import TopicStatus
-from zerknij.layout.config import BAR_COUNTERS
+from zerknij.layout.config import BAR_COUNTERS, LayoutConfig
 from zerknij.layout.defaults import BAR_TOPICS, DEFAULT_SCREENS
 from zerknij.layout.model import BarKind, LayoutData
+from zerknij.layout.resolve import resolve
 
 pytestmark = pytest.mark.linux_only
 
@@ -163,3 +167,172 @@ async def test_resolve_failure_publishes_nothing(
 def test_bar_topics_match_bar_counters() -> None:
     assert tuple(BAR_TOPICS) == BAR_COUNTERS
     assert set(get_args(BarKind)) == {*BAR_COUNTERS, "counter"}
+
+
+# --- reload (layout editor spec §6) ---------------------------------------------------------------
+
+
+def own_layout() -> LayoutConfig:
+    return LayoutConfig.model_validate(OWN_LAYOUT)
+
+
+def published(daemon: Daemon) -> LayoutData | None:
+    """The `layout` topic's data while it is `ok`, else None."""
+    state = daemon.store.get("layout")
+    if state is None or state.status != TopicStatus.OK or state.data is None:
+        return None
+    return LayoutData.model_validate(state.data)
+
+
+def screen_names(daemon: Daemon) -> list[str] | None:
+    data = published(daemon)
+    return None if data is None else [screen.name for screen in data.screens]
+
+
+async def test_reload_publishes_new_layout(tmp_path: Path) -> None:
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER)
+    try:
+        daemon.supervisor.start()
+        try:
+            await wait_until(lambda: screen_names(daemon) is not None)
+            assert (screen_names(daemon) or [])[0] == "Start"
+            daemon.layout_source.reload(own_layout())
+            await wait_until(lambda: screen_names(daemon) == ["Moje"])
+            # Back to the composed default (the key removed).
+            daemon.layout_source.reload(None)
+            await wait_until(lambda: (screen_names(daemon) or [""])[0] == "Start")
+        finally:
+            await daemon.supervisor.stop()
+    finally:
+        daemon.db.close()
+
+
+async def test_reload_same_layout_publishes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    resolved: list[LayoutData] = []
+
+    def counting(*args: Any, **kwargs: Any) -> LayoutData:
+        data = resolve(*args, **kwargs)
+        resolved.append(data)
+        return data
+
+    monkeypatch.setattr("zerknij.layout.source.resolve", counting)
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER, layout=OWN_LAYOUT)
+    publish = daemon.store.publish
+    layouts: list[BaseModel] = []
+
+    def recording(name: str, data: BaseModel) -> None:
+        if name == "layout":
+            layouts.append(data)
+        publish(name, data)
+
+    monkeypatch.setattr(daemon.store, "publish", recording)
+    try:
+        daemon.supervisor.start()
+        try:
+            await wait_until(lambda: len(resolved) == 1 and len(layouts) == 1)
+            # An equal config (another object) resolves to the same layout: not published again.
+            daemon.layout_source.reload(own_layout())
+            await wait_until(lambda: len(resolved) == 2)
+        finally:
+            await daemon.supervisor.stop()
+    finally:
+        daemon.db.close()
+    assert resolved[0] == resolved[1]
+    assert len(layouts) == 1
+
+
+async def test_reload_marks_disabled_module_widget(tmp_path: Path) -> None:
+    # No `weather` section: the reloaded layout's weather widget stays and says why.
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db")
+    try:
+        daemon.supervisor.start()
+        try:
+            await wait_until(lambda: screen_names(daemon) is not None)
+            daemon.layout_source.reload(own_layout())
+            await wait_until(lambda: screen_names(daemon) == ["Moje"])
+        finally:
+            await daemon.supervisor.stop()
+        data = published(daemon)
+    finally:
+        daemon.db.close()
+    assert data is not None
+    widget = data.screens[0].widgets[0]
+    assert (widget.type, widget.available, widget.reason) == ("weather_now", False, "module_off")
+    assert "weather" not in data.topics
+
+
+async def test_reload_before_first_run_is_used(tmp_path: Path) -> None:
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER)
+    try:
+        daemon.layout_source.reload(own_layout())
+        data = await layout_of(daemon)
+    finally:
+        daemon.db.close()
+    assert [screen.name for screen in data.screens] == ["Moje"]
+
+
+async def test_reload_failure_keeps_last_layout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: Any, **kwargs: Any) -> LayoutData:
+        raise RuntimeError("secret detail")
+
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER)
+    try:
+        daemon.supervisor.start()
+        try:
+            await wait_until(lambda: screen_names(daemon) is not None)
+            before = daemon.store.get("layout")
+            with monkeypatch.context() as patch, capture_logs() as logs:
+                patch.setattr("zerknij.layout.source.resolve", broken)
+                daemon.layout_source.reload(own_layout())
+                await wait_until(lambda: any(entry["event"] == "layout_failed" for entry in logs))
+            after = daemon.store.get("layout")
+            # The source keeps running: the next reload is published.
+            daemon.layout_source.reload(own_layout())
+            await wait_until(lambda: screen_names(daemon) == ["Moje"])
+        finally:
+            await daemon.supervisor.stop()
+    finally:
+        daemon.db.close()
+    assert before is not None and after == before
+    failed = [entry for entry in logs if entry["event"] == "layout_failed"]
+    assert len(failed) == 1
+    assert failed[0]["error"] == "RuntimeError"
+    assert "secret detail" not in str(logs)
+
+
+class FailingOnce(asyncio.Event):
+    """An event whose first `wait` fails: the source's `run` crashes once after publishing."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.failed = False
+
+    async def wait(self) -> Literal[True]:
+        if not self.failed:
+            self.failed = True
+            raise RuntimeError("crash")
+        return await super().wait()
+
+
+async def test_restarted_run_publishes_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(supervisor_module, "EVENT_RESTART_MIN_S", 0.01)
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER)
+    reloaded = FailingOnce()
+    monkeypatch.setattr(daemon.layout_source, "_reloaded", reloaded)
+    try:
+        daemon.supervisor.start()
+        try:
+            await wait_until(lambda: reloaded.failed)
+            # The supervisor marked the crash; the restarted run publishes the same layout again.
+            await wait_until(lambda: screen_names(daemon) is not None)
+        finally:
+            await daemon.supervisor.stop()
+    finally:
+        daemon.db.close()
+    assert (screen_names(daemon) or [""])[0] == "Start"
