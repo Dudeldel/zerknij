@@ -53,7 +53,35 @@ const widgets = (layout, screen = 0) => layout.screens[screen].widgets;
 test("the fixture is an editor payload over the whole widget table", () => {
   assert.deepEqual(catalog.grid, GRID);
   assert.deepEqual(catalog.limits, LIMITS);
-  assert.equal(catalog.widgets.length, 24);
+  // The plan's table "Widget icons and names": every type with its icon.
+  const icons = {
+    meeting_next: "event",
+    meetings_today: "calendar_month",
+    tasks: "task_alt",
+    weather_now: "cloud",
+    weather_hours: "schedule",
+    mail: "mail",
+    chats: "forum",
+    messenger: "chat",
+    jira: "confirmation_number",
+    bitbucket: "merge",
+    agent_usage: "monitoring",
+    agent_sessions: "smart_toy",
+    cpu: "memory",
+    memory: "database",
+    temperature: "monitoring",
+    network: "language",
+    disk: "folder",
+    processes: "terminal",
+    player: "music_note",
+    mic: "mic",
+    macros: "bolt",
+    list: "description",
+    value: "star",
+    counter: "receipt_long",
+  };
+  assert.equal(catalog.widgets.length, Object.keys(icons).length);
+  assert.deepEqual(Object.fromEntries(catalog.widgets.map((w) => [w.type, w.icon])), icons);
   assert.ok(catalog.widgets.some((w) => w.module === "mic" && !w.available));
   assert.ok(catalog.bar.some((b) => typeof b.entry === "object" && b.entry.counter === "weather"));
   assert.ok(parseLayout(catalog.default).layout);
@@ -208,6 +236,9 @@ test("remove and set option keep the yaml shape", () => {
   assert.equal(removeWidget(layout, 0, 9), layout);
   const whatsapp = setOption(layout, 0, 2, "app", "whatsapp");
   assert.deepEqual(widgets(whatsapp)[2].options, { app: "whatsapp" });
+  // Setting an option keeps the options' order.
+  const two = setOption(setOption(layout, 0, 2, "extra", 1), 0, 2, "app", "whatsapp");
+  assert.deepEqual(Object.keys(widgets(two)[2].options), ["app", "extra"]);
   // Unset: the option goes, and `options` with its last one.
   for (const empty of [null, undefined, ""]) {
     const unset = setOption(layout, 0, 2, "app", empty);
@@ -268,7 +299,7 @@ test("move screen", () => {
   assert.deepEqual(names(moveScreen(layout, 0, 2)), ["Druga", "Ekran 1", "Start"]);
   assert.deepEqual(names(moveScreen(layout, 2, 0)), ["Ekran 1", "Start", "Druga"]);
   assert.equal(moveScreen(layout, 0, 2).screens[2], layout.screens[0]);
-  for (const [from, to] of [[0, 3], [-1, 0], [3, 0], [0.5, 1]]) {
+  for (const [from, to] of [[0, 3], [-1, 0], [3, 0], [0.5, 1], [1, 1]]) {
     assert.equal(moveScreen(layout, from, to), layout);
   }
 });
@@ -285,6 +316,7 @@ test("bar up to 6 without duplicates", () => {
   assert.deepEqual(addBarEntry(layout, { counter: "other" }), { refused: "bar" });
   assert.deepEqual(moveBarEntry(layout, 2, 0).bar.slice(0, 3), [{ counter: "weather" }, "mail", "chats"]);
   assert.equal(moveBarEntry(layout, 0, 6), layout);
+  assert.equal(moveBarEntry(layout, 2, 2), layout);
   const removed = removeBarEntry(layout, 2);
   assert.deepEqual(removed.bar, ["mail", "chats", "jira", "bitbucket", "messengers"]);
   assert.equal(removeBarEntry(layout, 6), layout);

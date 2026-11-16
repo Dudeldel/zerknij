@@ -2,8 +2,8 @@
 // file (`bar`, `screens`, each screen `name`, `icon`, `color` only when set, `widgets`, each widget
 // `type`, `at`, `size`, `options` only when non-empty). No DOM and no framework; every function
 // returns a new value and leaves its input as it is, or returns a refusal `{refused: <reason>}`
-// (`outside`, `overlap`, `size`, `screens`, `bar`, `duplicate`). An index outside its list leaves
-// the layout itself.
+// (`outside`, `overlap`, `size`, `screens`, `bar`, `duplicate`). An index outside its list returns
+// the layout unchanged.
 //
 // `catalog` is the editor payload (`GET /api/v1/settings/layout`): the composed `default` layout,
 // the `widgets` (type, `min`, `max`, `available`, `options` with their `values` and `default`) and
@@ -81,12 +81,12 @@ const collides = (widgets, place, skip) =>
   widgets.some((widget, index) => index !== skip && overlaps(widget, place));
 
 function withWidgets(layout, screen, widgets) {
-  const screens = layout.screens.map((s, at) => (at === screen ? { ...s, widgets } : s));
+  const screens = layout.screens.map((s, i) => (i === screen ? { ...s, widgets } : s));
   return { ...layout, screens };
 }
 
 function withWidget(layout, screen, index, widget) {
-  const widgets = layout.screens[screen].widgets.map((w, at) => (at === index ? widget : w));
+  const widgets = layout.screens[screen].widgets.map((w, i) => (i === index ? widget : w));
   return withWidgets(layout, screen, widgets);
 }
 
@@ -137,7 +137,7 @@ export function resizeWidget(layout, screen, index, size, catalog) {
 
 export function removeWidget(layout, screen, index) {
   if (widgetAt(layout, screen, index) === null) return layout;
-  const widgets = layout.screens[screen].widgets.filter((_, at) => at !== index);
+  const widgets = layout.screens[screen].widgets.filter((_, i) => i !== index);
   return withWidgets(layout, screen, widgets);
 }
 
@@ -147,9 +147,9 @@ export function setOption(layout, screen, index, name, value) {
   const widget = widgetAt(layout, screen, index);
   if (widget === null) return layout;
   const current = isPlain(widget.options) ? widget.options : {};
-  const options = Object.fromEntries(Object.entries(current).filter(([key]) => key !== name));
-  if (!unset(value)) options[name] = value;
-  const { options: dropped, ...rest } = widget;
+  const { [name]: dropped, ...others } = current;
+  const options = unset(value) ? others : { ...current, [name]: value };
+  const { options: previous, ...rest } = widget;
   const next = Object.keys(options).length > 0 ? { ...rest, options } : rest;
   return withWidget(layout, screen, index, next);
 }
@@ -182,6 +182,7 @@ export function widgetState(layout, screen, index, catalog) {
 
 function moved(list, from, to) {
   if (!inRange(list, from) || !inRange(list, to)) return null;
+  if (from === to) return list;
   const copy = [...list];
   copy.splice(to, 0, ...copy.splice(from, 1));
   return copy;
@@ -200,12 +201,12 @@ export function addScreen(layout, nameFor) {
 export function removeScreen(layout, index) {
   if (!inRange(layout.screens, index)) return layout;
   if (layout.screens.length <= 1) return refused("screens");
-  return { ...layout, screens: layout.screens.filter((_, at) => at !== index) };
+  return { ...layout, screens: layout.screens.filter((_, i) => i !== index) };
 }
 
 export function moveScreen(layout, from, to) {
   const screens = moved(layout.screens, from, to);
-  return screens === null ? layout : { ...layout, screens };
+  return screens === null || screens === layout.screens ? layout : { ...layout, screens };
 }
 
 // Sets the screen's `name`, `icon` and `color` given in `changes` (a color unset drops it); the
@@ -218,7 +219,7 @@ export function setScreen(layout, index, changes) {
   }
   const { name, icon, color, widgets, ...others } = merged;
   const screen = { name, icon, ...(unset(color) ? {} : { color }), widgets, ...others };
-  return { ...layout, screens: layout.screens.map((s, at) => (at === index ? screen : s)) };
+  return { ...layout, screens: layout.screens.map((s, i) => (i === index ? screen : s)) };
 }
 
 // --- the bar -----------------------------------------------------------------------------------
@@ -243,12 +244,12 @@ export function addBarEntry(layout, entry) {
 
 export function removeBarEntry(layout, index) {
   if (!inRange(layout.bar, index)) return layout;
-  return { ...layout, bar: layout.bar.filter((_, at) => at !== index) };
+  return { ...layout, bar: layout.bar.filter((_, i) => i !== index) };
 }
 
 export function moveBarEntry(layout, from, to) {
   const bar = moved(layout.bar, from, to);
-  return bar === null ? layout : { ...layout, bar };
+  return bar === null || bar === layout.bar ? layout : { ...layout, bar };
 }
 
 // --- errors ------------------------------------------------------------------------------------
