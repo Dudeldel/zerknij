@@ -30,14 +30,14 @@ import copy
 import os
 import threading
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 import structlog
 import yaml
 
-from zerknij.config import config_version_error, known_sections, validate_config_raw
+from zerknij.config import Config, config_version_error, known_sections, validate_config_raw
 from zerknij.config_files import dump_yaml, sync_dir, write_temp
 from zerknij.config_migration import CONFIG_VERSION, migrate_secrets_1_to_2
 from zerknij.core.model import FieldError
@@ -146,6 +146,16 @@ def validate_files(
 ) -> list[FieldError]:
     """Every error of the config and the secrets, as the daemon checks them at start; the secrets'
     errors (missing required ones included) go under `secrets`."""
+    return _validate(raw_config, raw_secrets, sections=sections)[1]
+
+
+def _validate(
+    raw_config: Mapping[str, Any],
+    raw_secrets: Mapping[str, Any],
+    *,
+    sections: Sequence[SectionSpec[Any, Any]],
+) -> tuple[Config | None, list[FieldError]]:
+    """`validate_files` with the validated config (None when there are errors)."""
     config, errors = validate_config_raw(raw_config, sections=sections)
     secrets_specs = [spec for spec in sections if spec.secrets_model is not None]
     secrets, secrets_errors = validate_secrets_raw(raw_secrets, specs=secrets_specs)
@@ -153,7 +163,7 @@ def validate_files(
     if config is not None and secrets is not None:
         missing = missing_secrets(config, secrets, specs=secrets_specs)
         errors += [_prefixed(error) for error in missing]
-    return errors
+    return (None, errors) if errors else (config, errors)
 
 
 def _prefixed(error: FieldError) -> FieldError:
@@ -162,9 +172,15 @@ def _prefixed(error: FieldError) -> FieldError:
 
 @dataclass(frozen=True)
 class Saved:
-    """The save went through; `changed` is False when nothing had to be written."""
+    """The save went through; `changed` is False when nothing had to be written.
+
+    With `changed`, `config` is the validated config that was written (not compared: results are
+    compared by what was written) and `secrets_changed` says whether `secrets.yaml` was replaced.
+    """
 
     changed: bool
+    config: Config | None = field(default=None, compare=False)
+    secrets_changed: bool = False
 
 
 @dataclass(frozen=True)
@@ -258,8 +274,8 @@ class SettingsWriter:
         changes = [c for c in secret_changes if c.op == "remove" or c.value]
         secrets_v2 = apply_secret_changes(v2_secrets(current_secrets), changes)
         secrets_out = _version_first(secrets_v2, secrets_v2.get("version", CONFIG_VERSION))
-        errors = validate_files(config_out, secrets_out, sections=self._sections)
-        if errors:
+        config, errors = _validate(config_out, secrets_out, sections=self._sections)
+        if config is None:
             return Rejected(errors)
 
         config_data = _dump(config_path, config_out)
@@ -287,7 +303,11 @@ class SettingsWriter:
             "settings_saved",
             files=[replace.path.name for replace in replaces],
         )
-        return Saved(changed=True)
+        return Saved(
+            changed=True,
+            config=config,
+            secrets_changed=any(replace.path == secrets_path for replace in replaces),
+        )
 
 
 def _version_first(raw: Mapping[str, Any], version: Any) -> dict[str, Any]:

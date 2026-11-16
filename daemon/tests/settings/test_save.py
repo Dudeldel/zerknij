@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from tests.settings.conftest import Api, OpenApi
+from zerknij.layout.config import LayoutConfig
 from zerknij.settings import save as save_module
 from zerknij.settings.api import CONFIG_PATH
 from zerknij.settings.files import SettingsFileError, revision
@@ -134,7 +135,7 @@ def test_writes_both_files_atomically_with_backups(files: Files) -> None:
     files.write(secrets=SECRETS_TEXT)
     before = files.snapshot()
     result = files.save(with_jira(10.0), [token("new-token")])
-    assert result == Saved(changed=True)
+    assert result == Saved(changed=True, secrets_changed=True)
     assert files.loaded(files.config) == with_jira(10.0)
     assert files.config.read_text(encoding="utf-8").startswith("version: 2\n")
     secrets = files.loaded(files.secrets)
@@ -166,7 +167,7 @@ def test_backups_overwritten_and_0600(files: Files, tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.write_text("keep\n", encoding="utf-8")
     files.backup(files.secrets).symlink_to(outside)
-    assert files.save(with_jira(1.0), [token("first")]) == Saved(changed=True)
+    assert files.save(with_jira(1.0), [token("first")]) == Saved(changed=True, secrets_changed=True)
     for path, original in ((files.config, CONFIG_TEXT), (files.secrets, SECRETS_TEXT)):
         backup = files.backup(path)
         assert not backup.is_symlink()
@@ -174,7 +175,9 @@ def test_backups_overwritten_and_0600(files: Files, tmp_path: Path) -> None:
         assert _mode(backup) == 0o600
     assert outside.read_text(encoding="utf-8") == "keep\n"
     first_config, first_secrets = files.config.read_bytes(), files.secrets.read_bytes()
-    assert files.save(with_jira(2.0), [token("second")]) == Saved(changed=True)
+    assert files.save(with_jira(2.0), [token("second")]) == Saved(
+        changed=True, secrets_changed=True
+    )
     assert files.backup(files.config).read_bytes() == first_config
     assert files.backup(files.secrets).read_bytes() == first_secrets
     assert _mode(files.backup(files.config)) == 0o600
@@ -191,7 +194,9 @@ def test_config_mode_kept_secrets_0600(files: Files, monkeypatch: pytest.MonkeyP
         return real(directory, name, data, mode)
 
     monkeypatch.setattr(save_module, "write_temp", spy)
-    assert files.save(with_jira(), [token("t"), change_email()]) == Saved(changed=True)
+    assert files.save(with_jira(), [token("t"), change_email()]) == Saved(
+        changed=True, secrets_changed=True
+    )
     assert _mode(files.config) == 0o640
     assert _mode(files.secrets) == 0o600
     assert _mode(files.backup(files.config)) == 0o600
@@ -231,7 +236,7 @@ def test_remove_deletes_secret_and_empty_parents(files: Files) -> None:
     bitbucket = "  bitbucket:\n    email: b@example.com\n    api_token: bb-token\n"
     files.write(secrets=SECRETS_TEXT + bitbucket)
     removals = [remove("atlassian", "jira", "api_token"), remove("atlassian", "jira", "email")]
-    assert files.save(weather(), removals) == Saved(changed=True)
+    assert files.save(weather(), removals) == Saved(changed=True, secrets_changed=True)
     assert files.loaded(files.secrets)["atlassian"] == {
         "bitbucket": {"email": "b@example.com", "api_token": "bb-token"}
     }
@@ -239,7 +244,7 @@ def test_remove_deletes_secret_and_empty_parents(files: Files) -> None:
         remove("atlassian", "bitbucket", "email"),
         remove("atlassian", "bitbucket", "api_token"),
     ]
-    assert files.save(weather(), removals) == Saved(changed=True)
+    assert files.save(weather(), removals) == Saved(changed=True, secrets_changed=True)
     assert files.loaded(files.secrets) == {"version": 2}
     assert apply_secret_changes({"a": {"j": {"t": "v"}}, "b": 1}, [remove("a", "j", "t")]) == {
         "b": 1
@@ -462,7 +467,7 @@ def test_failure_at_each_write_step_leaves_files_consistent(
         assert _mode(backup) == 0o600
     monkeypatch.undo()
     # The writer is usable again: the next save goes through.
-    assert files.save(with_jira(10.0), [token("t")]) == Saved(changed=True)
+    assert files.save(with_jira(10.0), [token("t")]) == Saved(changed=True, secrets_changed=True)
 
 
 def test_rollback_needs_no_new_write(files: Files, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -692,5 +697,9 @@ def test_panel_save_keeps_layout(files: Files) -> None:
     files.write(config=yaml.safe_dump({**weather(), "layout": LAYOUT}))
     # The panel shows no form for the layout; its save sends the key as it read it.
     assert "layout" not in section_schema(core_model())["properties"]
-    assert files.save({**weather(10.0), "layout": LAYOUT}) == Saved(changed=True)
+    saved = files.save({**weather(10.0), "layout": LAYOUT})
+    assert saved == Saved(changed=True)
     assert files.loaded(files.config) == {**weather(10.0), "layout": LAYOUT}
+    # The result carries the validated config that was written.
+    assert isinstance(saved, Saved) and saved.config is not None
+    assert saved.config.layout == LayoutConfig.model_validate(LAYOUT)
