@@ -1,4 +1,4 @@
-"""Vendored Preact and htm: verbatim files, and every import resolvable in the browser."""
+"""Vendored Preact, htm and gridstack: verbatim files, and every import resolvable in the browser."""
 
 import hashlib
 import json
@@ -19,6 +19,14 @@ VENDORED = {
     "vendor/LICENSE-preact.txt": "1fe6958409c8c257a70c587a18b6f7f412b179b456630790d30b2ec9a8e4b7d4",
     "vendor/htm.module.js": "ab33dd3f38059b9be4d5f5350128eefb2356639c4e0bbe9d9e8b3ba75847e9e4",
     "vendor/LICENSE-htm.txt": "740725f7252e750af735d0028cc534970772f513331e9f68150fede8fb3ce00f",
+    "vendor/gridstack-all.js": "27ae971fd981c0341affc051c793d7e5417f4a785bbfef7dd88ff7f1139d8dcf",
+    "vendor/gridstack-all.js.LICENSE.txt": (
+        "8cde80b1402a3509cbc74e8cc68d3419b842bcdb9cd68d0163e61cebee9b1e45"
+    ),
+    "vendor/gridstack.min.css": "74efc82159c5e8d28cb2cebd9f912be9d728bb07fa83896a6b62f4a843207126",
+    "vendor/LICENSE-gridstack.txt": (
+        "28d28a6e0b5c6ebca8759b162a644c31cea28aab591060c0d95c7737d8456764"
+    ),
     # Not from npm: `LICENSE` of google/material-design-icons at the icons' commit (see LICENSES.md).
     "vendor/LICENSE-material-symbols.txt": (
         "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
@@ -27,6 +35,7 @@ VENDORED = {
 INTEGRITY = {
     "preact-10.29.8.tgz": "sha512-ej2aVZ+vZ8WO7tvlQWRM9N63A0KzF9q4mWJfDUHgYaIofWY9hu74QdnQrjoPMmZi2/nZ5gN0bJCQF49xQqx09Q==",
     "htm-3.1.1.tgz": "sha512-983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==",
+    "gridstack-14.0.0.tgz": "sha512-jkoGugExoCUHNbC3IMQEHUtf3+quii8BI+tTsP8h0bpHjf3Jr3KdCUbHpmqGz3VVHEb5tqciL6foBLum8/32FQ==",
 }
 # Static `import … from "x"`, `export … from "x"`, `import "x"` and `import("x")`, minified too.
 SPECIFIER = re.compile(r"""(?:\bimport|\bfrom)\s*\(?\s*["']([^"']+)["']""")

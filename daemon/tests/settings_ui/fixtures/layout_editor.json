@@ -1,0 +1,530 @@
+{
+  "default": {
+    "bar": [
+      "mail",
+      "chats",
+      "messengers",
+      "jira",
+      "bitbucket"
+    ],
+    "screens": [
+      {
+        "name": "Start",
+        "icon": "schedule",
+        "color": "orange",
+        "widgets": [
+          {
+            "type": "meeting_next",
+            "at": [0, 0],
+            "size": [3, 2]
+          },
+          {
+            "type": "meetings_today",
+            "at": [0, 2],
+            "size": [3, 2]
+          },
+          {
+            "type": "weather_now",
+            "at": [3, 0],
+            "size": [3, 4]
+          }
+        ]
+      },
+      {
+        "name": "Komunikacja",
+        "icon": "forum",
+        "color": "green",
+        "widgets": [
+          {
+            "type": "mail",
+            "at": [0, 0],
+            "size": [3, 3]
+          },
+          {
+            "type": "chats",
+            "at": [3, 0],
+            "size": [3, 3]
+          },
+          {
+            "type": "messenger",
+            "at": [0, 3],
+            "size": [3, 1],
+            "options": {
+              "app": "messenger"
+            }
+          },
+          {
+            "type": "messenger",
+            "at": [3, 3],
+            "size": [3, 1],
+            "options": {
+              "app": "whatsapp"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Praca",
+        "icon": "confirmation_number",
+        "color": "blue",
+        "widgets": [
+          {
+            "type": "jira",
+            "at": [0, 0],
+            "size": [2, 4]
+          },
+          {
+            "type": "bitbucket",
+            "at": [2, 0],
+            "size": [2, 4]
+          },
+          {
+            "type": "tasks",
+            "at": [4, 0],
+            "size": [2, 4]
+          }
+        ]
+      },
+      {
+        "name": "Agenci",
+        "icon": "smart_toy",
+        "color": "orange",
+        "widgets": [
+          {
+            "type": "agent_usage",
+            "at": [0, 0],
+            "size": [3, 2],
+            "options": {
+              "agent": "claude"
+            }
+          },
+          {
+            "type": "agent_sessions",
+            "at": [3, 0],
+            "size": [3, 2],
+            "options": {
+              "agent": "claude"
+            }
+          },
+          {
+            "type": "agent_usage",
+            "at": [0, 2],
+            "size": [3, 2],
+            "options": {
+              "agent": "codex"
+            }
+          },
+          {
+            "type": "agent_sessions",
+            "at": [3, 2],
+            "size": [3, 2],
+            "options": {
+              "agent": "codex"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Komputer",
+        "icon": "memory",
+        "color": "blue",
+        "widgets": [
+          {
+            "type": "cpu",
+            "at": [0, 0],
+            "size": [2, 2]
+          },
+          {
+            "type": "memory",
+            "at": [2, 0],
+            "size": [2, 2]
+          },
+          {
+            "type": "temperature",
+            "at": [0, 2],
+            "size": [2, 2]
+          },
+          {
+            "type": "network",
+            "at": [2, 2],
+            "size": [2, 2]
+          },
+          {
+            "type": "disk",
+            "at": [4, 0],
+            "size": [2, 1]
+          },
+          {
+            "type": "processes",
+            "at": [4, 1],
+            "size": [2, 3]
+          }
+        ]
+      },
+      {
+        "name": "Muzyka",
+        "icon": "music_note",
+        "color": "green",
+        "widgets": [
+          {
+            "type": "player",
+            "at": [0, 0],
+            "size": [6, 4]
+          }
+        ]
+      },
+      {
+        "name": "Makra",
+        "icon": "bolt",
+        "color": "pink",
+        "widgets": [
+          {
+            "type": "macros",
+            "at": [0, 0],
+            "size": [6, 4]
+          }
+        ]
+      }
+    ]
+  },
+  "grid": {
+    "columns": 6,
+    "rows": 4
+  },
+  "limits": {
+    "screens": 8,
+    "bar": 6,
+    "name": 24
+  },
+  "widgets": [
+    {
+      "type": "meeting_next",
+      "module": "google",
+      "text_key": "google.widget.meeting_next",
+      "icon": "event",
+      "min": [3, 2],
+      "max": [6, 2],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "meetings_today",
+      "module": "google",
+      "text_key": "google.widget.meetings_today",
+      "icon": "calendar_month",
+      "min": [3, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "weather_now",
+      "module": "weather",
+      "text_key": "weather.widget.weather_now",
+      "icon": "cloud",
+      "min": [3, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "mail",
+      "module": "mail",
+      "text_key": "mail.widget.mail",
+      "icon": "mail",
+      "min": [3, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "chats",
+      "module": null,
+      "text_key": "panel.layout.widget.chats",
+      "icon": "forum",
+      "min": [3, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "messenger",
+      "module": "browser",
+      "text_key": "browser.widget.messenger",
+      "icon": "chat",
+      "min": [3, 1],
+      "max": [6, 4],
+      "available": true,
+      "options": [
+        {
+          "name": "app",
+          "text_key": "panel.layout.option.app",
+          "values": [
+            {"value": "messenger", "text_key": "panel.layout.value.messenger", "available": true},
+            {"value": "whatsapp", "text_key": "panel.layout.value.whatsapp", "available": true}
+          ],
+          "default": "messenger"
+        }
+      ]
+    },
+    {
+      "type": "jira",
+      "module": "atlassian",
+      "text_key": "atlassian.widget.jira",
+      "icon": "confirmation_number",
+      "min": [2, 3],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "bitbucket",
+      "module": "atlassian",
+      "text_key": "atlassian.widget.bitbucket",
+      "icon": "merge",
+      "min": [2, 3],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "tasks",
+      "module": "google",
+      "text_key": "google.widget.tasks",
+      "icon": "task_alt",
+      "min": [2, 3],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "agent_usage",
+      "module": null,
+      "text_key": "panel.layout.widget.agent_usage",
+      "icon": "monitoring",
+      "min": [3, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": [
+        {
+          "name": "agent",
+          "text_key": "panel.layout.option.agent",
+          "values": [
+            {"value": "claude", "text_key": "panel.layout.value.claude", "available": true},
+            {"value": "codex", "text_key": "panel.layout.value.codex", "available": true}
+          ],
+          "default": "claude"
+        }
+      ]
+    },
+    {
+      "type": "agent_sessions",
+      "module": null,
+      "text_key": "panel.layout.widget.agent_sessions",
+      "icon": "smart_toy",
+      "min": [3, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": [
+        {
+          "name": "agent",
+          "text_key": "panel.layout.option.agent",
+          "values": [
+            {"value": "claude", "text_key": "panel.layout.value.claude", "available": true},
+            {"value": "codex", "text_key": "panel.layout.value.codex", "available": true}
+          ],
+          "default": "claude"
+        }
+      ]
+    },
+    {
+      "type": "cpu",
+      "module": "system",
+      "text_key": "system.widget.cpu",
+      "icon": "memory",
+      "min": [2, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "memory",
+      "module": "system",
+      "text_key": "system.widget.memory",
+      "icon": "database",
+      "min": [2, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "temperature",
+      "module": "system",
+      "text_key": "system.widget.temperature",
+      "icon": "monitoring",
+      "min": [2, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "network",
+      "module": "system",
+      "text_key": "system.widget.network",
+      "icon": "language",
+      "min": [2, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "disk",
+      "module": "system",
+      "text_key": "system.widget.disk",
+      "icon": "folder",
+      "min": [2, 1],
+      "max": [6, 1],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "processes",
+      "module": "system",
+      "text_key": "system.widget.processes",
+      "icon": "terminal",
+      "min": [2, 3],
+      "max": [3, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "player",
+      "module": "media",
+      "text_key": "media.widget.player",
+      "icon": "music_note",
+      "min": [4, 3],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "mic",
+      "module": "mic",
+      "text_key": "mic.widget.mic",
+      "icon": "mic",
+      "min": [2, 1],
+      "max": [6, 1],
+      "available": false,
+      "options": []
+    },
+    {
+      "type": "macros",
+      "module": "macros",
+      "text_key": "macros.widget.macros",
+      "icon": "bolt",
+      "min": [2, 2],
+      "max": [6, 4],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "weather_hours",
+      "module": "weather",
+      "text_key": "weather.widget.weather_hours",
+      "icon": "schedule",
+      "min": [3, 2],
+      "max": [6, 2],
+      "available": true,
+      "options": []
+    },
+    {
+      "type": "list",
+      "module": null,
+      "text_key": "panel.layout.widget.list",
+      "icon": "description",
+      "min": [2, 2],
+      "max": [6, 4],
+      "available": false,
+      "options": [
+        {
+          "name": "topic",
+          "text_key": "panel.layout.option.topic",
+          "values": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "type": "value",
+      "module": null,
+      "text_key": "panel.layout.widget.value",
+      "icon": "star",
+      "min": [1, 1],
+      "max": [3, 2],
+      "available": true,
+      "options": [
+        {
+          "name": "topic",
+          "text_key": "panel.layout.option.topic",
+          "values": [
+            {"value": "weather", "text_key": null, "available": true}
+          ],
+          "default": null
+        }
+      ]
+    },
+    {
+      "type": "counter",
+      "module": null,
+      "text_key": "panel.layout.widget.counter",
+      "icon": "receipt_long",
+      "min": [1, 1],
+      "max": [2, 2],
+      "available": true,
+      "options": [
+        {
+          "name": "topic",
+          "text_key": "panel.layout.option.topic",
+          "values": [
+            {"value": "weather", "text_key": null, "available": true}
+          ],
+          "default": null
+        }
+      ]
+    }
+  ],
+  "bar": [
+    {
+      "entry": "mail",
+      "text_key": "panel.layout.bar.mail",
+      "available": true
+    },
+    {
+      "entry": "chats",
+      "text_key": "panel.layout.bar.chats",
+      "available": true
+    },
+    {
+      "entry": "messengers",
+      "text_key": "panel.layout.bar.messengers",
+      "available": true
+    },
+    {
+      "entry": "jira",
+      "text_key": "panel.layout.bar.jira",
+      "available": true
+    },
+    {
+      "entry": "bitbucket",
+      "text_key": "panel.layout.bar.bitbucket",
+      "available": true
+    },
+    {
+      "entry": {
+        "counter": "weather"
+      },
+      "text_key": "panel.layout.bar.counter",
+      "available": true
+    }
+  ]
+}

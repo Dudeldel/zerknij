@@ -125,6 +125,17 @@ test("save outcomes", () => {
   assert.deepEqual(outcome({ status: 400, body: { ok: false, error: {} } }), { kind: "failed" });
 });
 
+test("reloaded", () => {
+  // A save that changed only `layout`: the screens were reloaded, no restart.
+  assert.deepEqual(outcome({ status: 200, body: { ok: true, restart: "reloaded" } }), {
+    kind: "reloaded",
+  });
+  assert.deepEqual(outcome({ status: 200, body: { ok: false, restart: "reloaded" } }), {
+    kind: "ok",
+    body: { ok: false, restart: "reloaded" },
+  });
+});
+
 test("a successful read is ok with its body", () => {
   const body = { ok: true, errors: [] };
   assert.deepEqual(outcome({ status: 200, body }), { kind: "ok", body });
