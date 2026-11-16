@@ -299,6 +299,53 @@ static void test_layout_change_refreshes_ui(void)
     TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(mail));
 }
 
+/*
+ * A layout message with another layout on the same connection (no reconnect): the screens
+ * and the bar are rebuilt and the new topic set is subscribed; the next snapshot fills
+ * the new slots. ASan checks that nothing reads a freed slot.
+ */
+static void test_layout_topic_rebuilds_ui_without_reconnect(void)
+{
+    ds_platform_host_set_epoch(1791272460);
+    ds_main_start(s_disp, NULL);
+    ds_fake_net_open();
+    send_sample("hello.json");
+    send_sample("snapshot_active.json");
+    ds_test_render();
+    TEST_ASSERT_EQUAL_INT(2, ds_fake_net_sent_count());
+    TEST_ASSERT_EQUAL_STRING(FULL_SUBSCRIBE, ds_fake_net_sent(1));
+    TEST_ASSERT_EQUAL_INT(7, ds_ui_screen_count());
+    lv_obj_t *mail = ds_bar_counter_badge(0);
+    TEST_ASSERT_FALSE(lv_obj_is_hidden(mail));
+    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(mail));
+
+    /* Another layout: one screen, one counter (bitbucket, "4"), a subscribe with its set. */
+    send_sample("topic_layout_unavailable.json");
+    ds_test_render();
+    TEST_ASSERT_EQUAL_INT(3, ds_fake_net_sent_count());
+    TEST_ASSERT_EQUAL_STRING(SMALL_SUBSCRIBE, ds_fake_net_sent(2));
+    TEST_ASSERT_EQUAL_INT(-1, ds_model_slot(ds_app_model(), "mail"));
+    TEST_ASSERT_EQUAL_INT(1, ds_ui_screen_count());
+    TEST_ASSERT_EQUAL_INT(1, ds_bar_counter_count());
+    TEST_ASSERT_EQUAL_STRING("4", lv_label_get_text(ds_bar_counter_badge(0)));
+
+    /* The default layout again: seven screens and the full set. */
+    send_sample("topic_layout_ok.json");
+    ds_test_render();
+    TEST_ASSERT_EQUAL_INT(4, ds_fake_net_sent_count());
+    TEST_ASSERT_EQUAL_STRING(FULL_SUBSCRIBE, ds_fake_net_sent(3));
+    TEST_ASSERT_EQUAL_INT(7, ds_ui_screen_count());
+
+    /* The snapshot answering that subscribe fills the returned slots. */
+    send_sample("snapshot_active.json");
+    ds_test_render();
+    TEST_ASSERT_EQUAL_INT(4, ds_fake_net_sent_count());
+    TEST_ASSERT_EQUAL_INT(DS_ST_OK, ds_model_status(ds_app_model(), "mail"));
+    mail = ds_bar_counter_badge(0);
+    TEST_ASSERT_FALSE(lv_obj_is_hidden(mail));
+    TEST_ASSERT_EQUAL_STRING("27", lv_label_get_text(mail));
+}
+
 /* ds_ui_set_no_layout directly: shown only with a connection and an active session. */
 static void test_no_layout_layer_direct(void)
 {
@@ -321,5 +368,6 @@ int main(void)
     RUN_TEST(test_no_layout_layer);
     RUN_TEST(test_no_layout_layer_direct);
     RUN_TEST(test_layout_change_refreshes_ui);
+    RUN_TEST(test_layout_topic_rebuilds_ui_without_reconnect);
     return UNITY_END();
 }
