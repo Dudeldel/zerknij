@@ -5,13 +5,14 @@ The panel edits the `layout` key it reads from `/config`; this payload gives it 
 composed default layout, the grid and its limits, every widget type (owner, name key, icon,
 sizes, options with their values) and the bar entries. Availability follows `resolve`: a widget
 or a bar entry is available when at least one of its topics is registered and not `disabled`.
-A widget is available with the first value of each option; a generic widget (`list`, `value`,
-`counter`) whose view no topic offers is not.
+A widget is available with the first value of each option, and an option's value when the
+widget would be with that value and every other option held at its first value; a generic widget
+(`list`, `value`, `counter`) whose view no topic offers is not.
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, get_args, get_origin
+from typing import Any, Literal, cast, get_args, get_origin
 
 from zerknij.catalog import TopicCatalog
 from zerknij.core.model import Strict
@@ -40,6 +41,7 @@ __all__ = [
     "EditorWidget",
     "LayoutEditorPayload",
     "OptionChoices",
+    "TypedBarCounter",
     "editor_payload",
     "widget_options",
     "widget_text_key",
@@ -48,6 +50,8 @@ __all__ = [
 # The generic widgets, in the editor's order; each one's `topic` option names a view's source.
 GENERIC_WIDGETS: tuple[ViewShape, ...] = ("list", "value", "counter")
 _TOPIC_OPTION = "topic"
+# The typed counters of the top bar (`BAR_COUNTERS`, pinned equal by a test).
+TypedBarCounter = Literal["mail", "chats", "messengers", "jira", "bitbucket"]
 
 TopicState = Callable[[str], TopicStatus | None]
 
@@ -88,7 +92,7 @@ class EditorWidget(Strict):
 
 
 class EditorBarEntry(Strict):
-    entry: str | BarCounter
+    entry: TypedBarCounter | BarCounter
     text_key: str
     available: bool
 
@@ -156,7 +160,9 @@ def editor_payload(
     widgets = [_widget(spec, owners.get(spec.type), sources, usable) for _, spec in specs]
     bar = [
         EditorBarEntry(
-            entry=kind, text_key=f"panel.layout.bar.{kind}", available=usable(BAR_TOPICS[kind])
+            entry=cast(TypedBarCounter, kind),
+            text_key=f"panel.layout.bar.{kind}",
+            available=usable(BAR_TOPICS[kind]),
         )
         for kind in BAR_COUNTERS
     ]
@@ -209,6 +215,18 @@ def _view_sources(catalog: TopicCatalog, topic_state: TopicState) -> Mapping[str
     }
 
 
+def _option_default(spec: WidgetSpec, option: OptionChoices) -> str | None:
+    """The options model's own default for the field when it is one of the values, else the
+    first value; None for a generic widget's `topic` (the user chooses)."""
+    if option.values is None:
+        return None
+    assert spec.options is not None  # an option comes from the options model
+    field = spec.options.model_fields[option.name]
+    if not field.is_required() and field.default in option.values:
+        return cast(str, field.default)
+    return option.values[0]
+
+
 def _widget(
     spec: WidgetSpec,
     module: str | None,
@@ -236,7 +254,7 @@ def _widget(
                 )
                 for value in values
             ],
-            default=None if option.values is None else option.values[0],
+            default=_option_default(spec, option),
         )
         for option, values in choices
     ]

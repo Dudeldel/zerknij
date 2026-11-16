@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
 
 import pytest
 from pydantic import BaseModel
@@ -12,14 +12,21 @@ from tests.settings.test_access import AUTH
 from tests.test_app import WEATHER
 from zerknij.app import Daemon
 from zerknij.catalog import TopicCatalog, full_catalog
-from zerknij.core.modules import TopicSpec
+from zerknij.core.model import Strict
+from zerknij.core.modules import TopicSpec, WidgetSpec, fixed_topics
 from zerknij.core.topics import TopicStatus
 from zerknij.core.views import CounterView
-from zerknij.layout.config import layout_to_raw
+from zerknij.layout.config import BAR_COUNTERS, LayoutConfig, layout_to_raw
 from zerknij.layout.core_widgets import CORE_WIDGETS
 from zerknij.layout.defaults import default_layout
+from zerknij.modules import BUILTIN_MODULES
 from zerknij.settings.api import LAYOUT_PATH
-from zerknij.settings.layout_editor import LayoutEditorPayload, editor_payload
+from zerknij.settings.layout_editor import (
+    EditorWidget,
+    LayoutEditorPayload,
+    TypedBarCounter,
+    editor_payload,
+)
 
 pytestmark = pytest.mark.linux_only  # a Linux daemon (`make_daemon`); Windows: settings plan S24
 
@@ -249,12 +256,49 @@ async def test_payload_requires_panel_session(open_api: OpenApi) -> None:
     assert (await panel.request("GET", LAYOUT_PATH)).status == 401
     assert (await panel.request("GET", LAYOUT_PATH, headers=AUTH)).status == 401
     # The cookie alone, without the tab's session header.
-    assert (await panel.request("GET", LAYOUT_PATH, cookie=api.cookie)).status in (401, 403)
+    assert (await panel.request("GET", LAYOUT_PATH, cookie=api.cookie)).status == 401
     assert (await api.get(LAYOUT_PATH)).status == 200
 
 
 def test_js_fixture_matches_model() -> None:
-    """The panel's test fixture is a payload the daemon's model accepts, unchanged."""
+    """The panel's test fixture is a payload the daemon's model accepts, unchanged, whose widget
+    catalog is the built-in one (its availability and topic values are synthetic)."""
     raw = json.loads(FIXTURE.read_text(encoding="utf-8"))
     payload = LayoutEditorPayload.model_validate(raw)
     assert payload.model_dump(mode="json") == raw
+    LayoutConfig.model_validate(raw["default"])
+    built = editor_payload(full_catalog(), BUILTIN_MODULES, lambda topic: TopicStatus.OK)
+
+    def shape(widgets: list[EditorWidget]) -> list[tuple[Any, ...]]:
+        return [
+            (w.type, w.module, w.text_key, w.icon, w.min, w.max, [o.name for o in w.options])
+            for w in widgets
+        ]
+
+    assert shape(payload.widgets) == shape(built.widgets)
+
+
+def test_typed_bar_counters_match_the_config() -> None:
+    assert get_args(TypedBarCounter) == BAR_COUNTERS
+
+
+class _ModeOptions(Strict):
+    mode: Literal["a", "b", "c"] = "b"
+
+
+class _PlainOptions(Strict):
+    mode: Literal["a", "b"]
+
+
+def test_option_default_is_the_models_own() -> None:
+    """An option's `default` is its field's default when set, else its first value."""
+    catalog = TopicCatalog.build(
+        (
+            TopicSpec("tally", _Tally),
+            WidgetSpec("with_default", fixed_topics("tally"), (1, 1), (2, 2), _ModeOptions),
+            WidgetSpec("without", fixed_topics("tally"), (1, 1), (2, 2), _PlainOptions),
+        )
+    )
+    payload = editor_payload(catalog, (), {"tally": TopicStatus.OK}.get)
+    defaults = {w.type: w.options[0].default for w in payload.widgets}
+    assert defaults == {"with_default": "b", "without": "a"}
