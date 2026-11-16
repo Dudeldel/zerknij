@@ -67,7 +67,8 @@ class LayoutSource(EventSource):
             self._last = data
 
     async def run(self, ctx: SourceContext) -> None:
-        # A run restarted by the supervisor (after a crash, the topic is `error`) publishes again.
+        # A run restarted by the supervisor (after a crash the topic is `stale` or `error`)
+        # publishes again.
         self._last = None
         # Not returning: the supervisor would report a finished source and restart it.
         while True:
