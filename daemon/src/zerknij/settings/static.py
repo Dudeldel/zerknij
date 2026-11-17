@@ -1,8 +1,9 @@
 """The settings panel's static files (`settings_ui/`), served under `/settings/`.
 
 The files are read once, when the daemon starts, into a manifest: only `.html`, `.js`, `.css` and
-`.svg` files are served, by their exact relative path, so `package.json`, `LICENSES.md`, the
-licence texts and anything outside the directory are never reachable. `index.html` gets the
+`.svg` files, the layout editor's widget pictures (`.jpg` directly in `widgets/`) and their
+`widgets/index.json` are served, by their exact relative path, so `package.json`, `LICENSES.md`,
+the licence texts and anything outside the directory are never reachable. `index.html` gets the
 title and language of `ui.language` filled in.
 
 Every panel response carries `security_headers()`. The panel's one inline script is the import
@@ -26,6 +27,9 @@ from zerknij.core.i18n import Message, Texts
 
 __all__ = [
     "INDEX",
+    "PICTURES_DIR",
+    "PICTURE_TYPE",
+    "SERVED_FILES",
     "SERVED_TYPES",
     "PanelFile",
     "PanelFiles",
@@ -42,6 +46,13 @@ SERVED_TYPES: Mapping[str, str] = {
     ".css": "text/css",
     ".svg": "image/svg+xml",
 }
+# The layout editor's widget pictures: `.jpg` files directly in this directory, and their index.
+PICTURES_DIR = "widgets/"
+PICTURE_TYPE = "image/jpeg"
+# Files served by their exact path whatever their suffix: the widget pictures' index.
+SERVED_FILES: Mapping[str, str] = {f"{PICTURES_DIR}index.json": "application/json"}
+# Text types get `charset=utf-8`; the pictures none.
+_BINARY_TYPES = frozenset({PICTURE_TYPE})
 # Filled in `index.html` (HTML-escaped) from the catalog of `ui.language`.
 LANG_MARK = "%PANEL_LANG%"
 TITLE_MARK = "%PANEL_TITLE%"
@@ -77,8 +88,9 @@ class PanelFiles:
         panel_file = self.files.get(path)
         if panel_file is None:
             return error_response("not_found", NOT_FOUND_MESSAGE, status=404)
+        charset = None if panel_file.content_type in _BINARY_TYPES else "utf-8"
         return web.Response(
-            body=panel_file.body, content_type=panel_file.content_type, charset="utf-8"
+            body=panel_file.body, content_type=panel_file.content_type, charset=charset
         )
 
 
@@ -149,11 +161,21 @@ def _walk(root: Traversable, prefix: str = "") -> dict[str, Traversable]:
     return found
 
 
+def _served_type(path: str) -> str | None:
+    """The content type `path` is served with, or None for a file that is not served."""
+    if path in SERVED_FILES:
+        return SERVED_FILES[path]
+    pure = PurePosixPath(path)
+    if pure.suffix == ".jpg":
+        return PICTURE_TYPE if str(pure.parent) + "/" == PICTURES_DIR else None
+    return SERVED_TYPES.get(pure.suffix)
+
+
 def load_panel_files(texts: Texts, root: Traversable | None = None) -> PanelFiles:
     """The manifest of served files from `root` (default `settings_ui_dir()`)."""
     served: dict[str, PanelFile] = {}
     for path, entry in sorted(_walk(root if root is not None else settings_ui_dir()).items()):
-        content_type = SERVED_TYPES.get(PurePosixPath(path).suffix)
+        content_type = _served_type(path)
         if content_type is not None:
             served[path] = PanelFile(entry.read_bytes(), content_type)
     if INDEX not in served:

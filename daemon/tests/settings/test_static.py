@@ -172,7 +172,39 @@ async def test_unserved_files_404(panel: Panel) -> None:
     assert {"vendor/preact.module.js", "vendor/hooks.module.js", "vendor/htm.module.js"} <= (
         files.keys()
     )
-    assert all(Path(name).suffix in {".html", ".js", ".css", ".svg"} for name in files)
+    assert all(
+        Path(name).suffix in {".html", ".js", ".css", ".svg"}
+        or (name.startswith("widgets/") and Path(name).suffix in {".jpg", ".json"})
+        for name in files
+    )
+
+
+def test_pictures_only_from_the_widgets_directory(tmp_path: Path) -> None:
+    root = tmp_path / "ui"
+    (root / "widgets" / "deeper").mkdir(parents=True)
+    (root / "index.html").write_bytes((UI_DIR / "index.html").read_bytes())
+    for name in ("top.jpg", "widgets/ok_1x1.jpg", "widgets/deeper/no.jpg", "widgets/no.png"):
+        (root / name).write_bytes(b"\xff\xd8")
+    (root / "widgets" / "index.json").write_text("{}", encoding="utf-8")
+    (root / "other.json").write_text("{}", encoding="utf-8")
+    files = load_panel_files(Texts("pl", PL), root).files
+    assert set(files) == {"index.html", "widgets/ok_1x1.jpg", "widgets/index.json"}
+    assert files["widgets/ok_1x1.jpg"].content_type == "image/jpeg"
+    assert files["widgets/index.json"].content_type == "application/json"
+
+
+async def test_widget_pictures_served(panel: Panel) -> None:
+    cookie = await panel.cookie()
+    reply = await panel.request("GET", "/settings/widgets/index.json", cookie=cookie)
+    assert reply.status == 200
+    assert reply.headers["Content-Type"] == "application/json; charset=utf-8"
+    stem = next(iter(reply.json()["images"]))
+    headers = {"Cookie": f"{cookie_name(panel.port)}={cookie}"}
+    url = f"http://{panel.own}/settings/widgets/{stem}.jpg"
+    async with panel.http.get(url, headers=headers) as response:
+        assert response.status == 200
+        assert response.headers["Content-Type"] == "image/jpeg"
+        assert (await response.read()).startswith(b"\xff\xd8")
 
 
 async def test_static_requires_cookie(panel: Panel) -> None:

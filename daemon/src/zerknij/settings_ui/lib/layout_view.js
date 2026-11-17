@@ -1,7 +1,8 @@
 // What the layout editor page shows, worked out without the DOM: the page's mode for a draft
 // value, the palette, a placed tile (its gridstack node, name, icon and marks), a tile's option
-// choices, bar chip labels and where the selected tab goes after a move or a removal. The edits
-// themselves are `layout_draft.js`'s.
+// choices, bar chip labels, where the selected tab goes after a move or a removal, and which
+// widget picture a tile shows and how tall the grid's cells are for it. The edits themselves are
+// `layout_draft.js`'s.
 //
 // Texts are returned as `{code, params}` (rendered by the page's `t`) or `{text}` (shown as it is:
 // a type or entry the catalog does not know, a topic name).
@@ -9,6 +10,8 @@ import { joinPath } from "./errors.js";
 import { GRID, parseLayout, widgetState } from "./layout_draft.js";
 
 const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const specOf = (catalog, type) => catalog.widgets.find((spec) => spec.type === type) ?? null;
 
 export const sizeText = ([w, h]) => `${w}×${h}`;
 
@@ -44,10 +47,92 @@ export const clampIndex = (selected, count) => Math.max(0, Math.min(selected, co
 
 const topicOption = (spec) => spec.options.find((option) => option.name === "topic");
 
+// --- widget pictures ----------------------------------------------------------------------------
+//
+// `widgets/index.json` (written by `daemon/tools/widget_images.py`) lists one JPEG of the widget as
+// the display draws it per type, value of each of its options but a generic widget's `topic` (its
+// picture shows a fixed sample topic) and size: `<type>[-<value>…]_<w>x<h>`, the values in the
+// catalog's option order. `cell` and `gap` are the board's cell size and the space between cells,
+// in pixels.
+
+const PICTURE_DIR = "widgets/";
+// A grid without pictures: the cell height and margin it had before them.
+export const PLAIN_GRID = Object.freeze({ cellHeight: 84, margin: 4 });
+
+const isCells = (value) =>
+  Array.isArray(value) &&
+  value.length === 2 &&
+  value.every((n) => Number.isInteger(n) && n > 0);
+
+// The pictures' index (`{cell, gap, images}`), or null for anything else (no pictures).
+export function parsePictures(body) {
+  if (!isPlain(body) || !isCells(body.cell) || !isPlain(body.images)) return null;
+  if (!Number.isInteger(body.gap) || body.gap < 0) return null;
+  if (!Object.values(body.images).every(isCells)) return null;
+  return { cell: [...body.cell], gap: body.gap, images: body.images };
+}
+
+// The generic widgets: their `topic` option names the view's source, not part of the picture's
+// name (`GENERIC_WIDGETS` in `settings/layout_editor.py`).
+const GENERIC_WIDGETS = Object.freeze(["list", "value", "counter"]);
+
+// The picture's name for `spec` with the option values `chosen` at `size`; null when an option
+// that names it has no value (`needTopic`: a generic widget's missing `topic` too).
+function pictureStem(spec, chosen, size, needTopic) {
+  const generic = GENERIC_WIDGETS.includes(spec.type);
+  const values = [];
+  for (const option of spec.options) {
+    const value = chosen[option.name];
+    const set = typeof value === "string" && value !== "";
+    if (generic && option.name === "topic") {
+      if (needTopic && !set) return null;
+    } else if (!set) {
+      return null;
+    } else {
+      values.push(value);
+    }
+  }
+  return `${[spec.type, ...values].join("-")}_${size[0]}x${size[1]}`;
+}
+
+// The picture's path (relative to the panel's page) when the index lists it for `size`, else null.
+function pictureOf(pictures, stem, size) {
+  if (pictures === null || stem === null || !Object.hasOwn(pictures.images, stem)) return null;
+  const [w, h] = pictures.images[stem];
+  return w === size[0] && h === size[1] ? `${PICTURE_DIR}${encodeURIComponent(stem)}.jpg` : null;
+}
+
+// The picture of a placed widget (its options and size), or null: an unknown type, an option
+// without a value (`topic` too) or a value the pictures do not have (a hand edit).
+export function widgetPicture(pictures, catalog, widget) {
+  const spec = specOf(catalog, widget.type);
+  if (spec === null) return null;
+  const chosen = isPlain(widget.options) ? widget.options : {};
+  return pictureOf(pictures, pictureStem(spec, chosen, widget.size, true), widget.size);
+}
+
+// The picture of a palette tile: the minimum size with each option's default (a generic widget's
+// without a topic).
+function palettePicture(pictures, spec) {
+  const defaults = Object.fromEntries(spec.options.map((option) => [option.name, option.default]));
+  return pictureOf(pictures, pictureStem(spec, defaults, spec.min, false), spec.min);
+}
+
+// gridstack's `cellHeight` and `margin` (px) for a grid `width` pixels wide, so that a tile of
+// any size has the proportions of the board's widget of that size: a column is a board cell plus
+// its gap, the margin half the gap, both scaled to the width. `PLAIN_GRID` without pictures.
+export function gridMetrics(width, pictures, columns = GRID.columns) {
+  if (pictures === null || !(width > 0)) return PLAIN_GRID;
+  const [cellW, cellH] = pictures.cell;
+  const scale = width / (columns * (cellW + pictures.gap));
+  return { cellHeight: scale * (cellH + pictures.gap), margin: (scale * pictures.gap) / 2 };
+}
+
 // One palette tile per catalog widget, in the catalog's order: `size` its minimum, `draggable`
 // false for a generic widget no topic offers a view for (`mark` `no_topics`), `mark`
-// `module_off` for a widget that would show no data.
-export function paletteEntries(catalog) {
+// `module_off` for a widget that would show no data, `picture` the widget at its minimum size with
+// the options' defaults (null: none).
+export function paletteEntries(catalog, pictures = null) {
   return catalog.widgets.map((spec) => {
     const topic = topicOption(spec);
     const noTopics = topic !== undefined && topic.values.length === 0;
@@ -61,6 +146,7 @@ export function paletteEntries(catalog) {
       size: [...spec.min],
       draggable: !noTopics,
       mark,
+      picture: palettePicture(pictures, spec),
     };
   });
 }
@@ -87,8 +173,6 @@ function gridNode(widget, state) {
   };
 }
 
-const specOf = (catalog, type) => catalog.widgets.find((spec) => spec.type === type) ?? null;
-
 const overlaps = (a, b) =>
   a.at[0] < b.at[0] + b.size[0] &&
   b.at[0] < a.at[0] + a.size[0] &&
@@ -113,11 +197,11 @@ export function unchanged(layout, screen, index, key, value) {
 }
 
 // A placed tile at `index` of `screen` (an index the layout has): `{node, name, icon, size, known,
-// misplaced, marks, errors}`. Marks: `unknown_widget` for a type the catalog does not know,
-// `<option>: — wybierz —` for each option without a value, `module_off` for a widget that would
-// show no data, `misplaced` for one gridstack cannot draw where the key has it. `errors` are the
-// tile's from `errorTargets` (`tiles`).
-export function tileView(layout, screen, index, catalog, targets) {
+// misplaced, off, picture, marks, errors}`. Marks: `unknown_widget` for a type the catalog does
+// not know, `<option>: — wybierz —` for each option without a value, `module_off` for a widget
+// that would show no data (`off`), `misplaced` for one gridstack cannot draw where the key has
+// it. `errors` are the tile's from `errorTargets` (`tiles`). `picture`: `widgetPicture`'s.
+export function tileView(layout, screen, index, catalog, targets, pictures = null) {
   const widget = layout.screens[screen].widgets[index];
   const state = widgetState(layout, screen, index, catalog);
   const spec = specOf(catalog, widget.type);
@@ -127,18 +211,19 @@ export function tileView(layout, screen, index, catalog, targets) {
     const option = spec.options.find((o) => o.name === name);
     marks.push({ code: option.text_key, choose: true });
   }
-  if (state.known && state.missing.length === 0 && !state.available) {
-    marks.push({ code: "panel.layout.module_off" });
-  }
-  const off = misplaced(layout, screen, index);
-  if (off) marks.push({ code: "panel.layout.misplaced" });
+  const off = state.known && state.missing.length === 0 && !state.available;
+  if (off) marks.push({ code: "panel.layout.module_off" });
+  const away = misplaced(layout, screen, index);
+  if (away) marks.push({ code: "panel.layout.misplaced" });
   return {
     node: gridNode(widget, state),
     name: spec ? { code: spec.text_key } : { text: widget.type },
     icon: spec ? spec.icon : "dashboard",
     size: sizeText(widget.size),
     known: state.known,
-    misplaced: off,
+    misplaced: away,
+    off,
+    picture: widgetPicture(pictures, catalog, widget),
     range: state.known ? { min: sizeText(state.min), max: sizeText(state.max) } : null,
     marks,
     errors: targets.tiles.get(`${screen}.${index}`) ?? [],

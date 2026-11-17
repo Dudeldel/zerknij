@@ -16,6 +16,12 @@
   --ok: #81c995;
 }
 
+/* The page's width does not change when a scrollbar comes or goes (the layout editor's cells
+   follow the grid's width, which would otherwise flip between two heights). */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -920,7 +926,8 @@ button.danger {
   background-image:
     linear-gradient(to right, var(--line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--line) 1px, transparent 1px);
-  background-size: calc(100% / 6) 84px;
+  /* One line per cell: gridstack sets the cell height (from the grid's width, `layout_grid.js`). */
+  background-size: calc(100% / 6) var(--gs-cell-height, 84px);
 }
 
 .layout-tile {
@@ -985,6 +992,91 @@ button.danger {
   color: var(--error);
 }
 
+/* A tile with the widget's picture: the picture fills it (the grid keeps the board's proportions),
+   the name and size as a caption over its foot, the marks and errors over its top. */
+.layout-tile.has-picture {
+  position: relative;
+  gap: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0.25rem;
+  background: none;
+  overflow: hidden;
+}
+
+.tile-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Unstretched also while a resize drag gives the tile another shape. */
+  object-fit: cover;
+  object-position: left top;
+  user-select: none;
+}
+
+.palette-tile .tile-picture {
+  height: auto;
+}
+
+.tile-caption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 0.1rem 0.4rem;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tile-caption .tile-name {
+  font-weight: 600;
+}
+
+.tile-caption .tile-size {
+  font-size: inherit;
+  color: inherit;
+}
+
+.tile-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.25rem 0.4rem;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+}
+
+.layout-tile.has-picture.marked {
+  outline: 2px dashed var(--muted);
+  outline-offset: -2px;
+}
+
+.layout-tile.has-picture.invalid {
+  border: none;
+  outline: 2px solid var(--error);
+  outline-offset: -2px;
+  background: none;
+}
+
+.layout-tile.has-picture:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+/* A widget of a module that is off: its picture greyed. */
+.layout-tile.off .tile-picture,
+.palette-tile.marked .tile-picture {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
 /* gridstack draws its resize handle with a `data:` image, which the panel's CSP refuses: a
    corner drawn with borders instead. */
 .grid-stack-item > .ui-resizable-se {
@@ -1020,6 +1112,7 @@ button.danger {
 .palette-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  align-items: start;
   gap: 0.4rem;
 }
 
