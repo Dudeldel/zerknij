@@ -219,6 +219,8 @@ The derived topic is `view.weather.value`; a layout shows it with `{type: value,
 - `min_size` and `max_size`: `(columns, rows)` on the 6×4 grid; the layout rejects a size outside the range (`core.error.layout_size`).
 - `options`: a `Strict` model of the widget's options (the layout validates them with it), or `None` for a widget without options.
 - `defaults`: `DefaultPlacement(screen, order, options)` puts the widget on a default screen (`start`, `comm`, `work`, `agents`, `system`, `music` or `macros`) at position `order` among that screen's widgets. Without it the widget appears only when the user's layout names it.
+- `icon`: a macro icon name (`protocol/macro_icons.json`) the settings panel's layout editor shows on the widget's tile and in its palette; a keyword argument, `"dashboard"` when left out.
+- The widget's name in the editor is a text key you add to both language catalogs of the module (`modules/<id>/i18n/pl.json` and `en.json`): `<id>.widget.<type>`, e.g. `weather.widget.weather_now`. A core widget's key is `panel.layout.widget.<type>` in the core catalogs. `tests/test_i18n_catalogs.py` (`test_every_widget_has_a_name`) pins the names of the built-in widgets in both languages.
 
 ```python
 from zerknij.core.modules import DefaultPlacement, WidgetSpec, fixed_topics
@@ -229,6 +231,7 @@ WidgetSpec(
     (3, 2),
     (6, 4),
     defaults=(DefaultPlacement("start", 2),),
+    icon="cloud",
 )
 ```
 
