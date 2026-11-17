@@ -172,7 +172,25 @@ async def test_unserved_files_404(panel: Panel) -> None:
     assert {"vendor/preact.module.js", "vendor/hooks.module.js", "vendor/htm.module.js"} <= (
         files.keys()
     )
-    assert all(Path(name).suffix in {".html", ".js", ".css", ".svg"} for name in files)
+    assert all(
+        Path(name).suffix in {".html", ".js", ".css", ".svg", ".jpg"}
+        or name == "widgets/index.json"
+        for name in files
+    )
+
+
+async def test_widget_pictures_served(panel: Panel) -> None:
+    cookie = await panel.cookie()
+    reply = await panel.request("GET", "/settings/widgets/index.json", cookie=cookie)
+    assert reply.status == 200
+    assert reply.headers["Content-Type"] == "application/json; charset=utf-8"
+    stem = next(iter(reply.json()["images"]))
+    headers = {"Cookie": f"{cookie_name(panel.port)}={cookie}"}
+    url = f"http://{panel.own}/settings/widgets/{stem}.jpg"
+    async with panel.http.get(url, headers=headers) as response:
+        assert response.status == 200
+        assert response.headers["Content-Type"] == "image/jpeg"
+        assert (await response.read()).startswith(b"\xff\xd8")
 
 
 async def test_static_requires_cookie(panel: Panel) -> None:

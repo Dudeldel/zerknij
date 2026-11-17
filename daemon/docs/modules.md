@@ -221,6 +221,7 @@ The derived topic is `view.weather.value`; a layout shows it with `{type: value,
 - `defaults`: `DefaultPlacement(screen, order, options)` puts the widget on a default screen (`start`, `comm`, `work`, `agents`, `system`, `music` or `macros`) at position `order` among that screen's widgets. Without it the widget appears only when the user's layout names it.
 - `icon`: a macro icon name (`protocol/macro_icons.json`) the settings panel's layout editor shows on the widget's tile and in its palette; a keyword argument, `"dashboard"` when left out.
 - The widget's name in the editor is a text key you add to both language catalogs of the module (`modules/<id>/i18n/pl.json` and `en.json`): `<id>.widget.<type>`, e.g. `weather.widget.weather_now`. A core widget's key is `panel.layout.widget.<type>` in the core catalogs. `tests/test_i18n_catalogs.py` (`test_every_widget_has_a_name`) pins the names of the built-in widgets in both languages.
+- The editor's tiles are pictures of the widget as the display draws it (`src/zerknij/settings_ui/widgets/`: one JPEG per type, per value of its `Literal` options and per size from `min_size` to `max_size`, and their `index.json`). A new widget type, a changed size range or option, or a changed look on the display regenerates them: build the display for the host (`display/CLAUDE.md`), then `uv run python tools/widget_images.py` (`--build` names another host build directory) and commit the changed pictures; `tests/settings/test_widget_images.py` fails while a picture of the catalog is missing or left over. A widget with no picture (e.g. before they are regenerated) is a plain tile in the editor.
 
 ```python
 from zerknij.core.modules import DefaultPlacement, WidgetSpec, fixed_topics
@@ -419,6 +420,7 @@ The settings panel shows texts in Polish and English (`ui.language`, default `pl
 [ ] 5. Topic model, source (PollingSource or EventSource), max_items, new_item, volatile decided
 [ ] 5. Lock policy decided; tests/core/test_privacy.py pinned sets updated in the same commit
 [ ] 5. Views (TopicSpec.views) and widgets (Module.widgets) only if the generic or a dedicated widget should show the topic
+[ ] 5. A new or changed widget: pictures regenerated (tools/widget_images.py) after the display draws it
 [ ] 6. Actions named <id>.<verb>, parameter model, constant ActionError texts, services via ctx.service
 [ ] 7. Services in contracts/ only when a second module needs them; provides/requires/optional_requires
 [ ] 8. requires_platform or optional_platform; no zerknij.platform.linux import

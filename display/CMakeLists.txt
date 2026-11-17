@@ -215,4 +215,12 @@ if(DS_PLATFORM STREQUAL "host")
     target_compile_definitions(test_default_layout PRIVATE
         DS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
     ds_add_test(test_memory_budget)
+
+    # Layout editor W1: pictures of single widgets for the settings panel (not a test; run by
+    # daemon/tools/widget_images.py with a job list).
+    add_executable(ds_widget_shots tools/ds_widget_shots.c)
+    target_link_libraries(ds_widget_shots PRIVATE ds_test_support)
+    target_compile_definitions(ds_widget_shots PRIVATE
+        DS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
+    ds_strict(ds_widget_shots)
 endif()
