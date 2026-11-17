@@ -5,7 +5,8 @@
 //
 // Texts are returned as `{code, params}` (rendered by the page's `t`) or `{text}` (shown as it is:
 // a type or entry the catalog does not know, a topic name).
-import { parseLayout, widgetState } from "./layout_draft.js";
+import { joinPath } from "./errors.js";
+import { GRID, parseLayout, widgetState } from "./layout_draft.js";
 
 const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -88,10 +89,34 @@ function gridNode(widget, state) {
 
 const specOf = (catalog, type) => catalog.widgets.find((spec) => spec.type === type) ?? null;
 
+const overlaps = (a, b) =>
+  a.at[0] < b.at[0] + b.size[0] &&
+  b.at[0] < a.at[0] + a.size[0] &&
+  a.at[1] < b.at[1] + b.size[1] &&
+  b.at[1] < a.at[1] + a.size[1];
+
+// Whether the widget at `index` is not where the key says gridstack can draw it: past the grid's
+// edge, or on cells of a widget before it on the screen (a hand edit; gridstack moves it).
+export function misplaced(layout, screen, index) {
+  const widgets = layout.screens[screen].widgets;
+  const { at, size } = widgets[index];
+  const outside =
+    at[0] < 0 || at[1] < 0 || at[0] + size[0] > GRID.columns || at[1] + size[1] > GRID.rows;
+  return outside || widgets.slice(0, index).some((other) => overlaps(other, widgets[index]));
+}
+
+// Whether the widget at `index` already has `value` as its `key` (`at` or `size`): gridstack
+// reports the end of every drag and resize, also one that changed nothing.
+export function unchanged(layout, screen, index, key, value) {
+  const widget = layout.screens[screen]?.widgets[index];
+  return widget !== undefined && widget[key][0] === value[0] && widget[key][1] === value[1];
+}
+
 // A placed tile at `index` of `screen` (an index the layout has): `{node, name, icon, size, known,
-// marks, errors}`. Marks: `unknown_widget` for a type the catalog does not know, `<option>:
-// — wybierz —` for each option without a value, `module_off` for a widget that would show no
-// data. `errors` are the tile's from `errorTargets` (`tiles`).
+// misplaced, marks, errors}`. Marks: `unknown_widget` for a type the catalog does not know,
+// `<option>: — wybierz —` for each option without a value, `module_off` for a widget that would
+// show no data, `misplaced` for one gridstack cannot draw where the key has it. `errors` are the
+// tile's from `errorTargets` (`tiles`).
 export function tileView(layout, screen, index, catalog, targets) {
   const widget = layout.screens[screen].widgets[index];
   const state = widgetState(layout, screen, index, catalog);
@@ -105,12 +130,15 @@ export function tileView(layout, screen, index, catalog, targets) {
   if (state.known && state.missing.length === 0 && !state.available) {
     marks.push({ code: "panel.layout.module_off" });
   }
+  const off = misplaced(layout, screen, index);
+  if (off) marks.push({ code: "panel.layout.misplaced" });
   return {
     node: gridNode(widget, state),
     name: spec ? { code: spec.text_key } : { text: widget.type },
     icon: spec ? spec.icon : "dashboard",
     size: sizeText(widget.size),
     known: state.known,
+    misplaced: off,
     range: state.known ? { min: sizeText(state.min), max: sizeText(state.max) } : null,
     marks,
     errors: targets.tiles.get(`${screen}.${index}`) ?? [],
@@ -160,4 +188,28 @@ export function barEntryView(entry, catalog) {
 export function screenInvalid(targets, screen) {
   if (targets.tabs.has(screen)) return true;
   return [...targets.tiles.keys()].some((key) => key.startsWith(`${screen}.`));
+}
+
+// The screen of the first widget or screen error (`errorTargets`), or null for none.
+export function firstInvalidScreen(targets) {
+  const tiles = [...targets.tiles.keys()].map((key) => Number(key.split(".")[0]));
+  const screens = [...targets.tabs.keys(), ...tiles];
+  return screens.length === 0 ? null : Math.min(...screens);
+}
+
+// How many segments of an error's path its place on the page (`errorTargets`) already names.
+const DEPTH = Object.freeze({ tile: 5, tab: 3, bar: 2, other: 1 });
+
+// An error's path below its place on the page: `tile` (`layout.screens.<s>.widgets.<w>`), `tab`
+// (`layout.screens.<s>`), `bar` (`layout.bar`) or `other` (`layout`); "" for the place itself.
+export const errorWhere = (error, place) => joinPath(error.path.slice(DEPTH[place]));
+
+// The cell under a dragged copy of a palette tile: `point` the pointer, `offset` where on the
+// copy it holds it, `box` the grid's rectangle (`{left, top, width, height}`), `grid` its
+// `{columns, rows}`. The nearest cell to the copy's corner, possibly off the grid.
+export function cellUnder(point, offset, box, grid) {
+  return [
+    Math.round(((point.x - offset.x - box.left) * grid.columns) / box.width),
+    Math.round(((point.y - offset.y - box.top) * grid.rows) / box.height),
+  ];
 }

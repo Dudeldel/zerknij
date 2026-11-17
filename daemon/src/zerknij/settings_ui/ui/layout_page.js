@@ -12,7 +12,7 @@
 // tiles, tabs and the bar (`errorTargets`); the rest is listed above the grid.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { getAt, setAt, unsetAt } from "../lib/draft.js";
-import { errorText, joinPath } from "../lib/errors.js";
+import { errorText } from "../lib/errors.js";
 import {
   addBarEntry,
   addScreen,
@@ -23,6 +23,7 @@ import {
   moveBarEntry,
   moveScreen,
   moveWidget,
+  parseLayout,
   placeWidget,
   removeBarEntry,
   removeScreen,
@@ -36,9 +37,12 @@ import {
   barEntryView,
   clampIndex,
   editorView,
+  errorWhere,
+  firstInvalidScreen,
   followMove,
   paletteEntries,
   screenInvalid,
+  unchanged,
 } from "../lib/layout_view.js";
 import { html } from "./html.js";
 import { ErrorLines, LayoutIcon, ScreenDialog, TileDialog } from "./layout_dialogs.js";
@@ -46,19 +50,24 @@ import { gridStack, LayoutGrid, labelText, PALETTE_TILE } from "./layout_grid.js
 
 const REFUSALS = new Set(["outside", "overlap", "size", "screens", "bar"]);
 
-// An error's text, prefixed with its path below `skip` segments of the full path.
-const lineOf = (t, skip) => (error) => {
-  const where = joinPath(error.path.slice(skip));
+// An error's text, prefixed with its path below its `place` (`errorWhere`).
+const lineOf = (t, place) => (error) => {
+  const where = errorWhere(error, place);
   const text = errorText(t.texts, error);
   return where ? `${where}: ${text}` : text;
 };
 
-// Native drag and drop that reorders a list (`kind` keeps the tabs' and the chips' apart).
-function useReorder(kind, onMove) {
+// Native drag and drop that reorders a list (`kind` keeps the tabs' and the chips' apart); nothing
+// moves while `busy` (a save in flight).
+function useReorder(kind, onMove, busy) {
   const from = useRef(null);
   return (index) => ({
-    draggable: true,
+    draggable: !busy,
     onDragStart: (event) => {
+      if (busy) {
+        event.preventDefault();
+        return;
+      }
       from.current = index;
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", `${kind}:${index}`);
@@ -73,7 +82,7 @@ function useReorder(kind, onMove) {
       event.preventDefault();
       const start = from.current;
       from.current = null;
-      if (start !== index) onMove(start, index);
+      if (start !== index && !busy) onMove(start, index);
     },
     onDragEnd: () => {
       from.current = null;
@@ -81,11 +90,15 @@ function useReorder(kind, onMove) {
   });
 }
 
-function Bar({ layout, catalog, targets, t, apply, clearErrors }) {
-  const reorder = useReorder("bar", (from, to) => {
-    apply((current) => moveBarEntry(current, from, to));
-    clearErrors();
-  });
+function Bar({ layout, catalog, targets, t, apply, clearErrors, busy }) {
+  const reorder = useReorder(
+    "bar",
+    (from, to) => {
+      apply((current) => moveBarEntry(current, from, to));
+      clearErrors();
+    },
+    busy,
+  );
   const choices = barChoices(layout, catalog);
   const label = (choice) => labelText(t, barEntryView(choice.entry, catalog).label);
   const offText = t("panel.layout.module_off");
@@ -136,16 +149,21 @@ function Bar({ layout, catalog, targets, t, apply, clearErrors }) {
           </li>`
         : null}
     </ul>
-    <${ErrorLines} errors=${targets.bar} line=${lineOf(t, 2)} />
+    <${ErrorLines} errors=${targets.bar} line=${lineOf(t, "bar")} />
   </section>`;
 }
 
-function Tabs({ layout, selected, targets, t, apply, clearErrors, onSelect, onSettings }) {
-  const reorder = useReorder("screen", (from, to) => {
-    apply((current) => moveScreen(current, from, to));
-    clearErrors();
-    onSelect(followMove(selected, from, to));
-  });
+function Tabs(props) {
+  const { layout, selected, targets, t, apply, clearErrors, onSelect, onSettings, busy } = props;
+  const reorder = useReorder(
+    "screen",
+    (from, to) => {
+      apply((current) => moveScreen(current, from, to));
+      clearErrors();
+      onSelect(followMove(selected, from, to));
+    },
+    busy,
+  );
   const nameFor = (n) => t("panel.layout.screen_new", { n });
   return html`<div class="layout-tabs">
     <div class="tab-list" role="tablist" aria-label=${t("panel.layout")}>
@@ -231,14 +249,23 @@ function Palette({ catalog, t }) {
 }
 
 // `catalog`: the editor payload, or `{problem}` (a text) when it could not be read, or null while
-// it is read. `busy`: a save in flight.
-export function LayoutPage({ schema, draft, errors, t, edit, clearErrors, catalog, busy }) {
+// it is read. `busy`: a save in flight. `saveRefusals`: bumped by the shell when a save is refused
+// by validation; the page then shows the first screen with an error, unless the selected one has
+// one (live validation only marks the tabs).
+export function LayoutPage(props) {
+  const { schema, draft, errors, t, edit, clearErrors, catalog, busy, saveRefusals = 0 } = props;
   const [selected, setSelected] = useState(0);
   const [dialog, setDialog] = useState(null);
   const [status, setStatus] = useState(null);
   // Bumped after every grid report, so the grid is rebuilt from the draft even when it refused.
   const [version, setVersion] = useState(0);
   const targets = useMemo(() => errorTargets(errors), [errors]);
+
+  useEffect(() => {
+    if (saveRefusals === 0 || screenInvalid(targets, selected)) return;
+    const first = firstInvalidScreen(targets);
+    if (first !== null) setSelected(first);
+  }, [saveRefusals]);
 
   // Palette tiles become gridstack drag sources (each once; a later call skips them).
   useEffect(() => {
@@ -288,6 +315,8 @@ export function LayoutPage({ schema, draft, errors, t, edit, clearErrors, catalo
 
   // Applies `op` (a `layout_draft.js` edit) to the layout being edited (the default made the
   // key's first value); a refusal only sets the status line. True when the edit went through.
+  // The refusal is decided on the layout shown; the edit itself is made on the draft as it is
+  // when the shell applies it (refused there too: no change).
   const apply = (op) => {
     const next = op(materialize(value, catalog));
     if (next.refused !== undefined) {
@@ -297,12 +326,20 @@ export function LayoutPage({ schema, draft, errors, t, edit, clearErrors, catalo
       return false;
     }
     setStatus(null);
-    edit((config) => setAt(config, ["layout"], next));
+    edit((config) => {
+      const current = getAt(config, ["layout"]);
+      const malformed = current !== undefined && current !== null && parseLayout(current).malformed;
+      if (malformed) return config;
+      const result = op(materialize(current, catalog));
+      return result.refused !== undefined ? config : setAt(config, ["layout"], result);
+    });
     return true;
   };
-  // A report of the grid: whatever the draft says, the grid is rebuilt from it.
-  const fromGrid = (op) => {
-    if (!busy) apply(op);
+  // A report of the grid: whatever the draft says, the grid is rebuilt from it. A report that
+  // changes nothing (a drag back to where it started) leaves the draft alone, so the default
+  // layout is not written into it.
+  const fromGrid = (op, index, key, reported) => {
+    if (!busy && !unchanged(layout, screen, index, key, reported)) apply(op);
     setVersion((v) => v + 1);
   };
 
@@ -322,6 +359,7 @@ export function LayoutPage({ schema, draft, errors, t, edit, clearErrors, catalo
       t=${t}
       apply=${apply}
       clearErrors=${clearErrors}
+      busy=${busy}
     />
     <${Tabs}
       layout=${layout}
@@ -335,10 +373,11 @@ export function LayoutPage({ schema, draft, errors, t, edit, clearErrors, catalo
         setStatus(null);
       }}
       onSettings=${() => setDialog({ kind: "screen", screen })}
+      busy=${busy}
     />
-    <${ErrorLines} errors=${targets.other} line=${lineOf(t, 1)} />
+    <${ErrorLines} errors=${targets.other} line=${lineOf(t, "other")} />
     ${hasScreen
-      ? html`<${ErrorLines} errors=${targets.tabs.get(screen) ?? []} line=${lineOf(t, 3)} />
+      ? html`<${ErrorLines} errors=${targets.tabs.get(screen) ?? []} line=${lineOf(t, "tab")} />
           <${LayoutGrid}
             layout=${layout}
             screen=${screen}
@@ -347,14 +386,22 @@ export function LayoutPage({ schema, draft, errors, t, edit, clearErrors, catalo
             t=${t}
             version=${version}
             busy=${busy}
-            errorLine=${lineOf(t, 5)}
+            errorLine=${lineOf(t, "tile")}
             onOpen=${(index) => setDialog({ kind: "tile", screen, index })}
-            onMove=${(index, at) => fromGrid((current) => moveWidget(current, screen, index, at))}
+            onMove=${(index, at) =>
+              fromGrid((current) => moveWidget(current, screen, index, at), index, "at", at)}
             onResize=${(index, size) =>
-              fromGrid((current) => resizeWidget(current, screen, index, size, catalog))}
+              fromGrid(
+                (current) => resizeWidget(current, screen, index, size, catalog),
+                index,
+                "size",
+                size,
+              )}
             onDrop=${(type, at) => {
-              if (type === null) setVersion((v) => v + 1);
-              else fromGrid((current) => placeWidget(current, screen, type, at, catalog));
+              if (type !== null && !busy) {
+                apply((current) => placeWidget(current, screen, type, at, catalog));
+              }
+              setVersion((v) => v + 1);
             }}
           />`
       : null}
@@ -370,7 +417,7 @@ export function LayoutPage({ schema, draft, errors, t, edit, clearErrors, catalo
           catalog=${catalog}
           targets=${targets}
           t=${t}
-          errorLine=${lineOf(t, 5)}
+          errorLine=${lineOf(t, "tile")}
           onOption=${(name, option) =>
             apply((current) => setOption(current, screen, tileIndex, name, option))}
           onRemove=${() => {
@@ -389,7 +436,7 @@ export function LayoutPage({ schema, draft, errors, t, edit, clearErrors, catalo
           look=${schema.macro_look}
           t=${t}
           errors=${targets.tabs.get(screen) ?? []}
-          errorLine=${lineOf(t, 3)}
+          errorLine=${lineOf(t, "tab")}
           onChange=${(changes) => apply((current) => setScreen(current, screen, changes))}
           onRemove=${() => {
             if (apply((current) => removeScreen(current, screen))) {

@@ -7,14 +7,19 @@ import { errorTargets } from "../../src/zerknij/settings_ui/lib/layout_draft.js"
 import {
   afterRemove,
   barEntryView,
+  cellUnder,
   clampIndex,
   editorView,
+  errorWhere,
+  firstInvalidScreen,
   followMove,
+  misplaced,
   optionChoices,
   paletteEntries,
   screenInvalid,
   sizeText,
   tileView,
+  unchanged,
 } from "../../src/zerknij/settings_ui/lib/layout_view.js";
 
 const catalog = JSON.parse(readFileSync(new URL("./fixtures/layout_editor.json", import.meta.url)));
@@ -96,6 +101,7 @@ test("tile view of a known, a missing option, an unknown and an off widget", () 
     icon: "mail",
     size: "3×2",
     known: true,
+    misplaced: false,
     range: { min: "3×2", max: "6×4" },
     marks: [],
     errors: [],
@@ -190,4 +196,77 @@ test("bar entry labels", () => {
     label: { text: '{"counter":"nope"}' },
     available: false,
   });
+});
+
+test("a widget off the grid or on an earlier one is misplaced", () => {
+  const layout = sample();
+  assert.deepEqual(
+    layout.screens[0].widgets.map((_, index) => misplaced(layout, 0, index)),
+    [false, false, false, false, false],
+  );
+  // value (3,0) moved onto mail (0,0 3×2): the later one is misplaced, not the earlier.
+  layout.screens[0].widgets[1].at = [2, 1];
+  assert.equal(misplaced(layout, 0, 0), false);
+  assert.equal(misplaced(layout, 0, 1), true);
+  // Past the right edge, past the bottom, before the start.
+  for (const [at, size] of [[[5, 0], [2, 1]], [[0, 3], [2, 2]], [[-1, 0], [1, 1]]]) {
+    const widgets = [{ type: "mail", at, size }];
+    const one = { bar: [], screens: [{ name: "A", icon: "x", widgets }] };
+    assert.equal(misplaced(one, 0, 0), true, JSON.stringify(at));
+  }
+  const view = tileView(layout, 0, 1, catalog, NO_ERRORS);
+  assert.equal(view.misplaced, true);
+  assert.deepEqual(view.marks.at(-1), { code: "panel.layout.misplaced" });
+  assert.equal(tileView(layout, 0, 0, catalog, NO_ERRORS).marks.length, 0);
+});
+
+test("a grid report that changes nothing is unchanged", () => {
+  const layout = sample();
+  assert.equal(unchanged(layout, 0, 0, "at", [0, 0]), true);
+  assert.equal(unchanged(layout, 0, 0, "at", [0, 1]), false);
+  assert.equal(unchanged(layout, 0, 0, "size", [3, 2]), true);
+  assert.equal(unchanged(layout, 0, 0, "size", [3, 3]), false);
+  assert.equal(unchanged(layout, 0, 9, "at", [0, 0]), false);
+  assert.equal(unchanged(layout, 5, 0, "at", [0, 0]), false);
+});
+
+test("the first screen with an error", () => {
+  assert.equal(firstInvalidScreen(NO_ERRORS), null);
+  const at = (...path) => ({ path: ["layout", ...path], code: "x", params: {} });
+  assert.equal(firstInvalidScreen(errorTargets([at("screens", 3, "widgets", 0, "at")])), 3);
+  assert.equal(
+    firstInvalidScreen(errorTargets([at("screens", 3, "widgets", 0), at("screens", 1, "name")])),
+    1,
+  );
+  assert.equal(firstInvalidScreen(errorTargets([at("bar", 0), at("version")])), null);
+});
+
+test("an error's path below its place", () => {
+  const at = (...path) => ({ path: ["layout", ...path], code: "x", params: {} });
+  const targets = errorTargets([
+    at("screens", 0, "widgets", 1, "options", "topic"),
+    at("screens", 0, "widgets", 2),
+    at("screens", 1, "name"),
+    at("bar", 2),
+    at("bar"),
+    at("extra"),
+  ]);
+  assert.deepEqual(
+    targets.tiles.get("0.1").map((e) => errorWhere(e, "tile")),
+    ["options.topic"],
+  );
+  assert.deepEqual(targets.tiles.get("0.2").map((e) => errorWhere(e, "tile")), [""]);
+  assert.deepEqual(targets.tabs.get(1).map((e) => errorWhere(e, "tab")), ["name"]);
+  assert.deepEqual(targets.bar.map((e) => errorWhere(e, "bar")), ["2", ""]);
+  assert.deepEqual(targets.other.map((e) => errorWhere(e, "other")), ["extra"]);
+});
+
+test("the cell under a dragged palette copy", () => {
+  const box = { left: 100, top: 50, width: 600, height: 400 };
+  const grid = { columns: 6, rows: 4 };
+  // Cells are 100×100; the copy is held 20,30 from its corner.
+  assert.deepEqual(cellUnder({ x: 120, y: 80 }, { x: 20, y: 30 }, box, grid), [0, 0]);
+  assert.deepEqual(cellUnder({ x: 375, y: 285 }, { x: 20, y: 30 }, box, grid), [3, 2]);
+  assert.deepEqual(cellUnder({ x: 345, y: 270 }, { x: 20, y: 30 }, box, grid), [2, 2]);
+  assert.deepEqual(cellUnder({ x: 30, y: 80 }, { x: 20, y: 30 }, box, grid), [-1, 0]);
 });

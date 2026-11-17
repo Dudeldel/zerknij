@@ -340,6 +340,7 @@ PAGE_TEXTS: dict[str, str] = {
     "panel.layout.module_off": "moduł wyłączony",
     "panel.layout.no_topics": "brak tematów z tym widokiem",
     "panel.layout.unknown_widget": "nieznany widget",
+    "panel.layout.misplaced": "Widget nachodzi na inny albo wychodzi poza siatkę",
     "panel.layout.size": "Rozmiar {size}, od {min} do {max}",
     "panel.layout.choose": "— wybierz —",
     "panel.layout.remove": "Usuń",

@@ -214,6 +214,7 @@
   "panel.layout.color_none": "bez koloru",
   "panel.layout.default_note": "Układ domyślny (złożony z włączonych modułów)",
   "panel.layout.malformed": "Klucz layout w config.yaml ma postać, której edytor nie obsługuje. Popraw go ręcznie albo przywróć układ domyślny.",
+  "panel.layout.misplaced": "Widget nachodzi na inny albo wychodzi poza siatkę",
   "panel.layout.module_off": "moduł wyłączony",
   "panel.layout.no_topics": "brak tematów z tym widokiem",
   "panel.layout.option.agent": "Agent",

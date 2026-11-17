@@ -195,6 +195,8 @@ export function App({ api, location, storage = null }) {
   // The layout editor's payload: null until read, `{problem}` (a text) when it could not be.
   const [layoutCatalog, setLayoutCatalog] = useState(null);
   const layoutRead = useRef(false);
+  // Bumped when a save is refused by validation (the layout page then shows a screen with errors).
+  const [saveRefusals, setSaveRefusals] = useState(0);
   const edited = useRef(false);
   const validation = useRef(0);
 
@@ -284,13 +286,13 @@ export function App({ api, location, storage = null }) {
   useEffect(() => {
     if (!onLayout || schema === null || layoutRead.current) return;
     layoutRead.current = true;
+    setLayoutCatalog((current) => (current?.problem ? null : current));
     (async () => {
       const answer = outcome(await settings.layout());
-      setLayoutCatalog(
-        answer.kind === "ok" && Array.isArray(answer.body.widgets)
-          ? answer.body
-          : { problem: statusProblem(answer) },
-      );
+      const ok = answer.kind === "ok" && Array.isArray(answer.body.widgets);
+      // A failed read is tried again the next time the page opens.
+      if (!ok) layoutRead.current = false;
+      setLayoutCatalog(ok ? answer.body : { problem: statusProblem(answer) });
     })();
   }, [onLayout, schema]);
 
@@ -436,6 +438,7 @@ export function App({ api, location, storage = null }) {
       case "invalid": {
         validation.current += 1;
         setErrors(answer.errors);
+        setSaveRefusals((count) => count + 1);
         const elsewhere = answer.errors
           .map((error) => ({ route: errorRoute(error, pages), error }))
           .filter((item) => !samePage(item.route, route));
@@ -510,7 +513,12 @@ export function App({ api, location, storage = null }) {
     />`;
   } else if (route.page === "core") body = html`<${CorePage} ...${page} />`;
   else if (route.page === "layout") {
-    body = html`<${LayoutPage} ...${page} catalog=${layoutCatalog} busy=${busy} />`;
+    body = html`<${LayoutPage}
+      ...${page}
+      catalog=${layoutCatalog}
+      busy=${busy}
+      saveRefusals=${saveRefusals}
+    />`;
   }
   else if (section) body = html`<${ModulePage} ...${page} section=${section} />`;
   else body = html`<${ModulesPage} ...${page} />`;

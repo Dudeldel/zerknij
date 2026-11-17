@@ -214,6 +214,7 @@
   "panel.layout.color_none": "no color",
   "panel.layout.default_note": "Default layout (composed from the enabled modules)",
   "panel.layout.malformed": "The layout key in config.yaml has a form the editor does not support. Fix it by hand or restore the default layout.",
+  "panel.layout.misplaced": "The widget overlaps another or goes outside the grid",
   "panel.layout.module_off": "module off",
   "panel.layout.no_topics": "no topics with this view",
   "panel.layout.option.agent": "Agent",
