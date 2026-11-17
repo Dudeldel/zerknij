@@ -227,7 +227,37 @@ Requirement: every name checked against the code; `tests/test_module_guide.py` s
 
 ### K1: Page review (controller with the user)
 
-- [ ] The controller shows the P2 screenshots in the visual companion; the user answers "ok" or changes (made as fix commits on `feat/layout-editor`)
+- [x] The controller shows the P2 screenshots in the visual companion; the user answers "ok" or changes (made as fix commits on `feat/layout-editor`)
+
+**K1 decisions (user, 2026-11-17).** The save bar text stays as it is (it still names a restart on a layout-only save), and validation errors stay in their raw form (`options.topic: Pole jest wymagane`). **Tiles become pictures of the real widget** (replaces spec decision 1 "plain static tiles"): every tile on the grid and in the palette shows a JPEG of the widget drawn by the display's own code with sample data, one picture per widget type, per value of its `Literal` options and per allowed size (about 290 pictures). Tasks W1 and P3 below. Also recorded: in gridstack 14.0.0 `window.GridStack` is the class itself (note 12 is wrong there); a widget error selects its screen only after a refused save, live validation marks the tab with "!".
+
+### Task W1: Widget pictures
+
+**Files:** `display/tools/` (or `display/tests/`): a host-only executable `ds_widget_shots` (built with the host build, not a ctest) that reads a job list and writes one PNG per job; `daemon/tools/widget_images.py` (job list from the catalog, runs `ds_widget_shots` from a given host build directory, converts to JPEG with Pillow, quality 85, writes the pictures and `index.json`); `daemon/src/zerknij/settings_ui/widgets/` (the generated pictures and `index.json`, committed); `daemon/tests/settings/test_widget_images.py`; `display/CLAUDE.md` and `daemon/docs/modules.md` (how to regenerate; a module adding a widget regenerates the pictures).
+
+Binding:
+- Job: `{"type", "options": {name: value}, "size": [w, h], "file"}`. Jobs: every widget type of the catalog × every combination of its `Literal` options' values × every size from `min` to `max`. A generic widget (`list`, `value`, `counter`) uses one fixed sample topic with that view (the one the display's tests use) and has no `topic` in the file name.
+- File name: `<type>[-<value>…]_<w>x<h>.jpg`, option values in the options model's field order (e.g. `messenger-whatsapp_3x1.jpg`, `cpu_2x2.jpg`).
+- Picture: exactly the pixels the board draws for that widget at that size in the grid (the cell rect of the board's layout screen), unlocked session, sample data from `protocol/samples/` and the display's test samples, fixed clock (`EPOCH_0941` as in the widget tests). No bar, no tabs.
+- `index.json`: `{"cell": [<cell width px>, <cell height px>], "gap": <px>, "images": {"<file stem>": [w, h], …}}` (whatever the panel needs to keep the board's cell proportions).
+- Test: the set of files equals the job list of the current catalog (no missing, no extra), every file is a JPEG of the size `index.json` gives for its cells.
+
+- [ ] Implement; generate; full check (daemon and display ctest)
+- [ ] Commit `feat(settings): widget pictures for the layout editor`
+
+### Task P3: Tiles show the pictures
+
+**Files:** `settings_ui/lib/layout_view.js` (+ tests), `ui/layout_grid.js`, `ui/layout_page.js`, `style.css`, `ui/shell.js` (reads `widgets/index.json` with the editor payload).
+
+Requirements:
+- A tile on the grid shows `widgets/<file>` for its type, option values and current size, filling the tile; the name and `W×H` as a small caption over the picture; the marks (module off: picture greyed, missing option, unknown widget, misplaced, errors) stay as today, over the picture.
+- A palette tile shows the picture at the minimum size with the options' default values.
+- The panel grid keeps the board's cell proportions (`cellHeight` from the column width and `index.json`'s cell size, updated on window resize), so a picture is never stretched.
+- No picture (unknown type, a value not in the jobs, e.g. a hand-written option, or `topic` missing): the current static tile.
+- The pure part (which file for a widget, fallback) in `lib/layout_view.js` with tests.
+
+- [ ] Implement; full check; K1 screenshots again
+- [ ] Commit `feat(settings): layout editor tiles show widget pictures`
 
 ### Task L1: Live checks on the board (user, pc30)
 
