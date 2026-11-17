@@ -10,9 +10,11 @@ pictures and `index.json` in `src/zerknij/settings_ui/widgets/` are committed:
 One job per widget type of the catalog, per combination of its `Literal` options' values and per
 size from its minimum to its maximum. The display's `ds_widget_shots` (a host build program)
 draws each job with the display's own code and sample data and writes a PNG of the widget's cell
-rect; this tool checks its size and writes it as a JPEG (quality 85), removes the pictures no job
-names any more and writes `index.json` (the board's cell size and gap, and each picture's size in
-cells), which the panel reads to keep the board's proportions.
+rect; this tool checks every PNG's size before it writes anything, then writes them as JPEGs
+(quality 85), removes the pictures of the previous `index.json` no job names any more and writes
+`index.json` (the board's cell size and gap, and each picture's size in cells), which the panel
+reads to keep the board's proportions. A non-empty output directory without `index.json` is
+refused.
 """
 
 import argparse
@@ -21,7 +23,7 @@ import json
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict
 
@@ -124,24 +126,53 @@ def index(job_list: Sequence[Job]) -> dict[str, object]:
     }
 
 
-def write(job_list: Sequence[Job], shots: Path, out: Path) -> None:
-    """Draw every job with `shots` (`ds_widget_shots`) and write the pictures and the index."""
-    out.mkdir(parents=True, exist_ok=True)
+# Draws a job list: `(jobs.json, out dir)`, one `<stem>.png` per job in the out dir.
+Draw = Callable[[Path, Path], None]
+
+
+def run_shots(shots: Path) -> Draw:
+    """`Draw` through the display's `ds_widget_shots` program."""
+
+    def draw(jobs_file: Path, work: Path) -> None:
+        subprocess.run([str(shots), str(jobs_file), str(work)], check=True)
+
+    return draw
+
+
+def _previous_pictures(out: Path) -> set[str]:
+    """The pictures the last run wrote into `out` (its `index.json`); a non-empty `out` without one
+    is not a pictures directory and is refused (nothing there is deleted)."""
+    if not out.exists():
+        return set()
+    listed = out / INDEX
+    if not listed.is_file():
+        if any(out.iterdir()):
+            raise ValueError(f"{out}: not empty and without {INDEX}, refusing to write there")
+        return set()
+    images = json.loads(listed.read_text(encoding="utf-8")).get("images", {})
+    return {f"{stem}.jpg" for stem in images}
+
+
+def write(job_list: Sequence[Job], draw: Draw, out: Path) -> None:
+    """Draw every job and write the pictures and the index into `out`. Every picture is checked
+    before anything is written; the pictures of the previous index that no job names go."""
+    previous = _previous_pictures(out)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         (work / "jobs.json").write_text(json.dumps(job_list), encoding="utf-8")
-        subprocess.run([str(shots), str(work / "jobs.json"), str(work)], check=True)
+        draw(work / "jobs.json", work)
         for job in job_list:
             stem = Path(job["file"]).stem
             with Image.open(work / f"{stem}.png") as png:
                 expected = pixel_size((job["size"][0], job["size"][1]))
                 if png.size != expected:
                     raise ValueError(f"{stem}: {png.size} px, the board's cells give {expected}")
+        out.mkdir(parents=True, exist_ok=True)
+        for job in job_list:
+            with Image.open(work / f"{Path(job['file']).stem}.png") as png:
                 png.convert("RGB").save(out / job["file"], format="JPEG", quality=QUALITY)
-    wanted = {job["file"] for job in job_list}
-    for stale in out.glob("*.jpg"):
-        if stale.name not in wanted:
-            stale.unlink()
+    for stale in sorted(previous - {job["file"] for job in job_list}):
+        (out / stale).unlink(missing_ok=True)
     (out / INDEX).write_text(
         json.dumps(index(job_list), indent=1, sort_keys=True) + "\n", encoding="utf-8"
     )
@@ -163,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
     job_list = jobs()
-    write(job_list, shots, args.out)
+    write(job_list, run_shots(shots), args.out)
     print(f"{len(job_list)} obrazków w {args.out}")
     return 0
 

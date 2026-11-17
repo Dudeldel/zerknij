@@ -50,7 +50,7 @@ const topicOption = (spec) => spec.options.find((option) => option.name === "top
 // --- widget pictures ----------------------------------------------------------------------------
 //
 // `widgets/index.json` (written by `daemon/tools/widget_images.py`) lists one JPEG of the widget as
-// the display draws it per type, value of each of its options but `topic` (a generic widget's
+// the display draws it per type, value of each of its options but a generic widget's `topic` (its
 // picture shows a fixed sample topic) and size: `<type>[-<value>…]_<w>x<h>`, the values in the
 // catalog's option order. `cell` and `gap` are the board's cell size and the space between cells,
 // in pixels.
@@ -72,14 +72,19 @@ export function parsePictures(body) {
   return { cell: [...body.cell], gap: body.gap, images: body.images };
 }
 
+// The generic widgets: their `topic` option names the view's source, not part of the picture's
+// name (`GENERIC_WIDGETS` in `settings/layout_editor.py`).
+const GENERIC_WIDGETS = Object.freeze(["list", "value", "counter"]);
+
 // The picture's name for `spec` with the option values `chosen` at `size`; null when an option
-// that names it has no value (`needTopic`: a missing `topic` too).
+// that names it has no value (`needTopic`: a generic widget's missing `topic` too).
 function pictureStem(spec, chosen, size, needTopic) {
+  const generic = GENERIC_WIDGETS.includes(spec.type);
   const values = [];
   for (const option of spec.options) {
     const value = chosen[option.name];
     const set = typeof value === "string" && value !== "";
-    if (option.name === "topic") {
+    if (generic && option.name === "topic") {
       if (needTopic && !set) return null;
     } else if (!set) {
       return null;

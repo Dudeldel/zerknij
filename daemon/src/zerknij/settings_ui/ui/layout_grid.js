@@ -118,6 +118,9 @@ export function LayoutGrid(props) {
   // A drag or resize in flight, and whether a rebuild waits for its end.
   const interacting = useRef(false);
   const pending = useRef(false);
+  // Fits the cells to the grid's width (set by the effect below); a width change during a drag
+  // waits for its end, so gridstack's geometry does not change under the pointer.
+  const fitRef = useRef(() => {});
 
   // The grid from the draft: every tile again, the focus back on the tile that had it.
   const rebuild = () => {
@@ -187,6 +190,7 @@ export function LayoutGrid(props) {
     // one (`report` true: the page bumps `version`).
     const settle = (report) => {
       interacting.current = false;
+      fitRef.current();
       if (pending.current && !report) rebuildRef.current();
       pending.current = false;
     };
@@ -279,14 +283,15 @@ export function LayoutGrid(props) {
     else rebuild();
   }, [layout, screen, catalog, targets, t, version, pictures]);
 
-  // The cells' height and the margin follow the grid's width (the board's proportions); the grid
-  // lines behind the tiles follow gridstack's `--gs-cell-height` (`style.css`).
+  // The cells' height and the margin follow the grid's width (the board's proportions), not while
+  // a drag or resize is in flight (`settle` fits them once it ends); the grid lines behind the
+  // tiles follow gridstack's `--gs-cell-height` (`style.css`).
   useEffect(() => {
     const target = element.current;
     let last = null;
     const fit = () => {
       const instance = grid.current;
-      if (instance === null) return;
+      if (instance === null || interacting.current) return;
       const metrics = gridMetrics(target.clientWidth, pictures);
       if (last !== null && last.cellHeight === metrics.cellHeight && last.margin === metrics.margin) {
         return;
@@ -295,10 +300,14 @@ export function LayoutGrid(props) {
       instance.margin(metrics.margin);
       instance.cellHeight(metrics.cellHeight);
     };
+    fitRef.current = fit;
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(target);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      fitRef.current = () => {};
+    };
   }, [pictures]);
 
   useEffect(() => {

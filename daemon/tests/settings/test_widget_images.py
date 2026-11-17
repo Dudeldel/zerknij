@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Literal
 
+import pytest
 from PIL import Image
 from pydantic import BaseModel
 
@@ -104,3 +105,65 @@ def test_a_widget_with_two_options_names_values_in_field_order() -> None:
 
 def test_every_generic_widget_has_a_sample_topic() -> None:
     assert set(widget_images.GENERIC_SAMPLE_TOPICS) == set(GENERIC_WIDGETS)
+
+
+# --- writing the pictures (a fake `Draw` instead of the display's program) ---------------------
+
+
+def _job(stem: str, size: tuple[int, int]) -> widget_images.Job:
+    return widget_images.Job(
+        type="demo", options={}, size=list(size), topics=["demo"], file=f"{stem}.jpg"
+    )
+
+
+def _drawing(
+    sizes: dict[str, tuple[int, int]], color: tuple[int, int, int] = (10, 20, 30)
+) -> widget_images.Draw:
+    """Writes a PNG of the given pixel size per job stem (the board's size when not listed)."""
+
+    def draw(jobs_file: Path, work: Path) -> None:
+        for job in json.loads(jobs_file.read_text(encoding="utf-8")):
+            stem = Path(job["file"]).stem
+            size = sizes.get(stem, widget_images.pixel_size((job["size"][0], job["size"][1])))
+            Image.new("RGBA", size, (*color, 255)).save(work / f"{stem}.png")
+
+    return draw
+
+
+def test_write_puts_pictures_and_index(tmp_path: Path) -> None:
+    out = tmp_path / "widgets"
+    jobs = [_job("demo_1x1", (1, 1)), _job("demo_2x1", (2, 1))]
+    widget_images.write(jobs, _drawing({}), out)
+    assert {path.name for path in out.iterdir()} == {"demo_1x1.jpg", "demo_2x1.jpg", "index.json"}
+    with Image.open(out / "demo_2x1.jpg") as picture:
+        assert picture.format == "JPEG" and picture.size == (248, 82)
+    index = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    assert index["images"] == {"demo_1x1": [1, 1], "demo_2x1": [2, 1]}
+
+
+def test_a_wrong_size_writes_nothing(tmp_path: Path) -> None:
+    out = tmp_path / "widgets"
+    widget_images.write([_job("demo_1x1", (1, 1))], _drawing({}), out)
+    before = {path.name: path.read_bytes() for path in out.iterdir()}
+    jobs = [_job("demo_1x1", (1, 1)), _job("demo_2x1", (2, 1))]
+    with pytest.raises(ValueError, match="demo_2x1"):
+        # The first picture is right (in another colour), the second is not: neither is written.
+        widget_images.write(jobs, _drawing({"demo_2x1": (5, 5)}, (200, 100, 0)), out)
+    assert {path.name: path.read_bytes() for path in out.iterdir()} == before
+
+
+def test_only_pictures_of_the_previous_index_are_removed(tmp_path: Path) -> None:
+    out = tmp_path / "widgets"
+    widget_images.write([_job("demo_1x1", (1, 1)), _job("demo_2x1", (2, 1))], _drawing({}), out)
+    (out / "mine.jpg").write_bytes(b"not a picture of the index")
+    widget_images.write([_job("demo_1x1", (1, 1))], _drawing({}), out)
+    assert {path.name for path in out.iterdir()} == {"demo_1x1.jpg", "mine.jpg", "index.json"}
+
+
+def test_a_directory_without_an_index_is_refused(tmp_path: Path) -> None:
+    out = tmp_path / "elsewhere"
+    out.mkdir()
+    (out / "photo.jpg").write_bytes(b"keep me")
+    with pytest.raises(ValueError, match=r"without index\.json"):
+        widget_images.write([_job("demo_1x1", (1, 1))], _drawing({}), out)
+    assert {path.name for path in out.iterdir()} == {"photo.jpg"}

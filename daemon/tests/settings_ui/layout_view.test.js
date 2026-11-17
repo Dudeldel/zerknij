@@ -365,17 +365,47 @@ test("the committed pictures cover every palette tile and size of the catalog", 
   for (const entry of paletteEntries(catalog, COMMITTED)) {
     assert.match(entry.picture ?? "", /^widgets\/.+\.jpg$/, entry.type);
   }
-  for (const spec of catalog.widgets) {
-    const options = Object.fromEntries(
-      spec.options.map((o) => [o.name, o.default ?? o.values[0]?.value ?? "x"]),
+  // Every combination of the options' values (a topic without values: any topic name).
+  const combinations = (options) =>
+    options.reduce(
+      (sets, option) => {
+        const values = option.values.length > 0 ? option.values.map((v) => v.value) : ["x"];
+        return sets.flatMap((set) => values.map((value) => ({ ...set, [option.name]: value })));
+      },
+      [{}],
     );
-    for (let w = spec.min[0]; w <= spec.max[0]; w++) {
-      for (let h = spec.min[1]; h <= spec.max[1]; h++) {
-        const found = widgetPicture(COMMITTED, catalog, widget(spec.type, [w, h], options));
-        assert.notEqual(found, null, `${spec.type} ${w}×${h}`);
+  let checked = 0;
+  for (const spec of catalog.widgets) {
+    for (const options of combinations(spec.options)) {
+      for (let w = spec.min[0]; w <= spec.max[0]; w++) {
+        for (let h = spec.min[1]; h <= spec.max[1]; h++) {
+          const found = widgetPicture(COMMITTED, catalog, widget(spec.type, [w, h], options));
+          assert.notEqual(found, null, `${spec.type} ${JSON.stringify(options)} ${w}×${h}`);
+          checked++;
+        }
       }
     }
   }
+  assert.equal(checked, Object.keys(COMMITTED.images).length);
+});
+
+test("a typed widget's option named topic is part of the picture's name", () => {
+  const custom = {
+    widgets: [
+      {
+        type: "gauge",
+        options: [{ name: "topic", values: [{ value: "a" }, { value: "b" }], default: "a" }],
+        min: [1, 1],
+        max: [1, 1],
+      },
+    ],
+  };
+  const pictures = parsePictures({ cell: [118, 82], gap: 12, images: { "gauge-b_1x1": [1, 1] } });
+  assert.equal(
+    widgetPicture(pictures, custom, widget("gauge", [1, 1], { topic: "b" })),
+    "widgets/gauge-b_1x1.jpg",
+  );
+  assert.equal(widgetPicture(pictures, custom, widget("gauge", [1, 1], { topic: "a" })), null);
 });
 
 test("pictures index: only a well-formed one is used", () => {

@@ -214,16 +214,27 @@ function Tabs(props) {
   </div>`;
 }
 
-// A palette tile's face: the widget's picture with its name and size over it, or (no picture) its
-// icon, name and size.
+// A palette tile's face: the widget's picture with its name and size over it, or (no picture, or
+// one that does not load) its icon, name and size.
 function PaletteFace({ entry, t }) {
+  // The picture that failed to load (a later, different picture is tried again).
+  const [failed, setFailed] = useState(null);
   const name = labelText(t, entry.name);
   const size = `${entry.size[0]}×${entry.size[1]}`;
   const mark = entry.mark ? html`<span class="tile-mark">${t(entry.mark.code)}</span>` : null;
-  if (entry.picture !== null) {
+  if (entry.picture !== null && entry.picture !== failed) {
+    const picture = entry.picture;
     return html`<div class="grid-stack-item-content layout-tile has-picture">
-      <img class="tile-picture" src=${entry.picture} alt="" draggable="false" />
-      <div class="tile-caption"><span class="tile-name">${name}</span> <span>${size}</span></div>
+      <img
+        class="tile-picture"
+        src=${picture}
+        alt=""
+        draggable="false"
+        onError=${() => setFailed(picture)}
+      />
+      <div class="tile-caption">
+        <span class="tile-name">${name}</span> <span class="tile-size">${size}</span>
+      </div>
       ${mark ? html`<div class="tile-overlay">${mark}</div>` : null}
     </div>`;
   }
