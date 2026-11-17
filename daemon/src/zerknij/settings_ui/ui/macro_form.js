@@ -28,14 +28,17 @@ import { html } from "./html.js";
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object ?? {}, key);
 const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const SHARED = new Set(["continue_on_error", "timeout_s"]);
-const DEFAULT_VIEW_BOX = "0 -960 960 960";
+export const DEFAULT_VIEW_BOX = "0 -960 960 960";
 
 // --- icons ---------------------------------------------------------------------------------------
+
+// `loadIcon(name)`: a promise of the icon's `{viewBox, d}` (null when it cannot be read), fetched
+// once per name; `useIcon(name)` the same for a component. The layout editor uses them too.
 
 const loading = new Map();
 const loaded = new Map();
 
-function loadIcon(name) {
+export function loadIcon(name) {
   if (!loading.has(name)) {
     const parsed = fetch(`./icons/${encodeURIComponent(name)}.svg`)
       .then((answer) => (answer.ok ? answer.text() : ""))
@@ -50,7 +53,7 @@ function loadIcon(name) {
   return loading.get(name);
 }
 
-function useIcon(name) {
+export function useIcon(name) {
   const [shape, setShape] = useState(() => loaded.get(name) ?? null);
   useEffect(() => {
     if (loaded.has(name)) {
