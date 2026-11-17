@@ -7,6 +7,8 @@ export const VALIDATE_PATH = "/api/v1/settings/validate";
 export const STATUS_PATH = "/api/v1/settings/status";
 export const SETUP_PATH = "/api/v1/settings/setup";
 export const LAYOUT_PATH = "/api/v1/settings/layout";
+// The layout editor's widget pictures (a static file of the panel).
+export const WIDGET_PICTURES_PATH = "/settings/widgets/index.json";
 
 const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -45,6 +47,8 @@ export function createSettingsApi(api) {
     checkStatus: () => call(api, STATUS_PATH, { method: "POST" }),
     // The layout editor's payload: the composed default layout and the widget catalog.
     layout: () => call(api, LAYOUT_PATH),
+    // The index of the widget pictures the layout editor's tiles show.
+    widgetPictures: () => call(api, WIDGET_PICTURES_PATH),
     // One wizard step request (`{op, draft, draft_secrets, inputs}`).
     setup: (owner, step, body) => {
       const path = `${SETUP_PATH}/${encodeURIComponent(owner)}/${encodeURIComponent(step)}`;

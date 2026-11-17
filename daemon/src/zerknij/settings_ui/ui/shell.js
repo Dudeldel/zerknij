@@ -11,7 +11,8 @@
 //
 // The status report (the status cards on a module's page and the core page) is read once a page
 // with a card opens, and checked again on "Sprawdź teraz". The layout editor's payload (the
-// composed default layout and the widget catalog) is read once the "Układ" page opens; a save that
+// composed default layout and the widget catalog) and the index of its widget pictures are read
+// once the "Układ" page opens; a save that
 // changed only `layout` answers `reloaded` (the screens reloaded, no restart).
 //
 // A wizard (`#/setup/<owner>`, `ui/wizard.js`) opens from its status card button and from a
@@ -29,6 +30,7 @@ import {
 } from "../lib/draft.js";
 import { errorText, joinPath } from "../lib/errors.js";
 import { describeSection } from "../lib/form_model.js";
+import { parsePictures } from "../lib/layout_view.js";
 import { errorRoute, parseRoute, routeHash, routePath } from "../lib/routes.js";
 import { parseReport } from "../lib/status.js";
 import { createSettingsApi, outcome, saveBody, secretChangeList } from "./api.js";
@@ -195,6 +197,8 @@ export function App({ api, location, storage = null }) {
   // The layout editor's payload: null until read, `{problem}` (a text) when it could not be.
   const [layoutCatalog, setLayoutCatalog] = useState(null);
   const layoutRead = useRef(false);
+  // The widget pictures' index (`parsePictures`); null: none (the tiles stay plain).
+  const [widgetPictures, setWidgetPictures] = useState(null);
   // Bumped when a save is refused by validation (the layout page then shows a screen with errors).
   const [saveRefusals, setSaveRefusals] = useState(0);
   const edited = useRef(false);
@@ -288,8 +292,13 @@ export function App({ api, location, storage = null }) {
     layoutRead.current = true;
     setLayoutCatalog((current) => (current?.problem ? null : current));
     (async () => {
-      const answer = outcome(await settings.layout());
+      const [layoutAnswer, picturesAnswer] = await Promise.all([
+        settings.layout(),
+        settings.widgetPictures(),
+      ]);
+      const answer = outcome(layoutAnswer);
       const ok = answer.kind === "ok" && Array.isArray(answer.body.widgets);
+      setWidgetPictures(picturesAnswer.status === 200 ? parsePictures(picturesAnswer.body) : null);
       // A failed read is tried again the next time the page opens.
       if (!ok) layoutRead.current = false;
       setLayoutCatalog(ok ? answer.body : { problem: statusProblem(answer) });
@@ -516,6 +525,7 @@ export function App({ api, location, storage = null }) {
     body = html`<${LayoutPage}
       ...${page}
       catalog=${layoutCatalog}
+      pictures=${widgetPictures}
       busy=${busy}
       saveRefusals=${saveRefusals}
     />`;

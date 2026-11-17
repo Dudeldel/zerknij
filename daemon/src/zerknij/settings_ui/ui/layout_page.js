@@ -214,8 +214,31 @@ function Tabs(props) {
   </div>`;
 }
 
-function Palette({ catalog, t }) {
-  const entries = useMemo(() => paletteEntries(catalog), [catalog]);
+// A palette tile's face: the widget's picture with its name and size over it, or (no picture) its
+// icon, name and size.
+function PaletteFace({ entry, t }) {
+  const name = labelText(t, entry.name);
+  const size = `${entry.size[0]}×${entry.size[1]}`;
+  const mark = entry.mark ? html`<span class="tile-mark">${t(entry.mark.code)}</span>` : null;
+  if (entry.picture !== null) {
+    return html`<div class="grid-stack-item-content layout-tile has-picture">
+      <img class="tile-picture" src=${entry.picture} alt="" draggable="false" />
+      <div class="tile-caption"><span class="tile-name">${name}</span> <span>${size}</span></div>
+      ${mark ? html`<div class="tile-overlay">${mark}</div>` : null}
+    </div>`;
+  }
+  return html`<div class="grid-stack-item-content layout-tile">
+    <div class="tile-head">
+      <${LayoutIcon} icon=${entry.icon} className="tile-icon" />
+      <span class="tile-name">${name}</span>
+    </div>
+    <span class="tile-size">${size}</span>
+    ${mark}
+  </div>`;
+}
+
+function Palette({ catalog, pictures, t }) {
+  const entries = useMemo(() => paletteEntries(catalog, pictures), [catalog, pictures]);
   return html`<section class="palette">
     <h3>${t("panel.layout.palette")}</h3>
     <div class="palette-tiles">
@@ -234,14 +257,7 @@ function Palette({ catalog, t }) {
           data-type=${entry.type}
           aria-disabled=${entry.draggable ? null : "true"}
         >
-          <div class="grid-stack-item-content layout-tile">
-            <div class="tile-head">
-              <${LayoutIcon} icon=${entry.icon} className="tile-icon" />
-              <span class="tile-name">${labelText(t, entry.name)}</span>
-            </div>
-            <span class="tile-size">${`${entry.size[0]}×${entry.size[1]}`}</span>
-            ${entry.mark ? html`<span class="tile-mark">${t(entry.mark.code)}</span>` : null}
-          </div>
+          <${PaletteFace} entry=${entry} t=${t} />
         </div>`;
       })}
     </div>
@@ -252,8 +268,10 @@ function Palette({ catalog, t }) {
 // it is read. `busy`: a save in flight. `saveRefusals`: bumped by the shell when a save is refused
 // by validation; the page then shows the first screen with an error, unless the selected one has
 // one (live validation only marks the tabs).
+// `pictures`: the widget pictures' index (`parsePictures`), or null (plain tiles).
 export function LayoutPage(props) {
   const { schema, draft, errors, t, edit, clearErrors, catalog, busy, saveRefusals = 0 } = props;
+  const pictures = props.pictures ?? null;
   const [selected, setSelected] = useState(0);
   const [dialog, setDialog] = useState(null);
   const [status, setStatus] = useState(null);
@@ -382,6 +400,7 @@ export function LayoutPage(props) {
             layout=${layout}
             screen=${screen}
             catalog=${catalog}
+            pictures=${pictures}
             targets=${targets}
             t=${t}
             version=${version}
@@ -406,7 +425,7 @@ export function LayoutPage(props) {
           />`
       : null}
     <p class="layout-status" role="status">${status ?? ""}</p>
-    <${Palette} catalog=${catalog} t=${t} />
+    <${Palette} catalog=${catalog} pictures=${pictures} t=${t} />
     ${restore}
     ${tileExists
       ? html`<${TileDialog}

@@ -9,15 +9,18 @@
 // is not rebuilt: a change that comes meanwhile (a validation answer) is rebuilt once the drag
 // ends. Preact renders the grid's element empty; its children are gridstack's, built with DOM
 // calls and `textContent` (the CSP allows no inline markup).
+//
+// With the widget pictures (`pictures`) a tile shows its widget's picture with the name and size
+// as a caption over it, and the grid's cells keep the board's proportions (`gridMetrics`, from the
+// grid's width, again whenever it changes), so a picture fills its tile unstretched; a tile with
+// no picture (or one that does not load) stays a plain tile.
 import { useEffect, useRef } from "preact/hooks";
 import { GRID } from "../lib/layout_draft.js";
-import { cellUnder, tileView } from "../lib/layout_view.js";
+import { cellUnder, gridMetrics, PLAIN_GRID, tileView } from "../lib/layout_view.js";
 import { html } from "./html.js";
 import { DEFAULT_VIEW_BOX, loadIcon } from "./macro_form.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-// One cell's height in pixels (the display's cells are a little wider than high).
-const CELL_HEIGHT = 84;
 // The palette tiles gridstack takes as new widgets.
 export const PALETTE_TILE = ".palette-tile.can-drag";
 
@@ -50,22 +53,54 @@ function part(tag, className, text) {
   return element;
 }
 
-// The tile's content: icon, name, size, then its marks and errors.
+// The tile's marks and errors, in `parent`.
+function appendNotes(parent, view, t, errorLine) {
+  for (const mark of view.marks) {
+    const text = mark.choose ? `${t(mark.code)}: ${t("panel.layout.choose")}` : t(mark.code);
+    parent.append(part("span", "tile-mark", text));
+  }
+  for (const error of view.errors) parent.append(part("span", "tile-error", errorLine(error)));
+}
+
+// A plain tile: icon, name, size, then its marks and errors.
+function fillPlain(content, view, name, t, errorLine) {
+  content.classList.remove("has-picture");
+  const head = part("div", "tile-head");
+  head.append(iconElement(view.icon), part("span", "tile-name", name));
+  content.replaceChildren(head, part("span", "tile-size", view.size));
+  appendNotes(content, view, t, errorLine);
+}
+
+// The tile's content: the widget's picture with a caption (name and size) and its marks and
+// errors over it, or a plain tile when there is no picture or it does not load.
 function fillTile(content, view, t, errorLine) {
   const name = labelText(t, view.name);
   content.classList.add("layout-tile");
   content.classList.toggle("invalid", view.errors.length > 0);
   content.classList.toggle("marked", view.marks.length > 0);
+  content.classList.toggle("off", view.off);
   content.setAttribute("role", "button");
   content.setAttribute("tabindex", "0");
-  const head = part("div", "tile-head");
-  head.append(iconElement(view.icon), part("span", "tile-name", name));
-  content.append(head, part("span", "tile-size", view.size));
-  for (const mark of view.marks) {
-    const text = mark.choose ? `${t(mark.code)}: ${t("panel.layout.choose")}` : t(mark.code);
-    content.append(part("span", "tile-mark", text));
+  if (view.picture === null) {
+    fillPlain(content, view, name, t, errorLine);
+    return;
   }
-  for (const error of view.errors) content.append(part("span", "tile-error", errorLine(error)));
+  content.classList.add("has-picture");
+  const picture = part("img", "tile-picture");
+  picture.alt = "";
+  picture.draggable = false;
+  picture.addEventListener("error", () => fillPlain(content, view, name, t, errorLine), {
+    once: true,
+  });
+  picture.src = view.picture;
+  const caption = part("div", "tile-caption");
+  caption.append(part("span", "tile-name", name), " ", part("span", "tile-size", view.size));
+  content.replaceChildren(picture, caption);
+  if (view.marks.length > 0 || view.errors.length > 0) {
+    const notes = part("div", "tile-overlay");
+    appendNotes(notes, view, t, errorLine);
+    content.append(notes);
+  }
 }
 
 // `layout`, `screen`: what to show; `targets`: `errorTargets` of the panel's errors; `busy`: a save
@@ -89,6 +124,7 @@ export function LayoutGrid(props) {
     const instance = grid.current;
     if (instance === null) return;
     const { layout, screen, catalog, targets, t, errorLine } = latest.current;
+    const pictures = latest.current.pictures ?? null;
     const open = (index) => {
       if (!latest.current.busy) latest.current.onOpen(index);
     };
@@ -104,7 +140,7 @@ export function LayoutGrid(props) {
     );
     for (const stray of strays) stray.remove();
     layout.screens[screen].widgets.forEach((_, index) => {
-      const view = tileView(layout, screen, index, catalog, targets);
+      const view = tileView(layout, screen, index, catalog, targets, pictures);
       const item = instance.addWidget({ ...view.node });
       if (!item) return;
       item.dataset.index = String(index);
@@ -139,8 +175,8 @@ export function LayoutGrid(props) {
         maxRow: GRID.rows,
         mode: "float",
         animate: false,
-        cellHeight: CELL_HEIGHT,
-        margin: 4,
+        cellHeight: PLAIN_GRID.cellHeight,
+        margin: PLAIN_GRID.margin,
         resizable: { handles: "se" },
         acceptWidgets: (el) => el.matches(PALETTE_TILE),
       },
@@ -236,11 +272,34 @@ export function LayoutGrid(props) {
   }, []);
 
   const { layout, screen, catalog, targets, t, version, busy } = props;
+  const pictures = props.pictures ?? null;
 
   useEffect(() => {
     if (interacting.current) pending.current = true;
     else rebuild();
-  }, [layout, screen, catalog, targets, t, version]);
+  }, [layout, screen, catalog, targets, t, version, pictures]);
+
+  // The cells' height and the margin follow the grid's width (the board's proportions); the grid
+  // lines behind the tiles follow gridstack's `--gs-cell-height` (`style.css`).
+  useEffect(() => {
+    const target = element.current;
+    let last = null;
+    const fit = () => {
+      const instance = grid.current;
+      if (instance === null) return;
+      const metrics = gridMetrics(target.clientWidth, pictures);
+      if (last !== null && last.cellHeight === metrics.cellHeight && last.margin === metrics.margin) {
+        return;
+      }
+      last = metrics;
+      instance.margin(metrics.margin);
+      instance.cellHeight(metrics.cellHeight);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [pictures]);
 
   useEffect(() => {
     grid.current?.setStatic(busy);

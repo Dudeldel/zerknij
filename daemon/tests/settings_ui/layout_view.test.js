@@ -13,13 +13,17 @@ import {
   errorWhere,
   firstInvalidScreen,
   followMove,
+  gridMetrics,
   misplaced,
   optionChoices,
   paletteEntries,
+  parsePictures,
+  PLAIN_GRID,
   screenInvalid,
   sizeText,
   tileView,
   unchanged,
+  widgetPicture,
 } from "../../src/zerknij/settings_ui/lib/layout_view.js";
 
 const catalog = JSON.parse(readFileSync(new URL("./fixtures/layout_editor.json", import.meta.url)));
@@ -83,6 +87,7 @@ test("palette marks off modules and generic widgets without topics", () => {
     size: [3, 2],
     draggable: true,
     mark: null,
+    picture: null,
   });
   assert.equal(byType.mic.draggable, true);
   assert.deepEqual(byType.mic.mark, { code: "panel.layout.module_off" });
@@ -102,6 +107,8 @@ test("tile view of a known, a missing option, an unknown and an off widget", () 
     size: "3×2",
     known: true,
     misplaced: false,
+    off: false,
+    picture: null,
     range: { min: "3×2", max: "6×4" },
     marks: [],
     errors: [],
@@ -127,6 +134,9 @@ test("tile view of a known, a missing option, an unknown and an off widget", () 
   assert.deepEqual(unknown.marks, [{ code: "panel.layout.unknown_widget" }]);
   const mic = tileView(layout, 0, 3, catalog, NO_ERRORS);
   assert.deepEqual(mic.marks, [{ code: "panel.layout.module_off" }]);
+  assert.equal(mic.off, true);
+  assert.equal(unknown.off, false);
+  assert.equal(value.off, false);
 });
 
 test("tile range holds a hand-written size outside the catalog's", () => {
@@ -269,4 +279,136 @@ test("the cell under a dragged palette copy", () => {
   assert.deepEqual(cellUnder({ x: 375, y: 285 }, { x: 20, y: 30 }, box, grid), [3, 2]);
   assert.deepEqual(cellUnder({ x: 345, y: 270 }, { x: 20, y: 30 }, box, grid), [2, 2]);
   assert.deepEqual(cellUnder({ x: 30, y: 80 }, { x: 20, y: 30 }, box, grid), [-1, 0]);
+});
+
+// --- widget pictures -------------------------------------------------------------------------
+
+const PICTURES = parsePictures({
+  cell: [118, 82],
+  gap: 12,
+  images: {
+    "mail_3x2": [3, 2],
+    "mail_4x2": [4, 2],
+    "messenger-messenger_3x1": [3, 1],
+    "messenger-whatsapp_6x4": [6, 4],
+    "value_1x1": [1, 1],
+    "value_2x1": [2, 1],
+    "agent_usage-claude_3x2": [3, 2],
+  },
+});
+// The committed pictures of the daemon's catalog (`daemon/tools/widget_images.py`).
+const COMMITTED = parsePictures(
+  JSON.parse(
+    readFileSync(
+      new URL("../../src/zerknij/settings_ui/widgets/index.json", import.meta.url),
+    ),
+  ),
+);
+
+const widget = (type, size, options) => ({ type, at: [0, 0], size, ...(options && { options }) });
+
+test("a widget's picture names its type, option values and size", () => {
+  assert.equal(widgetPicture(PICTURES, catalog, widget("mail", [3, 2])), "widgets/mail_3x2.jpg");
+  assert.equal(widgetPicture(PICTURES, catalog, widget("mail", [4, 2])), "widgets/mail_4x2.jpg");
+  assert.equal(
+    widgetPicture(PICTURES, catalog, widget("messenger", [6, 4], { app: "whatsapp" })),
+    "widgets/messenger-whatsapp_6x4.jpg",
+  );
+  // A generic widget's topic is not in the name: every topic shows the sample one.
+  assert.equal(
+    widgetPicture(PICTURES, catalog, widget("value", [2, 1], { topic: "weather" })),
+    "widgets/value_2x1.jpg",
+  );
+  assert.equal(
+    widgetPicture(PICTURES, catalog, widget("value", [1, 1], { topic: "hand-written" })),
+    "widgets/value_1x1.jpg",
+  );
+});
+
+test("no picture: unknown type, missing option or topic, a value or size not drawn", () => {
+  const none = [
+    widget("gadget", [2, 2]),
+    widget("mail", [5, 4]),
+    widget("messenger", [3, 1]),
+    widget("messenger", [3, 1], { app: "telegram" }),
+    widget("messenger", [3, 1], { app: "" }),
+    widget("messenger", [3, 1], { app: 3 }),
+    widget("value", [1, 1]),
+    widget("value", [1, 1], { topic: null }),
+    widget("agent_usage", [3, 2], { agent: "codex" }),
+  ];
+  for (const w of none) assert.equal(widgetPicture(PICTURES, catalog, w), null, JSON.stringify(w));
+  assert.equal(widgetPicture(null, catalog, widget("mail", [3, 2])), null);
+  // An index entry whose cells disagree with its name is not trusted.
+  const wrong = parsePictures({ cell: [118, 82], gap: 12, images: { mail_3x2: [3, 3] } });
+  assert.equal(widgetPicture(wrong, catalog, widget("mail", [3, 2])), null);
+});
+
+test("tiles and palette tiles carry their pictures", () => {
+  const layout = sample();
+  assert.equal(tileView(layout, 0, 0, catalog, NO_ERRORS, PICTURES).picture, "widgets/mail_3x2.jpg");
+  // value without a topic: the static tile.
+  assert.equal(tileView(layout, 0, 1, catalog, NO_ERRORS, PICTURES).picture, null);
+  assert.equal(tileView(layout, 0, 2, catalog, NO_ERRORS, PICTURES).picture, null);
+  const byType = Object.fromEntries(
+    paletteEntries(catalog, PICTURES).map((entry) => [entry.type, entry]),
+  );
+  assert.equal(byType.mail.picture, "widgets/mail_3x2.jpg");
+  assert.equal(byType.messenger.picture, "widgets/messenger-messenger_3x1.jpg");
+  assert.equal(byType.agent_usage.picture, "widgets/agent_usage-claude_3x2.jpg");
+  assert.equal(byType.value.picture, "widgets/value_1x1.jpg");
+  assert.equal(byType.cpu.picture, null);
+});
+
+test("the committed pictures cover every palette tile and size of the catalog", () => {
+  assert.notEqual(COMMITTED, null);
+  for (const entry of paletteEntries(catalog, COMMITTED)) {
+    assert.match(entry.picture ?? "", /^widgets\/.+\.jpg$/, entry.type);
+  }
+  for (const spec of catalog.widgets) {
+    const options = Object.fromEntries(
+      spec.options.map((o) => [o.name, o.default ?? o.values[0]?.value ?? "x"]),
+    );
+    for (let w = spec.min[0]; w <= spec.max[0]; w++) {
+      for (let h = spec.min[1]; h <= spec.max[1]; h++) {
+        const found = widgetPicture(COMMITTED, catalog, widget(spec.type, [w, h], options));
+        assert.notEqual(found, null, `${spec.type} ${w}×${h}`);
+      }
+    }
+  }
+});
+
+test("pictures index: only a well-formed one is used", () => {
+  for (const body of [
+    null,
+    [],
+    { cell: [118], gap: 12, images: {} },
+    { cell: [118, 82], gap: -1, images: {} },
+    { cell: [118, 82], gap: 12, images: [] },
+    { cell: [118, 82], gap: 12, images: { a_1x1: [1] } },
+    { cell: [118, 82], gap: 12, images: { a_1x1: [0, 1] } },
+  ]) {
+    assert.equal(parsePictures(body), null, JSON.stringify(body));
+  }
+});
+
+test("the grid's cells keep the board's proportions", () => {
+  assert.deepEqual(gridMetrics(780, null), PLAIN_GRID);
+  assert.deepEqual(gridMetrics(0, PICTURES), PLAIN_GRID);
+  // 780 px for 6 columns of 118 + 12: the board's pixels one to one.
+  assert.deepEqual(gridMetrics(780, PICTURES), { cellHeight: 94, margin: 6 });
+  const { cellHeight, margin } = gridMetrics(1000, PICTURES);
+  const column = 1000 / 6;
+  // A tile w×h cells is w columns and h rows less a margin on each side.
+  for (const [w, h] of [
+    [1, 1],
+    [3, 2],
+    [6, 4],
+  ]) {
+    const tileW = w * column - 2 * margin;
+    const tileH = h * cellHeight - 2 * margin;
+    const boardW = w * 118 + (w - 1) * 12;
+    const boardH = h * 82 + (h - 1) * 12;
+    assert.ok(Math.abs(tileW / tileH - boardW / boardH) < 1e-9, `${w}×${h}`);
+  }
 });
