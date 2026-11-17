@@ -99,3 +99,28 @@ def test_no_inline_script_or_style(panel: PanelFiles) -> None:
     for path, text in _own_scripts(panel).items():
         match = INLINE_RE.search(text)
         assert match is None, f"{path}: {match and match[0]}"
+
+
+def test_layout_editor_modules_are_served(panel: PanelFiles) -> None:
+    # The layout editor's modules are served and reached from the panel's entry script.
+    scripts = _own_scripts(panel)
+    reached: set[str] = set()
+    pending = ["app.js"]
+    while pending:
+        path = pending.pop()
+        if path in reached or path not in scripts:
+            continue
+        reached.add(path)
+        for target in IMPORT_RE.findall(scripts[path]):
+            if target.startswith(("./", "../")):
+                pending.append(_resolve(path, target))
+    for path in (
+        "ui/layout_page.js",
+        "ui/layout_grid.js",
+        "ui/layout_dialogs.js",
+        "lib/layout_view.js",
+        "lib/layout_draft.js",
+    ):
+        assert path in panel.files, path
+        assert panel.files[path].content_type == "text/javascript", path
+        assert path in reached, path

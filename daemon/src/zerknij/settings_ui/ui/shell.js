@@ -10,7 +10,9 @@
 // which saves through its own step): "Odrzuć" reads the files again, "Wgraj zmiany" saves.
 //
 // The status report (the status cards on a module's page and the core page) is read once a page
-// with a card opens, and checked again on "Sprawdź teraz".
+// with a card opens, and checked again on "Sprawdź teraz". The layout editor's payload (the
+// composed default layout and the widget catalog) is read once the "Układ" page opens; a save that
+// changed only `layout` answers `reloaded` (the screens reloaded, no restart).
 //
 // A wizard (`#/setup/<owner>`, `ui/wizard.js`) opens from its status card button and from a
 // module switch that needs it; it saves through its own `save` step, then the panel restarts or
@@ -32,6 +34,7 @@ import { parseReport } from "../lib/status.js";
 import { createSettingsApi, outcome, saveBody, secretChangeList } from "./api.js";
 import { CorePage } from "./core_page.js";
 import { html, translator } from "./html.js";
+import { LayoutPage } from "./layout_page.js";
 import { ModulePage, ModulesPage } from "./modules_page.js";
 import { waitForRestart } from "./restart.js";
 import { forgetWizard, WizardPage } from "./wizard.js";
@@ -96,10 +99,10 @@ function Notice({ notice, schema, t }) {
     ${notice.elsewhere?.length
       ? html`<ul>
           ${notice.elsewhere.map(({ route, error }) => {
-            const name =
-              route.page === "core"
-                ? t("panel.core")
-                : (schema.sections.find((s) => s.id === route.id)?.name ?? route.id);
+            let name;
+            if (route.page === "core") name = t("panel.core");
+            else if (route.page === "layout") name = t("panel.layout");
+            else name = schema.sections.find((s) => s.id === route.id)?.name ?? route.id;
             const where = joinPath(routePath(error, route));
             return html`<li>
               <a href=${routeHash(route)}>${name}</a>: ${where ? `${where}: ` : ""}${errorText(
@@ -118,6 +121,7 @@ function Header({ schema, route, draft, saving, t, onLanguage, inert }) {
   const links = [
     [{ page: "modules" }, "panel.modules"],
     ...(hasMacros ? [[{ page: "module", id: "macros" }, "panel.macros"]] : []),
+    [{ page: "layout" }, "panel.layout"],
     [{ page: "core" }, "panel.core"],
   ];
   // A module's page (and its wizard) belongs to "Moduły", except the macros' own page.
@@ -188,6 +192,9 @@ export function App({ api, location, storage = null }) {
   // Bumped to start a wizard afresh (a new key remounts it).
   const [wizardRun, setWizardRun] = useState(0);
   const statusRead = useRef(false);
+  // The layout editor's payload: null until read, `{problem}` (a text) when it could not be.
+  const [layoutCatalog, setLayoutCatalog] = useState(null);
+  const layoutRead = useRef(false);
   const edited = useRef(false);
   const validation = useRef(0);
 
@@ -272,7 +279,23 @@ export function App({ api, location, storage = null }) {
     })();
   }, [hasCard, schema]);
 
-  // A failed status request: the session is gone, or the daemon gave no usable answer.
+  // The layout editor's payload, read the first time its page opens.
+  const onLayout = route.page === "layout";
+  useEffect(() => {
+    if (!onLayout || schema === null || layoutRead.current) return;
+    layoutRead.current = true;
+    (async () => {
+      const answer = outcome(await settings.layout());
+      setLayoutCatalog(
+        answer.kind === "ok" && Array.isArray(answer.body.widgets)
+          ? answer.body
+          : { problem: statusProblem(answer) },
+      );
+    })();
+  }, [onLayout, schema]);
+
+  // A failed status (or layout payload) request: the session is gone, or the daemon gave no
+  // usable answer.
   const statusProblem = (answer) =>
     t(answer.kind === "session" ? "panel.session_missing" : "panel.unreachable");
 
@@ -367,9 +390,8 @@ export function App({ api, location, storage = null }) {
       return;
     }
     await reloadFiles();
-    setNotice({
-      text: t(answer.kind === "manual" ? "panel.saved_manual" : "panel.saved_unchanged"),
-    });
+    const notes = { manual: "panel.saved_manual", reloaded: "panel.saved_reloaded" };
+    setNotice({ text: t(notes[answer.kind] ?? "panel.saved_unchanged") });
   }
 
   // A wizard's save found its section changed in the files: read them again and start the wizard
@@ -404,6 +426,7 @@ export function App({ api, location, storage = null }) {
       case "restarting":
       case "manual":
       case "none":
+      case "reloaded":
         await saved(answer);
         break;
       case "config_changed":
@@ -445,6 +468,9 @@ export function App({ api, location, storage = null }) {
   }
   if (files === null) return html`<main aria-busy="true"></main>`;
 
+  // While a save is in flight (and the daemon restarts) nothing can be edited, so no edit is
+  // lost to the reload that follows.
+  const busy = saving || restarting;
   const page = {
     schema,
     files,
@@ -483,12 +509,12 @@ export function App({ api, location, storage = null }) {
       }}
     />`;
   } else if (route.page === "core") body = html`<${CorePage} ...${page} />`;
+  else if (route.page === "layout") {
+    body = html`<${LayoutPage} ...${page} catalog=${layoutCatalog} busy=${busy} />`;
+  }
   else if (section) body = html`<${ModulePage} ...${page} section=${section} />`;
   else body = html`<${ModulesPage} ...${page} />`;
 
-  // While a save is in flight (and the daemon restarts) nothing can be edited, so no edit is
-  // lost to the reload that follows.
-  const busy = saving || restarting;
   const unsaved = target === null && (busy || dirty(draft, files.config, secretChanges));
   return html`
     <${Header}

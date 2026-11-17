@@ -1,6 +1,7 @@
 """The shipped text catalogs: same keys in every language, canonical files, key prefixes."""
 
 import json
+import re
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -320,3 +321,48 @@ def test_layout_option_and_bar_texts() -> None:
     for key in keys:
         assert english.get(key, "").strip(), key
     assert "{topic}" in english["panel.layout.bar.counter"]
+
+
+# key -> its Polish text (layout editor plan, "Page texts")
+PAGE_TEXTS: dict[str, str] = {
+    "panel.layout": "Układ",
+    "panel.layout.bar_label": "Pasek",
+    "panel.layout.add_counter": "+ licznik",
+    "panel.layout.add_screen": "+ ekran",
+    "panel.layout.screen_new": "Ekran {n}",
+    "panel.layout.screen_settings": "Ustawienia ekranu",
+    "panel.layout.screen_name": "Nazwa",
+    "panel.layout.screen_icon": "Ikona",
+    "panel.layout.screen_color": "Kolor",
+    "panel.layout.color_none": "bez koloru",
+    "panel.layout.remove_screen": "Usuń ekran",
+    "panel.layout.palette": "Przeciągnij na siatkę",
+    "panel.layout.module_off": "moduł wyłączony",
+    "panel.layout.no_topics": "brak tematów z tym widokiem",
+    "panel.layout.unknown_widget": "nieznany widget",
+    "panel.layout.size": "Rozmiar {size}, od {min} do {max}",
+    "panel.layout.choose": "— wybierz —",
+    "panel.layout.remove": "Usuń",
+    "panel.layout.close": "Zamknij",
+    "panel.layout.default_note": "Układ domyślny (złożony z włączonych modułów)",
+    "panel.layout.restore_default": "Przywróć domyślny",
+    "panel.layout.malformed": (
+        "Klucz layout w config.yaml ma postać, której edytor nie obsługuje. "
+        "Popraw go ręcznie albo przywróć układ domyślny."
+    ),
+    "panel.layout.refused.outside": "Widget wychodzi poza siatkę",
+    "panel.layout.refused.overlap": "Tu stoi już inny widget",
+    "panel.layout.refused.size": "Ten widget nie może mieć takiego rozmiaru",
+    "panel.layout.refused.screens": "Ekranów może być od 1 do 8",
+    "panel.layout.refused.bar": "Pasek ma najwyżej 6 liczników",
+    "panel.saved_reloaded": "Zapisano, ekrany przeładowane",
+}
+
+
+def test_layout_page_texts() -> None:
+    """The page's texts in both languages, with the same placeholders."""
+    polish, english = core_catalog("pl"), core_catalog("en")
+    assert {key: polish.get(key) for key in PAGE_TEXTS} == PAGE_TEXTS
+    for key, text in PAGE_TEXTS.items():
+        assert english.get(key, "").strip(), key
+        assert set(re.findall(r"\{(\w+)\}", english[key])) == set(re.findall(r"\{(\w+)\}", text))

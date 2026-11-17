@@ -6,6 +6,7 @@ export const CONFIG_PATH = "/api/v1/settings/config";
 export const VALIDATE_PATH = "/api/v1/settings/validate";
 export const STATUS_PATH = "/api/v1/settings/status";
 export const SETUP_PATH = "/api/v1/settings/setup";
+export const LAYOUT_PATH = "/api/v1/settings/layout";
 
 const isPlain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -42,6 +43,8 @@ export function createSettingsApi(api) {
     // The last status report; `checkStatus` runs the checks for a new one.
     status: () => call(api, STATUS_PATH),
     checkStatus: () => call(api, STATUS_PATH, { method: "POST" }),
+    // The layout editor's payload: the composed default layout and the widget catalog.
+    layout: () => call(api, LAYOUT_PATH),
     // One wizard step request (`{op, draft, draft_secrets, inputs}`).
     setup: (owner, step, body) => {
       const path = `${SETUP_PATH}/${encodeURIComponent(owner)}/${encodeURIComponent(step)}`;
