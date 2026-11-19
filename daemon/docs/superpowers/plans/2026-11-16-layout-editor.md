@@ -274,7 +274,7 @@ The service runs `feat/layout-editor` from a worktree (`uv sync` and `uv run zer
 
 - [x] Run with the user; record ✔/✘ in this plan; fixes as separate commits on `feat/layout-editor`
 
-**Results (user, pc30, 2026-11-19).** LE1 ✔, LE2 ✔, LE3 ✔, LE4 ✔, LE5 ✔, LE6 ✔; no fixes needed. The service (from `.worktrees/led-main`, board firmware `1be930d` unchanged) kept its start time 2026-11-17 13:27:33 through every save (`NRestarts=0`), so each layout-only save reloaded the screens without a restart.
+**Results (user, pc30, 2026-11-19).** LE1 ✔, LE2 ✔, LE3 ✔, LE4 ✔, LE5 ✔, LE6 ✔; no fixes needed. The service (from `.worktrees/led-main`, board firmware `1be930d` unchanged) kept its start time 2026-11-17 13:27:33 through every save (`NRestarts=0`), so each layout-only save reloaded the screens without a restart. Reordering the screen tabs by drag and drop also works in Firefox (P2 review M7, checked by the user).
 
 ### Task F1: Merge and issues
 
