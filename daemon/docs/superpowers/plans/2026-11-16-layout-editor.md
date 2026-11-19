@@ -36,7 +36,7 @@
 9. **Reload compares with the running config.** A save reloads only when the secrets are not replaced and the saved config equals the config the daemon runs with except for `layout`. A save that also carries changes still waiting for a restart (e.g. from a save in `manual` mode) restarts as before.
 10. **The bar never gets a duplicate** through the editor (the config accepts one).
 11. **Tabs and bar chips are reordered with native HTML drag and drop**; gridstack is used only for the grid.
-12. **Gridstack behaviour (14.0.0).** `column: 6`, `minRow: 4`, `maxRow: 4`, `mode: 'float'` (no packing), every tile `locked: true` (never pushed by another), resize handle at the bottom-right corner, `acceptWidgets` limited to the palette tiles (`GridStack.setupDragIn`, helper `clone`), `animate: false`. The bundle is the UMD `gridstack-all.js`, a classic script that defines `window.GridStack` (its export object, `window.GridStack.GridStack` the class); the ES files of the package import paths without `.js` and cannot be served as modules. The library uses only CSSOM (`style.setProperty`), so the panel's CSP stays as it is.
+12. **Gridstack behaviour (14.0.0).** `column: 6`, `minRow: 4`, `maxRow: 4`, `mode: 'float'` (no packing), every tile `locked: true` (never pushed by another), resize handle at the bottom-right corner, `acceptWidgets` limited to the palette tiles (`GridStack.setupDragIn`, helper `clone`), `animate: false`. The bundle is the UMD `gridstack-all.js`, a classic script that defines `window.GridStack` (correction, K1: `window.GridStack` is the class itself, not an export object); the ES files of the package import paths without `.js` and cannot be served as modules. The library uses only CSSOM (`style.setProperty`), so the panel's CSP stays as it is.
 
 ## Binding interfaces
 
@@ -242,8 +242,8 @@ Binding:
 - `index.json`: `{"cell": [<cell width px>, <cell height px>], "gap": <px>, "images": {"<file stem>": [w, h], …}}` (whatever the panel needs to keep the board's cell proportions).
 - Test: the set of files equals the job list of the current catalog (no missing, no extra), every file is a JPEG of the size `index.json` gives for its cells.
 
-- [ ] Implement; generate; full check (daemon and display ctest)
-- [ ] Commit `feat(settings): widget pictures for the layout editor`
+- [x] Implement; generate; full check (daemon and display ctest)
+- [x] Commit `feat(settings): widget pictures for the layout editor`
 
 ### Task P3: Tiles show the pictures
 
@@ -256,8 +256,8 @@ Requirements:
 - No picture (unknown type, a value not in the jobs, e.g. a hand-written option, or `topic` missing): the current static tile.
 - The pure part (which file for a widget, fallback) in `lib/layout_view.js` with tests.
 
-- [ ] Implement; full check; K1 screenshots again
-- [ ] Commit `feat(settings): layout editor tiles show widget pictures`
+- [x] Implement; full check; K1 screenshots again (approved by the user, 2026-11-17)
+- [x] Commit `feat(settings): layout editor tiles show widget pictures`
 
 ### Task L1: Live checks on the board (user, pc30)
 
@@ -272,7 +272,9 @@ The service runs `feat/layout-editor` from a worktree (`uv sync` and `uv run zer
 | LE5 | "Przywróć domyślny", saved | the board shows the default screens |
 | LE6 | The web display (`zerknij ui`) after each save | the same as the board |
 
-- [ ] Run with the user; record ✔/✘ in this plan; fixes as separate commits on `feat/layout-editor`
+- [x] Run with the user; record ✔/✘ in this plan; fixes as separate commits on `feat/layout-editor`
+
+**Results (user, pc30, 2026-11-19).** LE1 ✔, LE2 ✔, LE3 ✔, LE4 ✔, LE5 ✔, LE6 ✔; no fixes needed. The service (from `.worktrees/led-main`, board firmware `1be930d` unchanged) kept its start time 2026-11-17 13:27:33 through every save (`NRestarts=0`), so each layout-only save reloaded the screens without a restart.
 
 ### Task F1: Merge and issues
 
