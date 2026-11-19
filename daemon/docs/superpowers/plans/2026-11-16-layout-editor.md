@@ -154,9 +154,9 @@ Acceptance tests (names binding):
 - `test_reload_publishes_new_layout`, `test_reload_same_layout_publishes_nothing`, `test_reload_marks_disabled_module_widget`, `test_reload_before_first_run_is_used`, `test_reload_failure_keeps_last_layout` (`tests/layout/test_source.py`).
 - `test_layout_only_save_reloads` (answer `reloaded`, no restart scheduled, the `layout` topic carries the new screens), `test_removing_layout_reloads_default`, `test_layout_and_other_key_restarts`, `test_secret_change_with_layout_restarts`, `test_pending_change_restarts` (a `manual`-mode save of another key, then a layout-only save: `manual`, no reload), `test_reload_in_manual_mode` (a layout-only save in `manual` mode answers `reloaded`), `test_unchanged_layout_save_is_none`, `test_layout_only` (unit: equal configs, differing `layout`, differing other key) (`tests/settings/test_layout_reload.py`).
 
-- [ ] Tests first, red for the right reason
-- [ ] Implement; full check green
-- [ ] Commit `feat(layout): reload the layout on a layout-only save`
+- [x] Tests first, red for the right reason
+- [x] Implement; full check green
+- [x] Commit `feat(layout): reload the layout on a layout-only save`
 
 ### Task P1: Panel foundations: gridstack, layout draft, route, reload answer
 
@@ -166,10 +166,10 @@ Requirements: the "Panel" interfaces above (`#/layout`, `errorRoute`, `routePath
 
 Acceptance tests (names binding, `layout_draft.test.js`): `parse well-formed and malformed values`, `materialize copies the default`, `place at minimum size with option defaults`, `place refuses outside and overlap`, `move refuses overlap and keeps others`, `resize within min and max only`, `remove and set option keep the yaml shape`, `screens from 1 to 8 with lowest free name`, `move screen`, `bar up to 6 without duplicates`, `bar choices exclude present entries`, `widget state of off, unknown and missing option`, `error targets for tiles, tabs, bar and other`, `functions never mutate their input`. `routes.test.js`: the layout route and its errors. `api.test.js`: `reloaded`. Python: `test_vendored_files_match_recorded_checksums` and the integrity test cover the new files; `test_every_panel_import_is_served` (or a new smoke test) covers the classic script and the stylesheet.
 
-- [ ] Download the tarball into the scratchpad, check `integrity` and the four SHA-256 above, copy the files verbatim
-- [ ] Tests first, red
-- [ ] Implement; full check green
-- [ ] Commit `feat(settings): gridstack and the layout draft model`
+- [x] Download the tarball into the scratchpad, check `integrity` and the four SHA-256 above, copy the files verbatim
+- [x] Tests first, red
+- [x] Implement; full check green
+- [x] Commit `feat(settings): gridstack and the layout draft model`
 
 ### Task E1: Display: a new layout on a live connection
 
@@ -179,9 +179,9 @@ Requirement: a `layout` topic message with another layout, on the same connectio
 
 Acceptance test: `test_layout_topic_rebuilds_ui_without_reconnect` (default layout from `snapshot_active.json`, then `topic_layout_unavailable.json`: one screen, one counter, a subscribe frame; then `topic_layout_ok.json`: seven screens again).
 
-- [ ] Test first (red only if a gap exists; a green first run is recorded in the commit message)
-- [ ] Display check green
-- [ ] Commit `test(display): layout change on a live connection`
+- [x] Test first (red only if a gap exists; a green first run is recorded in the commit message)
+- [x] Display check green
+- [x] Commit `test(display): layout change on a live connection`
 
 ### Task D2: Editor endpoint, widget icons and names
 
@@ -193,9 +193,9 @@ Acceptance tests (names binding):
 - `test_payload_default_without_key` (the default equals `layout_to_raw(default_layout(...))` for the enabled modules), `test_payload_widget_order`, `test_payload_sizes_match_catalog` (and `widget_sizes.json`), `test_payload_off_module_widget`, `test_payload_generic_topics` (`value` lists `weather`; `list` and `counter` none, not available), `test_payload_agent_option_availability` (codex off, claude on), `test_payload_bar_entries`, `test_payload_requires_panel_session` (guard), `test_js_fixture_matches_model` (`tests/settings_ui/fixtures/layout_editor.json` validates against `LayoutEditorPayload`) (`tests/settings/test_layout_editor.py`).
 - `test_every_widget_option_is_enumerable`, `test_widget_icons_are_macro_icons` (`tests/layout/test_catalog.py`); `test_layout_to_raw_round_trip` (`tests/layout/test_config.py`); `test_every_widget_has_a_name`, `test_layout_option_and_bar_texts` (both languages) (`tests/test_i18n_catalogs.py`).
 
-- [ ] Tests first, red
-- [ ] Implement; full check green
-- [ ] Commit `feat(settings): layout editor endpoint`
+- [x] Tests first, red
+- [x] Implement; full check green
+- [x] Commit `feat(settings): layout editor endpoint`
 
 ### Task P2: The "Układ" page (deep review)
 
@@ -211,9 +211,9 @@ Requirements (spec §3, §4 with notes 1–3, 6–8, 10–12):
 
 Checks: the full check, plus a run in headless Chrome against a separate daemon instance (ground rules) with screenshots of: the default layout (note shown), an edited screen with the tile dialog open, a refused drop's status line, a tile with a validation error, the malformed message. The screenshots go to the scratchpad for K1.
 
-- [ ] Implement (UI glue; pure logic stays in `layout_draft.js` with tests)
-- [ ] Full check green; screenshots taken
-- [ ] Commit `feat(settings): layout editor page`
+- [x] Implement (UI glue; pure logic stays in `layout_draft.js` with tests)
+- [x] Full check green; screenshots taken
+- [x] Commit `feat(settings): layout editor page`
 
 ### Task D3: Documentation
 
@@ -221,9 +221,9 @@ Checks: the full check, plus a run in headless Chrome against a separate daemon 
 
 Requirement: every name checked against the code; `tests/test_module_guide.py` stays green.
 
-- [ ] Write; check names
-- [ ] Full check green
-- [ ] Commit `docs(layout): layout editor`
+- [x] Write; check names
+- [x] Full check green
+- [x] Commit `docs(layout): layout editor`
 
 ### K1: Page review (controller with the user)
 
