@@ -278,6 +278,6 @@ The service runs `feat/layout-editor` from a worktree (`uv sync` and `uv run zer
 
 ### Task F1: Merge and issues
 
-- [ ] Full check (both), CPython 3.12.3 run
+- [x] Full check (both), CPython 3.12.3 run
 - [ ] `feat/layout-editor` merged into `main`, pushed after the user says so; the service back on the main checkout (`uv sync`, `install-service`); worktrees and merged branches removed
 - [ ] Project "Road to public": #64 Done and closed; epic #60 Done and closed
