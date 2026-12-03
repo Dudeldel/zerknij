@@ -262,6 +262,20 @@ static bool parse_layout_topics(ds_layout_t *l, const cJSON *arr)
     return true;
 }
 
+/* `carousel`: both fields valid, or the default (auto-advance every 15 s). */
+static void parse_carousel(ds_layout_t *l, const cJSON *carousel)
+{
+    const cJSON *on = get(carousel, "auto_advance");
+    int32_t seconds;
+    if (cJSON_IsBool(on) && int_in(get(carousel, "interval_s"), 1, DS_LAYOUT_ADVANCE_MAX_S, &seconds)) {
+        l->auto_advance = cJSON_IsTrue(on);
+        l->advance_ms = (uint32_t)seconds * 1000u;
+    } else {
+        l->auto_advance = true;
+        l->advance_ms = DS_LAYOUT_ADVANCE_MS;
+    }
+}
+
 static bool parse(ds_layout_t *l, const cJSON *data)
 {
     int32_t version;
@@ -303,6 +317,7 @@ static bool parse(ds_layout_t *l, const cJSON *data)
         l->n_bar++;
     }
 
+    parse_carousel(l, get(data, "carousel"));
     return screen_index(get(data, "macros_screen"), l->n_screens, &l->macros_screen);
 }
 

@@ -219,6 +219,11 @@ void ds_ui_apply_layout(const ds_layout_t *l)
     int current = ds_carousel_current();
     s_ui.n_screens = n;
     ds_carousel_set_count(n, current);
+    if (l != NULL) {
+        ds_carousel_set_advance(l->auto_advance, l->advance_ms);
+    } else {
+        ds_carousel_set_advance(true, DS_UI_AUTO_ADVANCE_MS);
+    }
     if (n > 0) {
         ds_scr_layout_build(l);
     }

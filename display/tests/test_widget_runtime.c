@@ -587,6 +587,62 @@ static void test_eight_screens(void)
     TEST_ASSERT_EQUAL_INT(5, ds_ui_current_screen());
 }
 
+/* Layout with n screens of one 6×4 probe each and the carousel given as JSON (' for "). */
+static void apply_n_screens_carousel(int n, const char *carousel)
+{
+    static char buf[8192];
+    int len = snprintf(buf, sizeof(buf),
+                       "{'version':1,'grid':{'cols':6,'rows':4},'bar':[],'macros_screen':null,"
+                       "'carousel':%s,'screens':[",
+                       carousel);
+    for (int i = 0; i < n; i++) {
+        len += snprintf(buf + len, sizeof(buf) - (size_t)len,
+                        "%s{'name':'S%d','icon':'home','color':'green','widgets':[" WOK(
+                            "probe", 0, 0, 6, 4, "'mail'") "]}",
+                        i > 0 ? "," : "", i);
+    }
+    snprintf(buf + len, sizeof(buf) - (size_t)len, "],'topics':['mail']}");
+    apply_layout(buf);
+}
+
+static void test_carousel_interval_from_layout(void)
+{
+    at_ms(10);
+    apply_n_screens_carousel(3, "{'auto_advance':true,'interval_s':30}");
+    TEST_ASSERT_EQUAL_INT(0, ds_ui_current_screen());
+    /* Not after the default 15 s, only after 30 s. */
+    at_ms(10 + 15000 + 100);
+    TEST_ASSERT_EQUAL_INT(0, ds_ui_current_screen());
+    at_ms(10 + 30000 + 100);
+    at_ms(10 + 30000 + 2000);
+    TEST_ASSERT_EQUAL_INT(1, ds_ui_current_screen());
+    at_ms(10 + 60000 + 2200);
+    at_ms(10 + 60000 + 4000);
+    TEST_ASSERT_EQUAL_INT(2, ds_ui_current_screen());
+}
+
+static void test_carousel_auto_advance_off(void)
+{
+    at_ms(10);
+    apply_n_screens_carousel(3, "{'auto_advance':false,'interval_s':15}");
+    for (uint32_t t = 1; t <= 10; t++) {
+        at_ms(10 + t * 60000u);
+    }
+    TEST_ASSERT_EQUAL_INT(0, ds_ui_current_screen());
+    /* A tab tap still shows its screen, and it stays. */
+    click(ds_carousel_tab(2));
+    TEST_ASSERT_EQUAL_INT(2, ds_ui_current_screen());
+    at_ms(10 + 20 * 60000u);
+    TEST_ASSERT_EQUAL_INT(2, ds_ui_current_screen());
+
+    /* The next layout turns it on again: the current screen is kept, then it advances. */
+    apply_n_screens_carousel(3, "{'auto_advance':true,'interval_s':15}");
+    TEST_ASSERT_EQUAL_INT(2, ds_ui_current_screen());
+    at_ms(10 + 20 * 60000u + 15000 + 100);
+    at_ms(10 + 20 * 60000u + 15000 + 2000);
+    TEST_ASSERT_EQUAL_INT(0, ds_ui_current_screen());
+}
+
 static void test_rebuild_only_on_layout_change(void)
 {
     apply_layout(k_layout_main);
@@ -859,6 +915,8 @@ int main(void)
     RUN_TEST(test_module_off_card);
     RUN_TEST(test_zero_screens);
     RUN_TEST(test_eight_screens);
+    RUN_TEST(test_carousel_interval_from_layout);
+    RUN_TEST(test_carousel_auto_advance_off);
     RUN_TEST(test_rebuild_only_on_layout_change);
     RUN_TEST(test_update_only_for_widget_topics);
     RUN_TEST(test_extra_topics_reach_widget);

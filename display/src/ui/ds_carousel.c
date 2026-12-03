@@ -24,6 +24,8 @@ static struct {
     lv_obj_t *icons[DS_UI_MAX_SCREENS];
     int shown; /* last tile set from code or by finger */
     uint32_t last_change_ms;
+    bool advance;        /* auto-advance on */
+    uint32_t advance_ms; /* its interval */
 } s_car;
 
 /* Icon color of a tab: the screen's color on the current one, muted on the others. */
@@ -97,6 +99,7 @@ lv_obj_t *ds_carousel_create(lv_obj_t *parent, uint32_t now_ms)
 {
     memset(&s_car, 0, sizeof(s_car));
     s_car.last_change_ms = now_ms;
+    ds_carousel_set_advance(true, DS_UI_AUTO_ADVANCE_MS);
 
     lv_obj_t *root = lv_obj_create(parent);
     lv_obj_remove_style_all(root);
@@ -227,9 +230,16 @@ int ds_carousel_current(void)
     return 0;
 }
 
+void ds_carousel_set_advance(bool on, uint32_t interval_ms)
+{
+    s_car.advance = on;
+    s_car.advance_ms = interval_ms > 0 ? interval_ms : DS_UI_AUTO_ADVANCE_MS;
+}
+
 void ds_carousel_tick(uint32_t now_ms, bool paused)
 {
-    if (s_car.count == 0 || paused || now_ms - s_car.last_change_ms < DS_UI_AUTO_ADVANCE_MS) {
+    if (s_car.count == 0 || paused || !s_car.advance ||
+        now_ms - s_car.last_change_ms < s_car.advance_ms) {
         return;
     }
     int next = (ds_carousel_current() + 1) % s_car.count;

@@ -32,8 +32,11 @@
 /* At most this many screens (tiles and tabs). */
 #define DS_UI_MAX_SCREENS DS_LAYOUT_MAX_SCREENS
 
-/* Carousel: advance every 15 s, a touch pauses scrolling for 60 s. */
-#define DS_UI_AUTO_ADVANCE_MS 15000u
+/*
+ * Carousel: advance every 15 s unless the layout sets another interval or turns it off
+ * (layout.auto_advance, layout.advance_ms); a touch pauses scrolling for 60 s.
+ */
+#define DS_UI_AUTO_ADVANCE_MS DS_LAYOUT_ADVANCE_MS
 #define DS_UI_TOUCH_PAUSE_MS 60000u
 
 /* Compatible with ds_action_cb and ds_http_cb from the app layer (task 8). */
@@ -78,6 +81,7 @@ void ds_ui_init(lv_display_t *disp, const ds_ui_deps_t *deps);
  * button (l->macros_screen, hidden when -1). The window is closed first (its content may
  * belong to a widget). The current screen is kept when it still exists, otherwise the
  * first. NULL, zero screens or ds_ui_set_no_layout(true): an empty carousel without tabs.
+ * The carousel's auto-advance follows l (NULL: every DS_UI_AUTO_ADVANCE_MS).
  * With a model the widgets and counters then get a full refresh. l must stay valid until
  * the next call (the model's layout does, see ds_layout.h and ds_model_release_retired).
  * Nothing without a shell.

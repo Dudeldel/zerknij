@@ -39,8 +39,15 @@ void ds_carousel_show(int s, bool anim);
 int ds_carousel_current(void);
 
 /*
- * Automatic advance to the next tile (with wraparound) when DS_UI_AUTO_ADVANCE_MS has
- * passed since the last tile change and paused is false.
+ * Auto-advance: on, every interval_ms (0 counts as DS_UI_AUTO_ADVANCE_MS). The countdown
+ * keeps running from the last tile change. ds_carousel_create starts it on, every
+ * DS_UI_AUTO_ADVANCE_MS.
+ */
+void ds_carousel_set_advance(bool on, uint32_t interval_ms);
+
+/*
+ * Automatic advance to the next tile (with wraparound) when auto-advance is on, its
+ * interval has passed since the last tile change and paused is false.
  */
 void ds_carousel_tick(uint32_t now_ms, bool paused);
 

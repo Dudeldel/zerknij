@@ -148,6 +148,8 @@ static void test_parse_layout_sample(void)
     TEST_ASSERT_EQUAL_STRING("weather", l->topics[16]);
     TEST_ASSERT_TRUE(ds_layout_lists(l, "mail"));
     TEST_ASSERT_FALSE(ds_layout_lists(l, "session"));
+    TEST_ASSERT_TRUE(l->auto_advance);
+    TEST_ASSERT_EQUAL_UINT32(15000u, l->advance_ms);
 }
 
 static void test_parse_layout_unavailable_sample(void)
@@ -174,6 +176,9 @@ static void test_parse_layout_unavailable_sample(void)
     TEST_ASSERT_EQUAL_INT(1, l->n_bar);
     TEST_ASSERT_EQUAL_INT(0, l->bar[0].screen);
     TEST_ASSERT_EQUAL_INT(3, l->n_topics);
+    /* The sample's carousel: auto-advance off, 30 s. */
+    TEST_ASSERT_FALSE(l->auto_advance);
+    TEST_ASSERT_EQUAL_UINT32(30000u, l->advance_ms);
 }
 
 /* A layout with nothing enabled: zero screens, no bar, no topics (D6 review). */
@@ -191,6 +196,63 @@ static void test_parse_layout_zero_screens(void)
     TEST_ASSERT_EQUAL_INT(0, l->n_bar);
     TEST_ASSERT_EQUAL_INT(0, l->n_topics);
     TEST_ASSERT_EQUAL_INT(-1, l->macros_screen);
+    /* No carousel (an older daemon): auto-advance every 15 s. */
+    TEST_ASSERT_TRUE(l->auto_advance);
+    TEST_ASSERT_EQUAL_UINT32(DS_LAYOUT_ADVANCE_MS, l->advance_ms);
+}
+
+/* A carousel this display cannot use keeps the layout, with the default carousel. */
+static void test_carousel_invalid_gives_default(void)
+{
+    static const char *const k_carousels[] = {
+        "null",
+        "[]",
+        "{\"auto_advance\":false,\"interval_s\":0}",
+        "{\"auto_advance\":false,\"interval_s\":-5}",
+        "{\"auto_advance\":false,\"interval_s\":3601}",
+        "{\"auto_advance\":false,\"interval_s\":2.5}",
+        "{\"auto_advance\":false,\"interval_s\":\"30\"}",
+        "{\"auto_advance\":false}",
+        "{\"auto_advance\":0,\"interval_s\":30}",
+        "{\"interval_s\":30}",
+    };
+    for (size_t i = 0; i < sizeof(k_carousels) / sizeof(k_carousels[0]); i++) {
+        cJSON *data;
+        cJSON *root = load_tree("topic_layout_ok.json", &data);
+        cJSON *carousel = cJSON_Parse(k_carousels[i]);
+        TEST_ASSERT_NOT_NULL_MESSAGE(carousel, k_carousels[i]);
+        cJSON_ReplaceItemInObjectCaseSensitive(data, "carousel", carousel);
+        ds_model_forget_layout(&s_m);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(DS_MSG_TOPIC, apply_tree(root, NULL), k_carousels[i]);
+        cJSON_Delete(root);
+        const ds_layout_t *l = ds_model_layout(&s_m);
+        TEST_ASSERT_NOT_NULL_MESSAGE(l, k_carousels[i]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(7, l->n_screens, k_carousels[i]);
+        TEST_ASSERT_TRUE_MESSAGE(l->auto_advance, k_carousels[i]);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(DS_LAYOUT_ADVANCE_MS, l->advance_ms, k_carousels[i]);
+        ds_model_release_retired(&s_m);
+    }
+}
+
+/* The bounds of interval_s this display takes: 1 s to an hour. */
+static void test_carousel_interval_bounds(void)
+{
+    static const int k_seconds[] = {1, 3600};
+    for (size_t i = 0; i < sizeof(k_seconds) / sizeof(k_seconds[0]); i++) {
+        cJSON *data;
+        cJSON *root = load_tree("topic_layout_ok.json", &data);
+        cJSON *carousel = cJSON_CreateObject();
+        cJSON_AddBoolToObject(carousel, "auto_advance", true);
+        cJSON_AddNumberToObject(carousel, "interval_s", k_seconds[i]);
+        cJSON_ReplaceItemInObjectCaseSensitive(data, "carousel", carousel);
+        ds_model_forget_layout(&s_m);
+        TEST_ASSERT_EQUAL_INT(DS_MSG_TOPIC, apply_tree(root, NULL));
+        cJSON_Delete(root);
+        const ds_layout_t *l = ds_model_layout(&s_m);
+        TEST_ASSERT_NOT_NULL(l);
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)k_seconds[i] * 1000u, l->advance_ms);
+        ds_model_release_retired(&s_m);
+    }
 }
 
 /* A broken copy of the ok sample is rejected and the previous layout stays. */
@@ -766,6 +828,8 @@ int main(void)
     RUN_TEST(test_parse_layout_sample);
     RUN_TEST(test_parse_layout_unavailable_sample);
     RUN_TEST(test_parse_layout_zero_screens);
+    RUN_TEST(test_carousel_invalid_gives_default);
+    RUN_TEST(test_carousel_interval_bounds);
     RUN_TEST(test_layout_bounds_reject);
     RUN_TEST(test_widget_over_bounds_unavailable);
     RUN_TEST(test_layout_unavailable_status_ignored);

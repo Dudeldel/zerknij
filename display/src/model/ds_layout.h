@@ -9,6 +9,7 @@
  * widget whose type or options exceed the display's bounds (a type too long, an unknown
  * agent or app, more than four topics, a topic name too long) is kept with its place as
  * unavailable (reason OTHER). Texts that must match (types, topic names) are never trimmed.
+ * A missing or invalid `carousel` (an older daemon) is the default one, never a rejection.
  */
 #ifndef DS_LAYOUT_H
 #define DS_LAYOUT_H
@@ -35,6 +36,13 @@ struct cJSON;
 #define DS_LAYOUT_ICON 24 /* a macro icon name; one that does not fit is empty */
 #define DS_LAYOUT_COLOR 12
 #define DS_LAYOUT_TYPE 24
+
+/*
+ * Carousel (the daemon's core key `carousel`): auto-advance every 15 s unless the layout
+ * says otherwise; interval_s from 1 s to an hour is taken, anything else gives this default.
+ */
+#define DS_LAYOUT_ADVANCE_MS 15000u
+#define DS_LAYOUT_ADVANCE_MAX_S 3600
 
 /* A widget topic index that names no topic of layout.topics (a topic that is off). */
 #define DS_LAYOUT_NO_TOPIC 0xFFu
@@ -113,6 +121,8 @@ typedef struct {
     /* Topics to subscribe to; a name that does not fit a slot's name is left out. */
     char topics[DS_LAYOUT_MAX_TOPICS][DS_STR_TOPIC];
     int32_t n_topics;
+    bool auto_advance;   /* the carousel advances to the next screen by itself */
+    uint32_t advance_ms; /* every this many ms (1 s to an hour) */
 } ds_layout_t;
 
 /*
