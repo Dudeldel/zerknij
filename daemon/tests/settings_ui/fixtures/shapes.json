@@ -187,6 +187,18 @@
       "integer"
     ],
     [
+      "carousel",
+      "object"
+    ],
+    [
+      "carousel.auto_advance",
+      "boolean"
+    ],
+    [
+      "carousel.interval",
+      "integer"
+    ],
+    [
       "display_usb",
       "object"
     ],

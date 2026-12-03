@@ -30,6 +30,26 @@
           "title": "ApiConfig",
           "type": "object"
         },
+        "CarouselConfig": {
+          "additionalProperties": false,
+          "description": "The core key `carousel`: whether the display advances to the next screen by itself, and\nevery `interval` seconds (a touch pauses it for a minute). Sent in the `layout` topic.",
+          "properties": {
+            "auto_advance": {
+              "default": true,
+              "title": "Auto Advance",
+              "type": "boolean"
+            },
+            "interval": {
+              "default": 15,
+              "maximum": 600,
+              "minimum": 5,
+              "title": "Interval",
+              "type": "integer"
+            }
+          },
+          "title": "CarouselConfig",
+          "type": "object"
+        },
         "DisplayUsbConfig": {
           "additionalProperties": false,
           "description": "Display board over USB (`/dev/ttyACM*`, 303a:1001).\n\nWith `false` the daemon does not touch serial ports or sysfs.",
@@ -112,6 +132,13 @@
             "allow_lan": false,
             "listen": "127.0.0.1:8765",
             "max_items": 20
+          }
+        },
+        "carousel": {
+          "$ref": "#/$defs/CarouselConfig",
+          "default": {
+            "auto_advance": true,
+            "interval": 15
           }
         },
         "display_usb": {

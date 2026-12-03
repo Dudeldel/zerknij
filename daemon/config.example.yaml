@@ -40,6 +40,12 @@ ui:
 display_usb:
   enabled: true
 
+# Przewijanie ekranów na wyświetlaczu: co ile sekund (5–600) przejść do następnego ekranu,
+# albo `auto_advance: false`, żeby ekran zmieniał się tylko po dotknięciu.
+# carousel:
+#   auto_advance: true
+#   interval: 15
+
 # Jira i Bitbucket (M2): tokeny w ~/.config/zerknij/secrets.yaml (0600), w sekcji atlassian;
 # instrukcja w docs/setup.md.
 atlassian:

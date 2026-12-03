@@ -265,7 +265,7 @@ test("label keys: dotted field names, lists add nothing, variants add their tag"
 
 test("core keys use the prefix core and the key first", () => {
   const core = describeSection(fixture.core.schema, { keyPrefix: "core" });
-  assert.deepEqual(core.children.map((c) => c.name), ["api", "display_usb", "logging", "privacy", "ui"]);
+  assert.deepEqual(core.children.map((c) => c.name), ["api", "carousel", "display_usb", "logging", "privacy", "ui"]);
   const language = child(child(core, "ui"), "language");
   assert.equal(language.labelKey, "core.field.ui.language.label");
   assert.equal(language.helpKey, "core.field.ui.language.help");

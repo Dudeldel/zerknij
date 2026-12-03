@@ -80,7 +80,7 @@ const RESTARTS = ["manual", "none", "reloaded"];
 
 // What an answer means: `{kind}` with
 // - `restarting` (`instance`: the daemon that answered, or null), `manual`, `none`, `reloaded`
-//   (only `layout` changed: the screens were reloaded, no restart): a save went through (what
+//   (only `layout` and `carousel` changed: the screens were reloaded, no restart): a save went through (what
 //   happens to the daemon now);
 // - `invalid` (`errors`): a save was refused by validation;
 // - `config_changed`: the files changed since they were read;

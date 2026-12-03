@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from zerknij.config import Config, DisplayUsbConfig, UiConfig, load_config
+from zerknij.config import CarouselConfig, Config, DisplayUsbConfig, UiConfig, load_config
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -63,3 +63,22 @@ def test_example_config_enables_display_usb(
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     assert load_config(REPO / "config.example.yaml").display_usb.enabled is True
+
+
+def test_carousel_defaults_and_strict() -> None:
+    assert Config().carousel == CarouselConfig(auto_advance=True, interval=15)
+    config = Config.model_validate({"carousel": {"auto_advance": False, "interval": 60}})
+    assert (config.carousel.auto_advance, config.carousel.interval) == (False, 60)
+    with pytest.raises(ValidationError):
+        Config.model_validate({"carousel": {"auto_advance": True, "speed": 3}})
+
+
+@pytest.mark.parametrize("interval", [4, 601, 0, -1, 1.5])
+def test_carousel_interval_bounds(interval: object) -> None:
+    with pytest.raises(ValidationError, match="interval"):
+        Config.model_validate({"carousel": {"interval": interval}})
+
+
+@pytest.mark.parametrize("interval", [5, 600])
+def test_carousel_interval_limits_pass(interval: int) -> None:
+    assert Config.model_validate({"carousel": {"interval": interval}}).carousel.interval == interval

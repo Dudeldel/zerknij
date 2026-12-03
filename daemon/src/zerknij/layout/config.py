@@ -30,6 +30,7 @@ __all__ = [
     "MAX_NAME",
     "MAX_SCREENS",
     "BarCounter",
+    "CarouselConfig",
     "LayoutConfig",
     "ScreenConfig",
     "WidgetConfig",
@@ -185,6 +186,14 @@ class LayoutConfig(Strict):
         if errors:
             raise located_error(type(self).__name__, *errors)
         return self
+
+
+class CarouselConfig(Strict):
+    """The core key `carousel`: whether the display advances to the next screen by itself, and
+    every `interval` seconds (a touch pauses it for a minute). Sent in the `layout` topic."""
+
+    auto_advance: bool = True
+    interval: int = Field(default=15, ge=5, le=600)
 
 
 def layout_to_raw(config: LayoutConfig) -> dict[str, Any]:

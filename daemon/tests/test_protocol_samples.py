@@ -20,7 +20,7 @@ from zerknij.core.privacy import PrivacyGate
 from zerknij.core.topics import TopicState
 from zerknij.core.views import CounterView, ListView
 from zerknij.layout.config import LayoutConfig, ScreenConfig, WidgetConfig
-from zerknij.layout.model import LayoutData
+from zerknij.layout.model import LayoutCarousel, LayoutData
 from zerknij.layout.resolve import resolve
 from zerknij.modules import BUILTIN_MODULES, TEMPLATE_MODULE
 from zerknij.modules.macros.look import MACRO_COLORS, MACRO_ICONS
@@ -540,7 +540,8 @@ def test_layout_sample_is_resolved_default() -> None:
 
 
 def test_layout_unavailable_sample_has_each_reason() -> None:
-    """One widget per reason: an unknown type, and a type whose module is off (no `jira`)."""
+    """One widget per reason: an unknown type, and a type whose module is off (no `jira`); the
+    carousel is not the default one."""
     message = load("topic_layout_unavailable.json")
     assert (message["name"], message["state"]["status"]) == ("layout", "ok")
     data = message["state"]["data"]
@@ -567,7 +568,9 @@ def test_layout_unavailable_sample_has_each_reason() -> None:
         return topic != "jira"
 
     expected = resolve(config, full_catalog(), jira_off, everything)
-    assert LayoutData.model_validate(data) == expected
+    # The carousel of a config that turns auto-advance off and sets 30 s.
+    carousel = LayoutCarousel(auto_advance=False, interval_s=30)
+    assert LayoutData.model_validate(data) == expected.model_copy(update={"carousel": carousel})
     # A bar entry whose topics are all off is dropped, so is a missing macros button.
     assert [entry["kind"] for entry in data["bar"]] == ["bitbucket"]
     assert data["macros_screen"] is None

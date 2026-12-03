@@ -13,7 +13,7 @@
 // with a card opens, and checked again on "Sprawdź teraz". The layout editor's payload (the
 // composed default layout and the widget catalog) and the index of its widget pictures are read
 // once the "Układ" page opens; a save that
-// changed only `layout` answers `reloaded` (the screens reloaded, no restart).
+// changed only `layout` and `carousel` answers `reloaded` (the screens reloaded, no restart).
 //
 // A wizard (`#/setup/<owner>`, `ui/wizard.js`) opens from its status card button and from a
 // module switch that needs it; it saves through its own `save` step, then the panel restarts or

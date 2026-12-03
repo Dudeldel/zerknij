@@ -82,7 +82,11 @@
         "bitbucket",
         "mic",
         "weather"
-      ]
+      ],
+      "carousel": {
+        "auto_advance": false,
+        "interval_s": 30
+      }
     }
   }
 }

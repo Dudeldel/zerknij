@@ -66,7 +66,7 @@ from zerknij.core.modules import Module
 from zerknij.core.sections import SectionSpec
 from zerknij.core.topics import TopicStatus
 from zerknij.i18n import load_texts
-from zerknij.layout.config import LayoutConfig
+from zerknij.layout.config import CarouselConfig, LayoutConfig
 from zerknij.modules.macros import MACRO_LOOK
 from zerknij.platform.service import ServiceInstaller
 from zerknij.settings.core_setup import core_setups
@@ -119,7 +119,7 @@ STATUS_PATH = "/api/v1/settings/status"
 LAYOUT_PATH = "/api/v1/settings/layout"
 
 # The core keys of `config.yaml` the panel's "Rdzeń" card edits (plan, note 18).
-CORE_KEYS: tuple[str, ...] = ("api", "privacy", "logging", "ui", "display_usb")
+CORE_KEYS: tuple[str, ...] = ("api", "privacy", "logging", "ui", "display_usb", "carousel")
 # Changing these would cut the panel off its daemon (plan, note 17).
 READONLY_KEYS: tuple[str, ...] = ("api.listen", "api.allow_lan")
 # Sections with their own editor instead of the generic form (spec: the contract's exception).
@@ -212,13 +212,14 @@ class SettingsApi:
         request_restart: Callable[[], None] | None = None,
         wizard_env: WizardEnv,
         firmware: bool = False,
-        reload_layout: Callable[[LayoutConfig | None], None] | None = None,
+        reload_layout: Callable[[LayoutConfig | None, CarouselConfig], None] | None = None,
     ) -> None:
         """`catalog`: the daemon's topic and widget catalog; `topic_state`: a registered topic's
         status in the store (None: not registered), for the layout editor's availability.
         `firmware`: the daemon can flash the installer's firmware (the board wizard's firmware
-        steps). `reload_layout`: hands a new `layout` key to the running layout source (a
-        layout-only save then answers `reloaded`; without it every written save restarts)."""
+        steps). `reload_layout`: hands new `layout` and `carousel` keys to the running layout
+        source (a save that changes only those then answers `reloaded`; without it every written
+        save restarts)."""
         self._modules = tuple(modules)
         self._catalog = catalog
         self._topic_state = topic_state
@@ -547,9 +548,11 @@ class SettingsApi:
             and not self._secrets_pending
             and layout_only(self._config, saved)
         ):
-            self._reload_layout(saved.layout)
+            self._reload_layout(saved.layout, saved.carousel)
             # Keeps the API's copy of the running config accurate.
-            self._config = self._config.model_copy(update={"layout": saved.layout})
+            self._config = self._config.model_copy(
+                update={"layout": saved.layout, "carousel": saved.carousel}
+            )
             log.info("settings_layout_reloaded")
             return web.json_response({"ok": True, "restart": "reloaded"})
         restarter = await self._get_restarter()

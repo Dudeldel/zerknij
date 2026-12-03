@@ -23,7 +23,7 @@ from zerknij.core.model import FieldError, custom_error, error_lines, field_erro
 from zerknij.core.model import Strict as _Strict
 from zerknij.core.modules import DEFAULT_LISTEN
 from zerknij.core.sections import C, SectionSpec
-from zerknij.layout.config import LayoutConfig
+from zerknij.layout.config import CarouselConfig, LayoutConfig
 from zerknij.modules import BUILTIN_MODULES
 
 _LISTEN_RE = re.compile(
@@ -139,6 +139,7 @@ class Config(_Strict):
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     ui: UiConfig = Field(default_factory=UiConfig)
     display_usb: DisplayUsbConfig = Field(default_factory=DisplayUsbConfig)
+    carousel: CarouselConfig = Field(default_factory=CarouselConfig)
     # Screens of widgets for the display; None is the default layout. Not in the panel's forms.
     layout: LayoutConfig | None = None
     # Validated section models by section id (internal; not a YAML key).

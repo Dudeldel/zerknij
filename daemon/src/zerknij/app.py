@@ -180,7 +180,7 @@ class Daemon:
         self.views = ViewPublisher(self.store, self.catalog, self.registry, clock=self.clock)
         # The layout reads the registered topics, views included: after both, before `health`.
         # A layout-only save of the settings panel reloads it (`reload_layout` below).
-        self.layout_source = LayoutSource(config.layout, self.catalog, self.store)
+        self.layout_source = LayoutSource(config.layout, self.catalog, self.store, config.carousel)
         self.supervisor.add(self.layout_source)
 
         daemon_info = DaemonHealth(version=__version__, started_at=self.clock.now())

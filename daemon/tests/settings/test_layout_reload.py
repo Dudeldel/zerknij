@@ -15,8 +15,8 @@ from tests.settings.conftest import Api, OpenApi
 from tests.test_app import NO_BUS, WEATHER, private_bus_platform
 from zerknij.app import Daemon
 from zerknij.core.topics import TopicStatus
-from zerknij.layout.config import LayoutConfig
-from zerknij.layout.model import LayoutData
+from zerknij.layout.config import CarouselConfig, LayoutConfig
+from zerknij.layout.model import LayoutCarousel, LayoutData
 from zerknij.settings import restart as restart_module
 from zerknij.settings.api import CONFIG_PATH
 from zerknij.settings.restart import layout_only
@@ -124,6 +124,30 @@ async def test_layout_only_save_reloads(open_api: OpenApi, config_dir: Path) -> 
     assert service.restarts == 0
 
 
+def carousel_of(daemon: Daemon) -> LayoutCarousel | None:
+    state = daemon.store.get("layout")
+    if state is None or state.status != TopicStatus.OK or state.data is None:
+        return None
+    return LayoutData.model_validate(state.data).carousel
+
+
+async def test_carousel_only_save_reloads(open_api: OpenApi, config_dir: Path) -> None:
+    api, service = await start(open_api, config_dir)
+    assert carousel_of(api.daemon) == LayoutCarousel(auto_advance=True, interval_s=15)
+    carousel = {"auto_advance": False, "interval": 40}
+    assert await put(api, running_config(carousel=carousel)) == {
+        "ok": True,
+        "restart": "reloaded",
+    }
+    await wait_until(
+        lambda: carousel_of(api.daemon) == LayoutCarousel(auto_advance=False, interval_s=40)
+    )
+    await settled()
+    assert service.restarts == 0
+    assert (screen_names(api.daemon) or [""])[0] == "Start"
+    assert api.daemon.settings_api._config.carousel == CarouselConfig.model_validate(carousel)
+
+
 async def test_removing_layout_reloads_default(open_api: OpenApi, config_dir: Path) -> None:
     api, service = await start(open_api, config_dir, layout=LAYOUT)
     assert screen_names(api.daemon) == ["Moje"]
@@ -207,4 +231,9 @@ def test_layout_only() -> None:
     assert not layout_only(running, make_config(weather={**weather, "latitude": 1.0}))
     assert not layout_only(
         running, make_config(weather={**weather, "latitude": 1.0}, layout=OTHER_LAYOUT)
+    )
+    carousel = {"auto_advance": False, "interval": 30}
+    assert layout_only(running, make_config(weather=weather, carousel=carousel))
+    assert not layout_only(
+        running, make_config(weather={**weather, "latitude": 1.0}, carousel=carousel)
     )

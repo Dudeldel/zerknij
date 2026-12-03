@@ -47,7 +47,7 @@ Everything up to [Windows 11](#windows-11) is about Linux. The Windows 11 sectio
 
 ## Config version 2
 
-`config.yaml` and `secrets.yaml` start with `version: 2`. The core keys (`api`, `privacy`, `logging`, `ui`, `display_usb`, `layout`) stay at the top level; every other key is a section owned by one module (`weather`, `atlassian`, `google`, `claude`, `browser`, `mail`, `media`, `discord`, `macros`). Compared to version 1 (files without `version`):
+`config.yaml` and `secrets.yaml` start with `version: 2`. The core keys (`api`, `privacy`, `logging`, `ui`, `display_usb`, `carousel`, `layout`) stay at the top level; every other key is a section owned by one module (`weather`, `atlassian`, `google`, `claude`, `browser`, `mail`, `media`, `discord`, `macros`). Compared to version 1 (files without `version`):
 
 - `jira`, `bitbucket`, `dev_repo` and `branch` moved under `atlassian`;
 - `calendar`, `chat` and `tasks` moved under `google`, next to `accounts`;
@@ -404,7 +404,15 @@ The station's display is the `display/` directory of this repo (C on LVGL, in th
    ```
    A Chrome window in app mode, 800×480. The token reaches Chrome through the file `~/.local/state/zerknij/ui-start.html` (0600) with a redirect, not through process arguments. After every rebuild of the display it is enough to reload the window (Ctrl+R); no service restart needed.
 
-The display scrolls through the layout's screens every 15 s (the default layout's, see "Layout"), a touch pauses scrolling for 60 s. While the computer is locked it shows only a dimmed clock.
+The display scrolls through the layout's screens every 15 s (the default layout's, see "Layout"), a touch pauses scrolling for 60 s. The core key `carousel` changes the interval or turns scrolling off (the "Przewijanie ekranów" group on the panel's "Rdzeń" page):
+
+```yaml
+carousel:
+  auto_advance: true   # false: the screen changes only when you touch it
+  interval: 15         # seconds on one screen, 5 to 600
+```
+
+The daemon sends the key to the display in the `layout` topic (`carousel: {auto_advance, interval_s}`), so a panel save of it reloads the screens without a restart, as a `layout` save does. A display older than the key ignores it and keeps scrolling every 15 s. While the computer is locked it shows only a dimmed clock.
 
 ### Troubleshooting (display)
 
@@ -428,7 +436,7 @@ The page edits the `layout` key as the other pages edit their sections: the chan
 - **The default.** Without a `layout` key the page shows the default layout with the note "Układ domyślny (złożony z włączonych modułów)"; the first edit copies it into the draft. "Przywróć domyślny" removes the key from the draft (no confirmation; "Odrzuć" undoes it before the save), so the save reloads the composed default.
 - **A malformed key.** A `layout` value that does not have the documented structure (possible only after a hand edit while the daemon runs) is not edited: the page says "Klucz layout w config.yaml ma postać, której edytor nie obsługuje. Popraw go ręcznie albo przywróć układ domyślny." and offers only "Przywróć domyślny". A well-formed key that fails validation is edited as usual, with the errors marked on the tiles, tabs and the bar.
 
-**Saving.** "Wgraj zmiany" with a draft that differs from the saved config only in `layout` (and with no change to `secrets.yaml`, and none still waiting for a restart from an earlier save) republishes the `layout` topic: the screens reload on the board and in the web display, the panel says "Zapisano, ekrany przeładowane" and the daemon keeps running. A save that also changes another key or `secrets.yaml` restarts the daemon as every save does ("Settings panel" below).
+**Saving.** "Wgraj zmiany" with a draft that differs from the saved config only in `layout` and `carousel` (and with no change to `secrets.yaml`, and none still waiting for a restart from an earlier save) republishes the `layout` topic: the screens reload on the board and in the web display, the panel says "Zapisano, ekrany przeładowane" and the daemon keeps running. A save that also changes another key or `secrets.yaml` restarts the daemon as every save does ("Settings panel" below).
 
 ```yaml
 layout:
@@ -580,9 +588,9 @@ Browsers do not isolate cookies by port, so the session cookie also reaches othe
 
 The panel's pages are "Rdzeń" (core keys), "Moduły" (one card per module, with its wizard), "Makra" and "Układ" (the layout of the display's screens, see "Layout" above).
 
-Edits stay in the panel's tab, across its pages, until "Wgraj zmiany" in the bar at the bottom of the window, shown while there are unsaved edits ("Odrzuć" drops them). A save in the panel checks both files as the daemon does at start and writes them only when their content changes. Before writing, it copies each file it replaces to `config.yaml.bak-panel` or `secrets.yaml.bak-panel` (mode 0600, overwritten by every save). `config.yaml` keeps its mode and `secrets.yaml` is written 0600. The panel writes plain YAML, so **a save drops the comments and the formatting** of a file it rewrites; restore them from the backup if needed. In a section switched off with `enabled: false`, dates and keys that are not text are written as text. A save is refused when the files changed since the panel loaded them (a hand edit; the panel reloads), and a `config.yaml` or `secrets.yaml` that is a symbolic link is not written. A save restarts the daemon, except one that changes only the `layout` key (above, "Layout"): that one reloads the screens and restarts nothing. The restart works like this: the service through systemd, and a daemon started by hand (`zerknij run`) by itself, stopping as on Ctrl+C and executing the same command again (same process id). Only where it cannot do either the panel says "Zapisano. Uruchom daemona ponownie" (saved, restart the daemon).
+Edits stay in the panel's tab, across its pages, until "Wgraj zmiany" in the bar at the bottom of the window, shown while there are unsaved edits ("Odrzuć" drops them). A save in the panel checks both files as the daemon does at start and writes them only when their content changes. Before writing, it copies each file it replaces to `config.yaml.bak-panel` or `secrets.yaml.bak-panel` (mode 0600, overwritten by every save). `config.yaml` keeps its mode and `secrets.yaml` is written 0600. The panel writes plain YAML, so **a save drops the comments and the formatting** of a file it rewrites; restore them from the backup if needed. In a section switched off with `enabled: false`, dates and keys that are not text are written as text. A save is refused when the files changed since the panel loaded them (a hand edit; the panel reloads), and a `config.yaml` or `secrets.yaml` that is a symbolic link is not written. A save restarts the daemon, except one that changes only the `layout` and `carousel` keys (above, "Layout"): that one reloads the screens and restarts nothing. The restart works like this: the service through systemd, and a daemon started by hand (`zerknij run`) by itself, stopping as on Ctrl+C and executing the same command again (same process id). Only where it cannot do either the panel says "Zapisano. Uruchom daemona ponownie" (saved, restart the daemon).
 
-The daemon reads `config.yaml` and `secrets.yaml` only at start. A hand edit of either file while the daemon runs takes effect after a restart (`systemctl --user restart zerknij`). A panel save after a hand edit is refused until the panel has read the files again (above); the next save then carries the hand edit, and since the panel compares with the config the daemon runs with, a hand edit of any key other than `layout` makes that save restart the daemon.
+The daemon reads `config.yaml` and `secrets.yaml` only at start. A hand edit of either file while the daemon runs takes effect after a restart (`systemctl --user restart zerknij`). A panel save after a hand edit is refused until the panel has read the files again (above); the next save then carries the hand edit, and since the panel compares with the config the daemon runs with, a hand edit of any key other than `layout` and `carousel` makes that save restart the daemon.
 
 ### Troubleshooting (settings panel)
 

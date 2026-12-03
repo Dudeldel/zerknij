@@ -8,8 +8,8 @@ response to leave the socket. `"manager"`: the service manager stops and starts 
 A daemon that is not the service (started by hand, `zerknij run`) restarts itself when it can
 (`request_restart`): it stops as on SIGTERM and executes its own command line again.
 
-A save that changes only the `layout` key needs no restart (`layout_only`, layout editor spec §6):
-the API reloads the layout instead.
+A save that changes only the `layout` and `carousel` keys needs no restart (`layout_only`, layout
+editor spec §6): the API reloads the layout topic instead.
 """
 
 import asyncio
@@ -29,13 +29,14 @@ RESTART_DELAY_S = 0.5
 
 
 def layout_only(running: Config, saved: Config) -> bool:
-    """Whether `saved` differs from the `running` config at most in `layout`.
+    """Whether `saved` differs from the `running` config at most in `layout` and `carousel`.
 
     Compared with the config the daemon runs with, not with the file before the save: a save that
     also carries a change still waiting for a restart (e.g. from a save in `manual` mode) is not
     layout-only (plan, note 9).
     """
-    return running.model_copy(update={"layout": None}) == saved.model_copy(update={"layout": None})
+    ignored = {"layout": None, "carousel": None}
+    return running.model_copy(update=ignored) == saved.model_copy(update=ignored)
 
 
 class Restarter:

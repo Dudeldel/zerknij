@@ -10,6 +10,7 @@ __all__ = [
     "BarKind",
     "GridSize",
     "LayoutBarEntry",
+    "LayoutCarousel",
     "LayoutData",
     "LayoutScreen",
     "LayoutWidget",
@@ -63,6 +64,14 @@ class LayoutBarEntry(BaseModel):
     screen: int | None
 
 
+class LayoutCarousel(BaseModel):
+    """The core key `carousel`: whether the display advances to the next screen by itself, and
+    every `interval_s` seconds."""
+
+    auto_advance: bool = True
+    interval_s: int = 15
+
+
 class LayoutData(BaseModel):
     version: Literal[1] = 1
     grid: GridSize = Field(default_factory=GridSize)
@@ -72,3 +81,4 @@ class LayoutData(BaseModel):
     macros_screen: int | None
     # Every topic the layout and the fixed bar need, besides the four the display always has.
     topics: list[str]
+    carousel: LayoutCarousel = Field(default_factory=LayoutCarousel)

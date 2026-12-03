@@ -1612,6 +1612,27 @@
           "title": "LayoutBarEntry",
           "type": "object"
         },
+        "LayoutCarousel": {
+          "description": "The core key `carousel`: whether the display advances to the next screen by itself, and\nevery `interval_s` seconds.",
+          "properties": {
+            "auto_advance": {
+              "default": true,
+              "title": "Auto Advance",
+              "type": "boolean"
+            },
+            "interval_s": {
+              "default": 15,
+              "title": "Interval S",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "auto_advance",
+            "interval_s"
+          ],
+          "title": "LayoutCarousel",
+          "type": "object"
+        },
         "LayoutScreen": {
           "properties": {
             "color": {
@@ -1740,6 +1761,9 @@
           "title": "Bar",
           "type": "array"
         },
+        "carousel": {
+          "$ref": "#/$defs/LayoutCarousel"
+        },
         "grid": {
           "$ref": "#/$defs/GridSize"
         },
@@ -1781,7 +1805,8 @@
         "bar",
         "screens",
         "macros_screen",
-        "topics"
+        "topics",
+        "carousel"
       ],
       "title": "LayoutData",
       "type": "object"

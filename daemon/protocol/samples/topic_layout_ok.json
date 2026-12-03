@@ -513,7 +513,11 @@
         "system",
         "tasks",
         "weather"
-      ]
+      ],
+      "carousel": {
+        "auto_advance": true,
+        "interval_s": 15
+      }
     }
   }
 }

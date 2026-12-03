@@ -175,7 +175,14 @@ async def test_core_readonly_keys(open_api: OpenApi) -> None:
     core = (await (await open_api()).json(SCHEMA_PATH))["core"]
     assert core["readonly"] == ["api.listen", "api.allow_lan"]
     schema = core["schema"]
-    assert list(schema["properties"]) == ["api", "privacy", "logging", "ui", "display_usb"]
+    assert list(schema["properties"]) == [
+        "api",
+        "privacy",
+        "logging",
+        "ui",
+        "display_usb",
+        "carousel",
+    ]
     api = resolve_ref(schema["properties"]["api"], schema)
     assert {"listen", "allow_lan"} <= api["properties"].keys()
     assert schema["additionalProperties"] is False

@@ -13,9 +13,9 @@ from tests.test_app import NO_BUS, WEATHER, make_daemon
 from zerknij.app import Daemon
 from zerknij.core import supervisor as supervisor_module
 from zerknij.core.topics import TopicStatus
-from zerknij.layout.config import BAR_COUNTERS, LayoutConfig
+from zerknij.layout.config import BAR_COUNTERS, CarouselConfig, LayoutConfig
 from zerknij.layout.defaults import BAR_TOPICS, DEFAULT_SCREENS
-from zerknij.layout.model import BarKind, LayoutData
+from zerknij.layout.model import BarKind, LayoutCarousel, LayoutData
 from zerknij.layout.resolve import resolve
 
 pytestmark = pytest.mark.linux_only
@@ -89,6 +89,50 @@ async def test_layout_from_config(tmp_path: Path) -> None:
         ("cpu", True),
     ]
     assert data.bar == []
+
+
+async def test_layout_carries_default_carousel(tmp_path: Path) -> None:
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER)
+    try:
+        data = await layout_of(daemon)
+    finally:
+        daemon.db.close()
+    assert data.carousel == LayoutCarousel(auto_advance=True, interval_s=15)
+
+
+async def test_layout_carries_carousel_from_config(tmp_path: Path) -> None:
+    daemon = make_daemon(
+        NO_BUS,
+        tmp_path / "state.db",
+        weather=WEATHER,
+        carousel={"auto_advance": False, "interval": 45},
+    )
+    try:
+        data = await layout_of(daemon)
+    finally:
+        daemon.db.close()
+    assert data.carousel == LayoutCarousel(auto_advance=False, interval_s=45)
+
+
+async def test_reload_changes_carousel(tmp_path: Path) -> None:
+    daemon = make_daemon(NO_BUS, tmp_path / "state.db", weather=WEATHER)
+    try:
+        daemon.supervisor.start()
+        try:
+            await wait_until(lambda: daemon.store.get("layout").status == TopicStatus.OK)
+            daemon.layout_source.reload(None, CarouselConfig(auto_advance=True, interval=30))
+
+            def carousel() -> LayoutCarousel | None:
+                state = daemon.store.get("layout")
+                if state is None or state.data is None:
+                    return None
+                return LayoutData.model_validate(state.data).carousel
+
+            await wait_until(lambda: carousel() == LayoutCarousel(auto_advance=True, interval_s=30))
+        finally:
+            await daemon.supervisor.stop()
+    finally:
+        daemon.db.close()
 
 
 async def test_layout_marks_disabled_module_widget(tmp_path: Path) -> None:
